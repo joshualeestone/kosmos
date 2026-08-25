@@ -391,9 +391,16 @@ if boot_board "$sb7" "$P8"; then
   # only a benefit -- see tools/browser-checks-freeze-758's #824 freeze, which
   # this batching relies on to make a red here mean something).
   run_one "render-full-width"   env KOSMOS_URL="$B8" node docs/browser-checks/render-full-width.js "$sb7/shots-fullwidth"
+  # #812 batch 2: four more of the corrected 15, all sharing B8's fixture
+  # fleet (write_fleet, boot_board) and none needing an output-dir argument
+  # except render-survival.
+  run_one "render-list-row"     env KOSMOS_URL="$B8" node docs/browser-checks/render-list-row.js
+  run_one "render-not-running"  env KOSMOS_URL="$B8" node docs/browser-checks/render-not-running.js
+  run_one "render-org-chart"    env KOSMOS_URL="$B8" node docs/browser-checks/render-org-chart.js
+  run_one "render-survival"     env KOSMOS_URL="$B8" node docs/browser-checks/render-survival.js "$sb7/shots-survival"
   run_one "render-offline-note"  env KOSMOS_URL="$B8" node docs/browser-checks/render-offline-note.js "$sb7/shots-offline" "$B8_PID"
 else
-  for n in contrast named-controls render-create-form render-found-undo render-made-endings render-rename-say render-role-limit render-role-order render-reload-toast render-updates-stale render-switch-states render-theme-toggle render-full-width render-offline-note; do FAILED+=("$n (server did not boot)"); done
+  for n in contrast named-controls render-create-form render-found-undo render-made-endings render-rename-say render-role-limit render-role-order render-reload-toast render-updates-stale render-switch-states render-theme-toggle render-full-width render-list-row render-not-running render-org-chart render-survival render-offline-note; do FAILED+=("$n (server did not boot)"); done
 fi
 for n in live-connect render-agent-nav render-busy-line render-made-before render-memory-words render-org-drag render-pjsettings render-settings-nav render-talk-search render-talk render-tasks render-url-state; do
   run_one "$n" node "docs/browser-checks/$n.js"
