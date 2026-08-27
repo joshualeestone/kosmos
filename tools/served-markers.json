@@ -19,7 +19,8 @@
     "could not look for agents already on this computer",
     "You can carry on either way",
     "An agent made now may not run until",
-    "We did not get to look over this computer"
+    "We did not get to look over this computer",
+    "Drag Kosmos onto the dock"
   ],
   "binary": [
     "runOpenPanel"
