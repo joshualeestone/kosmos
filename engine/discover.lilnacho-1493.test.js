@@ -121,14 +121,23 @@ test('#1493: her actual line, bold markers and all, is what makes her an agent',
   assert.ok(!none || !none.displayName,
     'the predicate names somebody from prose that introduces nobody, so the arm above proves nothing');
 
-  /* THE DEPENDENCY, PINNED. If a future change makes the plain lowercase form work,
-     this assertion fails and whoever made it should DELETE this line and say so on
-     #1493, because that is a fix and not a regression. Pinning it is how the
-     dependency stops being invisible; it is not an endorsement of it. */
+  /* THE DEPENDENCY IS GONE, AND THIS ARM WAS DELETED PER ITS OWN INSTRUCTION (#1527).
+     It read: "if a future change makes the plain lowercase form work, this assertion
+     fails and whoever made it should DELETE this arm and say so on #1493, because
+     that is a fix and not a regression." That is what happened, and the arm below is
+     its replacement: the plain lowercase form must now WORK. */
   const plainLower = status.identityFromText('# lilnacho\n\nYou are lilnacho, a project manager.\n');
-  assert.ok(!plainLower || !plainLower.displayName,
-    'the plain lowercase form now names somebody: that is an improvement, delete this arm and note it on #1493');
-  const capital = status.identityFromText('# Lilnacho\n\nYou are Lilnacho, a project manager.\n');
-  assert.equal(capital && capital.displayName, 'Lilnacho',
-    'a capitalised name must still work, or the arm above is measuring something other than case');
+  assert.equal(plainLower && plainLower.displayName, 'lilnacho',
+    'the plain lowercase form names nobody again, which is the #1527 regression');
+  assert.equal(plainLower && plainLower.role, 'project manager');
+
+  /* And the arms that must NOT have moved, because the comma gate is the whole
+     safety of this change: ordinary prose still names nobody. Measured across 85
+     real instruction files, the naive widening produced "an", "not", "about" and
+     "observer PM"; the comma gate produces none of them. */
+  for (const prose of ['You are an expert in Python.\n', 'You are about to read this.\n',
+                       'You are not a real agent.\n', 'You are lilnacho the manager.\n']) {
+    const r = status.identityFromText(prose);
+    assert.ok(!r || !r.displayName, `prose named somebody: ${JSON.stringify(prose)} -> ${JSON.stringify(r)}`);
+  }
 });

@@ -3405,7 +3405,7 @@ const NAME_PREFIX_RUN = "(?<=You are (?:(?:" + NAME_JOIN_TITLES + "|[A-Z])\\. )*
  * bound so the next change to it is deliberate.
  */
 const IDENTITY_RE = new RegExp(
-  "You are (?:\\*\\*([^*]+)\\*\\*|([A-Z][\\w.'-]*"
+  "You are (?:\\*\\*([^*]+)\\*\\*|([A-Za-z][\\w.'-]*"
   + "(?:(?:(?<!\\.)|" + NAME_PREFIX_RUN + ") [A-Z][\\w.'-]*){0,4}"
   + "))(?:\\s*\\(([^)]+)\\))?\\s*(,)?\\s*([^.\\n]*)",
 );
@@ -3428,6 +3428,7 @@ function identityFromText(text) {
      delimited by its own asterisks, and `**side-quests**.` already comes back
      clean. */
   const endedSentence = m[1] === undefined && NAME_ENDS_SENTENCE.test(name);
+  if (m[1] === undefined && /^[a-z]/.test(name) && m[4] !== ',') return null;
   /**
    * 🛑 IN THE PROSE ARM, A ROLE MUST FOLLOW A COMMA. Nothing else may become one.
    *
