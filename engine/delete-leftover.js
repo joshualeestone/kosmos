@@ -60,8 +60,25 @@ const WALK_CAP = 20000;
    file goes, so launchd does not keep a job whose file has vanished. */
 let runner = null;
 function setRunner(fn) { runner = typeof fn === 'function' ? fn : null; }
+
+/* 🛑 SAME RULE AS engine/remove.js, AND THIS MODULE IS THE WORSE OF THE TWO:
+   it has NO dry-run gate at all (zero AGENT_WORKFORCE_DRY_RUN references), only the
+   runner seam above, and it spells launchctl BARE at the call site below so the
+   resolution goes through PATH. A test that requires this and forgets setRunner
+   reaches the operator's live launchd.
+   ⚠️ execArgv, not NODE_TEST_CONTEXT: the latter is inherited by child processes, so
+   it would fire inside a server a test spawned. Measured both ways. */
+function refuseUnseamedTestRun(file) {
+  if (!process.execArgv.some((a) => a.startsWith('--test'))) return;
+  throw new Error(
+    `engine/delete-leftover.js tried to execute \`${file}\` for real inside a test `
+    + 'process. Call setRunner(fn) first. Refusing rather than faking success, because '
+    + 'a silent no-op hides the missing seam and a real run reaches live launchd.');
+}
+
 function run(file, args) {
   if (runner) return runner(file, args);
+  refuseUnseamedTestRun(file);
   try {
     return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (err) {

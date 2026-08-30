@@ -79,6 +79,33 @@ const REMOVED_FILE = path.join(store.ROOT, 'removed.json');
  * at file load.
  */
 let DRY_RUN = process.env.AGENT_WORKFORCE_DRY_RUN === '1';
+
+/* 🛑 A TEST PROCESS MUST INSTALL A SEAM BEFORE THIS REACHES A REAL BINARY.
+   In production this MUST run for real, so defaulting to inert is wrong: a real
+   uninstall that silently does nothing is worse than the hazard. The failure that
+   matters is a TEST that requires this module and calls neither setter, which
+   reaches the operator's live launchd and tmux (18 sessions, 10 kosmos jobs).
+
+   ⚠️ KEYED ON execArgv, NOT ON NODE_TEST_CONTEXT. `node --test` sets that variable
+   and CHILD PROCESSES INHERIT IT, so a test that spawns a real `node ./server.js`
+   would hand it to that server and a guard keyed on the env would fire inside a
+   server which legitimately needs launchctl. Measured, three ways:
+       test process        env true    execArgv true
+       server it spawns    env true    execArgv FALSE
+       production          env false   execArgv false
+   execArgv is per-process and is not inherited, so it separates them.
+
+   ⚠️ IT THROWS RATHER THAN FAKING SUCCESS. A silent no-op would hide the missing
+   seam and let the test assert against a fiction. */
+function refuseUnseamedTestRun(file, where) {
+  if (!process.execArgv.some((a) => a.startsWith('--test'))) return;
+  throw new Error(
+    `${where} tried to execute \`${file}\` for real inside a test process. `
+    + 'Install a seam first: setRunner(fn), or setDryRun(true) where available. '
+    + 'Refusing rather than faking success, because this reaches the operator\'s '
+    + 'live launchd and tmux.');
+}
+
 let runner = null;
 
 function setRunner(fn) {
@@ -95,6 +122,7 @@ function setDryRun(on) {
 function run(file, args) {
   if (runner) return runner(file, args);
   if (DRY_RUN) return { ok: true, stdout: '', dryRun: true };
+  refuseUnseamedTestRun(file, 'engine/remove.js');
   try {
     return { ok: true, stdout: execFileSync(file, args, { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'pipe'] }) };
   } catch (err) {
