@@ -1638,7 +1638,21 @@ KOSMOS_SWEEP_LIST
   # ⚠️ It also NAMED that one file in its sentence, so even when it did fire the
   # remedy pointed at the wrong place. It now names the files it actually found.
   _trust_marked=''
-  for _cfg in "$HOME/.claude.json" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/.claude.json"} "$HOME"/.claude-*/.claude.json; do
+  # 🛑 FORGOTTEN ACCOUNTS TOO (#1659). Removing an account RENAMES its directory
+  # to `.removed-claude-<label>` and deliberately KEEPS the config inside, so the
+  # trust mark survives in a file this sweep could not match. The person was then
+  # told their trust marks were accounted for while one sat in plain sight, which
+  # is the exact true-sounding silence the note above describes, arriving through
+  # a directory name that did not exist when that fix was written.
+  # 🛑 NO CODEX ENTRY, AND THAT IS DELIBERATE RATHER THAN AN OMISSION. An earlier
+  # version of this line added `.removed-codex-*/.claude.json` "for symmetry".
+  # IT IS A DEAD GLOB: codex homes store `auth.json` (openaiaccounts.js:58) and
+  # codex agents launch with CODEX_HOME, never CLAUDE_CONFIG_DIR, so no
+  # `.claude.json` can exist there. Adding it looked like completeness and was a
+  # pattern that can never match -- the same decoration this sweep exists to
+  # avoid. Note there is no live `.codex-*/.claude.json` in this loop either,
+  # which is the tell: the asymmetry is real, not an oversight.
+  for _cfg in "$HOME/.claude.json" ${CLAUDE_CONFIG_DIR:+"$CLAUDE_CONFIG_DIR/.claude.json"} "$HOME"/.claude-*/.claude.json "$HOME"/.removed-claude-*/.claude.json; do
     [ -f "$_cfg" ] || continue
     grep -q '"hasTrustDialogAccepted": true' "$_cfg" 2>/dev/null || continue
     case " $_trust_marked " in *" $_cfg "*) continue ;; esac

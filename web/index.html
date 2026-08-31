@@ -571,6 +571,15 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
 .acct-disconnect { align-self: flex-start; background: none; border: 0; padding: 0; font: inherit; font-size: .8125rem;
   color: var(--label-2); text-decoration: underline; cursor: pointer; min-height: 24px; }
 .acct-disconnect[disabled] { cursor: not-allowed; text-decoration: none; opacity: .7; }
+/* 🛑 THE aria-disabled ARM GETS ITS OWN OPACITY, AND THE REASON IS WCAG RATHER
+   THAN TASTE. WCAG 1.4.3 exempts "inactive user interface components", which
+   covers a natively `disabled` control. This one is deliberately FOCUSABLE and
+   carries a click handler that writes into a live region, so it is not inactive
+   in that sense and the exemption does not reach it.
+   MEASURED, --label-2 #4a4f57 on the light surface: 8.24:1 at full opacity,
+   3.76:1 at .7 (AA needs 4.5 for 13px text), 4.83:1 at .8. It still reads as
+   unavailable via cursor, the removed underline and the announced label. */
+.acct-disconnect[aria-disabled="true"] { cursor: not-allowed; text-decoration: none; opacity: .8; }
 /* #770: "underneath it we just have a large one that's the same exact
    size that says Add a provider." Same width as a box, no fixed height
    assumption -- .btn already matches a box's padding rhythm closely
@@ -13340,13 +13349,22 @@ async function paintAccounts() {
        below is unaffected: that is the account's organisation, a different fact. */
     /* #770 (Josh, 2026-08-24 22:31): one box per account, a green
        Connected mark, a Disconnect link at the bottom that asks first.
-       ⚠️ DISCONNECT IS DISABLED, not wired to a confirm modal that opens
-       onto nothing: the engine has no route that ends an account's
-       connection yet (only `accounts.list()`/`share`, which read and
-       relink history -- neither closes anything), so a live button here
-       would be exactly the "nothing that looks live may do nothing"
+       ✅ DISCONNECT IS LIVE (#1659). It was disabled here for as long as
+       the engine had no route that ended an account's connection, which was
+       the honest state rather than a gap: a live button opening onto nothing
+       is exactly the "nothing that looks live may do nothing"
        shape this file already refuses for the external-person/agent
-       doors. Wire the modal when that route exists. */
+       doors.
+       ⚠️ IT STILL DOES NOT ASK FIRST, on either provider. #770 asked for a
+       link "that asks first" and neither control is wired to a confirm;
+       removal is one click. Pre-existing on the OpenAI side since #1372.
+       🛑 BUT DO NOT READ THAT AS "MERELY INHERITED". The exposure is larger
+       here: undoing an OpenAI removal costs a re-paste of an API key, undoing a
+       Claude one costs an OAuth sign-in, and this is the provider every user
+       has. Extending a no-confirm destructive control to it is a bigger step
+       than inheriting one, and it is recorded as an open gap rather than
+       fixed on this card because the confirm would change the press flow in a
+       browser gate this branch cannot run. */
     /* #881: THREE STATES, NOT A HARDCODED ONE. This badge used to be
        unconditional markup -- every account row said "Connected" no
        matter what. GET /api/accounts now confirms each Claude row live
@@ -13395,14 +13413,21 @@ async function paintAccounts() {
       + '</b>' + qualTag + org + '</div>'
       + connBadge + '</div>'
       + shared
-      /* 🛑 LIVE FOR OPENAI (#1372), STILL DEAD FOR CLAUDE (#1184), AND THE
-         SPLIT IS DELIBERATE. The old title said disconnecting "has no way to
-         tell agents on it to stop first". For OpenAI that is now FALSE: the
-         route enumerates the agents on an account and REFUSES while any is on
-         it, NAMING them. For Claude nothing has changed, so its button keeps
-         the honest dead label rather than inheriting a capability it does not
-         have. Two providers, two states, one row builder; the wrong move is to
-         enable both because one of them works. */
+      /* ✅ LIVE FOR BOTH PROVIDERS (#1372 OpenAI, #1659 Claude). Each route
+         enumerates the agents on an account and REFUSES while any is on it,
+         NAMING them, so the old "has no way to tell agents on it to stop first"
+         is false on both sides now.
+         📌 THE SPLIT THAT USED TO BE HERE WAS RIGHT WHILE IT LASTED and the
+         reason is worth keeping: two providers were in two states, and the
+         wrong move would have been enabling both because one of them worked.
+         What changed is that the Claude half was built, not that the rule
+         relaxed.
+         ⚠️ THE TWO ARE NOT IDENTICAL, and the difference is one refusal.
+         `accounts.forgetAccount` REFUSES THE DEFAULT `~/.claude`, which its
+         OpenAI counterpart allows for `.codex`. `prepare()` symlinks every
+         account Kosmos makes at `~/.claude/projects`, so moving the default
+         strands the history of accounts that are not being removed. The words
+         differ; the act does not. */
       /* 🛑 A WAY BACK INTO AN ACCOUNT YOU ALREADY HAVE (#1492). Josh's sister's
          Claude login expired, Settings correctly said not connected, and the only
          affordance on the screen was "Add a provider" -- which signs in to a NEW
@@ -13425,11 +13450,49 @@ async function paintAccounts() {
           + 'aria-label="Sign in again as ' + who + (qual ? ' (' + esc(qual) + ')' : '') + '" '
           + 'title="' + esc('Signs in again as ' + (a.email || 'this account') + ' and updates this account rather than making a second one.') + '">Sign in again</button>')
       + (isOpenai
+        /* 🔑 ONE WORD FOR ONE ACT (#1659). This said "Remove" while the Claude
+           row said "Disconnect", for the same act in the same row builder --
+           the exact divergence this card exists to close, one layer up from
+           the handler. "Disconnect" is the operator's own word for it. The
+           engine, the route and the sentence are unchanged; only the label is. */
         ? '<button class="acct-disconnect" type="button" data-forget="' + esc(a.dir) + '" '
-          + 'aria-label="Remove ' + who + (qual ? ' (' + esc(qual) + ')' : '') + '">Remove</button>'
-        : '<button class="acct-disconnect" type="button" disabled '
-          + 'aria-label="Disconnect ' + who + (qual ? ' (' + esc(qual) + ')' : '') + '" '
-          + 'title="Not built yet: disconnecting an account here has no way to tell agents on it to stop first">Disconnect</button>')
+          + 'data-forget-provider="openai" '
+          + 'aria-label="Disconnect ' + who + (qual ? ' (' + esc(qual) + ')' : '') + '">Disconnect</button>'
+        : (a.isDefault
+          /* 🛑 THE DEFAULT ROW GETS A DISABLED BUTTON, BECAUSE THE ENGINE
+             REFUSES IT. `accounts.forgetAccount` will not move `~/.claude`:
+             `prepare()` symlinks every account Kosmos makes at
+             `~/.claude/projects`, so removing it strands the history of
+             accounts nobody asked to remove. `list()` emits the default row
+             first WHENEVER it is signed in (it is skipped when
+             `identityOf(~/.claude.json)` is null, so a machine signed in only
+             on a named account renders none), so a live button here is one
+             nearly every user sees and NONE can use -- the "nothing that looks live may do nothing" shape this
+             file refuses elsewhere, and it would carry a title promising an act
+             it cannot perform. The title states the refusal and the way out. */
+          /* ⚠️ THE REASON RIDES THE aria-label, NOT ONLY THE title. A `title`
+             on a DISABLED control is not announced, so a screen-reader user got
+             "Disconnect main@example.com" with no hint it is unavailable or
+             why. Repo rule is WCAG AA, and this same function already states
+             the principle for the connection badge: the real sentence is the
+             visible text AND the label, never a reason hidden in a hover. */
+          /* 🛑 `aria-disabled`, NOT `disabled`. A `disabled` button is removed
+             from the tab order, so a keyboard user tabbing this row never lands
+             on it and never hears the reason -- and the repo's own rule names
+             non-focusable controls as a WCAG AA failure. aria-disabled keeps it
+             focusable and announces the state.
+             ✅ IT CANNOT ACT: the shared handler binds only `[data-forget]`, and
+             this branch deliberately carries none, so there is no listener to
+             fire. The refusal is enforced by the absence of wiring, not by the
+             attribute, which is why softening the attribute is safe. */
+          ? '<button class="acct-disconnect" type="button" aria-disabled="true" '
+            + 'aria-label="Disconnect ' + who + (qual ? ' (' + esc(qual) + ')' : '')
+              + '. Unavailable: Kosmos does not remove this computer\u2019s main Claude folder." '
+            + 'title="Kosmos does not remove this computer\u2019s main Claude folder. It is the one Claude Code uses when nothing says otherwise, and other accounts here may keep their history inside it.">Disconnect</button>'
+          : '<button class="acct-disconnect" type="button" data-forget="' + esc(a.dir) + '" '
+            + 'data-forget-provider="claude" '
+            + 'aria-label="Disconnect ' + who + (qual ? ' (' + esc(qual) + ')' : '') + '" '
+            + 'title="Takes this account off the list. Its sign-in file stays on this computer, so nothing is deleted, and Kosmos stops looking inside it, so any history kept only there will not appear any more.">Disconnect</button>'))
       + '</div>';
   };
   box.innerHTML = accountGroupsHtml(list, acctRowHtml);
@@ -13449,6 +13512,50 @@ async function paintAccounts() {
     btn.addEventListener('click', () => {
       const row = list.find((x) => String(x.dir) === btn.dataset.reauth);
       openAcctReauth(btn.dataset.reauth, (row && row.email) || '');
+    });
+  }
+  /* 🛑 THE OTHER HALF OF `aria-disabled`, WITHOUT WHICH IT IS WORSE THAN
+     `disabled`. Making the default row's control focusable so a keyboard user
+     can reach the reason ALSO makes it pressable, and the shared handler below
+     binds only `[data-forget]`, which this branch deliberately lacks. So Enter
+     or Space did nothing at all, with no feedback -- the exact
+     nothing-that-looks-live-may-do-nothing shape, newly reachable by keyboard
+     because of the accessibility fix.
+     ✅ IT READS THE BUTTON'S OWN `title` rather than repeating the sentence, so
+     this does not become a THIRD copy of a refusal that a test already pins
+     between the engine and the page. */
+  for (const btn of box.querySelectorAll('.acct-disconnect[aria-disabled="true"]')) {
+    btn.addEventListener('click', () => {
+      /* 📌 NO `preventDefault`: a `<button type="button">` defaults to nothing,
+         so calling it read as though IT were what suppresses the removal. What
+         suppresses the removal is the absent `data-forget`, and a line that
+         looks like the guard but is not is the shape this branch keeps finding.
+         ⚠️ CLEARED FIRST, THEN SET, because an unchanged `textContent` in a
+         status region is not reliably re-announced: pressing twice would be
+         silent for a screen-reader user, which is a smaller version of the
+         defect this handler exists to fix. */
+      if (!msg) return;
+      /* 📌 NO EMPTY FALLBACK. `btn.title || ''` would clear the region and
+         produce exactly the silence this handler exists to prevent, on the day
+         somebody drops the title from that branch. If there is nothing to say,
+         say the short form rather than nothing. */
+      const say = btn.title || 'Kosmos does not remove this computer\u2019s main Claude folder.';
+      /* ⚠️ setTimeout, NOT requestAnimationFrame: rAF is throttled or suspended
+         outright in a hidden or background tab, so the clear-then-set would
+         leave the region BLANK there -- worse than the unchanged text it is
+         working around. A frame is also arguably too fast for assistive tech to
+         register the change. */
+      msg.textContent = '';
+      setTimeout(() => {
+        msg.textContent = say;
+        /* 🛑 THE DEFAULT ROW IS EMITTED FIRST AND THIS MESSAGE LINE SITS AFTER
+           THE WHOLE LIST (index 9021 vs 9022). On a multi-account machine the
+           feedback for pressing the TOPMOST button renders below every other
+           account box, possibly off-screen at the moment the person acts. The
+           tooltip and aria-label cover hover and screen readers; a mouse user
+           who clicks and looks gets nothing where they are looking. */
+        if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+      }, 60);
     });
   }
   for (const btn of box.querySelectorAll('[data-forget]')) {
@@ -13472,7 +13579,23 @@ async function paintAccounts() {
       btn.disabled = true;
       if (msg) msg.textContent = '';
       try {
-        const res = await fetch('/api/accounts/openai', {
+        /* #1659: ONE handler, two providers. The endpoint is the only
+           difference, and it is read off the button rather than branched on
+           here, so the two rows cannot drift apart in behaviour -- which is the
+           thing that made this card necessary in the first place. */
+        /* ⚠️ AN UNMARKED BUTTON IS A BUG, NOT AN OPENAI ONE. Defaulting a
+           missing attribute to 'openai' would send a dropped-attribute or a
+           third provider to the wrong endpoint and surface as "that is not an
+           OpenAI account on this computer", which reads as a data problem
+           rather than as the wiring fault it is. */
+        const marked = btn.dataset.forgetProvider;
+        if (marked !== 'claude' && marked !== 'openai') {
+          if (msg) msg.textContent = 'we could not tell which provider that account belongs to, so nothing was changed';
+          btn.disabled = false;
+          return;
+        }
+        const provider = marked;
+        const res = await fetch('/api/accounts/' + provider, {
           method: 'DELETE',
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ dir: btn.dataset.forget }),
@@ -13489,10 +13612,25 @@ async function paintAccounts() {
            right words and every server test passes on them; nothing below the
            page can see a sentence that is written and then wiped. */
         await paintAccounts();
-        if (msg) msg.textContent = (out && out.because) || 'Removed.';
+        if (msg) {
+          msg.textContent = (out && out.because) || 'Removed.';
+          /* Same reason as the disabled-row handler: this line sits AFTER the
+             whole account list, so feedback for a row near the top can render
+             off-screen at the moment the person acts. The class was found once
+             and fixed at one of its call sites. */
+          if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+        }
       } catch (err) {
         btn.disabled = false;
-        if (msg) msg.textContent = String((err && err.message) || 'we could not remove that account');
+        if (msg) {
+          msg.textContent = String((err && err.message) || 'we could not remove that account');
+          /* 🛑 THIS ONE MATTERS MOST OF THE THREE. On the failure path the
+             sentence is a REFUSAL that names the agents blocking the removal
+             ("marlowe is running on this account"), which the person has to read
+             to know what to do next. Rendering it below every other account box
+             is the worst place for the one message they must act on. */
+          if (msg.scrollIntoView) msg.scrollIntoView({ block: 'nearest' });
+        }
         /* Restore the resting label, or a refused remove leaves the button
            reading "Remove it?" and the NEXT single click acts. */
         armed = false; btn.textContent = REST; btn.classList.remove('armed');

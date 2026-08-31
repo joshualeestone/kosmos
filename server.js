@@ -3272,6 +3272,160 @@ const server = http.createServer((req, res) => {
   }
 
   /**
+   * Forget a Claude account (#1659).
+   *
+   * The Claude half of #1372. Josh, 2026-08-31: the button said "Disconnect is
+   * not built." It said so honestly -- the old title read "no way to tell agents
+   * on it to stop first" -- but that stopped being true when the OpenAI route
+   * shipped the enumeration. This is the same route for the other provider.
+   *
+   * ⭐ THE COUPLING LIVES HERE FOR THE SAME REASON IT DOES ABOVE. `accounts`
+   * cannot ask which agents are on a directory without requiring `create.js`,
+   * which requires it back. The route knows both.
+   *
+   * 🛑 THE ENUMERATION FAILS CLOSED, and that is inherited rather than
+   * rediscovered: Renet Tilley's review of #1447 caught the OpenAI version
+   * treating a null roster as "nobody is on it", which made an unreadable fleet
+   * into permission to rename a directory out from under a running agent. His
+   * sentence for it was AMBIGUITY WAS SILENTLY NONE. A Claude route written
+   * from the card alone would have had that bug, so it is copied deliberately.
+   *
+   * 📌 THE `isDefault` FALLBACK IS CARRIED FOR SYMMETRY WITH THE OPENAI ROUTE
+   * AND IS INERT HERE. A Claude job on the default account carries
+   * `configDir: null` (`create.js:769` writes `acct.isDefault ? null :
+   * acct.dir`), so absence falls back to the isDefault comparison rather than
+   * reading as "no account" -- but that branch can only ADD names to `usedBy`
+   * when `dir` IS the default, and `accounts.forgetAccount` refuses the default
+   * before it ever reads `usedBy`. So no test can exercise it and it cannot
+   * change this route's outcome. It is kept so the two routes stay diffable;
+   * it is not load-bearing, and this comment says so rather than implying it is.
+   * 📌 `readJob` normalises a MISSING runner to 'claude', because every plist
+   * written before runners existed carries no ninth argument -- so the filter
+   * below cannot silently skip an old Claude agent. That one IS load-bearing.
+   */
+  if (pathname === '/api/accounts/claude' && req.method === 'DELETE') {
+    readBody(req)
+      .then((raw) => {
+        let body = null;
+        try { body = JSON.parse(raw || 'null'); } catch { body = null; }
+        const dir = body && typeof body.dir === 'string' ? body.dir : '';
+        if (!dir) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+
+        /* `=== true` because isDefaultDir answers NULL for an unresolvable path,
+           which would make this boolean|null. Both are falsy at the one use
+           site so no outcome changes, but the OpenAI sibling derives a strict
+           boolean and the docblock asks for diffability. */
+        let isDefault = false;
+        try { isDefault = accounts.isDefaultDir(dir) === true; } catch { isDefault = false; }
+
+        /* ⚠️ THE REFUSAL ONLY SEES AGENTS THAT ARE RUNNING, AND THAT BOUNDARY
+           IS STATED HERE RATHER THAN LEFT TO BE DISCOVERED. `safeRoster()`
+           reads `status.snapshot()`, whose agents are `listPanes()` plus
+           `panelessKeys()`, and `panelessKeys` requires `liveness.alive(key)`.
+           So an agent that EXISTS but is stopped keeps a launch file naming
+           this config dir and is invisible to this loop: removal proceeds, and
+           its next start points CLAUDE_CONFIG_DIR at a directory that has been
+           renamed away.
+           🛑 IT LANDS HARDER ON CLAUDE THAN ON OPENAI, because transcripts live
+           under the config directory, so that agent comes up signed out AND
+           with a blank history -- the shape this module's own header names:
+           "It looks like a working agent and behaves like a blank one."
+           📌 Inherited from the OpenAI route, not introduced here. Carded as
+           kosmos#1689 rather than fixed here.
+           ⚠️ AND THE "different card" FRAMING UNDERSTATED HOW CHEAP IT IS, so
+           do not read it as hard: the primitives already exist in this repo -
+           `create.disabledJobs()` and `create.runningJobs()` alongside
+           `plistPath`/`readJob` (all five verified present). Enumerating from
+           launch files is a compose, not a build.
+           🛑 ONE TRAP IF YOU DO IT, found by PigeonPete on #1693: `safeRoster()`
+           FILTERS OUT REMOVED AGENTS. Unioning `register.known()` raw to catch
+           the stopped ones RESURRECTS a removed agent into this guard, so a
+           removal is refused on behalf of an agent that no longer exists.
+           Filter, do not union.
+           ⚠️ And whatever replaces the roster walk must keep `jobMissing`
+           separating "no launch file" from "could not READ one". A version that
+           reads launch files but treats an unreadable one as absence is #1447
+           arriving from the other side: it looks like a better check and is a
+           worse one. */
+        const roster = safeRoster();
+        let complete = roster !== null;
+        const usedBy = [];
+        for (const a of (roster || [])) {
+          let job = null;
+          try { job = create.readJob(a.sessionName); }
+          catch { complete = false; continue; }
+          if (!job) {
+            let absent = true;
+            try { absent = create.jobMissing(a.sessionName); } catch { absent = false; }
+            if (!absent) complete = false;
+            continue;
+          }
+          if (job.runner !== 'claude') continue;
+          const home = job.configDir || null;
+          let onIt = false;
+          try { onIt = home ? path.resolve(home) === path.resolve(dir) : isDefault; }
+          catch { complete = false; continue; }
+          if (onIt) usedBy.push(a.sessionName);
+        }
+        if (!complete) {
+          sendJson(res, 400, {
+            error: 'we could not check which agents are running, so nothing was changed',
+            usedBy: [],
+          });
+          return;
+        }
+
+        const out = accounts.forgetAccount(dir, usedBy);
+        if (!out.ok) {
+          sendJson(res, 400, { error: out.because, usedBy: out.usedBy || [] });
+          return;
+        }
+        /* "Removed" and "deleted" are different promises and the person is
+           entitled to know which one they got.
+           🛑 AND ON THE CLAUDE SIDE "nothing was deleted" IS TRUE OF THE
+           CREDENTIAL AND NOT OF THE HISTORY, which the OpenAI wording does not
+           have to carry. `status.js:198` finds transcript roots by accepting
+           only `.claude` and `.claude-*`; the rename produces
+           `.removed-claude-*`, which that rule skips. Measured both arms:
+           `.claude-solo` SCANNED, `.removed-claude-solo` SKIPPED. So an account
+           that kept its OWN `projects` tree stops being findable by the product
+           the moment it is forgotten, while the files sit on disk.
+           📌 Worded generally on purpose: an account whose `projects` is
+           symlinked into the shared tree loses nothing. It says what Kosmos
+           STOPS DOING rather than asserting a loss that is only sometimes real,
+           which is the conditional-stated-as-fact error this card already made
+           once in the refusal copy. */
+        sendJson(res, 200, {
+          forgotten: out.forgotten === true,
+          because: out.forgotten
+            ? 'That account is off the list. Its sign-in file is still on this computer, '
+              + 'so nothing was deleted. Kosmos stops looking inside it, so any history '
+              + 'kept only there will not appear any more.'
+              /* 🔑 NAME WHERE IT WENT. "Still on this computer" is true and
+                 unactionable on its own: the engine computes `movedTo` and the
+                 route was dropping it, so the one fact that makes a removal
+                 recoverable was the one fact withheld from the person who might
+                 need it. Guarded, because `movedTo` is absent on the
+                 already-gone branch. */
+              /* 📌 "IT IS IN .removed-claude-walk" IS NOT AN ANSWER TO "WHERE
+                 DID IT GO" for the person this product is written for. A bare
+                 hidden-directory name is a fact, not a location. Naming the home
+                 folder costs four words and makes the sentence actionable, which
+                 was the whole point of surfacing `movedTo` at all. */
+              + (out.movedTo ? ' It is in a folder called ' + path.basename(out.movedTo)
+                  + ' in your home folder.' : '')
+            : 'That account was already gone from this computer.',
+          /* Carried for diffability with the OpenAI route. The page repaints
+             through GET /api/accounts, which uses listLive(), so no caller
+             reads this: it is a second, non-live derivation of the same list. */
+          accounts: accounts.list(),
+        });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not read that request' }));
+    return;
+  }
+
+  /**
    * Point an account's history at the shared tree, so agents can be moved to it.
    *
    * 📌 A SEPARATE ACT FROM THE MOVE, on purpose. It edits something outside

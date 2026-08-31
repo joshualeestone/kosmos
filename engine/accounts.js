@@ -438,5 +438,149 @@ function nextWorkDir() {
    accounts sharing MEMORY and the collision of names would be a nasty one. */
 const listLive = inflight.collapse(listLiveNow);
 
-module.exports = { list, listLive, identityOf, prepare, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
+const FORGOTTEN_PREFIX = '.removed-claude-';
+
+/**
+ * Take a Claude account off the list (#1659).
+ *
+ * The Claude half of the OpenAI removal shipped in #1372. Same act, same shape,
+ * same refusal, deliberately: two buttons sitting in one row builder, under one
+ * word, must not mean two different things depending on a provider the person
+ * is not thinking about.
+ *
+ * 🔑 IT FORGETS RATHER THAN DELETES. The directory is renamed out of the way, so
+ * the sign-in file is still on this computer and a removal is recoverable by
+ * somebody who knows where to look. "Removed" and "deleted" are different
+ * promises and the caller is told which one it got.
+ *
+ * 🛑 THE DEFAULT ACCOUNT IS REFUSED, AND THAT IS ONE OF THREE PLACES THIS
+ * DIVERGES FROM THE OPENAI SIDE. The others: the `identityOf` check below (the
+ * OpenAI sibling has none, so a `.codex-*` directory carrying no auth.json is
+ * renamed on request), and the `|| 'unnamed'` label fallback where `.codex`
+ * maps to `'default'`. An earlier version of this docblock called the default
+ * refusal THE one divergence, which would send the next reader to
+ * `openaiaccounts.js` expecting a parity that is not there.
+ *
+ * ⚠️ WHY THE DEFAULT IS REFUSED, STATED NARROWLY, BECAUSE AN EARLIER VERSION OF
+ * THIS DOCBLOCK OVERCLAIMED IT AND THE OVERCLAIM WAS COPIED INTO THREE OTHER
+ * PLACES. That version said: `prepare()` symlinks EVERY account Kosmos makes at
+ * `~/.claude/projects`, so renaming that directory strands the transcripts of
+ * accounts nobody asked to remove (measured: two accounts on the fleet machine
+ * had both `projects` AND `settings.json` linked in). **All true, and it reads
+ * as "removing the default is impossible". It is not.**
+ * 🛑 The default's account record is `~/.claude.json`, a SIBLING FILE OUTSIDE
+ * the directory (`configFile()`), and `list()` emits the default row from that
+ * file. So taking the default off the list never required moving `~/.claude`.
+ * ⇒ THE HONEST REASON IS A PRODUCT CALL, NOT AN IMPOSSIBILITY, and it is two
+ * facts rather than one: moving `~/.claude.json` would sign the person out of
+ * their own terminal Claude Code, which is not this button's business; and
+ * moving the DIRECTORY would strand history belonging to accounts they did not
+ * touch. Both fail in the quiet direction, so the refusal stands. What does not
+ * stand is the claim that the act cannot be done.
+ * 📌 AND THE SENTENCE SAYS "MAY" FOR A MEASURED REASON. It said "any other
+ * accounts here KEEP their history inside it", which is vacuously true on a
+ * single-account machine and true when memory is shared, but AFFIRMATIVELY
+ * FALSE for an account with its own `projects` directory -- a state this module
+ * models explicitly (`sharesMemory`, `memoryShared: false`) and the page renders
+ * its own arm for. Three cases, and the earlier wording was right about two.
+ * "May" is true in all three, and this is the third time this one sentence has
+ * been narrowed: it is easier to assert a condition than to check it.
+ * The refusal names the way forward rather than being a dead end.
+ */
+function forgetAccount(dir, usedBy) {
+  const home = path.resolve(homeDir());
+  const clean = path.resolve(String(dir == null ? '' : dir));
+  const base = path.basename(clean);
+
+  /* Only ever a Claude account directly inside this computer's home. A path
+     from anywhere else is not ours to move, and saying so beats moving it. */
+  if (path.dirname(clean) !== home || !(base === '.claude' || base.startsWith('.claude-'))) {
+    return { ok: false, forgotten: false, because: 'that is not a Claude account on this computer' };
+  }
+
+  if (base === '.claude') {
+    return {
+      ok: false,
+      forgotten: false,
+      /* 🛑 THE REASON IS UNCONDITIONAL BECAUSE THE REFUSAL IS. An earlier
+         version said "Remove the other accounts first, or sign out of this one
+         instead": the first implies the button becomes usable, which it never
+         does, and the second names an affordance the product does not have
+         (measured: no sign-out control exists on the page). It also claimed
+         other accounts keep their history here, which is FALSE on a
+         single-account machine -- the common install, and the row list() always
+         emits. A reason that is true only sometimes, stated as fact, on a
+         refusal that is always.
+         📌 PRECISELY WHAT THE REWRITE ACHIEVED, because the earlier version of
+         this comment overstated it. The clause now reads "other accounts here
+         MAY keep their history inside it", which is true in all three cases the
+         module models: none exist, they share the primary tree, or they keep
+         their own (`sharesMemory` / `memoryShared: false`).
+         ⚠️ AND THIS COMMENT WAS ITSELF STALE FOR ONE ITERATION: it described an
+         intermediate wording ("ANY other accounts", vacuously true) that the
+         next rewrite replaced, so two comments about one sentence disagreed
+         while the sentence sat three lines below both of them. The genuinely unconditional half is
+         the first sentence (this is the folder Claude Code uses when nothing
+         says otherwise), and that is what carries the refusal. */
+      because: 'Kosmos does not remove this computer\u2019s main Claude folder. It is the one Claude Code uses when nothing says otherwise, and other accounts here may keep their history inside it.',
+    };
+  }
+
+  /* 🛑 REFUSED WHILE AN AGENT IS ON IT, AND THE AGENTS ARE NAMED. The agent's
+     launch file points at this directory by absolute path, so the refusal is
+     not politeness, it is what makes the rename safe. And a refusal a person
+     cannot act on is a dead end: they need to know WHICH agents. */
+  const agents = (Array.isArray(usedBy) ? usedBy : []).filter((n) => typeof n === 'string' && n);
+  if (agents.length) {
+    return {
+      ok: false,
+      forgotten: false,
+      usedBy: agents,
+      because: agents.length === 1
+        ? `${agents[0]} is running on this account. Move it to another account or remove it first.`
+        : `${agents.length} agents are running on this account: ${agents.join(', ')}. `
+          + 'Move them to another account or remove them first.',
+    };
+  }
+
+  if (!fs.existsSync(clean)) {
+    return { ok: true, forgotten: false, because: 'that account is already gone from this computer' };
+  }
+
+  /* 🛑 THE NAME IS NOT THE ACCOUNT, AND THIS FUNCTION IS THE ONE PLACE THAT
+     MATTERED. The docblock at the top of this module states the invariant and
+     `list()` enforces it: a `.claude-*` directory is an account only if it
+     carries a `.claude.json` with an `oauthAccount`. Measured on the fleet
+     machine, `.claude-workers` carries none and is the workers/inbox tree.
+     Without this check `forgetAccount` renamed it, because every guard above
+     keys on the NAME.
+     ⚠️ AFTER the existence check on purpose: `identityOf` answers null for a
+     missing directory too, so checking earlier would turn "already gone" into
+     "not an account" and lose the quiet-success arm. */
+  if (!identityOf(clean)) {
+    return { ok: false, forgotten: false, because: 'that is not a Claude account on this computer' };
+  }
+
+  const label = base.slice('.claude-'.length) || 'unnamed';
+  let target = path.join(home, FORGOTTEN_PREFIX + label);
+  /* A second removal of the same label must not clobber the first one's
+     credential, which would delete the thing this function exists not to
+     delete. */
+  for (let n = 2; fs.existsSync(target) && n < 500; n += 1) {
+    target = path.join(home, `${FORGOTTEN_PREFIX}${label}-${n}`);
+  }
+  if (fs.existsSync(target)) {
+    return { ok: false, forgotten: false, because: 'we could not find a free name to move that account to' };
+  }
+  try { fs.renameSync(clean, target); }
+  catch { return { ok: false, forgotten: false, because: 'we could not move that account out of the way' }; }
+
+  /* `wasDefault` is a constant here and there is no branch that sets it true:
+     the default is refused above, so it can never reach this line. Kept so the
+     success shape matches `openaiaccounts.forgetAccount`, whose default CAN be
+     forgotten. Said out loud to save the next reader hunting for the branch. */
+  return { ok: true, forgotten: true, movedTo: target, wasDefault: false, because: null };
+}
+
+module.exports = { list, listLive, forgetAccount, FORGOTTEN_PREFIX, identityOf, prepare, share, sharesMemory, nextWorkDir, configFile, isDefaultDir, /* lazy, so it cannot re-freeze what homeDir() unfroze */
   get HOME_FOR_TEST() { return homeDir(); } };
