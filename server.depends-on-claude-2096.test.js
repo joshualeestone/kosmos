@@ -1,10 +1,12 @@
 'use strict';
 /**
- * #2096 -- /api/status carries `dependsOnClaude` so an OpenAI-only machine is not
- * warned about a missing Claude subscription. True iff a Claude account is
- * configured OR an agent is not positively a codex runner; false only when we can
- * positively confirm neither. This pins the SERVER half (the frontend guard is in
- * web.openai-only-banner-2096.test.js).
+ * #2096 / #2126 -- /api/status carries `dependsOnClaude` so an OpenAI-only machine
+ * is not warned about a missing Claude subscription. #2126 (Josh's live OpenAI-only
+ * test) narrowed the rule: it is true iff some AGENT is not positively a codex
+ * runner ('' and 'claude' count, so a real Claude failure is never hidden). A
+ * merely-CONFIGURED Claude account no longer forces it -- that reddened every page
+ * on a machine that has a ~/.claude account but is being used OpenAI-only. This
+ * pins the SERVER half (the frontend guard is in web.openai-only-banner-2096.test.js).
  *
  *   node --test server.depends-on-claude-2096.test.js
  */
@@ -60,10 +62,39 @@ function statusWith({ claudeAccount }) {
   return JSON.parse(out);
 }
 
-test('a configured Claude account -> dependsOnClaude true (the warning is warranted)', () => {
-  assert.equal(statusWith({ claudeAccount: true }).dependsOnClaude, true);
+// #2126 (Josh, 2026-09-04, live OpenAI-only test): a configured Claude account no
+// longer forces the warning. His dev machine has a real ~/.claude account, and the
+// #2096 "a configured account warrants the warning" rule reddened every page during
+// his OpenAI-only run. dependsOnClaude now keys on the AGENTS (some agent not
+// positively codex), not on a merely-configured account file. With no agents (the
+// fresh-install case these fixtures exercise), it is false whether or not a Claude
+// account is present -- an OpenAI-only user is not warned about Claude.
+test('#2126: a configured Claude account with no agents -> dependsOnClaude false (no spurious warning)', () => {
+  assert.equal(statusWith({ claudeAccount: true }).dependsOnClaude, false);
 });
 
-test('OpenAI-only (no Claude account, no non-codex agents) -> dependsOnClaude false (no warning)', () => {
+test('OpenAI-only (no Claude account, no agents) -> dependsOnClaude false (no warning)', () => {
   assert.equal(statusWith({ claudeAccount: false }).dependsOnClaude, false);
+});
+
+// #2126: the predicate itself, unit-tested for all four cases (the /api/status
+// harness above cannot seed live agents, so the AGENT term is exercised here).
+const { someAgentNeedsClaude } = require('./server.js');
+
+test('#2126 predicate: no agents -> false (fresh install / OpenAI-only)', () => {
+  assert.equal(someAgentNeedsClaude([]), false);
+  assert.equal(someAgentNeedsClaude(null), false);
+});
+
+test('#2126 predicate: every agent is codex -> false (OpenAI-only with agents running)', () => {
+  assert.equal(someAgentNeedsClaude([{ runner: 'codex' }, { runner: 'codex' }]), false);
+});
+
+test('#2126 predicate: a claude agent -> true (a real Claude failure is still warned)', () => {
+  assert.equal(someAgentNeedsClaude([{ runner: 'codex' }, { runner: 'claude' }]), true);
+});
+
+test('#2126 predicate: an UNKNOWN runner counts as Claude-dependent -> true (never hide a real failure)', () => {
+  assert.equal(someAgentNeedsClaude([{ runner: '' }]), true);
+  assert.equal(someAgentNeedsClaude([{ runner: undefined }]), true);
 });
