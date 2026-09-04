@@ -185,6 +185,7 @@ const status = require('./status');
 // one"), and the gate was checking the wrong thing to enforce it.
 const store = require('./store');
 const sendertoken = require('./sendertoken');
+const sessionLiveness = require('./session-liveness');
 
 /* 🛑 A FUNCTION, NOT A CONST (#1432). Frozen at require time this read past
    the sandbox seam: a caller setting the seam AFTER requiring this module
@@ -3276,6 +3277,42 @@ function createAgentInner(opts) {
       steps,
     };
   }
+  /* #2099: bootstrap succeeding means launchd ACCEPTED the job, not that the
+     agent is up -- a codex runner that never came up left ALL steps green over a
+     dead agent. So confirm a live session actually appeared, and say so honestly
+     if it did not.
+     🛑 NON-FATAL BY DESIGN, and this is the load-bearing decision. `has-session`
+     right after `bootstrap` is a RACE (RunAtLoad -> supervisor -> tmux session
+     takes a few seconds), so a slow-but-HEALTHY agent can miss the window. A miss
+     must therefore NEVER route into the destructive `!started` rollback above
+     (that tears the agent back off the machine and is for a genuine bootstrap
+     REJECTION) -- rolling back a healthy-slow agent would be a worse bug than the
+     one this fixes. A miss only downgrades the message from a confident
+     "starting" to an honest "could not confirm it yet; watch the board", and
+     adds a red "saw it come up" step so the six-green-over-a-dead-agent lie is
+     gone. The board is still the real confirmation (see the note below); this
+     just stops CREATE from asserting liveness it never checked.
+     Skipped in DRY_RUN (no real job). The window is env-overridable
+     (AGENT_WORKFORCE_SESSION_VERIFY_MS) so the test harness need not wait real
+     seconds, and per-runner calibration -- codex may boot slower than claude --
+     is a follow-up once a codex agent can be created (#2099-half-2). */
+  let cameUp = true;
+  let cameUpBecause = '';
+  if (!DRY_RUN) {
+    const verifyMs = Number(process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS);
+    const seen = sessionLiveness.verifySessionAfterBootstrap({
+      session: name,
+      // The supervisor creates a tmux session named exactly `name`
+      // (bin/agent-supervisor.sh: SESSION="$1"), addressed by the `=` exact-match
+      // pin every tmux call in this codebase uses. The probe closes over create's
+      // own `run()` seam, so a test that stubs the runner needs no new interception.
+      probe: () => { const h = run(tmuxBin, ['has-session', '-t', `=${name}`]); return !!(h && h.ok !== false); },
+      timeoutMs: Number.isFinite(verifyMs) && verifyMs >= 0 ? verifyMs : undefined,
+    });
+    cameUp = seen.appeared;
+    steps.push({ label: 'saw it come up', ok: cameUp });
+    if (!cameUp) cameUpBecause = seen.because;
+  }
   // ⚠️ `CREATED` says the job was accepted, and NOT that the agent is up. The
   // claim, the session and the process all happen inside the job, after this
   // function has returned — so the thing that decides whether a person actually
@@ -3323,7 +3360,10 @@ function createAgentInner(opts) {
   }
   return {
     outcome: OUTCOME.CREATED,
-    because: `${shown} is set up and starting`,
+    // #2099: honest about liveness. Confirmed up -> the confident line; not
+    // confirmed within the window -> say so plainly (still CREATED: the job is
+    // installed and self-starting, it just has not shown up yet).
+    because: cameUp ? `${shown} is set up and starting` : `${shown} is set up, but ${cameUpBecause}`,
     steps,
     firstAction: role.firstAction,
     // Where it actually is, so no screen has to rebuild this path and be wrong

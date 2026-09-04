@@ -42,6 +42,11 @@ process.env.AGENT_WORKFORCE_HOME = nodePath.join(SANDBOX, 'home');
 // It also made two assertions vacuous: `existsSync(supervisorPath())` passed off
 // a PREVIOUS run's leftovers whatever this creation did.
 process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'support');
+// #2099: bound the post-bootstrap session-liveness poll so a create test whose
+// stub does not answer `has-session` ok cannot wait out the real (~10s) window.
+// The generic ok:true recorder appears immediately regardless; this only caps a
+// genuine miss. A test that wants a specific value overrides it in-body.
+process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS = process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS || '50';
 // ⚠️ AND THE FOURTH ROOT, added the day creation started answering Claude
 // Code's trust question. Without it every successful creation in this suite
 // READ AND REWROTE THE OPERATOR'S OWN ~/.claude.json — a 100KB file holding
@@ -388,12 +393,13 @@ test('the agent is started the same way it will be started every time after', ()
   const r = create.createAgent({ ...BINS, name: 'one-path', role: 'pm' });
 
   assert.equal(r.outcome, create.OUTCOME.CREATED, r.because);
-  // ⚠️ Exactly ONE command STARTS anything. The other call is the read-only
-  // `launchctl print` probe that asks whether this name already has a service
-  // loaded, so it is excluded by name rather than by count -- counting alone
-  // would have to be edited every time a read is added, which is how a count
-  // assertion stops meaning what it says.
-  const starting = calls.filter(([, a]) => a && a[0] !== 'print');
+  // ⚠️ Exactly ONE command STARTS anything. The other calls are READ-ONLY
+  // probes -- `launchctl print` (does this name already have a service loaded?)
+  // and, since #2099, `tmux has-session` (did a live session actually come up
+  // after bootstrap?) -- so they are excluded by NAME rather than by count.
+  // Counting alone would have to be edited every time a read is added, which is
+  // how a count assertion stops meaning what it says (this comment's own point).
+  const starting = calls.filter(([, a]) => a && a[0] !== 'print' && a[0] !== 'has-session');
   assert.equal(starting.length, 1, 'creation ran more than the one command that starts the agent');
   const [file, args] = starting[0];
   assert.match(file, /launchctl$/, 'the agent was started by something other than its own job');
@@ -809,8 +815,58 @@ test('a write that fails stops the creation instead of loading a job that cannot
   const calls2 = recorder();
   const ok = create.createAgent({ ...BINS, name: 'half-made-2', role: 'pm' });
   assert.equal(ok.outcome, create.OUTCOME.CREATED, ok.because);
-  assert.equal(calls2.filter(([, a]) => a && a[0] !== 'print').length, 1,
+  // Exclude the read-only probes by name (see the note in the one-path test):
+  // `print` (already-loaded?) and, since #2099, `has-session` (did it come up?).
+  assert.equal(calls2.filter(([, a]) => a && a[0] !== 'print' && a[0] !== 'has-session').length, 1,
     'the control did not actually load a job');
+});
+
+test('#2099: a create whose session comes up records "saw it come up" and says it is starting', () => {
+  // The generic recorder answers ok:true for every command incl. has-session,
+  // so the liveness probe sees the session immediately.
+  const calls = recorder();
+  create.setDryRun(false);
+  const r = create.createAgent({ ...BINS, name: 'came-up', role: 'pm' });
+  assert.equal(r.outcome, create.OUTCOME.CREATED, r.because);
+  assert.ok(r.steps.some((s) => s.label === 'saw it come up' && s.ok),
+    'the liveness confirmation step is missing or not ok');
+  assert.match(r.because, /set up and starting/);
+  assert.ok(calls.some(([, a]) => a && a[0] === 'has-session'),
+    'no has-session liveness probe ran, so nothing verified the agent came up');
+});
+
+test('#2099: a create whose session NEVER comes up is CREATED (non-fatal), NOT rolled back, and says so honestly', () => {
+  // 🛑 THE LOAD-BEARING TEST. A bootstrapped job whose runner never produces a
+  // session used to report all steps green (the #2099 bug). Now it records an
+  // honest red "saw it come up" step and a "watch the board" message -- but it
+  // must STILL be CREATED, never rolled back: has-session right after bootstrap
+  // is a race, so a slow-but-healthy agent can miss the window, and tearing it
+  // back down (OUTCOME.PARTIAL) would be a worse bug than the one being fixed.
+  const prev = process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS;
+  process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS = '30'; // don't wait real seconds
+  const calls = [];
+  // setRunner FIRST, then setDryRun(false): leaving dry-run with no runner is refused.
+  create.setRunner((file, args) => {
+    calls.push([file, args]);
+    if (args && args[0] === 'has-session') return { ok: false, code: 1 }; // never comes up
+    return { ok: true, stdout: '' };
+  });
+  create.setDryRun(false);
+  try {
+    const r = create.createAgent({ ...BINS, name: 'never-up', role: 'pm' });
+    // Non-fatal: CREATED, not the PARTIAL that the destructive !started rollback returns.
+    assert.equal(r.outcome, create.OUTCOME.CREATED, r.because);
+    assert.ok(r.steps.some((s) => s.label === 'started it' && s.ok), 'bootstrap should have succeeded');
+    assert.ok(r.steps.some((s) => s.label === 'wrote its instructions' && s.ok), 'the agent was half-made');
+    // The honest liveness miss is recorded, not hidden behind six green steps.
+    assert.ok(r.steps.some((s) => s.label === 'saw it come up' && !s.ok), 'the never-up miss is not recorded');
+    assert.match(r.because, /did not come up/);
+    assert.match(r.because, /watch the board/);
+  } finally {
+    if (prev === undefined) delete process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS;
+    else process.env.AGENT_WORKFORCE_SESSION_VERIFY_MS = prev;
+    create.setRunner(null);
+  }
 });
 
 test('the startup script will not kill a session it cannot prove is ours', () => {
