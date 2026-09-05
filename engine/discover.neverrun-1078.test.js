@@ -92,6 +92,47 @@ test('#1078 END TO END: a never-run agent appears in found().agents, so the scre
   assert.equal(hit.name, 'e2e-agent');
 });
 
+test('#1078 BLOCKER: an agent CREATED, never run, then REMOVED is NOT resurrected', () => {
+  // remove() leaves the plist + worker dir on disk (its Restore button depends on
+  // that), so a removed never-run agent has exactly foundCreated's shape. It must
+  // NOT come back on the next board load.
+  const dir = createAgentOnDisk('removedone');
+  const removedFile = path.join(store.ROOT, 'removed.json');
+  fs.mkdirSync(path.dirname(removedFile), { recursive: true });
+  fs.writeFileSync(removedFile, JSON.stringify([{ name: 'removedone', removedAt: '2026-09-04T00:00:00Z' }]));
+  try {
+    assert.equal(discover.foundCreated(undefined).agents.some((a) => a.dir === dir), false,
+      'a removed agent was resurrected as a discovery');
+    assert.equal(discover.found().agents.some((a) => a.dir === dir), false,
+      'found() resurrected a removed agent');
+  } finally {
+    fs.rmSync(removedFile, { force: true });
+  }
+});
+
+test('#1078 fail-CLOSED: a corrupt/unreadable removed.json surfaces NOTHING, never resurrects', () => {
+  // isRemoved reads through the fail-OPEN readRemoved; foundCreated uses the
+  // fail-CLOSED removedNames() because it is a caller about to ACT (put an agent on
+  // the board). A removed list it cannot read must refuse, not show everyone.
+  createAgentOnDisk('wouldshow');
+  const removedFile = path.join(store.ROOT, 'removed.json');
+  fs.mkdirSync(path.dirname(removedFile), { recursive: true });
+  fs.writeFileSync(removedFile, 'not json at all {');   // corrupt -> removedNames().ok === false
+  try {
+    assert.equal(discover.foundCreated(undefined).agents.length, 0,
+      'an unreadable removed.json failed OPEN and risked resurrecting a removed agent');
+  } finally {
+    fs.rmSync(removedFile, { force: true });
+  }
+});
+
+test('#1078 a codex-runner created agent carries runner:codex (never offered as claude)', () => {
+  const dir = createAgentOnDisk('codexguy', { runner: 'codex' });
+  const hit = discover.foundCreated(undefined).agents.find((a) => a.dir === dir);
+  assert.ok(hit);
+  assert.equal(hit.runner, 'codex', 'the runner did not ride the plist (#245)');
+});
+
 test('#1078 CONTROL: no created agents -> foundCreated finds nothing, does not throw', () => {
   // Prove the walk can return zero, so a non-zero result above means it looked.
   // A fresh launch dir with no Kosmos plists.

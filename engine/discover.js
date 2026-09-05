@@ -386,12 +386,33 @@ function foundCodex(roster) {
  * person, the "wrong list is used" danger the card names. A run adds live
  * state/identity on top through the transcript path; existence no longer waits on it.
  *
- * ⚠️ SAME RETURN SHAPE + RULES as found()/foundCodex, and the same sandbox refusal:
- * a declared fixture gets nothing rather than the real machine's LaunchAgents.
+ * ⚠️ RETURNS `{ agents }` (no `unreadable`): a plist that is not a valid Kosmos job
+ * is simply skipped, not counted as an unreadable agent, so there is no unreadable
+ * bucket to report -- unlike found()/foundCodex which carry `unreadable`. The merge
+ * site reads only `.agents`. Same dedup RULE as those (keyed on the folder) and the
+ * same sandbox refusal: a declared fixture gets nothing rather than the real
+ * machine's LaunchAgents.
  */
 function foundCreated(roster) {
   if (status.sandboxIsInconsistent()) return { agents: [] };
   const create = require('./create');
+  const remove = require('./remove');
+  /* 🛑 A REMOVED AGENT IS NOT A DISCOVERY (blocker, iteration 1). remove()
+     deliberately LEAVES the plist and worker dir on disk -- its Restore button
+     depends on that -- so a Kosmos agent created, never run, then explicitly
+     removed has EXACTLY the shape this function surfaces (a valid job + an
+     existing dir). Without this guard the next board load resurrects an agent the
+     operator just removed. found()'s adoptable path guards the analog with
+     declined()/dismissed(); this is the created-source equivalent.
+     🔑 FAIL CLOSED via removedNames(), NOT isRemoved(): isRemoved reads through
+     the fail-OPEN readRemoved (a corrupt/unreadable removed.json reads as "nothing
+     removed"), and remove.js's own doctrine is that a caller ABOUT TO ACT -- which
+     this is, it puts an agent back on the board, the one thing removal prevents --
+     must get the failure and refuse, not an empty list. So if the removed list is
+     unreadable we surface NOTHING rather than risk resurrecting a removed agent. */
+  const removed = remove.removedNames();
+  if (!removed.ok) return { agents: [] };
+  const removedSet = new Set(removed.names.map((n) => create.cleanName(n)));
   const byDir = new Map();
   let files;
   try { files = fs.readdirSync(create.AGENTS_DIR); } catch { return { agents: [] }; }
@@ -406,6 +427,7 @@ function foundCreated(roster) {
     let job = null;
     try { job = create.readJob(name); } catch { job = null; }
     if (!job) continue;
+    if (removedSet.has(create.cleanName(name))) continue;   // explicitly removed -> not a discovery
     const dir = create.workerDir(name);
     /* A job whose worker dir is gone is a stale leftover, not an agent to offer --
        connecting/acting needs the folder. Same existence discipline found() applies
