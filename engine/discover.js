@@ -402,8 +402,11 @@ function foundCreated(roster) {
      depends on that -- so a Kosmos agent created, never run, then explicitly
      removed has EXACTLY the shape this function surfaces (a valid job + an
      existing dir). Without this guard the next board load resurrects an agent the
-     operator just removed. found()'s adoptable path guards the analog with
-     declined()/dismissed(); this is the created-source equivalent.
+     operator just removed. This guard is the CREATED source's own: found()'s
+     transcript walk does not filter removed.json today (a run-then-removed agent
+     is still listed there -- pre-existing, out of this card's never-run scope, and
+     worth a separate decision on whether found() should filter removed centrally),
+     so this closes the never-run door the resurrection came through, not that one.
      🔑 FAIL CLOSED via removedNames(), NOT isRemoved(): isRemoved reads through
      the fail-OPEN readRemoved (a corrupt/unreadable removed.json reads as "nothing
      removed"), and remove.js's own doctrine is that a caller ABOUT TO ACT -- which
@@ -444,9 +447,10 @@ function foundCreated(roster) {
       name: (typeof profile.displayName === 'string' && profile.displayName) ? profile.displayName : name,
       role: (typeof profile.role === 'string' && profile.role) ? profile.role : null,
       instructions: path.join(dir, 'CLAUDE.md'),
-      /* So a screen never offers a Codex row as a Claude one; the runner rides the
-         plist (#245), absent means claude. */
-      runner: job.runner || 'claude',
+      /* So a screen never offers a Codex row as a Claude one. readJob already
+         defaults runner to 'claude' when the plist has no ninth arg (#245), so
+         job.runner is always a non-empty string. */
+      runner: job.runner,
       already: alreadyIn(dir, roster),
     });
   }

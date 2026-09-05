@@ -133,6 +133,25 @@ test('#1078 a codex-runner created agent carries runner:codex (never offered as 
   assert.equal(hit.runner, 'codex', 'the runner did not ride the plist (#245)');
 });
 
+test('#1078 a RUN agent that ALSO has a Kosmos plist is ONE row, and the RUN row wins', () => {
+  // Locks the merge's `!byDir.has(a.dir)` guard: once an agent has run, found()'s
+  // transcript walk sets byDir[cwd] with the transcript-derived identity, and
+  // foundCreated must NOT overwrite it. Count alone is vacuous here (byDir is a Map
+  // keyed on dir, so same dir is one entry regardless), so this asserts WHICH entry
+  // wins by making the two sources disagree: the CLAUDE.md/transcript identity says
+  // "Ranagent", the profile says "ProfileName". The transcript row must win.
+  const dir = createAgentOnDisk('ranagent');   // plist + worker dir
+  fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# You are Ranagent\n\nA test agent.\n');
+  store.writeProfile('ranagent', { displayName: 'ProfileName' });   // deliberately different
+  const proj = path.join(process.env.AGENT_WORKFORCE_CONFIG_ROOT, 'projects', 'ranagent-proj');
+  fs.mkdirSync(proj, { recursive: true });
+  fs.writeFileSync(path.join(proj, 'session.jsonl'), JSON.stringify({ cwd: dir, type: 'user' }) + '\n');
+  const rows = discover.found().agents.filter((a) => a.dir === dir);
+  assert.equal(rows.length, 1, 'a run agent with a matching plist was double-listed');
+  assert.equal(rows[0].name, 'Ranagent',
+    'foundCreated overwrote the run agent\'s transcript identity (the !byDir.has guard failed)');
+});
+
 test('#1078 CONTROL: no created agents -> foundCreated finds nothing, does not throw', () => {
   // Prove the walk can return zero, so a non-zero result above means it looked.
   // A fresh launch dir with no Kosmos plists.
