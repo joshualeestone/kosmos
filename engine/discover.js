@@ -364,6 +364,73 @@ function foundCodex(roster) {
   return { agents: kept, unreadable };
 }
 
+/**
+ * Kosmos agents that exist on this computer but have NEVER RUN (#1078).
+ *
+ * 🛑 THE DEFECT THIS CLOSES. `found()` reaches a folder only through
+ * `~/.claude/projects`, which Claude writes only when it RUNS there. An agent
+ * Kosmos created has a launchd job, a profile and a worker dir BEFORE its first
+ * run, but no transcript -- so it was invisible, and a person holding two unrun
+ * agents was told to "create your first". Josh called the first incarnation of
+ * this "the most catastrophic flaw in the entire system"; reading the disk instead
+ * of tmux fixed the case it was written for, and this is the case that fix cannot
+ * reach.
+ *
+ * 🔑 A KOSMOS-OWNED SOURCE, the Mac analog of the win32 ownership record
+ * (engine/win32sessions, #2174): list the agents WE created -- their plists under
+ * create.AGENTS_DIR -- keyed on the deterministic worker dir. This is reliable BY
+ * CONSTRUCTION and is what lets detection "no longer be wrong about it" (the
+ * condition on which #1078's silent empty-arm copy was parked): an agent is listed
+ * because we made it (a VALID Kosmos job whose worker dir still exists), never
+ * because a folder was parsed as one -- so it cannot list a project folder as a
+ * person, the "wrong list is used" danger the card names. A run adds live
+ * state/identity on top through the transcript path; existence no longer waits on it.
+ *
+ * ⚠️ SAME RETURN SHAPE + RULES as found()/foundCodex, and the same sandbox refusal:
+ * a declared fixture gets nothing rather than the real machine's LaunchAgents.
+ */
+function foundCreated(roster) {
+  if (status.sandboxIsInconsistent()) return { agents: [] };
+  const create = require('./create');
+  const byDir = new Map();
+  let files;
+  try { files = fs.readdirSync(create.AGENTS_DIR); } catch { return { agents: [] }; }
+  const PREFIX = create.serviceLabel('');   // "com.kosmos.agent."
+  const SUFFIX = '.plist';
+  for (const f of files) {
+    if (!f.startsWith(PREFIX) || !f.endsWith(SUFFIX)) continue;
+    const name = f.slice(PREFIX.length, f.length - SUFFIX.length);
+    /* readJob validates the plist is a real Kosmos job (name charset + the
+       ProgramArguments shape); a foreign or malformed plist under the prefix
+       returns null and is not one of ours. */
+    let job = null;
+    try { job = create.readJob(name); } catch { job = null; }
+    if (!job) continue;
+    const dir = create.workerDir(name);
+    /* A job whose worker dir is gone is a stale leftover, not an agent to offer --
+       connecting/acting needs the folder. Same existence discipline found() applies
+       to a moved agent's ghost row. */
+    let there = false;
+    try { there = fs.statSync(dir).isDirectory(); } catch { there = false; }
+    if (!there || byDir.has(dir)) continue;
+    let profile = {};
+    try { profile = store.readProfile(name) || {}; } catch { profile = {}; }
+    byDir.set(dir, {
+      dir,
+      /* Act on the machine name, speak the display name: the profile's displayName
+         when it differs from the slug, else the slug create filed it under. */
+      name: (typeof profile.displayName === 'string' && profile.displayName) ? profile.displayName : name,
+      role: (typeof profile.role === 'string' && profile.role) ? profile.role : null,
+      instructions: path.join(dir, 'CLAUDE.md'),
+      /* So a screen never offers a Codex row as a Claude one; the runner rides the
+         plist (#245), absent means claude. */
+      runner: job.runner || 'claude',
+      already: alreadyIn(dir, roster),
+    });
+  }
+  return { agents: [...byDir.values()] };
+}
+
 function found() {
   let roots;
   try { roots = status.configRoots(); } catch (err) {
@@ -552,6 +619,13 @@ function found() {
        knows how to act on. */
     const codex = foundCodex(roster);
     for (const a of codex.agents) if (!byDir.has(a.dir)) byDir.set(a.dir, a);
+
+    /* 🛑 KOSMOS-CREATED-BUT-NEVER-RUN AGENTS, merged here for the SAME reason codex
+       is (#1078): an exported walk nothing invokes is a merged-but-inert fix. Only
+       agents no transcript/codex source already reached (never run) are added, so a
+       run agent's live row always wins; existence stops depending on a transcript. */
+    const created = foundCreated(roster);
+    for (const a of created.agents) if (!byDir.has(a.dir)) byDir.set(a.dir, a);
 
   /* Stable and human: by the name a person would look for. */
   const agents = [...byDir.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -1460,6 +1534,7 @@ function disconnect(name) {
 
 module.exports = { alreadyIn,
   foundCodex,
+  foundCreated,
   codexIdentity,
   runningUnderName, found, scan, connect, disconnect, dismissed, dismiss, DISMISS_FILE,
   declined, decline, undecline, DECLINED_FILE,
