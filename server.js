@@ -6835,7 +6835,12 @@ const server = http.createServer((req, res) => {
           if (fd !== null) { try { fs.closeSync(fd); } catch { /* already gone */ } }
         }
 
-        const parsed = agentfile.importAgent(text, { identityFromText, nameUsable: create.nameUsable, nameProblem: create.nameProblem });
+        /* #4 FAMILY-4: pass the source basename so a file NAMED as a provider's
+           agent-instructions file (CLAUDE.md/AGENTS.md/GEMINI.md) is recognized even
+           when its text carries no "You are" line. This route reads a real file by
+           path, so the name is available (the paste route /api/agent-import has no
+           filename and is deliberately left unchanged). */
+        const parsed = agentfile.importAgent(text, { identityFromText, nameUsable: create.nameUsable, nameProblem: create.nameProblem, filename: path.basename(file) });
         if (!parsed.ok) { sendJson(res, 200, { ok: false, because: parsed.because }); return; }
         sendJson(res, 200, {
           ok: true,
@@ -6844,6 +6849,11 @@ const server = http.createServer((req, res) => {
           provider: parsed.provider,
           instructions: parsed.body,
           recognizedFromContent: parsed.recognizedFromContent,
+          /* #4 FAMILY-4: true when the file was recognized by its NAME (a provider
+             agent-instructions filename) rather than its content. Absent otherwise,
+             so existing callers are unaffected; the empty name drives the same
+             offer-to-name form prompt either way. */
+          recognizedFromFilename: parsed.recognizedFromFilename,
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || 400, { error: String((err && err.message) || err) }));

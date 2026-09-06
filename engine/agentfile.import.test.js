@@ -120,6 +120,47 @@ test('#4 CONTROL: a file that introduces NOBODY is still rejected (never accept 
   assert.equal(out.ok, false, 'a non-agent markdown file must not be accepted as an agent');
 });
 
+test('#4 FAMILY-4: a file NAMED as a provider agent file is recognized even with no "You are" line', () => {
+  // A CLAUDE.md / AGENTS.md / GEMINI.md is an agent file by its name -- Claude,
+  // OpenAI/Codex and Gemini each read one of these -- so a person whose file has no
+  // "You are ..." line (a role-first brief, a bare instructions dump) is recognized
+  // by the filename and asked to name the agent, rather than rejected. The content
+  // here deliberately does NOT introduce an agent, so ONLY the filename can rescue it.
+  const noIntro = '# Notes\n\nKeep the site up. Check the logs each morning.\n';
+  for (const filename of ['CLAUDE.md', 'AGENTS.md', 'GEMINI.md', 'claude.md', 'AGENTS.MD']) {
+    const out = agentfile.importAgent(noIntro, { ...deps, filename });
+    assert.equal(out.ok, true, filename + ' should be recognized by name: ' + out.because);
+    assert.equal(out.recognizedFromFilename, true, 'recognized by name, not content: ' + filename);
+    assert.equal(out.recognizedFromContent, undefined, 'it was NOT recognized from content: ' + filename);
+    assert.equal(out.displayName, '', 'no name is in the content, so the form asks (offer-to-name): ' + filename);
+    assert.equal(out.name, '', 'no machine name either, for the form to require: ' + filename);
+    assert.equal(out.body, noIntro, 'the whole file is the instructions: ' + filename);
+  }
+});
+
+test('#4 FAMILY-4 CONTROL: the SAME no-intro content is still rejected without a recognized filename', () => {
+  // The rescue is gated on the filename, so the exact content that CLAUDE.md accepts
+  // above must stay rejected when the name is not a provider agent file -- and when
+  // no filename is supplied at all (a paste). This is the arm that proves the
+  // filename, not the content, is doing the work.
+  const noIntro = '# Notes\n\nKeep the site up. Check the logs each morning.\n';
+  assert.equal(agentfile.importAgent(noIntro, { ...deps, filename: 'notes.md' }).ok, false, 'a non-agent filename must not rescue non-agent content');
+  assert.equal(agentfile.importAgent(noIntro, { ...deps, filename: 'README.md' }).ok, false, 'README.md is not a provider agent file');
+  assert.equal(agentfile.importAgent(noIntro, deps).ok, false, 'no filename (a paste) leaves the content refused, unchanged');
+});
+
+test('#4 FAMILY-4: content recognition takes precedence over the filename (name is still parsed)', () => {
+  // A CLAUDE.md that DOES introduce an agent must go through the content path, not the
+  // offer-to-name filename path, so a parseable name is still pre-filled rather than
+  // asked for. The filename rescue is only for content that names nobody.
+  const withIntro = '# You are Lil Nacho, project manager.\n\nYou keep the team on track.\n';
+  const out = agentfile.importAgent(withIntro, { ...deps, filename: 'CLAUDE.md' });
+  assert.equal(out.ok, true, out.because);
+  assert.equal(out.recognizedFromContent, true, 'the content named the agent, so content recognition wins');
+  assert.equal(out.recognizedFromFilename, undefined, 'the filename path was not taken');
+  assert.equal(out.displayName, 'Lil Nacho', 'the parseable name is used, not an empty offer-to-name');
+});
+
 test('#1939: a display name that slugs to nothing returns an empty name for the form', () => {
   /* The create form requires a name; when the display name has no [a-z0-9] to slug
      (a non-Latin name here), import returns name:'' and lets the form ask, rather

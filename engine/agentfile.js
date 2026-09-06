@@ -134,8 +134,19 @@ function suggestName(displayName, deps) {
    not match. */
 const INTRODUCES = /^[ \t]*(?:#+[ \t]*)?You are\s/mi;
 
+/* #4 FAMILY-4: the per-provider agent-instructions filenames. A file NAMED one of
+   these IS an agent file by definition -- Claude reads CLAUDE.md, OpenAI/Codex reads
+   AGENTS.md, Gemini reads GEMINI.md -- so it is recognized even when its text carries
+   no "You are ..." line. Deliberately the EXACT provider filenames, not any `*.md`:
+   the whole point of #4's CONTROL is that arbitrary markdown must never be swept in,
+   and a name is a far weaker signal than an intro line, so it is admitted only for
+   the names that mean "agent" and nothing else. Basename, case-insensitive (a
+   downloaded copy may be `claude.md` or `AGENTS.MD`). */
+const AGENT_FILENAMES = /^(?:CLAUDE|AGENTS|GEMINI)\.md$/i;
+
 function importFromInstructions(src, deps) {
   const identity = deps.identityFromText(src);
+  const filename = deps && typeof deps.filename === 'string' ? deps.filename : '';
   if (!identity || !identity.displayName) {
     /* #4 (Josh 0.6.39): being too strict on the exact format rejected real agent
        files. If the text INTRODUCES an agent (a "You are ..." line) but the name is
@@ -146,9 +157,21 @@ function importFromInstructions(src, deps) {
     if (INTRODUCES.test(src)) {
       return { ok: true, name: '', displayName: '', provider: null, body: src, recognizedFromContent: true, needsName: true };
     }
-    /* Genuinely not an agent file: nothing introduces an agent. Name the wrong KIND
-       and point at the two real options, rather than the old "it has no header"
-       which invited a retry. */
+    /* #4 FAMILY-4: content did not introduce an agent, but the file is NAMED as a
+       provider's agent-instructions file (CLAUDE.md / AGENTS.md / GEMINI.md), which
+       is itself the signal. Recognize it and let the person name it (offer-to-name,
+       same shape as the intro path), rather than rejecting a real agent file for
+       lacking a "You are" line. `recognizedFromFilename` records HOW it was
+       recognized (distinct from `recognizedFromContent`, which would be a false
+       claim here); the empty name drives the same form prompt either way. Only the
+       no-frontmatter path reaches here -- a present-but-non-Kosmos `---` header
+       stays the ambiguous strict-refusal case importAgent handles above. */
+    if (AGENT_FILENAMES.test(filename)) {
+      return { ok: true, name: '', displayName: '', provider: null, body: src, recognizedFromFilename: true, needsName: true };
+    }
+    /* Genuinely not an agent file: nothing introduces an agent and its name is not a
+       provider's agent-instructions file. Name the wrong KIND and point at the two
+       real options, rather than the old "it has no header" which invited a retry. */
     return { ok: false, because:
       'this file has no Kosmos header and its text does not introduce an agent. '
       + 'Choose the file you exported from Kosmos, or an instructions file whose text '
@@ -275,10 +298,13 @@ function exportAgent(name, deps) {
  * `ok:true` as a fully-validated agent name. That is why import does not create.
  *
  * @param {string} text the file contents
- * @param {{identityFromText: (s: string) => object|null, nameUsable: (s: string) => boolean}} deps
+ * @param {{identityFromText: (s: string) => object|null, nameUsable: (s: string) => boolean, filename?: string}} deps
  *   injected so this module stays dependency-free (it requires nothing) and cannot
  *   form a require cycle with status.js/create.js, where these live. Pass the real
- *   functions: `status.identityFromText` and `create.nameUsable`.
+ *   functions: `status.identityFromText` and `create.nameUsable`. `filename`
+ *   (optional, the source file's basename) lets the no-header path recognize a
+ *   provider agent-instructions file (CLAUDE.md/AGENTS.md/GEMINI.md) by name; a
+ *   paste has none, so it is only supplied by the disk-file import route.
  * @returns {{ok: boolean, name?: string, displayName?: string, provider?: string|null, body?: string, because?: string}}
  */
 function importAgent(text, deps) {
@@ -288,6 +314,9 @@ function importAgent(text, deps) {
   // instructions path uses it so a DERIVED name suggestion never bounces on the
   // create form; absent, suggestName falls back to the nameUsable path-safety gate.
   const nameProblem = deps && deps.nameProblem;
+  // Optional: the source basename, so the no-header path can recognize a provider
+  // agent-instructions file by name (#4 FAMILY-4). Absent on a paste.
+  const filename = deps && deps.filename;
   if (typeof identityFromText !== 'function' || typeof nameUsable !== 'function') {
     return { ok: false, because: 'import needs the identity parser and the name check' };
   }
@@ -329,7 +358,7 @@ function importAgent(text, deps) {
   // left to the strict refusal below: it is genuinely ambiguous (a botched export
   // vs a file with unrelated frontmatter), so we do not reinterpret it here.
   if (!m) {
-    return importFromInstructions(src, { identityFromText, nameUsable, nameProblem });
+    return importFromInstructions(src, { identityFromText, nameUsable, nameProblem, filename });
   }
 
   // (2) the self-identifying marker. A `---` header that is not ours; refuse whole.
