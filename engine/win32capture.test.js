@@ -49,7 +49,7 @@ test('#570 capture joins recorded-name -> sessionId -> live status (NOT by live 
 
 test('#570 the join keys on flat(name) and rejects invisible names, matching what the roster emits', () => {
   // A recorded name carrying a tab: the roster emits the FLATTENED session name
-  // (win32roster.flat -> single space), so the capture must key on the same
+  // (win32live.flat -> single space), so the capture must key on the same
   // flattened value or the join silently misses.
   const cap = win32capture.make({
     run: () => [live('sid-tab', 'busy', 'x'), live('sid-blank', 'idle', 'y')],

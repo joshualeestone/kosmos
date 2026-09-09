@@ -44,47 +44,20 @@
  * `tmux list-panes` does. Returning "" would report an empty machine off a look
  * that never happened -- the false-zero this whole module family exists to stop.
  */
-const { execFileSync } = require('node:child_process');
-const win32sessions = require('./win32sessions');
+/* 📌 THE JOIN MOVED OUT, THE POLICY STAYED. Everything above about WHICH
+   sessions may be emitted is still this module's rule; what it no longer owns is
+   the DERIVATION of "live session + ownership record -> the board's name", which
+   `engine/win32live` now holds as the single definition for all three win32
+   readers (this one, win32capture, runningas). The two fail-closed properties are
+   unchanged and enforced there -- see win32live's header, which re-states them
+   and the re-applied validId/validName gates. `flat` and `defaultRun` moved with
+   it because they are part of that read, not part of PANE_COLUMNS formatting. */
+const win32live = require('./win32live');
 
 /* The synthesized command. See the header: classifies as a Claude agent via
    isClaudeCommand, but is NOT a version string, so the ownership process arm
    (isNativeClaude) stays off and the claim is the sole ownership evidence. */
 const WIN32_COMMAND = 'claude.exe';
-
-/* A tab or newline in a field would break the PANE_COLUMNS framing (tab-separated,
-   one row per line). Agent names from `claude agents --json` do not contain them,
-   but a field is caller-external text, so flatten defensively rather than smuggle
-   a row break. */
-function flat(v) {
-  return String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ');
-}
-
-/**
- * Default exec: run `claude agents --json` and parse it. Returns the array, or
- * null on ANY failure (claude missing, non-zero exit, unparseable) so the caller
- * refuses honestly. Never throws.
- */
-function defaultRun() {
-  let out;
-  try {
-    // Resolve `claude` through the codebase's ONE runner-resolution seam
-    // (engine/runners.resolveBin) so the AGENT_WORKFORCE_CLAUDE_BIN sandbox
-    // override is honoured, exactly like every other claude invocation
-    // (connect/create/machine/subscription) rather than a second bare `claude`.
-    const bin = require('./runners').resolveBin('claude').bin;
-    // ⚠️ maxBuffer RAISED to 16 MiB for the SAME reason machine.js:43-50 did:
-    // a busy machine with many concurrent sessions makes `claude agents --json`
-    // large (long cwd/name fields), and Node's 1 MiB default would make
-    // execFileSync throw -> null -> the whole roster blanks on a healthy box.
-    out = execFileSync(bin, ['agents', '--json'], { encoding: 'utf8', timeout: 15000, maxBuffer: 16 * 1024 * 1024 });
-  } catch {
-    return null;
-  }
-  let parsed;
-  try { parsed = JSON.parse(out); } catch { return null; }
-  return Array.isArray(parsed) ? parsed : null;
-}
 
 /**
  * Build the paneSource function to hand to `status.setPaneSource` on win32.
@@ -98,46 +71,25 @@ function defaultRun() {
  *   failed look.
  */
 function make(opts) {
-  const run = opts && typeof opts.run === 'function' ? opts.run : defaultRun;
-  const record = opts && opts.record ? opts.record : win32sessions;
+  const run = opts && typeof opts.run === 'function' ? opts.run : undefined;
+  const record = opts && opts.record ? opts.record : undefined;
   return function win32PaneSource() {
-    const agents = run();
+    // THE join, not a copy of it. Every fail-closed gate (recorded-only, validId,
+    // validName) and the recorded-name-then-live-name resolution live in
+    // win32live, so the name emitted here is the SAME STRING win32capture and
+    // runningas look a session up by -- by construction rather than by comment.
+    const owned = win32live.entries({ run, record });
     // NULL, not "": a failed look must refuse, never read as an empty machine.
-    if (!Array.isArray(agents)) return null;
-    const owned = record.read();
+    if (owned === null) return null;
     const lines = [];
-    for (const a of agents) {
-      if (!a || typeof a !== 'object') continue;
-      const id = a.sessionId;
-      // Re-validate the live id against the SAME gate record() writes under, so the
-      // record store is the sole trust root EXPLICITLY, not merely by construction.
-      // Without this the loop would trust that owned's keys are all well-formed; that
-      // holds today (record() enforces validId), but a hand-corrupted store plus a
-      // matching live id is the one path it does not close -- e.g. JSON.parse of
-      // `{"__proto__":...}` yields an OWN "__proto__" key, which validId rejects here.
-      if (!win32sessions.validId(id)) continue;
-      // FAIL CLOSED: emit ONLY sessions Kosmos created. An unrecorded session
-      // (the operator's own) is never put on the board.
-      if (!Object.prototype.hasOwnProperty.call(owned, id)) continue;
-      const rec = owned[id] || {};
-      // The claim must MATCH the pane's name (status.isNamedOurs), so the emitted
-      // name and claim are the SAME value. Prefer the recorded name (what Kosmos
-      // filed it under) and fall back to the live name.
-      const name = flat(rec.name || a.name || '');
-      // Re-check the name against the SAME visible-char gate record() writes under,
-      // for the SAME reason validId is re-checked above: a hand-corrupted store could
-      // hold a whitespace/zero-width name that a bare truthiness test (and status.js's
-      // own .trim(), which does not strip U+200B) would pass, emitting a degenerate
-      // invisible row that reads as ours. One definition (win32sessions.validName),
-      // two call sites -- symmetric with the id gate, not a duplicated regex.
-      if (!win32sessions.validName(name)) continue;
-      const runner = flat(rec.runner || '');
+    for (const e of owned) {
       // PANE_COLUMNS order: session \t pane \t command \t inMode \t claim \t runner \t title
       // pane "0.0" (one synthetic pane per session); inMode "0" (never copy-mode
       // -> typeable); command WIN32_COMMAND (agent, not process-arm-ours); claim
-      // = name (ownership); title = name (state comes from the capture seam, not
-      // the roster).
-      lines.push([name, '0.0', WIN32_COMMAND, '0', name, runner, name].join('\t'));
+      // = name (ownership, and it must MATCH the session column for
+      // status.isNamedOurs, so the same value is written twice on purpose);
+      // title = name (state comes from the capture seam, not the roster).
+      lines.push([e.name, '0.0', WIN32_COMMAND, '0', e.name, e.runner, e.name].join('\t'));
     }
     // Trailing newline so the last row parses like every other (matches tmux's
     // own output shape); an empty roster is a valid, readable answer (no agents),
@@ -146,4 +98,9 @@ function make(opts) {
   };
 }
 
-module.exports = { make, defaultRun, WIN32_COMMAND, flat };
+/* `defaultRun` and `flat` are NOT re-exported from here any more. They live in
+   `engine/win32live` with the join they belong to, and a passthrough would be a
+   second NAME for one thing -- the softer form of the duplication this change
+   removes. Nothing outside this file ever used them (measured across the repo);
+   `WIN32_COMMAND` is still exported because `status.js` reads it. */
+module.exports = { make, WIN32_COMMAND };
