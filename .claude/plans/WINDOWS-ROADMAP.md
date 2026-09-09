@@ -160,7 +160,7 @@ missing is the act of updating itself.
 
 ---
 
-## 3b. The pattern the survey actually found
+## 3b. The pattern the survey actually found — ✅ CLOSED 2026-09-09
 
 🛑 SEVERAL MODULES ASK "DOES THIS AGENT HAVE A STARTUP JOB?" BY LOOKING FOR A
 `.plist`. Windows never writes one — it registers a Scheduled Task — so these do
@@ -168,21 +168,41 @@ not refuse, they answer **false, confidently, and wrongly**. This is the same
 shape as the three tmux gates: one question, asked in several places, each one
 needing to be found separately.
 
-| Where | What it gets wrong on Windows |
-|---|---|
-| `engine/register.js:245` | `job: fs.existsSync(create.plistPath(name))` — feeds the very screen that exists to answer "will this agent be here after I restart?", and tells a Windows user NO for every agent. R8 measured the opposite. |
-| `engine/delete-leftover.js:184` | cannot see a leftover Scheduled Task, so "free the name" can free a name while a task stays registered |
-| `engine/status.js:4166` | a fresh Windows agent gets "made before Kosmos recorded this" — false, Kosmos just made it |
+✅ **FIXED.** There is now ONE answer — `create.jobPresence(name, platform)` —
+and it is three-valued: `yes` / `no` / **`unknown`**, because "we could not look"
+is not "no". `create.hasJob` and `create.jobMissing` are re-expressed on it, so
+`discover.js`'s four readers were corrected without being touched. Measured on
+the box, before → after, against three live registrations plus one orphan task:
 
-🔑 AND `create.js` ALREADY KNOWS BETTER. `disabledJobs()`/`runningJobs()` fail
+    winreh-2 (Running)   job=false → true    missing: [winreh-2] → []
+    winreh-3 (Disabled)  job=false → true    strays:  (none)     → reused-name-2
+    winreh-4 (Disabled)  job=false → true
+
+🛑 THE SURVEY WAS ALSO ARMED, which the table below did not know. `missing` feeds
+the "Set them to start at login" button, and `installJob`'s never-overwrite guard
+stat-ed the SAME plist — so on win32 neither fired, and one click would have
+LAUNCHED a second agent into every agent's folder. Both halves are fixed; either
+alone leaves the other loaded. Pinned from EITHER platform in
+`engine/jobexists.win32-570.test.js` (14 arms, every one perturbation-checked).
+
+| Where | What it got wrong on Windows | Now |
+|---|---|---|
+| `engine/register.js:245` | `job: fs.existsSync(create.plistPath(name))` — feeds the very screen that exists to answer "will this agent be here after I restart?", and tells a Windows user NO for every agent. R8 measured the opposite. | asks `win32job.list()` — ONE folder query for the whole fleet, the shape `disabledJobs`/`runningJobs` already use, because this screen polls every 5s. `job` is `true`/`false`/`null`, and `missing` requires `=== false` |
+| `engine/delete-leftover.js:184` | cannot see a leftover Scheduled Task, so "free the name" can free a name while a task stays registered | asks `win32job.presence`, unregisters the task instead of moving a file, and REFUSES when it could not look rather than saying the name is free |
+| `engine/status.js:4166` | a fresh Windows agent gets "made before Kosmos recorded this" — false, Kosmos just made it | both gates go through `create.hasJob`/`create.jobMissing`, platform injected |
+| `engine/create.js` `installJob` — **found on the way** | the never-overwrite guard stat-ed the plist too, and the win32 arm LAUNCHES. Repair would have duplicated every agent | `jobPresence`; `unknown` REFUSES here (the one caller where the act is not idempotent) rather than merely staying quiet |
+
+🔑 AND `create.js` ALREADY KNEW BETTER. `disabledJobs()`/`runningJobs()` fail
 soft to an EMPTY SET, on the stated grounds that "could not look" is not a claim.
-`register.js` makes the claim anyway. The fix is the one `remove.js` already
-took: ask `jobOps`/`win32job.status`, not the filesystem.
+`register.js` made the claim anyway. The fix is the one `remove.js` already
+took: ask the substrate, not the filesystem.
 
-⚠️ REGISTER.JS IS THE ONE TO FIX FIRST, and not because it is the biggest. It is
-the screen whose whole purpose is the property #570 exists to prove, and it
-currently tells Windows users that property is absent. We would ship the feature
-and a screen calling it broken.
+📌 STILL OPEN, DELIBERATELY, and both are Mac-side so this branch left them: on
+darwin an unreadable `~/Library/LaunchAgents` still reads as "no job" (`existsSync`
+swallows EACCES), which is the SAME defect class on the platform this branch may
+not change the behaviour of; and `remove.js`'s `startableGone` answers "nothing
+will start it again" from a `schtasks` query that failed. Neither is reachable
+from the win32 flip.
 
 ### Also degraded, lower priority
 

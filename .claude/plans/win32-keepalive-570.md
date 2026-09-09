@@ -250,6 +250,7 @@ session to a bare prompt. Use:
 | 7d | rollback killed the launcher pid, not the agent | DONE, 127/127 green |
 | 8 | follow-up: refresh the pointer at server start on win32 | NOT THIS SLICE |
 | 9 | follow-up: port remove.test.js fixtures off launchd/tmux | DONE -- 61/61 on Windows (was 12/49) |
+| 10 | roadmap §3b: the plist-stat readers (register, delete-leftover, status) | DONE -- see below |
 
 ## Open questions owned by Josh (neither blocks the code)
 - ~~Windows Memory Diagnostic~~ RUN 2026-09-08, "detected no errors" (events 1101
@@ -337,6 +338,48 @@ backslashed on Windows, while `trustFolder` deliberately forward-slashes it
 (Claude Code does not read a backslashed project key -- trust.js measures both
 arms). So the fixture seeded the person's answer under a key nothing looks up.
 Fixture-side, fixed there; `trust.js` is correct.
+
+### STEP 10 DONE 2026-09-09: the screen that called this feature broken
+
+Roadmap §3b, closed. Three modules answered "does this agent have a startup job?"
+by stat-ing a `.plist`; on Windows the job is a Scheduled Task, so they did not
+refuse, they answered **no** — about the exact property R8 had just measured true.
+
+🔑 ONE ANSWER, THREE-VALUED. `create.jobPresence(name, platform)` returns
+`yes` / `no` / **`unknown`**, and `hasJob` / `jobMissing` are re-expressed on it
+(so `discover.js`'s four readers were fixed without being edited). The third state
+is the whole point: `create.js`'s own `disabledJobs()`/`runningJobs()` already
+fail soft because "we could not look" is not a claim, and these readers made the
+claim anyway.
+
+MEASURED on this box, before → after, against the tasks `schtasks /Query` shows:
+
+    winreh-2 (Running)   survey.job  false → true
+    winreh-3 (Disabled)  survey.job  false → true
+    winreh-4 (Disabled)  survey.job  false → true
+    missing (what the repair button acts on)   [winreh-2] → []
+    strays (a task with no profile)            (none) → reused-name-2
+    whole /api/register survey, 6 agents ....... 47 ms, ONE schtasks query
+
+🛑 AND THE SCREEN WAS ARMED, which §3b did not know. `missing` feeds "Set them to
+start at login", `installJob`'s never-overwrite guard stat-ed the SAME plist, and
+the win32 arm of `installJob` LAUNCHES — so one click would have put a second
+live agent in every agent's folder. Both halves fixed. `unknown` REFUSES there
+(the act is not idempotent: `/F` overwrites and the launch is a new process)
+while everywhere else it only means "say nothing".
+
+📌 ONE PROBE, NOT N. `win32job.list()` reads the whole `\Kosmos` task folder in a
+single CSV query — the shape `disabledJobs`/`runningJobs` use — because this
+screen polls every five seconds and a per-agent query costs ~18 ms each
+(measured). `presence(name)` stays for the one-agent readers. Task Scheduler's
+stderr is now piped rather than inherited, or every miss printed `ERROR: The
+system cannot find the file specified.` into the board's log on every tick.
+
+Tests: `engine/jobexists.win32-570.test.js`, 14 arms, both platforms injected,
+no real `schtasks`/`launchctl`/`tmux`. Every arm perturbation-checked (7 single-
+line reversions, each one red). Three Mac-shaped suites now STATE `darwin` the
+way step 9 taught (`register`, `delete-leftover`), and `status.test.js` mirrors
+its plist fixture onto the `win32job` command seam so one fixture drives both.
 
 ## The merge (2026-09-08): what it actually cost
 

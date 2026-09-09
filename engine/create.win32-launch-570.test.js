@@ -43,7 +43,24 @@ const job = require('./win32job');
 function stubJob() {
   const calls = [];
   job.setAnchorer(() => ({ ok: true, node: 'C:\\Anchor\\node.exe', boot: 'C:\\Anchor\\supervisor-boot.js' }));
-  job.setRunner((args) => { calls.push(args); return { ok: true, out: '' }; });
+  job.setRunner((args) => {
+    /* 🛑 A READ IS NOT AN ACT, and #570's never-overwrite fix made that matter
+       here. `installJob` now ASKS whether a task is already registered before it
+       launches anything -- so a stub that answered ok to everything told every
+       fixture below "it already has one", and a stub that RECORDED the query
+       would break `tasks.length === 1` ("the at-logon job was registered"),
+       which is counting acts. Reads answer and are not recorded; every other
+       verb is recorded and succeeds.
+
+       ⚠️ THE ANSWER IS "NOT THERE", spelled the way schtasks spells it, because
+       these fixtures are FRESH agents. An arm that wants the opposite says so
+       for itself -- see jobexists.win32-570.test.js. */
+    if (args[0] === '/Query') {
+      return { ok: false, out: 'ERROR: The system cannot find the file specified.\n', code: 1 };
+    }
+    calls.push(args);
+    return { ok: true, out: '' };
+  });
   return calls;
 }
 
@@ -260,7 +277,11 @@ test('#570 A FAILED JOB DOES NOT FAIL A LAUNCHED AGENT -- it changes the sentenc
      and the job decides only what we PROMISE. */
   const calls = recordingSpawn();
   job.setAnchorer(() => ({ ok: false, because: 'the anchor could not be written' }));
-  job.setRunner(() => ({ ok: true, out: '' }));
+  // Not the shared stub, so it must answer the never-overwrite read itself:
+  // 'nojob' is a fresh agent and schtasks would say there is no such task.
+  job.setRunner((args) => (args[0] === '/Query'
+    ? { ok: false, out: 'ERROR: The system cannot find the file specified.\n', code: 1 }
+    : { ok: true, out: '' }));
   create.setRunner(() => ({ ok: true }));
   create.setDryRun(false);
   agentFolder('nojob');
