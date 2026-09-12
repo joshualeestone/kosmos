@@ -50,6 +50,26 @@ cd "$REPO"
 # migration to relocate a legacy seed.
 export KOSMOS_NO_LEGACY_MIGRATION=1
 
+# #2858: STRIP the ambient Codex home before any test runs, so the node suite is
+# isolated from whoever invoked it. Invoked from a Codex (gpt) agent's session, the
+# suite inherits that agent's live CODEX_HOME (e.g. a real ~/.codex-work2), and the
+# tests that read it then assert against live agent state and red -- a regression that
+# is not one (measured by a Codex fighter: the identical run with only CODEX_HOME unset
+# passes). Individual tests were patched one at a time (delete process.env.CODEX_HOME in
+# their setup), but a per-test fix only protects the tests someone remembered, never the
+# ones written next -- the same boundary re-opened after #1412/#1411 fixed it per-test in
+# the OUTWARD direction. Guarding it once, here at the runner, closes it in BOTH
+# directions for every test including ones not yet written. BOTH names: the ambient leak
+# is the bare CODEX_HOME, while the sandbox seam #1412 routes through is
+# AGENT_WORKFORCE_CODEX_HOME -- stripping only one leaves the other path open. Tests that
+# need either set their OWN sandbox value in-process, so unsetting the inherited ambient
+# one here does not touch them (confirmed by the "unset CODEX_HOME passes" control).
+# NOTE (#2858 location correction): the card proposed tools/test-runner-reexec-1818.sh,
+# but that wraps the BROWSER-CHECKS runner, not the node suite -- `yarn test` runs
+# `bash tools/run-tests.sh` and never routes through the reexec, so the strip has to live
+# HERE to reach the reported node-test failures.
+unset CODEX_HOME AGENT_WORKFORCE_CODEX_HOME
+
 # --- what the machine was doing, taken before the first test ---------------
 seen_before() {
   local lines=()
