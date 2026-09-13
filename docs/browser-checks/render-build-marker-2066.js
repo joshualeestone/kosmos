@@ -62,7 +62,6 @@ const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
         title: el.title || '',
         color: cs.color,
         bg: cs.backgroundColor,
-        borderColor: cs.borderTopColor,
         hasVerSpan: !!el.querySelector('.bm-v'),
       };
     };
