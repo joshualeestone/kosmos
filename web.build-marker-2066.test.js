@@ -5,8 +5,8 @@
  * Executes the extracted function against a fake DOM with stubbed bakedVersion /
  * esc / pageIsStale / location, so the branching logic is really run, not just
  * pinned by source text. The browser check render-build-marker-2066.js proves it
- * RENDERS with the staging treatment (computed style); this proves the value logic:
- * baked wins, an absent/unknown channel folds to prod, no version hides.
+ * RENDERS uniformly (computed style); this proves the value logic: baked wins, the
+ * channel drives the hover title (not a visible class, #2658), no version hides.
  *
  *   node --test web.build-marker-2066.test.js
  */
@@ -44,35 +44,37 @@ function harness(overrides) {
   return { fn, el };
 }
 
-test('prod: a dim version string, no staging class, no badge markup', () => {
+test('prod: uniform "beta build v<version>" plain text, no channel class, channel in the title', () => {
   const { fn, el } = harness();
   fn('0.6.26', 'prod');
   assert.equal(el.hidden, false);
-  assert.equal(el.className, '', 'prod must not carry the staging class');
-  assert.equal(el.textContent, 'v0.6.26');
-  assert.equal(el.innerHTML, '', 'prod is plain text, not badge markup');
+  assert.equal(el.className, '', 'the uniform badge carries no channel class');
+  assert.equal(el.textContent, 'beta build v0.6.26');
+  assert.equal(el.innerHTML, '', 'plain text, not badge markup');
   assert.match(el.title, /prod/, 'the hover line names the channel');
 });
 
-test('staging: the loud badge -- STAGING, the version in a .bm-v span, the staging class', () => {
+test('staging (#2658): the SAME uniform "beta build" badge as prod, the channel only in the title', () => {
   const { fn, el } = harness();
   fn('0.6.27', 'staging');
   assert.equal(el.hidden, false);
-  assert.equal(el.className, 'staging');
-  assert.match(el.innerHTML, /STAGING/);
-  assert.match(el.innerHTML, /class="bm-v"/);
-  assert.match(el.innerHTML, /v0\.6\.27/);
-  assert.match(el.title, /staging/);
+  assert.equal(el.className, '', '#2658 removed the visible staging class');
+  assert.equal(el.textContent, 'beta build v0.6.27', 'uniform visible text');
+  assert.doesNotMatch(el.textContent, /STAGING/, 'the visible badge no longer says STAGING');
+  assert.equal(el.innerHTML, '', 'no loud badge markup / .bm-v span');
+  assert.match(el.title, /staging/, 'the channel distinction rides the hover title');
 });
 
-test('an absent or unknown channel folds to PROD -- a corrupt signal never paints STAGING', () => {
+test('the channel drives the TITLE, not a visible class; an absent/unknown channel folds to prod in the title (#2658)', () => {
   for (const ch of [undefined, null, '', 'PROD', 'stage', 'production', 'STAGING']) {
     // Only the exact lowercase 'staging' is staging; the frontend trusts the
-    // server to have normalised, and anything else is the safe default.
+    // server to have normalised, and anything else folds to the prod title.
     const { fn, el } = harness();
     fn('0.6.26', ch);
-    if (ch === 'staging') { assert.equal(el.className, 'staging', 'exact "staging" is staging'); }
-    else { assert.equal(el.className, '', 'channel ' + JSON.stringify(ch) + ' must render as prod'); }
+    assert.equal(el.className, '', 'channel ' + JSON.stringify(ch) + ': the visible badge carries no class');
+    assert.equal(el.textContent, 'beta build v0.6.26', 'channel ' + JSON.stringify(ch) + ': uniform visible text');
+    if (ch === 'staging') { assert.match(el.title, /staging/, 'exact "staging" names staging in the title'); }
+    else { assert.match(el.title, /prod/, 'channel ' + JSON.stringify(ch) + ' folds to prod in the title'); }
   }
 });
 
@@ -88,7 +90,7 @@ test('no version -> hidden, never a flash of "unknown"', () => {
 test('the BAKED version wins over the polled one (what am I looking at), and stale is noted in the title', () => {
   const { fn, el } = harness({ bakedVersion: () => '0.6.26', pageIsStale: () => true });
   fn('0.6.27', 'prod'); // served 0.6.27, page baked 0.6.26 -> stale
-  assert.equal(el.textContent, 'v0.6.26', 'the marker shows the page it IS, not the server it polls');
+  assert.equal(el.textContent, 'beta build v0.6.26', 'the marker shows the page it IS, not the server it polls');
   assert.match(el.title, /reload for v0\.6\.27/, 'the disagreement (stale) rides the hover line');
 });
 

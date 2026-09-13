@@ -171,13 +171,9 @@
      Dark #4ade80 is 10.11 on the dark card and 11.16 on the dark page. */
   --ok: #1f7a4d;
   --k-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  /* #2066 build marker: the STAGING badge's ink + ground. Mona Lisa's values
-     (installkosmos.com/design/build-marker). A dark warm-brown ink on a light
-     warm-cream ground in light; the inverse (light gold on deep brown) in dark,
-     so the badge stays loud and legible either way. Defined here and re-stated
-     in both dark blocks below, because a one-theme colour on the wrong ground is
-     the failure this palette exists to avoid. */
-  --stag: #8a5a00; --stag-bg: #fbeecb;
+  /* #2658 removed the --stag / --stag-bg build-marker tokens: the loud visible staging
+     badge they coloured is gone (the badge now reads "beta build v<version>" uniformly),
+     so nothing consumes them. Re-statements in the dark blocks were removed too. */
 
   --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
@@ -313,8 +309,6 @@
     --k-side:   #111316;
     --k-side-2: #1c1f23;
     --k-optline: #6e7278;
-    /* #2066 build marker (dark): light gold ink on a deep warm-brown ground. */
-    --stag: #f0c860; --stag-bg: #3a2e10;
   }
 }
 /* ⚠️ THIS BLOCK USED TO BREAK DARK MODE, and it sits after the dark block, so it
@@ -1157,19 +1151,14 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
            margin: calc(-1 * var(--space-8)) calc(-1 * var(--space-8)) var(--space-6);
            padding: var(--space-8) var(--space-8) 0;
            border-bottom: 1px solid var(--k-rule); }
-/* #2066 build marker (Mona Lisa's design, installkosmos.com/design/build-marker).
-   Same fixed corner, different weight per channel: prod is quiet furniture, present
-   in every screenshot but not competing; staging spends attention on purpose so a
-   tester cannot miss it or leave it out of a shot. Below the sticky header (z 20) so
-   it never sits over the chrome; the corner keeps it clear of content. */
+/* #2066 build marker (Mona Lisa's design, installkosmos.com/design/build-marker), as
+   amended by #2658: one quiet fixed-corner badge reading "beta build v<version>"
+   uniformly on every channel; the staging/prod distinction rides the hover title, not a
+   visible per-channel treatment. Below the sticky header (z 20) so it never sits over the
+   chrome; the corner keeps it clear of content. */
 #buildmark { position: fixed; right: 10px; bottom: 8px; z-index: 15;
              font: 500 11px/1.4 var(--k-mono); color: var(--k-ink-2); opacity: .75;
              user-select: none; }
-#buildmark.staging { display: inline-flex; align-items: center; gap: 6px;
-             font: 700 11px/1 var(--font-ui); letter-spacing: .04em; opacity: 1;
-             color: var(--stag); background: var(--stag-bg);
-             border: 1px solid var(--stag); border-radius: 99px; padding: 3px 10px; }
-#buildmark.staging .bm-v { font: 600 11px var(--k-mono); }
 /**
  * 🛑 THE TABS CENTRED AGAINST THE GAP, NOT AGAINST THE PAGE. `auto 1fr auto`
  * gives the tab bar a middle column that is whatever is left between two
@@ -7231,8 +7220,6 @@ html[data-kosmos-platform="win32"] [data-win-hide] { display: none !important; }
     --k-side:   #111316;
     --k-side-2: #1c1f23;
     --k-optline: #6e7278;
-    /* #2066 build marker (dark): light gold ink on a deep warm-brown ground. */
-    --stag: #f0c860; --stag-bg: #3a2e10;
   }
 
 @media (prefers-contrast: more) {
@@ -7478,10 +7465,11 @@ body.plus-active #plus-state2, body.plus-active #plus-flow {
      A fixed body corner, NOT Settings: a problem screenshot is not of Settings, and a
      click/hover reveal is not in a screenshot. Body-fixed rather than inside .apphead
      because the consolidated layout sets .apphead to position:static, so a body corner
-     is the layout-robust home for "on every tab". Prod: a small dim version string.
-     Staging: a loud coloured STAGING badge in the same slot (absence of the badge is
-     prod). Painted by paintBuildMark() off the /api/status poll; the hover title carries
-     the fuller line (channel · port). Hidden until the first paint gives it a version. -->
+     is the layout-robust home for "on every tab". #2658: reads "beta build v<version>"
+     uniformly on every channel (no visible per-channel treatment); the staging/prod
+     distinction rides the hover title. Painted by paintBuildMark() off the /api/status
+     poll; the hover title carries the fuller line (channel · port). Hidden until the
+     first paint gives it a version. -->
 <div id="buildmark" hidden></div>
 <!-- ⚠️ THE STICKY UNIT IS THE WHOLE BAR, header and tabs together, pulled to
      the page edges with negative margins that mirror the body padding exactly
@@ -21487,18 +21475,21 @@ function paintBuildMark(version, sourceChannel) {
   const staging = sourceChannel === 'staging';
   const channel = staging ? 'staging' : 'prod';
   const port = (typeof location !== 'undefined' && location && location.port) ? location.port : '';
-  /* The hover line: what channel, and which app (port). Kept off the visible marker
-     so prod is not furniture; it is the fuller line the design expands to on hover. */
+  /* #2658: the channel (and app port) rides the HOVER TITLE, not the visible badge, so
+     internal QA can still tell staging from prod on hover -- preserving #2066's safety
+     tell -- without the visible "STAGING" word Josh found confusing on a build he read
+     as prod. */
   el.title = 'Kosmos v' + shown + ' · ' + channel
     + (port ? ' · port ' + port : '')
     + (pageIsStale(version) ? ' · page stale, reload for v' + version : '');
-  if (staging) {
-    el.className = 'staging';
-    el.innerHTML = 'STAGING <span class="bm-v">v' + esc(shown) + '</span>';
-  } else {
-    el.className = '';
-    el.textContent = 'v' + shown;
-  }
+  /* #2658 (Josh, 2026-09-10): the VISIBLE badge reads "beta build v<version>" uniformly
+     on every channel -- accurate everywhere, no per-channel branch, and no "STAGING" on
+     a prod-looking build. The staging/prod distinction is not lost, it moves to the title
+     above. (This supersedes #2066's loud visible staging badge; the safety tell it gave
+     is kept in the title. Weakest premise: a hover is less glanceable than the old badge
+     for "am I on staging?"; Josh can override toward a subtle visible tell.) */
+  el.className = '';
+  el.textContent = 'beta build v' + shown;
   el.hidden = false;
 }
 
