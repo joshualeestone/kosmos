@@ -26946,6 +26946,11 @@ function dmRow(m, name) {
      `at`, the anchor matches the FIRST -- a drift of at most one adjacent row,
      no worse than the pixel offset it replaces. */
   const midOf = (r) => esc(String((r && (r.id || r.at)) || ''));
+  /* #3723: Kosmos's own line (an account problem), in the room's quiet Kosmos band: no avatar and no
+     name, so nobody takes it for the agent speaking or for something they sent. */
+  if (m && m.kind === 'kosmos') {
+    return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '" role="status">' + esc(m.text || '') + '</div>';
+  }
   const whenStr = esc(pjWhen(m.at) || '');
   if (m && m.from) {
     /* #3414: the agent's row now IS the room's `.msg` bubble -- gray ground, avatar to

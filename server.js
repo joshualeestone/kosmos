@@ -12009,8 +12009,11 @@ const server = http.createServer((req, res) => {
        empty `[]` (the name simply cannot be filed, but the agent works), and a live
        question on such an agent SHOULD still show -- that is the intended behaviour
        the integration test below pins. */
+    /* #3723: and Kosmos's own line while the agent is stopped by its account (out of usage or
+       credits, a sign-in that stopped working), derived from the same card, so it clears itself. */
     const servedMessages = Array.isArray(messages)
-      ? chat.withQuestionRow(messages, (card && card.sessionName) || name, question)
+      ? chat.withAccountRow(chat.withQuestionRow(messages, (card && card.sessionName) || name, question),
+        (card && card.sessionName) || name, require('./engine/accountproblem').accountProblemOf(card))
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.

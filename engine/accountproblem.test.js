@@ -1,0 +1,48 @@
+'use strict';
+
+/**
+ * #3723: engine/accountproblem.js reads a board card into the account problem, in words.
+ *
+ *   node --test engine/accountproblem.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { accountProblemOf } = require('./accountproblem');
+
+test('Codex out of credits: names OpenAI and quotes Codex\'s own sentence, which carries its link', () => {
+  const p = accountProblemOf({
+    state: 'rate_limited', runner: 'codex', name: 'Ada',
+    stateEvidence: "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits",
+  });
+  assert.equal(p.kind, 'usage');
+  assert.equal(p.provider, 'OpenAI');
+  assert.match(p.text, /^Ada has run out of OpenAI usage or credits, so it has stopped\./);
+  assert.match(p.text, /OpenAI says: "You've hit your usage limit\. Visit https:\/\/chatgpt\.com\/codex\/settings\/usage/);
+});
+
+test('a usage limit with no quoted sentence says what to do', () => {
+  const p = accountProblemOf({ state: 'rate_limited', name: 'Bea' });
+  assert.equal(p.provider, 'Claude', 'no runner means Claude, as everywhere');
+  assert.match(p.text, /Add credits with Claude, or wait until the limit resets, and then send it a message\./);
+});
+
+test('a sign-in that stopped working names the provider and the button', () => {
+  const p = accountProblemOf({ state: 'auth_failed', runner: 'gemini', name: 'Cai' });
+  assert.equal(p.kind, 'signin');
+  assert.equal(p.text, "Cai's Gemini sign-in has stopped working, so it cannot do anything. Open its page and choose Sign in again.");
+});
+
+test('every other state is not an account problem', () => {
+  for (const state of ['idle', 'working', 'needs_you', 'connection_lost', 'stopped', 'unknown']) {
+    assert.equal(accountProblemOf({ state, name: 'Dee' }), null, state);
+  }
+  assert.equal(accountProblemOf(null), null);
+  assert.equal(accountProblemOf({}), null);
+});
+
+test('a long vendor sentence is capped, and the text has no em dash', () => {
+  const p = accountProblemOf({ state: 'rate_limited', runner: 'codex', name: 'Eli', stateEvidence: 'x'.repeat(500) });
+  assert.ok(p.text.length < 400);
+  assert.doesNotMatch(p.text, /—/);
+});
