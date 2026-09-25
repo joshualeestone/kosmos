@@ -13,8 +13,9 @@ const { accountProblemOf } = require('./accountproblem');
 test('Codex out of credits: names OpenAI and quotes Codex\'s own sentence, which carries its link', () => {
   const p = accountProblemOf({
     state: 'rate_limited', runner: 'codex', name: 'Ada',
-    stateEvidence: "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits",
+    stateEvidence: "• You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits",
   });
+  assert.doesNotMatch(p.text, /"•/, 'the screen\'s bullet is not quoted');
   assert.equal(p.kind, 'usage');
   assert.equal(p.provider, 'OpenAI');
   assert.match(p.text, /^Ada has run out of OpenAI usage or credits, so it has stopped\./);

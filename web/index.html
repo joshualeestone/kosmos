@@ -26949,7 +26949,11 @@ function dmRow(m, name) {
   /* #3723: Kosmos's own line (an account problem), in the room's quiet Kosmos band: no avatar and no
      name, so nobody takes it for the agent speaking or for something they sent. */
   if (m && m.kind === 'kosmos') {
-    return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '" role="status">' + esc(m.text || '') + '</div>';
+    /* The vendor's link (e.g. where to add credits) is made clickable: the text is escaped FIRST,
+       then only https:// addresses in it become links, so nothing else in it can become markup. */
+    const linked = esc(m.text || '').replace(/https:\/\/[^\s"'<>&]+[^\s"'<>&.,;:!?)]/g,
+      (u) => '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>');
+    return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '" role="status">' + linked + '</div>';
   }
   const whenStr = esc(pjWhen(m.at) || '');
   if (m && m.from) {

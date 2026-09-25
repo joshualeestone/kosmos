@@ -27,7 +27,8 @@ function nameOf(card) {
 
 // A vendor sentence, trimmed and capped, ready to quote; null when there is none.
 function quoted(card) {
-  const e = card && typeof card.stateEvidence === 'string' ? card.stateEvidence.trim() : '';
+  // The vendor's sentence without the screen's own bullet (Codex prints "• " before it).
+  const e = card && typeof card.stateEvidence === 'string' ? card.stateEvidence.trim().replace(/^[•●⏺·\-*\s]+/, '') : '';
   if (!e) return null;
   return e.length > 240 ? e.slice(0, 240) + '…' : e;
 }
