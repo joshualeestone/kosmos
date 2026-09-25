@@ -1650,6 +1650,18 @@ if [ -n "${KOSMOS_BC_CI_ALLOWLIST:-}" ]; then
   fi
 fi
 
+# #2518: KOSMOS_BC_RESULTS_FILE, for a CI job that judges reds against a measured list
+# (tools/bc-ci-triage.sh). Written only HERE, at a completed summary, so a missing
+# file or one without the `complete` line is a run that did not finish, never a green.
+# One failed check per line, its label only (the first word of the FAILED entry).
+if [ -n "${KOSMOS_BC_RESULTS_FILE:-}" ]; then
+  {
+    printf 'complete\n'
+    printf 'ran %s\n' "${#RAN[@]}"
+    for _f in ${FAILED[@]+"${FAILED[@]}"}; do printf 'failed %s\n' "${_f%% *}"; done
+  } > "$KOSMOS_BC_RESULTS_FILE" || log "could not write KOSMOS_BC_RESULTS_FILE=$KOSMOS_BC_RESULTS_FILE"
+fi
+
 if [ "${#FAILED[@]}" -gt 0 ]; then
   log "FAILED:  ${FAILED[*]}"
   log "why, from each check's own output (the full log has the rest):"

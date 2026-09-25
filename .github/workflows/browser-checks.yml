@@ -267,3 +267,29 @@ jobs:
             render-win32-board-copy
             render-fed-plus-gate
         run: KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
+
+  # #2518: the FULL page layer, every check the cut's 3b runs, on the same PRs. The job above
+  # runs only the DOM-state allowlist, so a PR could break a check only the cut runs and merge
+  # green: #3493 broke render-fields that way and the 0.6.91 staging cut caught it. Reds the
+  # RUNNER causes (slow, headless, software-rendered) are told apart from reds the PR causes by
+  # docs/browser-checks/ci-runner-fragile.txt, a MEASURED list (each entry names the run that
+  # showed it red on an unchanged tree); tools/bc-ci-triage.sh reds this job only for a red
+  # outside that list, or for a run that did not complete. ADVISORY like the job above.
+  browser-checks-full:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision the pinned Playwright runtime (#1594)
+        run: bash tools/provision-pw.sh
+      - name: the FULL page layer, judged against the runner-fragile list (#2518)
+        env:
+          KOSMOS_BC_RESULTS_FILE: ${{ runner.temp }}/bc-results.txt
+        run: |
+          set +e
+          KOSMOS_PW_STRICT_VERSION=1 bash tools/browser-checks.sh
+          echo "browser-checks.sh exit: $? (judged below, not here)"
+          bash tools/bc-ci-triage.sh "$KOSMOS_BC_RESULTS_FILE"

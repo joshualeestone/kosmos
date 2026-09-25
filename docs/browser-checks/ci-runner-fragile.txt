@@ -1,0 +1,5 @@
+# Browser checks that go red on the GitHub macos-latest runner with NO defect: measured on an
+# unchanged tree (a run of main, or of a PR that changes no rendered behaviour). One per line:
+#   <check-label> <the run URL that showed it red on an unchanged tree> <one-line why>
+# Read by tools/bc-ci-triage.sh (#2518). An entry needs its evidence; a check is never added
+# because a PR turned it red. Remove an entry once it stops going red on the runner.
