@@ -73,11 +73,72 @@ test('the folder is recorded as agy sees it, after symlinks (a /tmp folder is /p
   assert.deepEqual(read(h).trustedWorkspaces, [real]);
 });
 
-test('a relative or missing argument is refused and writes nothing', () => {
+test('a relative, missing or not-yet-created folder is refused and writes nothing', () => {
   const h = home();
   assert.equal(trustAgyFolder('relative/dir', { home: h }).ok, false);
   assert.equal(trustAgyFolder(undefined, { home: h }).ok, false);
+  // Not created yet: it cannot be resolved the way agy will record it, so it is not guessed.
+  assert.equal(trustAgyFolder(nodePath.join(SANDBOX, 'not-made-yet'), { home: h }).ok, false);
   assert.equal(fs.existsSync(settingsPath(h)), false);
+});
+
+test('the settings file keeps its permissions', () => {
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  fs.writeFileSync(settingsPath(h), JSON.stringify({ trustedWorkspaces: [] }), { mode: 0o600 });
+  fs.chmodSync(settingsPath(h), 0o600);
+  trustAgyFolder(folder('gus'), { home: h });
+  assert.equal(fs.statSync(settingsPath(h)).mode & 0o777, 0o600, 'a private settings file became readable by others');
+});
+
+test('a symlinked settings file is written through to its target and stays a link', () => {
+  const h = home();
+  const realFile = nodePath.join(SANDBOX, `dotfiles-${n}`, 'agy-settings.json');
+  fs.mkdirSync(nodePath.dirname(realFile), { recursive: true });
+  fs.writeFileSync(realFile, JSON.stringify({ theme: 'dark' }));
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  fs.symlinkSync(realFile, settingsPath(h));
+  const dir = folder('hal');
+  trustAgyFolder(dir, { home: h });
+  assert.equal(fs.lstatSync(settingsPath(h)).isSymbolicLink(), true, 'the link was replaced by a plain file');
+  assert.deepEqual(JSON.parse(fs.readFileSync(realFile, 'utf8')), { theme: 'dark', trustedWorkspaces: [dir] });
+});
+
+test('eight agents starting at once each end up trusted (none overwrites another)', async () => {
+  const h = home();
+  const script = nodePath.join(__dirname, 'agytrust.js');
+  const dirs = Array.from({ length: 8 }, (_, i) => folder(`many${i}`));
+  const { spawn } = require('node:child_process');
+  await Promise.all(dirs.map((d) => new Promise((resolve, reject) => {
+    const c = spawn(process.execPath, [script, d], { env: { PATH: process.env.PATH, HOME: h } });
+    c.on('exit', (code) => (code === 0 ? resolve() : reject(new Error('exit ' + code))));
+  })));
+  assert.deepEqual([...read(h).trustedWorkspaces].sort(), [...dirs].sort(), 'a concurrent start lost another agent\'s folder');
+  const left = fs.readdirSync(nodePath.dirname(settingsPath(h))).filter((f) => f !== 'settings.json');
+  assert.deepEqual(left, [], 'a lock or temp file was left behind');
+});
+
+test('a lock left by a start that died is taken over', () => {
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  const lockFile = settingsPath(h) + '.kosmos-lock';
+  fs.writeFileSync(lockFile, '');
+  const old = new Date(Date.now() - 60 * 1000);
+  fs.utimesSync(lockFile, old, old);
+  const dir = folder('ivy');
+  assert.equal(trustAgyFolder(dir, { home: h }).ok, true);
+  assert.deepEqual(read(h).trustedWorkspaces, [dir]);
+  assert.equal(fs.existsSync(lockFile), false, 'the lock was not released');
+});
+
+test('as a script it says why on stderr when it could not add the folder, and still exits 0', () => {
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  fs.writeFileSync(settingsPath(h), '{ not json');
+  const r = require('node:child_process').spawnSync(process.execPath, [nodePath.join(__dirname, 'agytrust.js'), folder('jo')],
+    { env: { PATH: process.env.PATH, HOME: h }, encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.match(r.stderr, /agytrust: agy settings could not be read/);
 });
 
 test('as a script (how the supervisor calls it) it trusts the folder under HOME and exits 0, even on a bad argument', () => {

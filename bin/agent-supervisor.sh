@@ -729,9 +729,9 @@ if [ -z "$adopt" ]; then
       -e "GROK_CLAUDE_HOOKS_ENABLED=0" \
       ${_GROK_PREFIX[@]+"${_GROK_PREFIX[@]}"} "$CLAUDE" --permission-mode bypassPermissions --always-approve --trust -m "$GROK_MODEL" || exit 1
   elif [ "$RUNNER" = antigravity ]; then
-    # #3568: the Antigravity runner (Google's agy), OFF unless the board was started with
-    # AGENT_WORKFORCE_ANTIGRAVITY=1 (engine/create.js refuses the provider otherwise, so no
-    # job carries this runner). Launched with its documented flags only (agy 1.2.10 --help):
+    # #3568: the Antigravity runner (Google's agy). Only a board started with
+    # AGENT_WORKFORCE_ANTIGRAVITY=1 sets one up, but a job set up while it was on keeps
+    # launching here after it is turned off, including the trust write below. Launched with its documented flags only (agy 1.2.10 --help):
     #   --dangerously-skip-permissions : auto-approve tool requests (the claude/gemini/grok analog)
     #   --model                        : only when a model was recorded; empty lets agy pick.
     # The pane's own directory is agy's workspace (it has no --cwd). The person signs in to
@@ -741,7 +741,7 @@ if [ -z "$adopt" ]; then
     # 2026-09-25), so pre-answer it here, before every launch. Best-effort, like
     # ensure-launch-trust.js below for Claude: if it cannot write, the prompt shows instead.
     if [ -n "${_eng:-}" ] && [ -f "$_eng/agytrust.js" ] && [ -n "${NODE_BIN:-}" ]; then
-      "$NODE_BIN" "$_eng/agytrust.js" "$WORKDIR" >/dev/null 2>&1 || true
+      "$NODE_BIN" "$_eng/agytrust.js" "$WORKDIR" >/dev/null || true  # stderr (why, if it could not) goes to the agent log
     fi
     _AGY_ARGS=(--dangerously-skip-permissions)
     [ -n "${MODEL:-}" ] && _AGY_ARGS+=(--model "$MODEL")

@@ -65,12 +65,12 @@ setModel/installJob/setAccount/trust arms), bin/agent-supervisor.sh (launch arm)
 (runner normalisation, isAntigravityCommand, observation exclusion; the classify arm and the
 snapshot exclusion key on the runner tag OR the agy command, as codex does), docs/browser-checks/render-talk.js
 and render-talk-goldencard-2519.test.js (the NONE_BASE family count 15 -> 16), engine/chat.js (names, Enter
-gap), engine/register.js (repair keeps the runner), engine/agytrust.js (folder trust), engine/discover.js (connect's provider hint
+gap), engine/register.js (repair keeps the runner), engine/agytrust.js (folder trust, with its test), engine/discover.js (connect's provider hint
 honours the flag), server.js (whoami names Antigravity). Tests: create (flag off/on, no Claude trust
 entry, refusals, maps, supervisor text, launch-line count 6 -> 7), setProvider flag gate,
 installJob win32 and account refusals, repair keeps the runner, runners (resolveBin), status
 (agy pane session and classify), chat (a dead agy agent names Antigravity), discover.adopt
-(flag-off hint), supervisor.pane-reach (the pane env, forwarding loop and adopt check, run under bash).
+(flag-off hint, flag-on control), worldstarts (a flag-off import), supervisor.pane-reach (the pane env, forwarding loop and adopt check, run under bash).
 
 ## What the flag does and does not do
 It stops Kosmos setting up a NEW Antigravity agent by any route. It does not stop one that was set
@@ -99,14 +99,12 @@ It reads its brief (AGENTS.md). --dangerously-skip-permissions auto-approves a f
 first-run trust prompt was the one blocker, now pre-answered.
 
 ## Weakest premise
-Nothing here has run signed in. The launch flags are from `agy --help`, not a live agent: a
-first-run screen (folder trust, a sign-in prompt) could stop an agent at launch in ways only a
-signed-in run shows. That is why it is behind a flag. The first signed-in run is the test.
-Second, also untested until that run: that a live agy pane's command reads exactly `agy`. The
-board, the adopt check and the name rule all rest on it. If agy runs a child in the foreground or
-self-updates to a versioned path, live agents would read as stopped. The first signed-in run
-checks `tmux display -p '#{pane_current_command}'` on the pane.
-Measured 2026-09-25: the installed agy 1.2.10 at ~/.local/bin/agy is a regular arm64 Mach-O, not a
-symlink to a versioned file the way Claude Code's is, so the name rule checks the program that
-runs. A later installer that switches to a versioned symlink would break that; the first signed-in
-run's pane-command check would show it.
+That agy keeps `trustedWorkspaces` in settings.json as a list of exact folders across updates. It is
+read and merged, never rewritten wholesale, and a file that does not match is left alone, so a change
+fails back to the visible trust prompt rather than breaking agy. The other earlier premises (a
+signed-in launch, the pane reading exactly `agy`, a regular-file install) were measured on
+2026-09-25; see the section above. A later installer that moves agy to a versioned symlink is
+caught by the name check (runners.agyRealName).
+
+Not handled, recorded: removing an agent leaves its folder in agy's trusted list (add-only). A
+follow-up belongs beside the removal path.

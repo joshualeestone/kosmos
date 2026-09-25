@@ -860,8 +860,8 @@ function providerLabel(provider) {
   return 'Anthropic';
 }
 /* #3568: the Antigravity runner (Google's agy) is built but OFF until an operator opts in with
-   AGENT_WORKFORCE_ANTIGRAVITY=1: it has not yet been run signed in (the sign-in is the person's
-   own, in the agent's pane), so its launch and screen are unmeasured. Read at call time so a test
+   AGENT_WORKFORCE_ANTIGRAVITY=1: its launch was measured signed in once (2026-09-25), but Kosmos
+   cannot read what it is doing yet and the board does not name it. Read at call time so a test
    can flip it. Checked by every route that sets one up: createAgentInner, setProvider, installJob
    (which backfill, repair, connect and an import's first start all reach) and connect's provider
    hint in engine/discover.js. Recognising a running agy pane does not depend on it. */
