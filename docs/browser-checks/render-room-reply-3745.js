@@ -124,7 +124,13 @@ function chk(ok, label, extra) {
       const h = document.querySelector('#pj-reply .pj-replying-h'); PJ_REPLY[PJ_CURRENT] = keep; pjReplyPaint(PJ_CURRENT); return h ? h.textContent : null; });
     chk(hint === 'Add @name to ask them directly', 'a reply to someone else says how to ask them directly, even an agent displayed as "You" (keyed on who wrote it, not the name)', String(hint));
     // Pressing x while the post is on its way does not pretend to cancel: the reply already left.
-    const midSend = await p.evaluate(() => { PJ_POSTING = true; document.querySelector('#pj-reply .pj-replying-x').click(); PJ_POSTING = false;
+    // A plain post on its way is not this reply: x still cancels (CONTROL for the arm below).
+    const plainSend = await p.evaluate(() => { const r = PJ_REPLY[PJ_CURRENT]; PJ_POSTING = true; PJ_REPLY_SENDING = null;
+      document.querySelector('#pj-reply .pj-replying-x').click(); PJ_POSTING = false;
+      const out = { cancelled: !PJ_REPLY[PJ_CURRENT] }; PJ_REPLY[PJ_CURRENT] = r; pjReplyPaint(PJ_CURRENT); return out; });
+    chk(plainSend.cancelled, 'CONTROL: while a post that is not this reply is on its way, x still cancels', JSON.stringify(plainSend));
+    const midSend = await p.evaluate(() => { PJ_POSTING = true; PJ_REPLY_SENDING = { project: PJ_CURRENT, id: PJ_REPLY[PJ_CURRENT].id };
+      document.querySelector('#pj-reply .pj-replying-x').click(); PJ_POSTING = false; PJ_REPLY_SENDING = null;
       const out = { still: !document.getElementById('pj-reply').hidden, said: document.getElementById('pj-room-msg').textContent }; document.getElementById('pj-room-msg').textContent = ''; return out; });
     chk(midSend.still && midSend.said === 'This is already being sent as a reply.', 'x while sending keeps the strip and says the reply already left', JSON.stringify(midSend));
     await p.locator('#pj-reply .pj-replying-x').click();

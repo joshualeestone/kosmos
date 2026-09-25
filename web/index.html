@@ -45541,7 +45541,9 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
 });
 document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
-  if (PJ_POSTING) {   // the post already left carrying the reply; cancelling now would only look like it worked
+  const r = PJ_REPLY[PJ_CURRENT];
+  if (PJ_REPLY_SENDING && PJ_REPLY_SENDING.project === PJ_CURRENT && r && r.id === PJ_REPLY_SENDING.id) {
+    // THIS reply already left with the post on its way; cancelling now would only look like it worked
     const say = 'This is already being sent as a reply.';
     document.getElementById('pj-room-msg').textContent = say;
     pjRoomAnnounce(say);
@@ -45861,7 +45863,7 @@ function pjReplyGist(m) {
   const f = pjFiles(m)[0];
   return f ? (typeof f.name === 'string' && f.name ? f.name : 'a file') : 'a message';
 }
-function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : pjNameOf(p, m && m.from); }
+function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : (pjNameOf(p, m && m.from) || (m && m.from) || 'someone'); }
 /* The strip above the composer, for the project on screen. */
 function pjReplyPaint(projectId) {
   const el = document.getElementById('pj-reply');
@@ -45889,6 +45891,7 @@ function pjReplyStart(postId) {
 }
 let PJ_ROOM_GEN = 0;
 let PJ_POSTING = false;
+let PJ_REPLY_SENDING = null;   // #3745: { project, id } of the reply on its way, so x knows whether THIS reply already left
 
 function pjJoinNames(list) {
   if (list.length <= 1) return list.join('');
@@ -46787,6 +46790,7 @@ async function pjPostSend(attachment) {
   };
   try {
     const replying = PJ_REPLY[sentProject] || null;   // #3745: the post this answers, if any
+    PJ_REPLY_SENDING = replying ? { project: sentProject, id: replying.id } : null;
     const res = await fetch('/api/project/' + encodeURIComponent(sentProject) + '/room', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -46819,6 +46823,7 @@ async function pjPostSend(attachment) {
     verdict('We could not reach Kosmos to post that.');
   } finally {
     PJ_POSTING = false;
+    PJ_REPLY_SENDING = null;
     document.getElementById('pj-post-go').disabled = false;
   }
 }

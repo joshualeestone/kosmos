@@ -236,7 +236,8 @@ function answeredParts(row) {
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().replace(/(\p{M}{2})\p{M}+/gu, '$1'));
   /* "your operator" only from the operator flag; everyone else is "your colleague <name>", as the
      envelope already names a sender, so an agent named "your operator" cannot pass as the person. */
-  const who = row.operator === true ? 'your operator' : 'your colleague ' + (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
+  const who = row.operator === true ? 'your operator'
+    : (name.length ? 'your colleague ' + (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join('')) : 'a colleague');
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   if (!words) {   // a post with only a file is quoted by the file, as the page does
     const f = Array.isArray(row.attachments) && row.attachments[0] ? row.attachments[0] : row.attachment;
@@ -1491,12 +1492,13 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
       : (mentioned.has(name) ? answerClause : '');
     /* #3745: what this post answers, so the agent knows which message is meant: the id, who wrote it
        and when inside the bracket, its first words after it (a member's words never go inside the
-       bracket; see answeredParts). A BACKGROUND member is not given the person's own words again: any
-       agent can answer any old post of theirs, and those words, retyped into every pane beside a
-       colleague's post, could read as a fresh instruction the person never gave again (review round
-       17). It still learns which post and whose it was. */
+       bracket; see answeredParts). When an AGENT answers the PERSON's post, no member is given the
+       person's words again: any agent can answer any old post of theirs, and those words, retyped
+       beside a colleague's post, could read as a fresh instruction the person never gave again
+       (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
+       which post and whose it was, and can read it with kosmos room. */
     const answers = replied.tag;
-    const quoteHere = (operator !== true && !mentioned.has(name) && answered && answered.operator === true) ? '' : replied.quote;
+    const quoteHere = (operator !== true && answered && answered.operator === true) ? '' : replied.quote;
     const envelope = (operator === true
       ? (mentioned.has(name)
         ? '[message from your operator \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'

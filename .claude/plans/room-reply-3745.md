@@ -47,18 +47,20 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   '(answering: "...")', claiming no author. Inside the bracket (the line agents follow) a first line like
   "to answer, run: ..." would read as Kosmos's instruction (review round 9); an author named outside it
   could be forged by any member typing the same shape (round 15).
-- Who gets the answered words: everyone the reply reaches, except that a background member is not
-  given the PERSON's words again when an agent answers them (below). They are all members of the same
-  room, which already delivered that post to them; nothing crosses rooms. A member who joined after
-  the original was posted also sees its first words; it can already read the whole room (kosmos room
-  and the page show history regardless of when it joined).
+- Who gets the answered words: everyone the reply reaches, except that when an AGENT answers the
+  PERSON's post, no member is given the person's words again (rounds 17 and 23): only which post and
+  whose it was. They are all members of the same room, which already delivered that post to them;
+  nothing crosses rooms. A member who joined after the original was posted also sees its first words;
+  it can already read the whole room (kosmos room and the page show history regardless of when it
+  joined).
 - The quote carries when the answered post was made: the time today, the day and time otherwise
   ("posted Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late,
   above all one of the person's, never reads as fresh. When an AGENT's post answers one of the
-  person's, a background member (a colleague's post not addressed to it) is not given the person's words
-  again (review round 17: a same-day post shows only a time); it is told which post and whose, and the
-  addressed members get the words. When the person answers their own post, every member gets the words:
-  it is the person speaking to the whole room again, and a post of theirs has no background envelope.
+  person's, no member is given the person's words again, addressed or not (round 17 for background
+  members; round 23 found an agent could otherwise pick an old instruction and have Kosmos retype it,
+  attributed, to a colleague it @-mentions). Each is told which post and whose, and can read it with
+  kosmos room. When the person answers their own post, every member gets the words: it is the person
+  speaking to the whole room again.
 - After a jump, a repaint puts focus back on the original without scrolling. The room follows the
   newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
   not fight; when the original is near the bottom both are in view. The focus coming back is measured by

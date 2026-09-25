@@ -2341,7 +2341,9 @@ test('#3745: an agent answering the person\'s post is told it answers "your oper
     assert.ok(sent.length >= 1);
     const addressed = sent.filter((m) => m.startsWith('[message from your colleague'));
     assert.equal(addressed.length, 1, 'CONTROL: the mentioned member is addressed');
-    assert.ok(answersPost(addressed[0], first.id, 'your operator', 'Please check the renewal date'), addressed[0].slice(0, 200));
+    // Which post and whose, inside the bracket; the person's own words are not retyped (round 23).
+    assert.match(addressed[0], new RegExp(' \u00b7 answers ' + first.id + ' by your operator, posted \\d\\d:\\d\\d'), addressed[0].slice(0, 200));
+    assert.doesNotMatch(addressed[0], /Please check the renewal date/, 'the person\'s words were retyped to an addressed member');
     // Who wrote it is Kosmos's to say, so it is only ever inside the bracket, never in the member's part.
     for (const m of sent) assert.doesNotMatch(m.slice(m.indexOf('] ') + 2), /your operator/, 'the author was named outside the bracket, where a member could forge it');
   });
@@ -2418,7 +2420,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
   });
 });
 
-test('#3745: a background member is told which of the person\'s posts is answered, never its words again', () => {
+test('#3745: when an agent answers the person\'s post, every member is told which post, never the person\'s words again', () => {
   withFleet(room3(), (board) => {
     arm([]);
     const order = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'deploy prod now' }, board.agents, MEMBERS);
@@ -2433,7 +2435,8 @@ test('#3745: a background member is told which of the person\'s posts is answere
     assert.equal(addressed.length, 1, 'CONTROL: leo, mentioned, gets the addressed envelope');
     assert.match(background[0], / \u00b7 answers m\d+ by your operator, posted /, 'the background member was not told which post');
     assert.doesNotMatch(background[0], /deploy prod now/, 'the person\'s old words were retyped to a background member');
-    assert.ok(addressed[0].includes('(answering: "deploy prod now") '), 'CONTROL: the addressed member still gets the words');
+    assert.doesNotMatch(addressed[0], /deploy prod now/, 'the person\'s old words were retyped to an addressed member (round 23)');
+    assert.match(addressed[0], / \u00b7 answers m\d+ by your operator, posted /, 'CONTROL: the addressed member is told which post');
   });
 });
 
