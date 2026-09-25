@@ -34,7 +34,12 @@ const path = require('node:path');
 fs.appendFileSync(${JSON.stringify(RECORD)}, JSON.stringify(process.argv.slice(2)) + '\\n');
 if (process.argv[2] === 'run') {
   fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env', process.env.KOSMOS_BOARD_TOKEN_FILE || '(unset)');
-  fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env-all', JSON.stringify(process.env));
+  // Never the environment itself (it can hold real credentials on a shared box):
+  // only the NAMES of variables holding the probe value a test planted, if any.
+  let probe = '';
+  try { probe = fs.readFileSync(${JSON.stringify(RECORD)} + '.probe', 'utf8'); } catch { /* no probe */ }
+  const hits = probe ? Object.keys(process.env).filter((k) => String(process.env[k]).includes(probe)) : [];
+  fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env-hits', JSON.stringify(hits));
 }
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i === -1 ? null : args[i + 1]; };
@@ -822,7 +827,8 @@ test('#3838: the token VALUE reaches the tunnel in no argument and no environmen
   const tokenFile = nodePath.join(DATA_ROOT, 'board.token');
   fs.mkdirSync(DATA_ROOT, { recursive: true });
   fs.writeFileSync(tokenFile, SECRET + '\n', { mode: 0o600 });
-  fs.rmSync(RECORD + '.run-env-all', { force: true });
+  fs.rmSync(RECORD + '.run-env-hits', { force: true });
+  fs.writeFileSync(RECORD + '.probe', SECRET);
   try {
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
@@ -831,14 +837,15 @@ test('#3838: the token VALUE reaches the tunnel in no argument and no environmen
     remote.ensure(4600);
     await until(() => remote.status().state === 'up', 'the tunnel to come up');
     assert.equal(fs.readFileSync(RECORD + '.run-env', 'utf8'), tokenFile, 'fixture: the tunnel was told the real token file');
-    const env = JSON.parse(fs.readFileSync(RECORD + '.run-env-all', 'utf8'));
-    const leaked = Object.keys(env).filter((k) => String(env[k]).includes(SECRET));
+    const leaked = JSON.parse(fs.readFileSync(RECORD + '.run-env-hits', 'utf8'));
     assert.deepEqual(leaked, [], 'the token value is in the tunnel environment under ' + leaked.join(', '));
     const run = recorded().find((c) => c[0] === 'run');
     assert.ok(!run.some((x) => String(x).includes(SECRET)), 'the token value is on the tunnel argv');
   } finally {
     remote.setOn(false);
     fs.rmSync(tokenFile, { force: true });
+    fs.rmSync(RECORD + '.probe', { force: true });
+    fs.rmSync(RECORD + '.run-env-hits', { force: true });
   }
 });
 

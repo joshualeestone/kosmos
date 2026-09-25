@@ -31,3 +31,7 @@ Test: remote.test.js "#3838: the tunnel is told where the board token file is, b
 - WARNING: nothing proved the token VALUE never reaches the tunnel's env/argv (the sandbox has no token file, so a leak would stay green). The fake now records its whole env for `run`; a test writes a known token to DATA_ROOT/board.token and asserts it is in no env value and no argv element. Control: adding the value to the env fails it.
 - NIT: the stale-env test restores the variable it overrode instead of deleting it.
 - Left (NIT): the other tunnel verbs still inherit a launcher's KOSMOS_BOARD_TOKEN_FILE (none reads it); win32 env-key case; the path is chosen at tunnel start (no rotation exists).
+
+## Round 6 review (sonnet)
+- WARNING: the round-5 fake wrote the tunnel child's ENTIRE environment to a temp file that outlived the run (on a shared box it can hold real credentials). The fake now reads a planted probe value from a file and records only the NAMES of env variables containing it; the test deletes probe and record in finally. The two dumps earlier runs left were deleted. Control: a planted leak still fails, by name.
+- NIT, left: enforcedTokenPath can throw where readToken returns null; remote.js catches it.
