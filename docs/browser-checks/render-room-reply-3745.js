@@ -150,7 +150,7 @@ function chk(ok, label, extra) {
     chk(refocused, 'after a repaint, focus is back on the jumped-to post');
 
     const said = fs.existsSync(typed) ? fs.readFileSync(typed, 'utf8') : '';
-    chk(new RegExp('answers ' + head.jump + ' [^\\]]*\\] \\(replying to your operator: "The launch moves to Friday\\."\\) ').test(said),
+    chk(new RegExp('answers ' + head.jump + ' [^\\]]*\\] \\(replying to your operator, posted \\d\\d:\\d\\d: "The launch moves to Friday\\."\\) ').test(said),
       'the agent was typed which post is answered and its first words', said.split('\n').filter((l) => l.includes('Friday works')).join(' ').slice(0, 220));
 
     // A reply whose original is gone: rendered through the page's own row painter with no such post.
@@ -246,6 +246,7 @@ function chk(ok, label, extra) {
     chk(await p.locator('#pj-reply').isVisible(), 'a refused reply keeps the strip');
     chk((await p.inputValue('#pj-post')) === 'this will be refused', 'a refused reply keeps the words');
     await p.locator('#pj-reply .pj-replying-x').click();
+    chk(!/Press \u00d7/.test(await p.locator('#pj-room-msg').innerText()), 'pressing x clears the sentence that said to press it');
 
     // A jump to a post the search is hiding says so on screen, not only to a screen reader.
     await p.fill('#pj-room-search', 'Friday works');

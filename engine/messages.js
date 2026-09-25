@@ -202,10 +202,11 @@ function markerProblem(text) {
  * the answered post's first line, allow-listed so no bracket can open a fake envelope, capped at 60
  * characters (by code point, so no character is cut into invalid halves). Both are '' for none.
  */
-/* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
-   misses the next lookalike (a bullet, a middle dot, a pipe). What matters is that no bracket, quote,
-   line break or the " · " separator survives; a letter shaped like punctuation is still a letter.
-   Marks are kept so Hindi, Thai or accented words are shortened, not garbled; a curly apostrophe too. */
+/* Everything but letters, digits, spaces and plain punctuation: an allow-list, so no bracket can open a
+   fake envelope and no quote can close this one early. It is not what keeps a member's words from
+   reading as Kosmos's own: the placement is (after the bracket, never inside), since a letter can be
+   shaped like punctuation. Marks are kept so Hindi, Thai or accented words are shortened, not garbled;
+   a curly apostrophe too. */
 const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
 function answeredParts(row) {
   if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
@@ -213,11 +214,19 @@ function answeredParts(row) {
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim());
   const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  if (!words) {   // a post with only a file is quoted by the file, as the page does
+    const f = Array.isArray(row.attachments) && row.attachments[0] ? row.attachments[0] : row.attachment;
+    words = f && typeof f.name === 'string' ? f.name : '';
+  }
   words = words.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim();   // a space, so x\u00b7y stays two words
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
   if (!words) return { tag, quote: '' };
-  return { tag, quote: '(replying to ' + who + ': "' + words + '") ' };
+  /* The time it was said, so an old post answered late (above all the person's) reads as old,
+     not as a fresh instruction from them. The person's own zone, as `kosmos room` shows it. */
+  let zone = null;
+  try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
+  return { tag, quote: '(replying to ' + who + ', posted ' + roomClock(row.at, zone) + ': "' + words + '") ' };
 }
 
 /**

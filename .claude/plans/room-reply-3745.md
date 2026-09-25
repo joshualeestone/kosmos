@@ -19,7 +19,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK" and, after the bracket, '(replying to <who>: "<first words>")' (brackets, quotes
+  same room; each agent's envelope gains " · answers mK" and, after the bracket, '(replying to <who>, posted HH:MM: "<first words>")' (the time, so an old post answered late reads as old) (brackets, quotes
   and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;

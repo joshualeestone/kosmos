@@ -45542,6 +45542,8 @@ document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
   delete PJ_REPLY[PJ_CURRENT];
   pjReplyPaint(PJ_CURRENT);
+  const said = document.getElementById('pj-room-msg');   // a refusal that said "Press ×" is done with
+  if (said && /Press \u00d7/.test(said.textContent)) said.textContent = '';
   pjRoomAnnounce('Not replying.');
   document.getElementById('pj-post').focus();
 });
@@ -45866,8 +45868,9 @@ function pjReplyPaint(projectId) {
 function pjReplyStart(postId) {
   const p = pjById(PJ_CURRENT);
   const m = PJ_ROOM_POSTS.get(postId);
-  // Belt and braces: a switch clears the room and drops a late fetch, so posts painted for another
-  // project should never be on screen here; if they ever are, Reply does nothing rather than misfile.
+  // Covers the moment between a project switch and the new room's first paint (a switch clears the
+  // room and drops a late fetch). The real guard is the server's: it refuses a reply to a post that is
+  // not in this room, so nothing is ever misfiled.
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) { pjRoomAnnounce('Could not start a reply. Try again.'); return; }
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyGist(m) };
   pjReplyPaint(PJ_CURRENT);
@@ -46676,7 +46679,8 @@ let PJ_SEARCH_WAS_EMPTY = false;
 document.addEventListener('focusin', (e) => {
   if (!PJ_JUMP_FOCUS) return;
   const row = e.target && e.target.closest ? e.target.closest('#pj-room .msg') : null;
-  if (!(row && row.querySelector('.rxns[data-post="' + CSS.escape(PJ_JUMP_FOCUS) + '"]'))) PJ_JUMP_FOCUS = null;
+  // Only the row itself keeps it: tabbing on to a button inside the row is moving on.
+  if (!(row && e.target === row && row.querySelector('.rxns[data-post="' + CSS.escape(PJ_JUMP_FOCUS) + '"]'))) PJ_JUMP_FOCUS = null;
 });
 document.addEventListener('pointerdown', () => { PJ_JUMP_FOCUS = null; }, true);
 document.getElementById('pj-room-search').addEventListener('input', () => {
