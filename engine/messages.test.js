@@ -2361,6 +2361,18 @@ test('#3745: the quoted words keep vowel signs, accents and a curly apostrophe',
   });
 });
 
+test('#3745: the author keeps an underscore in its name, and a removed character does not fuse two words', () => {
+  withFleet([fleet.agent('mara_west', { state: 'idle' }), fleet.agent('leo', { state: 'idle' })], (board) => {
+    armSender('mara_west-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'north\u00b7south' }, board.agents, ['mara_west', 'leo']);
+    assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, ['mara_west', 'leo']);
+    assert.ok((tmux.pastedMessages()[0] || '').includes('(mara_west: "north south")'), (tmux.pastedMessages()[0] || '').slice(0, 200));
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

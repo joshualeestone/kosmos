@@ -202,13 +202,13 @@ function markerProblem(text) {
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
    misses the next lookalike (a bullet, a middle dot, a pipe). Marks are kept so Hindi, Thai or accented
    words are shortened, not garbled; a curly apostrophe too. */
-const NOT_PLAIN = /[^\p{L}\p{M}\p{N} .,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
+const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
 function answeredClause(row) {
   if (!row || typeof row.id !== 'string') return '';
-  const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ''));
+  const name = Array.from(String(row.from || '').replace(NOT_PLAIN, '').trim());
   const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  words = words.replace(NOT_PLAIN, '').replace(/\s+/g, ' ').trim();
+  words = words.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim();   // a space, so x\u00b7y stays two words
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
   if (!words) return ' \u00b7 answers ' + row.id;
