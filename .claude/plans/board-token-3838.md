@@ -7,3 +7,9 @@ This half: engine/remote.js startChild passes the board token file's PATH (board
 The tunnel half (kosmos-relay board-token-3838) reads that file for each ADMITTED request, strips any visitor-supplied token header/cookie, and presents the real token to the board. Both halves are needed; a Kosmos cut must bundle a kosmos-tunnel built from that relay commit.
 
 Test: remote.test.js "#3838: the tunnel is told where the board token file is, by environment, never argv". Control: without the env entry it fails "the tunnel was not told the board token file".
+
+## Round 1 review (opus) fixes
+- WARNING: the board can enforce a token that exists only on the legacy leaf (readToken falls back, the backfill is best-effort), while the tunnel was told the primary path. New boardauth.enforcedTokenPath() returns the file readToken reads from; startChild uses it. Test in engine.boardauth-leaf-2509.test.js (legacy-only, both, neither); control without the legacy arm fails.
+- WARNING: the remote.js test compared against tokenPath() itself; it now compares against the literal DATA_ROOT/board.token.
+- NIT: the run-env record is cleared at the start of the test; a throw finding the path is logged as what it is, and the tunnel still starts.
+- Left (NIT): the cross-repo contract (a Kosmos cut must bundle a kosmos-tunnel that reads KOSMOS_BOARD_TOKEN_FILE) is stated in the PR, not enforced by a test.

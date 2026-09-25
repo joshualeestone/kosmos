@@ -815,6 +815,7 @@ test('signin second requires a challenge waiting, then finishes with a held sess
 
 test('#3838: the tunnel is told where the board token file is, by environment, never argv', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  fs.rmSync(RECORD + '.run-env', { force: true });   // nothing from an earlier start
   await remote.signinStart('her@example.com');
   await remote.signinVerify('her@example.com', '111111');
   await remote.signinRegister('hers');
@@ -822,7 +823,8 @@ test('#3838: the tunnel is told where the board token file is, by environment, n
   remote.ensure(4600);
   await until(() => remote.status().state === 'up', 'the tunnel to come up');
   const envPath = fs.readFileSync(RECORD + '.run-env', 'utf8');
-  assert.equal(envPath, require('./boardauth').tokenPath(), 'the tunnel was not told the board token file');
+  // A literal path, not tokenPath(): the file the board writes its token to.
+  assert.equal(envPath, nodePath.join(DATA_ROOT, 'board.token'), 'the tunnel was not told the board token file');
   const run = recorded().find((c) => c[0] === 'run');
   assert.ok(run, 'fixture: run reached the binary');
   assert.ok(!run.includes('--board-token-file'), 'the path went on argv, which an older bundled tunnel would refuse');

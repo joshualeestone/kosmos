@@ -398,7 +398,12 @@ function startChild() {
        the value and never argv: the file is mode 600 and this same user's, and an
        older bundled tunnel ignores an unknown variable where it would refuse an
        unknown flag and never connect. */
-    const env = { ...process.env, KOSMOS_BOARD_TOKEN_FILE: require('./boardauth').tokenPath() };
+    let tokenFile = '';
+    try { tokenFile = require('./boardauth').enforcedTokenPath(); } catch (err) {
+      // Not "the tunnel could not start": it can, it just shows a board that is not signed in.
+      process.stderr.write('remote: could not find the board token file: ' + (err && err.message) + '\n');
+    }
+    const env = tokenFile ? { ...process.env, KOSMOS_BOARD_TOKEN_FILE: tokenFile } : { ...process.env };
     spawned = spawn(BIN(), args, { stdio: ['ignore', 'ignore', 'inherit'], env });
   } catch (err) {
     restartBecause = 'the tunnel program could not be started: ' + (err && err.message);
