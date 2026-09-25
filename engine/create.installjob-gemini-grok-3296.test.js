@@ -38,7 +38,8 @@ const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const GEMINI_BIN = nodePath.join(BIN, 'gemini');
 const GROK_BIN = nodePath.join(BIN, 'grok');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
-for (const b of [CLAUDE_BIN, GEMINI_BIN, GROK_BIN, TMUX_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+const AGY_BIN = nodePath.join(BIN, 'agy'); // #3568: the override must keep the basename agy
+for (const b of [CLAUDE_BIN, GEMINI_BIN, GROK_BIN, TMUX_BIN, AGY_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 const BINS = { claudeBin: CLAUDE_BIN, tmuxBin: TMUX_BIN, geminiBin: GEMINI_BIN, grokBin: GROK_BIN };
 /* register.repair does NOT forward bin paths to installJob (it passes only model/platform/
    runner), so installJob resolves them via runners.resolveBin, which honours these env
@@ -150,25 +151,25 @@ test('#3568: installJob refuses an Antigravity agent on win32 and refuses an acc
   const realPresence = win32job.presence;
   win32job.presence = () => ({ known: true, registered: false });
   let r;
-  try { r = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, platform: 'win32' }); }
+  try { r = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, platform: 'win32' }); }
   finally { win32job.presence = realPresence; }
   assert.equal(r.ok, false);
   assert.match(String(r.because), /Windows/);
   assert.match(String(r.because), /Antigravity/);
   assert.doesNotMatch(String(r.because), /created fresh/, 'create refuses Antigravity on Windows too, so do not offer it');
-  const acct = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, configDir: nodePath.join(SANDBOX, '.claude-other') });
+  const acct = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, configDir: nodePath.join(SANDBOX, '.claude-other') });
   assert.equal(acct.ok, false, 'an account dir would be written into the agy job as CLAUDE_CONFIG_DIR');
   assert.match(String(acct.because), /Antigravity/);
   assert.equal(create.readJob(name), null, 'a refused backfill must write no job');
   // A backfill that goes through does not tell the person it will run on their Claude account.
-  const ok = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, platform: process.platform });
+  const ok = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, platform: process.platform });
   assert.equal(ok.ok, true, String(ok.because));
   assert.equal(ok.guessed.account, null, 'an Antigravity agent has no Claude account to guess');
 });
 test('#3568: register.repair backfills an Antigravity agent on the antigravity runner, not as Claude', () => {
   bornMissingJob('rep-agy', 'antigravity');
   const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
-  process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = GROK_BIN;
+  process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = AGY_BIN;
   try {
     const out = register.repair({ ...BINS, platform: process.platform });
     assert.equal(out.ok, true, 'repair failed: ' + out.because);

@@ -828,6 +828,14 @@ test('#3568: resolveBin(antigravity) is env override, then the vendor path ~/.lo
     r = runners.resolveBin('antigravity');
     assert.deepEqual({ bin: r.bin, present: r.present, overridden: r.overridden, envName: r.envName },
       { bin: envBin, present: true, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' });
+    // An override under any other name would run a pane the board cannot see: not present, and says why.
+    const renamed = nodePath.join(SANDBOX, 'env', 'agy-1.2.10');
+    put(renamed);
+    process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = renamed;
+    r = runners.resolveBin('antigravity');
+    assert.equal(r.present, false, 'a runnable file not called agy must not count as present');
+    assert.match(r.because, /called agy/);
+    fs.rmSync(renamed, { force: true });
   } finally {
     delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
     if (prevHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = prevHome;

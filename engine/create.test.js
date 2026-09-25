@@ -85,6 +85,11 @@ const GEMINI_BIN = '/usr/bin/true';
    distinct -- so an assertion can tell a grok-labelled job pointing at the GROK
    binary from one pointing at claude's, codex's, or gemini's. */
 const GROK_BIN = '/bin/pwd';
+/* #3568: an Antigravity stand-in must be NAMED agy (create refuses any other name), so a real
+   runnable copy under that name in the sandbox. */
+const AGY_BIN = nodePath.join(SANDBOX, 'agy-bin', 'agy');
+fs.mkdirSync(nodePath.dirname(AGY_BIN), { recursive: true });
+fs.writeFileSync(AGY_BIN, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 
 /**
  * The supervisor as SHIPPED, read from disk.
@@ -4176,7 +4181,7 @@ function withAgyFlag(on, fn) {
 test('#3568: with the flag off, an Antigravity create is refused as an unknown provider, exactly as before', () => {
   recorder();
   create.setDryRun(false);
-  const r = withAgyFlag(false, () => create.createAgent({ ...BINS, antigravityBin: GROK_BIN, name: 'agy-off', role: 'pm', provider: 'antigravity' }));
+  const r = withAgyFlag(false, () => create.createAgent({ ...BINS, antigravityBin: AGY_BIN, name: 'agy-off', role: 'pm', provider: 'antigravity' }));
   assert.equal(r.outcome, create.OUTCOME.REFUSED);
   assert.match(r.because, /pick a provider/);
   assert.equal(create.readJob('agy-off'), null, 'a refused create must not write a job');
@@ -4185,10 +4190,10 @@ test('#3568: with the flag on, an Antigravity agent is created on the antigravit
   recorder();
   create.setDryRun(false);
   const name = 'agy-kid';
-  const out = withAgyFlag(true, () => create.createAgent({ ...BINS, antigravityBin: GROK_BIN, name, role: 'pm', provider: 'antigravity' }));
+  const out = withAgyFlag(true, () => create.createAgent({ ...BINS, antigravityBin: AGY_BIN, name, role: 'pm', provider: 'antigravity' }));
   assert.equal(out.outcome, create.OUTCOME.CREATED, out.because);
   const args = plistArgs(name);
-  assert.equal(args[4], GROK_BIN, 'the runner binary is not the agy path');
+  assert.equal(args[4], AGY_BIN, 'the runner binary is not the agy path');
   assert.equal(args[7], '', 'no model chosen: the slot stays empty so agy picks its own');
   assert.equal(args[8], 'antigravity', 'the recorded runner is not antigravity');
   assert.equal(store.readProfile(name).provider, 'antigravity');
@@ -4216,17 +4221,21 @@ test('#3568: an Antigravity create is refused when agy is missing, when an accou
   recorder();
   create.setDryRun(false);
   withAgyFlag(true, () => {
-    const missing = create.createAgent({ ...BINS, antigravityBin: '/nonexistent-agy', name: 'agy-none', role: 'pm', provider: 'antigravity' });
+    const missing = create.createAgent({ ...BINS, antigravityBin: '/nonexistent/agy', name: 'agy-none', role: 'pm', provider: 'antigravity' });
     assert.equal(missing.outcome, create.OUTCOME.REFUSED);
     assert.match(missing.because, /could not find Antigravity/);
-    const acct = create.createAgent({ ...BINS, antigravityBin: GROK_BIN, name: 'agy-acct', role: 'pm', provider: 'antigravity', account: '/x/.claude-y' });
+    const acct = create.createAgent({ ...BINS, antigravityBin: AGY_BIN, name: 'agy-acct', role: 'pm', provider: 'antigravity', account: '/x/.claude-y' });
     assert.equal(acct.outcome, create.OUTCOME.REFUSED);
-    assert.match(acct.because, /signs in in its own window/);
-    const win = create.createAgent({ ...BINS, antigravityBin: GROK_BIN, name: 'agy-win', role: 'pm', provider: 'antigravity', platform: 'win32' });
+    assert.match(acct.because, /signs in to Antigravity in its own window/);
+    const win = create.createAgent({ ...BINS, antigravityBin: AGY_BIN, name: 'agy-win', role: 'pm', provider: 'antigravity', platform: 'win32' });
     assert.equal(win.outcome, create.OUTCOME.REFUSED);
     assert.match(win.because, /Windows/);
+    // A runnable program under another name would start an agent the board cannot see.
+    const renamed = create.createAgent({ ...BINS, antigravityBin: '/bin/pwd', name: 'agy-name', role: 'pm', provider: 'antigravity' });
+    assert.equal(renamed.outcome, create.OUTCOME.REFUSED);
+    assert.match(renamed.because, /must be named agy/);
     // Windows AND no agy: the Windows reason, not "install it", which would not help.
-    const winMissing = create.createAgent({ ...BINS, antigravityBin: '/nonexistent-agy', name: 'agy-win2', role: 'pm', provider: 'antigravity', platform: 'win32' });
+    const winMissing = create.createAgent({ ...BINS, antigravityBin: '/nonexistent/agy', name: 'agy-win2', role: 'pm', provider: 'antigravity', platform: 'win32' });
     assert.equal(winMissing.outcome, create.OUTCOME.REFUSED);
     assert.match(winMissing.because, /Windows/);
   });

@@ -80,6 +80,22 @@ test('the forwarding loop hands CLAUDE_CONFIG_DIR to a claude pane and not to an
   assert.match(agy, /HOME=\/h/, 'CONTROL: the rest of the loop still runs for an agy pane');
 });
 
+/* #3568: the adopt path's "is this pane a live agent or a crashed shell" test, RUN under bash.
+   Without agy in it, a live Antigravity agent reads as a crashed shell and the supervisor kills
+   its session whenever it re-runs. */
+function aliveFor(paneCmd) {
+  const m = script().match(/      if \[\[ "\$pane_cmd" =~[^\n]*\\\n[^\n]*\\\n[^\n]*; then\n\s*alive=1\n\s*fi/);
+  assert.ok(m, 'the adopt allowlist is gone from the supervisor');
+  const frag = `alive=0\npane_cmd=${JSON.stringify(paneCmd)}\n${m[0]}\necho "$alive"\n`;
+  return execFileSync('/bin/bash', ['-c', frag], { encoding: 'utf8' }).trim();
+}
+
+test('the supervisor counts a live agy pane as an agent, not a crashed shell (#3568)', () => {
+  assert.equal(aliveFor('agy'), '1', 'a live Antigravity agent would be killed as a crashed shell');
+  assert.equal(aliveFor('codex'), '1', 'CONTROL: codex still counts');
+  assert.equal(aliveFor('-zsh'), '0', 'CONTROL: a shell is still a crashed pane');
+});
+
 test('an Antigravity agent does not either (#3568)', () => {
   assert.equal(paneEnvFor('antigravity'), '', 'an agy pane carries no claude-only variable');
 });

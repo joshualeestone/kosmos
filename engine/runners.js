@@ -508,7 +508,14 @@ function resolveBin(provider, opts) {
      the basename `agy`: the board recognises the pane by that command (status.isAntigravityCommand). */
   if (provider === 'antigravity') {
     const envAgy = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
-    if (envAgy) return { bin: envAgy, present: isRunnable(envAgy), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' };
+    if (envAgy) {
+      // A pane running any other name is invisible to the board and the supervisor, so say so here.
+      if (path.basename(envAgy) !== 'agy') {
+        return { bin: envAgy, present: false, managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN',
+          because: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN must name a file called agy, or Kosmos cannot see the agent running' };
+      }
+      return { bin: envAgy, present: isRunnable(envAgy), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' };
+    }
     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'agy');
     return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
   }

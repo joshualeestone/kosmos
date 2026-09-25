@@ -35,7 +35,12 @@ only "sign in with your Google subscription" path that works for ordinary people
   server-global CLAUDE_CONFIG_DIR pin) are not given to an agy pane.
 - installJob refuses an account dir for an antigravity agent (accountEnvVar would otherwise write
   it as CLAUDE_CONFIG_DIR), covering backfill, repair and an import's first start.
-- AGENT_WORKFORCE_ANTIGRAVITY_BIN must keep the basename `agy` (the pane is recognised by it).
+- The Antigravity program must be named `agy`: the board (status.isAntigravityCommand) and the
+  supervisor's adopt check recognise the pane by that command. Enforced, not just documented:
+  create, switch and backfill refuse any other name with a sentence saying why, and resolveBin
+  reports such an override as not present.
+- Supervisor adopt path: `agy` is in the live-agent allowlist beside codex, so a re-run of the
+  supervisor adopts a live Antigravity session instead of killing it as a crashed shell.
 - The supervisor's per-variable forwarding loop skips CLAUDE_CONFIG_DIR for an agy pane, so an
   account folder in the supervisor's own env is not handed to it either.
 

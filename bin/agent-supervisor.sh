@@ -59,7 +59,8 @@ LOG="${5:-}"
 # an explicit model choice carry a sixth.
 MODEL="${6:-}"
 # The RUNNER this agent runs on, optional and NEW as of #245 (2026-08-24).
-# 'claude' (the default every existing plist means by omission) or 'codex'.
+# 'claude' (the default every existing plist means by omission), 'codex', 'gemini', 'grok',
+# or 'antigravity' (#3568, behind AGENT_WORKFORCE_ANTIGRAVITY=1).
 # Per the vector contract above: optional, defaulted, position seven, and
 # every earlier argument keeps its position and meaning. $3 stays "the path
 # to the runner binary" -- for a codex agent, create.js writes the codex
@@ -162,9 +163,10 @@ while "$TMUX_BIN" has-session -t "$TARGET" 2>/dev/null; do
       # status.js's isCodexCommand the way the claude entries mirror
       # isClaudeCommand. Without them, a LIVE codex agent's pane reads as
       # "every pane is a shell: it crashed" and this script kills it.
+      # #3568: agy (Antigravity) for the same reason, mirroring status.js's isAntigravityCommand.
       if [[ "$pane_cmd" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] \
         || [ "$pane_cmd" = claude ] || [ "$pane_cmd" = claude.exe ] || [ "$pane_cmd" = node ] \
-        || [ "$pane_cmd" = codex ] || [ "$pane_cmd" = codex.exe ]; then
+        || [ "$pane_cmd" = codex ] || [ "$pane_cmd" = codex.exe ] || [ "$pane_cmd" = agy ]; then
         alive=1
       fi
     done <<EOF
@@ -412,8 +414,7 @@ if [ -z "$adopt" ]; then
   # board scrapes. Measured on a private socket: an alt screen does not destroy
   # scrollback. `Does not destroy` is not a reason to move it while fixing a
   # prompt.
-  # #3568: not for an Antigravity pane either; this is a Claude Code setting, and agy's reading of
-  # Claude's variables has not been measured, so nothing Claude-shaped is handed to it.
+  # #3568: not for an Antigravity pane either; this is a Claude Code setting.
   if [ "$RUNNER" != codex ] && [ "$RUNNER" != antigravity ]; then
     PANE_ENV+=(-e "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1")
   fi
@@ -505,7 +506,7 @@ if [ -z "$adopt" ]; then
   # below (it is not Claude-specific: a board cold-started under one account's CODEX_HOME leaks
   # it into a default-account codex pane the same way).
   EFFECTIVE_CCD="${CLAUDE_CONFIG_DIR:-}"
-  if [ "$RUNNER" != codex ] && [ "$RUNNER" != antigravity ] && [ -z "$EFFECTIVE_CCD" ]; then # #3568: never pin a Claude account into an agy pane
+  if [ "$RUNNER" != codex ] && [ "$RUNNER" != antigravity ] && [ -z "$EFFECTIVE_CCD" ]; then # #3568: no explicit pin for an agy pane
     _srv_ccd="$("$TMUX_BIN" show-environment -g CLAUDE_CONFIG_DIR 2>/dev/null || true)"
     case "$_srv_ccd" in
       # `CLAUDE_CONFIG_DIR=<val>` sets it; a `-CLAUDE_CONFIG_DIR` unset line or an absent

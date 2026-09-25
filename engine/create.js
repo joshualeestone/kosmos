@@ -167,6 +167,7 @@ const MODELS = [
    2026-08-27. */
 const REFUSE_NAME = 'that is not a name we can act on';
 const REFUSE_PROVIDER = 'pick a provider from the list';
+const REFUSE_ANTIGRAVITY_WIN32 = 'Kosmos cannot start an Antigravity agent on Windows yet'; // #3568
 const REFUSE_ACCOUNT = 'we do not know that account on this computer';
 
 function modelsFor(provider) {
@@ -1592,7 +1593,6 @@ function setGrokAccount(clean, spoken, dir, job, platform) {
  * `.claude/plans/whoami-codex-2811-plan.md`, which is a dated record. It was here,
  * and being here it read as current fact and kept generating new errors.
  */
-const REFUSE_ANTIGRAVITY_WIN32 = 'Kosmos cannot start an Antigravity agent on Windows yet';
 function setProvider(name, provider, opts) {
   const clean = cleanName(name);
   const spoken = spokenName(clean);
@@ -1629,6 +1629,9 @@ function setProvider(name, provider, opts) {
   }
   const { claudeBin, codexBin, geminiBin, grokBin, antigravityBin } = binPaths(opts);
   const runnerBin = runner === 'codex' ? codexBin : runner === 'gemini' ? geminiBin : runner === 'grok' ? grokBin : runner === 'antigravity' ? antigravityBin : claudeBin;
+  if (!DRY_RUN && runner === 'antigravity' && !agyNameOk(runnerBin)) {
+    return { outcome: OUTCOME.REFUSED, because: AGY_NAME_REFUSAL };
+  }
   if (!DRY_RUN && !runnerRunnable(runnerBin)) {
     /* The existing OpenAI/Claude wording is kept verbatim (create.runner-dir-1616
        asserts `/could not find the OpenAI runner/`); gemini/grok get the same shape. */
@@ -2906,6 +2909,10 @@ function unusablePath(bin, platform = process.platform) {
  * sweeps for an existsSync aimed at a runner path as well as for X_OK.
  */
 function runnerRunnable(p) { return runners.isRunnable(p); }
+/* #3568: the board and the supervisor recognise an Antigravity pane by the command name `agy`, so
+   a binary under any other name would start an agent nobody can see. Refused with this sentence. */
+const AGY_NAME_REFUSAL = 'the Antigravity program must be named agy, or Kosmos cannot see the agent running';
+function agyNameOk(bin) { return path.basename(String(bin || '')) === 'agy'; }
 
 /**
  * Where the two things an agent needs actually live on this computer.
@@ -3259,7 +3266,7 @@ function installJob(name, opts) {
      into an agy job as CLAUDE_CONFIG_DIR (its default). Refuse one here, the same line create and
      setAccount take, so no path (backfill, repair, an import's first start) can do it. */
   if (wantRunner === 'antigravity' && opts && typeof opts.configDir === 'string' && opts.configDir) {
-    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, which signs in in its own window, so it cannot be set up on another account here` };
+    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, which signs in to Antigravity in its own window, so it cannot be set up on another account here` };
   }
   const { claudeBin, tmuxBin, codexBin, geminiBin, grokBin, antigravityBin } = binPaths(opts);
   /* 🛑 THE RUNNER IS DECIDED BEFORE THE BINARY IS CHECKED (#1159). This checked
@@ -3275,6 +3282,7 @@ function installJob(name, opts) {
       : runner === 'grok' ? grokBin
         : runner === 'antigravity' ? antigravityBin
           : claudeBin;
+  if (!DRY_RUN && runner === 'antigravity' && !agyNameOk(runnerBin)) return { ok: false, because: AGY_NAME_REFUSAL };
   if (unusablePath(runnerBin) || unusablePath(tmuxBin)) {
     return { ok: false, /* ⚠️ NEITHER BINARY IS NAMED, and `tmux` least of all (Mona Lisa). A person
        who installed Kosmos has no reason to have heard the word, and it cost a
@@ -3900,6 +3908,9 @@ function createAgentInner(opts) {
       return { outcome: OUTCOME.REFUSED, because: REFUSE_ANTIGRAVITY_WIN32, steps };
     }
     // #3568: the same "could this machine ever start it" preflight as the other runners.
+    if (!DRY_RUN && !agyNameOk(antigravityBin)) {
+      return { outcome: OUTCOME.REFUSED, because: AGY_NAME_REFUSAL, steps };
+    }
     if (!DRY_RUN && !runnerRunnable(antigravityBin)) {
       return { outcome: OUTCOME.REFUSED, because: 'we could not find Antigravity on this computer, so an agent made now would never start', steps };
     }
@@ -4148,7 +4159,7 @@ function createAgentInner(opts) {
   } else if (provider === 'antigravity' && wantAccountDir !== undefined && wantAccountDir !== null && String(wantAccountDir) !== '') {
     // #3568: no Antigravity accounts in Kosmos yet; the person signs in inside the agent's own
     // pane. Refused rather than falling into the Claude accounts branch below.
-    return { outcome: OUTCOME.REFUSED, because: 'an Antigravity agent signs in in its own window, so it cannot be given an account here yet', steps };
+    return { outcome: OUTCOME.REFUSED, because: 'an Antigravity agent signs in to Antigravity in its own window, so it cannot be given an account here yet', steps };
   } else if (wantAccountDir !== undefined && wantAccountDir !== null && String(wantAccountDir) !== '') {
     const accountsMod = require('./accounts');
     /* Resolved for the same reason as the OpenAI arm above (#1486):
