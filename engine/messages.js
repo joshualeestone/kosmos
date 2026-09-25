@@ -185,30 +185,32 @@ const MARKERS = [
  * this alone would be coerced by cleanMessage rather than refused, and the
  * checked-is-what-gets-kept rule lives in messageProblem, not here.
  */
-/**
- * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
- * answered post's first line with brackets, quotes and the envelope separator removed, capped at 60
- * characters (whole characters, so an emoji is never cut in half). An empty line keeps only the id.
- */
-function answeredClause(row) {
-  if (!row || typeof row.id !== 'string') return '';
-  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(/[\[\]"\r\n\u00b7]/g, '').slice(0, 40);
-  let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  /* Brackets (every delivery marker opens with one), quotes (they close this clause) and the
-     envelope's own " · " separator are removed, so the words cannot pose as envelope fields. */
-  words = words.replace(/[\[\]"\r\n\u00b7]/g, '').replace(/\s+/g, ' ').trim();
-  const chars = Array.from(words);
-  if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
-  if (!words) return ' \u00b7 answers ' + row.id;
-  return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
-}
-
 function markerProblem(text) {
   const lowered = chat.cleanMessage(text).toLowerCase();
   if (MARKERS.some((m) => lowered.includes(m))) {
     return 'that message contains a delivery marker itself, which would let it impersonate another sender; say it without the bracket line';
   }
   return null;
+}
+
+/**
+ * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
+ * answered post's first line, keeping only letters, digits, spaces and plain punctuation (so no
+ * bracket, quote, line break or separator lookalike can pose as an envelope field), capped at 60
+ * characters (whole characters, so an emoji is never cut in half). An empty line keeps only the id.
+ */
+/* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
+   misses the next lookalike (a bullet, a middle dot, a pipe). */
+const NOT_PLAIN = /[^\p{L}\p{N} .,!?'()\-\/&%+@#$:;]/gu;
+function answeredClause(row) {
+  if (!row || typeof row.id !== 'string') return '';
+  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(NOT_PLAIN, '').slice(0, 40);
+  let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  words = words.replace(NOT_PLAIN, '').replace(/\s+/g, ' ').trim();
+  const chars = Array.from(words);
+  if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
+  if (!words) return ' \u00b7 answers ' + row.id;
+  return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
 }
 
 /**
@@ -1443,7 +1445,7 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
       : (mentioned.has(name) ? answerClause : '');
     /* #3745: what this post answers, so the agent knows which message is meant: the post's id, who
        wrote it and its first words. Inside the bracket, so it gets the name rule (no brackets, no line
-       breaks), is kept short, and is left out entirely if it reads like a delivery marker. */
+       breaks), and is kept short. See answeredClause. */
     const answers = answeredClause(answered);
     const envelope = (operator === true
       ? (mentioned.has(name)

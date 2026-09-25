@@ -5661,7 +5661,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-replying { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border-left: 3px solid var(--gold-deep); background: var(--k-surface); color: var(--k-ink-2); font-size: .8125rem; border-radius: 4px; }
 .pj-replying[hidden] { display: none; }
 .pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0 4px; }
+.pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
 .msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; opacity: .8; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-replyto.gone { cursor: default; font-style: italic; }
 .msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
@@ -12867,7 +12867,7 @@ window.kosmosMeasureScrollbarWidth();
            web.mention-picker.test.js); the composer hint that named it was
            removed in #2711 item 9. -->
       <!-- #3745: "Replying to <name>: <first words>" with an x, while a reply is being written. -->
-      <div class="pj-replying" id="pj-reply" role="status" aria-live="polite" hidden></div>
+      <div class="pj-replying" id="pj-reply" hidden></div>
       <div class="composer">
         <div class="composerbox">
           <!-- ⚠️ THE PLACEHOLDER CARRIES THE @name MECHANISM (Josh, 6.59 QA
@@ -45523,8 +45523,15 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
   const id = head.getAttribute('data-jump');
   const box = document.querySelector('#pj-room .rxns[data-post="' + CSS.escape(id) + '"]');
   const row = box ? box.closest('.msg') : null;
-  if (!row) { pjRoomAnnounce(PJ_ROOM_POSTS.has(id) ? 'That message is hidden by your search.' : 'The original message is unavailable.'); return; }
+  if (!row) {
+    const why = PJ_ROOM_POSTS.has(id) ? 'That message is hidden by your search.' : 'The original message is unavailable.';
+    document.getElementById('pj-room-msg').textContent = why;   // seen, not only heard
+    pjRoomAnnounce(why);
+    return;
+  }
   row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
+  row.focus({ preventScroll: true });   // keyboard and screen-reader users land on the original too
   row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
   setTimeout(() => row.classList.remove('msg-flash'), 1800);
 });
@@ -45846,6 +45853,7 @@ function pjReplyStart(postId) {
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) return;
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
   pjReplyPaint(PJ_CURRENT);
+  pjRoomAnnounce('Replying to ' + PJ_REPLY[PJ_CURRENT].who + ': ' + PJ_REPLY[PJ_CURRENT].words);   // the strip itself is not a live region
   const input = document.getElementById('pj-post');
   if (input) input.focus();
 }
@@ -46246,8 +46254,8 @@ function pjRoomRow(m, p) {
   if (typeof m.replyTo === 'string' && m.replyTo) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
     replyEl = orig
-      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ' ' + pjReplyWords(orig.text) + ', the message this answers. Go to it') + '">'
-        + '<b>' + esc(pjReplyWho(p, orig)) + '</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
+      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ': ' + pjReplyWords(orig.text) + ', the message this answers. Go to it') + '">'
+        + '<b>' + esc(pjReplyWho(p, orig)) + ':</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
   }
   const timeEl = whenStr ? '<span class="msg-t">' + whenStr + '</span>' : '';

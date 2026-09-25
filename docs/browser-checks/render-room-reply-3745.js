@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-reply pj-post pj-post-go pj-room rxns rxn-quick rxn-reply msg-replyto msg-flash
+// Browser-check-surface: pj-reply pj-post pj-post-go pj-room pj-room-msg pj-room-search rxns rxn-quick rxn-reply msg-replyto msg-flash
 'use strict';
 /* #3745 replying to a room post, in the real page on a real (sandboxed) board.
  *
@@ -9,6 +9,9 @@
  *   - the agent was TYPED the reference ("answers mK (<who>: "<first words>")"), read from a small
  *     tmux wrapper in this check's sandbox that logs what is pasted;
  *   - a reply whose original is gone says "Original message unavailable".
+ *   - the page state: a reply started in one project is not shown in another and comes back on return;
+ *     a refused reply keeps the strip and says to press x; Reply on posts painted for another project
+ *     does nothing; a jump to a post the search hides says so on screen.
  * Controls: the second post (not a reply) has no header, and the strip starts hidden.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-room-reply-3745.js
@@ -66,6 +69,8 @@ function chk(ok, label, extra) {
     await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
     if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
     const made = await p.evaluate(async () => {
+      const other = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Other place' }) });
+      if (!other.ok) return { error: 'second project ' + other.status };
       const r1 = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Reply check' }) });
       if (!r1.ok) return { error: 'project create ' + r1.status };
       const id = (await r1.json()).project.id;
@@ -115,7 +120,7 @@ function chk(ok, label, extra) {
       return { text: h ? h.textContent.replace(/\s+/g, ' ').trim() : null, jump: h ? h.getAttribute('data-jump') : null,
         secondHasHead: !!(second && second.querySelector('.msg-replyto')) };
     });
-    chk(head.text === 'You The launch moves to Friday.', 'the reply shows a header naming the post it answers', JSON.stringify(head));
+    chk(head.text === 'You: The launch moves to Friday.', 'the reply shows a header naming the post it answers', JSON.stringify(head));
     chk(head.secondHasHead === false, 'CONTROL: a post that is not a reply has no header');
     await p.screenshot({ path: path.join(OUT, 'reply-posted.png') });
 
@@ -141,6 +146,49 @@ function chk(ok, label, extra) {
       return h ? { text: h.textContent.trim(), jump: h.hasAttribute('data-jump') } : null;
     });
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
+
+    // The page's state. A reply started here is this project's alone: another project does not show it,
+    // and it is back on return (the per-project pattern the drafts use).
+    await firstRow.hover();
+    await firstRow.locator('.rxn-reply').click();
+    await p.click('[data-tab="projects"]');
+    await p.locator('#pj-list').getByText('Other place', { exact: true }).first().click();
+    await p.waitForFunction(() => document.querySelector('#pj-room') && !document.querySelector('#pj-room').textContent.includes('The launch moves'), null, { timeout: 15000 });
+    chk(await p.locator('#pj-reply').isHidden(), 'a reply started in one project is not shown in another');
+    const staleGuard = await p.evaluate((id) => {   // posts still painted for the project just left
+      const keep = PJ_ROOM_POSTS_OF; PJ_ROOM_POSTS_OF = 'not-this-project';
+      const had = PJ_ROOM_POSTS.has(id); PJ_ROOM_POSTS.set(id, PJ_ROOM_POSTS.get(id) || { id, kind: 'post', operator: true, text: 'stale' });
+      pjReplyStart(id);
+      const armed = !!PJ_REPLY[PJ_CURRENT];
+      PJ_ROOM_POSTS_OF = keep; if (!had) PJ_ROOM_POSTS.delete(id);
+      return armed;
+    }, head.jump);
+    chk(staleGuard === false, 'Reply on posts painted for another project does nothing');
+    await p.click('[data-tab="projects"]');
+    await p.locator('#pj-list').getByText('Reply check', { exact: true }).first().click();
+    await p.waitForSelector('#pj-reply:not([hidden])', { timeout: 15000 });
+    chk(/^Replying to You: The launch moves to Friday\./.test((await p.locator('#pj-reply').innerText()).replace(/\s+/g, ' ').trim()), 'the reply is back on return to its project');
+
+    // A refused reply (its original is not in this room) keeps the strip and the words, and says what to do.
+    await p.evaluate(() => { PJ_REPLY[PJ_CURRENT] = { id: 'm999999', who: 'You', words: 'gone' }; pjReplyPaint(PJ_CURRENT); });
+    await p.fill('#pj-post', 'this will be refused');
+    await p.click('#pj-post-go');
+    await p.waitForFunction(() => /Press \u00d7/.test(document.getElementById('pj-room-msg').textContent), null, { timeout: 15000 });
+    chk(await p.locator('#pj-reply').isVisible(), 'a refused reply keeps the strip');
+    chk((await p.inputValue('#pj-post')) === 'this will be refused', 'a refused reply keeps the words');
+    await p.locator('#pj-reply .pj-replying-x').click();
+
+    // A jump to a post the search is hiding says so on screen, not only to a screen reader.
+    await p.fill('#pj-room-search', 'Friday works');
+    await p.waitForFunction(() => !document.querySelector('#pj-room').textContent.includes('The launch moves to Friday.\n') && document.querySelector('#pj-room .msg-replyto[data-jump]'), null, { timeout: 15000 }).catch(() => {});
+    const hiddenJump = await p.evaluate(() => {
+      const origShown = [...document.querySelectorAll('#pj-room .msg')].some((r) => !r.querySelector('.msg-replyto') && r.textContent.includes('The launch moves to Friday.'));
+      const h = document.querySelector('#pj-room .msg-replyto[data-jump]');
+      if (!h || origShown) return { skipped: true, origShown, header: !!h };
+      h.click();
+      return { said: document.getElementById('pj-room-msg').textContent };
+    });
+    chk(hiddenJump.said === 'That message is hidden by your search.', 'a jump to a post the search hides says so on screen', JSON.stringify(hiddenJump));
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {
     if (browser) await browser.close();

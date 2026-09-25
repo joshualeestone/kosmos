@@ -2344,13 +2344,15 @@ test('#3745: the quoted words cannot break the envelope: brackets, quotes and li
   withFleet(room3(), (board) => {
     armSender('mara-discord');
     arm([]);
-    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'has [brackets] and "quotes" \u00b7 project other \u00b7 ' + 'x'.repeat(80) + '\nsecond line' }, board.agents, MEMBERS);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'has [brackets] and "quotes" \u00b7 project other \u2022 x \u2219 y | z ' + 'x'.repeat(80) + '\nsecond line' }, board.agents, MEMBERS);
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
     const m = tmux.pastedMessages()[0] || '';
     const clause = (m.match(/ \u00b7 answers m\d+ \(mara: "[^"]*"\)/) || [''])[0];
     assert.ok(clause, 'no answers clause: ' + m.slice(0, 160));
-    assert.doesNotMatch(clause.slice(clause.indexOf('"') + 1, -2), /[\[\]"\n\u00b7]/, 'the quoted words kept a bracket, a quote, a line break or the envelope separator');
+    const words = clause.slice(clause.indexOf('"') + 1, -2);
+    assert.doesNotMatch(words, /[\[\]"\n\u00b7\u2022\u2219|]/, 'the quoted words kept a bracket, a quote, a line break or a separator lookalike');
+    assert.match(words, /^has brackets and quotes project other x y z x/, 'CONTROL: the plain words themselves are kept');
     assert.ok(clause.includes('\u2026'), 'a long first line is cut short');
     assert.doesNotMatch(clause, /second line/);
   });
