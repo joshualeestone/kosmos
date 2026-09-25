@@ -4225,6 +4225,10 @@ test('#3568: an Antigravity create is refused when agy is missing, when an accou
     const win = create.createAgent({ ...BINS, antigravityBin: GROK_BIN, name: 'agy-win', role: 'pm', provider: 'antigravity', platform: 'win32' });
     assert.equal(win.outcome, create.OUTCOME.REFUSED);
     assert.match(win.because, /Windows/);
+    // Windows AND no agy: the Windows reason, not "install it", which would not help.
+    const winMissing = create.createAgent({ ...BINS, antigravityBin: '/nonexistent-agy', name: 'agy-win2', role: 'pm', provider: 'antigravity', platform: 'win32' });
+    assert.equal(winMissing.outcome, create.OUTCOME.REFUSED);
+    assert.match(winMissing.because, /Windows/);
   });
 });
 test('#3568: the provider and runner maps round-trip antigravity, and it is a non-Claude runner', () => {

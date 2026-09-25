@@ -3432,7 +3432,7 @@ function installJob(name, opts) {
     /* What we had to assume rather than read, for the caller to say out loud. */
     guessed: {
       model: modelArg ? null : 'we do not know which model it was set to run on, so it will start on the default',
-      account: configDir || wantRunner === 'antigravity' ? null : 'it will run on your main Claude account', // #3568: agy has no Claude account
+      account: (configDir || wantRunner === 'antigravity') ? null : 'it will run on your main Claude account', // #3568: agy has no Claude account
     },
     because: started
       ? 'set up to start at every login, and started now'
@@ -3895,13 +3895,13 @@ function createAgentInner(opts) {
     return { outcome: OUTCOME.REFUSED, because: REFUSE_PROVIDER, steps };
   }
   if (provider === 'antigravity') {
+    // Windows first, as setProvider and installJob do: there the binary check would name the wrong cause.
+    if ((opts && opts.platform ? opts.platform : process.platform) === 'win32') {
+      return { outcome: OUTCOME.REFUSED, because: REFUSE_ANTIGRAVITY_WIN32, steps };
+    }
     // #3568: the same "could this machine ever start it" preflight as the other runners.
     if (!DRY_RUN && !runnerRunnable(antigravityBin)) {
       return { outcome: OUTCOME.REFUSED, because: 'we could not find Antigravity on this computer, so an agent made now would never start', steps };
-    }
-    // Windows has no Antigravity launch path yet (win32launch treats every non-codex runner as claude).
-    if ((opts && opts.platform ? opts.platform : process.platform) === 'win32') {
-      return { outcome: OUTCOME.REFUSED, because: REFUSE_ANTIGRAVITY_WIN32, steps };
     }
   }
   if (provider === 'google') {
