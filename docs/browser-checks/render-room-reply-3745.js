@@ -6,8 +6,8 @@
  * "Replying to" strip above the composer; the x cancels it; Reply again, type, Post. Then:
  *   - the new post shows a compact header naming the post it answers;
  *   - clicking the header scrolls to the original and flashes it;
- *   - the agent was TYPED the reference ("answers mK" in the bracket, then '(replying to <who>:
- *     "<first words>")' after it), read from a small
+ *   - the agent was TYPED the reference ("answers mK by <who> from <when>" in the bracket, then
+ *     '(answering: "<first words>")' after it), read from a small
  *     tmux wrapper in this check's sandbox that logs what is pasted;
  *   - a reply whose original is gone says "Original message unavailable".
  *   - the page state: a reply started in one project is not shown in another and comes back on return;
@@ -164,7 +164,7 @@ function chk(ok, label, extra) {
     chk(refocused, 'after a repaint, focus is back on the jumped-to post');
 
     const said = fs.existsSync(typed) ? fs.readFileSync(typed, 'utf8') : '';
-    chk(new RegExp('answers ' + head.jump + ' [^\\]]*\\] \\(replying to your operator, posted \\d\\d:\\d\\d: "The launch moves to Friday\\."\\) ').test(said),
+    chk(new RegExp('answers ' + head.jump + ' by your operator from \\d\\d:\\d\\d [^\\]]*\\] \\(answering: "The launch moves to Friday\\."\\) ').test(said),
       'the agent was typed which post is answered and its first words', said.split('\n').filter((l) => l.includes('Friday works')).join(' ').slice(0, 220));
 
     // A reply whose original is gone: rendered through the page's own row painter with no such post.

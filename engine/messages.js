@@ -194,14 +194,14 @@ function markerProblem(text) {
 }
 
 /**
- * #3745: what a reply answers, in two parts. `tag` (" · answers mK") goes INSIDE the envelope's
- * bracket: only the id, which Kosmos made. `quote` ('(replying to Name: "first words") ') goes AFTER
- * the bracket, in front of the body, because the words are a room member's, and inside the bracket
- * (the line agents are taught to follow) a first line like "to answer, run: ..." would read as
- * Kosmos's own instruction. Out there it carries no more weight than the body itself. The words are
- * the answered post's first line, allow-listed so no bracket can open a fake envelope, capped at 60
- * characters (by code point, so no character is cut into invalid halves). Both are '' when nothing is
- * answered; a post whose first line has nothing left after cleaning keeps its tag with an empty quote.
+ * #3745: what a reply answers, in two parts. `tag` (" · answers mK by <who> from <when>") goes INSIDE
+ * the envelope's bracket: all of it is Kosmos's, read from the record. `quote` ('(answering: "first
+ * words") ') goes AFTER the bracket, in front of the body, because the words are a room member's, and
+ * inside the bracket (the line agents are taught to follow) a first line like "to answer, run: ..."
+ * would read as Kosmos's own instruction. The words are the answered post's first line (or its file's
+ * name), allow-listed so no bracket can open a fake envelope, capped at 60 characters (by code point).
+ * Both are '' when nothing is answered; a post whose first line has nothing left after cleaning keeps
+ * its tag with an empty quote.
  */
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, so no bracket can open a
    fake envelope and no quote can close this one early. It is not what keeps a member's words from
@@ -221,15 +221,18 @@ function postedLabel(at, zone) {
     try { dayOf = new Intl.DateTimeFormat('en-GB', { ...tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
     catch { dayOf = new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
     if (dayOf.format(when) === dayOf.format(new Date())) return clock;
+    let yearOf;
+    try { yearOf = new Intl.DateTimeFormat('en-GB', { ...tz, year: 'numeric' }); }
+    catch { yearOf = new Intl.DateTimeFormat('en-GB', { year: 'numeric' }); }
+    const shape = { weekday: 'short', day: 'numeric', month: 'short', ...(yearOf.format(when) === yearOf.format(new Date()) ? {} : { year: 'numeric' }) };
     let day;
-    try { day = new Intl.DateTimeFormat('en-GB', { ...tz, weekday: 'short', day: 'numeric', month: 'short' }).format(when); }
-    catch { day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(when); }
+    try { day = new Intl.DateTimeFormat('en-GB', { ...tz, ...shape }).format(when); }
+    catch { day = new Intl.DateTimeFormat('en-GB', shape).format(when); }
     return day.replace(/,/g, '') + ' ' + clock;
   } catch { return clock; }
 }
 function answeredParts(row) {
   if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
-  const tag = ' \u00b7 answers ' + row.id;
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim());
   const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
@@ -240,12 +243,16 @@ function answeredParts(row) {
   words = words.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim();   // a space, so x\u00b7y stays two words
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
-  if (!words) return { tag, quote: '' };
-  /* The time (and the day, when not today) it was said, so an old post answered late (above all the person's) reads as old,
-     not as a fresh instruction from them. The person's own zone, as `kosmos room` shows it. */
+  /* Who wrote it and when go INSIDE the bracket: Kosmos read them from the record, and outside it a
+     member could type the same line and pass off made-up words as the person's (review round 15). The
+     time carries the day when it is not today, so an old post answered late never reads as fresh. */
   let zone = null;
   try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
-  return { tag, quote: '(replying to ' + who + ', posted ' + postedLabel(row.at, zone) + ': "' + words + '") ' };
+  const tag = ' \u00b7 answers ' + row.id + ' by ' + who + ' from ' + postedLabel(row.at, zone);
+  if (!words) return { tag, quote: '' };
+  /* Only the words come after the bracket, claiming no author: a member who types the same shape
+     claims nothing a body could not already say. */
+  return { tag, quote: '(answering: "' + words + '") ' };
 }
 
 /**

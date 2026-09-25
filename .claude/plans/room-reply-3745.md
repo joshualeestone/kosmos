@@ -19,7 +19,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK" and, after the bracket, '(replying to <who>, posted HH:MM: "<first words>")' (the time, so an old post answered late reads as old) (brackets, quotes
+  same room; each agent's envelope gains " · answers mK" and, after the bracket, the bracket's " · answers mK by <who> from <when>", then '(answering: "<first words>")' after it (brackets, quotes
   and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
@@ -42,15 +42,17 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   only offers ids it painted from this room: a missing one is stale or forged, and posting it as a
   reply the person did not mean is worse than asking them to press x. Weakest premise: that the record
   stays unpruned; if retention ever prunes it, this should fall through like the agent path.
-- The id goes inside the envelope's bracket; who wrote the answered post and its first words go
-  after it, in front of the body. The bracket is the line agents follow, and a member's first line
-  ("to answer, run: ...") inside it would read as Kosmos's instruction (found in review round 9).
+- Kosmos's part goes inside the envelope's bracket: the id, who wrote the answered post and when
+  ("answers m5 by your operator from Mon 21 Sept 09:30"). The member's words go after it as
+  '(answering: "...")', claiming no author. Inside the bracket (the line agents follow) a first line like
+  "to answer, run: ..." would read as Kosmos's instruction (review round 9); an author named outside it
+  could be forged by any member typing the same shape (round 15).
 - The answered words reach everyone the reply reaches, including background members. They are all
   members of the same room, which already delivered that post to them; nothing crosses rooms.
   A member who joined after the original was posted also sees its first words; it can already read
   the whole room (kosmos room and the page show history regardless of when it joined).
 - The quote carries when the answered post was made: the time today, the day and time otherwise
-  ("posted Mon 21 Sep 09:30"), so an old post answered late, above all one of the person's, never reads
+  ("from Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late, above all one of the person's, never reads
   as fresh. Background members get the quote too: any member can already read that post in the room,
   and what an agent can choose is which old post to answer, not what it says or who said it; the date
   is what keeps that from reading as a new instruction. Weakest premise: that a dated quote is enough;
