@@ -237,6 +237,12 @@ test('#3568: switching to Antigravity is refused with the flag off and allowed w
     const on = create.setProvider(name, 'antigravity', { ...BINS, antigravityBin: AGY_BIN });
     assert.equal(on.outcome, create.OUTCOME.CREATED, on.because);
     assert.equal((create.readJob(name) || {}).runner, 'antigravity');
+    // An account is refused on the switch too, as create, setAccount and installJob refuse it.
+    const withAcct = born('sw-agy-acct', 'claude');
+    const acct = create.setProvider(withAcct, 'antigravity', { ...BINS, antigravityBin: AGY_BIN, accountDir: nodePath.join(SANDBOX, '.claude-x') });
+    assert.equal(acct.outcome, create.OUTCOME.REFUSED);
+    assert.match(acct.because, /cannot be given an account/);
+    assert.notEqual((create.readJob(withAcct) || {}).runner, 'antigravity', 'a refused switch must not rewrite the job');
     // Windows has no Antigravity launch path: the switch refuses there, as create and installJob do.
     const other = born('sw-agy-win', 'claude');
     const win = create.setProvider(other, 'antigravity', { ...BINS, antigravityBin: AGY_BIN, platform: 'win32' });

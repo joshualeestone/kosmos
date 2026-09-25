@@ -1889,6 +1889,10 @@ function setProvider(name, provider, opts) {
      need not reflect, so a naive check would false-refuse switches that would work;
      and gemini/grok's default is a real env-key door an agent usually CAN start on,
      which is exactly why they never grew codex's saga. */
+  // #3568: the same refusal create, setAccount and installJob give, rather than dropping the account.
+  if (runner === 'antigravity' && opts && typeof opts.accountDir === 'string' && opts.accountDir !== '') {
+    return { outcome: OUTCOME.REFUSED, because: 'an Antigravity agent signs in to Antigravity in its own window, so it cannot be given an account here yet' };
+  }
   let switchAccount = null;
   if ((runner === 'gemini' || runner === 'grok') && !DRY_RUN) {
     const mod = runner === 'gemini' ? require('./geminiaccounts') : require('./grokaccounts');
