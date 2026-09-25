@@ -392,7 +392,14 @@ function startChild() {
   try {
     /* stdout is dropped (the status file is the interface); stderr joins the
        board's log, which launchd keeps, so a refused ticket is findable. */
-    spawned = spawn(BIN(), args, { stdio: ['ignore', 'ignore', 'inherit'] });
+    /* #3838: the tunnel presents the board's own token on requests from devices this
+       Mac has Allowed; since #1946 the board answers nothing without it, and a remote
+       browser saw "This board is not signed in". The PATH goes by environment, never
+       the value and never argv: the file is mode 600 and this same user's, and an
+       older bundled tunnel ignores an unknown variable where it would refuse an
+       unknown flag and never connect. */
+    const env = { ...process.env, KOSMOS_BOARD_TOKEN_FILE: require('./boardauth').tokenPath() };
+    spawned = spawn(BIN(), args, { stdio: ['ignore', 'ignore', 'inherit'], env });
   } catch (err) {
     restartBecause = 'the tunnel program could not be started: ' + (err && err.message);
     process.stderr.write('remote: ' + restartBecause + '\n');

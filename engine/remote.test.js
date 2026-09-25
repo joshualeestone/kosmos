@@ -32,6 +32,7 @@ fs.writeFileSync(FAKE_BIN, `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
 fs.appendFileSync(${JSON.stringify(RECORD)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+if (process.argv[2] === 'run') fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env', process.env.KOSMOS_BOARD_TOKEN_FILE || '(unset)');
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i === -1 ? null : args[i + 1]; };
 const mode = process.env.FAKE_TUNNEL_MODE || '';
@@ -810,6 +811,22 @@ test('signin second requires a challenge waiting, then finishes with a held sess
   const call = recorded().find((c) => c[0] === 'signin' && c[1] === 'second');
   assert.ok(call.includes('--challenge') && call.includes('ch_fake_123'),
     'the held challenge id did not reach the binary');
+});
+
+test('#3838: the tunnel is told where the board token file is, by environment, never argv', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  await remote.signinStart('her@example.com');
+  await remote.signinVerify('her@example.com', '111111');
+  await remote.signinRegister('hers');
+  remote.setOn(true);
+  remote.ensure(4600);
+  await until(() => remote.status().state === 'up', 'the tunnel to come up');
+  const envPath = fs.readFileSync(RECORD + '.run-env', 'utf8');
+  assert.equal(envPath, require('./boardauth').tokenPath(), 'the tunnel was not told the board token file');
+  const run = recorded().find((c) => c[0] === 'run');
+  assert.ok(run, 'fixture: run reached the binary');
+  assert.ok(!run.includes('--board-token-file'), 'the path went on argv, which an older bundled tunnel would refuse');
+  remote.setOn(false);
 });
 
 test('the full sign-in registers this computer, pipes the token off argv, and brings the tunnel up', async () => {
