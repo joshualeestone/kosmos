@@ -2383,6 +2383,35 @@ test('#3745: the author keeps an underscore in its name, and a removed character
   });
 });
 
+test('#3745: a post from another day is quoted with its day, so a late answer never reads as minutes old', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'deploy prod now' }, board.agents, MEMBERS);
+    // Age the post three days in this module's own record (the jsonl it writes).
+    const old = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString();
+    const lines = fs.readFileSync(messages.LOG, 'utf8').split('\n').map((l) => {
+      if (!l.trim()) return l;
+      const r = JSON.parse(l);
+      return r.id === first.id ? JSON.stringify({ ...r, at: old }) : l;
+    });
+    fs.writeFileSync(messages.LOG, lines.join('\n'));
+    messages.resetForTests();
+    let tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'is this still on', replyTo: first.id }, board.agents, MEMBERS);
+    const m = tmux.pastedMessages()[0] || '';
+    assert.match(m, /\] \(replying to mara, posted [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3} \d\d:\d\d: "deploy prod now"\) /, m.slice(0, 220));
+    // CONTROL: a post from today carries the time alone.
+    armSender('mara-discord');
+    arm([]);
+    const today = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'fresh one' }, board.agents, MEMBERS);
+    assert.ok(today.id, 'CONTROL: the fresh post was recorded: ' + (today.because || ''));
+    tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: today.id }, board.agents, MEMBERS);
+    assert.match(tmux.pastedMessages()[0] || '', /\] \(replying to mara, posted \d\d:\d\d: "fresh one"\) /);
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

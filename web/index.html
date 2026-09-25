@@ -45525,7 +45525,7 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
   const box = document.querySelector('#pj-room .rxns[data-post="' + CSS.escape(id) + '"]');
   const row = box ? box.closest('.msg') : null;
   if (!row) {
-    const why = PJ_ROOM_POSTS.has(id) ? 'That message is hidden by your search.' : 'The original message is unavailable.';
+    const why = PJ_ROOM_POSTS.has(id) ? PJ_HIDDEN_BY_SEARCH : 'The original message is unavailable.';
     document.getElementById('pj-room-msg').textContent = why;   // seen, not only heard
     pjRoomAnnounce(why);
     return;
@@ -45838,6 +45838,7 @@ let PJ_ROOM_POSTS = new Map();
 let PJ_ROOM_POSTS_OF = null;   // which project PJ_ROOM_POSTS was painted for
 let PJ_ROOM_PARTIAL = false;   // the last room read could not read everything (ok:false)
 let PJ_JUMP_FOCUS = null;      // the post a jump focused, so a repaint can put focus back on it
+const PJ_HIDDEN_BY_SEARCH = 'That message is hidden by your search.';   // said by the jump, cleared by the search
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
   const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
@@ -46691,7 +46692,7 @@ document.addEventListener('pointerdown', () => { PJ_JUMP_FOCUS = null; }, true);
 document.getElementById('pj-room-search').addEventListener('input', () => {
   PJ_ROOM_QUERY = document.getElementById('pj-room-search').value;
   const said = document.getElementById('pj-room-msg');   // #3745: "hidden by your search" is stale once the search changes
-  if (said && said.textContent === 'That message is hidden by your search.') said.textContent = '';
+  if (said && said.textContent === PJ_HIDDEN_BY_SEARCH) said.textContent = '';
   const box = document.getElementById('pj-room');
   if (!box.__lastBody) return;
   paintRoom(box.__lastBody);

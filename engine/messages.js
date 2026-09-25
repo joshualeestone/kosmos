@@ -209,6 +209,24 @@ function markerProblem(text) {
    shaped like punctuation. Marks are kept so Hindi, Thai or accented words are shortened, not garbled;
    a curly apostrophe too. */
 const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
+/* #3745: when a post was made, for a quote: "09:30" today, "Mon 21 Sep 09:30" on another day, so a
+   post answered a day late never reads as minutes old. In the person's zone, like `kosmos room`. */
+function postedLabel(at, zone, now) {
+  const clock = roomClock(at, zone);
+  try {
+    const when = new Date(at);
+    if (Number.isNaN(when.getTime())) return clock;
+    const tz = zone ? { timeZone: zone } : {};
+    let dayOf;
+    try { dayOf = new Intl.DateTimeFormat('en-GB', { ...tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    catch { dayOf = new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
+    if (dayOf.format(when) === dayOf.format(now || new Date())) return clock;
+    let day;
+    try { day = new Intl.DateTimeFormat('en-GB', { ...tz, weekday: 'short', day: 'numeric', month: 'short' }).format(when); }
+    catch { day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(when); }
+    return day.replace(/,/g, '') + ' ' + clock;
+  } catch { return clock; }
+}
 function answeredParts(row) {
   if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
   const tag = ' \u00b7 answers ' + row.id;
@@ -223,11 +241,11 @@ function answeredParts(row) {
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
   if (!words) return { tag, quote: '' };
-  /* The time it was said, so an old post answered late (above all the person's) reads as old,
+  /* The time (and the day, when not today) it was said, so an old post answered late (above all the person's) reads as old,
      not as a fresh instruction from them. The person's own zone, as `kosmos room` shows it. */
   let zone = null;
   try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
-  return { tag, quote: '(replying to ' + who + ', posted ' + roomClock(row.at, zone) + ': "' + words + '") ' };
+  return { tag, quote: '(replying to ' + who + ', posted ' + postedLabel(row.at, zone) + ': "' + words + '") ' };
 }
 
 /**

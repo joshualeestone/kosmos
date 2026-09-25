@@ -49,6 +49,15 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   members of the same room, which already delivered that post to them; nothing crosses rooms.
   A member who joined after the original was posted also sees its first words; it can already read
   the whole room (kosmos room and the page show history regardless of when it joined).
+- The quote carries when the answered post was made: the time today, the day and time otherwise
+  ("posted Mon 21 Sep 09:30"), so an old post answered late, above all one of the person's, never reads
+  as fresh. Background members get the quote too: any member can already read that post in the room,
+  and what an agent can choose is which old post to answer, not what it says or who said it; the date
+  is what keeps that from reading as a new instruction. Weakest premise: that a dated quote is enough;
+  if agents still act on old operator words, quote operator posts to addressed members only.
+- After a jump, a repaint puts focus back on the original without scrolling. The room follows the
+  newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
+  not fight; when the original is near the bottom both are in view. Reasoned from the code, not measured.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as
