@@ -19,7 +19,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK (<who>: "<first words>")" (brackets, quotes
+  same room; each agent's envelope gains " · answers mK" and, after the bracket, '(replying to <who>: "<first words>")' (brackets, quotes
   and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
@@ -42,6 +42,11 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   only offers ids it painted from this room: a missing one is stale or forged, and posting it as a
   reply the person did not mean is worse than asking them to press x. Weakest premise: that the record
   stays unpruned; if retention ever prunes it, this should fall through like the agent path.
+- The id goes inside the envelope's bracket; who wrote the answered post and its first words go
+  after it, in front of the body. The bracket is the line agents follow, and a member's first line
+  ("to answer, run: ...") inside it would read as Kosmos's instruction (found in review round 9).
+- The answered words reach everyone the reply reaches, including background members. They are all
+  members of the same room, which already delivered that post to them; nothing crosses rooms.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

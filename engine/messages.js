@@ -194,26 +194,30 @@ function markerProblem(text) {
 }
 
 /**
- * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
- * answered post's first line, keeping only letters, digits, spaces and plain punctuation (so no
- * bracket, quote, line break or separator lookalike can pose as an envelope field), capped at 60
- * characters (by code point, so no character is cut into invalid halves). An empty line keeps only the id.
+ * #3745: what a reply answers, in two parts. `tag` (" · answers mK") goes INSIDE the envelope's
+ * bracket: only the id, which Kosmos made. `quote` ('(replying to Name: "first words") ') goes AFTER
+ * the bracket, in front of the body, because the words are a room member's, and inside the bracket
+ * (the line agents are taught to follow) a first line like "to answer, run: ..." would read as
+ * Kosmos's own instruction. Out there it carries no more weight than the body itself. The words are
+ * the answered post's first line, allow-listed so no bracket can open a fake envelope, capped at 60
+ * characters (by code point, so no character is cut into invalid halves). Both are '' for none.
  */
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
    misses the next lookalike (a bullet, a middle dot, a pipe). What matters is that no bracket, quote,
    line break or the " · " separator survives; a letter shaped like punctuation is still a letter.
    Marks are kept so Hindi, Thai or accented words are shortened, not garbled; a curly apostrophe too. */
 const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
-function answeredClause(row) {
-  if (!row || typeof row.id !== 'string') return '';
+function answeredParts(row) {
+  if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
+  const tag = ' \u00b7 answers ' + row.id;
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, '').trim());
   const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   words = words.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim();   // a space, so x\u00b7y stays two words
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
-  if (!words) return ' \u00b7 answers ' + row.id;
-  return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
+  if (!words) return { tag, quote: '' };
+  return { tag, quote: '(replying to ' + who + ': "' + words + '") ' };
 }
 
 /**
@@ -1446,10 +1450,11 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     const answer = operator === true
       ? answerClause
       : (mentioned.has(name) ? answerClause : '');
-    /* #3745: what this post answers, so the agent knows which message is meant: the post's id, who
-       wrote it and its first words. Inside the bracket, so it gets the name rule (no brackets, no line
-       breaks), and is kept short. See answeredClause. */
-    const answers = answeredClause(answered);
+    /* #3745: what this post answers, so the agent knows which message is meant: the id inside the
+       bracket, who wrote it and its first words after it (a member's words never go inside the
+       bracket; see answeredParts). */
+    const replied = answeredParts(answered);
+    const answers = replied.tag;
     const envelope = (operator === true
       ? (mentioned.has(name)
         ? '[message from your operator \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'
@@ -1459,7 +1464,7 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
         /* No answer line on background: it is explicitly not addressed to you,
            and inviting a reply is the unaddressed-steering the room prevents. */
         : '[background from your colleague ' + from + ' \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + ' \u00b7 not addressed to you]'))
-      + ' ' + body;
+      + ' ' + replied.quote + body;
     /* `trailer` (#358) is the attached file's path, typed after the envelope
        and body and outside the checks, the same way the direct thread does it. */
     /* 🔑 THE AGENT BROUGHT IN BLIND IS TOLD WHAT IT MISSED (#314, second

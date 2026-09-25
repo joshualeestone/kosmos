@@ -45860,7 +45860,7 @@ function pjReplyStart(postId) {
   const m = PJ_ROOM_POSTS.get(postId);
   // Belt and braces: a switch clears the room and drops a late fetch, so posts painted for another
   // project should never be on screen here; if they ever are, Reply does nothing rather than misfile.
-  if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) return;
+  if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) { pjRoomAnnounce('Could not start a reply. Try again.'); return; }
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
   pjReplyPaint(PJ_CURRENT);
   pjRoomAnnounce('Replying to ' + PJ_REPLY[PJ_CURRENT].who + ': ' + PJ_REPLY[PJ_CURRENT].words);   // the strip itself is not a live region
@@ -46170,7 +46170,7 @@ function pjAvatarVer(from) {
   const c = (LAST || []).find((a) => a && a.sessionName === from);
   return (c && c.avatarVer) || 0;
 }
-function pjRoomRow(m, p, prevPostId) {
+function pjRoomRow(m, p, noHeaderFor) {
   /* A refusal the room can see (#315): Scarlett tried to answer, was stopped,
      and the only record was inside her own window, so from the outside she
      read as broken. The engine's refusal contract already dedups (one row per
@@ -46261,7 +46261,7 @@ function pjRoomRow(m, p, prevPostId) {
   const nameEl = (!isOp && name) ? '<b class="msg-nm" data-open-agent="' + esc(m.from) + '">' + esc(name) + '</b>' : '';
   /* #3745: the post this one answers, as a compact header that jumps to it. */
   let replyEl = '';
-  if (typeof m.replyTo === 'string' && m.replyTo && m.replyTo !== prevPostId) {
+  if (typeof m.replyTo === 'string' && m.replyTo && m.replyTo !== noHeaderFor) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
     replyEl = !orig && typeof PJ_ROOM_PARTIAL !== 'undefined' && PJ_ROOM_PARTIAL
       ? '<span class="msg-replyto gone">Original message could not be read just now</span>'   // unknown is not gone
@@ -46585,12 +46585,16 @@ function paintRoom(body) {
   PJ_ROOM_POSTS = new Map(allRows.filter((r) => r && r.kind === 'post' && typeof r.id === 'string').map((r) => [r.id, r]));   // #3745
   PJ_ROOM_POSTS_OF = p ? p.id : null;
   PJ_ROOM_PARTIAL = body.ok === false;
-  /* A reply to the post right above it needs no header: the room already reads that way, and most
-     agent answers are exactly that (#3745). */
-  let prevPost = null;
+  /* #3745: a reply needs no header when the room already reads that way: it sits right under the
+     post it answers, or right under another answer to the same post (three agents answering one
+     question). Any other row in between (a refusal, a note, an unanswered line) shows it. */
+  let prev = null;   // { id, replyTo } of the row just drawn, when it was a post with nothing after it
   const rows = pjFoldRoomRows(shown).map((m) => {
-    const html = pjRoomRow(m, p, prevPost) + pjUnansweredLine(m, p, body.unanswered);
-    if (m && m.kind === 'post' && typeof m.id === 'string') prevPost = m.id;
+    const adjacent = prev && m && typeof m.replyTo === 'string' && (prev.id === m.replyTo || prev.replyTo === m.replyTo);
+    const unanswered = pjUnansweredLine(m, p, body.unanswered);
+    const html = pjRoomRow(m, p, adjacent ? m.replyTo : null) + unanswered;
+    prev = m && m.kind === 'post' && typeof m.id === 'string' && !unanswered
+      ? { id: m.id, replyTo: typeof m.replyTo === 'string' ? m.replyTo : null } : null;
     return html;
   }).join('');
   /* An unreadable record is SAID, ahead of whatever could be read --
@@ -46659,9 +46663,14 @@ document.getElementById('d-talk-search').addEventListener('input', () => {
   paintTalkThread(th.__lastBody, th.__lastName);
 });
 let PJ_SEARCH_WAS_EMPTY = false;
-document.addEventListener('focusin', (e) => {   // #3745: the person moved on from a jumped-to post
-  if (PJ_JUMP_FOCUS && !(e.target && e.target.closest && e.target.closest('#pj-room .msg[tabindex="-1"]'))) PJ_JUMP_FOCUS = null;
+/* #3745: the person moved on from a jumped-to post (focus went elsewhere, or they clicked anywhere,
+   which can drop focus to the page without a focusin). */
+document.addEventListener('focusin', (e) => {
+  if (!PJ_JUMP_FOCUS) return;
+  const row = e.target && e.target.closest ? e.target.closest('#pj-room .msg') : null;
+  if (!(row && row.querySelector('.rxns[data-post="' + CSS.escape(PJ_JUMP_FOCUS) + '"]'))) PJ_JUMP_FOCUS = null;
 });
+document.addEventListener('pointerdown', () => { PJ_JUMP_FOCUS = null; }, true);
 document.getElementById('pj-room-search').addEventListener('input', () => {
   PJ_ROOM_QUERY = document.getElementById('pj-room-search').value;
   const said = document.getElementById('pj-room-msg');   // #3745: "hidden by your search" is stale once the search changes

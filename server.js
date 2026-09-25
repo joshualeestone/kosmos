@@ -2467,9 +2467,10 @@ function sendRoomPostAsAgent({ fromPane, sender, project, text, replyExpected, i
      oracle (recorded when it was posted, independent of this reply). If the target
      project differs, this is the misroute Josh reported -- refuse rather than land
      the answer in the wrong room. A citation the record does not hold
-     (projectOfPost null; the record is unpruned today, so an id that never existed) is
-     treated as absent: never block a legit reply over a stale id. The person's room
-     route refuses one instead (#3745, see its plan); a retention change must revisit both. A proactive post (no in_reply_to) is unchanged. */
+     (projectOfPost null; the record is unpruned today, so an id that never existed)
+     is treated as absent: never block a legit reply over a stale id. The person's
+     room route refuses one instead (#3745, see its plan); a retention change must
+     revisit both. A proactive post (no in_reply_to) is unchanged. */
   const citedId = String(inReplyTo == null ? '' : inReplyTo).trim();
   if (citedId) {
     let answeredProject = null;
