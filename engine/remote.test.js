@@ -813,6 +813,29 @@ test('signin second requires a challenge waiting, then finishes with a held sess
     'the held challenge id did not reach the binary');
 });
 
+test('#3838: a KOSMOS_BOARD_TOKEN_FILE inherited from the launcher never reaches the tunnel when no file is found', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  fs.rmSync(RECORD + '.run-env', { force: true });
+  const boardauth = require('./boardauth');
+  const real = boardauth.enforcedTokenPath;
+  boardauth.enforcedTokenPath = () => { throw new Error('no data root'); };
+  process.env.KOSMOS_BOARD_TOKEN_FILE = '/stale/from/the/launcher/board.token';
+  try {
+    await remote.signinStart('her@example.com');
+    await remote.signinVerify('her@example.com', '111111');
+    await remote.signinRegister('hers');
+    remote.setOn(true);
+    remote.ensure(4600);
+    await until(() => remote.status().state === 'up', 'the tunnel to come up');
+    assert.equal(fs.readFileSync(RECORD + '.run-env', 'utf8'), '(unset)',
+      'a stale inherited token file reached the tunnel');
+  } finally {
+    boardauth.enforcedTokenPath = real;
+    delete process.env.KOSMOS_BOARD_TOKEN_FILE;
+    remote.setOn(false);
+  }
+});
+
 test('#3838: the tunnel is told the file the board ENFORCES (enforcedTokenPath), not merely the primary path', async () => {
   // In this sandbox both would answer the same path, so the wiring is proved by
   // making them differ: whatever enforcedTokenPath answers is what the tunnel gets.

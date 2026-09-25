@@ -22,3 +22,7 @@ Test: remote.test.js "#3838: the tunnel is told where the board token file is, b
 - WARNING: enforcedTokenPath re-implements readToken's precedence; every arm of its test now asserts the named file holds exactly readToken()'s value, plus an empty-primary arm (readToken falls back; so must the path).
 - WARNING: the no-argv check now refuses any argv element containing board.token, not one flag spelling.
 - NIT: a KOSMOS_BOARD_TOKEN_FILE inherited from the launcher is dropped before the tunnel's own is set.
+
+## Round 4 review (sonnet)
+- WARNING: the drop of an inherited KOSMOS_BOARD_TOKEN_FILE had no test. New test: a stale inherited value plus a throwing enforcedTokenPath; the tunnel gets none. Control without the delete fails.
+- NIT: the "neither" arm also checks agrees().

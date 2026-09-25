@@ -142,4 +142,5 @@ test('#3838: the tunnel is pointed at the file the board actually reads its toke
   // Neither: the primary path (a board that does not enforce has no token to present).
   p = freshData();
   assert.equal(boardauth.enforcedTokenPath(), path.join(p.kosmos, 'board.token'));
+  agrees();
 });
