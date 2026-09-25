@@ -5660,6 +5660,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .rxn-reply:hover, .rxn-reply:focus-visible { color: var(--k-ink); border-color: var(--k-ink-2); }
 .pj-replying { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border-left: 3px solid var(--gold-deep); background: var(--k-surface); color: var(--k-ink-2); font-size: .8125rem; border-radius: 4px; }
 .pj-replying[hidden] { display: none; }
+.pj-replying-h { flex: none; color: var(--k-ink-2); white-space: nowrap; }
 .pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
 .msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45509,7 +45510,7 @@ document.getElementById('pj-room').addEventListener('click', async (e) => {
     }
     return;
   }
-  if (e.target.closest('.rxn-reply')) { pjReplyStart(box.getAttribute('data-post')); return; }
+  if (e.target.closest('.rxn-reply')) { rxnCloseAllPickers(); pjReplyStart(box.getAttribute('data-post')); return; }
   const btn = e.target.closest('.rxn, .rxn-pick');
   if (!btn || !PJ_CURRENT) return;
   await rxnToggle(PJ_CURRENT, box, btn.getAttribute('data-emoji'));
@@ -45529,7 +45530,8 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
     pjRoomAnnounce(why);
     return;
   }
-  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
   if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
   row.focus({ preventScroll: true });   // keyboard and screen-reader users land on the original too
   row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
@@ -45844,13 +45846,16 @@ function pjReplyPaint(projectId) {
   const r = projectId ? PJ_REPLY[projectId] : null;
   if (!r) { el.hidden = true; el.innerHTML = ''; return; }
   el.hidden = false;
+  /* Reply threads; it does not call the author (who is asked is what the words @-name), so say how. */
   el.innerHTML = '<span class="pj-replying-t">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
+    + (r.who !== 'You' ? '<span class="pj-replying-h">Add @name to ask them directly</span>' : '')
     + '<button type="button" class="pj-replying-x" aria-label="Stop replying">\u00d7</button>';
 }
 function pjReplyStart(postId) {
   const p = pjById(PJ_CURRENT);
   const m = PJ_ROOM_POSTS.get(postId);
-  // A post still on screen from the project just left is not this room's (the new room has not painted yet).
+  // Belt and braces: a switch clears the room and drops a late fetch, so posts painted for another
+  // project should never be on screen here; if they ever are, Reply does nothing rather than misfile.
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) return;
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
   pjReplyPaint(PJ_CURRENT);

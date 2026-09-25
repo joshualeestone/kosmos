@@ -10,8 +10,8 @@
  *     tmux wrapper in this check's sandbox that logs what is pasted;
  *   - a reply whose original is gone says "Original message unavailable".
  *   - the page state: a reply started in one project is not shown in another and comes back on return;
- *     a refused reply keeps the strip and says to press x; Reply on posts painted for another project
- *     does nothing; a jump to a post the search hides says so on screen.
+ *     a refused reply keeps the strip and says to press x; the guard against posts painted for another
+ *     project (belt and braces, state forced by hand) holds; a jump to a post the search hides says so.
  * Controls: the second post (not a reply) has no header, and the strip starts hidden.
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-room-reply-3745.js
@@ -102,6 +102,10 @@ function chk(ok, label, extra) {
     const strip = (await p.locator('#pj-reply').innerText()).replace(/\s+/g, ' ').trim();
     chk(/^Replying to You: The launch moves to Friday\./.test(strip), 'Reply shows "Replying to <who>: <first line>" above the composer', strip);
     chk(await p.evaluate(() => document.activeElement && document.activeElement.id === 'pj-post'), 'focus moves to the composer');
+    chk(await p.locator('#pj-reply .pj-replying-h').count() === 0, 'CONTROL: no "ask them" hint on a reply to your own post');
+    const hint = await p.evaluate(() => { const keep = PJ_REPLY[PJ_CURRENT]; PJ_REPLY[PJ_CURRENT] = { id: keep.id, who: 'roomer', words: 'x' }; pjReplyPaint(PJ_CURRENT);
+      const h = document.querySelector('#pj-reply .pj-replying-h'); PJ_REPLY[PJ_CURRENT] = keep; pjReplyPaint(PJ_CURRENT); return h ? h.textContent : null; });
+    chk(hint === 'Add @name to ask them directly', 'a reply to someone else says how to ask them directly (Reply does not call them)', String(hint));
     await p.locator('#pj-reply .pj-replying-x').click();
     chk(await p.locator('#pj-reply').isHidden(), 'the x cancels the reply');
     await firstRow.hover();

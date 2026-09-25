@@ -2331,6 +2331,36 @@ test('#3745: an agent answering the person\'s post is told it answers "your oper
   });
 });
 
+test('#3745: the agent a reply @-mentions is told what it answers too, from the person or from a colleague', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'Draft is ready' }, board.agents, MEMBERS);
+    let tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: '@leo please review it', replyTo: first.id }, board.agents, MEMBERS);
+    const toLeo = tmux.pastedMessages().filter((m) => m.startsWith('[message from your operator'));
+    assert.equal(toLeo.length, 1, 'CONTROL: the mentioned agent gets the addressed envelope');
+    assert.ok(toLeo[0].includes(' \u00b7 answers ' + first.id + ' (mara: "Draft is ready")'), toLeo[0].slice(0, 200));
+    armSender('april-discord');
+    tmux = arm([]);
+    messages.sendPost({ fromPane: '%9', project: 'henderson-lease', text: '@leo I agree', replyTo: first.id }, board.agents, MEMBERS);
+    const fromColleague = tmux.pastedMessages().filter((m) => m.startsWith('[message from your colleague'));
+    assert.equal(fromColleague.length, 1, 'CONTROL: the mentioned agent gets the colleague envelope');
+    assert.ok(fromColleague[0].includes(' \u00b7 answers ' + first.id + ' (mara: "Draft is ready")'), fromColleague[0].slice(0, 200));
+  });
+});
+
+test('#3745: the quoted words keep vowel signs, accents and a curly apostrophe', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'don\u2019t change नमस्ते café' }, board.agents, MEMBERS);
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
+    assert.ok((tmux.pastedMessages()[0] || '').includes('(mara: "don\u2019t change नमस्ते café")'), (tmux.pastedMessages()[0] || '').slice(0, 200));
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

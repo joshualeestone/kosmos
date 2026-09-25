@@ -200,8 +200,9 @@ function markerProblem(text) {
  * characters (by code point, so no character is cut into invalid halves). An empty line keeps only the id.
  */
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
-   misses the next lookalike (a bullet, a middle dot, a pipe). */
-const NOT_PLAIN = /[^\p{L}\p{N} .,!?'()\-\/&%+@#$:;]/gu;
+   misses the next lookalike (a bullet, a middle dot, a pipe). Marks are kept so Hindi, Thai or accented
+   words are shortened, not garbled; a curly apostrophe too. */
+const NOT_PLAIN = /[^\p{L}\p{M}\p{N} .,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
 function answeredClause(row) {
   if (!row || typeof row.id !== 'string') return '';
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ''));
