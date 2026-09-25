@@ -3447,7 +3447,7 @@ function installJob(name, opts) {
     /* What we had to assume rather than read, for the caller to say out loud. */
     guessed: {
       model: modelArg ? null : 'we do not know which model it was set to run on, so it will start on the default',
-      account: (configDir || wantRunner === 'antigravity') ? null : 'it will run on your main Claude account', // #3568: agy has no Claude account
+      account: (configDir || isNonClaudeRunner(wantRunner)) ? null : 'it will run on your main Claude account', // #3568: only a Claude agent runs on a Claude account
     },
     because: started
       ? 'set up to start at every login, and started now'

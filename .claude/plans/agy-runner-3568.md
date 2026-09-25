@@ -64,7 +64,11 @@ refuse it with a sentence that says setting up is switched off, not that the age
 
 ## Not in this PR
 Status from agy's documented hooks (PR 2), a transcript/context reader, accounts, UI, a managed
-install.
+install. Also left, and the same for Gemini and Grok today: `kosmos whoami`'s live process walk
+(engine/runningas.js) knows only claude and codex, so for an agy agent it says nothing like Claude
+or Codex is running and falls back to the recorded runner; and the "cannot reach a Claude
+subscription" banner (server.js someAgentNeedsClaude) excludes only codex, so an agy-only machine
+could still show it. Both belong with the UI slice, for every non-Claude runner at once.
 
 **Before the flag is turned on anywhere but a test machine:** the board page does not know the
 'antigravity' runner yet (its provider and label helpers fall to their default), so an agy card

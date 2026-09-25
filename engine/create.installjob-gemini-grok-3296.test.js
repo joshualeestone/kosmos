@@ -102,6 +102,14 @@ test('#3391: installJob still REFUSES a grok agent on win32', () => {
   assert.match(String(r.because), /Grok/, r.because);
 });
 
+/* #3568 round 10: a backfill tells the person it will run on their main Claude account only
+   when it is a Claude agent. A Gemini agent with no account runs on its own default, not Claude's. */
+test('#3568: a Gemini backfill does not say it will run on the main Claude account', () => {
+  const name = bornMissingJob('ij-gem-acct', 'google');
+  const r = create.installJob(name, { ...BINS, platform: process.platform });
+  assert.equal(r.ok, true, String(r.because));
+  assert.equal(r.guessed.account, null, 'a Gemini agent was told it runs on a Claude account');
+});
 test('#3296: installJob refuses a gemini backfill when the Gemini runner is not installed, naming it', () => {
   const name = bornMissingJob('ij-no-gemini-runner', 'google');
   const r = create.installJob(name, { ...BINS, geminiBin: nodePath.join(BIN, 'gemini-not-here') });
