@@ -586,6 +586,17 @@ test('#3568: an agy pane in one of our sessions is an agent session; the same co
   assert.equal(isAgentSession(lookalike), false, 'only the literal agy command counts');
 });
 
+test('#3568: classify reads a running agy pane as unknown (not stopped), and a shell in its place as stopped, naming Antigravity', () => {
+  const up = classify(pane({ command: 'agy', runner: 'antigravity' }), 'anything on screen\n> ');
+  assert.equal(up.state, 'unknown', 'a live Antigravity agent read as ' + up.state);
+  assert.doesNotMatch(up.because, /Claude/);
+  const down = classify(pane({ command: '-zsh', runner: 'antigravity' }), '$ ');
+  assert.equal(down.state, 'stopped');
+  assert.match(down.because, /Antigravity is not running/);
+  // Control: the same agy command with no antigravity runner tag is not given the arm.
+  assert.equal(classify(pane({ command: 'agy' }), '> ').state, 'stopped');
+});
+
 test('a session that merely shares an agent name is not one of our agents', () => {
   // ⚠️ The roster STRIPS the `-discord` suffix but never requires it, so a
   // person running `tmux new -s kappa` for unrelated work appears on the board

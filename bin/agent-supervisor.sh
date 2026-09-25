@@ -412,7 +412,9 @@ if [ -z "$adopt" ]; then
   # board scrapes. Measured on a private socket: an alt screen does not destroy
   # scrollback. `Does not destroy` is not a reason to move it while fixing a
   # prompt.
-  if [ "$RUNNER" != codex ]; then
+  # #3568: not for an Antigravity pane either; this is a Claude Code setting, and agy's reading of
+  # Claude's variables has not been measured, so nothing Claude-shaped is handed to it.
+  if [ "$RUNNER" != codex ] && [ "$RUNNER" != antigravity ]; then
     PANE_ENV+=(-e "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1")
   fi
   # 🛑 #3383c: HOME is the load-bearing addition here (its position in the loop is irrelevant --
@@ -501,7 +503,7 @@ if [ -z "$adopt" ]; then
   # below (it is not Claude-specific: a board cold-started under one account's CODEX_HOME leaks
   # it into a default-account codex pane the same way).
   EFFECTIVE_CCD="${CLAUDE_CONFIG_DIR:-}"
-  if [ "$RUNNER" != codex ] && [ -z "$EFFECTIVE_CCD" ]; then
+  if [ "$RUNNER" != codex ] && [ "$RUNNER" != antigravity ] && [ -z "$EFFECTIVE_CCD" ]; then # #3568: never pin a Claude account into an agy pane
     _srv_ccd="$("$TMUX_BIN" show-environment -g CLAUDE_CONFIG_DIR 2>/dev/null || true)"
     case "$_srv_ccd" in
       # `CLAUDE_CONFIG_DIR=<val>` sets it; a `-CLAUDE_CONFIG_DIR` unset line or an absent

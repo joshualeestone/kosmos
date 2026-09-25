@@ -1287,7 +1287,7 @@ function rank(pane) {
     // a shell at RANK_NAMED_CRASHED (1), the identical `zsh` + `claude` bug the
     // comment above measured, reproduced for codex. Reuses the one
     // `isCodexCommand` source rather than a private copy.
-    if (isUnambiguousClaude(pane && pane.command) || isCodexCommand(pane && pane.command)) return RANK_NAMED_RUNNING + byClaimOnly;
+    if (isUnambiguousClaude(pane && pane.command) || isCodexCommand(pane && pane.command) || isAntigravityCommand(pane && pane.command)) return RANK_NAMED_RUNNING + byClaimOnly; // #3568: agy too
     // `isAgentSession` accepts these too, but they are weaker: `node` is what a
     // dev server looks like, and inside our own session it must not outrank the
     // pane that is unambiguously Claude.
@@ -3568,6 +3568,16 @@ function classify(pane, paneText) {
     // null (a failed/absent live read) or any status token we do not recognise:
     // refuse honestly rather than assert a state off a look that did not land.
     return { state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE, because: 'we could not read its state' };
+  }
+  /* #3568: an Antigravity pane. agy is a native binary (its pane command is `agy`, never a
+     Claude version string or node), so the Claude running check below would call a live agy agent
+     stopped. Running-or-not comes from the command; WHAT it is doing is not read yet (no signed-in
+     agy screen or transcript has been captured), so a running one is honestly unknown. */
+  if (pane.runner === 'antigravity') {
+    if (!isAntigravityCommand(pane.command)) {
+      return { state: STATE.STOPPED, confidence: CONFIDENCE.STRUCTURED, because: 'Antigravity is not running for this one' };
+    }
+    return { state: STATE.UNKNOWN, confidence: CONFIDENCE.NONE, because: 'Kosmos cannot read what Antigravity is doing yet' };
   }
   if (!isClaudeRunning(pane.command)) {
     return { state: STATE.STOPPED, confidence: CONFIDENCE.STRUCTURED, because: 'Claude is not running for this one' };
@@ -7031,6 +7041,9 @@ function snapshot() {
         // #3391: a Grok pane's context lives in its Grok Build session, read by
         // readGrokContext (same pre-read-once contract as the codex/gemini arms).
         : isGrokPane ? readGrokContext(pane.name, grokSess)
+        // #3568: no Antigravity transcript reader yet, and the Claude one below must never read
+        // an agy agent's folder (it could pick up a Claude transcript left there).
+        : isAgyPane ? { tokens: null, percent: null, confidence: CONFIDENCE.NONE, notYet: false, because: 'Kosmos cannot read how much of its memory an Antigravity agent has used yet' }
         : readContext(pane.name, model, pane.session))
       // ⚠️ Unknown, and not because it is ambiguous: this one is a REFUSAL. We
       // can see there is something to read and are declining to read it, so

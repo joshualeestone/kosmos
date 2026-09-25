@@ -3247,6 +3247,12 @@ function installJob(name, opts) {
     const label = wantRunner === 'gemini' ? 'Gemini' : wantRunner === 'antigravity' ? 'Antigravity' : 'Grok';
     return { ok: false, because: `${spokenName(clean)} runs on ${label}, which Kosmos cannot set up a Windows launch job for it yet -- it can be created fresh, but not backfilled, repaired, or imported on Windows` };
   }
+  /* #3568: Kosmos keeps no Antigravity accounts, and accountEnvVar would write any account dir
+     into an agy job as CLAUDE_CONFIG_DIR (its default). Refuse one here, the same line create and
+     setAccount take, so no path (backfill, repair, an import's first start) can do it. */
+  if (wantRunner === 'antigravity' && opts && typeof opts.configDir === 'string' && opts.configDir) {
+    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, which signs in in its own window, so it cannot be set up on another account here` };
+  }
   const { claudeBin, tmuxBin, codexBin, geminiBin, grokBin, antigravityBin } = binPaths(opts);
   /* 🛑 THE RUNNER IS DECIDED BEFORE THE BINARY IS CHECKED (#1159). This checked
      `claudeBin` unconditionally, so ADOPTING A CODEX AGENT WAS REFUSED ON A

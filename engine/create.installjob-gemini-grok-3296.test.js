@@ -142,3 +142,33 @@ test('#3296/#3391: register.repair backfills a google agent as GEMINI and an xai
   assert.equal(create.readJob('rep-grok').runner, 'grok', 'repair backfilled the xai agent as the wrong runner');
   assert.equal(create.readJob('rep-claude').runner, 'claude', 'control: the claude agent should repair as claude');
 });
+
+/* #3568: the Antigravity runner in the backfill/repair path. */
+test('#3568: installJob refuses an Antigravity agent on win32 and refuses an account dir for one', () => {
+  const name = bornMissingJob('ij-agy', 'antigravity');
+  const win32job = require('./win32job');
+  const realPresence = win32job.presence;
+  win32job.presence = () => ({ known: true, registered: false });
+  let r;
+  try { r = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, platform: 'win32' }); }
+  finally { win32job.presence = realPresence; }
+  assert.equal(r.ok, false);
+  assert.match(String(r.because), /Windows/);
+  assert.match(String(r.because), /Antigravity/);
+  const acct = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, configDir: nodePath.join(SANDBOX, '.claude-other') });
+  assert.equal(acct.ok, false, 'an account dir would be written into the agy job as CLAUDE_CONFIG_DIR');
+  assert.match(String(acct.because), /Antigravity/);
+  assert.equal(create.readJob(name), null, 'a refused backfill must write no job');
+});
+test('#3568: register.repair backfills an Antigravity agent on the antigravity runner, not as Claude', () => {
+  bornMissingJob('rep-agy', 'antigravity');
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
+  process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = GROK_BIN;
+  try {
+    const out = register.repair({ ...BINS, platform: process.platform });
+    assert.equal(out.ok, true, 'repair failed: ' + out.because);
+    assert.equal((create.readJob('rep-agy') || {}).runner, 'antigravity', 'repair reinstalled an Antigravity agent as another runner');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN; else process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = was;
+  }
+});

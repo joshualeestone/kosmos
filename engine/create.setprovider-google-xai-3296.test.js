@@ -221,3 +221,22 @@ test('#3519: runnerProvider is the exact inverse of providerRunner over the runn
     assert.equal(create.runnerProvider(create.providerRunner(p)), p, `${p} did not round-trip`);
   }
 });
+
+/* #3568: the switch path is the second of the two accept points the Antigravity flag gates. */
+test('#3568: switching to Antigravity is refused with the flag off and allowed with it on', () => {
+  const name = born('sw-agy', 'claude');
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  try {
+    delete process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+    const off = create.setProvider(name, 'antigravity', { ...BINS, antigravityBin: GROK_BIN });
+    assert.equal(off.outcome, create.OUTCOME.REFUSED);
+    assert.match(off.because, /pick a provider/);
+    assert.notEqual((create.readJob(name) || {}).runner, 'antigravity');
+    process.env.AGENT_WORKFORCE_ANTIGRAVITY = '1';
+    const on = create.setProvider(name, 'antigravity', { ...BINS, antigravityBin: GROK_BIN });
+    assert.equal(on.outcome, create.OUTCOME.CREATED, on.because);
+    assert.equal((create.readJob(name) || {}).runner, 'antigravity');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;
+  }
+});

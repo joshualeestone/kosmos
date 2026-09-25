@@ -23,15 +23,28 @@ only "sign in with your Google subscription" path that works for ordinary people
 - Refused for now: an account (the person signs in inside the pane; Kosmos never reads or reuses
   agy's stored sign-in, per Antigravity's terms), Windows (no launch path), installJob on win32.
 - Board: an `agy` pane command counts as an agent session only in a Kosmos session (the literal
-  name, like `codex`); an antigravity pane is excluded from the Anthropic observation arm so it
-  can never record a false Claude-account reading; chat uses the codex/gemini/grok Enter gap.
+  name, like `codex`), and outranks a crashed shell in its session. classify has an antigravity
+  arm ahead of the Claude one: agy running -> unknown ("Kosmos cannot read what Antigravity is
+  doing yet"), not running -> stopped naming Antigravity. It returns before any screen scrape, so
+  no Claude marker can be read off an agy screen. The context ring says it cannot read an
+  Antigravity agent's memory yet instead of falling to the Claude transcript reader. The
+  Anthropic observation arm also excludes antigravity panes; with the classify arm returning
+  first that exclusion is defence in depth and cannot be made to fail through today's producer.
+  Chat uses the codex/gemini/grok Enter gap and names Antigravity.
+- Supervisor: the Claude-only pane settings (CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN and the
+  server-global CLAUDE_CONFIG_DIR pin) are not given to an agy pane.
+- installJob refuses an account dir for an antigravity agent (accountEnvVar would otherwise write
+  it as CLAUDE_CONFIG_DIR), covering backfill, repair and an import's first start.
+- AGENT_WORKFORCE_ANTIGRAVITY_BIN must keep the basename `agy` (the pane is recognised by it).
 
 ## Changed
 engine/runners.js (resolveBin), engine/create.js (maps, flag, binPaths, create/setProvider/
 setModel/installJob/setAccount/trust arms), bin/agent-supervisor.sh (launch arm), engine/status.js
 (runner normalisation, isAntigravityCommand, observation exclusion), engine/chat.js (names, Enter
-gap), engine/register.js (repair keeps the runner). Tests: create (flag off/on, refusals, maps,
-supervisor text, launch-line count 6 -> 7), runners (resolveBin), status (agy pane).
+gap), engine/register.js (repair keeps the runner). Tests: create (flag off/on, no Claude trust
+entry, refusals, maps, supervisor text, launch-line count 6 -> 7), setProvider flag gate,
+installJob win32 and account refusals, repair keeps the runner, runners (resolveBin), status
+(agy pane session and classify), chat (a dead agy agent names Antigravity).
 
 ## Not in this PR
 Status from agy's documented hooks (PR 2), a transcript/context reader, accounts, UI, a managed

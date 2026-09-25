@@ -4196,6 +4196,11 @@ test('#3568: with the flag on, an Antigravity agent is created on the antigravit
   assert.ok(fs.existsSync(nodePath.join(dir, 'AGENTS.md')), 'an Antigravity agent got no AGENTS.md');
   assert.ok(!fs.existsSync(nodePath.join(dir, 'CLAUDE.md')), 'an Antigravity agent must not get CLAUDE.md');
   assert.equal(create.recordedRunner(name), 'antigravity');
+  // The create-time guard: no Claude folder-trust entry was written for the agy worker folder.
+  let cfg = {};
+  try { cfg = JSON.parse(fs.readFileSync(nodePath.join(SANDBOX, 'claude.json'), 'utf8')); } catch { /* absent is fine */ }
+  const projects = cfg.projects || {};
+  assert.ok(!Object.keys(projects).some((k) => k === dir || k === fs.realpathSync(dir)), 'a Claude trust entry was written for an Antigravity agent');
   assert.deepEqual(create.trustAgentFolder(name), { wrote: false, runner: 'antigravity' }, 'trust-and-restart must not write a Claude trust entry');
   const acct = create.setAccount(name, '/somewhere/.claude-x');
   assert.equal(acct.outcome, create.OUTCOME.REFUSED, 'there are no Antigravity accounts to switch to');
