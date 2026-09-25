@@ -113,7 +113,8 @@ function chk(ok, label, extra) {
     });
     chk(ring.every((x) => /=2px solid /.test(x)), 'Reply, the header and the x get the bar\'s 2px keyboard focus ring', ring.join(' '));
 
-    const firstRow = p.locator('#pj-room .msg').filter({ hasText: 'The launch moves to Friday.' }).first();
+    // The original, not a reply that quotes it (a reply's header and screen-reader line carry its words too).
+    const firstRow = p.locator('#pj-room .msg').filter({ hasText: 'The launch moves to Friday.' }).filter({ hasNot: p.locator('.msg-replyto, .vh') }).first();
     await firstRow.hover();
     await firstRow.locator('.rxn-reply').click();
     const strip = (await p.locator('#pj-reply').innerText()).replace(/\s+/g, ' ').trim();
@@ -174,7 +175,7 @@ function chk(ok, label, extra) {
     chk(refocused, 'after a repaint, focus is back on the jumped-to post');
 
     const said = fs.existsSync(typed) ? fs.readFileSync(typed, 'utf8') : '';
-    chk(new RegExp('answers ' + head.jump + ' by your operator, posted \\d\\d:\\d\\d [^\\]]*\\] \\(answering: "The launch moves to Friday\\."\\) ').test(said),
+    chk(new RegExp('answers ' + head.jump + ' by your operator, posted (?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?\\d\\d:\\d\\d [^\\]]*\\] \\(answering: "The launch moves to Friday\\."\\) ').test(said),
       'the agent was typed which post is answered and its first words', said.split('\n').filter((l) => l.includes('Friday works')).join(' ').slice(0, 220));
 
     // A reply whose original is gone: rendered through the page's own row painter with no such post.

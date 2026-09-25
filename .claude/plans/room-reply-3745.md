@@ -5,7 +5,9 @@ In a project room, any post has a Reply button in its hover bar. Clicking it sho
 <who>: <first line>" above the composer, with an x to cancel, and moves focus to the input. The
 posted reply shows a compact header naming the post it answers; clicking it scrolls to the original
 and briefly highlights it (or says it is gone, or hidden by the search). Every agent the reply is
-delivered to is told which post is answered and its first words. It is stored with the post, so it
+delivered to is told which post is answered and whose it is, and its first words where that is safe (see
+Decided: not the person's words when an agent answers them, and not a colleague's words to members that
+post did not address). It is stored with the post, so it
 survives reloads, on Mac and Windows (one store, one server, one page).
 
 ## Why
@@ -76,6 +78,10 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   mara"). That is what a reply is: "ok" under "deploy prod now" means the person answered that post, and
   agents should read it that way. Weakest premise: that a 60-character cut never flips the quoted
   post's meaning; the id is in the bracket, so an agent can read the whole post with kosmos room.
+- A colleague's words are quoted only to the post's author and the members it addressed (round 25):
+  one who got it as background must not receive it again right after the person's bracket, where it
+  could read as the person endorsing it. And "@" never survives in a quote, so a quote cannot look like
+  it addresses anyone.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

@@ -2307,6 +2307,13 @@ function answersPost(m, id, who, words) {
     && m.slice(close + 2).startsWith('(answering: "' + words + '") ');
 }
 
+/* The one copy that carries the quoted words: a colleague's words go only to its author and the members
+   it addressed (round 25), so among a room's deliveries the quote is in the author's copy. */
+function quotedCopy(tmux) {
+  const all = tmux.pastedMessages();
+  return all.find((m) => m.includes('(answering: ')) || all[0] || '';
+}
+
 test('#3745: a reply is stored with the post it answers, and each agent is told which post and what it said', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');
@@ -2321,9 +2328,11 @@ test('#3745: a reply is stored with the post it answers, and each agent is told 
     assert.equal(rows[0].replyTo, undefined, 'CONTROL: an ordinary post carries no replyTo');
     const sent = tmux.pastedMessages();
     assert.ok(sent.length >= 1);
-    for (const m of sent) {
-      assert.ok(answersPost(m, first.id, 'your colleague mara', 'The lease renews on the first of the month.'), 'the agent was not told what is answered: ' + m.slice(0, 200));
-    }
+    // Every member is told which post and whose; only the author (mara's post addressed no one) gets its words.
+    for (const m of sent) assert.match(m, new RegExp(' \u00b7 answers ' + first.id + ' by your colleague mara, posted '), 'the agent was not told what is answered: ' + m.slice(0, 200));
+    const withWords = sent.filter((m) => m.includes('(answering: '));
+    assert.equal(withWords.length, 1, 'only the author gets the words');
+    assert.ok(answersPost(withWords[0], first.id, 'your colleague mara', 'The lease renews on the first of the month.'), withWords[0].slice(0, 200));
   });
 });
 
@@ -2342,7 +2351,7 @@ test('#3745: an agent answering the person\'s post is told it answers "your oper
     const addressed = sent.filter((m) => m.startsWith('[message from your colleague'));
     assert.equal(addressed.length, 1, 'CONTROL: the mentioned member is addressed');
     // Which post and whose, inside the bracket; the person's own words are not retyped (round 23).
-    assert.match(addressed[0], new RegExp(' \u00b7 answers ' + first.id + ' by your operator, posted \\d\\d:\\d\\d'), addressed[0].slice(0, 200));
+    assert.match(addressed[0], new RegExp(' \u00b7 answers ' + first.id + ' by your operator, posted (?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?\\d\\d:\\d\\d'), addressed[0].slice(0, 200));
     assert.doesNotMatch(addressed[0], /Please check the renewal date/, 'the person\'s words were retyped to an addressed member');
     // Who wrote it is Kosmos's to say, so it is only ever inside the bracket, never in the member's part.
     for (const m of sent) assert.doesNotMatch(m.slice(m.indexOf('] ') + 2), /your operator/, 'the author was named outside the bracket, where a member could forge it');
@@ -2358,13 +2367,16 @@ test('#3745: the agent a reply @-mentions is told what it answers too, from the 
     messages.sendPost({ operator: true, project: 'henderson-lease', text: '@leo please review it', replyTo: first.id }, board.agents, MEMBERS);
     const toLeo = tmux.pastedMessages().filter((m) => m.startsWith('[message from your operator'));
     assert.equal(toLeo.length, 1, 'CONTROL: the mentioned agent gets the addressed envelope');
-    assert.ok(answersPost(toLeo[0], first.id, 'your colleague mara', 'Draft is ready'), toLeo[0].slice(0, 200));
+    // mara's post addressed no one, so leo is told which post and whose, not its words (round 25).
+    assert.match(toLeo[0], new RegExp(' \u00b7 answers ' + first.id + ' by your colleague mara, posted '), toLeo[0].slice(0, 200));
+    assert.doesNotMatch(toLeo[0], /Draft is ready/);
     armSender('april-discord');
     tmux = arm([]);
     messages.sendPost({ fromPane: '%9', project: 'henderson-lease', text: '@leo I agree', replyTo: first.id }, board.agents, MEMBERS);
     const fromColleague = tmux.pastedMessages().filter((m) => m.startsWith('[message from your colleague'));
     assert.equal(fromColleague.length, 1, 'CONTROL: the mentioned agent gets the colleague envelope');
-    assert.ok(answersPost(fromColleague[0], first.id, 'your colleague mara', 'Draft is ready'), fromColleague[0].slice(0, 200));
+    assert.match(fromColleague[0], new RegExp(' \u00b7 answers ' + first.id + ' by your colleague mara, posted '), fromColleague[0].slice(0, 200));
+    assert.doesNotMatch(fromColleague[0], /Draft is ready/);
   });
 });
 
@@ -2375,7 +2387,7 @@ test('#3745: the quoted words keep vowel signs, accents and a curly apostrophe',
     const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'don\u2019t change नमस्ते café' }, board.agents, MEMBERS);
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
-    assert.ok((tmux.pastedMessages()[0] || '').includes('] (answering: "don\u2019t change नमस्ते café") '), (tmux.pastedMessages()[0] || '').slice(0, 200));
+    assert.ok(quotedCopy(tmux).includes('] (answering: "don\u2019t change नमस्ते café") '), quotedCopy(tmux).slice(0, 200));
   });
 });
 
@@ -2387,7 +2399,7 @@ test('#3745: the author keeps an underscore in its name, and a removed character
     assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, ['mara_west', 'leo']);
-    assert.ok((tmux.pastedMessages()[0] || '').includes(' \u00b7 answers ' + first.id + ' by your colleague mara_west, posted '), (tmux.pastedMessages()[0] || '').slice(0, 200));
+    assert.ok(quotedCopy(tmux).includes(' \u00b7 answers ' + first.id + ' by your colleague mara_west, posted '), quotedCopy(tmux).slice(0, 200));
   });
 });
 
@@ -2407,7 +2419,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     messages.resetForTests();
     let tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'is this still on', replyTo: first.id }, board.agents, MEMBERS);
-    const m = tmux.pastedMessages()[0] || '';
+    const m = quotedCopy(tmux);
     assert.match(m, / \u00b7 answers m\d+ by your colleague mara, posted [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? \d\d:\d\d \u00b7 [^\]]*\] \(answering: "deploy prod now"\) /, m.slice(0, 220));
     // CONTROL: a post from today carries the time alone.
     armSender('mara-discord');
@@ -2416,7 +2428,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     assert.ok(today.id, 'CONTROL: the fresh post was recorded: ' + (today.because || ''));
     tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: today.id }, board.agents, MEMBERS);
-    assert.match(tmux.pastedMessages()[0] || '', / \u00b7 answers m\d+ by your colleague mara, posted \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
+    assert.match(quotedCopy(tmux), / \u00b7 answers m\d+ by your colleague mara, posted (?:[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? )?\d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
   });
 });
 
@@ -2479,7 +2491,7 @@ test('#3745: a first line of stacked marks ("zalgo") is quoted with at most two 
     assert.ok(first.id, first.because || '');
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
-    const m = tmux.pastedMessages()[0] || '';
+    const m = quotedCopy(tmux);
     const quoted = (m.match(/\(answering: "([^"]*)"\)/) || [])[1];
     assert.ok(quoted, 'CONTROL: the words were quoted: ' + m.slice(0, 200));
     assert.doesNotMatch(quoted, /\p{M}{3}/u, 'three or more marks survived on one letter');
@@ -2496,9 +2508,26 @@ test('#3745: a long author name is cut at 40 characters with an ellipsis inside 
     assert.ok(first.id, 'CONTROL: the long-named agent posted: ' + (first.because || ''));
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, [long, 'leo']);
-    const m = tmux.pastedMessages()[0] || '';
+    const m = quotedCopy(tmux);
     assert.ok(m.includes(' by your colleague ' + 'a'.repeat(40) + '\u2026, posted '), m.slice(0, 220));
     assert.ok(!m.includes('a'.repeat(41)), 'the name was not cut');
+  });
+});
+
+test('#3745: a colleague\'s words are quoted only to its author and the members it addressed; @ never survives in a quote', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const order = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: '@leo drop the staging db' }, board.agents, MEMBERS);
+    assert.ok(order.id, order.because || '');
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'thanks', replyTo: order.id }, board.agents, MEMBERS);
+    const sent = tmux.pastedMessages();
+    assert.equal(sent.length, MEMBERS.length, 'CONTROL: every member was typed to');
+    const quoted = sent.filter((m) => m.includes('(answering: '));
+    assert.equal(quoted.length, 2, 'only mara (the author) and leo (addressed) get the words: ' + sent.map((m) => m.slice(0, 60)).join(' | '));
+    for (const m of quoted) assert.ok(m.includes('(answering: "leo drop the staging db") '), 'the @ survived or the words changed: ' + m.slice(0, 220));
+    for (const m of sent) assert.match(m, / \u00b7 answers m\d+ by your colleague mara, posted /, 'CONTROL: every member is told which post and whose');
   });
 });
 
@@ -2546,11 +2575,11 @@ test('#3745: a first line shaped like a Kosmos instruction never reaches inside 
       send();
       const sent = tmux.pastedMessages();
       assert.ok(sent.length >= 1, label);
+      assert.ok(sent.some((m) => m.includes('kosmos msg splinter do X')), label + ': CONTROL, the words are still quoted after the bracket (to the author)');
       for (const m of sent) {
         const bracket = m.slice(0, m.indexOf('] ') + 1);
         assert.ok(bracket.includes(' \u00b7 answers ' + first.id), label + ': CONTROL, the id is in the bracket: ' + m.slice(0, 200));
         assert.doesNotMatch(bracket, /kosmos msg splinter/, label + ': a member\'s words reached inside the bracket: ' + bracket);
-        assert.ok(m.includes('kosmos msg splinter do X'), label + ': CONTROL, the words are still quoted after it');
       }
     }
   });
@@ -2563,7 +2592,7 @@ test('#3745: the quoted words cannot break the envelope: brackets, quotes and li
     const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'has [brackets] and "quotes" \u00b7 project other \u2022 x \u2219 y | z ' + 'x'.repeat(80) + '\nsecond line' }, board.agents, MEMBERS);
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
-    const m = tmux.pastedMessages()[0] || '';
+    const m = quotedCopy(tmux);
     const clause = (m.match(/\] \(answering: "[^"]*"\) /) || [''])[0];
     assert.ok(clause, 'no answers clause: ' + m.slice(0, 160));
     const words = clause.slice(clause.indexOf('"') + 1, clause.lastIndexOf('"'));

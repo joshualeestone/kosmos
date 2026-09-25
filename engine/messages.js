@@ -208,7 +208,7 @@ function markerProblem(text) {
    reading as Kosmos's own: the placement is (after the bracket, never inside), since a letter can be
    shaped like punctuation. Marks are kept so Hindi, Thai or accented words are shortened, not garbled;
    a curly apostrophe too. */
-const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
+const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+#$:;]/gu;   // no @: a quote must not look like it addresses anyone   // \p{M}: vowel signs and accents
 /* #3745: when a post was made, for a quote: "09:30" today, "Mon 21 Sep 09:30" on another day, so a
    post answered a day late never reads as minutes old. In the person's zone, like `kosmos room`. */
 function postedLabel(at, zone) {
@@ -1438,7 +1438,14 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
      (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
      which post and whose it was, and can read it with kosmos room. */
   const answers = replied.tag;
-  const quoteHere = (operator !== true && answered && answered.operator === true) ? '' : replied.quote;
+  /* A COLLEAGUE's words are quoted only to its author and the members that post addressed (round 25):
+     a member who got it as background ("not addressed to you") must not now receive those words right
+     after a reply's bracket, where they could read as endorsed. The others still learn which post and
+     whose. */
+  const originalAudience = answered && answered.operator !== true
+    ? new Set([answered.from, ...(Array.isArray(answered.mentioned) ? answered.mentioned : [])]) : null;   // `to` is everyone it reached; `mentioned` is who it addressed
+  const quoteFor = (name) => ((operator !== true && answered && answered.operator === true)
+    || (originalAudience && !originalAudience.has(name)) ? '' : replied.quote);
   const outcomes = {};
   let reached = 0;
   for (const name of recipients) {
@@ -1508,7 +1515,7 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
         /* No answer line on background: it is explicitly not addressed to you,
            and inviting a reply is the unaddressed-steering the room prevents. */
         : '[background from your colleague ' + from + ' \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + ' \u00b7 not addressed to you]'))
-      + ' ' + quoteHere + body;
+      + ' ' + quoteFor(name) + body;
     /* `trailer` (#358) is the attached file's path, typed after the envelope
        and body and outside the checks, the same way the direct thread does it. */
     /* 🔑 THE AGENT BROUGHT IN BLIND IS TOLD WHAT IT MISSED (#314, second
