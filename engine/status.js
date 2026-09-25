@@ -7043,7 +7043,7 @@ function snapshot() {
         : isGrokPane ? readGrokContext(pane.name, grokSess)
         // #3568: no Antigravity transcript reader yet, and the Claude one below must never read
         // an agy agent's folder (it could pick up a Claude transcript left there).
-        : isAgyPane ? { tokens: null, percent: null, confidence: CONFIDENCE.NONE, notYet: false, because: 'Kosmos cannot read how much of its memory an Antigravity agent has used yet' }
+        : isAgyPane ? { ...NONE_BASE, notYet: false, because: 'Kosmos cannot read how much of its memory an Antigravity agent has used yet' }
         : readContext(pane.name, model, pane.session))
       // ⚠️ Unknown, and not because it is ambiguous: this one is a REFUSAL. We
       // can see there is something to read and are declining to read it, so

@@ -48,7 +48,7 @@ const script = () => fs.readFileSync(create.supervisorSource(), 'utf8');
  */
 function paneEnvFor(runner) {
   const src = script();
-  const m = src.match(/if \[ "\$RUNNER" != codex \]; then\n\s*PANE_ENV\+=\([^\n]*\)\n\s*fi/);
+  const m = src.match(/if \[ "\$RUNNER" != codex \] && \[ "\$RUNNER" != antigravity \]; then\n\s*PANE_ENV\+=\([^\n]*\)\n\s*fi/);
   assert.ok(m, 'the renderer guard is gone from the supervisor');
   const frag = `PANE_ENV=()\nRUNNER=${runner}\n${m[0]}\nprintf '%s\\n' "\${PANE_ENV[@]:-}"\n`;
   return execFileSync('/bin/bash', ['-c', frag], { encoding: 'utf8' }).trim();
@@ -62,6 +62,10 @@ test('a claude agent gets the preference handed into its pane', () => {
 
 test('a codex agent does not, because the variable is not its runner\'s', () => {
   assert.equal(paneEnvFor('codex'), '', 'a codex pane carries no claude-only variable');
+});
+
+test('an Antigravity agent does not either (#3568)', () => {
+  assert.equal(paneEnvFor('antigravity'), '', 'an agy pane carries no claude-only variable');
 });
 
 /**
