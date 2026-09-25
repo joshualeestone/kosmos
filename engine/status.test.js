@@ -593,8 +593,12 @@ test('#3568: classify reads a running agy pane as unknown (not stopped), and a s
   const down = classify(pane({ command: '-zsh', runner: 'antigravity' }), '$ ');
   assert.equal(down.state, 'stopped');
   assert.match(down.because, /Antigravity is not running/);
-  // Control: the same agy command with no antigravity runner tag is not given the arm.
-  assert.equal(classify(pane({ command: 'agy' }), '> ').state, 'stopped');
+  // An agy pane read before its runner tag lands is still Antigravity, never "Claude is not running".
+  const untagged = classify(pane({ command: 'agy' }), '> ');
+  assert.equal(untagged.state, 'unknown');
+  assert.match(untagged.because, /Antigravity/);
+  // Control: a plain shell with no tag is still stopped, the Claude way.
+  assert.equal(classify(pane({ command: 'zsh' }), '> ').state, 'stopped');
 });
 
 test('a session that merely shares an agent name is not one of our agents', () => {

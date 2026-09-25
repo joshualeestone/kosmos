@@ -47,7 +47,9 @@ only "sign in with your Google subscription" path that works for ordinary people
 ## Changed
 engine/runners.js (resolveBin), engine/create.js (maps, flag, binPaths, create/setProvider/
 setModel/installJob/setAccount/trust arms), bin/agent-supervisor.sh (launch arm), engine/status.js
-(runner normalisation, isAntigravityCommand, observation exclusion), engine/chat.js (names, Enter
+(runner normalisation, isAntigravityCommand, observation exclusion; the classify arm and the
+snapshot exclusion key on the runner tag OR the agy command, as codex does), docs/browser-checks/render-talk.js
+and render-talk-goldencard-2519.test.js (the NONE_BASE family count 15 -> 16), engine/chat.js (names, Enter
 gap), engine/register.js (repair keeps the runner). Tests: create (flag off/on, no Claude trust
 entry, refusals, maps, supervisor text, launch-line count 6 -> 7), setProvider flag gate,
 installJob win32 and account refusals, repair keeps the runner, runners (resolveBin), status

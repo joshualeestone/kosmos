@@ -3572,8 +3572,9 @@ function classify(pane, paneText) {
   /* #3568: an Antigravity pane. agy is a native binary (its pane command is `agy`, never a
      Claude version string or node), so the Claude running check below would call a live agy agent
      stopped. Running-or-not comes from the command; WHAT it is doing is not read yet (no signed-in
-     agy screen or transcript has been captured), so a running one is honestly unknown. */
-  if (pane.runner === 'antigravity') {
+     agy screen or transcript has been captured), so a running one is honestly unknown. The
+     command counts too, as for codex: an agy pane read before its runner tag lands is still agy. */
+  if (pane.runner === 'antigravity' || isAntigravityCommand(pane.command)) {
     if (!isAntigravityCommand(pane.command)) {
       return { state: STATE.STOPPED, confidence: CONFIDENCE.STRUCTURED, because: 'Antigravity is not running for this one' };
     }
@@ -6916,7 +6917,7 @@ function snapshot() {
     const isGrokPane = pane.runner === 'grok';
     /* #3568: an Antigravity pane is not a Claude pane either; kept out of the ANTHROPIC
        observation arm below so it can never record a false Claude-account reading. */
-    const isAgyPane = pane.runner === 'antigravity';
+    const isAgyPane = pane.runner === 'antigravity' || isAntigravityCommand(pane.command);
     const grokSess = (isNamedOurs(pane) && isGrokPane) ? readGrokSession(pane.name) : null;
     try {
       /* #3296: EXCLUDE a gemini pane from the ANTHROPIC observation arm. Without
