@@ -2487,6 +2487,21 @@ test('#3745: a first line of stacked marks ("zalgo") is quoted with at most two 
   });
 });
 
+test('#3745: a long author name is cut at 40 characters with an ellipsis inside the bracket', () => {
+  const long = 'a'.repeat(50);
+  withFleet([fleet.agent(long, { state: 'idle' }), fleet.agent('leo', { state: 'idle' })], (board) => {
+    armSender(long + '-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'hello' }, board.agents, [long, 'leo']);
+    assert.ok(first.id, 'CONTROL: the long-named agent posted: ' + (first.because || ''));
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, [long, 'leo']);
+    const m = tmux.pastedMessages()[0] || '';
+    assert.ok(m.includes(' by your colleague ' + 'a'.repeat(40) + '\u2026, posted '), m.slice(0, 220));
+    assert.ok(!m.includes('a'.repeat(41)), 'the name was not cut');
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

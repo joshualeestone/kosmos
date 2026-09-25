@@ -1430,6 +1430,15 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
   }
 
   const replied = answeredParts(answered);   // #3745: the same for every recipient
+  /* #3745: what this post answers, so the agent knows which message is meant: the id, who wrote it
+     and when inside the bracket, its first words after it (a member's words never go inside the
+     bracket; see answeredParts). When an AGENT answers the PERSON's post, no member is given the
+     person's words again: any agent can answer any old post of theirs, and those words, retyped
+     beside a colleague's post, could read as a fresh instruction the person never gave again
+     (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
+     which post and whose it was, and can read it with kosmos room. */
+  const answers = replied.tag;
+  const quoteHere = (operator !== true && answered && answered.operator === true) ? '' : replied.quote;
   const outcomes = {};
   let reached = 0;
   for (const name of recipients) {
@@ -1490,15 +1499,6 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     const answer = operator === true
       ? answerClause
       : (mentioned.has(name) ? answerClause : '');
-    /* #3745: what this post answers, so the agent knows which message is meant: the id, who wrote it
-       and when inside the bracket, its first words after it (a member's words never go inside the
-       bracket; see answeredParts). When an AGENT answers the PERSON's post, no member is given the
-       person's words again: any agent can answer any old post of theirs, and those words, retyped
-       beside a colleague's post, could read as a fresh instruction the person never gave again
-       (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
-       which post and whose it was, and can read it with kosmos room. */
-    const answers = replied.tag;
-    const quoteHere = (operator !== true && answered && answered.operator === true) ? '' : replied.quote;
     const envelope = (operator === true
       ? (mentioned.has(name)
         ? '[message from your operator \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'
