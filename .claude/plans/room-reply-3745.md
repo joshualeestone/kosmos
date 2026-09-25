@@ -20,7 +20,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
   same room; each agent's envelope gains " · answers mK (<who>: "<first words>")" (brackets, quotes
-  and line breaks and the envelope's " · " separator removed, 60 characters).
+  and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
   `kosmos room` prints "(answering [mK])".
@@ -40,8 +40,15 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   stays unpruned; if retention ever prunes it, this should fall through like the agent path.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
+- The header names the answered post's author, and the person's own posts are "You" (as in the strip).
+  That names who wrote the ORIGINAL, not the person on their own bubble (#3130's rule is about the
+  latter). Rejected: no name at all, which leaves "The launch moves to Friday." reading like the reply.
+
 ## Not in this PR
 - Agent Direct Messages (the card says: a follow-up card).
+- Touch screens: Reply lives in the hover bar, which a tap does not open, the same limit the reactions
+  already have. Kosmos runs on Mac and Windows desktops; making the bar reachable by touch is one change
+  for reactions and Reply together, not this card's.
 
 ## Tests
 engine/messages.test.js (stored, envelope, other-room and missing ids, the clause's cleaning);
