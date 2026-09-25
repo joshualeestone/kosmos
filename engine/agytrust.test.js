@@ -131,6 +131,29 @@ test('a lock left by a start that died is taken over', () => {
   assert.equal(fs.existsSync(lockFile), false, 'the lock was not released');
 });
 
+test('an odd lock (a folder in its place) ends the wait with a reason instead of spinning', () => {
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  const lockDir = settingsPath(h) + '.kosmos-lock';
+  fs.mkdirSync(lockDir);
+  fs.writeFileSync(nodePath.join(lockDir, 'x'), ''); // not removable by a plain unlink
+  const old = new Date(Date.now() - 60 * 1000);
+  fs.utimesSync(lockDir, old, old); // after the write, which would reset it: the lock must look stale
+  const t0 = Date.now();
+  const r = trustAgyFolder(folder('kit'), { home: h });
+  assert.ok(Date.now() - t0 < 8000, 'the lock wait did not end');
+  assert.equal(typeof r.ok, 'boolean');
+});
+
+test('a settings link whose target is gone is left alone, not replaced by a plain file', () => {
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  fs.symlinkSync(nodePath.join(SANDBOX, 'nowhere', 'settings.json'), settingsPath(h));
+  const r = trustAgyFolder(folder('lou'), { home: h });
+  assert.equal(r.ok, false);
+  assert.equal(fs.lstatSync(settingsPath(h)).isSymbolicLink(), true, 'the dangling link was replaced');
+});
+
 test('as a script it says why on stderr when it could not add the folder, and still exits 0', () => {
   const h = home();
   fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });

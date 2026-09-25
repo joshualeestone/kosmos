@@ -11,10 +11,9 @@
  *
  * The supervisor runs this before each launch (bin/agent-supervisor.sh, antigravity arm).
  *
- * This writes into another program's settings, so it only ever ADDS the folder and changes nothing
- * else about the file:
- *   - every other setting is kept; a file it cannot read, or that is not a JSON object, is left
- *     alone (the prompt then shows, which is visible);
+ * This writes into another program's settings, so it only ever ADDS the folder:
+ *   - every other setting is kept as read (the file is re-written as 2-space JSON); a file it cannot
+ *     read, or that is not a JSON object, is left alone (the prompt then shows, which is visible);
  *   - the file keeps its permissions, and a symlinked settings file is written through to its target;
  *   - several agents starting at once take turns on a lock file beside it, and each one re-reads the
  *     file after writing to check its folder is there;
@@ -36,22 +35,28 @@ function settingsPath(home) {
 function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
 
 /* An exclusive-create lock beside the settings file. A lock older than LOCK_STALE_MS belongs to a
-   run that died, so it is taken over. Returns a release function, or null if it could not lock. */
+   run that died, so it is taken over: it is renamed aside first (only one waiter's rename can
+   succeed), so two waiters cannot both take it. Every path counts against the deadline, so an
+   odd lock (a folder, a dangling link, a folder that cannot be written) ends the wait instead of
+   spinning. Returns { release } or { because }. */
 function lock(file) {
   const lockFile = file + '.kosmos-lock';
   const deadline = Date.now() + LOCK_WAIT_MS;
   for (;;) {
     try {
       fs.closeSync(fs.openSync(lockFile, 'wx'));
-      return () => { try { fs.unlinkSync(lockFile); } catch { /* already gone */ } };
+      return { release: () => { try { fs.unlinkSync(lockFile); } catch { /* already gone */ } } };
     } catch (err) {
-      if (!err || err.code !== 'EEXIST') return null;
-      try {
-        if (Date.now() - fs.statSync(lockFile).mtimeMs > LOCK_STALE_MS) { fs.unlinkSync(lockFile); continue; }
-      } catch { continue; }
-      if (Date.now() > deadline) return null;
-      sleepMs(25);
+      if (!err || err.code !== 'EEXIST') return { because: `agy settings could not be locked (${err && err.code})` };
     }
+    let stale = false;
+    try { stale = Date.now() - fs.lstatSync(lockFile).mtimeMs > LOCK_STALE_MS; } catch { /* gone meanwhile: try again */ }
+    if (stale) {
+      const aside = `${lockFile}.stale-${process.pid}-${Date.now()}`;
+      try { fs.renameSync(lockFile, aside); fs.rmSync(aside, { force: true }); } catch { /* another waiter took it */ }
+    }
+    if (Date.now() > deadline) return { because: 'agy settings are locked by another start that did not finish' };
+    sleepMs(25);
   }
 }
 
@@ -99,11 +104,16 @@ function trustAgyFolder(dir, opts) {
   try { real = fs.realpathSync(dir); } catch { return { ok: false, because: 'the agent folder does not exist yet' }; }
   const file = settingsPath(home);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  // A symlinked settings file is written through to its target, so the link stays a link.
+  // A symlinked settings file is written through to its target, so the link stays a link. A link
+  // whose target is gone is left alone rather than replaced by a plain file.
   let target = file;
-  try { if (fs.lstatSync(file).isSymbolicLink()) target = fs.realpathSync(file); } catch { /* absent */ }
-  const release = lock(target);
-  if (!release) return { ok: false, because: 'agy settings are locked by another start that did not finish' };
+  let isLink = false;
+  try { isLink = fs.lstatSync(file).isSymbolicLink(); } catch { /* absent */ }
+  if (isLink) {
+    try { target = fs.realpathSync(file); } catch { return { ok: false, because: 'agy settings are a link to a file that is gone, so they were left alone' }; }
+  }
+  const held = lock(target);
+  if (!held.release) return { ok: false, because: held.because };
   try {
     for (let i = 0; i < WRITE_TRIES; i++) {
       const r = readSettings(target);
@@ -118,7 +128,7 @@ function trustAgyFolder(dir, opts) {
     }
     return { ok: false, because: 'agy settings kept changing underneath, so the folder could not be added' };
   } finally {
-    release();
+    held.release();
   }
 }
 

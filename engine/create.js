@@ -836,7 +836,7 @@ function runnerProvider(runner) {
   return 'anthropic';
 }
 /* #3296/#3391: the ONE "is this a non-claude runner" predicate -- the recognized set
-   {codex, gemini, grok}. plistFor (which slots run only for a non-claude runner),
+   {codex, gemini, grok, antigravity}. plistFor (which slots run only for a non-claude runner),
    installJob (which runners it will back-fill a job for) and worldstarts (which imported
    runners it passes through) each hand-enumerated this set; a copy in each drifts when a
    fifth runner lands (Repo Convention #5). Claude and any unknown value are false. Pure.
@@ -1996,9 +1996,9 @@ function setProvider(name, provider, opts) {
      which the brief is left under the old runner's filename. Do NOT read the
      swallow as "a refresh will recreate it": nothing on the switch path
      re-creates the brief, so the guarantee is that the failure is
-     near-impossible, not that it self-heals. `job.runner === runner` was
-     refused above, so the two filenames always differ here; the guard stays for
-     when the runner set grows.
+     near-impossible, not that it self-heals. Switching between codex,
+     grok and antigravity keeps the same file (all read AGENTS.md), which the
+     `oldBrief !== newBrief` guard below leaves alone.
      🛑 NEVER CLOBBER AN EXISTING DESTINATION. `renameSync` overwrites, and a
      CONNECTED agent lives in the person's OWN folder, which can legitimately
      hold BOTH CLAUDE.md and AGENTS.md (discover.js `connect()` handles "a

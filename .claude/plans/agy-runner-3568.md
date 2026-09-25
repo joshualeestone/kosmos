@@ -104,7 +104,9 @@ read and merged, never rewritten wholesale, and a file that does not match is le
 fails back to the visible trust prompt rather than breaking agy. The other earlier premises (a
 signed-in launch, the pane reading exactly `agy`, a regular-file install) were measured on
 2026-09-25; see the section above. A later installer that moves agy to a versioned symlink is
-caught by the name check (runners.agyRealName).
+caught by the name check (runners.agyRealName) for NEW setups only: an agent already running
+would then show a version string in its pane and read as stopped until the recognition learns the
+new shape. The supervisor would still adopt it (its version-string rule), so it is not killed.
 
 Not handled, recorded: removing an agent leaves its folder in agy's trusted list (add-only). A
 follow-up belongs beside the removal path.

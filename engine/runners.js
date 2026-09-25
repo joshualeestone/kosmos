@@ -524,7 +524,8 @@ function resolveBin(provider, opts) {
       return { bin: envAgy, present: isRunnable(envAgy), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' };
     }
     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'agy');
-    return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
+    // The same name rule as the override: a canonical path that resolves to another name is not agy.
+    return { bin: canonical, present: isRunnable(canonical) && agyRealName(canonical) === 'agy', managed: false, overridden: false };
   }
   if (provider !== 'openai') return { bin: null, present: false, managed: false, overridden: false };
   // An operator-set override is AUTHORITATIVE, not a candidate: when the
