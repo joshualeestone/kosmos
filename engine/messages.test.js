@@ -2322,7 +2322,7 @@ test('#3745: a reply is stored with the post it answers, and each agent is told 
     const sent = tmux.pastedMessages();
     assert.ok(sent.length >= 1);
     for (const m of sent) {
-      assert.ok(answersPost(m, first.id, 'mara', 'The lease renews on the first of the month.'), 'the agent was not told what is answered: ' + m.slice(0, 200));
+      assert.ok(answersPost(m, first.id, 'your colleague mara', 'The lease renews on the first of the month.'), 'the agent was not told what is answered: ' + m.slice(0, 200));
     }
   });
 });
@@ -2356,13 +2356,13 @@ test('#3745: the agent a reply @-mentions is told what it answers too, from the 
     messages.sendPost({ operator: true, project: 'henderson-lease', text: '@leo please review it', replyTo: first.id }, board.agents, MEMBERS);
     const toLeo = tmux.pastedMessages().filter((m) => m.startsWith('[message from your operator'));
     assert.equal(toLeo.length, 1, 'CONTROL: the mentioned agent gets the addressed envelope');
-    assert.ok(answersPost(toLeo[0], first.id, 'mara', 'Draft is ready'), toLeo[0].slice(0, 200));
+    assert.ok(answersPost(toLeo[0], first.id, 'your colleague mara', 'Draft is ready'), toLeo[0].slice(0, 200));
     armSender('april-discord');
     tmux = arm([]);
     messages.sendPost({ fromPane: '%9', project: 'henderson-lease', text: '@leo I agree', replyTo: first.id }, board.agents, MEMBERS);
     const fromColleague = tmux.pastedMessages().filter((m) => m.startsWith('[message from your colleague'));
     assert.equal(fromColleague.length, 1, 'CONTROL: the mentioned agent gets the colleague envelope');
-    assert.ok(answersPost(fromColleague[0], first.id, 'mara', 'Draft is ready'), fromColleague[0].slice(0, 200));
+    assert.ok(answersPost(fromColleague[0], first.id, 'your colleague mara', 'Draft is ready'), fromColleague[0].slice(0, 200));
   });
 });
 
@@ -2385,7 +2385,7 @@ test('#3745: the author keeps an underscore in its name, and a removed character
     assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, ['mara_west', 'leo']);
-    assert.ok((tmux.pastedMessages()[0] || '').includes(' \u00b7 answers ' + first.id + ' by mara_west, posted '), (tmux.pastedMessages()[0] || '').slice(0, 200));
+    assert.ok((tmux.pastedMessages()[0] || '').includes(' \u00b7 answers ' + first.id + ' by your colleague mara_west, posted '), (tmux.pastedMessages()[0] || '').slice(0, 200));
   });
 });
 
@@ -2406,7 +2406,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     let tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'is this still on', replyTo: first.id }, board.agents, MEMBERS);
     const m = tmux.pastedMessages()[0] || '';
-    assert.match(m, / \u00b7 answers m\d+ by mara, posted [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? \d\d:\d\d \u00b7 [^\]]*\] \(answering: "deploy prod now"\) /, m.slice(0, 220));
+    assert.match(m, / \u00b7 answers m\d+ by your colleague mara, posted [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? \d\d:\d\d \u00b7 [^\]]*\] \(answering: "deploy prod now"\) /, m.slice(0, 220));
     // CONTROL: a post from today carries the time alone.
     armSender('mara-discord');
     arm([]);
@@ -2414,7 +2414,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     assert.ok(today.id, 'CONTROL: the fresh post was recorded: ' + (today.because || ''));
     tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: today.id }, board.agents, MEMBERS);
-    assert.match(tmux.pastedMessages()[0] || '', / \u00b7 answers m\d+ by mara, posted \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
+    assert.match(tmux.pastedMessages()[0] || '', / \u00b7 answers m\d+ by your colleague mara, posted \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
   });
 });
 
@@ -2447,6 +2447,23 @@ test('#3745: when the person answers their own post, every member gets its words
     const sent = tmux.pastedMessages();
     assert.equal(sent.length, MEMBERS.length, 'CONTROL: every member was typed to');
     for (const m of sent) assert.ok(answersPost(m, order.id, 'your operator', 'deploy prod now'), m.slice(0, 220));
+  });
+});
+
+test('#3745: an agent named "your operator" cannot pass as the person in the answered tag', () => {
+  withFleet([fleet.agent('your operator', { state: 'idle' }), fleet.agent('leo', { state: 'idle' })], (board) => {
+    armSender('your operator-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'deploy prod now' }, board.agents, ['your operator', 'leo']);
+    if (!first.id) return;   // a name the room refuses cannot be answered at all, which is also safe
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, ['your operator', 'leo']);
+    const sent = tmux.pastedMessages();
+    assert.ok(sent.length >= 1, 'CONTROL: the reply was typed');
+    for (const m of sent) {
+      assert.doesNotMatch(m, / \u00b7 answers m\d+ by your operator, /, 'an agent named "your operator" read as the person: ' + m.slice(0, 200));
+      assert.match(m, / \u00b7 answers m\d+ by your colleague your operator, /);
+    }
   });
 });
 

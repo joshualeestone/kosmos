@@ -66,6 +66,10 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   the browser check; that it does not fight the scroll is reasoned from the code, not measured.
 - The quote is cut at 60 characters for agents (it rides every envelope) and 80 on the page (a strip
   and a header have the room); the two are different on purpose.
+- A colleague's own words are still quoted to background members when an agent answers them: the room
+  already delivered that post to them, the author is named as "your colleague <name>" inside Kosmos's
+  bracket, and a colleague's words carry no authority the person's do. Only the person's words are
+  withheld from background members (round 17). An agent is never named "your operator" (round 19).
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

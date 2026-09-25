@@ -234,7 +234,9 @@ function postedLabel(at, zone) {
 function answeredParts(row) {
   if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
   const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim());
-  const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
+  /* "your operator" only from the operator flag; everyone else is "your colleague <name>", as the
+     envelope already names a sender, so an agent named "your operator" cannot pass as the person. */
+  const who = row.operator === true ? 'your operator' : 'your colleague ' + (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   if (!words) {   // a post with only a file is quoted by the file, as the page does
     const f = Array.isArray(row.attachments) && row.attachments[0] ? row.attachments[0] : row.attachment;
