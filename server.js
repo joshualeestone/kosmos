@@ -13856,6 +13856,7 @@ const server = http.createServer((req, res) => {
         /* #3745: a reply names the post it answers. It must be a post in THIS room; the answering
            post is refused otherwise (never posted pointing at another room, or at nothing). */
         let replyTo = null;
+        // '' is refused (400), unlike the agent route's in_reply_to '': the page never sends it, so one here is a bad client.
         if (body.reply_to !== undefined && body.reply_to !== null) {
           if (typeof body.reply_to !== 'string' || !/^m\d+$/.test(body.reply_to)) { sendJson(res, 400, { error: 'that is not a message we can reply to' }); return; }
           let inRoom = null;

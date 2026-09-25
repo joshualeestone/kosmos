@@ -2316,6 +2316,21 @@ test('#3745: a reply is stored with the post it answers, and each agent is told 
   });
 });
 
+test('#3745: an agent answering the person\'s post is told it answers "your operator"', () => {
+  withFleet(room3(), (board) => {
+    arm([]);
+    const first = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'Please check the renewal date' }, board.agents, MEMBERS);
+    assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
+    armSender('mara-discord');
+    const tmux = arm([]);
+    const reply = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'It is the first', replyTo: first.id }, board.agents, MEMBERS);
+    assert.equal(reply.state, chat.DELIVERY.PLACED, reply.because || '');
+    const sent = tmux.pastedMessages();
+    assert.ok(sent.length >= 1);
+    for (const m of sent) assert.ok(m.includes(' \u00b7 answers ' + first.id + ' (your operator: "Please check the renewal date")'), m.slice(0, 200));
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

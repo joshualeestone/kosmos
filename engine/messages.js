@@ -197,14 +197,15 @@ function markerProblem(text) {
  * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
  * answered post's first line, keeping only letters, digits, spaces and plain punctuation (so no
  * bracket, quote, line break or separator lookalike can pose as an envelope field), capped at 60
- * characters (whole characters, so an emoji is never cut in half). An empty line keeps only the id.
+ * characters (by code point, so no character is cut into invalid halves). An empty line keeps only the id.
  */
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, because a block-list
    misses the next lookalike (a bullet, a middle dot, a pipe). */
 const NOT_PLAIN = /[^\p{L}\p{N} .,!?'()\-\/&%+@#$:;]/gu;
 function answeredClause(row) {
   if (!row || typeof row.id !== 'string') return '';
-  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(NOT_PLAIN, '').slice(0, 40);
+  const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ''));
+  const who = row.operator === true ? 'your operator' : (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
   words = words.replace(NOT_PLAIN, '').replace(/\s+/g, ' ').trim();
   const chars = Array.from(words);

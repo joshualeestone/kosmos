@@ -5662,7 +5662,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-replying[hidden] { display: none; }
 .pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
-.msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; opacity: .8; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-replyto.gone { cursor: default; font-style: italic; }
 .msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
 .rxn-more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -45539,6 +45539,7 @@ document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
   delete PJ_REPLY[PJ_CURRENT];
   pjReplyPaint(PJ_CURRENT);
+  pjRoomAnnounce('Not replying.');
   document.getElementById('pj-post').focus();
 });
 
@@ -45832,7 +45833,7 @@ let PJ_ROOM_POSTS_OF = null;   // which project PJ_ROOM_POSTS was painted for
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
   const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  const chars = Array.from(line);   // whole characters, so an emoji is never cut in half
+  const chars = Array.from(line);   // by code point, so no character is cut into invalid halves
   return chars.length > 80 ? chars.slice(0, 80).join('').trimEnd() + '\u2026' : line;
 }
 function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : pjNameOf(p, m && m.from); }

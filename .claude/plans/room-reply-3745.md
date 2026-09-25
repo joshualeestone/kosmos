@@ -40,6 +40,11 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   stays unpruned; if retention ever prunes it, this should fall through like the agent path.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
+- Reply does not @-address the original author: who is addressed stays what the words say (@name), as
+  everywhere else in the room. The author is told which post is answered, like every member. Rejected:
+  Reply adding an implicit mention, which would change who is interrupted by a click rather than by the
+  person's words. Weakest premise: that people expect Reply to thread, not to call the author; if they
+  expect the latter, the change is one line (add the answered author to the mentioned set).
 - The header names the answered post's author, and the person's own posts are "You" (as in the strip).
   That names who wrote the ORIGINAL, not the person on their own bubble (#3130's rule is about the
   latter). Rejected: no name at all, which leaves "The launch moves to Friday." reading like the reply.
