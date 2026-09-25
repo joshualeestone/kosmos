@@ -827,6 +827,7 @@ test('#3838: the token VALUE reaches the tunnel in no argument and no environmen
   const tokenFile = nodePath.join(DATA_ROOT, 'board.token');
   fs.mkdirSync(DATA_ROOT, { recursive: true });
   fs.writeFileSync(tokenFile, SECRET + '\n', { mode: 0o600 });
+  fs.rmSync(RECORD + '.run-env', { force: true });
   fs.rmSync(RECORD + '.run-env-hits', { force: true });
   fs.writeFileSync(RECORD + '.probe', SECRET);
   try {

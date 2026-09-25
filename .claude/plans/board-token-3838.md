@@ -35,3 +35,9 @@ Test: remote.test.js "#3838: the tunnel is told where the board token file is, b
 ## Round 6 review (sonnet)
 - WARNING: the round-5 fake wrote the tunnel child's ENTIRE environment to a temp file that outlived the run (on a shared box it can hold real credentials). The fake now reads a planted probe value from a file and records only the NAMES of env variables containing it; the test deletes probe and record in finally. The two dumps earlier runs left were deleted. Control: a planted leak still fails, by name.
 - NIT, left: enforcedTokenPath can throw where readToken returns null; remote.js catches it.
+
+## Round 7 review (opus)
+- WARNING: the startChild comment said the token file is mode 600, untrue for a legacy-leaf copy. Now says what holds: it is the same file the board reads its token from, so the tunnel adds no trust the board has not already placed in it.
+- NIT: the value-leak test clears the .run-env record before it starts, like its siblings.
+- NIT, left: SANDBOX-level fake records (a path and []) are not removed; nothing sensitive.
+- Baron's review (relay half, 18:30): the board token reaches a browser only via the bootstrap Set-Cookie, which the tunnel scrubs; tokendoor.js holds service tokens and never answers them. The scrub covers headers only, and that premise is what makes it enough.

@@ -395,7 +395,9 @@ function startChild() {
     /* #3838: the tunnel presents the board's own token on requests from devices this
        Mac has Allowed; since #1946 the board answers nothing without it, and a remote
        browser saw "This board is not signed in". The PATH goes by environment, never
-       the value and never argv: the file is mode 600 and this same user's, and an
+       the value and never argv: it is the SAME file the board reads its token from
+       (the primary leaf is mode 600; a legacy-leaf copy has no mode guarantee, but
+       the board already trusts it, so the tunnel adds no new trust), and an
        older bundled tunnel ignores an unknown variable where it would refuse an
        unknown flag and never connect. */
     let tokenFile = '';
