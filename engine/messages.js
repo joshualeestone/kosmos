@@ -211,7 +211,7 @@ function markerProblem(text) {
 const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+@#$:;]/gu;   // \p{M}: vowel signs and accents
 /* #3745: when a post was made, for a quote: "09:30" today, "Mon 21 Sep 09:30" on another day, so a
    post answered a day late never reads as minutes old. In the person's zone, like `kosmos room`. */
-function postedLabel(at, zone, now) {
+function postedLabel(at, zone) {
   const clock = roomClock(at, zone);
   try {
     const when = new Date(at);
@@ -220,7 +220,7 @@ function postedLabel(at, zone, now) {
     let dayOf;
     try { dayOf = new Intl.DateTimeFormat('en-GB', { ...tz, year: 'numeric', month: '2-digit', day: '2-digit' }); }
     catch { dayOf = new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit' }); }
-    if (dayOf.format(when) === dayOf.format(now || new Date())) return clock;
+    if (dayOf.format(when) === dayOf.format(new Date())) return clock;
     let day;
     try { day = new Intl.DateTimeFormat('en-GB', { ...tz, weekday: 'short', day: 'numeric', month: 'short' }).format(when); }
     catch { day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(when); }

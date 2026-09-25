@@ -57,7 +57,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   if agents still act on old operator words, quote operator posts to addressed members only.
 - After a jump, a repaint puts focus back on the original without scrolling. The room follows the
   newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
-  not fight; when the original is near the bottom both are in view. Reasoned from the code, not measured.
+  not fight; when the original is near the bottom both are in view. The focus coming back is measured by
+  the browser check; that it does not fight the scroll is reasoned from the code, not measured.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

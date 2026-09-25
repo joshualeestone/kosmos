@@ -98,6 +98,20 @@ function chk(ok, label, extra) {
     chk(restOpacity === 0, 'the Reply button is in the hover bar, hidden until the post is hovered', String(restOpacity));
     const replyH = await p.evaluate(() => document.querySelector('#pj-room .rxns .rxn-reply').getBoundingClientRect().height);
     chk(replyH >= 24, 'the Reply button is at least 24px tall (WCAG 2.5.8)', String(replyH));
+    // A focus() from a script does not count as keyboard focus, so read the page's own rules (CSSOM).
+    const ring = await p.evaluate(() => {
+      const want = ['.rxn-reply:focus-visible', '.msg-replyto:focus-visible', '.pj-replying-x:focus-visible'];
+      const found = {};
+      for (const sh of document.styleSheets) {
+        let rules; try { rules = sh.cssRules; } catch { continue; }
+        for (const r of rules) {
+          if (!r.selectorText) continue;
+          for (const w of want) if (r.selectorText.split(',').map((x) => x.trim()).includes(w)) found[w] = (r.style.cssText.match(/outline: ([^;]+)/) || [])[1] || '';
+        }
+      }
+      return want.map((w) => w + '=' + (found[w] || 'none'));
+    });
+    chk(ring.every((x) => /=2px solid /.test(x)), 'Reply, the header and the x get the bar\'s 2px keyboard focus ring', ring.join(' '));
 
     const firstRow = p.locator('#pj-room .msg').filter({ hasText: 'The launch moves to Friday.' }).first();
     await firstRow.hover();

@@ -5673,7 +5673,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 /* Grey smiley, muted like the composer's emoji glyph (#2357): a colour-font glyph
    ignores CSS `color`, so grayscale it with a filter. */
 .rxn-more-glyph { filter: grayscale(1) opacity(.6); font-size: .95rem; line-height: 1; }
-.rxn-more:focus-visible, .rxn:focus-visible, .rxn-pick:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+.rxn-more:focus-visible, .rxn:focus-visible, .rxn-pick:focus-visible, .rxn-reply:focus-visible, .msg-replyto:focus-visible, .pj-replying-x:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }   /* #3745: Reply, the header and the x get the bar's ring */
 /* The full picker the grey smiley opens (PJ_EMOJI): a scrollable grid. It is
    `position: fixed` and JS-positioned from the smiley's rect (see the room click
    handler), NOT absolute: the room thread (`.thread`) is an `overflow: auto` scroll
