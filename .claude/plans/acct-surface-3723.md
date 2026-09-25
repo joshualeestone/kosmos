@@ -27,8 +27,9 @@ manager should surface it immediately, as well as the agent.
   auth_failed exists; connection_lost exists with the #3410 self-heal.
 - The DM thread has no Kosmos-voice row. The closest match to "one line, cleared when resolved" is
   chat.withQuestionRow, a synthetic row computed on each read and not stored.
-- There is no "primary agent" field. The manager is profile.reportsTo if set, else a project's
-  default agent (chat.defaultAgentFor: the member whose role reads like a manager).
+- There is no "primary agent" field. The manager is profile.reportsTo if set, else a project member
+  whose role reads like a manager (chat.looksLikeManager; not chat.defaultAgentFor, which falls back
+  to the first member and would interrupt an ordinary colleague).
 
 ## Change (one PR, both halves Josh asked for)
 1. engine/status.js: Codex's usage and credit messages (CODEX_LIMIT_MARKERS, from Codex's own program
@@ -45,8 +46,10 @@ manager should surface it immediately, as well as the agent.
    AGENT_WORKFORCE_ACCOUNT_NOTIFY_OFF=1). Seen on 2 sweeps, then ONE message typed into the manager's
    conversation asking it to tell the person; recorded in account-notices.json under the data root so
    a restart does not repeat it; the incident ends after 10 minutes without the problem. The manager
-   is profile.reportsTo, else a project's default agent; never the agent itself, a stopped one, or one
-   with the same problem. An unconfirmed delivery counts as told (never twice).
+   is profile.reportsTo, else a project member whose role reads like a manager; never the agent itself,
+   and only typed into a manager that is idle or working. The notice carries Kosmos's own words only,
+   never screen text. An unconfirmed delivery counts as told (never twice). No manager: recorded once.
+5. The DM line's links: only known vendor hosts are clickable, and no preview is fetched for it.
 
 ## Not in this PR, recorded
 - connection_lost after the #3410 self-heal gave up (the reconnect phase lives in the route, not the

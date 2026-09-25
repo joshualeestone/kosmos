@@ -2925,6 +2925,9 @@ function withPreviews(rows) {
   if (!Array.isArray(rows)) return rows;
   for (const r of rows) {
     if (!r || typeof r !== 'object' || typeof r.text !== 'string') continue;
+    // #3723: Kosmos's account line quotes text read off an agent's screen, so the board does not go
+    // and fetch whatever address that text contains.
+    if (r.kind === 'kosmos') continue;
     const link = unfurl.firstLink(r.text);
     if (!link) continue;
     const hit = unfurl.peek(link);

@@ -9703,6 +9703,29 @@ test('#3723 an agent stopped by its account gets one Kosmos line in its thread, 
   }
 });
 
+test('#3723 no link preview is fetched for Kosmos\'s account line (it quotes screen text)', async () => {
+  const unfurl = require('./engine/unfurl');
+  const fetched = [];
+  unfurl.resetForTests();
+  unfurl.setResolver(async () => ['93.184.216.34']);
+  unfurl.setFetcher(async (url) => { fetched.push(String(url)); return { status: 200, headers: { 'content-type': 'text/html' }, body: Buffer.from('<title>x</title>') }; });
+  const board = fleet.install([
+    fleet.agent('cod', { state: 'rate_limited', runner: 'codex', command: 'node',
+      screen: "• You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits\n\n› Ask Codex to do anything" }),
+  ]);
+  try {
+    const body = JSON.parse((await req('/api/agent/cod/thread')).body);
+    const row = body.messages.find((m) => m.kind === 'kosmos');
+    assert.ok(row && /chatgpt\.com\/codex\/settings\/usage/.test(row.text), 'CONTROL: the line carries the link');
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(fetched, [], 'the board fetched an address read off an agent\'s screen');
+  } finally {
+    unfurl.resetForTests();
+    fleet.restore();
+    void board;
+  }
+});
+
 test('#3419 a needs_you agent’s thread payload carries its question as a message row', async () => {
   // The engine half of #3419: the agent's question shows AS A MESSAGE in the
   // dialog, not only via the interruptive "waiting on an answer" banner. Read back
