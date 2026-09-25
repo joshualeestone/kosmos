@@ -1562,6 +1562,23 @@ const CODEX_LIMIT_MARKERS = Object.freeze([
    prompt (and a footer) right under the message, but once a newer turn shows (a message the person
    sent, echoed after `›`, or an answer, drawn after `•`), the limit line is from before it was fixed. */
 const CODEX_LIMIT_ROWS = 12;
+/* The vendor's message as the person should read it: the LAST limit row plus the rows that continue
+   it, stopping at a blank row, the prompt (`›`) or a new answer (`•`), so Codex's prompt and footer
+   (model, folder, "context left") are never glued onto it. Read from the raw rows, blanks kept,
+   because a blank row is where the message ends. */
+function codexLimitMessage(rawRows) {
+  let at = -1;
+  rawRows.forEach((r, i) => { if (CODEX_LIMIT_MARKERS.some((re) => re.test(r))) at = i; });
+  if (at < 0) return null;
+  const clean = (r) => r.replace(/^[\s>│├└─*❯›•■●]+/, '').trim();
+  let out = clean(rawRows[at]);
+  for (let i = at + 1; i < rawRows.length && i <= at + 2; i++) {
+    const r = rawRows[i];
+    if (!r.trim() || /^\s*[›•■●]/.test(r)) break;
+    out += ' ' + r.trim();
+  }
+  return out.length > 240 ? out.slice(0, 240) + '…' : out;
+}
 function codexLimitStillCurrent(rows) {
   let at = -1;
   rows.forEach((r, i) => { if (CODEX_LIMIT_MARKERS.some((re) => re.test(r))) at = i; });
@@ -3541,13 +3558,12 @@ function classify(pane, paneText) {
     // #3723: out of usage or credits. Below working (a live turn means it is not stopped) and above
     // idle (Codex shows its empty prompt under the message, which would otherwise read as idle).
     const codexRows = codexTail.split('\n').filter((r) => r.trim()).slice(-CODEX_LIMIT_ROWS);
-    const codexRecent = codexRows.join('\n');
     if (codexLimitStillCurrent(codexRows)) {
       return {
         state: STATE.RATE_LIMITED,
         confidence: CONFIDENCE.SCRAPED,
         because: 'its screen says it is out of usage or credits',
-        evidence: messageAt(codexRecent, CODEX_LIMIT_MARKERS),
+        evidence: codexLimitMessage(codexTail.split('\n')),
         limitFrom: 'codex', // reconcileReport: Codex's automatic end-of-turn idle cannot contradict it
       };
     }

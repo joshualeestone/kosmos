@@ -91,7 +91,7 @@ test('a new incident is told again only after the agent has been fine for RESOLV
   assert.equal(told, 1, 'the next incident after a real recovery is told');
 });
 
-test('the manager is a project\'s default agent when nobody is set to report to', () => {
+test('the manager is a project member whose role reads like a manager when nobody is set to report to', () => {
   const file = newFile();
   const cards = board('rate_limited');
   const over = { reportsTo: () => null, projectsOf: () => [['ada', 'pat']], roleOf: (s) => (s === 'pat' ? 'Project manager' : 'Researcher') };
@@ -177,4 +177,14 @@ test('with no manager it is recorded once and logged once, not every minute', ()
     sweepOnce({ cards: board('rate_limited', 'idle', false), lookups: lookups({ reportsTo: () => null }), file, now: t += 60000, DELIVERY, deliver: () => ({ state: DELIVERY.PLACED }), log: (d) => logged.push(d) });
   }
   assert.equal(logged.filter((d) => d.act === 'no-manager').length, 1);
+});
+
+test('a named manager missing from one read is tried again, not recorded as nobody', () => {
+  const file = newFile();
+  let t = 1000;
+  let sent = [];
+  for (let i = 0; i < SEEN_SWEEPS; i++) sent = sent.concat(sweep(board('rate_limited', 'idle', false), file, t += 60000).sent);
+  assert.deepEqual(sent, [], 'told someone while the manager was away');
+  const back = sweep(board('rate_limited'), file, t += 60000).sent;
+  assert.deepEqual(back.map((m) => m.session), ['pat'], 'the manager was never told after it came back');
 });

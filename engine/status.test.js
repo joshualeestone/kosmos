@@ -270,6 +270,20 @@ test('#3723: an old limit line further up the scrollback does not hold a recover
   assert.equal(r.state, 'idle');
 });
 
+test('#3723: the quoted message is Codex\'s sentence alone, never its prompt or footer (real sentences end without a full stop)', () => {
+  const screen = "■ You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits\n\n› Ask Codex to do anything\n  gpt-5-codex high · 62% context left · ~/secret-project";
+  const r = classify(pane({ command: 'node', runner: 'codex' }), screen);
+  assert.equal(r.state, 'rate_limited');
+  assert.equal(r.evidence, "You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits");
+  const noBlank = classify(pane({ command: 'node', runner: 'codex' }), "• You've hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus),\n› Ask Codex to do anything\n  gpt-5.6-sol default · /Users/josh/secret-project");
+  assert.doesNotMatch(noBlank.evidence, /Ask Codex|secret-project/);
+  // It still reaches the DM line and the manager (the footer's "context left" must not suppress it).
+  const { accountProblemOf } = require('./accountproblem');
+  const p = accountProblemOf({ state: r.state, runner: 'codex', name: 'Cx', stateEvidence: r.evidence });
+  assert.ok(p, 'the headline case produced no account line');
+  assert.doesNotMatch(p.text, /context left|secret-project/);
+});
+
 test('#3723: a short reply after the limit ends it (the person fixed it and the agent carried on)', () => {
   const r = classify(pane({ command: 'node', runner: 'codex' }), `• You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits\n› continue\n• Done.\n› Ask Codex to do anything\n  gpt-5.6-sol default`);
   assert.equal(r.state, 'idle');

@@ -25784,7 +25784,7 @@ const ROOM_SPOKE_SEEDED = new Set();
    skips it. Listed anyway, because the test above requires every emitted kind
    to be classified, and "unreachable today" is a property of the other file. */
 const ROOM_SPEECH_KINDS = new Set(['message', 'post']);
-const ROOM_NOT_SPEECH = new Set(['refused', 'valve', 'note', 'nudge', 'reaction', 'reopen']);
+const ROOM_NOT_SPEECH = new Set(['refused', 'valve', 'note', 'nudge', 'reaction', 'reopen', 'kosmos']); // kosmos: #3723's account line, Kosmos speaking
 // Whether a status tick has ever ANSWERED. [] before the first answer means
 // "not heard yet", not "empty board", and the two must never be conflated
 // (the Recommended pill reads this).
@@ -26955,10 +26955,14 @@ function dmRow(m, name) {
        authority to a link something else printed. */
     const VENDOR = /^(?:[a-z0-9-]+\.)*(?:chatgpt\.com|openai\.com|claude\.ai|anthropic\.com)$/i;
     const linked = esc(m.text || '').replace(/https:\/\/[^\s"'<>&]+[^\s"'<>&.,;:!?)]/g, (u) => {
-      const host = (u.slice(8).split(/[/?#:]/)[0] || '');
-      return VENDOR.test(host) ? '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>' : u;
+      // The host the BROWSER will open (URL parsing, so "https://chatgpt.com:x@evil.example" is
+      // evil.example), and never a link that carries a user name or password.
+      let parsed = null;
+      try { parsed = new URL(u); } catch { parsed = null; }
+      const ok = parsed && parsed.protocol === 'https:' && !parsed.username && !parsed.password && VENDOR.test(parsed.hostname);
+      return ok ? '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>' : u;
     });
-    return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '" role="status">' + linked + '</div>';
+    return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '">' + linked + '</div>';
   }
   const whenStr = esc(pjWhen(m.at) || '');
   if (m && m.from) {

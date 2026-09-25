@@ -122,6 +122,11 @@ function sweepOnce(o) {
       did.push(d);
       if (book[s].last !== act) { d.changed = true; book[s] = { ...book[s], last: act }; }
     };
+    // The manager this agent reports to is set but missing from this read (restarting, or a partial
+    // roster): try again next sweep rather than record that there is nobody to tell.
+    let named = null;
+    try { named = o.lookups.reportsTo(s); } catch { named = null; }
+    if (!manager && named && named !== s && !byName.has(named)) { report('manager-away', { manager: named }); continue; }
     if (!manager || !mCard) {
       // Nobody to tell (a person working alone). Recorded as handled: the agent's own DM line says
       // it, and trying every minute would only fill the log.

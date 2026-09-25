@@ -28,7 +28,7 @@ function nameOf(card) {
 // A vendor sentence, trimmed and capped, ready to quote; null when there is none.
 function quoted(card) {
   // The vendor's sentence without the screen's own bullet (Codex prints "• " before it).
-  const e = card && typeof card.stateEvidence === 'string' ? card.stateEvidence.trim().replace(/^[•●⏺·\-*\s]+/, '') : '';
+  const e = card && typeof card.stateEvidence === 'string' ? card.stateEvidence.trim().replace(/^[•●⏺■·\-*\s]+/, '') : '';
   if (!e) return null;
   return e.length > 240 ? e.slice(0, 240) + '…' : e;
 }
@@ -47,7 +47,7 @@ function accountProblemOf(card) {
     /* Claude's "reached your ... limit" marker also matches prose like "reached your context limit",
        a known false match kept on the card (engine/status.js RATE_LIMIT_MARKERS). That is not an
        account problem, so it is not told here. */
-    if (said && /\bcontext\b/i.test(said)) return null;
+    if (said && provider === 'Claude' && /\bcontext\b/i.test(said)) return null;
     const head = `${who} has run out of ${provider} usage or credits, so it has stopped.`;
     const todo = ` Add credits with ${provider}, or wait until the limit resets, and then send it a message.`;
     return {

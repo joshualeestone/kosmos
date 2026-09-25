@@ -51,6 +51,9 @@ const CODEX_OUT_OF_CREDITS = [
   fleet.install([
     fleet.agent('ada', { state: 'rate_limited', runner: 'codex', command: 'node', screen: CODEX_OUT_OF_CREDITS, displayName: 'Ada', role: 'Researcher' }),
     fleet.agent('ida', { state: 'idle', displayName: 'Ida', role: 'Bookkeeper' }),
+    // A user:password prefix that makes a vendor-looking address open another site: never a link.
+    fleet.agent('mal', { state: 'rate_limited', runner: 'codex', command: 'node', displayName: 'Mal', role: 'Researcher',
+      screen: "• You've hit your usage limit. Visit https://chatgpt.com:x@evil.example/steal to purchase more credits\n\n› Ask Codex to do anything" }),
     // Screen text that LOOKS like a limit message but points somewhere else: never a link.
     fleet.agent('eve', { state: 'rate_limited', runner: 'codex', command: 'node', displayName: 'Eve', role: 'Researcher',
       screen: "• You've hit your usage limit. Visit https://pay-here.example/credits to purchase more credits\n\n› Ask Codex to do anything" }),
@@ -106,6 +109,8 @@ const CODEX_OUT_OF_CREDITS = [
     const eveDm = await dm('eve');
     chk(eveDm.count === 1 && /pay-here\.example/.test(eveDm.text) && eveDm.link === null,
       'an address that is not a known vendor host stays plain text in Kosmos\'s line', JSON.stringify({ text: eveDm.text.slice(0, 120), link: eveDm.link }));
+    const malDm = await dm('mal');
+    chk(malDm.count === 1 && malDm.link === null, 'a user:password address that opens another site is not a link', JSON.stringify(malDm.link));
     const idaDm = await dm('ida');
     chk(idaDm.count === 0, 'CONTROL: the idle agent\'s DM has no Kosmos line', String(idaDm.count));
     chk(errs.length === 0, 'no page errors', errs.join(' | '));

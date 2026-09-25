@@ -59,3 +59,12 @@ test('Claude\'s known "reached your context limit" false match is not an account
   assert.equal(accountProblemOf({ state: 'rate_limited', name: 'Bea', stateEvidence: "You've reached your context limit for this conversation." }), null);
   assert.ok(accountProblemOf({ state: 'rate_limited', name: 'Bea', stateEvidence: "You've reached your Fable 5 limit. Run /usage-credits to continue." }), 'CONTROL: a real usage limit still is');
 });
+
+test('the "context" exclusion is Claude\'s only: a Codex sentence is never dropped for it', () => {
+  assert.ok(accountProblemOf({ state: 'rate_limited', runner: 'codex', name: 'Cy', stateEvidence: "You've hit your usage limit for GPT-5 context window models" }));
+});
+
+test('Codex\'s error mark (■) is not quoted', () => {
+  const p = accountProblemOf({ state: 'rate_limited', runner: 'codex', name: 'Cy', stateEvidence: "■ You've hit your usage limit." });
+  assert.match(p.text, /says: "You've hit/);
+});
