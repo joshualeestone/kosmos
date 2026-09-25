@@ -13774,7 +13774,10 @@ const server = http.createServer((req, res) => {
              prefix the system lines already carry: a bracket after the gutter is
              a tag, and a post's tag is the id you react against. Only posts carry
              it -- valve/refused/note rows are not reactable and keep `[kosmos]`. */
-          const line = when + '  [' + m.id + '] ' + who + ' -> ' + (Array.isArray(m.to) && m.to.length ? m.to.join(', ') : 'the room') + ': ' + flatText;
+          // #3745: "answering [mK]" when this post replies to another, so an agent reading the room
+          // sees the thread too.
+          const answering = typeof m.replyTo === 'string' ? ' (answering [' + m.replyTo + '])' : '';
+          const line = when + '  [' + m.id + '] ' + who + answering + ' -> ' + (Array.isArray(m.to) && m.to.length ? m.to.join(', ') : 'the room') + ': ' + flatText;
           /* The same sentence the page shows, one per silent name, right
              under the post it is about (#563). */
           const owed = Array.isArray(silent[m.id]) ? silent[m.id] : [];

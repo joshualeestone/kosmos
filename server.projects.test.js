@@ -2758,6 +2758,32 @@ test('the room serves a plain-text tail for `kosmos room`, and says so when it c
   });
 });
 
+test('#3745: a room post can reply to another post in the same room, and only that', async () => {
+  reset();
+  await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
+    const first = await post(`/api/project/${project.id}/room`, { text: 'trial length is 14 days' });
+    assert.equal(first.status, 200, first.body);
+    const before = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
+    const firstId = before.slice(-1)[0].id;
+    const reply = await post(`/api/project/${project.id}/room`, { text: 'make it 30', reply_to: firstId });
+    assert.equal(reply.status, 200, reply.body);
+    assert.notEqual(JSON.parse(reply.body).delivery.state, 'could_not', reply.body);
+    const rows = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
+    const last = rows.slice(-1)[0];
+    assert.equal(last.replyTo, firstId, 'the room read does not say what the reply answers');
+    assert.equal(rows[0].replyTo, undefined, 'CONTROL: an ordinary post carries no replyTo');
+    const text = (await req(`/api/project/${project.id}/room?as=text`)).body;
+    assert.ok(text.includes('[' + last.id + '] operator (answering [' + firstId + ']) -> '), 'kosmos room does not show the thread');
+    // A malformed id is refused as a request, an id from nowhere is refused without posting.
+    const bad = await post(`/api/project/${project.id}/room`, { text: 'x', reply_to: 'not-an-id' });
+    assert.equal(bad.status, 400);
+    const gone = await post(`/api/project/${project.id}/room`, { text: 'orphan', reply_to: 'm999999' });
+    assert.equal(JSON.parse(gone.body).delivery.state, 'could_not');
+    const after = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
+    assert.equal(after.length, rows.length, 'a reply to nothing was posted');
+  });
+});
+
 test('#3570: `kosmos room` shows a post\'s reactions under it, and drops the line when they are taken back', async () => {
   reset();
   await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
