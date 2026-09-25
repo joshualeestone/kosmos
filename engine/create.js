@@ -1592,6 +1592,7 @@ function setGrokAccount(clean, spoken, dir, job, platform) {
  * `.claude/plans/whoami-codex-2811-plan.md`, which is a dated record. It was here,
  * and being here it read as current fact and kept generating new errors.
  */
+const REFUSE_ANTIGRAVITY_WIN32 = 'Kosmos cannot start an Antigravity agent on Windows yet';
 function setProvider(name, provider, opts) {
   const clean = cleanName(name);
   const spoken = spokenName(clean);
@@ -1606,6 +1607,10 @@ function setProvider(name, provider, opts) {
     return { outcome: OUTCOME.REFUSED, because: REFUSE_PROVIDER };
   }
   const platform = opts && opts.platform;
+  // #3568: Windows has no Antigravity launch path, the same refusal create and installJob take.
+  if (provider === 'antigravity' && (platform || process.platform) === 'win32') {
+    return { outcome: OUTCOME.REFUSED, because: REFUSE_ANTIGRAVITY_WIN32 };
+  }
   const verdict = readJobVerdict(clean, undefined, platform);
   const job = verdict.job;
   if (!job) {
@@ -3243,8 +3248,11 @@ function installJob(name, opts) {
      reaches win32StartViaJob with gemini/grok. Create is unaffected: it never calls
      installJob. */
   const wantRunner = (opts && opts.runner) || recordedRunner(clean);
-  if ((wantRunner === 'gemini' || wantRunner === 'grok' || wantRunner === 'antigravity') && jobPlatform === 'win32') {
-    const label = wantRunner === 'gemini' ? 'Gemini' : wantRunner === 'antigravity' ? 'Antigravity' : 'Grok';
+  if (wantRunner === 'antigravity' && jobPlatform === 'win32') {
+    return { ok: false, because: REFUSE_ANTIGRAVITY_WIN32 };
+  }
+  if ((wantRunner === 'gemini' || wantRunner === 'grok') && jobPlatform === 'win32') {
+    const label = wantRunner === 'gemini' ? 'Gemini' : 'Grok';
     return { ok: false, because: `${spokenName(clean)} runs on ${label}, which Kosmos cannot set up a Windows launch job for it yet -- it can be created fresh, but not backfilled, repaired, or imported on Windows` };
   }
   /* #3568: Kosmos keeps no Antigravity accounts, and accountEnvVar would write any account dir
@@ -3424,7 +3432,7 @@ function installJob(name, opts) {
     /* What we had to assume rather than read, for the caller to say out loud. */
     guessed: {
       model: modelArg ? null : 'we do not know which model it was set to run on, so it will start on the default',
-      account: configDir ? null : 'it will run on your main Claude account',
+      account: configDir || wantRunner === 'antigravity' ? null : 'it will run on your main Claude account', // #3568: agy has no Claude account
     },
     because: started
       ? 'set up to start at every login, and started now'
@@ -3893,7 +3901,7 @@ function createAgentInner(opts) {
     }
     // Windows has no Antigravity launch path yet (win32launch treats every non-codex runner as claude).
     if ((opts && opts.platform ? opts.platform : process.platform) === 'win32') {
-      return { outcome: OUTCOME.REFUSED, because: 'Kosmos cannot start an Antigravity agent on Windows yet', steps };
+      return { outcome: OUTCOME.REFUSED, because: REFUSE_ANTIGRAVITY_WIN32, steps };
     }
   }
   if (provider === 'google') {

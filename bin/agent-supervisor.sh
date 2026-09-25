@@ -444,7 +444,7 @@ if [ -z "$adopt" ]; then
   # PER-ACCOUNT gemini/grok agent (its account home written into the plist as that
   # var) reaches the pane with the home the CLI reads. Absent for a default-account
   # agent, so this is a no-op there -- exactly like CODEX_HOME.
-  # #3568: an Antigravity pane never gets a Claude account folder, even one in this supervisor's env.
+  # #3568: CLAUDE_CONFIG_DIR is not forwarded from this supervisor's env into an Antigravity pane.
   for _var in HOME KOSMOS_PORT CLAUDE_CONFIG_DIR CODEX_HOME GEMINI_CLI_HOME GROK_HOME CLOUDFLARE_API_TOKEN GH_TOKEN; do
     [ "$RUNNER" = antigravity ] && [ "$_var" = CLAUDE_CONFIG_DIR ] && continue
     if [ -n "$(eval "printf '%s' \"\${$_var:-}\"")" ]; then

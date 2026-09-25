@@ -155,10 +155,15 @@ test('#3568: installJob refuses an Antigravity agent on win32 and refuses an acc
   assert.equal(r.ok, false);
   assert.match(String(r.because), /Windows/);
   assert.match(String(r.because), /Antigravity/);
+  assert.doesNotMatch(String(r.because), /created fresh/, 'create refuses Antigravity on Windows too, so do not offer it');
   const acct = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, configDir: nodePath.join(SANDBOX, '.claude-other') });
   assert.equal(acct.ok, false, 'an account dir would be written into the agy job as CLAUDE_CONFIG_DIR');
   assert.match(String(acct.because), /Antigravity/);
   assert.equal(create.readJob(name), null, 'a refused backfill must write no job');
+  // A backfill that goes through does not tell the person it will run on their Claude account.
+  const ok = create.installJob(name, { ...BINS, antigravityBin: GROK_BIN, platform: process.platform });
+  assert.equal(ok.ok, true, String(ok.because));
+  assert.equal(ok.guessed.account, null, 'an Antigravity agent has no Claude account to guess');
 });
 test('#3568: register.repair backfills an Antigravity agent on the antigravity runner, not as Claude', () => {
   bornMissingJob('rep-agy', 'antigravity');

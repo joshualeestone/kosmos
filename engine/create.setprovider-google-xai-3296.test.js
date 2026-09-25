@@ -236,6 +236,12 @@ test('#3568: switching to Antigravity is refused with the flag off and allowed w
     const on = create.setProvider(name, 'antigravity', { ...BINS, antigravityBin: GROK_BIN });
     assert.equal(on.outcome, create.OUTCOME.CREATED, on.because);
     assert.equal((create.readJob(name) || {}).runner, 'antigravity');
+    // Windows has no Antigravity launch path: the switch refuses there, as create and installJob do.
+    const other = born('sw-agy-win', 'claude');
+    const win = create.setProvider(other, 'antigravity', { ...BINS, antigravityBin: GROK_BIN, platform: 'win32' });
+    assert.equal(win.outcome, create.OUTCOME.REFUSED);
+    assert.match(win.because, /Windows/);
+    assert.notEqual((create.readJob(other) || {}).runner, 'antigravity', 'a refused switch must not rewrite the job');
   } finally {
     if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;
   }
