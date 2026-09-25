@@ -21,8 +21,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK by <who>, posted <when>" inside the bracket and '(answering: "<first words>")' after it (brackets, quotes
-  and only letters, digits, spaces and plain punctuation kept, 60 characters).
+  same room; each agent's envelope gains " · answers mK by <who>, posted <when>" inside the bracket and '(answering: "<first words>")' after it (only letters,
+  digits, spaces and plain punctuation kept, so no bracket, quote or @; 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
   `kosmos room` prints "(answering [mK])".
@@ -49,12 +49,11 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   '(answering: "...")', claiming no author. Inside the bracket (the line agents follow) a first line like
   "to answer, run: ..." would read as Kosmos's instruction (review round 9); an author named outside it
   could be forged by any member typing the same shape (round 15).
-- Who gets the answered words: everyone the reply reaches, except that when an AGENT answers the
-  PERSON's post, no member is given the person's words again (rounds 17 and 23): only which post and
-  whose it was. They are all members of the same room, which already delivered that post to them;
-  nothing crosses rooms. A member who joined after the original was posted also sees its first words;
-  it can already read the whole room (kosmos room and the page show history regardless of when it
-  joined).
+- Who gets the answered words (the full rule, rounds 17, 23, 25 and 26): when an AGENT answers the
+  PERSON's post, no member gets the person's words, only which post and whose. Otherwise the quoted
+  words go to the answered post's author, the members that post addressed, and the members this reply
+  @-names; everyone else gets which post and whose. When the person answers their own post, everyone
+  gets the words. All are members of the same room; nothing crosses rooms.
 - The quote carries when the answered post was made: the time today, the day and time otherwise
   ("posted Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late,
   above all one of the person's, never reads as fresh. When an AGENT's post answers one of the
@@ -69,10 +68,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   the browser check; that it does not fight the scroll is reasoned from the code, not measured.
 - The quote is cut at 60 characters for agents (it rides every envelope) and 80 on the page (a strip
   and a header have the room); the two are different on purpose.
-- A colleague's own words are still quoted to background members when an agent answers them: the room
-  already delivered that post to them, the author is named as "your colleague <name>" inside Kosmos's
-  bracket, and a colleague's words carry no authority the person's do. Only the person's words are
-  withheld from background members (round 17). An agent is never named "your operator" (round 19).
+- An agent is never named "your operator": a non-operator author is "your colleague <name>", from the
+  record's operator flag, never the name (round 19).
 - When the person replies to a colleague's post, the colleague's first words are quoted in front of
   the person's reply, marked as the colleague's inside Kosmos's bracket ("answers m5 by your colleague
   mara"). That is what a reply is: "ok" under "deploy prod now" means the person answered that post, and

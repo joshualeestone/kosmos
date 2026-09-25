@@ -31,6 +31,7 @@ const PORT = freePort();
 const OUT = process.env.SHOT_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'reply3745-shots-'));
 
 const fail = [];
+const STARTED_DAY = new Date().toDateString();
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!ok) fail.push(label);
@@ -120,7 +121,7 @@ function chk(ok, label, extra) {
     const strip = (await p.locator('#pj-reply').innerText()).replace(/\s+/g, ' ').trim();
     chk(/^Replying to You: The launch moves to Friday\./.test(strip), 'Reply shows "Replying to <who>: <first line>" above the composer', strip);
     chk(await p.evaluate(() => document.activeElement && document.activeElement.id === 'pj-post'), 'focus moves to the composer');
-    chk(await p.evaluate(() => document.getElementById('pj-post').getAttribute('aria-describedby') === 'pj-reply'), 'the composer is described by the "Replying to" strip while replying');
+    chk(await p.evaluate(() => document.getElementById('pj-post').getAttribute('aria-describedby') === 'pj-reply-what'), 'the composer is described by the "Replying to" strip while replying');
     chk(await p.locator('#pj-reply .pj-replying-h').count() === 0, 'CONTROL: no "ask them" hint on a reply to your own post');
     const hint = await p.evaluate(() => { const keep = PJ_REPLY[PJ_CURRENT]; PJ_REPLY[PJ_CURRENT] = { id: keep.id, who: 'You', words: 'x', mine: false }; pjReplyPaint(PJ_CURRENT);
       const h = document.querySelector('#pj-reply .pj-replying-h'); PJ_REPLY[PJ_CURRENT] = keep; pjReplyPaint(PJ_CURRENT); return h ? h.textContent : null; });
@@ -177,7 +178,9 @@ function chk(ok, label, extra) {
     chk(refocused, 'after a repaint, focus is back on the jumped-to post');
 
     const said = fs.existsSync(typed) ? fs.readFileSync(typed, 'utf8') : '';
-    chk(new RegExp('answers ' + head.jump + ' by your operator, posted (?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?\\d\\d:\\d\\d [^\\]]*\\] \\(answering: "The launch moves to Friday\\."\\) ').test(said),
+    // The time alone, unless the date turned since the check began (a run across midnight).
+    const dayPart = new Date().toDateString() === STARTED_DAY ? '' : '(?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?';
+    chk(new RegExp('answers ' + head.jump + ' by your operator, posted ' + dayPart + '\\d\\d:\\d\\d [^\\]]*\\] \\(answering: "The launch moves to Friday\\."\\) ').test(said),
       'the agent was typed which post is answered and its first words', said.split('\n').filter((l) => l.includes('Friday works')).join(' ').slice(0, 220));
 
     // A reply whose original is gone: rendered through the page's own row painter with no such post.
@@ -256,6 +259,25 @@ function chk(ok, label, extra) {
       return row ? !!row.querySelector('.msg-replyto') : null;
     });
     chk(sibling !== 'could_not' && sibHead === false, 'a second answer right under another answer to the same post shows no header', JSON.stringify({ sibling, sibHead }));
+    // A sibling hides its header only when the answer above hid its own: here the first answer shows a
+    // header (a post came between), so the second answer right under it must show one too (round 27).
+    const chain = await p.evaluate(async (pid) => {
+      const post = async (body) => (await (await fetch('/api/project/' + pid + '/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()).delivery;
+      await post({ text: 'Topic Q for the chain' });
+      const rows = (await (await fetch('/api/project/' + pid + '/room')).json()).rows.filter((r) => r.kind === 'post');
+      const q = rows[rows.length - 1].id;
+      await post({ text: 'Something between' });
+      await post({ text: 'First answer to Q', reply_to: q });
+      const last = await post({ text: 'Second answer to Q', reply_to: q });
+      return last.state;
+    }, made.id);
+    await p.waitForFunction(() => document.querySelector('#pj-room').textContent.includes('Second answer to Q'), null, { timeout: 15000 });
+    const chainHeads = await p.evaluate(() => {
+      const find = (t) => [...document.querySelectorAll('#pj-room .msg')].filter((r) => r.textContent.includes(t)).pop();
+      const a = find('First answer to Q'); const b = find('Second answer to Q');
+      return { first: !!(a && a.querySelector('.msg-replyto')), second: !!(b && b.querySelector('.msg-replyto')) };
+    });
+    chk(chain !== 'could_not' && chainHeads.first && chainHeads.second, 'a second answer under a first that shows its header shows its own too (the chain back is broken)', JSON.stringify({ chain, chainHeads }));
     // While a search hides the rows between, a reply only LOOKS adjacent: its header stays. "Friday" matches
     // the original and the reply to it, not the unrelated post between them.
     await p.fill('#pj-room-search', 'Friday');

@@ -2426,8 +2426,14 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     const today = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'fresh one' }, board.agents, MEMBERS);
     assert.ok(today.id, 'CONTROL: the fresh post was recorded: ' + (today.because || ''));
     tmux = arm([]);
+    const dayBefore = new Date().toDateString();
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: today.id }, board.agents, MEMBERS);
-    assert.match(quotedCopy(tmux), / \u00b7 answers m\d+ by your colleague mara, posted (?:[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? )?\d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
+    // Strict: the time alone. Only if the date turned between the post and the reply (a run across
+    // midnight) is a day allowed, so this arm can still fail on a day that is always shown.
+    const crossed = new Date().toDateString() !== dayBefore;
+    assert.match(quotedCopy(tmux), crossed
+      ? / \u00b7 answers m\d+ by your colleague mara, posted (?:[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? )?\d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /
+      : / \u00b7 answers m\d+ by your colleague mara, posted \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
   });
 });
 

@@ -13868,7 +13868,7 @@ const server = http.createServer((req, res) => {
             return;
           }
           if (inRoom !== found.id) {
-            sendJson(res, 200, { delivery: { state: 'could_not', because: 'the message you are replying to is not one of this room\'s posts, so nothing was posted. Press \u00d7 on "Replying to" to post it as a new message.' } });
+            sendJson(res, 200, { delivery: { state: 'could_not', because: 'the message you are replying to is not one of this room\'s posts, so nothing was posted. Press \u00d7 (Stop replying) on "Replying to" to post it as a new message.' } });
             return;
           }
           replyTo = body.reply_to;

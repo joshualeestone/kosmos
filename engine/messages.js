@@ -208,7 +208,8 @@ function markerProblem(text) {
    reading as Kosmos's own: the placement is (after the bracket, never inside), since a letter can be
    shaped like punctuation. Marks are kept so Hindi, Thai or accented words are shortened, not garbled;
    a curly apostrophe too. */
-const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+#$:;]/gu;   // no @: a quote must not look like it addresses anyone   // \p{M}: vowel signs and accents
+/* No @ (a quote must not look like it addresses anyone); \p{M} keeps vowel signs and accents. */
+const NOT_PLAIN = /[^\p{L}\p{M}\p{N} ._,!?'\u2019()\-\/&%+#$:;]/gu;
 /* #3745: when a post was made, for a quote: "09:30" today, "Mon 21 Sep 09:30" on another day, so a
    post answered a day late never reads as minutes old. In the person's zone, like `kosmos room`. */
 function postedLabel(at, zone) {

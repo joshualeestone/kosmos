@@ -45876,9 +45876,9 @@ function pjReplyPaint(projectId) {
     return;
   }
   el.hidden = false;
-  if (input) input.setAttribute('aria-describedby', 'pj-reply');   // a screen reader hears "Replying to" each time it lands on the box
+  if (input) input.setAttribute('aria-describedby', 'pj-reply-what');   // a screen reader hears "Replying to" each time it lands on the box
   /* Reply threads; it does not call the author (who is asked is what the words @-name), so say how. */
-  el.innerHTML = '<span class="pj-replying-t">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
+  el.innerHTML = '<span class="pj-replying-t" id="pj-reply-what">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
     + (r.mine ? '' : '<span class="pj-replying-h">Add @name to ask them directly</span>')
     + '<button type="button" class="pj-replying-x" aria-label="Stop replying">\u00d7</button>';
 }
@@ -46629,11 +46629,14 @@ function paintRoom(body) {
   let prev = null;   // { id, replyTo } of the row just drawn, when it was a post with nothing after it
   const rows = pjFoldRoomRows(shown).map((m) => {
     // Not while searching: a search hides the rows between, so two posts only LOOK adjacent there.
-    const adjacent = !filtering && prev && m && typeof m.replyTo === 'string' && (prev.id === m.replyTo || prev.replyTo === m.replyTo);
+    // A sibling answer hides its header only when the one above hid its own: the chain back to the
+    // original must be unbroken, or nothing on screen ties this answer to what it answers (round 27).
+    const adjacent = !filtering && prev && m && typeof m.replyTo === 'string'
+      && (prev.id === m.replyTo || (prev.replyTo === m.replyTo && prev.hid === true));
     const unanswered = pjUnansweredLine(m, p, body.unanswered);
     const html = pjRoomRow(m, p, !!adjacent) + unanswered;
     prev = m && m.kind === 'post' && typeof m.id === 'string' && !unanswered
-      ? { id: m.id, replyTo: typeof m.replyTo === 'string' ? m.replyTo : null } : null;
+      ? { id: m.id, replyTo: typeof m.replyTo === 'string' ? m.replyTo : null, hid: !!adjacent } : null;
     return html;
   }).join('');
   /* An unreadable record is SAID, ahead of whatever could be read --
