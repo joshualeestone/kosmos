@@ -32,7 +32,10 @@ fs.writeFileSync(FAKE_BIN, `#!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
 fs.appendFileSync(${JSON.stringify(RECORD)}, JSON.stringify(process.argv.slice(2)) + '\\n');
-if (process.argv[2] === 'run') fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env', process.env.KOSMOS_BOARD_TOKEN_FILE || '(unset)');
+if (process.argv[2] === 'run') {
+  fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env', process.env.KOSMOS_BOARD_TOKEN_FILE || '(unset)');
+  fs.writeFileSync(${JSON.stringify(RECORD)} + '.run-env-all', JSON.stringify(process.env));
+}
 const args = process.argv.slice(2);
 const flag = (name) => { const i = args.indexOf(name); return i === -1 ? null : args[i + 1]; };
 const mode = process.env.FAKE_TUNNEL_MODE || '';
@@ -813,12 +816,39 @@ test('signin second requires a challenge waiting, then finishes with a held sess
     'the held challenge id did not reach the binary');
 });
 
+test('#3838: the token VALUE reaches the tunnel in no argument and no environment variable, only its path', async () => {
+  process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
+  const SECRET = 'tok3838secretvalue';
+  const tokenFile = nodePath.join(DATA_ROOT, 'board.token');
+  fs.mkdirSync(DATA_ROOT, { recursive: true });
+  fs.writeFileSync(tokenFile, SECRET + '\n', { mode: 0o600 });
+  fs.rmSync(RECORD + '.run-env-all', { force: true });
+  try {
+    await remote.signinStart('her@example.com');
+    await remote.signinVerify('her@example.com', '111111');
+    await remote.signinRegister('hers');
+    remote.setOn(true);
+    remote.ensure(4600);
+    await until(() => remote.status().state === 'up', 'the tunnel to come up');
+    assert.equal(fs.readFileSync(RECORD + '.run-env', 'utf8'), tokenFile, 'fixture: the tunnel was told the real token file');
+    const env = JSON.parse(fs.readFileSync(RECORD + '.run-env-all', 'utf8'));
+    const leaked = Object.keys(env).filter((k) => String(env[k]).includes(SECRET));
+    assert.deepEqual(leaked, [], 'the token value is in the tunnel environment under ' + leaked.join(', '));
+    const run = recorded().find((c) => c[0] === 'run');
+    assert.ok(!run.some((x) => String(x).includes(SECRET)), 'the token value is on the tunnel argv');
+  } finally {
+    remote.setOn(false);
+    fs.rmSync(tokenFile, { force: true });
+  }
+});
+
 test('#3838: a KOSMOS_BOARD_TOKEN_FILE inherited from the launcher never reaches the tunnel when no file is found', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
   fs.rmSync(RECORD + '.run-env', { force: true });
   const boardauth = require('./boardauth');
   const real = boardauth.enforcedTokenPath;
   boardauth.enforcedTokenPath = () => { throw new Error('no data root'); };
+  const had = process.env.KOSMOS_BOARD_TOKEN_FILE;
   process.env.KOSMOS_BOARD_TOKEN_FILE = '/stale/from/the/launcher/board.token';
   try {
     await remote.signinStart('her@example.com');
@@ -831,7 +861,7 @@ test('#3838: a KOSMOS_BOARD_TOKEN_FILE inherited from the launcher never reaches
       'a stale inherited token file reached the tunnel');
   } finally {
     boardauth.enforcedTokenPath = real;
-    delete process.env.KOSMOS_BOARD_TOKEN_FILE;
+    if (had === undefined) delete process.env.KOSMOS_BOARD_TOKEN_FILE; else process.env.KOSMOS_BOARD_TOKEN_FILE = had;
     remote.setOn(false);
   }
 });

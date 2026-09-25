@@ -26,3 +26,8 @@ Test: remote.test.js "#3838: the tunnel is told where the board token file is, b
 ## Round 4 review (sonnet)
 - WARNING: the drop of an inherited KOSMOS_BOARD_TOKEN_FILE had no test. New test: a stale inherited value plus a throwing enforcedTokenPath; the tunnel gets none. Control without the delete fails.
 - NIT: the "neither" arm also checks agrees().
+
+## Round 5 review (opus)
+- WARNING: nothing proved the token VALUE never reaches the tunnel's env/argv (the sandbox has no token file, so a leak would stay green). The fake now records its whole env for `run`; a test writes a known token to DATA_ROOT/board.token and asserts it is in no env value and no argv element. Control: adding the value to the env fails it.
+- NIT: the stale-env test restores the variable it overrode instead of deleting it.
+- Left (NIT): the other tunnel verbs still inherit a launcher's KOSMOS_BOARD_TOKEN_FILE (none reads it); win32 env-key case; the path is chosen at tunnel start (no rotation exists).
