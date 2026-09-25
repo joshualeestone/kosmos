@@ -19,7 +19,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK" and, after the bracket, the bracket's " · answers mK by <who> from <when>", then '(answering: "<first words>")' after it (brackets, quotes
+  same room; each agent's envelope gains " · answers mK by <who> from <when>" inside the bracket and '(answering: "<first words>")' after it (brackets, quotes
   and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
@@ -61,6 +61,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
   not fight; when the original is near the bottom both are in view. The focus coming back is measured by
   the browser check; that it does not fight the scroll is reasoned from the code, not measured.
+- The quote is cut at 60 characters for agents (it rides every envelope) and 80 on the page (a strip
+  and a header have the room); the two are different on purpose.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

@@ -176,6 +176,12 @@ function chk(ok, label, extra) {
       return h ? { text: h.textContent.trim(), jump: h.hasAttribute('data-jump') } : null;
     });
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
+    const goneAdjacent = await p.evaluate(() => {
+      const html = pjRoomRow({ kind: 'post', id: 'm999996', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999997' }, pjById(PJ_CURRENT), 'm999997');
+      const d = document.createElement('div'); d.innerHTML = html;
+      const h = d.querySelector('.msg-replyto'); return h ? h.textContent.trim() : null;
+    });
+    chk(goneAdjacent === 'Original message unavailable', 'a reply right under a missing original still says it is gone (the header is left out only when the original is there to name)', String(goneAdjacent));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {
       const pr = pjById(PJ_CURRENT);

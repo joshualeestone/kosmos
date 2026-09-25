@@ -46278,7 +46278,8 @@ function pjRoomRow(m, p, noHeaderFor) {
   /* The header is left out when the reply sits right under what it answers; that closeness is only
      seen, so a screen reader still hears what it answers. */
   if (origForSr) replyEl = '<span class="vh">Answers ' + esc(pjReplyWho(p, origForSr)) + ': ' + esc(pjReplyGist(origForSr)) + '.</span>';
-  if (typeof m.replyTo === 'string' && m.replyTo && m.replyTo !== noHeaderFor) {
+  // Left out only when the original is there to name; otherwise the header says it is gone (never silence).
+  if (typeof m.replyTo === 'string' && m.replyTo && !origForSr) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
     replyEl = !orig && typeof PJ_ROOM_PARTIAL !== 'undefined' && PJ_ROOM_PARTIAL
       ? '<span class="msg-replyto gone">Original message could not be read just now</span>'   // unknown is not gone
