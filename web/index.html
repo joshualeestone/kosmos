@@ -12867,7 +12867,7 @@ window.kosmosMeasureScrollbarWidth();
            web.mention-picker.test.js); the composer hint that named it was
            removed in #2711 item 9. -->
       <!-- #3745: "Replying to <name>: <first words>" with an x, while a reply is being written. -->
-      <div class="pj-replying" id="pj-reply" hidden></div>
+      <div class="pj-replying" id="pj-reply" role="status" aria-live="polite" hidden></div>
       <div class="composer">
         <div class="composerbox">
           <!-- ⚠️ THE PLACEHOLDER CARRIES THE @name MECHANISM (Josh, 6.59 QA
@@ -45825,7 +45825,8 @@ let PJ_ROOM_POSTS_OF = null;   // which project PJ_ROOM_POSTS was painted for
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
   const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  return line.length > 80 ? line.slice(0, 80).trimEnd() + '\u2026' : line;
+  const chars = Array.from(line);   // whole characters, so an emoji is never cut in half
+  return chars.length > 80 ? chars.slice(0, 80).join('').trimEnd() + '\u2026' : line;
 }
 function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : pjNameOf(p, m && m.from); }
 /* The strip above the composer, for the project on screen. */
@@ -46245,7 +46246,7 @@ function pjRoomRow(m, p) {
   if (typeof m.replyTo === 'string' && m.replyTo) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
     replyEl = orig
-      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc('Answers ' + pjReplyWho(p, orig) + ': ' + pjReplyWords(orig.text) + '. Go to that message') + '">'
+      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ' ' + pjReplyWords(orig.text) + ', the message this answers. Go to it') + '">'
         + '<b>' + esc(pjReplyWho(p, orig)) + '</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
   }

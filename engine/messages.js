@@ -187,8 +187,8 @@ const MARKERS = [
  */
 /**
  * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
- * answered post's first line, with brackets and quotes removed, capped at 60 characters; a line that
- * reads like a delivery marker is left out (only the id is kept).
+ * answered post's first line with brackets, quotes and the envelope separator removed, capped at 60
+ * characters (whole characters, so an emoji is never cut in half). An empty line keeps only the id.
  */
 function answeredClause(row) {
   if (!row || typeof row.id !== 'string') return '';
@@ -197,7 +197,8 @@ function answeredClause(row) {
   /* Brackets (every delivery marker opens with one), quotes (they close this clause) and the
      envelope's own " · " separator are removed, so the words cannot pose as envelope fields. */
   words = words.replace(/[\[\]"\r\n\u00b7]/g, '').replace(/\s+/g, ' ').trim();
-  if (words.length > 60) words = words.slice(0, 60).trimEnd() + '…';
+  const chars = Array.from(words);
+  if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
   if (!words) return ' \u00b7 answers ' + row.id;
   return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
 }
