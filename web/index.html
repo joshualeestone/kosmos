@@ -5660,7 +5660,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .rxn-reply:hover, .rxn-reply:focus-visible { color: var(--k-ink); border-color: var(--k-ink-2); }
 .pj-replying { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border-left: 3px solid var(--gold-deep); background: var(--k-surface); color: var(--k-ink-2); font-size: .8125rem; border-radius: 4px; }
 .pj-replying[hidden] { display: none; }
-.pj-replying-h { flex: none; color: var(--k-ink-2); white-space: nowrap; }
+.pj-replying-h { flex: 0 1 auto; min-width: 0; color: var(--k-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
 .msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -45534,6 +45534,7 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
   row.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
   if (!row.hasAttribute('tabindex')) row.setAttribute('tabindex', '-1');
   row.focus({ preventScroll: true });   // keyboard and screen-reader users land on the original too
+  PJ_JUMP_FOCUS = id;
   row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
   setTimeout(() => row.classList.remove('msg-flash'), 1800);
 });
@@ -45775,6 +45776,7 @@ function openProject(id) {
     roomBox.__lastRoom = undefined;
     roomBox.__lastBody = undefined;
     PJ_ROOM_POSTS_OF = null;   // #3745: the posts on screen are the last project's until this one paints
+    PJ_JUMP_FOCUS = null;
     // A query is a reading posture, not project state: carried across
     // projects it would hide another room's posts silently. The
     // transition flag resets with it, or project B's first no-match
@@ -45832,6 +45834,8 @@ const PJ_REPLY = {};
    answers and the jump can tell "gone" from "hidden by your search". */
 let PJ_ROOM_POSTS = new Map();
 let PJ_ROOM_POSTS_OF = null;   // which project PJ_ROOM_POSTS was painted for
+let PJ_ROOM_PARTIAL = false;   // the last room read could not read everything (ok:false)
+let PJ_JUMP_FOCUS = null;      // the post a jump focused, so a repaint can put focus back on it
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
   const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
@@ -46166,7 +46170,7 @@ function pjAvatarVer(from) {
   const c = (LAST || []).find((a) => a && a.sessionName === from);
   return (c && c.avatarVer) || 0;
 }
-function pjRoomRow(m, p) {
+function pjRoomRow(m, p, prevPostId) {
   /* A refusal the room can see (#315): Scarlett tried to answer, was stopped,
      and the only record was inside her own window, so from the outside she
      read as broken. The engine's refusal contract already dedups (one row per
@@ -46257,9 +46261,11 @@ function pjRoomRow(m, p) {
   const nameEl = (!isOp && name) ? '<b class="msg-nm" data-open-agent="' + esc(m.from) + '">' + esc(name) + '</b>' : '';
   /* #3745: the post this one answers, as a compact header that jumps to it. */
   let replyEl = '';
-  if (typeof m.replyTo === 'string' && m.replyTo) {
+  if (typeof m.replyTo === 'string' && m.replyTo && m.replyTo !== prevPostId) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
-    replyEl = orig
+    replyEl = !orig && typeof PJ_ROOM_PARTIAL !== 'undefined' && PJ_ROOM_PARTIAL
+      ? '<span class="msg-replyto gone">Original message could not be read just now</span>'   // unknown is not gone
+      : orig
       ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ': ' + pjReplyWords(orig.text) + ', the message this answers. Go to it') + '">'
         + '<b>' + esc(pjReplyWho(p, orig)) + ':</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
@@ -46578,7 +46584,15 @@ function paintRoom(body) {
      those consumers keep seeing only real message kinds. */
   PJ_ROOM_POSTS = new Map(allRows.filter((r) => r && r.kind === 'post' && typeof r.id === 'string').map((r) => [r.id, r]));   // #3745
   PJ_ROOM_POSTS_OF = p ? p.id : null;
-  const rows = pjFoldRoomRows(shown).map((m) => pjRoomRow(m, p) + pjUnansweredLine(m, p, body.unanswered)).join('');
+  PJ_ROOM_PARTIAL = body.ok === false;
+  /* A reply to the post right above it needs no header: the room already reads that way, and most
+     agent answers are exactly that (#3745). */
+  let prevPost = null;
+  const rows = pjFoldRoomRows(shown).map((m) => {
+    const html = pjRoomRow(m, p, prevPost) + pjUnansweredLine(m, p, body.unanswered);
+    if (m && m.kind === 'post' && typeof m.id === 'string') prevPost = m.id;
+    return html;
+  }).join('');
   /* An unreadable record is SAID, ahead of whatever could be read --
      no-state-as-silence, the same rule as every list on this app. */
   const note = body.ok === false
@@ -46625,6 +46639,13 @@ function paintRoom(body) {
     box.__lastRoom = html;
     box.__lastRoomQuery = PJ_ROOM_QUERY;
     paintThreadInto(box, html, rows !== '', queryChanged, filtering);
+    /* #3745: a repaint replaces the row a jump focused; put focus back so a keyboard or screen-reader
+       user keeps their place (only if focus fell to the page, never taken from somewhere else). */
+    if (PJ_JUMP_FOCUS && (!document.activeElement || document.activeElement === document.body)) {
+      const b = box.querySelector('.rxns[data-post="' + CSS.escape(PJ_JUMP_FOCUS) + '"]');
+      const r = b ? b.closest('.msg') : null;
+      if (r) { r.setAttribute('tabindex', '-1'); r.focus({ preventScroll: true }); }
+    }
   }
 }
 /* The search input repaints from the cached body (loadRoom keeps it on
@@ -46638,8 +46659,13 @@ document.getElementById('d-talk-search').addEventListener('input', () => {
   paintTalkThread(th.__lastBody, th.__lastName);
 });
 let PJ_SEARCH_WAS_EMPTY = false;
+document.addEventListener('focusin', (e) => {   // #3745: the person moved on from a jumped-to post
+  if (PJ_JUMP_FOCUS && !(e.target && e.target.closest && e.target.closest('#pj-room .msg[tabindex="-1"]'))) PJ_JUMP_FOCUS = null;
+});
 document.getElementById('pj-room-search').addEventListener('input', () => {
   PJ_ROOM_QUERY = document.getElementById('pj-room-search').value;
+  const said = document.getElementById('pj-room-msg');   // #3745: "hidden by your search" is stale once the search changes
+  if (said && said.textContent === 'That message is hidden by your search.') said.textContent = '';
   const box = document.getElementById('pj-room');
   if (!box.__lastBody) return;
   paintRoom(box.__lastBody);

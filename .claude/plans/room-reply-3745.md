@@ -33,6 +33,10 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   too, so agents' answers show the header as well. Rejected: storing only the person's replies, which
   would make the same field mean two things. Weakest premise: that agents' answers carrying a header
   reads as helpful rather than busy; the design owner can narrow it to the person's replies only.
+  Since every envelope already tells agents to answer with `--in-reply-to`, most agent answers now
+  carry a replyTo, so the header is left out when the reply sits right under the post it answers (the
+  room already reads that way) and shown only when something came between. Each envelope also grows by
+  up to 60 characters of the answered words: the price of every agent knowing what is answered.
 - The person's reply to an id the record does not hold is refused (the agent path lets it through as
   a plain post, #3224). The record is append-only, so a missing id never was a post here, and the page
   only offers ids it painted from this room: a missing one is stale or forged, and posting it as a

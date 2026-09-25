@@ -136,6 +136,15 @@ function chk(ok, label, extra) {
       return !!(row && row.classList.contains('msg-flash'));
     }, head.jump);
     chk(flashed, 'clicking the header jumps to the original and highlights it');
+    // A repaint (a new post, a reaction) replaces the row; focus goes back to the jumped-to post.
+    const refocused = await p.evaluate((id) => {
+      const box = document.getElementById('pj-room');
+      document.activeElement.blur();   // what a repaint that removes the focused row leaves behind
+      box.__lastRoom = undefined; paintRoom(box.__lastBody);
+      const a = document.activeElement;
+      return !!(a && a.classList.contains('msg') && a.querySelector('.rxns[data-post="' + id + '"]'));
+    }, head.jump);
+    chk(refocused, 'after a repaint, focus is back on the jumped-to post');
 
     const said = fs.existsSync(typed) ? fs.readFileSync(typed, 'utf8') : '';
     chk(new RegExp('answers ' + head.jump + ' \\(your operator: "The launch moves to Friday\\."\\)').test(said),
@@ -150,6 +159,28 @@ function chk(ok, label, extra) {
       return h ? { text: h.textContent.trim(), jump: h.hasAttribute('data-jump') } : null;
     });
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
+    const unread = await p.evaluate(() => {
+      const keep = PJ_ROOM_PARTIAL; PJ_ROOM_PARTIAL = true;
+      const html = pjRoomRow({ kind: 'post', id: 'm999998', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999999' }, pjById(PJ_CURRENT));
+      PJ_ROOM_PARTIAL = keep;
+      const d = document.createElement('div'); d.innerHTML = html;
+      const h = d.querySelector('.msg-replyto'); return h ? h.textContent.trim() : null;
+    });
+    chk(unread === 'Original message could not be read just now', 'when the room could not all be read, a missing original is "could not be read", not "unavailable"', String(unread));
+
+    // A reply to the post right above it needs no header (most agent answers are exactly that).
+    const adjacent = await p.evaluate(async (pid) => {
+      const rows = (await (await fetch('/api/project/' + pid + '/room')).json()).rows.filter((r) => r.kind === 'post');
+      const last = rows[rows.length - 1].id;
+      const r = await fetch('/api/project/' + pid + '/room', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: 'Answering the one above', reply_to: last }) });
+      return (await r.json()).delivery.state;
+    }, made.id);
+    await p.waitForFunction(() => document.querySelector('#pj-room').textContent.includes('Answering the one above'), null, { timeout: 15000 });
+    const adjHead = await p.evaluate(() => {
+      const row = [...document.querySelectorAll('#pj-room .msg')].find((r) => r.textContent.includes('Answering the one above'));
+      return row ? !!row.querySelector('.msg-replyto') : null;
+    });
+    chk(adjacent !== 'could_not' && adjHead === false, 'a reply to the post right above it shows no header', JSON.stringify({ adjacent, adjHead }));
 
     // The page's state. A reply started here is this project's alone: another project does not show it,
     // and it is back on return (the per-project pattern the drafts use).
