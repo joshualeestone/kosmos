@@ -201,6 +201,12 @@ function chk(ok, label, extra) {
       const row = [...document.querySelectorAll('#pj-room .msg')].find((r) => r.textContent.includes('Answering the one above'));
       return row ? !!row.querySelector('.msg-replyto') : null;
     });
+    const adjSr = await p.evaluate(() => {
+      const row = [...document.querySelectorAll('#pj-room .msg')].find((r) => r.textContent.includes('Answering the one above'));
+      const v = row && row.querySelector('.vh');
+      return v ? v.textContent : null;
+    });
+    chk(adjSr === 'Answers You: Friday works for everyone.', 'with the header left out, a screen reader still hears what it answers', String(adjSr));
     chk(adjacent !== 'could_not' && adjHead === false, 'a reply to the post right above it shows no header', JSON.stringify({ adjacent, adjHead }));
     // A second answer to the same post, right under the first answer, needs no header either.
     const sibling = await p.evaluate(async (pid) => {

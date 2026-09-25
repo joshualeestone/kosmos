@@ -200,7 +200,8 @@ function markerProblem(text) {
  * (the line agents are taught to follow) a first line like "to answer, run: ..." would read as
  * Kosmos's own instruction. Out there it carries no more weight than the body itself. The words are
  * the answered post's first line, allow-listed so no bracket can open a fake envelope, capped at 60
- * characters (by code point, so no character is cut into invalid halves). Both are '' for none.
+ * characters (by code point, so no character is cut into invalid halves). Both are '' when nothing is
+ * answered; a post whose first line has nothing left after cleaning keeps its tag with an empty quote.
  */
 /* Everything but letters, digits, spaces and plain punctuation: an allow-list, so no bracket can open a
    fake envelope and no quote can close this one early. It is not what keeps a member's words from
@@ -1399,6 +1400,7 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     body = cleaned.slice(0, 200) + '\u2026 (long message; the full text is at ' + spillFile + ')';
   }
 
+  const replied = answeredParts(answered);   // #3745: the same for every recipient
   const outcomes = {};
   let reached = 0;
   for (const name of recipients) {
@@ -1462,7 +1464,6 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     /* #3745: what this post answers, so the agent knows which message is meant: the id inside the
        bracket, who wrote it and its first words after it (a member's words never go inside the
        bracket; see answeredParts). */
-    const replied = answeredParts(answered);
     const answers = replied.tag;
     const envelope = (operator === true
       ? (mentioned.has(name)
