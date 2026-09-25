@@ -30,11 +30,29 @@ manager should surface it immediately, as well as the agent.
 - There is no "primary agent" field. The manager is profile.reportsTo if set, else a project's
   default agent (chat.defaultAgentFor: the member whose role reads like a manager).
 
-## Slices
-1. (this PR) Codex usage and credit limits are recognised (rate_limited, runner-aware copy); the agent's
-   DM shows a Kosmos line while it is rate_limited or its sign-in is not working (synthetic, like the
-   question row, so it is one line and clears itself); screenshots before and after.
-2. (next PR) The manager is told once per incident (a sweep with a durable ledger, beside the #3410
-   heal sweep), and connection_lost after the self-heal gave up joins the set.
+## Change (one PR, both halves Josh asked for)
+1. engine/status.js: Codex's usage and credit messages (CODEX_LIMIT_MARKERS, from Codex's own program
+   text) read as rate_limited on a Codex pane, above idle (Codex redraws its prompt under the message)
+   and below working, counted only in the last 12 rows (an old line up the scrollback does not hold a
+   recovered agent). reconcileReport: Codex's AUTOMATIC end-of-turn idle cannot hide it (a failed turn
+   still ends); an agent's own report, and every Claude case, behave as before.
+2. engine/accountproblem.js: the one reading of a card into "which account problem, in words"
+   (usage/credits, or a sign-in that stopped working), quoting the vendor's own sentence and link.
+3. The agent's DM: chat.withAccountRow adds one Kosmos line from that reading on every thread read
+   (not stored, like the question row), so it is one line and clears itself; the page draws it as
+   Kosmos's band with the vendor's link clickable.
+4. The manager: engine/accountnotify.js, a ~1-minute sweep beside the #3410 one (same gating, brake
+   AGENT_WORKFORCE_ACCOUNT_NOTIFY_OFF=1). Seen on 2 sweeps, then ONE message typed into the manager's
+   conversation asking it to tell the person; recorded in account-notices.json under the data root so
+   a restart does not repeat it; the incident ends after 10 minutes without the problem. The manager
+   is profile.reportsTo, else a project's default agent; never the agent itself, a stopped one, or one
+   with the same problem. An unconfirmed delivery counts as told (never twice).
+
+## Not in this PR, recorded
+- connection_lost after the #3410 self-heal gave up (the reconnect phase lives in the route, not the
+  board card the sweep reads).
+- Gemini and Grok limit wording (their panes read through the Claude arm; nothing measured yet).
+- Windows: none of these states are scraped there today.
+- "Nearly out" warnings: Codex prints usage percentages, but no threshold is measured yet.
 Windows: none of these states are scraped on Windows today (its classify arm knows only busy/idle);
 recorded, not built here.

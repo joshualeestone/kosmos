@@ -22,7 +22,7 @@ function providerOf(card) {
 }
 
 function nameOf(card) {
-  return (card && (card.displayName || card.name || card.sessionName)) || 'This agent';
+  return (card && (card.name || card.sessionName)) || 'This agent'; // a board card's `name` is its display name
 }
 
 // A vendor sentence, trimmed and capped, ready to quote; null when there is none.
