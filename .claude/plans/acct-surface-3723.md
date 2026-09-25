@@ -54,5 +54,3 @@ manager should surface it immediately, as well as the agent.
 - Gemini and Grok limit wording (their panes read through the Claude arm; nothing measured yet).
 - Windows: none of these states are scraped there today.
 - "Nearly out" warnings: Codex prints usage percentages, but no threshold is measured yet.
-Windows: none of these states are scraped on Windows today (its classify arm knows only busy/idle);
-recorded, not built here.
