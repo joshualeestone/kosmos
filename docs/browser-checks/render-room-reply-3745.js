@@ -95,6 +95,8 @@ function chk(ok, label, extra) {
       return q ? Number(getComputedStyle(q).opacity) : null;
     });
     chk(restOpacity === 0, 'the Reply button is in the hover bar, hidden until the post is hovered', String(restOpacity));
+    const replyH = await p.evaluate(() => document.querySelector('#pj-room .rxns .rxn-reply').getBoundingClientRect().height);
+    chk(replyH >= 24, 'the Reply button is at least 24px tall (WCAG 2.5.8)', String(replyH));
 
     const firstRow = p.locator('#pj-room .msg').filter({ hasText: 'The launch moves to Friday.' }).first();
     await firstRow.hover();
