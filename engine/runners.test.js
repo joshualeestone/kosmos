@@ -809,3 +809,29 @@ test('#979/#133: a codex binary that is not executable BY US reads absent, on ev
     fs.rmSync(spot, { recursive: true, force: true });
   }
 });
+
+test('#3568: resolveBin(antigravity) is env override, then the vendor path ~/.local/bin/agy under the home seam', () => {
+  const AGY_HOME = nodePath.join(SANDBOX, 'agy-home');
+  const canonical = nodePath.join(AGY_HOME, '.local', 'bin', 'agy');
+  const envBin = nodePath.join(SANDBOX, 'env', 'agy');
+  const prevHome = process.env.AGENT_WORKFORCE_HOME;
+  process.env.AGENT_WORKFORCE_HOME = AGY_HOME;
+  try {
+    let r = runners.resolveBin('antigravity');
+    assert.deepEqual({ bin: r.bin, present: r.present, managed: r.managed, overridden: r.overridden },
+      { bin: canonical, present: false, managed: false, overridden: false });
+    put(canonical);
+    r = runners.resolveBin('antigravity');
+    assert.deepEqual({ bin: r.bin, present: r.present }, { bin: canonical, present: true });
+    put(envBin);
+    process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = envBin;
+    r = runners.resolveBin('antigravity');
+    assert.deepEqual({ bin: r.bin, present: r.present, overridden: r.overridden, envName: r.envName },
+      { bin: envBin, present: true, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' });
+  } finally {
+    delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
+    if (prevHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = prevHome;
+    fs.rmSync(canonical, { force: true });
+    fs.rmSync(envBin, { force: true });
+  }
+});

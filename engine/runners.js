@@ -501,6 +501,16 @@ function resolveBin(provider, opts) {
     const legacy = (opts && opts.legacyBin) || '/opt/homebrew/bin/grok';
     return { bin: legacy, present: isRunnable(legacy), managed: false, overridden: false };
   }
+  /* #3568: the Antigravity runner (Google's `agy`, a native binary). Its own installer puts it
+     in the vendor's ~/.local/bin/agy, the same shape as Claude Code's ~/.local/bin/claude, so it
+     resolves under homeDir() (the AGENT_WORKFORCE_HOME sandbox seam) rather than a fixed path.
+     Env override first, like every runner. Not managed (no Kosmos install). */
+  if (provider === 'antigravity') {
+    const envAgy = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
+    if (envAgy) return { bin: envAgy, present: isRunnable(envAgy), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN' };
+    const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'agy');
+    return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
+  }
   if (provider !== 'openai') return { bin: null, present: false, managed: false, overridden: false };
   // An operator-set override is AUTHORITATIVE, not a candidate: when the
   // env names a path, that path is the answer, present or not -- so every

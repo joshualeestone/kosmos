@@ -577,6 +577,15 @@ test('no output and empty output both yield an empty roster, not a crash', () =>
   assert.deepEqual(parsePanes('\n\n'), []);
 });
 
+test('#3568: an agy pane in one of our sessions is an agent session; the same command in a stranger\'s session is not', () => {
+  const [ours] = parsePanes('agyk-discord\t0.0\tagy\t0\t');
+  assert.equal(isAgentSession(ours), true, 'a Kosmos Antigravity pane (command agy) was not recognised, so nothing could be typed into it');
+  const [stranger] = parsePanes('agyk\t0.0\tagy\t0\t');
+  assert.equal(isAgentSession(stranger), false, "a person's own agy session was claimed as ours");
+  const [lookalike] = parsePanes('agyk-discord\t0.0\tagy2\t0\t');
+  assert.equal(isAgentSession(lookalike), false, 'only the literal agy command counts');
+});
+
 test('a session that merely shares an agent name is not one of our agents', () => {
   // ⚠️ The roster STRIPS the `-discord` suffix but never requires it, so a
   // person running `tmux new -s kappa` for unrelated work appears on the board

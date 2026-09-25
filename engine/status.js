@@ -714,7 +714,9 @@ function isAgentSession(pane) {
   // recognised by its `@kosmos_agent` claim (the name arm), which is why keying
   // membership on the command is unnecessary here and would be the looser,
   // wrong direction.
-  return isClaudeCommand(pane.command) || isCodexCommand(pane.command);
+  // #3568: Antigravity's agy is a native binary, so its pane command is `agy` itself. Only for a
+  // fleet session (the guard above), so a person's own `agy` in some other pane is never ours.
+  return isClaudeCommand(pane.command) || isCodexCommand(pane.command) || isAntigravityCommand(pane.command);
 }
 
 /**
@@ -959,7 +961,7 @@ function parsePanes(out) {
          optional runner argument carries (#245). Normalised to the runner
          words the classifier dispatches on (codex, gemini, grok; empty is
          claude), so a truncated line cannot invent a runner. */
-      runner: raw.runner === 'codex' ? 'codex' : raw.runner === 'gemini' ? 'gemini' : raw.runner === 'grok' ? 'grok' : '',
+      runner: raw.runner === 'codex' ? 'codex' : raw.runner === 'gemini' ? 'gemini' : raw.runner === 'grok' ? 'grok' : raw.runner === 'antigravity' ? 'antigravity' : '',
       title: raw.title || '',
     };
   /* ⚠️ AND THE ROW ITSELF (#603's other half, MEASURED before believed):
@@ -1403,6 +1405,11 @@ function isClaudeRunning(command) {
 function isCodexCommand(command) {
   const c = String(command || '').trim();
   return c === 'codex' || c === 'codex.exe';
+}
+
+/* #3568: Antigravity (Google's agy), the same strict literal shape as isCodexCommand. */
+function isAntigravityCommand(command) {
+  return String(command || '').trim() === 'agy';
 }
 
 /**
@@ -6897,6 +6904,9 @@ function snapshot() {
        the command. Read the session once for the context ring below (no observation
        arm yet -- the account badge's XAI provider is the launcher slice). */
     const isGrokPane = pane.runner === 'grok';
+    /* #3568: an Antigravity pane is not a Claude pane either; kept out of the ANTHROPIC
+       observation arm below so it can never record a false Claude-account reading. */
+    const isAgyPane = pane.runner === 'antigravity';
     const grokSess = (isNamedOurs(pane) && isGrokPane) ? readGrokSession(pane.name) : null;
     try {
       /* #3296: EXCLUDE a gemini pane from the ANTHROPIC observation arm. Without
@@ -6910,7 +6920,7 @@ function snapshot() {
          would otherwise record a false observed.saw(PROVIDER.ANTHROPIC, ok). Grok's
          own XAI-provider observation is likewise the launcher slice; until then a grok
          pane takes NEITHER arm, only the context ring below. */
-      if (isNamedOurs(pane) && !isCodexPane && !isGeminiPane && !isGrokPane) {
+      if (isNamedOurs(pane) && !isCodexPane && !isGeminiPane && !isGrokPane && !isAgyPane) {
         /* 🛑 #1889 EXCLUSION, AND IT IS NOT A TWEAK TO THE RULE ABOVE, IT IS THE
            RULE ABOVE HOLDING. The OK arm's whole justification is that a scraped
            WORKING is a WITNESSED live streaming turn. #1889 added one scraped
@@ -7102,7 +7112,7 @@ function snapshot() {
          'gemini', 'grok' or 'claude', with empty meaning claude the way it does
          everywhere the option is absent. The switch screen keys on this, and it is
          the supervisor's record, never an inference from the command. */
-      runner: pane.runner === 'codex' ? 'codex' : pane.runner === 'gemini' ? 'gemini' : pane.runner === 'grok' ? 'grok' : 'claude',
+      runner: pane.runner === 'codex' ? 'codex' : pane.runner === 'gemini' ? 'gemini' : pane.runner === 'grok' ? 'grok' : pane.runner === 'antigravity' ? 'antigravity' : 'claude',
       task: taskLine(pane.title),
       state: status.state,
       stateConfidence: status.confidence,
@@ -7472,6 +7482,7 @@ module.exports = {
   TRUST_DIALOG_SENTENCE,
   SELECTOR_GLYPHS,
   isCodexCommand,
+  isAntigravityCommand, // #3568
   /* #570: exported so the two job gates can be asserted for BOTH platforms from
      either one. They read `create.hasJob`/`create.jobMissing`, which used to be
      a plist stat -- the reason a freshly made Windows agent was told it was

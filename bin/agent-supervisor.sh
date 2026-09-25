@@ -723,6 +723,20 @@ if [ -z "$adopt" ]; then
     "$TMUX_BIN" new-session -d -s "$SESSION" -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} \
       -e "GROK_CLAUDE_HOOKS_ENABLED=0" \
       ${_GROK_PREFIX[@]+"${_GROK_PREFIX[@]}"} "$CLAUDE" --permission-mode bypassPermissions --always-approve --trust -m "$GROK_MODEL" || exit 1
+  elif [ "$RUNNER" = antigravity ]; then
+    # #3568: the Antigravity runner (Google's agy), OFF unless the board was started with
+    # AGENT_WORKFORCE_ANTIGRAVITY=1 (engine/create.js refuses the provider otherwise, so no
+    # job carries this runner). Launched with its documented flags only (agy 1.2.10 --help):
+    #   --dangerously-skip-permissions : auto-approve tool requests (the claude/gemini/grok analog)
+    #   --model                        : only when a model was recorded; empty lets agy pick.
+    # The pane's own directory is agy's workspace (it has no --cwd). The person signs in to
+    # Antigravity inside this pane with their own Google account; Kosmos never reads or reuses
+    # agy's stored sign-in. No hooks yet: status comes in a later slice.
+    _AGY_ARGS=(--dangerously-skip-permissions)
+    [ -n "${MODEL:-}" ] && _AGY_ARGS+=(--model "$MODEL")
+    "$TMUX_BIN" new-session -d -s "$SESSION" -c "$WORKDIR" ${PANE_ENV[@]+"${PANE_ENV[@]}"} \
+      "$CLAUDE" "${_AGY_ARGS[@]}" || exit 1
+    unset _AGY_ARGS
   else
     # #2808 class-1 / #2129: re-apply the folder-trust write + bypass pre-accept BEFORE
     # this (re)launch. engine/create.js writes them once at CREATE, but a restart re-runs
