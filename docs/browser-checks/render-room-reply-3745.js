@@ -241,6 +241,16 @@ function chk(ok, label, extra) {
       return row ? !!row.querySelector('.msg-replyto') : null;
     });
     chk(sibling !== 'could_not' && sibHead === false, 'a second answer right under another answer to the same post shows no header', JSON.stringify({ sibling, sibHead }));
+    // While a search hides the rows between, a reply only LOOKS adjacent: its header stays. "Friday" matches
+    // the original and the reply to it, not the unrelated post between them.
+    await p.fill('#pj-room-search', 'Friday');
+    await p.waitForFunction(() => !document.querySelector('#pj-room').textContent.includes('Unrelated second post'), null, { timeout: 15000 });
+    const searchedHead = await p.evaluate(() => {
+      const row = [...document.querySelectorAll('#pj-room .msg')].find((r) => r.textContent.includes('Friday works for everyone'));
+      return row ? !!row.querySelector('.msg-replyto') : null;
+    });
+    await p.fill('#pj-room-search', '');
+    chk(searchedHead === true, 'while a search hides the rows between, a reply keeps its header', String(searchedHead));
 
     // The page's state. A reply started here is this project's alone: another project does not show it,
     // and it is back on return (the per-project pattern the drafts use).

@@ -46606,10 +46606,12 @@ function paintRoom(body) {
   PJ_ROOM_PARTIAL = body.ok === false;
   /* #3745: a reply needs no header when the room already reads that way: it sits right under the
      post it answers, or right under another answer to the same post (three agents answering one
-     question). Any other row in between (a refusal, a note, an unanswered line) shows it. */
+     question). Any other row in between (a refusal, a note, an unanswered line) shows it, and so
+     does a search, which hides the rows between. */
   let prev = null;   // { id, replyTo } of the row just drawn, when it was a post with nothing after it
   const rows = pjFoldRoomRows(shown).map((m) => {
-    const adjacent = prev && m && typeof m.replyTo === 'string' && (prev.id === m.replyTo || prev.replyTo === m.replyTo);
+    // Not while searching: a search hides the rows between, so two posts only LOOK adjacent there.
+    const adjacent = !filtering && prev && m && typeof m.replyTo === 'string' && (prev.id === m.replyTo || prev.replyTo === m.replyTo);
     const unanswered = pjUnansweredLine(m, p, body.unanswered);
     const html = pjRoomRow(m, p, adjacent ? m.replyTo : null) + unanswered;
     prev = m && m.kind === 'post' && typeof m.id === 'string' && !unanswered
