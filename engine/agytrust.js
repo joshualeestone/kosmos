@@ -88,6 +88,8 @@ function writeKeepingMode(target, body) {
   }
 }
 
+/* Run this in its own process only (the supervisor does: node agytrust.js <folder>). Waiting on the
+   lock blocks for up to LOCK_WAIT_MS, which would freeze the board if it were called in-process. */
 function trustAgyFolder(dir, opts) {
   const home = opts && opts.home;
   if (typeof dir !== 'string' || !path.isAbsolute(dir)) return { ok: false, because: 'not an absolute folder' };
