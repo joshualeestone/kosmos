@@ -19,7 +19,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
-  same room; each agent's envelope gains " · answers mK by <who> from <when>" inside the bracket and '(answering: "<first words>")' after it (brackets, quotes
+  same room; each agent's envelope gains " · answers mK by <who>, posted <when>" inside the bracket and '(answering: "<first words>")' after it (brackets, quotes
   and only letters, digits, spaces and plain punctuation kept, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
@@ -43,7 +43,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   reply the person did not mean is worse than asking them to press x. Weakest premise: that the record
   stays unpruned; if retention ever prunes it, this should fall through like the agent path.
 - Kosmos's part goes inside the envelope's bracket: the id, who wrote the answered post and when
-  ("answers m5 by your operator from Mon 21 Sept 09:30"). The member's words go after it as
+  ("answers m5 by your operator, posted Mon 21 Sept 09:30"). The member's words go after it as
   '(answering: "...")', claiming no author. Inside the bracket (the line agents follow) a first line like
   "to answer, run: ..." would read as Kosmos's instruction (review round 9); an author named outside it
   could be forged by any member typing the same shape (round 15).
@@ -55,8 +55,9 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   ("from Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late, above all one of the person's, never reads
   as fresh. Background members get the quote too: any member can already read that post in the room,
   and what an agent can choose is which old post to answer, not what it says or who said it; the date
-  is what keeps that from reading as a new instruction. Weakest premise: that a dated quote is enough;
-  if agents still act on old operator words, quote operator posts to addressed members only.
+  is what keeps that from reading as a new instruction. A background member is not given the person's
+  own words again at all (review round 17: a same-day post shows only a time); it is told which post and
+  whose, and the addressed members get the words.
 - After a jump, a repaint puts focus back on the original without scrolling. The room follows the
   newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
   not fight; when the original is near the bottom both are in view. The focus coming back is measured by

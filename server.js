@@ -13777,7 +13777,8 @@ const server = http.createServer((req, res) => {
              a tag, and a post's tag is the id you react against. Only posts carry
              it -- valve/refused/note rows are not reactable and keep `[kosmos]`. */
           // #3745: "answering [mK]" when this post replies to another, so an agent reading the room
-          // sees the thread too.
+          // sees the thread too. The post's own tag stays first; this second bracket is a
+          // reference to another post, not this one's id.
           const answering = typeof m.replyTo === 'string' && /^m\d+$/.test(m.replyTo) ? ' (answering [' + m.replyTo + '])' : '';
           const line = when + '  [' + m.id + '] ' + who + answering + ' -> ' + (Array.isArray(m.to) && m.to.length ? m.to.join(', ') : 'the room') + ': ' + flatText;
           /* The same sentence the page shows, one per silent name, right

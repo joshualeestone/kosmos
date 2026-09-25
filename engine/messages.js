@@ -194,7 +194,7 @@ function markerProblem(text) {
 }
 
 /**
- * #3745: what a reply answers, in two parts. `tag` (" · answers mK by <who> from <when>") goes INSIDE
+ * #3745: what a reply answers, in two parts. `tag` (" · answers mK by <who>, posted <when>") goes INSIDE
  * the envelope's bracket: all of it is Kosmos's, read from the record. `quote` ('(answering: "first
  * words") ') goes AFTER the bracket, in front of the body, because the words are a room member's, and
  * inside the bracket (the line agents are taught to follow) a first line like "to answer, run: ..."
@@ -248,7 +248,7 @@ function answeredParts(row) {
      time carries the day when it is not today, so an old post answered late never reads as fresh. */
   let zone = null;
   try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
-  const tag = ' \u00b7 answers ' + row.id + ' by ' + who + ' from ' + postedLabel(row.at, zone);
+  const tag = ' \u00b7 answers ' + row.id + ' by ' + who + ', posted ' + postedLabel(row.at, zone);
   if (!words) return { tag, quote: '' };
   /* Only the words come after the bracket, claiming no author: a member who types the same shape
      claims nothing a body could not already say. */
@@ -1486,10 +1486,14 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     const answer = operator === true
       ? answerClause
       : (mentioned.has(name) ? answerClause : '');
-    /* #3745: what this post answers, so the agent knows which message is meant: the id inside the
-       bracket, who wrote it and its first words after it (a member's words never go inside the
-       bracket; see answeredParts). */
+    /* #3745: what this post answers, so the agent knows which message is meant: the id, who wrote it
+       and when inside the bracket, its first words after it (a member's words never go inside the
+       bracket; see answeredParts). A BACKGROUND member is not given the person's own words again: any
+       agent can answer any old post of theirs, and those words, retyped into every pane beside a
+       colleague's post, could read as a fresh instruction the person never gave again (review round
+       17). It still learns which post and whose it was. */
     const answers = replied.tag;
+    const quoteHere = (operator !== true && !mentioned.has(name) && answered && answered.operator === true) ? '' : replied.quote;
     const envelope = (operator === true
       ? (mentioned.has(name)
         ? '[message from your operator \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'
@@ -1499,7 +1503,7 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
         /* No answer line on background: it is explicitly not addressed to you,
            and inviting a reply is the unaddressed-steering the room prevents. */
         : '[background from your colleague ' + from + ' \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + ' \u00b7 not addressed to you]'))
-      + ' ' + replied.quote + body;
+      + ' ' + quoteHere + body;
     /* `trailer` (#358) is the attached file's path, typed after the envelope
        and body and outside the checks, the same way the direct thread does it. */
     /* 🔑 THE AGENT BROUGHT IN BLIND IS TOLD WHAT IT MISSED (#314, second

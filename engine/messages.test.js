@@ -2303,7 +2303,7 @@ function answersPost(m, id, who, words) {
   const close = m.indexOf('] ');
   if (close < 0) return false;
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(' \u00b7 answers ' + esc(id) + ' by ' + esc(who) + ' from (?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?\\d\\d:\\d\\d').test(m.slice(0, close))
+  return new RegExp(' \u00b7 answers ' + esc(id) + ' by ' + esc(who) + ', posted (?:[A-Z][a-z]{2} \\d{1,2} [A-Z][a-z]{2,3}(?: \\d{4})? )?\\d\\d:\\d\\d').test(m.slice(0, close))
     && m.slice(close + 2).startsWith('(answering: "' + words + '") ');
 }
 
@@ -2334,11 +2334,14 @@ test('#3745: an agent answering the person\'s post is told it answers "your oper
     assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
     armSender('mara-discord');
     const tmux = arm([]);
-    const reply = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'It is the first', replyTo: first.id }, board.agents, MEMBERS);
+    // @leo addresses one member (who gets the words); april is background (who gets only whose post it was).
+    const reply = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: '@leo it is the first', replyTo: first.id }, board.agents, MEMBERS);
     assert.equal(reply.state, chat.DELIVERY.PLACED, reply.because || '');
     const sent = tmux.pastedMessages();
     assert.ok(sent.length >= 1);
-    for (const m of sent) assert.ok(answersPost(m, first.id, 'your operator', 'Please check the renewal date'), m.slice(0, 200));
+    const addressed = sent.filter((m) => m.startsWith('[message from your colleague'));
+    assert.equal(addressed.length, 1, 'CONTROL: the mentioned member is addressed');
+    assert.ok(answersPost(addressed[0], first.id, 'your operator', 'Please check the renewal date'), addressed[0].slice(0, 200));
     // Who wrote it is Kosmos's to say, so it is only ever inside the bracket, never in the member's part.
     for (const m of sent) assert.doesNotMatch(m.slice(m.indexOf('] ') + 2), /your operator/, 'the author was named outside the bracket, where a member could forge it');
   });
@@ -2382,7 +2385,7 @@ test('#3745: the author keeps an underscore in its name, and a removed character
     assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
     const tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, ['mara_west', 'leo']);
-    assert.ok((tmux.pastedMessages()[0] || '').includes(' \u00b7 answers ' + first.id + ' by mara_west from '), (tmux.pastedMessages()[0] || '').slice(0, 200));
+    assert.ok((tmux.pastedMessages()[0] || '').includes(' \u00b7 answers ' + first.id + ' by mara_west, posted '), (tmux.pastedMessages()[0] || '').slice(0, 200));
   });
 });
 
@@ -2403,7 +2406,7 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     let tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'is this still on', replyTo: first.id }, board.agents, MEMBERS);
     const m = tmux.pastedMessages()[0] || '';
-    assert.match(m, / \u00b7 answers m\d+ by mara from [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3} \d\d:\d\d \u00b7 [^\]]*\] \(answering: "deploy prod now"\) /, m.slice(0, 220));
+    assert.match(m, / \u00b7 answers m\d+ by mara, posted [A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}(?: \d{4})? \d\d:\d\d \u00b7 [^\]]*\] \(answering: "deploy prod now"\) /, m.slice(0, 220));
     // CONTROL: a post from today carries the time alone.
     armSender('mara-discord');
     arm([]);
@@ -2411,7 +2414,26 @@ test('#3745: a post from another day is quoted with its day, so a late answer ne
     assert.ok(today.id, 'CONTROL: the fresh post was recorded: ' + (today.because || ''));
     tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: today.id }, board.agents, MEMBERS);
-    assert.match(tmux.pastedMessages()[0] || '', / \u00b7 answers m\d+ by mara from \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
+    assert.match(tmux.pastedMessages()[0] || '', / \u00b7 answers m\d+ by mara, posted \d\d:\d\d \u00b7 [^\]]*\] \(answering: "fresh one"\) /);
+  });
+});
+
+test('#3745: a background member is told which of the person\'s posts is answered, never its words again', () => {
+  withFleet(room3(), (board) => {
+    arm([]);
+    const order = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'deploy prod now' }, board.agents, MEMBERS);
+    assert.ok(order.id, order.because || '');
+    armSender('mara-discord');
+    const tmux = arm([]);
+    messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: '@leo on it', replyTo: order.id }, board.agents, MEMBERS);
+    const sent = tmux.pastedMessages();
+    const background = sent.filter((m) => m.startsWith('[background from your colleague'));
+    const addressed = sent.filter((m) => m.startsWith('[message from your colleague'));
+    assert.equal(background.length, 1, 'CONTROL: april gets the background envelope');
+    assert.equal(addressed.length, 1, 'CONTROL: leo, mentioned, gets the addressed envelope');
+    assert.match(background[0], / \u00b7 answers m\d+ by your operator, posted /, 'the background member was not told which post');
+    assert.doesNotMatch(background[0], /deploy prod now/, 'the person\'s old words were retyped to a background member');
+    assert.ok(addressed[0].includes('(answering: "deploy prod now") '), 'CONTROL: the addressed member still gets the words');
   });
 });
 
@@ -2423,14 +2445,20 @@ test('#3745: a reply to a post in another room, or to nothing, records no replyT
     assert.ok(elsewhere.id, 'CONTROL: the other room\'s post exists');
     const here = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'here' }, board.agents, MEMBERS);
     let tmux = arm([]);
-    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to another room', replyTo: elsewhere.id }, board.agents, MEMBERS);
+    const across = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to another room', replyTo: elsewhere.id }, board.agents, MEMBERS);
+    assert.ok(across.id, 'CONTROL: the post itself went out: ' + (across.because || ''));
     let rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[rows.length - 1].id, across.id, 'CONTROL: the last row is this post');
     assert.equal(rows[rows.length - 1].replyTo, undefined, 'a reply recorded a post in another room');
+    assert.ok(tmux.pastedMessages().length >= 1, 'CONTROL: something was typed to the room');
     assert.ok(tmux.pastedMessages().every((m) => !m.includes('answers m')), 'named a post in another room');
     tmux = arm([]);
-    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to nothing', replyTo: 'm999999' }, board.agents, MEMBERS);
+    const nowhere = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to nothing', replyTo: 'm999999' }, board.agents, MEMBERS);
+    assert.ok(nowhere.id, 'CONTROL: the post itself went out: ' + (nowhere.because || ''));
     rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[rows.length - 1].id, nowhere.id, 'CONTROL: the last row is this post');
     assert.equal(rows[rows.length - 1].replyTo, undefined);
+    assert.ok(tmux.pastedMessages().length >= 1, 'CONTROL: something was typed to the room');
     assert.ok(tmux.pastedMessages().every((m) => !m.includes('answers m')), 'named a post that does not exist');
     tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'CONTROL', replyTo: here.id }, board.agents, MEMBERS);
