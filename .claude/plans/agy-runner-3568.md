@@ -50,10 +50,17 @@ setModel/installJob/setAccount/trust arms), bin/agent-supervisor.sh (launch arm)
 (runner normalisation, isAntigravityCommand, observation exclusion; the classify arm and the
 snapshot exclusion key on the runner tag OR the agy command, as codex does), docs/browser-checks/render-talk.js
 and render-talk-goldencard-2519.test.js (the NONE_BASE family count 15 -> 16), engine/chat.js (names, Enter
-gap), engine/register.js (repair keeps the runner). Tests: create (flag off/on, no Claude trust
+gap), engine/register.js (repair keeps the runner), engine/discover.js (connect's provider hint
+honours the flag), server.js (whoami names Antigravity). Tests: create (flag off/on, no Claude trust
 entry, refusals, maps, supervisor text, launch-line count 6 -> 7), setProvider flag gate,
 installJob win32 and account refusals, repair keeps the runner, runners (resolveBin), status
-(agy pane session and classify), chat (a dead agy agent names Antigravity).
+(agy pane session and classify), chat (a dead agy agent names Antigravity), discover.adopt
+(flag-off hint), supervisor.pane-reach (the pane env, forwarding loop and adopt check, run under bash).
+
+## What the flag does and does not do
+It stops Kosmos setting up a NEW Antigravity agent by any route. It does not stop one that was set
+up while it was on: that agent's launch job still starts agy at login, and backfill or repair
+refuse it with a sentence that says setting up is switched off, not that the agent is off.
 
 ## Not in this PR
 Status from agy's documented hooks (PR 2), a transcript/context reader, accounts, UI, a managed
@@ -71,3 +78,7 @@ Second, also untested until that run: that a live agy pane's command reads exact
 board, the adopt check and the name rule all rest on it. If agy runs a child in the foreground or
 self-updates to a versioned path, live agents would read as stopped. The first signed-in run
 checks `tmux display -p '#{pane_current_command}'` on the pane.
+Measured 2026-09-25: the installed agy 1.2.10 at ~/.local/bin/agy is a regular arm64 Mach-O, not a
+symlink to a versioned file the way Claude Code's is, so the name rule checks the program that
+runs. A later installer that switches to a versioned symlink would break that; the first signed-in
+run's pane-command check would show it.

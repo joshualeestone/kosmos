@@ -815,6 +815,7 @@ test('#3568: resolveBin(antigravity) is env override, then the vendor path ~/.lo
   const canonical = nodePath.join(AGY_HOME, '.local', 'bin', 'agy');
   const envBin = nodePath.join(SANDBOX, 'env', 'agy');
   const prevHome = process.env.AGENT_WORKFORCE_HOME;
+  const prevBin = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
   process.env.AGENT_WORKFORCE_HOME = AGY_HOME;
   try {
     let r = runners.resolveBin('antigravity');
@@ -837,7 +838,7 @@ test('#3568: resolveBin(antigravity) is env override, then the vendor path ~/.lo
     assert.match(r.because, /called agy/);
     fs.rmSync(renamed, { force: true });
   } finally {
-    delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
+    if (prevBin === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN; else process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = prevBin;
     if (prevHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = prevHome;
     fs.rmSync(canonical, { force: true });
     fs.rmSync(envBin, { force: true });

@@ -159,7 +159,7 @@ test('#3568: with the flag off, installJob refuses an Antigravity agent and writ
     const name = bornMissingJob('ij-agy-off', 'antigravity');
     const r = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, platform: process.platform });
     assert.equal(r.ok, false, 'the flag is off, so nothing may start an Antigravity agent');
-    assert.match(String(r.because), /not switched on/);
+    assert.match(String(r.because), /switched off/);
     assert.equal(create.readJob(name), null, 'a refused backfill must write no job');
   } finally {
     if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;

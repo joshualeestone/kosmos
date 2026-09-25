@@ -861,9 +861,8 @@ function providerLabel(provider) {
 }
 /* #3568: the Antigravity runner (Google's agy) is built but OFF until an operator opts in with
    AGENT_WORKFORCE_ANTIGRAVITY=1: it has not yet been run signed in (the sign-in is the person's
-   own, in the agent's pane), so its launch and screen are unmeasured. The flag gates only the two
-   places a provider is ACCEPTED (createAgentInner and setProvider); with it off, 'antigravity'
-   is refused as an unknown provider exactly as before. Read at call time so a test can flip it. */
+   own, in the agent's pane), so its launch and screen are unmeasured. Read at call time so a test
+   can flip it. Where it is checked is listed in .claude/plans/agy-runner-3568.md. */
 function antigravityEnabled() {
   return process.env.AGENT_WORKFORCE_ANTIGRAVITY === '1';
 }
@@ -3261,7 +3260,7 @@ function installJob(name, opts) {
   const wantRunner = (opts && opts.runner) || recordedRunner(clean);
   // #3568: the flag holds on this route too (connect, repair and backfill all reach installJob).
   if (wantRunner === 'antigravity' && !antigravityEnabled()) {
-    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, which is not switched on in this Kosmos` };
+    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, and setting up Antigravity agents is switched off in this Kosmos, so it cannot be set up again here` };
   }
   if (wantRunner === 'antigravity' && jobPlatform === 'win32') {
     return { ok: false, because: REFUSE_ANTIGRAVITY_WIN32 };

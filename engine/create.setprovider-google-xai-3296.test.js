@@ -223,7 +223,7 @@ test('#3519: runnerProvider is the exact inverse of providerRunner over the runn
   }
 });
 
-/* #3568: the switch path is the second of the two accept points the Antigravity flag gates. */
+/* #3568: the switch path is one of the places the Antigravity flag gates. */
 test('#3568: switching to Antigravity is refused with the flag off and allowed with it on', () => {
   const name = born('sw-agy', 'claude');
   const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY;
