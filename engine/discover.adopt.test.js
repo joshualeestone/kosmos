@@ -291,6 +291,22 @@ test('#3519: an AGENTS.md folder with a provider:xai hint is ADOPTED as grok', (
    is absent) must be IGNORED, not obeyed -- a hint can correct codex<->grok but can
    never claim a file the folder does not have. Without this the override would let a
    caller adopt any folder as any runner regardless of what is on disk. */
+/* #3568: with the Antigravity flag off, an antigravity hint on an AGENTS.md folder is ignored,
+   so connecting a folder can never start an Antigravity agent the flag has not switched on. */
+test('#3568: with the flag off, a provider:antigravity hint adopts codex, never antigravity', () => {
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  delete process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  try {
+    const dir = agentFolder('scoutagy', 'AGENTS.md', '# You are Scout Agy\n');
+    const r = discover.connect(dir, { provider: 'antigravity' });
+    assert.equal(r.ok, true, r.because);
+    assert.equal(create.readJob('scoutagy').runner, 'codex', 'an antigravity hint was obeyed with the flag off');
+    assert.notEqual(store.readProfile('scoutagy').provider, 'antigravity');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;
+  }
+});
+
 test('#3519 CONTROL: a provider hint that contradicts the brief file is ignored', () => {
   const dir = agentFolder('scoutbadhint', 'AGENTS.md', '# You are Scout BadHint\n');
   const r = discover.connect(dir, { provider: 'google' });

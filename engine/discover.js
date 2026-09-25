@@ -1674,7 +1674,8 @@ function connect(dir, opts) {
      to null, the loop's own claude value. */
   if (instructionsFile !== null && opts && opts.provider) {
     const hinted = create.providerRunner(String(opts.provider));
-    if (create.briefFilename(hinted) === instructionsFile) {
+    // #3568: an Antigravity hint counts only with its flag on, like every other way to make one.
+    if (create.briefFilename(hinted) === instructionsFile && (hinted !== 'antigravity' || create.antigravityEnabled())) {
       runner = hinted === 'claude' ? null : hinted;
     }
   }

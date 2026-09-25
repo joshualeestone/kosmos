@@ -959,8 +959,8 @@ function parsePanes(out) {
       claim: raw.claim || '',
       /* Empty means claude, the same absent-means-default the supervisor's
          optional runner argument carries (#245). Normalised to the runner
-         words the classifier dispatches on (codex, gemini, grok; empty is
-         claude), so a truncated line cannot invent a runner. */
+         words the classifier dispatches on (codex, gemini, grok, antigravity;
+         empty is claude), so a truncated line cannot invent a runner. */
       runner: raw.runner === 'codex' ? 'codex' : raw.runner === 'gemini' ? 'gemini' : raw.runner === 'grok' ? 'grok' : raw.runner === 'antigravity' ? 'antigravity' : '',
       title: raw.title || '',
     };
@@ -7025,7 +7025,8 @@ function snapshot() {
     // underived, and carries no model and no context — which is the honest
     // answer, because we do not know whose conversation it is.
     const tied = isNamedOurs(pane);
-    const { model } = tied ? readModel(pane.name, pane.session) : { model: null };
+    // #3568: not for an agy pane: readModel is the Claude transcript lookup, same as the context ring.
+    const { model } = (tied && !isAgyPane) ? readModel(pane.name, pane.session) : { model: null };
     /* #2257: a Codex (OpenAI) agent does not write a Claude `.jsonl`, so
        `readContext` returned NO_TRANSCRIPT for every OpenAI agent and the ring
        read "Not yet read" forever. Its context lives in the Codex rollout, which
@@ -7123,7 +7124,7 @@ function snapshot() {
          re-deciding what platform it is on. */
       reachedByChannel: require('./win32roster').isWin32Pane(pane),
       /* Which runner this pane RECORDED at launch (#245/#246): 'codex',
-         'gemini', 'grok' or 'claude', with empty meaning claude the way it does
+         'gemini', 'grok', 'antigravity' or 'claude', with empty meaning claude the way it does
          everywhere the option is absent. The switch screen keys on this, and it is
          the supervisor's record, never an inference from the command. */
       runner: pane.runner === 'codex' ? 'codex' : pane.runner === 'gemini' ? 'gemini' : pane.runner === 'grok' ? 'grok' : pane.runner === 'antigravity' ? 'antigravity' : 'claude',

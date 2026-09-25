@@ -14,8 +14,8 @@ only "sign in with your Google subscription" path that works for ordinary people
 
 ## Decided
 - Provider id 'antigravity' (runner 'antigravity'): 'google' already means the Gemini CLI.
-- Flag gates only the two ACCEPT points (createAgentInner, setProvider); every map below is
-  inert without them.
+- Flag gates every ACCEPT point: createAgentInner, setProvider, installJob (which connect, repair
+  and backfill all reach), and connect's provider hint. The maps below are inert without them.
 - Launch: `agy --dangerously-skip-permissions [--model <m>]` (agy 1.2.10 --help). No default
   model: agy picks its own until somebody signed in can list them.
 - Binary: env AGENT_WORKFORCE_ANTIGRAVITY_BIN, else ~/.local/bin/agy (agy's own installer path,
@@ -67,3 +67,7 @@ would be mislabeled. The UI slice has to land first.
 Nothing here has run signed in. The launch flags are from `agy --help`, not a live agent: a
 first-run screen (folder trust, a sign-in prompt) could stop an agent at launch in ways only a
 signed-in run shows. That is why it is behind a flag. The first signed-in run is the test.
+Second, also untested until that run: that a live agy pane's command reads exactly `agy`. The
+board, the adopt check and the name rule all rest on it. If agy runs a child in the foreground or
+self-updates to a versioned path, live agents would read as stopped. The first signed-in run
+checks `tmux display -p '#{pane_current_command}'` on the pane.

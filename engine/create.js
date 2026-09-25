@@ -3255,6 +3255,10 @@ function installJob(name, opts) {
      reaches win32StartViaJob with gemini/grok. Create is unaffected: it never calls
      installJob. */
   const wantRunner = (opts && opts.runner) || recordedRunner(clean);
+  // #3568: the flag holds on this route too (connect, repair and backfill all reach installJob).
+  if (wantRunner === 'antigravity' && !antigravityEnabled()) {
+    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, which is not switched on in this Kosmos` };
+  }
   if (wantRunner === 'antigravity' && jobPlatform === 'win32') {
     return { ok: false, because: REFUSE_ANTIGRAVITY_WIN32 };
   }
@@ -5400,6 +5404,7 @@ module.exports = {
   runnerProvider,
   providerLabel,
   isNonClaudeRunner,
+  antigravityEnabled,
   recordedRunner,
   plistPath,
   refuseRealLaunchWriteUnderTest,

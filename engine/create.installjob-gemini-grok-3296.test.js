@@ -144,8 +144,28 @@ test('#3296/#3391: register.repair backfills a google agent as GEMINI and an xai
   assert.equal(create.readJob('rep-claude').runner, 'claude', 'control: the claude agent should repair as claude');
 });
 
-/* #3568: the Antigravity runner in the backfill/repair path. */
-test('#3568: installJob refuses an Antigravity agent on win32 and refuses an account dir for one', () => {
+/* #3568: the Antigravity runner in the backfill/repair path, with its flag on (off is tested below). */
+function withAgyOn(fn) {
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  process.env.AGENT_WORKFORCE_ANTIGRAVITY = '1';
+  try { return fn(); } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;
+  }
+}
+test('#3568: with the flag off, installJob refuses an Antigravity agent and writes no job', () => {
+  const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  delete process.env.AGENT_WORKFORCE_ANTIGRAVITY;
+  try {
+    const name = bornMissingJob('ij-agy-off', 'antigravity');
+    const r = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, platform: process.platform });
+    assert.equal(r.ok, false, 'the flag is off, so nothing may start an Antigravity agent');
+    assert.match(String(r.because), /not switched on/);
+    assert.equal(create.readJob(name), null, 'a refused backfill must write no job');
+  } finally {
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY; else process.env.AGENT_WORKFORCE_ANTIGRAVITY = was;
+  }
+});
+test('#3568: installJob refuses an Antigravity agent on win32 and refuses an account dir for one', () => withAgyOn(() => {
   const name = bornMissingJob('ij-agy', 'antigravity');
   const win32job = require('./win32job');
   const realPresence = win32job.presence;
@@ -165,8 +185,8 @@ test('#3568: installJob refuses an Antigravity agent on win32 and refuses an acc
   const ok = create.installJob(name, { ...BINS, antigravityBin: AGY_BIN, platform: process.platform });
   assert.equal(ok.ok, true, String(ok.because));
   assert.equal(ok.guessed.account, null, 'an Antigravity agent has no Claude account to guess');
-});
-test('#3568: register.repair backfills an Antigravity agent on the antigravity runner, not as Claude', () => {
+}));
+test('#3568: register.repair backfills an Antigravity agent on the antigravity runner, not as Claude', () => withAgyOn(() => {
   bornMissingJob('rep-agy', 'antigravity');
   const was = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
   process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = AGY_BIN;
@@ -177,4 +197,4 @@ test('#3568: register.repair backfills an Antigravity agent on the antigravity r
   } finally {
     if (was === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN; else process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = was;
   }
-});
+}));
