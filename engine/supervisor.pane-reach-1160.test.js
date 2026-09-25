@@ -96,6 +96,33 @@ test('the supervisor counts a live agy pane as an agent, not a crashed shell (#3
   assert.equal(aliveFor('-zsh'), '0', 'CONTROL: a shell is still a crashed pane');
 });
 
+/* #3568 round 14: the SECOND guard that keeps a Claude account out of an agy pane -- the one that
+   pins the tmux server-global CLAUDE_CONFIG_DIR for a default-account agent -- RUN under bash. */
+function pinsCcdFor(runner) {
+  const m = script().match(/  if \[ "\$RUNNER" != codex \] && \[ "\$RUNNER" != antigravity \] && \[ -z "\$EFFECTIVE_CCD" \]; then/);
+  assert.ok(m, 'the server-global CLAUDE_CONFIG_DIR guard is gone or no longer excludes antigravity');
+  const frag = `RUNNER=${runner}\nEFFECTIVE_CCD=\n${m[0]} echo pin; else echo skip; fi\n`;
+  return execFileSync('/bin/bash', ['-c', frag], { encoding: 'utf8' }).trim();
+}
+
+test('the server-global CLAUDE_CONFIG_DIR pin runs for a claude pane and not for an agy pane (#3568)', () => {
+  assert.equal(pinsCcdFor('claude'), 'pin', 'CONTROL: a default-account claude pane is still pinned');
+  assert.equal(pinsCcdFor('antigravity'), 'skip', 'an agy pane would be pinned to a Claude account');
+});
+
+/* #3568 spike: agy asks "trust this folder?" on every new folder and has no flag to skip it, so the
+   antigravity arm runs engine/agytrust.js on the agent's folder BEFORE it starts the pane. */
+test('the antigravity arm pre-answers agy folder trust before it starts the pane (#3568)', () => {
+  const src = script();
+  const at = src.indexOf('elif [ "$RUNNER" = antigravity ]; then');
+  assert.ok(at > -1, 'the antigravity launch arm is gone');
+  const arm = src.slice(at, src.indexOf('\n  else\n', at));
+  const trust = arm.indexOf('"$_eng/agytrust.js" "$WORKDIR"');
+  const launch = arm.indexOf('new-session');
+  assert.ok(trust > -1, 'the antigravity arm does not run agytrust.js on the agent folder');
+  assert.ok(launch > trust, 'agytrust.js must run before the pane starts, or agy asks first');
+});
+
 test('an Antigravity agent does not either (#3568)', () => {
   assert.equal(paneEnvFor('antigravity'), '', 'an agy pane carries no claude-only variable');
 });

@@ -38,6 +38,12 @@ only "sign in with your Google subscription" path that works for ordinary people
   Anthropic observation arm also excludes antigravity panes; with the classify arm returning
   first that exclusion is defence in depth and cannot be made to fail through today's producer.
   Chat uses the codex/gemini/grok Enter gap and names Antigravity.
+- Folder trust (found by the signed-in spike, 2026-09-25): agy asks "trust this folder?" on every
+  new folder even with --dangerously-skip-permissions, has no flag to skip it, and records trust per
+  exact folder in ~/.gemini/antigravity-cli/settings.json `trustedWorkspaces`. engine/agytrust.js adds
+  the agent's (resolved) folder there, keeping every other setting and leaving an unreadable file
+  alone; the supervisor's antigravity arm runs it before every launch. Measured live: a folder
+  pre-trusted this way launches straight to agy's prompt and answers a typed message.
 - Supervisor: the Claude-only pane settings (CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN and the
   server-global CLAUDE_CONFIG_DIR pin) are not given to an agy pane.
 - installJob refuses an account dir for an antigravity agent (accountEnvVar would otherwise write
@@ -59,7 +65,7 @@ setModel/installJob/setAccount/trust arms), bin/agent-supervisor.sh (launch arm)
 (runner normalisation, isAntigravityCommand, observation exclusion; the classify arm and the
 snapshot exclusion key on the runner tag OR the agy command, as codex does), docs/browser-checks/render-talk.js
 and render-talk-goldencard-2519.test.js (the NONE_BASE family count 15 -> 16), engine/chat.js (names, Enter
-gap), engine/register.js (repair keeps the runner), engine/discover.js (connect's provider hint
+gap), engine/register.js (repair keeps the runner), engine/agytrust.js (folder trust), engine/discover.js (connect's provider hint
 honours the flag), server.js (whoami names Antigravity). Tests: create (flag off/on, no Claude trust
 entry, refusals, maps, supervisor text, launch-line count 6 -> 7), setProvider flag gate,
 installJob win32 and account refusals, repair keeps the runner, runners (resolveBin), status
@@ -85,6 +91,12 @@ with the UI slice, for every non-Claude runner at once.
 **Before the flag is turned on anywhere but a test machine:** the board page does not know the
 'antigravity' runner yet (its provider and label helpers fall to their default), so an agy card
 would be mislabeled. The UI slice has to land first.
+
+## Measured with Josh's sign-in (2026-09-25 07:37-07:45)
+Google subscription login ("Antigravity Starter Quota"), no API key. The pane reads `agy` (also after
+agy self-updated 1.2.10 -> 1.2.11; still a regular file). Typed messages are submitted and answered.
+It reads its brief (AGENTS.md). --dangerously-skip-permissions auto-approves a file write. The
+first-run trust prompt was the one blocker, now pre-answered.
 
 ## Weakest premise
 Nothing here has run signed in. The launch flags are from `agy --help`, not a live agent: a
