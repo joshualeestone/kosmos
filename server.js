@@ -805,6 +805,7 @@ const readConnectionsShelf = inflight.collapse(() => {
 const autoupdate = require('./engine/autoupdate');
 const instructions = require('./engine/instructions');
 const projects = require('./engine/projects');
+const { accountProblemOf } = require('./engine/accountproblem'); // #3723
 const tasks = require('./engine/tasks');
 const chat = require('./engine/chat');
 const messages = require('./engine/messages');
@@ -12013,7 +12014,7 @@ const server = http.createServer((req, res) => {
        credits, a sign-in that stopped working), derived from the same card, so it clears itself. */
     const servedMessages = Array.isArray(messages)
       ? chat.withAccountRow(chat.withQuestionRow(messages, (card && card.sessionName) || name, question),
-        (card && card.sessionName) || name, require('./engine/accountproblem').accountProblemOf(card))
+        (card && card.sessionName) || name, accountProblemOf(card))
       : messages;
     /* #3650: the person's reactions on the agent's messages, in the room's pill shape
        ({emoji, count, who, mine}) so the page draws them with the room's renderer.
@@ -15507,7 +15508,7 @@ function start(port = PORT) {
             lookups: {
               reportsTo: (s) => profile(s).reportsTo,
               roleOf: (s) => profile(s).role,
-              projectsOf: (s) => projects.readAll().filter((p) => (p.agents || []).includes(s)).map((p) => p.agents || []),
+              projectsOf: (s) => projects.readAll().filter((p) => p && p.archived !== true && (p.agents || []).includes(s)).map((p) => p.agents || []),
             },
             deliver: (session, text) => chat.deliver(session, text, cards, undefined, undefined),
             DELIVERY: chat.DELIVERY,

@@ -35,8 +35,8 @@ function quoted(card) {
 
 /**
  * The account problem on this card, or null.
- * { kind: 'usage' | 'signin', provider, text } where text is one or two plain sentences for the
- * person: what happened, what it means, and the one thing to do.
+ * { kind: 'usage' | 'signin', provider, text, summary }: `text` is for the person (it may quote the
+ * vendor's sentence from the agent's screen); `summary` is Kosmos's own words only, for another agent.
  */
 function accountProblemOf(card) {
   if (!card || typeof card.state !== 'string') return null;
@@ -44,18 +44,24 @@ function accountProblemOf(card) {
   const provider = providerOf(card);
   const said = quoted(card);
   if (card.state === 'rate_limited') {
+    /* Claude's "reached your ... limit" marker also matches prose like "reached your context limit",
+       a known false match kept on the card (engine/status.js RATE_LIMIT_MARKERS). That is not an
+       account problem, so it is not told here. */
+    if (said && /\bcontext\b/i.test(said)) return null;
     const head = `${who} has run out of ${provider} usage or credits, so it has stopped.`;
-    const todo = said
-      ? ` ${provider} says: "${said}"`
-      : ` Add credits with ${provider}, or wait until the limit resets, and then send it a message.`;
-    return { kind: 'usage', provider, text: head + todo };
+    const todo = ` Add credits with ${provider}, or wait until the limit resets, and then send it a message.`;
+    return {
+      kind: 'usage',
+      provider,
+      // For the person: the vendor's own sentence and link when there is one.
+      text: head + (said ? ` ${provider} says: "${said}"` : todo),
+      // For another agent: Kosmos's own words only. Screen text is never passed to another agent.
+      summary: head + todo,
+    };
   }
   if (card.state === 'auth_failed') {
-    return {
-      kind: 'signin',
-      provider,
-      text: `${who}'s ${provider} sign-in has stopped working, so it cannot do anything. Open its page and choose Sign in again.`,
-    };
+    const text = `${who}'s ${provider} sign-in has stopped working, so it cannot do anything. Open its page and choose Sign in again.`;
+    return { kind: 'signin', provider, text, summary: text };
   }
   return null;
 }

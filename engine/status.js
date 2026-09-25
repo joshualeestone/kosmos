@@ -1558,9 +1558,16 @@ const CODEX_LIMIT_MARKERS = Object.freeze([
   /Your workspace is out of credits/i,
   /You['’]ve reached your workspace credit limit/i,
 ]);
-/* Only the last rows count: Codex redraws its empty prompt right under the message, and a limit
-   line further up the scrollback is from before the person fixed it. */
+/* Only the last rows count, and only while nothing has happened since: Codex redraws its empty
+   prompt (and a footer) right under the message, but once a newer turn shows (a message the person
+   sent, echoed after `›`, or an answer, drawn after `•`), the limit line is from before it was fixed. */
 const CODEX_LIMIT_ROWS = 12;
+function codexLimitStillCurrent(rows) {
+  let at = -1;
+  rows.forEach((r, i) => { if (CODEX_LIMIT_MARKERS.some((re) => re.test(r))) at = i; });
+  if (at < 0) return false;
+  return !rows.slice(at + 1).some((r) => /^\s*[›•]/.test(r) && !/^\s*›\s*Ask Codex to do anything/.test(r));
+}
 
 /**
  * Claude Code's workspace-trust dialog (#1629, point 3). OBSERVED, per this
@@ -3533,8 +3540,9 @@ function classify(pane, paneText) {
     }
     // #3723: out of usage or credits. Below working (a live turn means it is not stopped) and above
     // idle (Codex shows its empty prompt under the message, which would otherwise read as idle).
-    const codexRecent = codexTail.split('\n').filter((r) => r.trim()).slice(-CODEX_LIMIT_ROWS).join('\n');
-    if (CODEX_LIMIT_MARKERS.some((re) => re.test(codexRecent))) {
+    const codexRows = codexTail.split('\n').filter((r) => r.trim()).slice(-CODEX_LIMIT_ROWS);
+    const codexRecent = codexRows.join('\n');
+    if (codexLimitStillCurrent(codexRows)) {
       return {
         state: STATE.RATE_LIMITED,
         confidence: CONFIDENCE.SCRAPED,

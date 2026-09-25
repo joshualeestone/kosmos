@@ -270,6 +270,11 @@ test('#3723: an old limit line further up the scrollback does not hold a recover
   assert.equal(r.state, 'idle');
 });
 
+test('#3723: a short reply after the limit ends it (the person fixed it and the agent carried on)', () => {
+  const r = classify(pane({ command: 'node', runner: 'codex' }), `• You've hit your usage limit. Visit https://chatgpt.com/codex/settings/usage to purchase more credits\n› continue\n• Done.\n› Ask Codex to do anything\n  gpt-5.6-sol default`);
+  assert.equal(r.state, 'idle');
+});
+
 test('#3723: a live Codex turn beats a limit line (it is working, not stopped)', () => {
   const r = classify(pane({ command: 'node', runner: 'codex' }), `• You've hit your usage limit for GPT-5.\n${CODEX_WORKING}`);
   assert.equal(r.state, 'working');

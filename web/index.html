@@ -26950,9 +26950,14 @@ function dmRow(m, name) {
      name, so nobody takes it for the agent speaking or for something they sent. */
   if (m && m.kind === 'kosmos') {
     /* The vendor's link (e.g. where to add credits) is made clickable: the text is escaped FIRST,
-       then only https:// addresses in it become links, so nothing else in it can become markup. */
-    const linked = esc(m.text || '').replace(/https:\/\/[^\s"'<>&]+[^\s"'<>&.,;:!?)]/g,
-      (u) => '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>');
+       then only https:// addresses ON A KNOWN VENDOR HOST become links. The sentence is read from
+       the agent's screen, so any other address stays plain text: Kosmos's band must not lend its
+       authority to a link something else printed. */
+    const VENDOR = /^(?:[a-z0-9-]+\.)*(?:chatgpt\.com|openai\.com|claude\.ai|anthropic\.com)$/i;
+    const linked = esc(m.text || '').replace(/https:\/\/[^\s"'<>&]+[^\s"'<>&.,;:!?)]/g, (u) => {
+      const host = (u.slice(8).split(/[/?#:]/)[0] || '');
+      return VENDOR.test(host) ? '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>' : u;
+    });
     return '<div class="msg-valve dm-kosmos" data-mid="' + midOf(m) + '" role="status">' + linked + '</div>';
   }
   const whenStr = esc(pjWhen(m.at) || '');

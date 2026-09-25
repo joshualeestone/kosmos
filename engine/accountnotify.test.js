@@ -29,10 +29,10 @@ let fileN = 0;
 const newFile = () => nodePath.join(SANDBOX, `book-${++fileN}.json`);
 
 // A board: `ada` stopped by its account (or not), `pat` its manager (or not).
-function board(adaState, patState) {
+function board(adaState, patState, withPat) {
   const b = fleet.install([
     fleet.agent('ada', { state: adaState, displayName: 'Ada', role: 'Researcher' }),
-    fleet.agent('pat', { state: patState || 'idle', displayName: 'Pat', role: 'Project manager' }),
+    ...(withPat === false ? [] : [fleet.agent('pat', { state: patState || 'idle', displayName: 'Pat', role: 'Project manager' })]),
   ]);
   return b.agents;
 }
@@ -129,4 +129,52 @@ test('an idle board sends nothing and writes nothing', () => {
   const cards = board('idle');
   for (let i = 0; i < 3; i++) assert.equal(sweep(cards, file, (i + 1) * 60000).sent.length, 0);
   assert.equal(fs.existsSync(file), false);
+});
+
+test('a manager on a question or a permission prompt is not typed into; it is told once it is idle', () => {
+  const file = newFile();
+  let t = 1000;
+  let sent = [];
+  for (let i = 0; i < SEEN_SWEEPS + 1; i++) sent = sent.concat(sweep(board('rate_limited', 'needs_you'), file, t += 60000).sent);
+  assert.deepEqual(sent, [], 'typed into a manager waiting on a question (its Enter would answer it)');
+  const later = sweep(board('rate_limited', 'idle'), file, t += 60000).sent;
+  assert.deepEqual(later.map((m) => m.session), ['pat'], 'CONTROL: told once the manager is idle');
+});
+
+test('a project colleague whose role is not a manager is not interrupted', () => {
+  const file = newFile();
+  const cards = board('rate_limited');
+  const over = { reportsTo: () => null, projectsOf: () => [['ada', 'pat']], roleOf: () => 'Researcher' };
+  let sent = [];
+  for (let i = 0; i < SEEN_SWEEPS; i++) sent = sent.concat(sweep(cards, file, (i + 1) * 60000, undefined, over).sent);
+  assert.deepEqual(sent, []);
+});
+
+test('the notice to the manager never carries the agent\'s screen text', () => {
+  const file = newFile();
+  const cards = board('rate_limited');
+  let sent = [];
+  for (let i = 0; i < SEEN_SWEEPS; i++) sent = sent.concat(sweep(cards, file, (i + 1) * 60000).sent);
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(sent[0].text, /says:/, 'screen text reached another agent');
+});
+
+test('one partial board read (the agent missing) does not re-arm a told incident', () => {
+  const file = newFile();
+  let t = 1000;
+  for (let i = 0; i < SEEN_SWEEPS; i++) sweep(board('rate_limited'), file, t += 60000);
+  sweep(fleet.install([fleet.agent('pat', { state: 'idle', displayName: 'Pat', role: 'Project manager' })]).agents, file, t += 60000);
+  let sent = [];
+  for (let i = 0; i < SEEN_SWEEPS + 1; i++) sent = sent.concat(sweep(board('rate_limited'), file, t += 60000).sent);
+  assert.deepEqual(sent, [], 'told again after the agent was missing from one read');
+});
+
+test('with no manager it is recorded once and logged once, not every minute', () => {
+  const file = newFile();
+  const logged = [];
+  let t = 1000;
+  for (let i = 0; i < SEEN_SWEEPS + 3; i++) {
+    sweepOnce({ cards: board('rate_limited', 'idle', false), lookups: lookups({ reportsTo: () => null }), file, now: t += 60000, DELIVERY, deliver: () => ({ state: DELIVERY.PLACED }), log: (d) => logged.push(d) });
+  }
+  assert.equal(logged.filter((d) => d.act === 'no-manager').length, 1);
 });

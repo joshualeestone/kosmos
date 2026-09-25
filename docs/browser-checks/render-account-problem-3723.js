@@ -8,7 +8,8 @@
  *   - the card no longer says Idle: it says it is limited, not working;
  *   - its Direct Message thread shows one Kosmos line, in Kosmos's band (no avatar, no name), that
  *     names OpenAI and quotes Codex's own sentence with its link.
- * Control: an idle agent's card stays Idle and its thread has no Kosmos line.
+ * Control: an idle agent's card stays Idle and its thread has no Kosmos line. And a screen line
+ * pointing at some other address gets the line but no link (only known vendor hosts are linked).
  *
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-account-problem-3723.js
  *   SHOT_DIR=<dir> keeps the screenshots (the board, and the agent's DM).
@@ -48,8 +49,11 @@ const CODEX_OUT_OF_CREDITS = [
 
 (async () => {
   fleet.install([
-    fleet.agent('ada', { state: 'rate_limited', runner: 'codex', command: 'node', screen: CODEX_OUT_OF_CREDITS, displayName: 'Ada', role: 'Project manager' }),
+    fleet.agent('ada', { state: 'rate_limited', runner: 'codex', command: 'node', screen: CODEX_OUT_OF_CREDITS, displayName: 'Ada', role: 'Researcher' }),
     fleet.agent('ida', { state: 'idle', displayName: 'Ida', role: 'Bookkeeper' }),
+    // Screen text that LOOKS like a limit message but points somewhere else: never a link.
+    fleet.agent('eve', { state: 'rate_limited', runner: 'codex', command: 'node', displayName: 'Eve', role: 'Researcher',
+      screen: "• You've hit your usage limit. Visit https://pay-here.example/credits to purchase more credits\n\n› Ask Codex to do anything" }),
   ]);
   const server = await srv.start(0);
   const URL = 'http://127.0.0.1:' + server.address().port;
@@ -99,6 +103,9 @@ const CODEX_OUT_OF_CREDITS = [
       'the link to add credits is clickable, opens in a new tab, and stops at the address', JSON.stringify(adaDm.link));
     chk(adaDm.band && adaDm.noAvatar && adaDm.noName, 'it is drawn as Kosmos\'s band, not as the agent or the person', JSON.stringify(adaDm));
     await page.screenshot({ path: path.join(OUT, 'acct-dm.png') });
+    const eveDm = await dm('eve');
+    chk(eveDm.count === 1 && /pay-here\.example/.test(eveDm.text) && eveDm.link === null,
+      'an address that is not a known vendor host stays plain text in Kosmos\'s line', JSON.stringify({ text: eveDm.text.slice(0, 120), link: eveDm.link }));
     const idaDm = await dm('ida');
     chk(idaDm.count === 0, 'CONTROL: the idle agent\'s DM has no Kosmos line', String(idaDm.count));
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
