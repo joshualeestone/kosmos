@@ -4,8 +4,12 @@
 With AGENT_WORKFORCE_ANTIGRAVITY=1, creating an agent with provider 'antigravity' makes a launchd
 job whose supervisor starts Google's `agy` in the agent's tmux pane with its documented
 auto-approve flag, the agent's brief in AGENTS.md, no Claude trust or account written, and the
-board able to type into the pane. With the flag off (the default), nothing changes: 'antigravity'
-is refused as an unknown provider exactly as before, and no user-visible surface mentions it.
+board able to type into the pane. With the flag off (the default), no route can set up an
+Antigravity agent: 'antigravity' is refused as an unknown provider exactly as before, and no
+user-visible surface offers it. Recognising a pane that runs `agy` does NOT depend on the flag, on
+purpose: an agent set up while it was on must stay visible, messageable and adopted (not killed)
+after it is turned off. The one new effect with the flag off is therefore narrow: a Kosmos session
+whose pane runs `agy` reads as a live agent in state unknown rather than a stopped shell.
 
 ## Why
 Splinter 2026-09-25 04:47: take #3568's next step that does not need Josh's sign-in, the runner
@@ -42,7 +46,8 @@ only "sign in with your Google subscription" path that works for ordinary people
 - Supervisor adopt path: `agy` is in the live-agent allowlist beside codex, so a re-run of the
   supervisor adopts a live Antigravity session instead of killing it as a crashed shell.
 - The supervisor's per-variable forwarding loop skips CLAUDE_CONFIG_DIR for an agy pane, so an
-  account folder in the supervisor's own env is not handed to it either.
+  account folder in the supervisor's own env is not handed to it explicitly. A tmux server-global
+  CLAUDE_CONFIG_DIR still reaches the pane by ordinary tmux inheritance; agy does not read it.
 
 ## Changed
 engine/runners.js (resolveBin), engine/create.js (maps, flag, binPaths, create/setProvider/

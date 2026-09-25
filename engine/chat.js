@@ -1328,7 +1328,8 @@ function deliver(sessionName, raw, roster, envelope, trailer) {
        agent-comms cadence) for the core task-delivery mechanism, taken as a precaution
        rather than measured per-runner. Grok drives a full-screen TUI with its own
        composer, so the paste-swallow risk is the same class; the floor is the safe
-       default and a 0 here would be the unmeasured gamble. */
+       default and a 0 here would be the unmeasured gamble. #3568: antigravity takes the same
+       floor for the same reason, unmeasured like grok's. */
     (allowed.card.runner === 'codex' || allowed.card.runner === 'gemini' || allowed.card.runner === 'grok' || allowed.card.runner === 'antigravity') ? CODEX_ENTER_GAP_MS : 0,
   );
   submitGap(gapMs);
