@@ -3347,7 +3347,7 @@ function installJob(name, opts) {
     if (DRY_RUN) {
       return { ok: true, started: true, model: modelArgWin,
         guessed: { model: modelArgWin ? null : 'we do not know which model it was set to run on, so it will start on the default',
-          account: configDirWin ? null : 'it will run on your main Claude account' },
+          account: (configDirWin || isNonClaudeRunner(wantRunner)) ? null : 'it will run on your main Claude account' },
         because: 'set up and started now' };
     }
     /* 🔑 ONE ACT NOW, AND THE PROMISE IS NO LONGER SEPARABLE FROM THE FACT (7c-2).
@@ -3367,7 +3367,7 @@ function installJob(name, opts) {
       atLogin: true,
       guessed: {
         model: modelArgWin ? null : 'we do not know which model it was set to run on, so it will start on the default',
-        account: configDirWin ? null : 'it will run on your main Claude account',
+        account: (configDirWin || isNonClaudeRunner(wantRunner)) ? null : 'it will run on your main Claude account',
       },
       because: 'set up and started now, and it will start again at every login',
     };
