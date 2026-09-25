@@ -1,0 +1,45 @@
+# Plan: #3745, reply to a specific message in a project room
+
+## Finished looks like
+In a project room, any post has a Reply button in its hover bar. Clicking it shows "Replying to
+<who>: <first line>" above the composer, with an x to cancel, and moves focus to the input. The
+posted reply shows a compact header naming the post it answers; clicking it scrolls to the original
+and briefly highlights it (or says it is gone, or hidden by the search). Every agent the reply is
+delivered to is told which post is answered and its first words. It is stored with the post, so it
+survives reloads, on Mac and Windows (one store, one server, one page).
+
+## Why
+Josh 2026-09-25 09:30: "it would be cool to have a 'reply' button to a certain message so that you
+could reference a message in a project to reply to it". Splinter filed #3745 with the shape.
+
+## Measured before building
+- Room posts already have stable ids (mN) and agents already post with `--in-reply-to <id>`
+  (#3224) on both CLIs, but the server only used it to refuse a wrong-room reply: nothing was stored
+  or shown. The operator's room route took no reply field.
+
+## Change
+- engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
+  same room; each agent's envelope gains " · answers mK (<who>: "<first words>")" (brackets, quotes
+  and line breaks removed, 60 characters, left out if it reads like a delivery marker).
+- server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
+  posting); the agent route passes the id it already checks; the room read returns `replyTo`;
+  `kosmos room` prints "(answering [mK])".
+- web/index.html: Reply in the room hover bar (not the DM thread, which shares the bar); the
+  "Replying to" strip, per project like drafts, cleared on send and followed on project switch;
+  the header on a reply and the jump with a highlight; posts sent with `reply_to`.
+
+## Decided
+- An agent's `kosmos post --in-reply-to` (already told to agents in every envelope) is now stored
+  too, so agents' answers show the header as well. Rejected: storing only the person's replies, which
+  would make the same field mean two things. Weakest premise: that agents' answers carrying a header
+  reads as helpful rather than busy; the design owner can narrow it to the person's replies only.
+- No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
+
+## Not in this PR
+- Agent Direct Messages (the card says: a follow-up card).
+
+## Tests
+engine/messages.test.js (stored, envelope, other-room and missing ids, the clause's cleaning);
+server.projects.test.js (route: reply stored and returned, `kosmos room` shows it, bad and orphan ids
+refused); browser check render-room-reply-3745 (the whole flow on a real board, including what the
+agent is typed; red controls for the envelope clause, the route, and the hover-bar CSS).

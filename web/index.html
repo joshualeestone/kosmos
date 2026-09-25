@@ -5655,6 +5655,16 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
              display: inline-flex; align-items: center; gap: 2px; opacity: 0;
              pointer-events: none; transition: opacity .12s ease; }
 .msg:hover .rxn-quick, .rxn-quick:focus-within { opacity: 1; pointer-events: auto; }
+/* #3745: replying to a room post. */
+.rxn-reply { font: inherit; font-size: .75rem; border: 1px solid var(--k-rule); background: var(--k-surface); color: var(--k-ink-2); border-radius: 999px; padding: 1px 10px; margin-left: 4px; cursor: pointer; }
+.rxn-reply:hover, .rxn-reply:focus-visible { color: var(--k-ink); border-color: var(--k-ink-2); }
+.pj-replying { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border-left: 3px solid var(--gold-deep); background: var(--k-surface); color: var(--k-ink-2); font-size: .8125rem; border-radius: 4px; }
+.pj-replying[hidden] { display: none; }
+.pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0 4px; }
+.msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; opacity: .8; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-replyto.gone { cursor: default; font-style: italic; }
+.msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
 .rxn-more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
             border-radius: 100px; border: 1px solid var(--k-rule); background: transparent;
             cursor: pointer; padding: 0; }
@@ -12856,6 +12866,8 @@ window.kosmosMeasureScrollbarWidth();
            The `@` picker still opens on typing @ (asserted in
            web.mention-picker.test.js); the composer hint that named it was
            removed in #2711 item 9. -->
+      <!-- #3745: "Replying to <name>: <first words>" with an x, while a reply is being written. -->
+      <div class="pj-replying" id="pj-reply" hidden></div>
       <div class="composer">
         <div class="composerbox">
           <!-- ⚠️ THE PLACEHOLDER CARRIES THE @name MECHANISM (Josh, 6.59 QA
@@ -45497,9 +45509,30 @@ document.getElementById('pj-room').addEventListener('click', async (e) => {
     }
     return;
   }
+  if (e.target.closest('.rxn-reply')) { pjReplyStart(box.getAttribute('data-post')); return; }
   const btn = e.target.closest('.rxn, .rxn-pick');
   if (!btn || !PJ_CURRENT) return;
   await rxnToggle(PJ_CURRENT, box, btn.getAttribute('data-emoji'));
+});
+
+/* #3745: a reply's header jumps to the post it answers and briefly highlights it. A post the
+   search is hiding says so; a post that is gone was already drawn as unavailable. */
+document.getElementById('pj-room').addEventListener('click', (e) => {
+  const head = e.target && e.target.closest ? e.target.closest('.msg-replyto[data-jump]') : null;
+  if (!head) return;
+  const id = head.getAttribute('data-jump');
+  const box = document.querySelector('#pj-room .rxns[data-post="' + CSS.escape(id) + '"]');
+  const row = box ? box.closest('.msg') : null;
+  if (!row) { pjRoomAnnounce(PJ_ROOM_POSTS.has(id) ? 'That message is hidden by your search.' : 'The original message is unavailable.'); return; }
+  row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  row.classList.remove('msg-flash'); void row.offsetWidth; row.classList.add('msg-flash');
+  setTimeout(() => row.classList.remove('msg-flash'), 1800);
+});
+document.getElementById('pj-reply').addEventListener('click', (e) => {
+  if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
+  delete PJ_REPLY[PJ_CURRENT];
+  pjReplyPaint(PJ_CURRENT);
+  document.getElementById('pj-post').focus();
 });
 
 /* #3650: reactions in a Direct Message. The same pills, quick bar and shared picker as
@@ -45709,6 +45742,7 @@ function openProject(id) {
        previous project's thread never painted under the new name. */
     document.getElementById('pj-post').value = PJ_ROOM_DRAFTS[id] || '';
     attachPaint(ATTACH_ROOM);   // this project's pending files, not the last one's
+    pjReplyPaint(id);           // #3745: this project's pending reply, not the last one's
     /* A parked draft comes back at the height it was written at: the grow
        runs on `input`, and setting `.value` in code fires no such event. */
     pjGrowComposer(document.getElementById('pj-post'));
@@ -45781,6 +45815,36 @@ function openProject(id) {
    built from the outcomes the engine returns -- a post to three that
    reaches two must never render as sent. */
 const PJ_ROOM_DRAFTS = {};
+/* #3745: the post a reply is answering, one per project (like the drafts): { id, who, words }. */
+const PJ_REPLY = {};
+/* #3745: the room's posts by id, refreshed on every paint, so a reply's header can name the post it
+   answers and the jump can tell "gone" from "hidden by your search". */
+let PJ_ROOM_POSTS = new Map();
+/* A post's first line, for the reply strip and the reply header. */
+function pjReplyWords(text) {
+  const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  return line.length > 80 ? line.slice(0, 80).trimEnd() + '\u2026' : line;
+}
+function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : pjNameOf(p, m && m.from); }
+/* The strip above the composer, for the project on screen. */
+function pjReplyPaint(projectId) {
+  const el = document.getElementById('pj-reply');
+  if (!el) return;
+  const r = projectId ? PJ_REPLY[projectId] : null;
+  if (!r) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = '<span class="pj-replying-t">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
+    + '<button type="button" class="pj-replying-x" aria-label="Stop replying">\u00d7</button>';
+}
+function pjReplyStart(postId) {
+  const p = pjById(PJ_CURRENT);
+  const m = PJ_ROOM_POSTS.get(postId);
+  if (!p || !m || !PJ_CURRENT) return;
+  PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
+  pjReplyPaint(PJ_CURRENT);
+  const input = document.getElementById('pj-post');
+  if (input) input.focus();
+}
 let PJ_ROOM_GEN = 0;
 let PJ_POSTING = false;
 
@@ -45992,7 +46056,7 @@ const RXN_DEFAULTS = ['\u{1F44D}', '\u{2764}\u{FE0F}', '\u{1F525}'];
    carried thousands of dead nodes. The full list now lives in ONE shared `#rxn-picker`
    (rxnPickerEl / rxnPickerBuild below), the same shape the composer's `#pj-emoji`
    panel already uses, opened beside whichever post's smiley was clicked. */
-function rxnsInner(list) {
+function rxnsInner(list, withReply) {
   const pills = (Array.isArray(list) ? list : []).map((r) => {
     const e = String(r && r.emoji ? r.emoji : '');
     if (!e) return '';
@@ -46012,8 +46076,10 @@ function rxnsInner(list) {
      smiley (`.rxn-more`) that opens the full picker -- the Discord shape he asked
      for. Existing pills stay visible always; only the `.rxn-quick` bar is hover-
      gated. #2834: the smiley opens the SHARED `#rxn-picker`, not an inline one. */
+  /* #3745: Reply, in the same hover bar, for a ROOM post only (the DM thread shares this bar). */
+  const reply = withReply ? '<button class="rxn-reply" type="button" aria-label="Reply to this message">Reply</button>' : '';
   return pills
-    + '<span class="rxn-quick">' + quicks
+    + '<span class="rxn-quick">' + quicks + reply
     + '<button class="rxn-more" type="button" aria-label="More reactions" aria-expanded="false">'
     + '<span class="rxn-more-glyph" aria-hidden="true">\u{1F600}</span></button>'
     + '</span>';
@@ -46021,12 +46087,12 @@ function rxnsInner(list) {
 function pjReactions(m) {
   const id = String(m && m.id ? m.id : '');
   if (!id) return '';
-  return '<div class="rxns" data-post="' + esc(id) + '">' + rxnsInner(m && m.reactions) + '</div>';
+  return '<div class="rxns" data-post="' + esc(id) + '">' + rxnsInner(m && m.reactions, true) + '</div>';
 }
 /* Repaint one post's reaction row in place from a fresh list (the react route's
    response), so a toggle updates its own row without a full room re-fetch. */
 function repaintReactions(box, list) {
-  if (box) box.innerHTML = rxnsInner(list);
+  if (box) box.innerHTML = rxnsInner(list, box.hasAttribute('data-post'));   // a room row keeps its Reply
 }
 /* #2700: fold a run of consecutive room refusals that share one reason into a
    single 'refused-group' row, so a valve-stopped busy room shows ONE band
@@ -46171,11 +46237,20 @@ function pjRoomRow(m, p) {
      timestamp only ever appear alongside a real message. The name also carries
      data-open-agent (click-to-open, wired on the thread). */
   const nameEl = (!isOp && name) ? '<b class="msg-nm" data-open-agent="' + esc(m.from) + '">' + esc(name) + '</b>' : '';
+  /* #3745: the post this one answers, as a compact header that jumps to it. */
+  let replyEl = '';
+  if (typeof m.replyTo === 'string' && m.replyTo) {
+    const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
+    replyEl = orig
+      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="Go to the message this answers">'
+        + '<b>' + esc(pjReplyWho(p, orig)) + '</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
+      : '<span class="msg-replyto gone">Original message unavailable</span>';
+  }
   const timeEl = whenStr ? '<span class="msg-t">' + whenStr + '</span>' : '';
   const hasBubble = bd;
   return '<div class="msg' + (isOp ? ' you' : '') + '">' + av
     + '<div class="msg-b">'
-    + (hasBubble ? '<div class="msg-bd">' + nameEl + bd + timeEl + '</div>' : '')
+    + (hasBubble ? '<div class="msg-bd">' + nameEl + replyEl + bd + timeEl + '</div>' : '')
     + pjReactions(m) + '</div></div>';
 }
 
@@ -46483,6 +46558,7 @@ function paintRoom(body) {
      ever hoisted above that loop, the group would read as a single speaker
      keyed on an array. Keep this the last transform before the render, and
      those consumers keep seeing only real message kinds. */
+  PJ_ROOM_POSTS = new Map(allRows.filter((r) => r && r.kind === 'post' && typeof r.id === 'string').map((r) => [r.id, r]));   // #3745
   const rows = pjFoldRoomRows(shown).map((m) => pjRoomRow(m, p) + pjUnansweredLine(m, p, body.unanswered)).join('');
   /* An unreadable record is SAID, ahead of whatever could be read --
      no-state-as-silence, the same rule as every list on this app. */
@@ -46627,10 +46703,13 @@ async function pjPostSend(attachment) {
     pjRoomAnnounce(line);
   };
   try {
+    const replying = PJ_REPLY[sentProject] || null;   // #3745: the post this answers, if any
     const res = await fetch('/api/project/' + encodeURIComponent(sentProject) + '/room', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(pendingIds.length ? { text, attachments: pendingIds } : { text }),
+      body: JSON.stringify(Object.assign({ text },
+        pendingIds.length ? { attachments: pendingIds } : {},
+        replying ? { reply_to: replying.id } : {})),   // #3745
     });
     const body = await res.json().catch(() => ({}));
     const d = (body && body.delivery) || {};
@@ -46646,6 +46725,7 @@ async function pjPostSend(attachment) {
     if (PJ_CURRENT === sentProject && input.value.trim() === sentText) pjComposerReset(input);
     if ((PJ_ROOM_DRAFTS[sentProject] || '').trim() === sentText) delete PJ_ROOM_DRAFTS[sentProject];
     if (pendingIds.length) attachClear(ATTACH_ROOM, sentProject);   // the files went with it; the composer repaints if it is this project
+    if (replying && PJ_REPLY[sentProject] && PJ_REPLY[sentProject].id === replying.id) { delete PJ_REPLY[sentProject]; if (PJ_CURRENT === sentProject) pjReplyPaint(sentProject); }
     if (PJ_CURRENT === sentProject) msg.textContent = '';
     /* The headline carries the aggregate: "Posted." over a partial
        delivery would say more on the audio channel than the engine did. */
