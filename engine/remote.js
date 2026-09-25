@@ -403,7 +403,9 @@ function startChild() {
       // Not "the tunnel could not start": it can, it just shows a board that is not signed in.
       process.stderr.write('remote: could not find the board token file: ' + (err && err.message) + '\n');
     }
-    const env = tokenFile ? { ...process.env, KOSMOS_BOARD_TOKEN_FILE: tokenFile } : { ...process.env };
+    const env = { ...process.env };
+    delete env.KOSMOS_BOARD_TOKEN_FILE;   // never a stale one inherited from the launcher
+    if (tokenFile) env.KOSMOS_BOARD_TOKEN_FILE = tokenFile;
     spawned = spawn(BIN(), args, { stdio: ['ignore', 'ignore', 'inherit'], env });
   } catch (err) {
     restartBecause = 'the tunnel program could not be started: ' + (err && err.message);

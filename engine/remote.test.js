@@ -852,6 +852,7 @@ test('#3838: the tunnel is told where the board token file is, by environment, n
   const run = recorded().find((c) => c[0] === 'run');
   assert.ok(run, 'fixture: run reached the binary');
   assert.ok(!run.includes('--board-token-file'), 'the path went on argv, which an older bundled tunnel would refuse');
+  assert.ok(!run.some((a) => String(a).includes('board.token')), 'the token file went on argv under some spelling: ' + JSON.stringify(run));
   remote.setOn(false);
 });
 
