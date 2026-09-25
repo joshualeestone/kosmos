@@ -9,7 +9,10 @@ Antigravity agent: 'antigravity' is refused as an unknown provider exactly as be
 user-visible surface offers it. Recognising a pane that runs `agy` does NOT depend on the flag, on
 purpose: an agent set up while it was on must stay visible, messageable and adopted (not killed)
 after it is turned off. The one new effect with the flag off is therefore narrow: a Kosmos session
-whose pane runs `agy` reads as a live agent in state unknown rather than a stopped shell.
+whose pane runs `agy` reads as a live agent in state unknown rather than a stopped shell. (One
+more, and deliberate: an imported entry recorded as antigravity used to fall back to Claude and is
+now refused while the flag is off, rather than putting Claude in an agy folder. Tested in
+engine/worldstarts.test.js.)
 
 ## Why
 Splinter 2026-09-25 04:47: take #3568's next step that does not need Josh's sign-in, the runner
@@ -42,7 +45,8 @@ only "sign in with your Google subscription" path that works for ordinary people
 - The Antigravity program must be named `agy`: the board (status.isAntigravityCommand) and the
   supervisor's adopt check recognise the pane by that command. Enforced, not just documented:
   create, switch and backfill refuse any other name with a sentence saying why, and resolveBin
-  reports such an override as not present.
+  reports such an override as not present. The name checked is the real file after symlinks
+  (runners.agyRealName), because that is what the pane shows.
 - Supervisor adopt path: `agy` is in the live-agent allowlist beside codex, so a re-run of the
   supervisor adopts a live Antigravity session instead of killing it as a crashed shell.
 - The supervisor's per-variable forwarding loop skips CLAUDE_CONFIG_DIR for an agy pane, so an
@@ -73,7 +77,10 @@ install. Also left, and the same for Gemini and Grok today: `kosmos whoami`'s li
 (engine/runningas.js) knows only claude and codex, so for an agy agent it says nothing like Claude
 or Codex is running and falls back to the recorded runner; and the "cannot reach a Claude
 subscription" banner (server.js someAgentNeedsClaude) excludes only codex, so an agy-only machine
-could still show it. Both belong with the UI slice, for every non-Claude runner at once.
+could still show it; and the Claude login-expiry advisories (engine/status.js
+computeLoginAdvisories) read every named pane's CLAUDE_CONFIG_DIR, which an agy pane can inherit
+from the tmux server, so an agy agent could be listed in a Claude sign-in warning. All three belong
+with the UI slice, for every non-Claude runner at once.
 
 **Before the flag is turned on anywhere but a test machine:** the board page does not know the
 'antigravity' runner yet (its provider and label helpers fall to their default), so an agy card

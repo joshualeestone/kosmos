@@ -836,6 +836,17 @@ test('#3568: resolveBin(antigravity) is env override, then the vendor path ~/.lo
     r = runners.resolveBin('antigravity');
     assert.equal(r.present, false, 'a runnable file not called agy must not count as present');
     assert.match(r.because, /called agy/);
+    // A symlink CALLED agy that points at a versioned file: the pane shows the real file's name,
+    // so it is refused too. The link's own name is not what tmux reports.
+    const link = nodePath.join(SANDBOX, 'env', 'link', 'agy');
+    fs.mkdirSync(nodePath.dirname(link), { recursive: true });
+    fs.rmSync(link, { force: true });
+    fs.symlinkSync(renamed, link);
+    process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = link;
+    r = runners.resolveBin('antigravity');
+    assert.equal(r.present, false, 'a symlink named agy onto agy-1.2.10 would show agy-1.2.10 in the pane');
+    assert.equal(runners.agyRealName(link), 'agy-1.2.10');
+    fs.rmSync(link, { force: true });
     fs.rmSync(renamed, { force: true });
   } finally {
     if (prevBin === undefined) delete process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN; else process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN = prevBin;

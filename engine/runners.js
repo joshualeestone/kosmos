@@ -440,6 +440,13 @@ function homeDir() {
  * homeDir() rather than above the function it documents, so it described the
  * wrong thing to any reader who trusted its position.
  */
+/* #3568: the name the pane will show for an agy path. tmux reports the file that runs, after
+   symlinks, so a link called agy that points at agy-1.2.10 shows agy-1.2.10. Falls back to the
+   given name when the path cannot be resolved (it does not exist yet). */
+function agyRealName(bin) {
+  const given = String(bin || '');
+  try { return path.basename(fs.realpathSync(given)); } catch { return path.basename(given); }
+}
 function resolveBin(provider, opts) {
   if (provider === 'claude') {
     // Same authoritative-override contract as openai, with Claude's own
@@ -510,7 +517,7 @@ function resolveBin(provider, opts) {
     const envAgy = process.env.AGENT_WORKFORCE_ANTIGRAVITY_BIN;
     if (envAgy) {
       // A pane running any other name is invisible to the board and the supervisor, so say so here.
-      if (path.basename(envAgy) !== 'agy') {
+      if (agyRealName(envAgy) !== 'agy') {
         return { bin: envAgy, present: false, managed: false, overridden: true, envName: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN',
           because: 'AGENT_WORKFORCE_ANTIGRAVITY_BIN must name a file called agy, or Kosmos cannot see the agent running' };
       }
@@ -1457,4 +1464,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { MANIFEST, CODEX_WIN32, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { MANIFEST, CODEX_WIN32, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };

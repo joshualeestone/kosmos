@@ -862,7 +862,9 @@ function providerLabel(provider) {
 /* #3568: the Antigravity runner (Google's agy) is built but OFF until an operator opts in with
    AGENT_WORKFORCE_ANTIGRAVITY=1: it has not yet been run signed in (the sign-in is the person's
    own, in the agent's pane), so its launch and screen are unmeasured. Read at call time so a test
-   can flip it. Where it is checked is listed in .claude/plans/agy-runner-3568.md. */
+   can flip it. Checked by every route that sets one up: createAgentInner, setProvider, installJob
+   (which backfill, repair, connect and an import's first start all reach) and connect's provider
+   hint in engine/discover.js. Recognising a running agy pane does not depend on it. */
 function antigravityEnabled() {
   return process.env.AGENT_WORKFORCE_ANTIGRAVITY === '1';
 }
@@ -2915,7 +2917,7 @@ function runnerRunnable(p) { return runners.isRunnable(p); }
 /* #3568: the board and the supervisor recognise an Antigravity pane by the command name `agy`, so
    a binary under any other name would start an agent nobody can see. Refused with this sentence. */
 const AGY_NAME_REFUSAL = 'the Antigravity program must be named agy, or Kosmos cannot see the agent running';
-function agyNameOk(bin) { return path.basename(String(bin || '')) === 'agy'; }
+function agyNameOk(bin) { return runners.agyRealName(bin) === 'agy'; }
 
 /**
  * Where the two things an agent needs actually live on this computer.
@@ -3260,7 +3262,7 @@ function installJob(name, opts) {
   const wantRunner = (opts && opts.runner) || recordedRunner(clean);
   // #3568: the flag holds on this route too (connect, repair and backfill all reach installJob).
   if (wantRunner === 'antigravity' && !antigravityEnabled()) {
-    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, and setting up Antigravity agents is switched off in this Kosmos, so it cannot be set up again here` };
+    return { ok: false, because: `${spokenName(clean)} runs on Antigravity, and setting up Antigravity agents is switched off in this Kosmos, so it cannot be set up here while that is off` };
   }
   if (wantRunner === 'antigravity' && jobPlatform === 'win32') {
     return { ok: false, because: REFUSE_ANTIGRAVITY_WIN32 };
