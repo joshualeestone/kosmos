@@ -2781,6 +2781,15 @@ test('#3745: a room post can reply to another post in the same room, and only th
     assert.equal(JSON.parse(gone.body).delivery.state, 'could_not');
     const after = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
     assert.equal(after.length, rows.length, 'a reply to nothing was posted');
+    // A post in ANOTHER room is refused the same way: never posted pointing across rooms.
+    const dir2 = folder('other-room');
+    const other = JSON.parse((await post('/api/projects', { name: 'Other room', folder: dir2, agents: ['zeta'], description: 'A briefed test project.' })).body).project;
+    assert.equal((await post(`/api/project/${other.id}/room`, { text: 'over here' })).status, 200);
+    const otherId = JSON.parse((await req(`/api/project/${other.id}/room`)).body).rows.filter((r) => r.kind === 'post').slice(-1)[0].id;
+    const across = await post(`/api/project/${project.id}/room`, { text: 'across rooms', reply_to: otherId });
+    assert.equal(JSON.parse(across.body).delivery.state, 'could_not', across.body);
+    const final = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
+    assert.equal(final.length, rows.length, 'a reply to another room\'s post was posted');
   });
 });
 

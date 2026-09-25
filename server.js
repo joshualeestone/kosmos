@@ -2500,7 +2500,7 @@ function sendRoomPostAsAgent({ fromPane, sender, project, text, replyExpected, i
     projectName: found.name,
     text,
     replyExpected,
-    // #3745: kept on the post, so the room shows what it answers (checked to be in this room above).
+    // #3745: kept on the post, so the room shows what it answers. The engine re-checks it is a post in this room.
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
   }, roster, members);
 }
@@ -13864,7 +13864,7 @@ const server = http.createServer((req, res) => {
             return;
           }
           if (inRoom !== found.id) {
-            sendJson(res, 200, { delivery: { state: 'could_not', because: 'the message you are replying to is not in this room any more, so nothing was posted' } });
+            sendJson(res, 200, { delivery: { state: 'could_not', because: 'the message you are replying to is not in this room, so nothing was posted. Press \u00d7 on "Replying to" to post it as a new message.' } });
             return;
           }
           replyTo = body.reply_to;

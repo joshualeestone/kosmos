@@ -20,7 +20,7 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 ## Change
 - engine/messages.js sendPost: `replyTo` is stored on the post only when it names a post in the
   same room; each agent's envelope gains " · answers mK (<who>: "<first words>")" (brackets, quotes
-  and line breaks removed, 60 characters, left out if it reads like a delivery marker).
+  and line breaks and the envelope's " · " separator removed, 60 characters).
 - server.js: the room route takes `reply_to` (must be `mN` and in this room, else refused without
   posting); the agent route passes the id it already checks; the room read returns `replyTo`;
   `kosmos room` prints "(answering [mK])".
@@ -41,5 +41,6 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
 ## Tests
 engine/messages.test.js (stored, envelope, other-room and missing ids, the clause's cleaning);
 server.projects.test.js (route: reply stored and returned, `kosmos room` shows it, bad and orphan ids
-refused); browser check render-room-reply-3745 (the whole flow on a real board, including what the
-agent is typed; red controls for the envelope clause, the route, and the hover-bar CSS).
+refused, including a post in another room); browser check render-room-reply-3745 (the whole flow on a
+real board, including what the agent is typed). Perturbed by hand and seen to go red: the engine's
+same-room lookup, the route's same-room check, and the hover-bar CSS placement.

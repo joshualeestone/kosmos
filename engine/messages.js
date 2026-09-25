@@ -192,11 +192,13 @@ const MARKERS = [
  */
 function answeredClause(row) {
   if (!row || typeof row.id !== 'string') return '';
-  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(/[\[\]\r\n]/g, '').slice(0, 40);
+  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(/[\[\]"\r\n\u00b7]/g, '').slice(0, 40);
   let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
-  words = words.replace(/[\[\]"\r\n]/g, '').replace(/\s+/g, ' ').trim();
+  /* Brackets (every delivery marker opens with one), quotes (they close this clause) and the
+     envelope's own " · " separator are removed, so the words cannot pose as envelope fields. */
+  words = words.replace(/[\[\]"\r\n\u00b7]/g, '').replace(/\s+/g, ' ').trim();
   if (words.length > 60) words = words.slice(0, 60).trimEnd() + '…';
-  if (!words || markerProblem(words)) return ' \u00b7 answers ' + row.id;
+  if (!words) return ' \u00b7 answers ' + row.id;
   return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
 }
 
@@ -2128,7 +2130,6 @@ function projectOfPost(id) {
 }
 
 module.exports = {
-  _answeredClause: answeredClause, // #3745: for its test only
   quotedSegments, quoteWorthy, QUOTE_MIN_CHARS, QUOTE_MIN_WORDS,
   projectOfPost,
   react, reactionsFor, normalizeReactionEmoji,

@@ -53,9 +53,13 @@ function chk(ok, label, extra) {
       AGENT_WORKFORCE_FAKE_SCREEN: roots.DATA + '/fake-screen' },
     stdio: 'ignore',
   });
-  await new Promise((r) => setTimeout(r, 1200));
-  const browser = await chromium.launch({ headless: process.env.HEADED === '0' });
+  let browser = null;
   try {
+    for (let i = 0; i < 50; i++) {   // wait for the board to answer, not a fixed sleep
+      try { if ((await fetch('http://127.0.0.1:' + PORT + '/api/projects')).ok) break; } catch { /* not up yet */ }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    browser = await chromium.launch({ headless: process.env.HEADED === '0' });
     const p = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
     const errs = [];
     p.on('pageerror', (e) => errs.push(String(e)));
@@ -81,7 +85,8 @@ function chk(ok, label, extra) {
     // The Reply button lives in the hover bar: hidden until the post is hovered (the page's own CSS).
     await p.mouse.move(5, 5);
     const restOpacity = await p.evaluate(() => {
-      const q = document.querySelector('#pj-room .rxns .rxn-quick');
+      const b = document.querySelector('#pj-room .rxns .rxn-reply');
+      const q = b && b.closest('.rxn-quick');
       return q ? Number(getComputedStyle(q).opacity) : null;
     });
     chk(restOpacity === 0, 'the Reply button is in the hover bar, hidden until the post is hovered', String(restOpacity));
@@ -138,8 +143,9 @@ function chk(ok, label, extra) {
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
     chk(errs.length === 0, 'no page errors', errs.join(' | '));
   } finally {
-    await browser.close();
+    if (browser) await browser.close();
     srv.kill();
+    for (const d of Object.values(roots)) fs.rmSync(d, { recursive: true, force: true });
   }
   console.log(`screenshots: ${OUT}`);
   if (fail.length) { for (const f of fail) console.error('  FAIL  ' + f); }

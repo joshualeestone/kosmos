@@ -45764,6 +45764,7 @@ function openProject(id) {
     const roomBox = document.getElementById('pj-room');
     roomBox.__lastRoom = undefined;
     roomBox.__lastBody = undefined;
+    PJ_ROOM_POSTS_OF = null;   // #3745: the posts on screen are the last project's until this one paints
     // A query is a reading posture, not project state: carried across
     // projects it would hide another room's posts silently. The
     // transition flag resets with it, or project B's first no-match
@@ -45820,6 +45821,7 @@ const PJ_REPLY = {};
 /* #3745: the room's posts by id, refreshed on every paint, so a reply's header can name the post it
    answers and the jump can tell "gone" from "hidden by your search". */
 let PJ_ROOM_POSTS = new Map();
+let PJ_ROOM_POSTS_OF = null;   // which project PJ_ROOM_POSTS was painted for
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
   const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
@@ -45839,7 +45841,8 @@ function pjReplyPaint(projectId) {
 function pjReplyStart(postId) {
   const p = pjById(PJ_CURRENT);
   const m = PJ_ROOM_POSTS.get(postId);
-  if (!p || !m || !PJ_CURRENT) return;
+  // A post still on screen from the project just left is not this room's (the new room has not painted yet).
+  if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) return;
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
   pjReplyPaint(PJ_CURRENT);
   const input = document.getElementById('pj-post');
@@ -46242,7 +46245,7 @@ function pjRoomRow(m, p) {
   if (typeof m.replyTo === 'string' && m.replyTo) {
     const orig = (typeof PJ_ROOM_POSTS !== 'undefined' && PJ_ROOM_POSTS.get) ? PJ_ROOM_POSTS.get(m.replyTo) : null;
     replyEl = orig
-      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="Go to the message this answers">'
+      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc('Answers ' + pjReplyWho(p, orig) + ': ' + pjReplyWords(orig.text) + '. Go to that message') + '">'
         + '<b>' + esc(pjReplyWho(p, orig)) + '</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
   }
@@ -46559,6 +46562,7 @@ function paintRoom(body) {
      keyed on an array. Keep this the last transform before the render, and
      those consumers keep seeing only real message kinds. */
   PJ_ROOM_POSTS = new Map(allRows.filter((r) => r && r.kind === 'post' && typeof r.id === 'string').map((r) => [r.id, r]));   // #3745
+  PJ_ROOM_POSTS_OF = p ? p.id : null;
   const rows = pjFoldRoomRows(shown).map((m) => pjRoomRow(m, p) + pjUnansweredLine(m, p, body.unanswered)).join('');
   /* An unreadable record is SAID, ahead of whatever could be read --
      no-state-as-silence, the same rule as every list on this app. */

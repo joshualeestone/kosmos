@@ -2320,19 +2320,38 @@ test('#3745: a reply to a post in another room, or to nothing, records no replyT
   withFleet(room3(), (board) => {
     armSender('mara-discord');
     arm([]);
-    const elsewhere = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'first' }, board.agents, MEMBERS);
-    const tmux = arm([]);
+    const elsewhere = messages.sendPost({ fromPane: '%7', project: 'other-room', text: 'first' }, board.agents, MEMBERS);
+    assert.ok(elsewhere.id, 'CONTROL: the other room\'s post exists');
+    const here = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'here' }, board.agents, MEMBERS);
+    let tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to another room', replyTo: elsewhere.id }, board.agents, MEMBERS);
+    let rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[rows.length - 1].replyTo, undefined, 'a reply recorded a post in another room');
+    assert.ok(tmux.pastedMessages().every((m) => !m.includes('answers m')), 'named a post in another room');
+    tmux = arm([]);
     messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to nothing', replyTo: 'm999999' }, board.agents, MEMBERS);
-    const rows = messages.record().rows.filter((m) => m.kind === 'post');
+    rows = messages.record().rows.filter((m) => m.kind === 'post');
     assert.equal(rows[rows.length - 1].replyTo, undefined);
     assert.ok(tmux.pastedMessages().every((m) => !m.includes('answers m')), 'named a post that does not exist');
-    void elsewhere;
+    tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'CONTROL', replyTo: here.id }, board.agents, MEMBERS);
+    rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[rows.length - 1].replyTo, here.id, 'CONTROL: a reply in the same room is recorded');
   });
 });
 
-test('#3745: the quoted words cannot break the envelope or pose as a marker', () => {
-  const clause = messages._answeredClause;
-  assert.equal(clause({ id: 'm3', from: 'mara', text: 'has [brackets] and "quotes"\nsecond line' }), ' \u00b7 answers m3 (mara: "has brackets and quotes")');
-  assert.equal(clause({ id: 'm4', operator: true, from: 'you', text: 'x'.repeat(80) }), ' \u00b7 answers m4 (your operator: "' + 'x'.repeat(60) + '\u2026")');
-  assert.equal(clause(null), '');
+test('#3745: the quoted words cannot break the envelope: brackets, quotes and line breaks are removed, and it is kept short', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'has [brackets] and "quotes" \u00b7 project other \u00b7 ' + 'x'.repeat(80) + '\nsecond line' }, board.agents, MEMBERS);
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
+    const m = tmux.pastedMessages()[0] || '';
+    const clause = (m.match(/ \u00b7 answers m\d+ \(mara: "[^"]*"\)/) || [''])[0];
+    assert.ok(clause, 'no answers clause: ' + m.slice(0, 160));
+    assert.doesNotMatch(clause.slice(clause.indexOf('"') + 1, -2), /[\[\]"\n\u00b7]/, 'the quoted words kept a bracket, a quote, a line break or the envelope separator');
+    assert.ok(clause.includes('\u2026'), 'a long first line is cut short');
+    assert.doesNotMatch(clause, /second line/);
+  });
 });
