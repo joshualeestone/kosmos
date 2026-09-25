@@ -65,7 +65,7 @@ function bornMissingJob(name, provider) {
   fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
   fs.mkdirSync(create.workerDir(name), { recursive: true });
   store.writeProfile(name, { provider });
-  const brief = provider === 'google' ? 'GEMINI.md' : provider === 'xai' ? 'AGENTS.md' : 'CLAUDE.md';
+  const brief = create.briefFilename(create.providerRunner(provider));
   fs.writeFileSync(nodePath.join(create.workerDir(name), brief), '# brief\n', 'utf8');
   return name;
 }

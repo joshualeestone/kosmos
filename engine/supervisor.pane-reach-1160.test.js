@@ -64,6 +64,22 @@ test('a codex agent does not, because the variable is not its runner\'s', () => 
   assert.equal(paneEnvFor('codex'), '', 'a codex pane carries no claude-only variable');
 });
 
+/* #3568: the per-var forwarding loop, RUN like the guard above: an agy pane never receives a
+   CLAUDE_CONFIG_DIR from the supervisor's env, and a claude pane still does. */
+function forwardedFor(runner) {
+  const m = script().match(/  for _var in HOME [^\n]*; do\n[\s\S]*?\n  done\n/);
+  assert.ok(m, 'the forwarding loop is gone from the supervisor');
+  const frag = `PANE_ENV=()\nRUNNER=${runner}\nCLAUDE_CONFIG_DIR=/acct\nHOME=/h\n${m[0]}printf '%s\\n' "\${PANE_ENV[@]:-}"\n`;
+  return execFileSync('/bin/bash', ['-c', frag], { encoding: 'utf8', env: { PATH: process.env.PATH } }).trim();
+}
+
+test('the forwarding loop hands CLAUDE_CONFIG_DIR to a claude pane and not to an agy pane (#3568)', () => {
+  assert.match(forwardedFor('claude'), /CLAUDE_CONFIG_DIR=\/acct/, 'CONTROL: a claude pane still gets its account folder');
+  const agy = forwardedFor('antigravity');
+  assert.doesNotMatch(agy, /CLAUDE_CONFIG_DIR/, 'an agy pane carries no Claude account folder');
+  assert.match(agy, /HOME=\/h/, 'CONTROL: the rest of the loop still runs for an agy pane');
+});
+
 test('an Antigravity agent does not either (#3568)', () => {
   assert.equal(paneEnvFor('antigravity'), '', 'an agy pane carries no claude-only variable');
 });

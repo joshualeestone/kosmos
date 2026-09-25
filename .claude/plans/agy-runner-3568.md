@@ -36,6 +36,8 @@ only "sign in with your Google subscription" path that works for ordinary people
 - installJob refuses an account dir for an antigravity agent (accountEnvVar would otherwise write
   it as CLAUDE_CONFIG_DIR), covering backfill, repair and an import's first start.
 - AGENT_WORKFORCE_ANTIGRAVITY_BIN must keep the basename `agy` (the pane is recognised by it).
+- The supervisor's per-variable forwarding loop skips CLAUDE_CONFIG_DIR for an agy pane, so an
+  account folder in the supervisor's own env is not handed to it either.
 
 ## Changed
 engine/runners.js (resolveBin), engine/create.js (maps, flag, binPaths, create/setProvider/
@@ -49,6 +51,10 @@ installJob win32 and account refusals, repair keeps the runner, runners (resolve
 ## Not in this PR
 Status from agy's documented hooks (PR 2), a transcript/context reader, accounts, UI, a managed
 install.
+
+**Before the flag is turned on anywhere but a test machine:** the board page does not know the
+'antigravity' runner yet (its provider and label helpers fall to their default), so an agy card
+would be mislabeled. The UI slice has to land first.
 
 ## Weakest premise
 Nothing here has run signed in. The launch flags are from `agy --help`, not a live agent: a

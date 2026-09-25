@@ -217,7 +217,7 @@ test('#3519: runnerProvider is the exact inverse of providerRunner over the runn
   assert.equal(create.runnerProvider(undefined), 'anthropic');
   assert.equal(create.runnerProvider(null), 'anthropic');
   // Round-trip: every non-claude provider survives provider -> runner -> provider.
-  for (const p of ['openai', 'google', 'xai']) {
+  for (const p of ['openai', 'google', 'xai', 'antigravity']) {
     assert.equal(create.runnerProvider(create.providerRunner(p)), p, `${p} did not round-trip`);
   }
 });
