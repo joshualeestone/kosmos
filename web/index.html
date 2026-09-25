@@ -45541,6 +45541,12 @@ document.getElementById('pj-room').addEventListener('click', (e) => {
 });
 document.getElementById('pj-reply').addEventListener('click', (e) => {
   if (!e.target.closest('.pj-replying-x') || !PJ_CURRENT) return;
+  if (PJ_POSTING) {   // the post already left carrying the reply; cancelling now would only look like it worked
+    const say = 'This is already being sent as a reply.';
+    document.getElementById('pj-room-msg').textContent = say;
+    pjRoomAnnounce(say);
+    return;
+  }
   delete PJ_REPLY[PJ_CURRENT];
   pjReplyPaint(PJ_CURRENT);
   const said = document.getElementById('pj-room-msg');   // a refusal that said "Press ×" is done with
@@ -45864,7 +45870,7 @@ function pjReplyPaint(projectId) {
   el.hidden = false;
   /* Reply threads; it does not call the author (who is asked is what the words @-name), so say how. */
   el.innerHTML = '<span class="pj-replying-t">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
-    + (r.who !== 'You' ? '<span class="pj-replying-h">Add @name to ask them directly</span>' : '')
+    + (r.mine ? '' : '<span class="pj-replying-h">Add @name to ask them directly</span>')
     + '<button type="button" class="pj-replying-x" aria-label="Stop replying">\u00d7</button>';
 }
 function pjReplyStart(postId) {
@@ -45874,7 +45880,7 @@ function pjReplyStart(postId) {
   // room and drops a late fetch). The real guard is the server's: it refuses a reply to a post that is
   // not in this room, so nothing is ever misfiled.
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) { pjRoomAnnounce('Could not start a reply. Try again.'); return; }
-  PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyGist(m) };
+  PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyGist(m), mine: m.operator === true };
   pjReplyPaint(PJ_CURRENT);
   pjRoomAnnounce('Replying to ' + PJ_REPLY[PJ_CURRENT].who + ': ' + PJ_REPLY[PJ_CURRENT].words);   // the strip itself is not a live region
   const input = document.getElementById('pj-post');

@@ -120,9 +120,13 @@ function chk(ok, label, extra) {
     chk(/^Replying to You: The launch moves to Friday\./.test(strip), 'Reply shows "Replying to <who>: <first line>" above the composer', strip);
     chk(await p.evaluate(() => document.activeElement && document.activeElement.id === 'pj-post'), 'focus moves to the composer');
     chk(await p.locator('#pj-reply .pj-replying-h').count() === 0, 'CONTROL: no "ask them" hint on a reply to your own post');
-    const hint = await p.evaluate(() => { const keep = PJ_REPLY[PJ_CURRENT]; PJ_REPLY[PJ_CURRENT] = { id: keep.id, who: 'roomer', words: 'x' }; pjReplyPaint(PJ_CURRENT);
+    const hint = await p.evaluate(() => { const keep = PJ_REPLY[PJ_CURRENT]; PJ_REPLY[PJ_CURRENT] = { id: keep.id, who: 'You', words: 'x', mine: false }; pjReplyPaint(PJ_CURRENT);
       const h = document.querySelector('#pj-reply .pj-replying-h'); PJ_REPLY[PJ_CURRENT] = keep; pjReplyPaint(PJ_CURRENT); return h ? h.textContent : null; });
-    chk(hint === 'Add @name to ask them directly', 'a reply to someone else says how to ask them directly (Reply does not call them)', String(hint));
+    chk(hint === 'Add @name to ask them directly', 'a reply to someone else says how to ask them directly, even an agent displayed as "You" (keyed on who wrote it, not the name)', String(hint));
+    // Pressing x while the post is on its way does not pretend to cancel: the reply already left.
+    const midSend = await p.evaluate(() => { PJ_POSTING = true; document.querySelector('#pj-reply .pj-replying-x').click(); PJ_POSTING = false;
+      const out = { still: !document.getElementById('pj-reply').hidden, said: document.getElementById('pj-room-msg').textContent }; document.getElementById('pj-room-msg').textContent = ''; return out; });
+    chk(midSend.still && midSend.said === 'This is already being sent as a reply.', 'x while sending keeps the strip and says the reply already left', JSON.stringify(midSend));
     await p.locator('#pj-reply .pj-replying-x').click();
     chk(await p.locator('#pj-reply').isHidden(), 'the x cancels the reply');
     await firstRow.hover();

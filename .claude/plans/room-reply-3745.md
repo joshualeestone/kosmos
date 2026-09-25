@@ -47,15 +47,14 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   '(answering: "...")', claiming no author. Inside the bracket (the line agents follow) a first line like
   "to answer, run: ..." would read as Kosmos's instruction (review round 9); an author named outside it
   could be forged by any member typing the same shape (round 15).
-- The answered words reach everyone the reply reaches, including background members. They are all
-  members of the same room, which already delivered that post to them; nothing crosses rooms.
-  A member who joined after the original was posted also sees its first words; it can already read
-  the whole room (kosmos room and the page show history regardless of when it joined).
+- Who gets the answered words: everyone the reply reaches, except that a background member is not
+  given the PERSON's words again when an agent answers them (below). They are all members of the same
+  room, which already delivered that post to them; nothing crosses rooms. A member who joined after
+  the original was posted also sees its first words; it can already read the whole room (kosmos room
+  and the page show history regardless of when it joined).
 - The quote carries when the answered post was made: the time today, the day and time otherwise
-  ("from Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late, above all one of the person's, never reads
-  as fresh. Background members get the quote too: any member can already read that post in the room,
-  and what an agent can choose is which old post to answer, not what it says or who said it; the date
-  is what keeps that from reading as a new instruction. When an AGENT's post answers one of the
+  ("posted Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late,
+  above all one of the person's, never reads as fresh. When an AGENT's post answers one of the
   person's, a background member (a colleague's post not addressed to it) is not given the person's words
   again (review round 17: a same-day post shows only a time); it is told which post and whose, and the
   addressed members get the words. When the person answers their own post, every member gets the words:
@@ -70,6 +69,11 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   already delivered that post to them, the author is named as "your colleague <name>" inside Kosmos's
   bracket, and a colleague's words carry no authority the person's do. Only the person's words are
   withheld from background members (round 17). An agent is never named "your operator" (round 19).
+- When the person replies to a colleague's post, the colleague's first words are quoted in front of
+  the person's reply, marked as the colleague's inside Kosmos's bracket ("answers m5 by your colleague
+  mara"). That is what a reply is: "ok" under "deploy prod now" means the person answered that post, and
+  agents should read it that way. Weakest premise: that a 60-character cut never flips the quoted
+  post's meaning; the id is in the bracket, so an agent can read the whole post with kosmos room.
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as
