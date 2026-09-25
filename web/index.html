@@ -45848,7 +45848,8 @@ let PJ_JUMP_FOCUS = null;      // the post a jump focused, so a repaint can put 
 const PJ_HIDDEN_BY_SEARCH = 'That message is hidden by your search.';   // said by the jump, cleared by the search
 /* A post's first line, for the reply strip and the reply header. */
 function pjReplyWords(text) {
-  const line = String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  // At most two marks on a letter, as agents are told: a stack of them ("zalgo") stays one short line.
+  const line = (String(text || '').split('\n').map((l) => l.trim()).find(Boolean) || '').replace(/(\p{M}{2})\p{M}+/gu, '$1');
   const chars = Array.from(line);   // by code point, so no character is cut into invalid halves
   return chars.length > 80 ? chars.slice(0, 80).join('').trimEnd() + '\u2026' : line;
 }
@@ -46189,7 +46190,7 @@ function pjAvatarVer(from) {
   const c = (LAST || []).find((a) => a && a.sessionName === from);
   return (c && c.avatarVer) || 0;
 }
-function pjRoomRow(m, p, noHeaderFor) {
+function pjRoomRow(m, p, hideHeader) {
   /* A refusal the room can see (#315): Scarlett tried to answer, was stopped,
      and the only record was inside her own window, so from the outside she
      read as broken. The engine's refusal contract already dedups (one row per
@@ -46280,7 +46281,7 @@ function pjRoomRow(m, p, noHeaderFor) {
   const nameEl = (!isOp && name) ? '<b class="msg-nm" data-open-agent="' + esc(m.from) + '">' + esc(name) + '</b>' : '';
   /* #3745: the post this one answers, as a compact header that jumps to it. */
   let replyEl = '';
-  const origForSr = (typeof m.replyTo === 'string' && m.replyTo === noHeaderFor)
+  const origForSr = (hideHeader === true && typeof m.replyTo === 'string' && m.replyTo)
     ? PJ_ROOM_POSTS.get(m.replyTo) : null;
   /* The header is left out when the reply sits right under what it answers; that closeness is only
      seen, so a screen reader still hears what it answers. */
@@ -46619,7 +46620,7 @@ function paintRoom(body) {
     // Not while searching: a search hides the rows between, so two posts only LOOK adjacent there.
     const adjacent = !filtering && prev && m && typeof m.replyTo === 'string' && (prev.id === m.replyTo || prev.replyTo === m.replyTo);
     const unanswered = pjUnansweredLine(m, p, body.unanswered);
-    const html = pjRoomRow(m, p, adjacent ? m.replyTo : null) + unanswered;
+    const html = pjRoomRow(m, p, !!adjacent) + unanswered;
     prev = m && m.kind === 'post' && typeof m.id === 'string' && !unanswered
       ? { id: m.id, replyTo: typeof m.replyTo === 'string' ? m.replyTo : null } : null;
     return html;

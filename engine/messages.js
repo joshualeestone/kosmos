@@ -233,7 +233,7 @@ function postedLabel(at, zone) {
 }
 function answeredParts(row) {
   if (!row || typeof row.id !== 'string') return { tag: '', quote: '' };
-  const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim());
+  const name = Array.from(String(row.from || '').replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim().replace(/(\p{M}{2})\p{M}+/gu, '$1'));
   /* "your operator" only from the operator flag; everyone else is "your colleague <name>", as the
      envelope already names a sender, so an agent named "your operator" cannot pass as the person. */
   const who = row.operator === true ? 'your operator' : 'your colleague ' + (name.length > 40 ? name.slice(0, 40).join('') + '…' : name.join(''));
@@ -243,6 +243,7 @@ function answeredParts(row) {
     words = f && typeof f.name === 'string' ? f.name : '';
   }
   words = words.replace(NOT_PLAIN, ' ').replace(/\s+/g, ' ').trim();   // a space, so x\u00b7y stays two words
+  words = words.replace(/(\p{M}{2})\p{M}+/gu, '$1');   // at most two marks on a letter: a stack of them ("zalgo") stays one short line
   const chars = Array.from(words);
   if (chars.length > 60) words = chars.slice(0, 60).join('').trimEnd() + '…';
   /* Who wrote it and when go INSIDE the bracket: Kosmos read them from the record, and outside it a

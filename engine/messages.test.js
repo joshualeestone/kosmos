@@ -2467,6 +2467,23 @@ test('#3745: an agent named "your operator" cannot pass as the person in the ans
   });
 });
 
+test('#3745: a first line of stacked marks ("zalgo") is quoted with at most two marks on a letter', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const zalgo = 'h' + '\u0301\u0302\u0303\u0304\u0305\u0306\u0307\u0308'.repeat(5) + 'i there';
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: zalgo }, board.agents, MEMBERS);
+    assert.ok(first.id, first.because || '');
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'ok', replyTo: first.id }, board.agents, MEMBERS);
+    const m = tmux.pastedMessages()[0] || '';
+    const quoted = (m.match(/\(answering: "([^"]*)"\)/) || [])[1];
+    assert.ok(quoted, 'CONTROL: the words were quoted: ' + m.slice(0, 200));
+    assert.doesNotMatch(quoted, /\p{M}{3}/u, 'three or more marks survived on one letter');
+    assert.ok(quoted.startsWith('h\u0301\u0302i there'), 'CONTROL: the letters and two marks are kept: ' + JSON.stringify(quoted));
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

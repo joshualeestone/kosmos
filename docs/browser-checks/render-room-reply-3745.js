@@ -181,7 +181,7 @@ function chk(ok, label, extra) {
     });
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
     const goneAdjacent = await p.evaluate(() => {
-      const html = pjRoomRow({ kind: 'post', id: 'm999996', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999997' }, pjById(PJ_CURRENT), 'm999997');
+      const html = pjRoomRow({ kind: 'post', id: 'm999996', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999997' }, pjById(PJ_CURRENT), true);
       const d = document.createElement('div'); d.innerHTML = html;
       const h = d.querySelector('.msg-replyto'); return h ? h.textContent.trim() : null;
     });
@@ -204,6 +204,8 @@ function chk(ok, label, extra) {
       'a quoted post\'s markup is shown as text in the header and the strip, never drawn', JSON.stringify(escaped));
     const gist = await p.evaluate(() => [pjReplyGist({ text: '', attachments: [{ name: 'lease.pdf' }] }), pjReplyGist({ text: '' })]);
     chk(gist[0] === 'lease.pdf' && gist[1] === 'a message', 'a post with no words is quoted by its file name, never as nothing', JSON.stringify(gist));
+    const zalgo = await p.evaluate(() => pjReplyWords('h' + '\u0301\u0302\u0303\u0304\u0305'.repeat(6) + 'i'));
+    chk(zalgo === 'h\u0301\u0302i', 'stacked marks ("zalgo") are cut to two on a letter in the strip and header', JSON.stringify(zalgo));
     const unread = await p.evaluate(() => {
       const keep = PJ_ROOM_PARTIAL; PJ_ROOM_PARTIAL = true;
       const html = pjRoomRow({ kind: 'post', id: 'm999998', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999999' }, pjById(PJ_CURRENT));
