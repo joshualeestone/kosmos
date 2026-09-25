@@ -78,7 +78,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   mara"). That is what a reply is: "ok" under "deploy prod now" means the person answered that post, and
   agents should read it that way. Weakest premise: that a 60-character cut never flips the quoted
   post's meaning; the id is in the bracket, so an agent can read the whole post with kosmos room.
-- A colleague's words are quoted only to the post's author and the members it addressed (round 25):
+- A colleague's words are quoted only to the post's author, the members it addressed, and the members
+  the reply itself @-names (rounds 25 and 26: the one being asked to act needs them):
   one who got it as background must not receive it again right after the person's bracket, where it
   could read as the person endorsing it. And "@" never survives in a quote, so a quote cannot look like
   it addresses anyone.

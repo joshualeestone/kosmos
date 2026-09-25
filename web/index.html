@@ -45869,8 +45869,14 @@ function pjReplyPaint(projectId) {
   const el = document.getElementById('pj-reply');
   if (!el) return;
   const r = projectId ? PJ_REPLY[projectId] : null;
-  if (!r) { el.hidden = true; el.innerHTML = ''; return; }
+  const input = document.getElementById('pj-post');
+  if (!r) {
+    el.hidden = true; el.innerHTML = '';
+    if (input) input.removeAttribute('aria-describedby');
+    return;
+  }
   el.hidden = false;
+  if (input) input.setAttribute('aria-describedby', 'pj-reply');   // a screen reader hears "Replying to" each time it lands on the box
   /* Reply threads; it does not call the author (who is asked is what the words @-name), so say how. */
   el.innerHTML = '<span class="pj-replying-t">Replying to <b>' + esc(r.who) + '</b>: ' + esc(r.words) + '</span>'
     + (r.mine ? '' : '<span class="pj-replying-h">Add @name to ask them directly</span>')
@@ -45885,6 +45891,8 @@ function pjReplyStart(postId) {
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) { pjRoomAnnounce('Could not start a reply. Try again.'); return; }
   PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyGist(m), mine: m.operator === true };
   pjReplyPaint(PJ_CURRENT);
+  const said = document.getElementById('pj-room-msg');   // a refusal about the previous reply is done with
+  if (said && /Press \u00d7/.test(said.textContent)) said.textContent = '';
   pjRoomAnnounce('Replying to ' + PJ_REPLY[PJ_CURRENT].who + ': ' + PJ_REPLY[PJ_CURRENT].words);   // the strip itself is not a live region
   const input = document.getElementById('pj-post');
   if (input) input.focus();

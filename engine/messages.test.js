@@ -2367,16 +2367,15 @@ test('#3745: the agent a reply @-mentions is told what it answers too, from the 
     messages.sendPost({ operator: true, project: 'henderson-lease', text: '@leo please review it', replyTo: first.id }, board.agents, MEMBERS);
     const toLeo = tmux.pastedMessages().filter((m) => m.startsWith('[message from your operator'));
     assert.equal(toLeo.length, 1, 'CONTROL: the mentioned agent gets the addressed envelope');
-    // mara's post addressed no one, so leo is told which post and whose, not its words (round 25).
-    assert.match(toLeo[0], new RegExp(' \u00b7 answers ' + first.id + ' by your colleague mara, posted '), toLeo[0].slice(0, 200));
-    assert.doesNotMatch(toLeo[0], /Draft is ready/);
+    // mara's post addressed no one, but this reply @-names leo, who is asked to act on it: leo gets the words (round 26).
+    assert.ok(answersPost(toLeo[0], first.id, 'your colleague mara', 'Draft is ready'), toLeo[0].slice(0, 200));
     armSender('april-discord');
     tmux = arm([]);
     messages.sendPost({ fromPane: '%9', project: 'henderson-lease', text: '@leo I agree', replyTo: first.id }, board.agents, MEMBERS);
     const fromColleague = tmux.pastedMessages().filter((m) => m.startsWith('[message from your colleague'));
     assert.equal(fromColleague.length, 1, 'CONTROL: the mentioned agent gets the colleague envelope');
-    assert.match(fromColleague[0], new RegExp(' \u00b7 answers ' + first.id + ' by your colleague mara, posted '), fromColleague[0].slice(0, 200));
-    assert.doesNotMatch(fromColleague[0], /Draft is ready/);
+    assert.ok(answersPost(fromColleague[0], first.id, 'your colleague mara', 'Draft is ready'), fromColleague[0].slice(0, 200));
+    // (A true bystander, addressed by neither post, is covered by the "only to its author" test.)
   });
 });
 

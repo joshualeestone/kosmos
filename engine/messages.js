@@ -1438,14 +1438,15 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
      (review rounds 17 and 23, which found it applies to an addressed member too). Each still learns
      which post and whose it was, and can read it with kosmos room. */
   const answers = replied.tag;
-  /* A COLLEAGUE's words are quoted only to its author and the members that post addressed (round 25):
-     a member who got it as background ("not addressed to you") must not now receive those words right
-     after a reply's bracket, where they could read as endorsed. The others still learn which post and
-     whose. */
+  /* A COLLEAGUE's words are quoted only to its author, the members that post addressed, and the members
+     THIS reply addresses (rounds 25 and 26): a member who got it as background and is not being asked
+     now must not receive those words right after a reply's bracket, where they could read as endorsed;
+     one this reply @-names is being asked to act on it and needs them. The others still learn which
+     post and whose. */
   const originalAudience = answered && answered.operator !== true
     ? new Set([answered.from, ...(Array.isArray(answered.mentioned) ? answered.mentioned : [])]) : null;   // `to` is everyone it reached; `mentioned` is who it addressed
   const quoteFor = (name) => ((operator !== true && answered && answered.operator === true)
-    || (originalAudience && !originalAudience.has(name)) ? '' : replied.quote);
+    || (originalAudience && !originalAudience.has(name) && !mentioned.has(name)) ? '' : replied.quote);
   const outcomes = {};
   let reached = 0;
   for (const name of recipients) {
