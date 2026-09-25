@@ -55,9 +55,11 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   ("from Mon 21 Sept 09:30", with the year when it is not this year), so an old post answered late, above all one of the person's, never reads
   as fresh. Background members get the quote too: any member can already read that post in the room,
   and what an agent can choose is which old post to answer, not what it says or who said it; the date
-  is what keeps that from reading as a new instruction. A background member is not given the person's
-  own words again at all (review round 17: a same-day post shows only a time); it is told which post and
-  whose, and the addressed members get the words.
+  is what keeps that from reading as a new instruction. When an AGENT's post answers one of the
+  person's, a background member (a colleague's post not addressed to it) is not given the person's words
+  again (review round 17: a same-day post shows only a time); it is told which post and whose, and the
+  addressed members get the words. When the person answers their own post, every member gets the words:
+  it is the person speaking to the whole room again, and a post of theirs has no background envelope.
 - After a jump, a repaint puts focus back on the original without scrolling. The room follows the
   newest post only for a reader already at the bottom, and a reader who jumped up is not, so the two do
   not fight; when the original is near the bottom both are in view. The focus coming back is measured by

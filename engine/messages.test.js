@@ -2437,6 +2437,19 @@ test('#3745: a background member is told which of the person\'s posts is answere
   });
 });
 
+test('#3745: when the person answers their own post, every member gets its words (it is the person speaking again)', () => {
+  withFleet(room3(), (board) => {
+    arm([]);
+    const order = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'deploy prod now' }, board.agents, MEMBERS);
+    assert.ok(order.id, order.because || '');
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'still on for today', replyTo: order.id }, board.agents, MEMBERS);
+    const sent = tmux.pastedMessages();
+    assert.equal(sent.length, MEMBERS.length, 'CONTROL: every member was typed to');
+    for (const m of sent) assert.ok(answersPost(m, order.id, 'your operator', 'deploy prod now'), m.slice(0, 220));
+  });
+});
+
 test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

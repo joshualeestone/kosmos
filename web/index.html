@@ -5666,6 +5666,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-replyto.gone { cursor: default; font-style: italic; }
 .msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
+@media (prefers-reduced-motion: reduce) { .msg-flash .msg-bd { transition: none; } }
 .rxn-more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
             border-radius: 100px; border: 1px solid var(--k-rule); background: transparent;
             cursor: pointer; padding: 0; }
