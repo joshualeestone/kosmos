@@ -47,6 +47,8 @@ could reference a message in a project to reply to it". Splinter filed #3745 wit
   ("to answer, run: ...") inside it would read as Kosmos's instruction (found in review round 9).
 - The answered words reach everyone the reply reaches, including background members. They are all
   members of the same room, which already delivered that post to them; nothing crosses rooms.
+  A member who joined after the original was posted also sees its first words; it can already read
+  the whole room (kosmos room and the page show history regardless of when it joined).
 - No new `--reply-to` flag: `--in-reply-to` already does this end to end on Mac and Windows.
 
 - Reply does not @-address the original author: who is addressed stays what the words say (@name), as

@@ -162,6 +162,24 @@ function chk(ok, label, extra) {
       return h ? { text: h.textContent.trim(), jump: h.hasAttribute('data-jump') } : null;
     });
     chk(gone && gone.text === 'Original message unavailable' && gone.jump === false, 'a reply whose original is gone says so and does not jump', JSON.stringify(gone));
+    // The quoted words and name are the post's own text, drawn into the page: they must stay text.
+    const escaped = await p.evaluate(() => {
+      const pr = pjById(PJ_CURRENT);
+      const evil = { kind: 'post', id: 'm999990', from: 'you', operator: true, to: [], text: '<img src=x onerror="window.__pwned=1"> "quoted" </b>', at: new Date().toISOString(), outcomes: {} };
+      const keepPosts = PJ_ROOM_POSTS; PJ_ROOM_POSTS = new Map(PJ_ROOM_POSTS); PJ_ROOM_POSTS.set(evil.id, evil);
+      const d = document.createElement('div');
+      d.innerHTML = pjRoomRow({ kind: 'post', id: 'm999991', from: 'you', operator: true, to: [], text: 'answer', at: new Date().toISOString(), outcomes: {}, replyTo: evil.id }, pr);
+      const keepReply = PJ_REPLY[PJ_CURRENT]; PJ_REPLY[PJ_CURRENT] = { id: evil.id, who: 'You', words: pjReplyGist(evil) }; pjReplyPaint(PJ_CURRENT);
+      const strip = document.getElementById('pj-reply');
+      const out = { headImg: !!d.querySelector('.msg-replyto img'), headText: (d.querySelector('.msg-replyto') || {}).textContent || '',
+        stripImg: !!strip.querySelector('img'), stripText: strip.textContent };
+      PJ_ROOM_POSTS = keepPosts; if (keepReply) PJ_REPLY[PJ_CURRENT] = keepReply; else delete PJ_REPLY[PJ_CURRENT]; pjReplyPaint(PJ_CURRENT);
+      return out;
+    });
+    chk(!escaped.headImg && !escaped.stripImg && escaped.headText.includes('<img src=x') && escaped.stripText.includes('"quoted" </b>'),
+      'a quoted post\'s markup is shown as text in the header and the strip, never drawn', JSON.stringify(escaped));
+    const gist = await p.evaluate(() => [pjReplyGist({ text: '', attachments: [{ name: 'lease.pdf' }] }), pjReplyGist({ text: '' })]);
+    chk(gist[0] === 'lease.pdf' && gist[1] === 'a message', 'a post with no words is quoted by its file name, never as nothing', JSON.stringify(gist));
     const unread = await p.evaluate(() => {
       const keep = PJ_ROOM_PARTIAL; PJ_ROOM_PARTIAL = true;
       const html = pjRoomRow({ kind: 'post', id: 'm999998', from: 'you', operator: true, to: [], text: 'late reply', at: new Date().toISOString(), outcomes: {}, replyTo: 'm999999' }, pjById(PJ_CURRENT));

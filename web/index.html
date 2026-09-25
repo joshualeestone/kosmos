@@ -5663,7 +5663,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-replying-h { flex: 0 1 auto; min-width: 0; color: var(--k-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pj-replying-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
-.msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-replyto.gone { cursor: default; font-style: italic; }
 .msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
 .rxn-more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -45842,6 +45842,14 @@ function pjReplyWords(text) {
   const chars = Array.from(line);   // by code point, so no character is cut into invalid halves
   return chars.length > 80 ? chars.slice(0, 80).join('').trimEnd() + '\u2026' : line;
 }
+/* What the strip and the header quote: the first line, or for a post with no words the file it
+   carried, so "Replying to You:" is never followed by nothing. */
+function pjReplyGist(m) {
+  const words = pjReplyWords(m && m.text);
+  if (words) return words;
+  const f = pjFiles(m)[0];
+  return f ? (typeof f.name === 'string' && f.name ? f.name : 'a file') : 'a message';
+}
 function pjReplyWho(p, m) { return m && m.operator === true ? 'You' : pjNameOf(p, m && m.from); }
 /* The strip above the composer, for the project on screen. */
 function pjReplyPaint(projectId) {
@@ -45861,7 +45869,7 @@ function pjReplyStart(postId) {
   // Belt and braces: a switch clears the room and drops a late fetch, so posts painted for another
   // project should never be on screen here; if they ever are, Reply does nothing rather than misfile.
   if (!p || !m || !PJ_CURRENT || PJ_ROOM_POSTS_OF !== PJ_CURRENT) { pjRoomAnnounce('Could not start a reply. Try again.'); return; }
-  PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyWords(m.text) };
+  PJ_REPLY[PJ_CURRENT] = { id: m.id, who: pjReplyWho(p, m), words: pjReplyGist(m) };
   pjReplyPaint(PJ_CURRENT);
   pjRoomAnnounce('Replying to ' + PJ_REPLY[PJ_CURRENT].who + ': ' + PJ_REPLY[PJ_CURRENT].words);   // the strip itself is not a live region
   const input = document.getElementById('pj-post');
@@ -46266,8 +46274,8 @@ function pjRoomRow(m, p, noHeaderFor) {
     replyEl = !orig && typeof PJ_ROOM_PARTIAL !== 'undefined' && PJ_ROOM_PARTIAL
       ? '<span class="msg-replyto gone">Original message could not be read just now</span>'   // unknown is not gone
       : orig
-      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ': ' + pjReplyWords(orig.text) + ', the message this answers. Go to it') + '">'
-        + '<b>' + esc(pjReplyWho(p, orig)) + ':</b> ' + esc(pjReplyWords(orig.text)) + '</button>'
+      ? '<button type="button" class="msg-replyto" data-jump="' + esc(m.replyTo) + '" aria-label="' + esc(pjReplyWho(p, orig) + ': ' + pjReplyGist(orig) + ', the message this answers. Go to it') + '">'
+        + '<b>' + esc(pjReplyWho(p, orig)) + ':</b> ' + esc(pjReplyGist(orig)) + '</button>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
   }
   const timeEl = whenStr ? '<span class="msg-t">' + whenStr + '</span>' : '';
