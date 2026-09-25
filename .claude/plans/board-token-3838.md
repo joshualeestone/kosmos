@@ -13,3 +13,7 @@ Test: remote.test.js "#3838: the tunnel is told where the board token file is, b
 - WARNING: the remote.js test compared against tokenPath() itself; it now compares against the literal DATA_ROOT/board.token.
 - NIT: the run-env record is cleared at the start of the test; a throw finding the path is logged as what it is, and the tunnel still starts.
 - Left (NIT): the cross-repo contract (a Kosmos cut must bundle a kosmos-tunnel that reads KOSMOS_BOARD_TOKEN_FILE) is stated in the PR, not enforced by a test.
+
+## Round 2 review (sonnet)
+- WARNING: the remote.js test could not tell enforcedTokenPath() from tokenPath() (both give the primary path in the sandbox). New test replaces enforcedTokenPath with a legacy-only answer and asserts the tunnel gets it; control with remote.js calling tokenPath() fails.
+- NITs left: the lazy require inside startChild (kept lazy so a board that never starts the tunnel never loads it; no cycle); no test of a throwing enforcedTokenPath.
