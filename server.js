@@ -2500,6 +2500,8 @@ function sendRoomPostAsAgent({ fromPane, sender, project, text, replyExpected, i
     projectName: found.name,
     text,
     replyExpected,
+    // #3745: kept on the post, so the room shows what it answers (checked to be in this room above).
+    replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
   }, roster, members);
 }
 
@@ -13725,6 +13727,8 @@ const server = http.createServer((req, res) => {
                 ...(Array.isArray(m.quotes) && m.quotes.length ? { quotes: m.quotes } : {}),
                 ...(m.attachment && typeof m.attachment === 'object' ? { attachment: m.attachment } : {}),
                 ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
+                // #3745: the post this one answers (the page finds it in these rows, or says it is gone).
+                ...(typeof m.replyTo === 'string' ? { replyTo: m.replyTo } : {}),
                 ...(reactions.length ? { reactions } : {}) };
             })()
           : { kind: 'valve', project: m.project, because: m.because || null, at: m.at }));
@@ -13846,9 +13850,26 @@ const server = http.createServer((req, res) => {
         const files = attachments.resolveForMessage(body, 'project', found.id, 'that attachment is not one this project can send');
         if (!files.ok) { sendJson(res, 400, { error: files.because }); return; }
         const fields = attachments.rowFields(files.recs);
+        /* #3745: a reply names the post it answers. It must be a post in THIS room; the answering
+           post is refused otherwise (never posted pointing at another room, or at nothing). */
+        let replyTo = null;
+        if (body.reply_to !== undefined && body.reply_to !== null) {
+          if (typeof body.reply_to !== 'string' || !/^m\d+$/.test(body.reply_to)) { sendJson(res, 400, { error: 'that is not a message we can reply to' }); return; }
+          let inRoom = null;
+          try { inRoom = messages.projectOfPost(body.reply_to); } catch {
+            sendJson(res, 200, { delivery: { state: 'could_not', because: 'we could not check the message you are replying to, so nothing was posted. Try again in a moment.' } });
+            return;
+          }
+          if (inRoom !== found.id) {
+            sendJson(res, 200, { delivery: { state: 'could_not', because: 'the message you are replying to is not in this room any more, so nothing was posted' } });
+            return;
+          }
+          replyTo = body.reply_to;
+        }
         const delivery = messages.sendPost({
           operator: true, project: found.id, projectName: found.name, text: body.text,
           attachment: fields.attachment || null, attachments: fields.attachments || null, trailer: attachments.wireNote(files.recs),
+          replyTo,
         }, roster, members);
         sendJson(res, 200, { delivery });
       })

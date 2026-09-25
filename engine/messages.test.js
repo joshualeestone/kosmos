@@ -2293,3 +2293,46 @@ test('#3679: a room post whose raw text is huge is refused before the store walk
     assert.match(String(sent.because), /indentation and spacing/);
   });
 });
+
+/* ── replying to a room post (#3745) ─────────────────────────────────────── */
+
+test('#3745: a reply is stored with the post it answers, and each agent is told which post and what it said', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const first = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'The lease renews on the first of the month.\nMore detail follows.' }, board.agents, MEMBERS);
+    assert.equal(first.state, chat.DELIVERY.PLACED, first.because || '');
+    const tmux = arm([]);
+    const reply = messages.sendPost({ operator: true, project: 'henderson-lease', text: 'Good, keep it that way', replyTo: first.id }, board.agents, MEMBERS);
+    assert.equal(reply.state, chat.DELIVERY.PLACED, reply.because || '');
+    const rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[1].replyTo, first.id, 'the reply does not say what it answers');
+    assert.equal(rows[0].replyTo, undefined, 'CONTROL: an ordinary post carries no replyTo');
+    const sent = tmux.pastedMessages();
+    assert.ok(sent.length >= 1);
+    for (const m of sent) {
+      assert.ok(m.includes(' \u00b7 answers ' + first.id + ' (mara: "The lease renews on the first of the month.")'), 'the agent was not told what is answered: ' + m.slice(0, 200));
+    }
+  });
+});
+
+test('#3745: a reply to a post in another room, or to nothing, records no replyTo and names none', () => {
+  withFleet(room3(), (board) => {
+    armSender('mara-discord');
+    arm([]);
+    const elsewhere = messages.sendPost({ fromPane: '%7', project: 'henderson-lease', text: 'first' }, board.agents, MEMBERS);
+    const tmux = arm([]);
+    messages.sendPost({ operator: true, project: 'henderson-lease', text: 'to nothing', replyTo: 'm999999' }, board.agents, MEMBERS);
+    const rows = messages.record().rows.filter((m) => m.kind === 'post');
+    assert.equal(rows[rows.length - 1].replyTo, undefined);
+    assert.ok(tmux.pastedMessages().every((m) => !m.includes('answers m')), 'named a post that does not exist');
+    void elsewhere;
+  });
+});
+
+test('#3745: the quoted words cannot break the envelope or pose as a marker', () => {
+  const clause = messages._answeredClause;
+  assert.equal(clause({ id: 'm3', from: 'mara', text: 'has [brackets] and "quotes"\nsecond line' }), ' \u00b7 answers m3 (mara: "has brackets and quotes")');
+  assert.equal(clause({ id: 'm4', operator: true, from: 'you', text: 'x'.repeat(80) }), ' \u00b7 answers m4 (your operator: "' + 'x'.repeat(60) + '\u2026")');
+  assert.equal(clause(null), '');
+});

@@ -185,6 +185,21 @@ const MARKERS = [
  * this alone would be coerced by cleanMessage rather than refused, and the
  * checked-is-what-gets-kept rule lives in messageProblem, not here.
  */
+/**
+ * #3745: " · answers mK (Name: "first words")" for the envelope, or '' for none. The excerpt is the
+ * answered post's first line, with brackets and quotes removed, capped at 60 characters; a line that
+ * reads like a delivery marker is left out (only the id is kept).
+ */
+function answeredClause(row) {
+  if (!row || typeof row.id !== 'string') return '';
+  const who = row.operator === true ? 'your operator' : String(row.from || '').replace(/[\[\]\r\n]/g, '').slice(0, 40);
+  let words = String(row.text || '').split('\n').map((l) => l.trim()).find(Boolean) || '';
+  words = words.replace(/[\[\]"\r\n]/g, '').replace(/\s+/g, ' ').trim();
+  if (words.length > 60) words = words.slice(0, 60).trimEnd() + '…';
+  if (!words || markerProblem(words)) return ' \u00b7 answers ' + row.id;
+  return ' \u00b7 answers ' + row.id + ' (' + who + ': "' + words + '")';
+}
+
 function markerProblem(text) {
   const lowered = chat.cleanMessage(text).toLowerCase();
   if (MARKERS.some((m) => lowered.includes(m))) {
@@ -1045,7 +1060,7 @@ function _roomMembers(members) {
   return { members: members.filter((m) => !gone.has(clean(m))), ok: true };
 }
 
-function sendPost({ fromPane, sender: resolvedSender, project, projectName, text, operator, attachment, attachments, trailer, replyExpected }, roster, members) {
+function sendPost({ fromPane, sender: resolvedSender, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, replyTo }, roster, members) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -1192,6 +1207,11 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
 
   const rec = record();
   const log = rec.rows;
+  /* #3745: the post this one answers, when it names a post IN THIS ROOM (the routes check first and
+     refuse otherwise; here a stray id simply records nothing rather than pointing at another room). */
+  const answered = (typeof replyTo === 'string' && /^m\d+$/.test(replyTo))
+    ? (log.find((r) => r && r.kind === 'post' && r.id === replyTo && r.project === projectId) || null)
+    : null;
 
   /* THE ROOM VALVE, before the fan-out: counted across the WHOLE thread
      regardless of which AGENT sent each post. ⚠️ A decision made now for
@@ -1418,15 +1438,19 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
     const answer = operator === true
       ? answerClause
       : (mentioned.has(name) ? answerClause : '');
+    /* #3745: what this post answers, so the agent knows which message is meant: the post's id, who
+       wrote it and its first words. Inside the bracket, so it gets the name rule (no brackets, no line
+       breaks), is kept short, and is left out entirely if it reads like a delivery marker. */
+    const answers = answeredClause(answered);
     const envelope = (operator === true
       ? (mentioned.has(name)
-        ? '[message from your operator \u00b7 ' + id + ' \u00b7 project ' + shownProject + answer + ']'
-        : '[from your operator in project ' + shownProject + ' \u00b7 ' + id + ' \u00b7 for the whole room' + answer + ']')
+        ? '[message from your operator \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'
+        : '[from your operator in project ' + shownProject + ' \u00b7 ' + id + answers + ' \u00b7 for the whole room' + answer + ']')
       : (mentioned.has(name)
-        ? '[message from your colleague ' + from + ' \u00b7 ' + id + ' \u00b7 project ' + shownProject + answer + ']'
+        ? '[message from your colleague ' + from + ' \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + answer + ']'
         /* No answer line on background: it is explicitly not addressed to you,
            and inviting a reply is the unaddressed-steering the room prevents. */
-        : '[background from your colleague ' + from + ' \u00b7 ' + id + ' \u00b7 project ' + shownProject + ' \u00b7 not addressed to you]'))
+        : '[background from your colleague ' + from + ' \u00b7 ' + id + answers + ' \u00b7 project ' + shownProject + ' \u00b7 not addressed to you]'))
       + ' ' + body;
     /* `trailer` (#358) is the attached file's path, typed after the envelope
        and body and outside the checks, the same way the direct thread does it. */
@@ -1492,6 +1516,8 @@ function sendPost({ fromPane, sender: resolvedSender, project, projectName, text
        "this was an acknowledgement, no reply was requested". Omitted for the default/true case so
        an ordinary post's record is byte-unchanged (a strict boolean === false, never a truthy). */
     ...(replyExpected === false ? { replyExpected: false } : {}),
+    /* #3745: stored only when this post answers another, so an ordinary post's row is unchanged. */
+    ...(answered ? { replyTo: answered.id } : {}),
     ...(attachment && typeof attachment === 'object' && typeof attachment.id === 'string' ? { attachment } : {}),
     ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) });
   /* The aggregate state is a SUMMARY, not the receipt: the receipt
@@ -2102,6 +2128,7 @@ function projectOfPost(id) {
 }
 
 module.exports = {
+  _answeredClause: answeredClause, // #3745: for its test only
   quotedSegments, quoteWorthy, QUOTE_MIN_CHARS, QUOTE_MIN_WORDS,
   projectOfPost,
   react, reactionsFor, normalizeReactionEmoji,
