@@ -148,7 +148,8 @@ jobs:
           for r in "$dir"/TEST-*.xml; do
             head -2 "$r" | tail -1
             grep -Eq '<testsuite [^>]*tests="[1-9][0-9]*"' "$r" || { echo "zero tests ran in $r"; exit 1; }
-            grep -Eq '<testsuite [^>]*failures="0"[^>]*errors="0"' "$r" || { echo "failures or errors in $r"; exit 1; }
+            grep -Eq '<testsuite [^>]*failures="0"' "$r" || { echo "failures in $r"; exit 1; }
+            grep -Eq '<testsuite [^>]*errors="0"' "$r" || { echo "errors in $r"; exit 1; }
           done
 
       # Conditional signed release. Runs ONLY when the signing secrets exist (the
