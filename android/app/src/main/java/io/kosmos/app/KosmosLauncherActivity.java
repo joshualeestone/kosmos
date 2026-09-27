@@ -26,8 +26,7 @@ public class KosmosLauncherActivity extends LauncherActivity {
         Uri given = super.getLaunchingUrl();
         String hostName = getString(R.string.hostName);
         Uri url;
-        if (given != null && "https".equalsIgnoreCase(given.getScheme())
-                && hostName.equalsIgnoreCase(given.getHost())) {
+        if (given != null && AddressChoice.isSignInUrl(given.getScheme(), given.getHost(), hostName)) {
             // Rebuilt from the configured host, not the caller's string, so Chrome's parser
             // cannot read a different host out of it than android.net.Uri did.
             url = new Uri.Builder().scheme("https").encodedAuthority(hostName)

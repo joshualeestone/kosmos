@@ -251,7 +251,8 @@ addresses, or comes with a malformed token, opens the sign-in page instead. The 
 is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
 
 The nonce is replaced whenever the launcher starts the sign-in page again (a relaunch,
-or a link to the sign-in page opened while the app is running). A sign-in page that was
+a link to the sign-in page opened while the app is running, or a refused open, which any
+page or app can trigger). A sign-in page that was
 already open then holds the old one, and its next open is a Custom Tab. That fails
 safe, but nothing says so on screen.
 

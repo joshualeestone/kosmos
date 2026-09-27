@@ -49,8 +49,9 @@ final class AddressChoice {
     /**
      * Null means "do not open an address": the app opens the sign-in page instead. That covers
      * no choice at all (an account with no Mac), a missing or malformed token, a chosen host that
-     * fails the rule, and a chosen host missing from the account's list (the page always sends
-     * the list, so an intent without one did not come from the page).
+     * fails the rule, and a chosen host missing from the account's list. The list is a shape
+     * check, not authentication: a forged intent can list its own host. The nonce decides
+     * fullScreen.
      *
      * @param coordinatorHost the verified front door, e.g. login.kosmosplus.com
      * @param chosen the address the person tapped, a bare host
@@ -83,6 +84,15 @@ final class AddressChoice {
             for (String h : hosts) origins.add("https://" + h);
         }
         return new AddressChoice("https://" + pick + "/#kst=" + token, fullScreen, origins);
+    }
+
+    /**
+     * Whether KosmosLauncherActivity may launch this URL (after rebuilding it on coordinatorHost):
+     * https and exactly the coordinator's host. Anything else is replaced by the sign-in page.
+     */
+    static boolean isSignInUrl(String scheme, String host, String coordinatorHost) {
+        return "https".equalsIgnoreCase(scheme) && host != null && coordinatorHost != null
+                && !coordinatorHost.isEmpty() && coordinatorHost.equalsIgnoreCase(host);
     }
 
     /** The page sends the account's addresses as one comma-separated extra. */

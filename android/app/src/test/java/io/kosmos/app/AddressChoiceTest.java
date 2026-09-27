@@ -172,6 +172,29 @@ public class AddressChoiceTest {
         assertEquals(false, HandoffNonce.matches(a, b));
     }
 
+    // ---- the launcher's own URL: only https on the coordinator itself ----
+
+    @Test public void theLauncherTakesOnlyHttpsOnTheCoordinator() {
+        assertTrue(AddressChoice.isSignInUrl("https", COORD, COORD));
+        assertTrue(AddressChoice.isSignInUrl("HTTPS", "LOGIN.kosmosplus.com", COORD));
+        String[][] refused = {
+            { "http", COORD },                           // wrong scheme
+            { "intent", COORD },
+            { null, COORD },
+            { "https", "hers.kosmosplus.com" },          // a Mac, not the coordinator
+            { "https", "login.kosmosplus.com.evil.com" },
+            { "https", "evil.com" },
+            { "https", "" },
+            { "https", null },
+        };
+        for (String[] r : refused) {
+            assertFalse("launcher should refuse " + r[0] + "://" + r[1],
+                    AddressChoice.isSignInUrl(r[0], r[1], COORD));
+        }
+        assertFalse(AddressChoice.isSignInUrl("https", "", ""));   // misconfigured coordinator
+        assertFalse(AddressChoice.isSignInUrl("https", COORD, null));
+    }
+
     // ---- the handoff token ----
 
     @Test public void aMissingOrUnsafeTokenIsRefused() {
