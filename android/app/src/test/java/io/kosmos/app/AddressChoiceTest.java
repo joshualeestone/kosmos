@@ -1,8 +1,10 @@
 package io.kosmos.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -136,9 +138,9 @@ public class AddressChoiceTest {
                 Collections.singletonList("login.kosmosplus.com"), TOKEN, N, N));
     }
 
-    // ---- the nonce: trusted full screen only for this app's own sign-in page ----
+    // ---- the nonce: full screen only for this app's own sign-in page ----
 
-    @Test public void withoutThisAppsNonceTheAddressOpensButIsNotTrusted() {
+    @Test public void withoutThisAppsNonceTheAddressIsNotFullScreen() {
         String[][] cases = {
             { N, null },                                  // intent carried none (another page or app)
             { N, "" },
@@ -151,12 +153,14 @@ public class AddressChoiceTest {
             AddressChoice ch = AddressChoice.choose(COORD, "hers.kosmosplus.com", HERS, TOKEN, c[0], c[1]);
             assertNotNull(ch);
             assertEquals("https://hers.kosmosplus.com/#kst=" + TOKEN, ch.target);
+            assertFalse("full screen without a matching nonce: " + c[1], ch.fullScreen);
             assertEquals("trusted without a matching nonce: " + c[1], NONE, ch.trustedOrigins);
         }
     }
 
     @Test public void theMatchingNonceTrustsTheAddress() {
         AddressChoice ch = AddressChoice.choose(COORD, "hers.kosmosplus.com", HERS, TOKEN, N, N);
+        assertTrue(ch.fullScreen);
         assertEquals(Collections.singletonList("https://hers.kosmosplus.com"), ch.trustedOrigins);
     }
 

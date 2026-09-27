@@ -1,6 +1,7 @@
 package io.kosmos.app;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -23,9 +24,9 @@ import com.google.androidbrowserhelper.trusted.TwaLauncher;
  * (kosmos-relay #161). Nothing per-user is built into the app.
  *
  * Exported because Chrome delivers the intent. Anything else can deliver one too, so every value
- * goes through AddressChoice: a rejected one opens the sign-in page, never the given URL, and
- * an address is trusted full screen only when the intent carries the nonce KosmosLauncherActivity
- * gave the sign-in page (HandoffNonce).
+ * goes through AddressChoice: a rejected one opens the sign-in page, never the given URL, and a
+ * choice without the nonce KosmosLauncherActivity gave the sign-in page (HandoffNonce) opens in
+ * a plain Custom Tab, never a TWA.
  */
 public class OpenAddressActivity extends Activity {
 
@@ -62,11 +63,15 @@ public class OpenAddressActivity extends Activity {
             choice = null;
         }
 
+        if (choice != null && !choice.fullScreen) {
+            openInCustomTab(Uri.parse(choice.target));
+            finish();
+            return;
+        }
+
         TrustedWebActivityIntentBuilder builder = new TrustedWebActivityIntentBuilder(
                 Uri.parse(choice != null ? choice.target : getString(R.string.launchUrl)));
-        if (choice != null && !choice.trustedOrigins.isEmpty()) {
-            builder.setAdditionalTrustedOrigins(choice.trustedOrigins);
-        }
+        if (choice != null) builder.setAdditionalTrustedOrigins(choice.trustedOrigins);
         // The same system-bar colours LauncherActivity reads from the manifest metadata.
         builder.setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
                 .setDefaultColorSchemeParams(bars(R.color.status_bar_color, R.color.navigation_bar_color))
@@ -96,6 +101,19 @@ public class OpenAddressActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         if (launcher != null) launcher.destroy();
+    }
+
+    private void openInCustomTab(Uri uri) {
+        CustomTabsIntent tab = new CustomTabsIntent.Builder()
+                .setUrlBarHidingEnabled(false)
+                .setShowTitle(false)
+                .setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
+                .build();
+        try {
+            tab.launchUrl(this, uri);
+        } catch (ActivityNotFoundException noBrowser) {
+            // Nothing on the phone can show a web page; there is nothing to fall back to.
+        }
     }
 
     private CustomTabColorSchemeParams bars(int toolbar, int navigation) {

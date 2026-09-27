@@ -238,9 +238,11 @@ addresses). Chrome then verifies each one against its own
 
 Any web page or app can fire that intent, so the app binds it to its own launch:
 `KosmosLauncherActivity` puts a fresh per-launch nonce in the sign-in page's launch
-URL (`#kosmos-app=<hex>`), the page sends it back, and only a matching nonce makes the
-address a trusted origin. Without one the address still opens, with the URL bar. The
-page hands off only when it holds a nonce, so an older app keeps the web behaviour.
+URL (`#kosmos-app=<hex>`), the page sends it back, and only a matching nonce opens the
+address as a TWA; any other choice opens in a plain Custom Tab. Adding the address as a
+trusted origin would not be enough: Chrome verifies a TWA's launch address against its
+own `assetlinks.json`, and every Mac's vouches for this app. The page hands off only
+when it holds a nonce, so an older app keeps the web behaviour.
 `AddressChoice` also checks every host with the same
 one-label rule as the iOS app and the board's `sw.js`: exactly one RFC 1123 label
 directly under the coordinator's domain, ASCII only, no punycode, never the
@@ -250,7 +252,7 @@ is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
 
 The nonce is replaced whenever the launcher starts the sign-in page again (a relaunch,
 or a link to the sign-in page opened while the app is running). A sign-in page that was
-already open then holds the old one, and its next open shows the URL bar. That fails
+already open then holds the old one, and its next open is a Custom Tab. That fails
 safe, but nothing says so on screen.
 
 If Chrome refuses to follow the `intent://` link, the page notices it is still on
@@ -263,6 +265,10 @@ carrying #161:
 - The tap still counts as a user gesture after the handoff fetch, so Chrome follows the
   `intent://` link.
 - What Back does from the board, and whether repeated opens stack boards in the task.
+- Turning the phone while the board is opening opens it once, not twice.
+- An open without this app's nonce (for example `adb shell am start -a
+  android.intent.action.VIEW -d 'kosmos-open://open' --es address <name>.kosmosplus.com
+  --es addresses <name>.kosmosplus.com --es kst x`) shows a Custom Tab with the URL bar.
 
 ## Push (notification delegation)
 

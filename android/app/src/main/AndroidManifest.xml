@@ -80,8 +80,7 @@
              the TWA above, hands the address here with an intent:// link to this package
              (scheme kosmos-open, extras address / addresses / kst / nonce) when "Open my
              Kosmos" is tapped. Exported because Chrome delivers it, so any page or app can
-             fire it: OpenAddressActivity checks every host, and trusts an address full screen
-             only when the nonce matches the one KosmosLauncherActivity gave the page. -->
+             fire it: OpenAddressActivity checks every value with AddressChoice. -->
         <activity
             android:name=".OpenAddressActivity"
             android:exported="true"

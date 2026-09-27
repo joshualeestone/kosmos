@@ -16,24 +16,29 @@ import java.util.regex.Pattern;
  *
  * Anything can fire that intent: a web page in Chrome after a tap, or another installed app.
  * So every host is checked with the same one-label rule as the iOS app
- * (PushBridgeLogic.isMacHost) and the board's sw.js, and the address is made a TRUSTED origin
- * (no URL bar) only when the nonce matches the one this app issued. Without it the address still
- * opens, with Chrome's URL bar showing where it is, which is no more than a plain link can do.
+ * (PushBridgeLogic.isMacHost) and the board's sw.js, and fullScreen is true only when the nonce
+ * matches the one this app issued.
  *
  * Pure Java with no Android types, so the rule runs as a plain JVM unit test.
  */
 final class AddressChoice {
 
-    /** The URL the TWA opens: https://name.kosmosplus.com/#kst=token. */
+    /** The URL to open: https://name.kosmosplus.com/#kst=token. */
     final String target;
     /**
+     * Whether the intent carried this app's nonce. Every Mac's assetlinks.json vouches for this
+     * app, so a TWA at ANY Mac address verifies: only a nonce-bound choice may open as a TWA.
+     */
+    final boolean fullScreen;
+    /**
      * Origins for setAdditionalTrustedOrigins: the chosen one first, then the rest. Empty when
-     * the intent did not carry this app's nonce, so nothing is trusted and the URL bar shows.
+     * fullScreen is false.
      */
     final List<String> trustedOrigins;
 
-    private AddressChoice(String target, List<String> trustedOrigins) {
+    private AddressChoice(String target, boolean fullScreen, List<String> trustedOrigins) {
         this.target = target;
+        this.fullScreen = fullScreen;
         this.trustedOrigins = Collections.unmodifiableList(trustedOrigins);
     }
 
@@ -72,11 +77,12 @@ final class AddressChoice {
         }
         if (!listed) return null;
 
+        boolean fullScreen = HandoffNonce.matches(issuedNonce, givenNonce);
         List<String> origins = new ArrayList<>();
-        if (HandoffNonce.matches(issuedNonce, givenNonce)) {
+        if (fullScreen) {
             for (String h : hosts) origins.add("https://" + h);
         }
-        return new AddressChoice("https://" + pick + "/#kst=" + token, origins);
+        return new AddressChoice("https://" + pick + "/#kst=" + token, fullScreen, origins);
     }
 
     /** The page sends the account's addresses as one comma-separated extra. */

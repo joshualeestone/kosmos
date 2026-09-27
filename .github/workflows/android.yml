@@ -138,7 +138,7 @@ jobs:
 
       # #2854: the app's JVM unit tests. A test task that runs zero tests exits 0 and reads
       # green, so the step also reads every report and fails unless the address suite is
-      # among them, every suite ran at least one test, and none failed or errored.
+      # among them, every suite ran at least one test, and none failed, errored or was skipped.
       - name: Unit tests
         working-directory: android
         run: |
@@ -150,6 +150,7 @@ jobs:
             grep -Eq '<testsuite [^>]*tests="[1-9][0-9]*"' "$r" || { echo "zero tests ran in $r"; exit 1; }
             grep -Eq '<testsuite [^>]*failures="0"' "$r" || { echo "failures in $r"; exit 1; }
             grep -Eq '<testsuite [^>]*errors="0"' "$r" || { echo "errors in $r"; exit 1; }
+            grep -Eq '<testsuite [^>]*skipped="0"' "$r" || { echo "skipped tests in $r"; exit 1; }
           done
 
       # Conditional signed release. Runs ONLY when the signing secrets exist (the
