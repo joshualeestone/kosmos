@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 
 import androidx.browser.customtabs.CustomTabColorSchemeParams;
 import androidx.browser.customtabs.CustomTabsIntent;
@@ -37,6 +38,8 @@ public class OpenAddressActivity extends Activity {
     static final String EXTRA_NONCE = "nonce";
 
     private static final String STATE_BROWSER_LAUNCHED = "browserLaunched";
+    // Log lines name the failure only: the extras carry a sign-in token and the person's address.
+    private static final String TAG = "OpenAddressActivity";
 
     private TwaLauncher launcher;
     private boolean browserLaunched;
@@ -59,7 +62,10 @@ public class OpenAddressActivity extends Activity {
                     getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
                             .getString(KosmosLauncherActivity.PREF_NONCE, null),
                     in.getStringExtra(EXTRA_NONCE));
+            if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, opening the sign-in page");
         } catch (RuntimeException unreadableExtras) {   // e.g. BadParcelableException from another app
+            Log.w(TAG, "open intent extras unreadable, opening the sign-in page: "
+                    + unreadableExtras.getClass().getName());
             choice = null;
         }
 
@@ -112,7 +118,7 @@ public class OpenAddressActivity extends Activity {
         try {
             tab.launchUrl(this, uri);
         } catch (ActivityNotFoundException noBrowser) {
-            // Nothing on the phone can show a web page; there is nothing to fall back to.
+            Log.w(TAG, "no browser can open a Custom Tab; the address was not opened");
         }
     }
 
