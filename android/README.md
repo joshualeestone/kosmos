@@ -5,7 +5,8 @@ This is the Android store shell for Kosmos. It is a **Trusted Web Activity
 browser chrome, starting at the Kosmos+ sign-in page (`login.kosmosplus.com`). Almost all of it
 comes from `androidbrowserhelper` (a launcher activity and a notification
 delegation service) plus a few configuration values. The app code is
-`KosmosLauncherActivity`, `OpenAddressActivity` and the address rule, which open the person's own board full
+`KosmosLauncherActivity`, `OpenAddressActivity`, the address rule (`AddressChoice`) and
+`HandoffNonce`, which open the person's own board full
 screen after sign-in (see "Opening your own Kosmos" below).
 
 The reasoning for *why a TWA* (rather than a from-scratch native client or a
@@ -93,7 +94,8 @@ compileSdk 35). No `JAVA_HOME` juggling is needed at the command line.
 Gradle cannot build on it: it starts, but its Groovy build-script compiler
 cannot read JDK-26 bytecode and dies with `Unsupported class file major version
 70` (70 == Java 26). Current Gradle/AGP top out around JDK 21-23. This module has
-only a little Java (`OpenAddressActivity`, `AddressChoice`, compiled for Java 17
+only a little Java (`KosmosLauncherActivity`, `OpenAddressActivity`, `AddressChoice`,
+`HandoffNonce`, compiled for Java 17
 by the same daemon JDK), so the JDK that matters is the one **Gradle itself** runs
 on.
 
@@ -246,8 +248,21 @@ coordinator itself. A chosen address that fails, or is not among the account's
 addresses, or comes with a malformed token, opens the sign-in page instead. The rule
 is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
 
-**Not yet seen on a device.** Whether Chrome drops the URL bar for the runtime-added
-origin is measured on a phone once a Mac runs a tunnel release carrying #161.
+The nonce is replaced whenever the launcher starts the sign-in page again (a relaunch,
+or a link to the sign-in page opened while the app is running). A sign-in page that was
+already open then holds the old one, and its next open shows the URL bar. That fails
+safe, but nothing says so on screen.
+
+If Chrome refuses to follow the `intent://` link, the page notices it is still on
+screen after a moment, says so, and the next tap opens the address in the browser view
+with the URL bar.
+
+**Not yet seen on a device.** Measured on a phone once a Mac runs a tunnel release
+carrying #161:
+- Chrome drops the URL bar for the runtime-added origin.
+- The tap still counts as a user gesture after the handoff fetch, so Chrome follows the
+  `intent://` link.
+- What Back does from the board, and whether repeated opens stack boards in the task.
 
 ## Push (notification delegation)
 

@@ -29,30 +29,38 @@ import com.google.androidbrowserhelper.trusted.TwaLauncher;
  */
 public class OpenAddressActivity extends Activity {
 
-    // The intent:// extras the sign-in page sets (S.address, S.addresses, S.kst).
+    // The intent:// extras the sign-in page sets (S.address, S.addresses, S.kst, S.nonce).
     static final String EXTRA_ADDRESS = "address";
     static final String EXTRA_ADDRESSES = "addresses";   // comma-separated hosts
     static final String EXTRA_TOKEN = "kst";
     static final String EXTRA_NONCE = "nonce";
 
+    private static final String STATE_BROWSER_LAUNCHED = "browserLaunched";
+
     private TwaLauncher launcher;
+    private boolean browserLaunched;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (savedInstanceState != null) {   // recreated after the TWA already launched
+        if (savedInstanceState != null && savedInstanceState.getBoolean(STATE_BROWSER_LAUNCHED)) {
             finish();
             return;
         }
-        Intent in = getIntent();
-        AddressChoice choice = AddressChoice.choose(
-                getString(R.string.hostName),
-                in.getStringExtra(EXTRA_ADDRESS),
-                AddressChoice.split(in.getStringExtra(EXTRA_ADDRESSES)),
-                in.getStringExtra(EXTRA_TOKEN),
-                getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
-                        .getString(KosmosLauncherActivity.PREF_NONCE, null),
-                in.getStringExtra(EXTRA_NONCE));
+        AddressChoice choice;
+        try {
+            Intent in = getIntent();
+            choice = AddressChoice.choose(
+                    getString(R.string.hostName),
+                    in.getStringExtra(EXTRA_ADDRESS),
+                    AddressChoice.split(in.getStringExtra(EXTRA_ADDRESSES)),
+                    in.getStringExtra(EXTRA_TOKEN),
+                    getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
+                            .getString(KosmosLauncherActivity.PREF_NONCE, null),
+                    in.getStringExtra(EXTRA_NONCE));
+        } catch (RuntimeException unreadableExtras) {   // e.g. BadParcelableException from another app
+            choice = null;
+        }
 
         TrustedWebActivityIntentBuilder builder = new TrustedWebActivityIntentBuilder(
                 Uri.parse(choice != null ? choice.target : getString(R.string.launchUrl)));
@@ -67,7 +75,21 @@ public class OpenAddressActivity extends Activity {
 
         // With no browser that supports a TWA, TwaLauncher opens a Custom Tab, URL bar and all.
         launcher = new TwaLauncher(this);
-        launcher.launch(builder, null, null, this::finish);
+        launcher.launch(builder, null, null, () -> browserLaunched = true);
+    }
+
+    // As LauncherActivity does: stay alive while the browser opens, and finish when the person
+    // comes back here.
+    @Override
+    protected void onRestart() {
+        super.onRestart();
+        if (browserLaunched) finish();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(STATE_BROWSER_LAUNCHED, browserLaunched);
     }
 
     @Override
