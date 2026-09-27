@@ -69,15 +69,21 @@ public class OpenAddressActivity extends Activity {
             choice = null;
         }
 
-        if (choice != null && !choice.fullScreen) {
+        if (choice == null) {
+            // Through the launcher, so the sign-in page gets a fresh nonce.
+            startActivity(new Intent(this, KosmosLauncherActivity.class));
+            finish();
+            return;
+        }
+        if (!choice.fullScreen) {
             openInCustomTab(Uri.parse(choice.target));
             finish();
             return;
         }
 
         TrustedWebActivityIntentBuilder builder = new TrustedWebActivityIntentBuilder(
-                Uri.parse(choice != null ? choice.target : getString(R.string.launchUrl)));
-        if (choice != null) builder.setAdditionalTrustedOrigins(choice.trustedOrigins);
+                Uri.parse(choice.target));
+        builder.setAdditionalTrustedOrigins(choice.trustedOrigins);
         // The same system-bar colours LauncherActivity reads from the manifest metadata.
         builder.setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)
                 .setDefaultColorSchemeParams(bars(R.color.status_bar_color, R.color.navigation_bar_color))
