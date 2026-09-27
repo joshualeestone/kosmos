@@ -51,22 +51,28 @@ public class OpenAddressActivity extends Activity {
             finish();
             return;
         }
-        AddressChoice choice;
+        AddressChoice choice = null;
+        String address = null, addresses = null, token = null, nonce = null;
+        boolean readable;
         try {
             Intent in = getIntent();
-            choice = AddressChoice.choose(
-                    getString(R.string.hostName),
-                    in.getStringExtra(EXTRA_ADDRESS),
-                    AddressChoice.split(in.getStringExtra(EXTRA_ADDRESSES)),
-                    in.getStringExtra(EXTRA_TOKEN),
-                    getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
-                            .getString(KosmosLauncherActivity.PREF_NONCE, null),
-                    in.getStringExtra(EXTRA_NONCE));
-            if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, opening the sign-in page");
+            address = in.getStringExtra(EXTRA_ADDRESS);
+            addresses = in.getStringExtra(EXTRA_ADDRESSES);
+            token = in.getStringExtra(EXTRA_TOKEN);
+            nonce = in.getStringExtra(EXTRA_NONCE);
+            readable = true;
         } catch (RuntimeException unreadableExtras) {   // e.g. BadParcelableException from another app
             Log.w(TAG, "open intent extras unreadable, opening the sign-in page: "
                     + unreadableExtras.getClass().getName());
-            choice = null;
+            readable = false;
+        }
+        if (readable) {
+            choice = AddressChoice.choose(
+                    getString(R.string.hostName), address, AddressChoice.split(addresses), token,
+                    getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
+                            .getString(KosmosLauncherActivity.PREF_NONCE, null),
+                    nonce);
+            if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, opening the sign-in page");
         }
 
         if (choice == null) {
