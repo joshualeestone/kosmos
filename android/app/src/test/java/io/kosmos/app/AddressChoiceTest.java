@@ -64,7 +64,7 @@ public class AddressChoiceTest {
             "u@hers.kosmosplus.com",                  // userinfo
             "-hers.kosmosplus.com",                   // leading hyphen
             "hers-.kosmosplus.com",                   // trailing hyphen
-            "hеrs.kosmosplus.com",               // non-ASCII lookalike letter (Cyrillic e)
+            "h\u0435rs.kosmosplus.com",               // non-ASCII lookalike letter (Cyrillic e)
             "xn--hrs-8cd.kosmosplus.com",             // punycode label
             "hers.kosmosplus.com.",                   // trailing dot
             "javascript:alert(1)//.kosmosplus.com",   // script scheme smuggled in the label
@@ -80,9 +80,9 @@ public class AddressChoiceTest {
 
     @Test public void theKelvinSignIsRefusedBeforeLowercasing() {
         // Java lowercases U+212A to an ASCII 'k'; checking ASCII after lowercasing would let
-        // "Kosmos" through as "kosmos".
-        assertEquals("k", "K".toLowerCase(java.util.Locale.ROOT));
-        assertNull(host("Kosmos.kosmosplus.com"));
+        // "\u212Aosmos" through as "kosmos".
+        assertEquals("k", "\u212A".toLowerCase(java.util.Locale.ROOT));
+        assertNull(host("\u212Aosmos.kosmosplus.com"));
     }
 
     @Test public void aMisconfiguredCoordinatorRefusesEverything() {
@@ -175,7 +175,7 @@ public class AddressChoiceTest {
     // ---- the handoff token ----
 
     @Test public void aMissingOrUnsafeTokenIsRefused() {
-        String[] bad = { null, "", "a b", "a#b", "a/b", "a?b=c", "a&b", "%41", "aé",
+        String[] bad = { null, "", "a b", "a#b", "a/b", "a?b=c", "a&b", "%41", "a\u00e9",
                 repeat('a', 4097) };
         for (String t : bad) {
             assertNull("should refuse token: " + t,

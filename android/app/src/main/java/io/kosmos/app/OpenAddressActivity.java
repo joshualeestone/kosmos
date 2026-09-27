@@ -70,8 +70,10 @@ public class OpenAddressActivity extends Activity {
         }
 
         if (choice == null) {
-            // Through the launcher, so the sign-in page gets a fresh nonce.
-            startActivity(new Intent(this, KosmosLauncherActivity.class));
+            // Through the launcher, so the sign-in page gets a fresh nonce. With data, because
+            // LauncherActivity finishes at once on a data-less intent while another is alive.
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.launchUrl)),
+                    this, KosmosLauncherActivity.class));
             finish();
             return;
         }

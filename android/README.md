@@ -271,7 +271,7 @@ carrying #161:
   --es addresses <name>.kosmosplus.com --es kst x`) shows a Custom Tab with the URL bar.
 - Launching the app at another host (`adb shell am start -n io.kosmos.app/.KosmosLauncherActivity
   -a android.intent.action.VIEW -d https://<name>.kosmosplus.com/`) opens the sign-in page, not
-  that address.
+  that address; so does `-d http://login.kosmosplus.com/`.
 - A refused open (the `kosmos-open` command above with `--es address evil.example.com`) opens the
   sign-in page, and its next "Open my Kosmos" goes full screen.
 
