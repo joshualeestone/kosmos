@@ -247,12 +247,11 @@ when it holds a nonce, so an older app keeps the web behaviour.
 one-label rule as the iOS app and the board's `sw.js`: exactly one RFC 1123 label
 directly under the coordinator's domain, ASCII only, no punycode, never the
 coordinator itself. A chosen address that fails, or is not among the account's
-addresses, or comes with a malformed token, opens the sign-in page instead. The rule
+addresses, or comes with a malformed token, is ignored and the sign-in page stays as it was. The rule
 is plain Java with JVM tests: `./gradlew :app:testDebugUnitTest`.
 
 The nonce is replaced whenever the launcher starts the sign-in page again (a relaunch,
-a link to the sign-in page opened while the app is running, or a refused open, which any
-page or app can trigger). A sign-in page that was
+or a link to the sign-in page opened while the app is running). A sign-in page that was
 already open then holds the old one, and its next open is a Custom Tab. That fails
 safe, but nothing says so on screen.
 
@@ -273,8 +272,8 @@ carrying #161:
 - Launching the app at another host (`adb shell am start -n io.kosmos.app/.KosmosLauncherActivity
   -a android.intent.action.VIEW -d https://<name>.kosmosplus.com/`) opens the sign-in page, not
   that address; so does `-d http://login.kosmosplus.com/`.
-- A refused open (the `kosmos-open` command above with `--es address evil.example.com`) opens the
-  sign-in page, and its next "Open my Kosmos" goes full screen.
+- A refused open (the `kosmos-open` command above with `--es address evil.example.com`) does
+  nothing, and the sign-in page's next "Open my Kosmos" still goes full screen.
 
 ## Push (notification delegation)
 

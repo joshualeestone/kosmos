@@ -42,12 +42,17 @@ final class AddressChoice {
         this.trustedOrigins = Collections.unmodifiableList(trustedOrigins);
     }
 
+    /** Every address is opened over https. */
+    private static final String HTTPS = "https://";
+    /** Where the board reads the handoff token from (the board's #kst= fragment reader). */
+    private static final String KST_FRAGMENT = "/#kst=";
+
     // KST1.<base64url>.<base64url> (kosmos-relay crates/proto token.rs): the only characters a
     // handoff token has, so nothing else can ride into the URL through it.
     private static final Pattern TOKEN = Pattern.compile("[A-Za-z0-9._-]{1,4096}");
 
     /**
-     * Null means "do not open an address": the app opens the sign-in page instead. That covers
+     * Null means "do not open an address": the intent is ignored. That covers
      * no choice at all (an account with no Mac), a missing or malformed token, a chosen host that
      * fails the rule, and a chosen host missing from the account's list. The list is a shape
      * check, not authentication: a forged intent can list its own host. The nonce decides
@@ -81,9 +86,9 @@ final class AddressChoice {
         boolean fullScreen = HandoffNonce.matches(issuedNonce, givenNonce);
         List<String> origins = new ArrayList<>();
         if (fullScreen) {
-            for (String h : hosts) origins.add("https://" + h);
+            for (String h : hosts) origins.add(HTTPS + h);
         }
-        return new AddressChoice("https://" + pick + "/#kst=" + token, fullScreen, origins);
+        return new AddressChoice(HTTPS + pick + KST_FRAGMENT + token, fullScreen, origins);
     }
 
     /**

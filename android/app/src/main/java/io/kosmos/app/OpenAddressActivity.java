@@ -25,7 +25,7 @@ import com.google.androidbrowserhelper.trusted.TwaLauncher;
  * (kosmos-relay #161). Nothing per-user is built into the app.
  *
  * Exported because Chrome delivers the intent. Anything else can deliver one too, so every value
- * goes through AddressChoice: a rejected one opens the sign-in page, never the given URL, and a
+ * goes through AddressChoice: a rejected one is ignored, and a
  * choice without the nonce KosmosLauncherActivity gave the sign-in page (HandoffNonce) opens in
  * a plain Custom Tab, never a TWA.
  */
@@ -62,7 +62,7 @@ public class OpenAddressActivity extends Activity {
             nonce = in.getStringExtra(EXTRA_NONCE);
             readable = true;
         } catch (RuntimeException unreadableExtras) {   // e.g. BadParcelableException from another app
-            Log.w(TAG, "open intent extras unreadable, opening the sign-in page: "
+            Log.w(TAG, "open intent extras unreadable, ignored: "
                     + unreadableExtras.getClass().getName());
             readable = false;
         }
@@ -72,14 +72,10 @@ public class OpenAddressActivity extends Activity {
                     getSharedPreferences(KosmosLauncherActivity.PREFS, MODE_PRIVATE)
                             .getString(KosmosLauncherActivity.PREF_NONCE, null),
                     nonce);
-            if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, opening the sign-in page");
+            if (choice == null) Log.i(TAG, "open intent refused by AddressChoice, ignored");
         }
 
         if (choice == null) {
-            // Through the launcher, so the sign-in page gets a fresh nonce. With data, because
-            // LauncherActivity finishes at once on a data-less intent while another is alive.
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(getString(R.string.launchUrl)),
-                    this, KosmosLauncherActivity.class));
             finish();
             return;
         }
