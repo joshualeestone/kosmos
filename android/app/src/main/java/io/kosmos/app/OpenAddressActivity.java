@@ -94,7 +94,12 @@ public class OpenAddressActivity extends Activity {
 
         // With no browser that supports a TWA, TwaLauncher opens a Custom Tab, URL bar and all.
         launcher = new TwaLauncher(this);
-        launcher.launch(builder, null, null, () -> browserLaunched = true);
+        try {
+            launcher.launch(builder, null, null, () -> browserLaunched = true);
+        } catch (ActivityNotFoundException noBrowser) {
+            Log.w(TAG, "no browser can open the address; the address was not opened");
+            finish();
+        }
     }
 
     // As LauncherActivity does: stay alive while the browser opens, and finish when the person
