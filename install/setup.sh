@@ -1282,7 +1282,7 @@ uninstall() {
     # than glossed: the files still come off, but an orphan process would
     # keep the port and answer errors from a deleted tree, so the user
     # hears about it and gets the way out.
-    if curl -fsS -m 2 "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
+    if curl --noproxy '*' -fsS -m 2 "http://127.0.0.1:$PORT/" >/dev/null 2>&1; then
       info "note: something is still answering on port $PORT that this uninstall could not stop."
       info "It was not started by the kosmos command. Quit it, or restart your Mac, to finish."
     fi
@@ -2616,7 +2616,7 @@ fi
 # 📌 Identity, not a bare 200: naming a stranger "a Kosmos board" hands out
 # advice ('kosmos stop') that the very next command refuses.
 if [ "$FRESH_INSTALL" = "yes" ]; then
-  _portbody="$(curl -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null)" || _portbody=""
+  _portbody="$(curl --noproxy '*' -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null)" || _portbody=""
   case "$_portbody" in
     *"Agent Workforce"*|*Kosmos*)
       # 🛑 IT SAYS WHAT IT SAW, NOT WHOSE IT IS. This read "(another account on
@@ -2698,7 +2698,7 @@ if [ "$FRESH_INSTALL" = "no" ] && [ -f "$KOSMOS_HOME/bin/kosmos" ] && [ -x "$KOS
   # Did the stop actually work? A POST-CONDITION of the line above, which is
   # why it needs the binary to exist. Fresh installs get their own check far
   # earlier, where it is a precondition instead.
-  _pausebody="$(curl -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null)" || _pausebody=""
+  _pausebody="$(curl --noproxy '*' -fsS -m 2 "http://127.0.0.1:$PORT/" 2>/dev/null)" || _pausebody=""
   case "$_pausebody" in
     *"Agent Workforce"*|*Kosmos*)
       # #964: is the board that answered actually OURS? The check above matches ANY
@@ -4257,7 +4257,7 @@ fi
 _kosmos_board_decide
 if [ "$_kosmos_mode_word" = connect ] && [ "$BOARD_OURS" = yes ]; then
   "$KOSMOS_HOME/bin/kosmos" stop --force >/dev/null 2>&1 || true
-  if ! curl -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; then BOARD_OURS=no; fi
+  if ! curl --noproxy '*' -s -m 2 -o /dev/null "http://127.0.0.1:$PORT/" 2>/dev/null; then BOARD_OURS=no; fi
 elif [ "$_kosmos_board_off" = no ] && [ "$_kosmos_wrote_marker" = yes ]; then
   # Now run or both (the app's menu, during this run): the marker this run wrote would keep launchd
   # and the watchdog from ever bringing that board back, so it goes. The app starts the board, or
