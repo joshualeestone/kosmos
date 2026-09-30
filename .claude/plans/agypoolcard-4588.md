@@ -25,7 +25,7 @@ The memory is fed by the timers and the resume sweep each minute, so the card ca
 correction; and after a board restart the memory is empty until a sweep runs.
 
 ## Measured
-- engine/status.agypoolcard-4588.test.js 3/3, web.agypoolcard-4588.test.js 1/1, with PR A's status and web files and
+- First build: engine/status.agypoolcard-4588.test.js 3/3 (4 tests now), web.agypoolcard-4588.test.js 1/1, with PR A's status and web files and
   engine/agyhold-4588.test.js: 42/42.
 - Both browser-check gates run directly: the web/ gate accepts the Browser-check trailer; the surface gate passes.
 
@@ -71,3 +71,12 @@ correction; and after a board restart the memory is empty until a sweep runs.
   falls to the lines below rather than being said as "paused until" / "resets at". Tests pin a past time both places.
 - (N) FIXED: the comment's "Said so" sentence reflowed. (N) LEFT: the snapshot source pin; the formatting in three
   places; the account line's wording.
+
+## Review iteration 5 (blind, opus)
+- (W) FIXED: nothing tested the poolAt > now half of the guard (a colleague's reset after its own that has passed);
+  a control arm pins it now.
+- (W) FIXED: a stale poolUntil fell through to the generic "add credits ... send it a message" line, the advice this
+  change removes (my stale test accepted it). A pool-held card always gets the Google-worded line; the time is said
+  only while ahead. The test asserts the generic advice is absent.
+- (N) NOTED: commit 4439a65c0's message quotes the retired page wording; the squash message is written fresh at merge.
+- (N) FIXED: the plan's first-build count. (N) LEFT: the snapshot source pin; the formatting in five places.

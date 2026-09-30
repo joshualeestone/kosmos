@@ -32,6 +32,9 @@ test('#4588 part 3 CONTROLS: an empty memory, or a pool reset no later than its 
   let r = status.reconcileReport(quota(), UNKNOWN, after);
   assert.equal(r.state, status.STATE.IDLE);
   assert.match(r.because, /its turn stopped when its Google quota ran out and has not picked up again/);
+  colleague(OWN + 60e3, OWN - 3600e3);                            // the colleague's reset came after its own, but has passed too
+  r = status.reconcileReport(quota(), UNKNOWN, OWN + 120e3);
+  assert.equal(r.state, status.STATE.IDLE, 'the pool has refilled, yet the card still says paused (the poolAt > now half)');
   colleague(OWN - 60e3, OWN - 3600e3);                            // the colleague's reset came first (already passed)
   r = status.reconcileReport(quota(), UNKNOWN, after);
   assert.equal(r.state, status.STATE.IDLE, 'a colleague whose reset is not after its own is not holding it');
