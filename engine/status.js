@@ -6788,6 +6788,16 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     if (quotaPauseUntil(reported, now) !== null) {
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: "its Google account's shared Antigravity quota ran out; it resets at " + hhmm, evidence: null, reported: true, conflict: null, quotaUntil: new Date(quotaAt).toISOString() };
     }
+    /* #4588 part 3: its own reset has passed, but another agent on this machine (one Google account, one quota) is still
+       paused until later, and the board holds this one with it (agyquota.js). Say so, not "the quota reset". The pool's
+       time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that echoed the pool's
+       reset back into it would keep the pool held after the colleague's reset was corrected. */
+    let poolAt = null;
+    try { poolAt = require('./agyquota').poolPausedAt(now); } catch { poolAt = null; }
+    if (poolAt !== null && poolAt > quotaAt) {
+      const poolHhmm = new Date(poolAt).toLocaleString([], { ...(Math.abs(poolAt - now) > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'its own quota reset at ' + hhmm + ', but another agent on this Google account is still paused until ' + poolHhmm + ', and they share one quota', evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
+    }
     /* Past the reset, while this is still its latest report: its turn was cut off and nothing has started it again
        (the resume may be switched off, have given up, or not have landed). Said as such, never "nothing is needed"
        (review 5), and never the report's own text. */
@@ -7897,6 +7907,8 @@ function snapshot() {
       /* #4588: the reset an agy agent is paused until (its account's shared Google quota), an ISO time, else null.
          Pane cards only: panelessCard carries neither this nor a runner, and an agy agent always has a pane. */
       quotaUntil: typeof status.quotaUntil === 'string' ? status.quotaUntil : null,
+      /* #4588 part 3: its own reset passed but the shared pool is still paused by a colleague until this ISO time. */
+      poolUntil: typeof status.poolUntil === 'string' ? status.poolUntil : null,
       because: status.because,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a
