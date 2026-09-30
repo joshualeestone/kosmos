@@ -15523,7 +15523,10 @@ const server = http.createServer(async (req, res) => {
            engine/defaults.js), and until now the project listed nobody, so its own maker could not post in its
            room. Added to whatever members the request names; the page's request is never touched (no maker). */
         const makerName = paneCard && typeof paneCard.sessionName === 'string' && paneCard.sessionName ? paneCard.sessionName : null;
-        const members = makerName ? [...(Array.isArray(body.agents) ? body.agents : []), makerName] : body.agents;
+        /* Never the setup guide: the page keeps it out of every list of agents (#3739), and a member is sent every
+           post in its room. A project it makes records it as the maker and lists nobody, as before this slice. */
+        const makerMember = makerName && !isSetupGuide(makerName) ? makerName : null;
+        const members = makerMember ? [...(Array.isArray(body.agents) ? body.agents : []), makerMember] : body.agents;
         const made = projects.create({ name: body.name, folder: body.folder, agents: members, roster, description: body.description,
           // #2458: the parent chosen on the create page (blank/absent = top-level).
           // The engine validates it through the same cleanParent the edit route
@@ -15596,7 +15599,11 @@ const server = http.createServer(async (req, res) => {
             const verdict = projects.syncAgent(a, roster);
             // Agents put on a project at its creation are usually already
             // running; the pane line is what tells them now (#141).
-            const said = await projects.speakOfMembershipAsync(a, made, 'joined', roster);
+            /* Slice 5b: not the maker. It made the project a moment ago and the CLI has just told it so; a line
+               typed into its own pane for every project it makes would also sit outside the member valve (create
+               records no member change), so a looping agent could type into itself as fast as it can create. Its
+               instructions are still synced above, which is what makes the membership real for it. */
+            const said = a === makerMember ? null : await projects.speakOfMembershipAsync(a, made, 'joined', roster);
             return { agent: a, ...verdict, said };
           }));
         } catch (err) {
@@ -15612,7 +15619,9 @@ const server = http.createServer(async (req, res) => {
         // AFTER `told`, best-effort (roomNote swallows its own errors): furniture, exactly like
         // WELCOME_ROOM_NOTE, and a note we could not post is never a reason to fail the create.
         try {
-          if (made.agents.length > 0 && projects.briefIsPending(made.folder)) {
+          /* Slice 5b: the maker alone is nobody to coordinate with (it would be told to ask the person for the
+             goal of a project it just made, or to hold): the note needs a member other than the maker. */
+          if (made.agents.some((a) => a !== makerMember) && projects.briefIsPending(made.folder)) {
             messages.roomNote(made.id, projects.BRIEF_PENDING_NOTE, { audience: messages.NOTE_AUDIENCE_AGENTS });   // agents read it; the person's room does not
           }
         } catch { /* the note is furniture; the project exists regardless */ }
