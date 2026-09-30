@@ -6788,7 +6788,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     if (quotaPauseUntil(reported, now) !== null) {
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: "its Google account's shared Antigravity quota ran out; it resets at " + hhmm, evidence: null, reported: true, conflict: null, quotaUntil: new Date(quotaAt).toISOString() };
     }
-    /* #4588 part 3: its own reset has passed, but another agent on this Google account (one quota) is still paused, and
+    /* #4588 part 3: its own reset has passed, but its Google account's shared quota (one per account) is still paused, and
        the board holds this one with it: agyquota.heldBackBy, the resume's own rule (a pause first seen inside this
        agent's own six hours), so the card says Paused while the pause the resume is waiting on still stands, and never
        for an old stop the resume will not pick up. For the grace and stagger after that reset it shows the line below,
@@ -6798,7 +6798,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }
     if (poolAt !== null && poolAt > now) {
       const poolHhmm = new Date(poolAt).toLocaleString([], { ...(Math.abs(poolAt - now) > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'its own quota reset at ' + hhmm + ', but another agent on this Google account is still paused until ' + poolHhmm + ', and they share one quota', evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
+      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'its own quota reset at ' + hhmm + ", but its Google account's shared quota is still paused until " + poolHhmm, evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
     }
     /* Past the reset, while this is still its latest report: its turn was cut off and nothing has started it again
        (the resume may be switched off, have given up, or not have landed). Said as such, never "nothing is needed"

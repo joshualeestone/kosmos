@@ -6,12 +6,10 @@ Found by PR B's review 11; recorded on the card (comment 5903897664).
 ## Call
 - engine/status.js asks agyquota.heldBackBy(own reset), the resume's own rule, and requires the result ahead of now.
 - engine/status.js, the post-reset branch: if the pool is paused past this agent's own reset, the card reads
-  rate_limited (Paused): "its own quota reset at X, but another agent on this Google account is still paused until Y,
-  and they share one quota", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
+  rate_limited (Paused): "its own quota reset at X, but its Google account's shared quota is still paused until Y", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
 - engine/accountproblem.js: a pool-held branch for the Direct Message line (no "add credits", no "send it a message",
   notify: false).
-- web/index.html stateReason: "Waiting for the shared Google quota. Another agent on this account used it up; it
-  resets at Y."
+- web/index.html stateReason: "Waiting for the shared Google quota. It resets at Y."
 
 ## Rejected
 - Putting Y in quotaUntil: quotaUntil feeds the pool memory (notePool), so a card echoing the pool's reset would keep
@@ -55,3 +53,12 @@ correction; and after a board restart the memory is empty until a sweep runs.
 - (N) FIXED: the comment says heldBackBy counts a pause first seen inside the agent's own six hours.
 - (N) LEFT: the time formatting repeated in three places (Math.abs vs signed differ only for a past time, which never
   reaches this branch); the snapshot source pin.
+
+## Review iteration 3 (blind, opus)
+- (W) FIXED: the Direct Message line promised the agent "carries on by itself"; the resume can be switched off or give
+  up (PR A's card deliberately makes no promise). Dropped: it says when the quota is paused until.
+- (W) FIXED: the card, the line and the page said "another agent", which heldBackBy cannot guarantee (the memory does
+  not exclude the agent's own newer entry). All three now say the account's shared quota is paused, true whoever
+  caused it; the tests assert "another" is gone.
+- (N) LEFT: a paneless agy card (PR A's gap: an agy agent always has a pane); the snapshot source pin; the formatting
+  in three places; long comment lines.

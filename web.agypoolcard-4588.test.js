@@ -13,7 +13,7 @@ test('#4588 part 3: a card held by the shared pool says so, with the pool\'s res
   const until = '2026-09-28T23:11:54.000Z';
   const hhmm = new Date(Date.parse(until)).toLocaleString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   const held = { state: 'rate_limited', stateConfidence: 'structured', stateReported: true, poolUntil: until, quotaUntil: null };
-  assert.equal(reasonOf(held, { noQuote: true }), 'Waiting for the shared Google quota. Another agent on this account used it up; it resets at ' + hhmm + '.');
+  assert.equal(reasonOf(held, { noQuote: true }), 'Waiting for the shared Google quota. It resets at ' + hhmm + '.');
   const own = { ...held, poolUntil: null, quotaUntil: until };
   assert.equal(reasonOf(own, { noQuote: true }), 'Usage limit reached. The Google quota resets at ' + hhmm + '.', 'CONTROL');
   assert.equal(reasonOf({ state: 'idle', poolUntil: until }), '', 'only a paused card says it');
