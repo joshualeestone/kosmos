@@ -62,3 +62,12 @@ correction; and after a board restart the memory is empty until a sweep runs.
   caused it; the tests assert "another" is gone.
 - (N) LEFT: a paneless agy card (PR A's gap: an agy agent always has a pane); the snapshot source pin; the formatting
   in three places; long comment lines.
+
+## Review iteration 4 (blind, sonnet)
+- (W) duplicate of Weakest premise: the card lags a sweep behind a new pause and is empty after a restart (safe side).
+- (W) duplicate of PR B's Weakest premise: nothing releases a hold early, so "still paused until" stands if a
+  colleague's pool refills early (the card and the hold agree).
+- (W) FIXED: the account line and the page did not check that poolUntil is still ahead; a stale card's past time now
+  falls to the lines below rather than being said as "paused until" / "resets at". Tests pin a past time both places.
+- (N) FIXED: the comment's "Said so" sentence reflowed. (N) LEFT: the snapshot source pin; the formatting in three
+  places; the account line's wording.

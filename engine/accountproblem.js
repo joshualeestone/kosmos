@@ -89,7 +89,8 @@ function accountProblemOf(card) {
   /* #4588 part 3: its own quota reset has passed, but its Google account's shared quota is still paused (status.js
      poolUntil). No "add credits" and no "send it a message": a message now would spend a turn against the empty quota.
      No promise that it carries on by itself either: the resume can be switched off or give up. notify: false, as above. */
-  if (card.state === 'rate_limited' && card.runner === 'antigravity' && typeof card.poolUntil === 'string' && Number.isFinite(Date.parse(card.poolUntil))) {
+  // Only while still ahead: a stale card's past time is not said as "paused until" (it falls to the lines below).
+  if (card.state === 'rate_limited' && card.runner === 'antigravity' && typeof card.poolUntil === 'string' && Date.parse(card.poolUntil) > Date.now()) {
     const resetAt = Date.parse(card.poolUntil);
     const hhmm = new Date(resetAt).toLocaleString([], { ...(resetAt - Date.now() > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
     const text = `${who} is waiting for its Google account's shared Antigravity quota, which every Antigravity agent signed`

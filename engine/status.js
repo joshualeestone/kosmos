@@ -6792,7 +6792,8 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        the board holds this one with it: agyquota.heldBackBy, the resume's own rule (a pause first seen inside this
        agent's own six hours), so the card says Paused while the pause the resume is waiting on still stands, and never
        for an old stop the resume will not pick up. For the grace and stagger after that reset it shows the line below,
-       which is true until the carry-on line lands (PR A's own call). Said so, not "the quota reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
+       which is true until the carry-on line lands (PR A's own call). The card says the pool holds it, not that "the quota
+       reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
        echoed the pool's reset back into it would keep the pool held after the colleague's reset was corrected. */
     let poolAt = null;
     try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }

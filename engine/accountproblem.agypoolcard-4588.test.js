@@ -14,4 +14,6 @@ test('#4588 part 3: a pool-held agy card gets its own line: no "add credits", no
   assert.equal(held.notify, false);
   const own = accountProblemOf({ name: 'Ada', sessionName: 'ada', state: 'rate_limited', runner: 'antigravity', quotaUntil: until, poolUntil: null, stateEvidence: null });
   assert.match(own.text, /has used up its Google account's Antigravity quota/, 'CONTROL');
+  const stale = accountProblemOf({ name: 'Ada', sessionName: 'ada', state: 'rate_limited', runner: 'antigravity', quotaUntil: null, poolUntil: new Date(Date.now() - 60e3).toISOString(), stateEvidence: null });
+  assert.ok(!stale || !/paused until/.test(stale.text), 'a past poolUntil was said as "paused until"');
 });
