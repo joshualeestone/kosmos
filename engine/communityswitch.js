@@ -24,7 +24,7 @@ const FILE = path.join(store.ROOT, 'community.json');
    notice was told the opposite of what now happens, so the NEW text is recorded under a NEW key and
    everyone is owed it once. The old key (`noticeSeen` in the file) is no longer read; `noticeSeen` in
    the answer means THIS key. */
-const NOTICE_KEY = 'autopublishNoticeSeen';
+const NOTICE_KEY = 'noticeSeen';
 
 /**
  * No file is a never-asked machine, fresh or existing, and reads ON (Josh's default).
