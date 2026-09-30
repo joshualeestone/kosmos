@@ -18597,7 +18597,8 @@ function stateReason(a, opts) {
   /* #4588 part 3: its own reset passed, but its Google account's shared quota is still paused, so it waits for that
      reset. */
   const poolAt = typeof a.poolUntil === 'string' ? Date.parse(a.poolUntil) : NaN;
-  if (Number.isFinite(poolAt) && poolAt > Date.now()) { // a stale card's past time is not said as "resets at"
+  if (typeof a.poolUntil === 'string' && !(poolAt > Date.now())) return 'Waiting for the shared Google quota.'; // a stale card's past time is not said
+  if (Number.isFinite(poolAt)) {
     const far = poolAt - Date.now() > 20 * 3600 * 1000;
     return 'Waiting for the shared Google quota. It resets at ' + new Date(poolAt).toLocaleString([], { ...(far ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) + '.';
   }

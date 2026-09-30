@@ -80,3 +80,11 @@ correction; and after a board restart the memory is empty until a sweep runs.
   only while ahead. The test asserts the generic advice is absent.
 - (N) NOTED: commit 4439a65c0's message quotes the retired page wording; the squash message is written fresh at merge.
 - (N) FIXED: the plan's first-build count. (N) LEFT: the snapshot source pin; the formatting in five places.
+
+## Review iteration 6 (blind, sonnet)
+- (W) duplicate: "still paused until Y" stands if the pool refills early (no early release; PR B's Weakest premise,
+  recorded at review 4 here).
+- (W) FIXED: a stale poolUntil on the page fell to the generic "Usage limit reached"; the page now says "Waiting for
+  the shared Google quota." with no time, as the Direct Message line does.
+- (N) LEFT: the best-effort catch around heldBackBy; the formatting in five places; the snapshot source pin; the
+  stale Direct Message line asserting a wait that may be over (no advice, no time).

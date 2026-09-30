@@ -18,5 +18,5 @@ test('#4588 part 3: a card held by the shared pool says so, with the pool\'s res
   assert.equal(reasonOf(own, { noQuote: true }), 'Usage limit reached. The Google quota resets at ' + hhmm + '.', 'CONTROL');
   assert.equal(reasonOf({ state: 'idle', poolUntil: until }), '', 'only a paused card says it');
   const past = new Date(Date.now() - 60e3).toISOString();
-  assert.doesNotMatch(reasonOf({ ...held, poolUntil: past }, { noQuote: true }), /shared Google quota/, 'a past poolUntil was said as "resets at"');
+  assert.equal(reasonOf({ ...held, poolUntil: past }, { noQuote: true }), 'Waiting for the shared Google quota.', 'a past poolUntil: the shared-quota line with no time');
 });
