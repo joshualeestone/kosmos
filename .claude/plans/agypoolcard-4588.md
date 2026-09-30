@@ -6,10 +6,11 @@ Found by PR B's review 11; recorded on the card (comment 5903897664).
 ## Call
 - engine/status.js asks agyquota.heldBackBy(own reset), the resume's own rule, and requires the result ahead of now.
 - engine/status.js, the post-reset branch: if the pool is paused past this agent's own reset, the card reads
-  rate_limited (Paused): "its own quota reset at X, but its Google account's shared quota is still paused until Y", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
+  rate_limited (Paused): "the reset it was given (X) has passed, but its Google account's shared quota was reported
+  paused until Y, and Kosmos holds its automatic messages until then", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
 - engine/accountproblem.js: a pool-held branch for the Direct Message line (no "add credits", no "send it a message",
   notify: false).
-- web/index.html stateReason: "Waiting for the shared Google quota. It resets at Y."
+- web/index.html stateReason: "Waiting for the shared Google quota, reported to reset at Y."
 
 ## Rejected
 - Putting Y in quotaUntil: quotaUntil feeds the pool memory (notePool), so a card echoing the pool's reset would keep
@@ -88,3 +89,15 @@ correction; and after a board restart the memory is empty until a sweep runs.
   the shared Google quota." with no time, as the Direct Message line does.
 - (N) LEFT: the best-effort catch around heldBackBy; the formatting in five places; the snapshot source pin; the
   stale Direct Message line asserting a wait that may be over (no advice, no time).
+
+## Review iteration 7 (blind, opus)
+- (W) FIXED: the card, the Direct Message line and the page stated a deliberately cautious hold (nothing releases it
+  early) as observed fact. All three now say the time as reported ("was reported paused until Y"; the card adds that
+  Kosmos holds its automatic messages until then). This also fixes the "two quotas" phrasing.
+- (W) NAMED: an agy setup guide held by the pool now reads rate_limited, so setup-assistant's guideFailure switches the
+  bubble to the hosted assistant for the pause (own_model_failing). Existing rate_limited handling meeting a new input,
+  and the better outcome: a message to the guide would spend a turn against the empty quota; the fallback line ("The
+  Google quota refills by itself.") is true here.
+- (N) FIXED: the status comment says where the memory's input comes from and that the time is said as reported.
+- (N) NOTED: commit 4439a65c0's message describes removed code; the squash message is written fresh at merge.
+- (N) LEFT: the snapshot source pin; the formatting in five places.

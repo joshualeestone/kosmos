@@ -9,7 +9,7 @@ test('#4588 part 3: a pool-held agy card gets its own line: no "add credits", no
   const held = accountProblemOf({ name: 'Ada', sessionName: 'ada', state: 'rate_limited', runner: 'antigravity', quotaUntil: null, poolUntil: until, stateEvidence: null });
   assert.ok(held, 'no account line for a pool-held card');
   assert.match(held.text, /waiting for its Google account's shared Antigravity quota/);
-  assert.match(held.text, /It is paused until /);
+  assert.match(held.text, /It was reported paused until /);
   assert.doesNotMatch(held.text, /credits|send it a message|looks like|carries on|another/i, 'no advice to spend a turn, and no promise or claim it cannot keep');
   assert.equal(held.notify, false);
   const own = accountProblemOf({ name: 'Ada', sessionName: 'ada', state: 'rate_limited', runner: 'antigravity', quotaUntil: until, poolUntil: null, stateEvidence: null });

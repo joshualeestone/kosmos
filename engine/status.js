@@ -6794,12 +6794,14 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
        for an old stop the resume will not pick up. For the grace and stagger after that reset it shows the line below,
        which is true until the carry-on line lands (PR A's own call). The card says the pool holds it, not that "the quota
        reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
-       echoed the pool's reset back into it would keep the pool held after the colleague's reset was corrected. */
+       echoed the pool's reset back into it would keep the pool held after the colleague's reset was corrected. The memory
+       is fed by the resume sweep and by automatic sends to agy agents; with the resume switched off it may be empty,
+       and this falls to the line below. It is a reported time, held to on purpose, so it is said as reported. */
     let poolAt = null;
     try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }
     if (poolAt !== null && poolAt > now) {
       const poolHhmm = new Date(poolAt).toLocaleString([], { ...(Math.abs(poolAt - now) > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
-      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'its own quota reset at ' + hhmm + ", but its Google account's shared quota is still paused until " + poolHhmm, evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
+      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'the reset it was given (' + hhmm + ") has passed, but its Google account's shared quota was reported paused until " + poolHhmm + ', and Kosmos holds its automatic messages until then', evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
     }
     /* Past the reset, while this is still its latest report: its turn was cut off and nothing has started it again
        (the resume may be switched off, have given up, or not have landed). Said as such, never "nothing is needed"

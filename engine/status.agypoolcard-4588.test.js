@@ -22,7 +22,7 @@ test('#4588 part 3: own reset passed, pool still paused by a colleague: Paused, 
   assert.equal(r.state, status.STATE.RATE_LIMITED);
   assert.equal(r.poolUntil, new Date(later).toISOString());
   assert.equal(r.quotaUntil, undefined, 'the pool time must not ride in quotaUntil, which feeds the pool memory');
-  assert.match(r.because, /its Google account's shared quota is still paused until/);
+  assert.match(r.because, /its Google account's shared quota was reported paused until .*Kosmos holds its automatic messages/);
   assert.doesNotMatch(r.because, /another agent/, 'it cannot know the pause is another agent\'s (its own entry may be the newer one)');
   assert.doesNotMatch(r.because, /has not picked up again/);
 });
