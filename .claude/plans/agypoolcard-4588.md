@@ -109,3 +109,11 @@ correction; and after a board restart the memory is empty until a sweep runs.
 - (W) duplicate of review 7's named entry: the setup guide's hosted fallback while held (it goes in the PR description).
 - (N) FIXED: reconcileReport says it reads the pool memory for a quota report.
 - (N) LEFT: the stale Direct Message line's "is waiting"; the snapshot source pin; the formatting in five places.
+
+## Review iteration 9 (blind, opus): CONVERGED (NITs only)
+NITs left: the stale Direct Message line's present-tense "is waiting" (no advice, no time; reviews 6 and 8); the
+snapshot source pin (as its sibling); the formatting in five places; the status comment names the resume sweep and
+automatic sends as the memory's feeds, while the assigner, retell-ready and recommender hold checks feed it too (the
+comment understates the feeds, the safe direction).
+NEXT: this branch is stacked on PR B (agyhold-4588), which is stacked on PR A (agyquota-4588). Validation, proof and
+PR in that order, after PR A and PR B land.
