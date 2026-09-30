@@ -145,3 +145,7 @@ line; two on the old signed form). All three now use the one rule; web.agypoolca
   render-talk, render-waiting-phone-718, render-needsyou-dealarm-2808, render-fields, contrast. Queued one each on
   the light lane; results recorded below when they end.
 - Review: the 9 blind iterations above ran on the pre-rebase tree; the rebase changed no line of this branch's diff.
+- Browser checks, light lane, on d071095f5 (the frozen runner copy names it): render-talk, render-waiting-phone-718,
+  render-needsyou-dealarm-2808 PASS. contrast and render-fields were given the same turn at 16:31:53 and refused by
+  browser-checks.sh's own "another browser-checks run is already live" guard (rc 1, no check ran); queued again one
+  after the other: contrast PASS, render-fields PASS. All five pass.
