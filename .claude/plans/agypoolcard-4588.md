@@ -117,3 +117,8 @@ automatic sends as the memory's feeds, while the assigner, retell-ready and reco
 comment understates the feeds, the safe direction).
 NEXT: this branch is stacked on PR B (agyhold-4588), which is stacked on PR A (agyquota-4588). Validation, proof and
 PR in that order, after PR A and PR B land.
+
+## After PR A's validation found two fixture defects (00:05, 2026-09-30)
+- Merged the updated PR B (its tests now use real fleet cards). This branch's own account test hand-built its card
+  (fixture-discipline); it now spreads one real antigravity card from fleet + status.snapshot(), sandboxed.
+- The golden agent card is re-captured with tools/capture-agent-card.js: the producer now emits poolUntil (one key).
