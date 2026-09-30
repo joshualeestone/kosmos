@@ -127,3 +127,21 @@ PR in that order, after PR A and PR B land.
 Merged PR B (with PR A's f09873dc5) in. PR A made engine/quotawords.js the one rule for writing a reset time; this
 branch had three more copies of it (accountproblem.js's paused-until line, status.js's pool line, the page's pool
 line; two on the old signed form). All three now use the one rule; web.agypoolcard-4588.test.js lifts the page helper.
+
+## Rebased onto main after PR A merged (fd4dd0383), 2026-09-30
+- Old head d8c38129c, stacked on PR B's old head 3a86d5420 (merged in as 0f6c3c220 and 8d070c936). New base: PR B
+  rebased onto origin/main fd4dd0383, agyhold-4588 at 4cba8fcb6.
+- How: `git -c core.commentChar=";" rebase --onto agyhold-4588 3a86d5420 agypoolcard-4588`, then once more onto
+  4cba8fcb6 after PR B's plan commit. Dropped: the two merges of PR B (0f6c3c220, 8d070c936) and everything they
+  carried (PR A, main, PR B's own commits, which now come from the rebased PR B). 8d070c936 held one resolution, in
+  web/index.html stateReason (PR A's quotaResetWords beside this branch's pool line); d8c38129c had already moved the
+  pool line onto quotaResetWords, so the replay needed it no more. Kept: this branch's 14 non-merge commits,
+  4439a65c0 through d8c38129c. No conflicts. range-diff: 12 identical, 2 changed only in context.
+- Check: `git diff agyhold-4588 HEAD` is exactly this branch's 8 files, +301, and byte-identical to the old
+  `git diff 3a86d5420 d8c38129c`.
+- Focused tests, one node --test run with the runner's two guards, 56 files (PR B's 53 plus this branch's three new
+  ones): 1137/1137, rc 0. Both browser-check gates rc 0 (the web/ gate on d8c38129c's Browser-check trailer).
+- Browser checks tools/bc-pr-select.js selects for this branch (the page and fixtures/agent-card.json):
+  render-talk, render-waiting-phone-718, render-needsyou-dealarm-2808, render-fields, contrast. Queued one each on
+  the light lane; results recorded below when they end.
+- Review: the 9 blind iterations above ran on the pre-rebase tree; the rebase changed no line of this branch's diff.
