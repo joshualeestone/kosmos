@@ -7,7 +7,7 @@ Found by PR B's review 11; recorded on the card (comment 5903897664).
 - engine/status.js asks agyquota.heldBackBy(own reset), the resume's own rule, and requires the result ahead of now.
 - engine/status.js, the post-reset branch: if the pool is paused past this agent's own reset, the card reads
   rate_limited (Paused): "the reset it was given (X) has passed, but its Google account's shared quota was reported
-  paused until Y, and Kosmos holds its automatic messages until then", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
+  paused until Y", with the time in a new `poolUntil` field; the snapshot copies poolUntil.
 - engine/accountproblem.js: a pool-held branch for the Direct Message line (no "add credits", no "send it a message",
   notify: false).
 - web/index.html stateReason: "Waiting for the shared Google quota, reported to reset at Y."
@@ -101,3 +101,11 @@ correction; and after a board restart the memory is empty until a sweep runs.
 - (N) FIXED: the status comment says where the memory's input comes from and that the time is said as reported.
 - (N) NOTED: commit 4439a65c0's message describes removed code; the squash message is written fresh at merge.
 - (N) LEFT: the snapshot source pin; the formatting in five places.
+
+## Review iteration 8 (blind, sonnet)
+- (W) FIXED by removal: review 7's clause "Kosmos holds its automatic messages until then" named the card's time, but
+  the hold runs by its own rule (the latest remembered reset) and release steps, so it could understate it. The card
+  says only the reported time; the test asserts the clause is gone.
+- (W) duplicate of review 7's named entry: the setup guide's hosted fallback while held (it goes in the PR description).
+- (N) FIXED: reconcileReport says it reads the pool memory for a quota report.
+- (N) LEFT: the stale Direct Message line's "is waiting"; the snapshot source pin; the formatting in five places.
