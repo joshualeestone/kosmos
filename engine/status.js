@@ -6789,9 +6789,10 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: "its Google account's shared Antigravity quota ran out; it resets at " + hhmm, evidence: null, reported: true, conflict: null, quotaUntil: new Date(quotaAt).toISOString() };
     }
     /* #4588 part 3: its own reset has passed, but another agent on this Google account (one quota) is still paused, and
-       the board holds this one with it: agyquota.heldBackBy, the resume's own rule, so the card says Paused exactly when
-       the resume is waiting for this agent (not for an old stop the resume will never pick up). Said so, not "the quota
-       reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
+       the board holds this one with it: agyquota.heldBackBy, the resume's own rule (a pause first seen inside this
+       agent's own six hours), so the card says Paused while the pause the resume is waiting on still stands, and never
+       for an old stop the resume will not pick up. For the grace and stagger after that reset it shows the line below,
+       which is true until the carry-on line lands (PR A's own call). Said so, not "the quota reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
        echoed the pool's reset back into it would keep the pool held after the colleague's reset was corrected. */
     let poolAt = null;
     try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }

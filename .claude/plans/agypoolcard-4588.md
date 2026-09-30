@@ -20,6 +20,9 @@ Found by PR B's review 11; recorded on the card (comment 5903897664).
   card rule keys on the agent's own report; left for later if wanted.
 
 ## Weakest premise
+With the resume switched off (AGENT_WORKFORCE_AGY_QUOTA_RESUME_OFF=1), the pool memory is fed only by automatic sends,
+so the card may not show the hold and falls back to PR A's post-reset line. Not fed from the status read on purpose:
+a read stays a read.
 The memory is fed by the timers and the resume sweep each minute, so the card can lag a sweep behind a new pause or a
 correction; and after a board restart the memory is empty until a sweep runs.
 
@@ -39,3 +42,16 @@ correction; and after a board restart the memory is empty until a sweep runs.
   "another agent" about its own newer entry.
 - Measured: 55/55 (the new files with PR A's status/web/accountproblem files and agyhold-4588). Mutations: the card
   reading any remembered reset (the old-stop test reds), and no account branch (the account test reds).
+
+## Review iteration 2 (blind, sonnet)
+- (W) DEFERRED: with the resume off, or after a restart until a sweep or send runs, the memory is empty and the card
+  shows PR A's post-reset line. Feeding the memory from the status read would give a GET a side effect, which this
+  codebase avoids; named under Weakest premise.
+- (W) FIXED (claim narrowed): the card reads Paused while the pause stands; for the grace and stagger after the pool's
+  reset it shows PR A's "has not picked up again", true until the carry-on line lands (PR A iteration 6's decision).
+  The comment no longer says "exactly when the resume is waiting".
+- (W) DEFERRED: reconcileReport reads the module memory through a lazy require (best-effort, as the module already
+  does); files are process-isolated and the new tests clear the memory before each test.
+- (N) FIXED: the comment says heldBackBy counts a pause first seen inside the agent's own six hours.
+- (N) LEFT: the time formatting repeated in three places (Math.abs vs signed differ only for a past time, which never
+  reaches this branch); the snapshot source pin.
