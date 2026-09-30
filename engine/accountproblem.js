@@ -86,6 +86,16 @@ function accountProblemOf(card) {
        The card and the Direct Message line already say it. */
     return { kind: 'usage', provider, notify: false, text, summary: text };
   }
+  /* #4588 part 3: its own quota reset has passed, but another agent on the same Google account is still paused, and
+     they share one quota (status.js poolUntil). No "add credits" and no "send it a message": a message now would spend
+     a turn against the empty quota. notify: false, as above. */
+  if (card.state === 'rate_limited' && card.runner === 'antigravity' && typeof card.poolUntil === 'string' && Number.isFinite(Date.parse(card.poolUntil))) {
+    const resetAt = Date.parse(card.poolUntil);
+    const hhmm = new Date(resetAt).toLocaleString([], { ...(resetAt - Date.now() > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+    const text = `${who} is waiting for its Google account's shared Antigravity quota, which another Antigravity agent on`
+      + ` the same account used up. It resets at ${hhmm}, and ${who} carries on by itself after that.`;
+    return { kind: 'usage', provider, notify: false, text, summary: text };
+  }
   if (card.state === 'rate_limited') {
     /* Which reader saw it. A Codex pane's usage limit comes only from Codex's own sentence, anchored
        at the start of a row (engine/status.js CODEX_LIMIT_MARKERS), so it is a firm reading. Every

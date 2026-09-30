@@ -92,13 +92,6 @@ function notePool(roster, now, memo = POOL_MEMO) {
   }
   return reset;
 }
-/* The pool's reset while it is still ahead, from the memory alone (no roster), or null. For the card (status.js): the
-   memory is fed each minute by the timers and the resume sweep, so it can be up to a sweep behind. */
-function poolPausedAt(now, memo = POOL_MEMO) {
-  let reset = null;
-  for (const at of memo.bySession.values()) if (at > now && (reset === null || at > reset)) reset = at;
-  return reset;
-}
 /* When an automatic line to `session` may be typed, in epoch ms, or null for now. Only an antigravity card is held: while
    the pool is paused, then until its own step after the reset (releaseAfterMs). The card is found by chat's own rule
    (resolveCard), so the gate and the delivery always mean the same card. */
@@ -222,4 +215,4 @@ function makeTick(deps) {
   };
 }
 
-module.exports = { GRACE_MS, STAGGER_MS, MAX_AGE_MS, MAX_TRIES, NUDGE_OVER, NUDGE_TEXT, pausedUntil, notePool, poolPausedAt, heldBackBy, releaseAfterMs, SLOT_MS, heldForQuota, POOL_MEMO, newPoolMemo, MAX_POOL_MS, plan, sweepOnce, resumeEnabled, makeTick };
+module.exports = { GRACE_MS, STAGGER_MS, MAX_AGE_MS, MAX_TRIES, NUDGE_OVER, NUDGE_TEXT, pausedUntil, notePool, heldBackBy, releaseAfterMs, SLOT_MS, heldForQuota, POOL_MEMO, newPoolMemo, MAX_POOL_MS, plan, sweepOnce, resumeEnabled, makeTick };

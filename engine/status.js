@@ -6788,13 +6788,14 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     if (quotaPauseUntil(reported, now) !== null) {
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: "its Google account's shared Antigravity quota ran out; it resets at " + hhmm, evidence: null, reported: true, conflict: null, quotaUntil: new Date(quotaAt).toISOString() };
     }
-    /* #4588 part 3: its own reset has passed, but another agent on this machine (one Google account, one quota) is still
-       paused until later, and the board holds this one with it (agyquota.js). Say so, not "the quota reset". The pool's
-       time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that echoed the pool's
-       reset back into it would keep the pool held after the colleague's reset was corrected. */
+    /* #4588 part 3: its own reset has passed, but another agent on this Google account (one quota) is still paused, and
+       the board holds this one with it: agyquota.heldBackBy, the resume's own rule, so the card says Paused exactly when
+       the resume is waiting for this agent (not for an old stop the resume will never pick up). Said so, not "the quota
+       reset". The pool's time rides in poolUntil, never quotaUntil: quotaUntil feeds the pool memory, and a card that
+       echoed the pool's reset back into it would keep the pool held after the colleague's reset was corrected. */
     let poolAt = null;
-    try { poolAt = require('./agyquota').poolPausedAt(now); } catch { poolAt = null; }
-    if (poolAt !== null && poolAt > quotaAt) {
+    try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }
+    if (poolAt !== null && poolAt > now) {
       const poolHhmm = new Date(poolAt).toLocaleString([], { ...(Math.abs(poolAt - now) > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'its own quota reset at ' + hhmm + ', but another agent on this Google account is still paused until ' + poolHhmm + ', and they share one quota', evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
     }
