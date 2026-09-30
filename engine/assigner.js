@@ -75,6 +75,12 @@ function idleCard(a) {
 /* #3564: the projects module's own reading of "switched off here". Lazy: requiring it at the top
    closes a require cycle and hands back a half-built module. */
 const isSwarmOff = (p, session) => require('./projects').isSwarmOff(p, session);
+/* #4740: an agent that makes a project is now on it (server.js, POST /api/projects). Alone on a project
+   it made itself, it is not given that project's tasks by the clock and not asked about its goal: nobody staffed
+   that project, and before 5b it listed nobody, so the Assigner never touched it. Once anyone else is on it, it is
+   an ordinary project and the maker an ordinary member. */
+const aloneOnItsOwn = (p, session) => Array.isArray(p.agents) && p.agents.length === 1 && p.agents[0] === session
+  && !!p.made && typeof p.made === 'object' && p.made.by === session;
 
 /* Live (non-archived) project records only. */
 function liveProjects(records) {
@@ -122,7 +128,7 @@ function blocksGoalAsk(t) {
 function pick(session, projects, taken) {
   const candidates = [];
   for (const p of projects) {
-    if (!(Array.isArray(p.agents) && p.agents.includes(session)) || isSwarmOff(p, session)) continue;
+    if (!(Array.isArray(p.agents) && p.agents.includes(session)) || isSwarmOff(p, session) || aloneOnItsOwn(p, session)) continue;
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (typeof t.number !== 'number') continue;
       if (taken.has(p.id + '#' + t.number)) continue;
@@ -151,7 +157,7 @@ function emptyMemory() {
    the same step is already in `asked`, so a second agent in it is not asked.) */
 function goalProject(session, projects, goals, asked, now) {
   for (const p of projects) {
-    if (!(Array.isArray(p.agents) && p.agents.includes(session)) || isSwarmOff(p, session)) continue;
+    if (!(Array.isArray(p.agents) && p.agents.includes(session)) || isSwarmOff(p, session) || aloneOnItsOwn(p, session)) continue;
     const at = asked.get(p.id);
     if (typeof at === 'number' && now - at < GOAL_ASK_MS) continue;
     const goal = goals instanceof Map ? goals.get(p.id) : null;
