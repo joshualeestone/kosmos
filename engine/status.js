@@ -6802,7 +6802,7 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     let poolAt = null;
     try { poolAt = require('./agyquota').heldBackBy(quotaAt); } catch { poolAt = null; }
     if (poolAt !== null && poolAt > now) {
-      const poolHhmm = new Date(poolAt).toLocaleString([], { ...(Math.abs(poolAt - now) > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+      const poolHhmm = require('./quotawords').quotaResetWords(poolAt, now);
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.STRUCTURED, because: 'the reset it was given (' + hhmm + ") has passed, but its Google account's shared quota was reported paused until " + poolHhmm, evidence: null, reported: true, conflict: null, poolUntil: new Date(poolAt).toISOString() };
     }
     /* Past the reset, while this is still its latest report: its turn was cut off and nothing has started it again

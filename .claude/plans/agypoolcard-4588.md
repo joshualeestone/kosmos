@@ -122,3 +122,8 @@ PR in that order, after PR A and PR B land.
 - Merged the updated PR B (its tests now use real fleet cards). This branch's own account test hand-built its card
   (fixture-discipline); it now spreads one real antigravity card from fleet + status.snapshot(), sandboxed.
 - The golden agent card is re-captured with tools/capture-agent-card.js: the producer now emits poolUntil (one key).
+
+## After PR A's review iteration 7 (2026-09-30 03:00)
+Merged PR B (with PR A's f09873dc5) in. PR A made engine/quotawords.js the one rule for writing a reset time; this
+branch had three more copies of it (accountproblem.js's paused-until line, status.js's pool line, the page's pool
+line; two on the old signed form). All three now use the one rule; web.agypoolcard-4588.test.js lifts the page helper.

@@ -93,7 +93,7 @@ function accountProblemOf(card) {
     const resetAt = Date.parse(card.poolUntil);
     // The time only while it is still ahead: a stale card's past time is not said as "paused until".
     const until = resetAt > Date.now()
-      ? ' It was reported paused until ' + new Date(resetAt).toLocaleString([], { ...(resetAt - Date.now() > 20 * 3600 * 1000 ? { weekday: 'short' } : {}), hour: 'numeric', minute: '2-digit', timeZoneName: 'short' }) + '.'
+      ? ' It was reported paused until ' + require('./quotawords').quotaResetWords(resetAt) + '.'
       : '';
     const text = `${who} is waiting for its Google account's shared Antigravity quota, which every Antigravity agent signed`
       + ` in to that account shares.${until}`;

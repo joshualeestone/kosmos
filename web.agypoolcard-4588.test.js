@@ -7,7 +7,7 @@ const nodePath = require('node:path');
 const page = require('./test-support/page');
 
 const SCRIPT = page.scriptOf(fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8'));
-const reasonOf = (a, opts) => new Function('a', 'opts', `${page.lift(SCRIPT, 'stateReason')}\nreturn stateReason(a, opts);`)(a, opts);
+const reasonOf = (a, opts) => new Function('a', 'opts', `${page.lift(SCRIPT, 'quotaResetWords')}\n${page.lift(SCRIPT, 'stateReason')}\nreturn stateReason(a, opts);`)(a, opts);
 
 test('#4588 part 3: a card held by the shared pool says so, with the pool\'s reset; CONTROL: its own pause keeps its wording', () => {
   const until = new Date(Date.now() + 3600e3).toISOString(); // ahead of now: the page says a past time is stale
