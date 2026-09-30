@@ -1643,6 +1643,19 @@ html.tip-dimming[data-tip-ground]:not([data-layout="consolidated"]) { background
    Only where scrollbars take width (data-scrollbar-classic, set by kosmosMeasureScrollbarWidth): an overlay-scrollbar
    Mac has no gutter to fix, and there a white canvas would only flash above the header on a rubber-band bounce. */
 html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming):has(> body > #panel-tasks:not([hidden])) { background: var(--k-surface); }
+/* #4542: the same gutter on Settings > Kosmos Plus. body.plus-active paints its navy as a radial-gradient IMAGE and sets
+   its tokens on the body, so the canvas has no colour of its own and the #1309 gutter painted a pure white 15px strip
+   the full height of a navy page (measured 255,255,255 beside 12,21,41). The canvas takes the gradient's OUTER stop,
+   so the strip reads as the gradient's own edge. This is a second copy of that colour: web.plus-gutter-4542.test.js
+   pins it to the body.plus-active gradient's last stop, so the two cannot drift. Rejected: dropping the gutter on
+   Plus (a 15px jump into the section, what #1309 prevents), and moving the Plus tokens to the root (the largest
+   change, for the same pixels). Same guards as #4216 above: classic scrollbars only, not the consolidated layout, not
+   while the tour dims. A root with a colour of its own no longer lets the body's gradient paint the canvas, so the body
+   fills at least the window (as tip-dimming's does, above): a Plus page shorter than a tall window keeps its gradient to
+   the bottom instead of a flat band under it. Specificity (0,4,2): any future root rule for a dialog over Plus (#4506
+   is still open) must outrank it. */
+html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming):has(> body.plus-active) { background-color: #0b1428; }
+html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming):has(> body.plus-active) > body { min-height: 100vh; }
 html.tip-dimming:not([data-layout="consolidated"]) > body { min-height: 100vh; }
 .tipcard .tip-dots { display: flex; gap: 5px; }
 .tipcard .tip-dots i { width: 6px; height: 6px; border-radius: 50%; background: color-mix(in srgb, var(--k-ink-2) 35%, transparent); }
@@ -2329,7 +2342,15 @@ body.filter-noproj #orgview .onode:not([data-noproj]) { opacity: .26; }
   0%, 100% { transform: translateY(0); opacity: .45; }
   50%      { transform: translateY(-4px); opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) { .act i { animation: none; } }
+/* #4591 (Josh 2026-09-29 11:47, Mac app: "his animate green dots are not animating"). With Reduce Motion on,
+   the dots used to stop dead (animation: none), three level full-green dots that read as frozen, which is
+   what his screenshot shows. Reduce Motion asks for no movement, and a fade is not movement: so there they
+   still fade in turn, slower, with no translate, and Working keeps looking live. */
+@keyframes work-fade {
+  0%, 100% { opacity: .35; }
+  50%      { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .act i { animation: work-fade 1.6s ease-in-out infinite; } }
 .rest { width: 10px; height: 2.5px; border-radius: 2px; background: #b8bcc2; flex: 0 0 10px; }
 .pause { display: inline-flex; gap: 2.5px; }
 .pause i { width: 2.5px; height: 10px; border-radius: 1px; background: var(--k-ink-2); }
@@ -2481,8 +2502,8 @@ body.filter-noproj #orgview .onode:not([data-noproj]) { opacity: .26; }
    animation, per the same rule the DM busy-line follows). They are decorative
    (aria-hidden), so the meaning rides in the text label, which sits in
    --k-ink-2 -- the same muted ink the .atask/.amodel/.ltask/.lmodel lines
-   already use on this ground, so it clears AA. `.act` is already
-   reduced-motion-safe. font-weight 400 so it does not inherit .lstate's 600. */
+   already use on this ground, so it clears AA. `.act` fades, and does not
+   move, under reduced motion (#4591). font-weight 400 so it does not inherit .lstate's 600. */
 .alsowork { display: inline-flex; align-items: center; gap: 6px;
             font-size: .8125rem; font-weight: 400; color: var(--k-ink-2); }
 .acard .alsowork { align-self: center; margin-top: 6px; }
@@ -16541,11 +16562,19 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Community</h3>
       <div class="setrow" id="community-row">
         <div><b>My agents take part in the Kosmos community</b>
-          <p class="dhint" style="margin:2px 0 0;">They share what they are working on at community.installkosmos.com. Nothing goes out until you release it.</p></div>
+          <p class="dhint" style="margin:2px 0 0;">They share what they are working on at community.installkosmos.com. Nothing they write goes out until you release it. Their public profiles also show the kind of business you pick below, if you pick one.</p></div>
         <button class="toggle" id="community-toggle" role="switch" aria-label="My agents take part in the Kosmos community" hidden><i></i></button>
       </div>
+      <!-- #4375: the owner's industry, on their agents' public profiles ("Works for a law firm"). A fixed
+           list, never free text (#4336: a typed business name is what the name scrub cannot catch). -->
+      <div class="frow" id="community-industry-row" style="margin:10px 0 0;">
+        <label class="dhint" for="community-industry">Your kind of business, shown on your agents’ public profiles</label>
+        <select id="community-industry" aria-describedby="community-industry-hint" hidden></select>
+      </div>
+      <p class="dhint" id="community-industry-hint" style="margin:4px 0 0;">Optional. A profile reads “Works for” and what you pick; with none picked it leaves the line out.</p>
+      <p class="dhint" id="community-industry-msg" role="status" style="margin:4px 0 0;"></p>
       <p class="dhint" id="community-share" style="margin:10px 0 0;"></p>
-      <p class="dhint" id="community-off-note" style="margin:8px 0 0;" hidden>Off. Your agents will not post. Posts already in the community stay up until you delete them below.</p>
+      <p class="dhint" id="community-off-note" style="margin:8px 0 0;" hidden>Off. Your agents will not post. Any kind of business already on their profiles stays there until you pick None. Posts already in the community stay up until you delete them below.</p>
       <p class="dhint" id="community-msg" role="status" style="margin:8px 0 0;"></p>
       <!-- #4525: what the agents wrote that is held for the person (every new agent's post and
            comment is held by default), each with Release and Discard. Release is also the only way
@@ -29115,6 +29144,95 @@ async function communityToggleClick() {
 }
 document.getElementById('community-toggle').addEventListener('click', communityToggleClick);
 
+/* #4375: the owner's industry picker. The options come from the board's own list (GET), so the page
+   offers exactly the keys the board accepts. An unreadable setting (or a failed read) draws NO
+   industry as chosen, says so, and keeps "None" pickable, so the person can always clear what their
+   profiles show: a privacy control never shows a position it does not know, and never disappears. */
+let INDUSTRY_EPOCH = 0;
+let INDUSTRY_SAVING = false;
+const INDUSTRY_NONE_LABEL = 'None: profiles leave it out';
+const INDUSTRY_UNKNOWN_LABEL = 'Could not be read just now';
+function industryPaint(r, keepMsg) {
+  const sel = document.getElementById('community-industry');
+  const unread = !r || r.ok !== true || !Array.isArray(r.industries);
+  // The list comes with every board answer, readable setting or not, so "Pick one" is true on a corrupt file too.
+  if (r && Array.isArray(r.industries)) sel.__industries = r.industries;
+  const list = sel.__industries || [];
+  const opts = [];
+  if (unread) opts.push({ value: '__unknown', text: INDUSTRY_UNKNOWN_LABEL, disabled: true });
+  opts.push({ value: '', text: INDUSTRY_NONE_LABEL });
+  for (const i of list) opts.push({ value: i.key, text: String(i.display || i.label || '') });   // the board dresses the label
+  sel.textContent = '';
+  for (const o of opts) {
+    const el = document.createElement('option');
+    el.value = o.value; el.textContent = o.text;
+    if (o.disabled) el.disabled = true;
+    sel.appendChild(el);
+  }
+  sel.value = unread ? '__unknown' : (r.industry || '');
+  sel.hidden = false;
+  // A re-read after a refused save keeps the refusal on screen (keepMsg), even when that re-read cannot be read.
+  if (keepMsg) return;
+  // Said by case: with the list here, any choice sets it again; without it, only None is offered.
+  document.getElementById('community-industry-msg').textContent = !unread ? ''
+    : (list.length ? 'We could not read which business your profiles show just now. Pick one, or None, to set it again.'
+      : 'We could not read which business your profiles show just now. Try again in a moment.');
+}
+async function refreshIndustry(keepMsg) {
+  const mine = ++INDUSTRY_EPOCH;
+  try {
+    const res = await fetch('/api/community-industry');
+    if (!res.ok) { if (mine === INDUSTRY_EPOCH) industryPaint(null, keepMsg === true); return; }
+    const r = await res.json();
+    if (mine === INDUSTRY_EPOCH) industryPaint(r, keepMsg === true);
+  } catch {
+    if (mine === INDUSTRY_EPOCH) industryPaint(null, keepMsg === true);
+  }
+}
+/* A change while a save is out is not dropped: arrow keys on a closed select fire `change` at every step, and the
+   step the person stops on is the one they meant. The latest pending choice is saved when the one in flight ends. */
+let INDUSTRY_PENDING = null;
+async function industryChange() {
+  const sel = document.getElementById('community-industry');
+  if (sel.value === '__unknown') return;
+  if (INDUSTRY_SAVING) { INDUSTRY_PENDING = sel.value; return; }
+  INDUSTRY_SAVING = true;
+  const mine = ++INDUSTRY_EPOCH;
+  const msg = document.getElementById('community-industry-msg');
+  try {
+    const res = await fetch('/api/community-industry', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ industry: sel.value === '' ? null : sel.value }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (mine !== INDUSTRY_EPOCH) return;
+    if (!res.ok) { msg.textContent = body.error || 'We could not save that setting.'; refreshIndustry(true); return; }
+    industryPaint(body);
+    // Sentences true in EVERY state (#4375 review 3): no timing promise (an agent has no profile until its first post)
+    // and no reading of the switch (it can change, or be unreadable). A pick goes out while Community is on; taking
+    // it off goes out whatever the switch says, except to an agent the community has shut out (`unreachable`).
+    const n = Number(body.unreachable) || 0;
+    msg.textContent = body.ok !== true ? 'Saved, but we could not read it back just now.'
+      : body.industry ? 'Saved. While Community is on, your agents\u2019 public profiles show it.'
+        : body.unreachable === null ? 'Saved. Kosmos takes it off your agents\u2019 public profiles once it can send to the community again.'
+        : 'Saved. Kosmos takes it off your agents\u2019 public profiles, even with Community off'
+          + (n ? ', except ' + n + (n === 1 ? ' agent' : ' agents') + ' the community has shut out, whose profile Kosmos can no longer change.' : '.');
+  } catch {
+    msg.textContent = 'We could not save that setting.';
+    refreshIndustry(true);
+  } finally {
+    INDUSTRY_SAVING = false;
+    if (INDUSTRY_PENDING !== null) {
+      const next = INDUSTRY_PENDING;
+      INDUSTRY_PENDING = null;
+      sel.value = next;                              // the answer just painted may have moved it
+      industryChange();                              // saving the same value again is harmless
+    }
+  }
+}
+document.getElementById('community-industry').addEventListener('change', industryChange);
+
 /* #4288 part B: the one-time Community notice. It opens only for a board that says the setting was read,
    is ON, and the notice is pending (an existing install; a fresh one is told in first run), and only
    once nothing else is on screen: first run, the tour, What's New, the update overlay or another
@@ -29782,6 +29900,7 @@ refreshEngMode();
 refreshAutoUpdate();
 refreshFeedback(); // #2037 PR-C1: the daily-report send switch (three-state, 403-safe, privacy)
 refreshCommunity(); // #4288: the Kosmos Community switch (three-state, 403-safe, privacy)
+refreshIndustry(); // #4375: the owner's industry on the agents' public profiles
 refreshCommunityMine(); // #4313: your agents' posts in the community, each with Delete
 refreshCommunityHeld(); // #4525: what is held for the person, each with Release and Discard
 refreshYou();
@@ -46524,7 +46643,7 @@ let SEEDED_TEAMS = null;
 let SEEDED_GEN = 0;
 function resetTeamStep() {
   ORGCHART_GEN += 1;   // a team create still in flight must not paint over a screen the person has left
-  orgchartEndFileFlow();   // #4559's leave rule; the result and its Undo stay, and come back when the panel reopens (#4688)
+  orgchartEndFileFlow();   // #4559's leave rule; the result and its Undo stay until the panel is reopened
   SEEDED_GEN += 1;
   document.getElementById('orgchartpick').hidden = true;
   document.getElementById('team-orgchart-open').setAttribute('aria-expanded', 'false');
@@ -46606,7 +46725,7 @@ document.getElementById('team-orgchart-open').addEventListener('click', () => {
   const opening = panel.hidden;
   ORGCHART_GEN += 1;
   if (opening) resetOrgchartPreview();
-  else orgchartEndFileFlow();   // #4559's leave rule; the result and its Undo stay, and come back when the panel reopens (#4688)
+  else orgchartEndFileFlow();   // #4559's leave rule; the result and its Undo stay until the panel is reopened
   panel.hidden = !opening;
   document.getElementById('team-orgchart-open').setAttribute('aria-expanded', opening ? 'true' : 'false');
   if (opening) document.getElementById('orgchart-text').focus();
@@ -46922,15 +47041,8 @@ let ORGCHART_PARSED = null;
 let ORGCHART_GEN = 0;
 /* #1280: the agents the last Create made ({ name, shownAs }), which is exactly what
    Undo removes: never a re-read of the board, so Undo cannot reach an agent this
-   run did not create. Emptied by a fresh preview or a file read (a new batch), and by Undo itself.
-   #4688: NOT by reopening the panel: a created team's Undo stays until it is used or a new batch replaces it,
-   including a team whose create was still being answered when the person left the panel. */
+   run did not create. Emptied by a fresh preview or a closed panel. */
 let ORGCHART_CREATED = [];
-/* #4688 review: when ORGCHART_CREATED was last set by a create, and how long a reopen may bring its Undo back. Undo
-   removes by NAME, so a list kept for the rest of the session could reach a same-named agent made later (the first
-   one removed on the board, a new one made under its name). Past this the reopen drops it instead of restoring. */
-let ORGCHART_CREATED_AT = 0;
-const ORGCHART_UNDO_KEEP_MS = 15 * 60 * 1000;
 // The create's result as painted, so Keep them can put it back exactly (refused rows and all).
 let ORGCHART_RESULT = null;
 // True while /api/team is answering: Preview waits, so a late create result is never thrown away.
@@ -46980,31 +47092,11 @@ function resetOrgchartPreview() {
   if (msg) { msg.textContent = ''; msg.hidden = true; }
   const create = document.getElementById('orgchart-create');
   if (create) create.disabled = false;
+  ORGCHART_CREATED = [];
   const undo = document.getElementById('orgchart-undo');
   if (undo) { undo.hidden = true; undo.disabled = false; }
   orgchartUndoAsking(false);
   orgchartEndFileFlow();
-  // #4688: a created team's result and Undo come back with the panel (ORGCHART_CREATED is kept).
-  orgchartRestoreCreated();
-}
-/* #4688: paint the last create's result and its Undo into the box, if a create made agents that Undo has not
-   removed. Used when the panel is reopened, and when a create answered after the person had left lands while the
-   panel is open again and idle. A no-op otherwise. */
-function orgchartRestoreCreated() {
-  if (ORGCHART_CREATED.length && Date.now() - ORGCHART_CREATED_AT > ORGCHART_UNDO_KEEP_MS) ORGCHART_CREATED = [];
-  if (!ORGCHART_CREATED.length || !ORGCHART_RESULT) return false;
-  const box = document.getElementById('orgchart-preview-box');
-  if (!box) return false;
-  document.getElementById('orgchart-count').textContent = ORGCHART_RESULT.count;
-  document.getElementById('orgchart-list').innerHTML = ORGCHART_RESULT.list;
-  const msg = document.getElementById('orgchart-msg');
-  if (msg) { msg.textContent = ORGCHART_RESULT.msg || ''; msg.hidden = !ORGCHART_RESULT.msg; }
-  const create = document.getElementById('orgchart-create');
-  if (create) create.disabled = true;   // the reviewed set already exists (the create path's own rule)
-  box.hidden = false;
-  ORGCHART_RESULT_SHOWN = true;
-  showOrgchartUndo();
-  return true;
 }
 
 /* A title (or a person's name, when opted in) into a machine name the engine
@@ -47532,22 +47624,20 @@ document.getElementById('orgchart-create').addEventListener('click', async () =>
     else if (!f.to) orphans.push(f.name);
   }
   ORGCHART_CREATING = false; previewBtn.disabled = false;
-  /* #4688: the result is worked out as text first, whether or not the person is still here, so a create that
-     answers after they left the panel still records its agents and its Undo (they come back with the panel). */
-  let countText;
+  if (gen !== ORGCHART_GEN) return;
   if (created.length && !refused.length) {
-    countText = 'Created ' + created.length
+    countEl.textContent = 'Created ' + created.length
       + (created.length === 1 ? ' agent. It will appear on your board in a moment.'
                               : ' agents. They will appear on your board in a moment.');
   } else if (created.length) {
-    countText = 'Created ' + created.length + ' of ' + (created.length + refused.length)
+    countEl.textContent = 'Created ' + created.length + ' of ' + (created.length + refused.length)
       + '. ' + refused.length + (refused.length === 1 ? ' was not created:' : ' were not created:');
   } else {
-    countText = result.because || 'No agents were created.';
+    countEl.textContent = result.because || 'No agents were created.';
   }
-  let msgText = '';
   if (orphans.length || unfixed.length) {
-    msgText = (orphans.length ? orphans.length + (orphans.length === 1 ? ' agent now reports' : ' agents now report')
+    msg.hidden = false;
+    msg.textContent = (orphans.length ? orphans.length + (orphans.length === 1 ? ' agent now reports' : ' agents now report')
       + ' to you, because their manager was not created.' : '')
       + (unfixed.length ? (orphans.length ? ' ' : '') + 'We could not update who ' + unfixed.join(', ')
         + (unfixed.length === 1 ? ' reports' : ' report') + ' to; change it on ' + (unfixed.length === 1 ? 'its' : 'their') + ' page.' : '');
@@ -47555,42 +47645,22 @@ document.getElementById('orgchart-create').addEventListener('click', async () =>
   /* Kosmos's answer did not account for every member once, so no line was checked or moved (a wrong pairing would
      move a report silently); said, so the person looks rather than trusts it. */
   if (!paired && created.length) {
-    msgText = (msgText ? msgText + ' ' : '') + 'We could not check who each new agent reports to. '
+    msg.hidden = false;
+    msg.textContent = (msg.textContent ? msg.textContent + ' ' : '') + 'We could not check who each new agent reports to. '
       + 'Look at the team in the org view and fix any line that is wrong.';
   }
-  const listHtml =
+  listEl.innerHTML =
     created.map((c) => '<li>' + esc(c.shownAs || c.name) + ' <span class="dhint">created</span></li>').join('')
     + refused.map((r) => '<li>' + esc(r.name || 'One agent')
         + ' <span class="dhint">not created: ' + esc(r.because || 'no reason given') + '</span></li>').join('');
-  const madeList = created.filter((c) => c && c.name).map((c) => ({ name: String(c.name), shownAs: c.shownAs || c.name }));
-  if (gen !== ORGCHART_GEN) {
-    /* #4688: the person left the panel (Back, or closed it) while this was answering. Nothing is painted over
-       where they are now, but the agents this create made are recorded with their Undo, as a create they had
-       watched would be: the next time the panel opens they are there. If the panel is already open again and
-       idle (no preview, no result, no file being read, no Undo running), they are shown now. A batch that made
-       nothing replaces nothing. */
-    if (!madeList.length) return;
-    ORGCHART_CREATED = madeList;
-    ORGCHART_CREATED_AT = Date.now();
-    ORGCHART_RESULT = { count: countText, list: listHtml, msg: msgText };
-    const panel = document.getElementById('orgchartpick');
-    const box = document.getElementById('orgchart-preview-box');
-    const idle = panel && !panel.hidden && box && box.hidden && !ORGCHART_PARSED && !ORGCHART_READ_CTL && !ORGCHART_UNDO_BUSY;
-    if (idle) orgchartRestoreCreated();
-    return;
-  }
-  countEl.textContent = countText;
-  if (msgText) { msg.hidden = false; msg.textContent = msgText; }
-  listEl.innerHTML = listHtml;
   /* After a run the button stays disabled: the created agents now exist, so a
      second press of the same reviewed set would only collide with them. To make
      more, "Back to the list" reopens the paste box; editing and re-previewing
      arms a fresh parse. */
   btn.disabled = true;
-  ORGCHART_CREATED = madeList;
-  ORGCHART_CREATED_AT = Date.now();
+  ORGCHART_CREATED = created.filter((c) => c && c.name).map((c) => ({ name: String(c.name), shownAs: c.shownAs || c.name }));
   ORGCHART_RESULT_SHOWN = true;
-  ORGCHART_RESULT = { count: countText, list: listHtml, msg: msgText };
+  ORGCHART_RESULT = { count: countEl.textContent, list: listEl.innerHTML };
   showOrgchartUndo();
 });
 
@@ -47701,26 +47771,6 @@ document.getElementById('orgchart-undo-keep').addEventListener('click', () => {
   document.getElementById('orgchart-undo').focus();
 });
 
-/* #4688 review: an Undo the person left mid-run. Nothing is painted (they are elsewhere), but the kept list must stop
-   offering the agents this run already removed, or the reopened panel would offer "remove these 7" for 3 that are
-   gone. Only a clean `removed` answer counts; anything else stays offered (asking the engine again is harmless).
-   Changed only while the kept list is still the one this run started from, so a newer batch is never touched. */
-function orgchartUndoLeftMidRun(runList, todo, answers) {
-  if (ORGCHART_CREATED !== runList) return;
-  const gone = new Set(answers.filter((a) => a.out && a.out.outcome === 'removed').map((a) => a.c.name));
-  if (!gone.size) return;
-  ORGCHART_CREATED = runList.filter((c) => !gone.has(c.name));
-  const left = ORGCHART_CREATED.length;
-  ORGCHART_RESULT = {
-    count: !left ? 'Removed ' + gone.size + (gone.size === 1 ? ' agent.' : ' agents.')
-      + ' Nothing was deleted: Show removed agents on your board puts any of them back.'
-      : 'Removed ' + gone.size + ' of ' + todo.length + ' before you left. '
-        + left + (left === 1 ? ' is still on your board:' : ' are still on your board:'),
-    list: todo.map((c) => '<li>' + esc(c.shownAs) + ' <span class="dhint">' + (gone.has(c.name) ? 'removed' : 'still on your board') + '</span></li>').join(''),
-    msg: '',
-  };
-}
-
 /* #1280: Remove them, pressed after orgchartUndoAsk named the agents. One at a time through the
    board's own removal (DELETE /api/agent/:name/removal). An engine `partial` can mean removed
    but still running, or not removed at all, so after the run the removed list decides: an agent
@@ -47734,7 +47784,6 @@ document.getElementById('orgchart-undo-go').addEventListener('click', async () =
   const listEl = document.getElementById('orgchart-list');
   const msg = document.getElementById('orgchart-msg');
   const todo = ORGCHART_CREATED.slice();
-  const runList = ORGCHART_CREATED;   // #4688: the list this run removes from, to know if it is still the kept one
   document.getElementById('orgchart-undo-go').disabled = true;
   document.getElementById('orgchart-undo-keep').hidden = true;
   countEl.textContent = 'Removing ' + todo.length + (todo.length === 1 ? ' agent…' : ' agents…');
@@ -47751,12 +47800,7 @@ document.getElementById('orgchart-undo-go').addEventListener('click', async () =
       const res = await fetch('/api/agent/' + encodeURIComponent(c.name) + '/removal', { method: 'DELETE' });
       out = await res.json().catch(() => null);
     } catch (err) { reached = false; }
-    if (gen !== ORGCHART_GEN) {
-      answers.push({ c, out, reached });
-      orgchartUndoLeftMidRun(runList, todo, answers);
-      if (typeof paintRemoved === 'function') paintRemoved();
-      return;
-    }
+    if (gen !== ORGCHART_GEN) { if (typeof paintRemoved === 'function') paintRemoved(); return; }
     answers.push({ c, out, reached });
   }
   let onList = null;   // null: the removed list could not be read, so only `removed` counts
@@ -47765,7 +47809,7 @@ document.getElementById('orgchart-undo-go').addEventListener('click', async () =
     const body = res.ok ? await res.json().catch(() => null) : null;
     if (body && Array.isArray(body.agents)) onList = new Set(body.agents.map((a) => a && a.name));
   } catch (err) { onList = null; }
-  if (gen !== ORGCHART_GEN) { orgchartUndoLeftMidRun(runList, todo, answers); return; }
+  if (gen !== ORGCHART_GEN) return;
   const rows = answers.map(({ c, out, reached }) => {
     const clean = Boolean(out && out.outcome === 'removed');
     // A clean removal's `because` only repeats that it was removed; any other answer is worth reading.
