@@ -126,3 +126,9 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
   was recorded (`room reopen` and `connect` do change state, so they got the check: reopen refuses a word past the
   project, and the Mac `connect` now refuses a word past the service as the Windows one already did); that is this change's weakest premise and the place a follow-up card would start.
 - All 61 CLI files: 671/671.
+
+### Review 7 (blind): CONVERGED (0 BLOCKER, 0 WARNING), 1 NIT not taken
+- NIT not taken: the extra-word refusal says "Quote anything of more than one word" on task close/hold/unhold,
+  react and room reopen too, where there is no text slot to quote into. The refusal is still loud and correct; the
+  advice is only unhelpful there. Left as is rather than change wording after convergence.
+- Rebased onto 2f6a91e06 (#4875, #4854; neither touches install/kosmos or the Windows CLI).
