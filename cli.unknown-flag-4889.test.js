@@ -289,3 +289,10 @@ test('#4889 review 6 CONTROL: the plain forms still reach the network', async ()
     assert.match(r.out, /not running/, `${args.join(' ')}: ${r.out}`);
   }
 });
+
+test('#4889 review 6: room reopen and connect refuse a word they would not read, before the network', async () => {
+  const a = await run(['room', 'reopen', 'zzq-project', '--force']);
+  assert.equal(a.code, 2, a.out); assert.match(a.out, /--force is not an option of kosmos room reopen/); assert.doesNotMatch(a.out, /not running/);
+  const b = await run(['connect', 'brave-search', '--force']);
+  assert.equal(b.code, 2, b.out); assert.match(b.out, /Nothing was sent/); assert.doesNotMatch(b.out, /not running/);
+});

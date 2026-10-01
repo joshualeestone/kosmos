@@ -631,6 +631,7 @@ async function verbRoom(ctx, args) {
 async function roomReopen(ctx, args) {
   const project = args[0];
   if (!project) { ctx.err('Usage: kosmos room reopen <project-id>   (clears a room the loop-guard is holding, so the next post lands)'); return 2; }
+  if (tooManyWords(ctx, 'room reopen', 1, 'Usage: kosmos room reopen <project-id>   (clears a room the loop-guard is holding, so the next post lands)', args)) return 2;   // kosmos#4889 review 6, as install/kosmos
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/room/reopen', undefined, { agent: false });
   if (!r.reached) return ctx.unreachable('reopen that room');
   if (r.status >= 200 && r.status < 300) { ctx.out('Reopened ' + project + '. The loop-guard hold is cleared; the next post to that room will land.'); return 0; }

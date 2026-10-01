@@ -224,3 +224,10 @@ test('#4889 review 6 Windows CONTROL: the plain forms are sent', async () => {
     assert.equal(r.calls.length, 1, `${argv.join(' ')}: ${r.all}`);
   }
 });
+
+test('#4889 review 6 Windows: room reopen and connect refuse a word they would not read', async () => {
+  const a = await run(['room', 'reopen', 'proj', '--force']);
+  assert.equal(a.code, 2, a.all); assert.match(a.all, /--force is not an option of kosmos room reopen/); assert.equal(a.calls.length, 0);
+  const b = await run(['connect', 'brave-search', '--force']);
+  assert.equal(b.code, 2, b.all); assert.match(b.all, /Nothing was sent/); assert.equal(b.calls.length, 0);
+});

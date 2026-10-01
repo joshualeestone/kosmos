@@ -121,7 +121,8 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
   agent_board_guard, a helper outside cmd_start that my extraction of each verb's options did not read, and the
   installer and the watchdog both run `kosmos start --force`. An allowlist that misses one such entry breaks
   install and start for everyone, silently until it runs. The verbs left unchecked (start, stop, restart,
-  status, open, agents, version, connections, whoami, inbox, connect, room, adopt, report show, the feedback
+  status, open, agents, version, connections, whoami, inbox, room <p> (the read), adopt, report show, the feedback
   reads, community read, task list, project list/show, agent roles/role-draft) record nothing an agent would believe
-  was recorded; that is this change's weakest premise and the place a follow-up card would start.
-- All 61 CLI files: 669/669.
+  was recorded (`room reopen` and `connect` do change state, so they got the check: reopen refuses a word past the
+  project, and the Mac `connect` now refuses a word past the service as the Windows one already did); that is this change's weakest premise and the place a follow-up card would start.
+- All 61 CLI files: 671/671.

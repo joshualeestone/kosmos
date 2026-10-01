@@ -2127,6 +2127,12 @@ cmd_connect() {
       say "Which service? For example: printf '%s' \"\$TOKEN\" | kosmos connect brave-search   (kosmos connections lists them)"
       exit 2 ;;
   esac
+  # kosmos#4889 review 6, as the Windows command already does: a word after the service (a token, or an option) was
+  # never read; refuse it rather than connect without it.
+  if [ $# -gt 1 ]; then
+    say "Give the token on stdin, not as an argument. Nothing was sent. For example: printf '%s' \"\$TOKEN\" | kosmos connect $svc"
+    exit 2
+  fi
   if [ -t 0 ]; then
     say "Give the token on stdin, not as an argument. For example: printf '%s' \"\$TOKEN\" | kosmos connect $svc"
     exit 2
@@ -2898,6 +2904,7 @@ cmd_room() {
       say "Usage: kosmos room reopen <project-id>   (clears a room the loop-guard is holding, so the next post lands)"
       exit 2
     fi
+    _no_more_words "room reopen" 1 "Usage: kosmos room reopen <project-id>   (clears a room the loop-guard is holding, so the next post lands)" "${@:2}"   # kosmos#4889 review 6
     if ! healthy; then
       say_not_up "the room cannot be reopened"
       exit 1
