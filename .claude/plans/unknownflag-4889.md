@@ -100,3 +100,12 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
   create` read --why the same way. Both now refuse an option in any of their word slots, on both CLIs.
 - NIT: the counts were stale. Now: the two new files 101/101; all 61 cli.* and tools.windows-kosmos-cli* files
   651/651.
+
+### Review 5 (blind): 0 BLOCKER, 1 WARNING, 1 NIT; the WARNING taken
+- WARNING: a word after the last slot `project create` / `agent create` reads (`create N f d --private`,
+  `agent create N worker why --model opus`, `agent create N worker -- --x`) was silently dropped, both CLIs. Now any
+  word past the usage is refused (exit 2, "quote a description of more than one word"), which also stops an unquoted
+  description losing its later words. Tests on both.
+- NIT not taken: a description or why that genuinely starts with `--` cannot be sent (those slots offer no `--`
+  escape, like name and folder). Rare, and refused loudly rather than mis-sent; a later card if anyone needs it.
+- All 61 CLI files after review 5: 652/653; the one failure is cli.busy-health-4466 (the 10 s timing test that passed 46/46 twice alone; the 4794 relay gate was running on the box).

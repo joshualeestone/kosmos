@@ -190,3 +190,13 @@ test('#4889 review 4 Windows CONTROL: real values and a plain create are sent', 
   assert.equal(b.calls.length, 1, b.all);
   assert.equal(b.calls[0].body.description, 'a desc');
 });
+
+test('#4889 review 5 Windows: a word after the last slot project/agent create reads is refused, not dropped', async () => {
+  for (const argv of [['project', 'create', 'N', 'C:\\f', 'd', '--private'], ['project', 'create', 'N', 'C:\\f', 'two', 'words'],
+    ['agent', 'create', 'N', 'worker', 'why', '--model', 'opus'], ['agent', 'create', 'N', 'worker', '--', '--x']]) {
+    const r = await run(argv);
+    assert.equal(r.code, 2, `${argv.join(' ')}: ${r.all}`);
+    assert.match(r.all, /so nothing was done/);
+    assert.equal(r.calls.length, 0, argv.join(' '));
+  }
+});

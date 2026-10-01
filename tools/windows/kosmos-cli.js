@@ -817,6 +817,8 @@ async function projectCreate(ctx, args) {
   if (!name || !folder) { ctx.err(USAGE.project); return 2; }
   /* kosmos#4889 review 4, as install/kosmos: an option in the name, folder or description slot is refused. */
   for (const p of [name, folder, description]) if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'project create', 'Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)', p, 'target'); return 2; }
+  /* kosmos#4889 review 5, as install/kosmos: a word after the description was never read, so it went nowhere. */
+  if (args.length > 3) { ctx.err('kosmos project create takes a name, a folder and one description, so nothing was done. Quote a description of more than one word.'); ctx.err('Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)'); return 2; }
   const body = { name, folder, from_pane: '' };
   if (description) body.description = description;
   const r = await ctx.call('POST', '/api/projects', body, { person: true });   // #4491 slice 5b: with the agent's own token, which names the maker; slice 7: the board token opens it
@@ -868,6 +870,8 @@ async function agentCreate(ctx, args) {
     const p = args[i];
     if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'agent create', 'Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file>)', p, 'target'); return 2; }
   }
+  /* kosmos#4889 review 5, as install/kosmos: a word after the last one read was silently dropped. */
+  if (args.length > (role === '--new-role' ? 6 : 3)) { ctx.err('kosmos agent create takes no more words than its usage shows, so nothing was done. Quote a why of more than one word.'); ctx.err('Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file> ["<why>"])'); return 2; }
   /* #4474: a role the agent wrote, from a file: the `own` role with its label and the file's text. */
   let member = { name, role };
   if (role === '--new-role') {

@@ -253,3 +253,13 @@ test('#4889 review 4 CONTROL: a real value and a plain create still get past the
     assert.match(r.out, /not running/, `${args.join(' ')} did not reach the network: ${r.out}`);
   }
 });
+
+test('#4889 review 5: a word after the last slot project/agent create reads is refused, not dropped', async () => {
+  for (const args of [['project', 'create', 'N', '/tmp/zzq-4889', 'd', '--private'], ['project', 'create', 'N', '/tmp/zzq-4889', 'two', 'words'],
+    ['agent', 'create', 'N', 'worker', 'why', '--model', 'opus'], ['agent', 'create', 'N', 'worker', '--', '--x']]) {
+    const r = await run(args);
+    assert.equal(r.code, 2, `${args.join(' ')}: ${r.out}`);
+    assert.match(r.out, /so nothing was done/, args.join(' '));
+    assert.doesNotMatch(r.out, /not running|launch token/, args.join(' '));
+  }
+});
