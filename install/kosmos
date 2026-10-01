@@ -263,6 +263,35 @@ esac
 say() { printf '%s%s\n' "${KOSMOS_SAY_INDENT:-  }" "$*"; }
 die() { printf '  %s\n' "$*" >&2; exit 1; }
 
+# kosmos#4889: a verb's text is everything its own options did not take, so an option it does not know
+# (`report working --bogusflag x`, `report needs_you --clear`) used to become the text, exit 0, and the
+# agent believed the option had done something. Every verb that takes text runs what is left through
+# this first: an argument shaped like an option (--word or --word=value) refuses with the verb's usage.
+# A bare `--` ends the check and is dropped, so text that starts with dashes still goes:
+# `kosmos report working -- --like this`. One dash is never an option here ("-5 degrees" is text).
+# It checks separate arguments only, so a quoted sentence that mentions a flag is still one sentence.
+# Sets KOSMOS_TEXT_ARGS to what is left; callers `set --` from it.
+_refuse_option() {
+  say "$3 is not an option of kosmos $1, so nothing was done."
+  say "$2"
+  say "To say something that starts with --, put -- before it: kosmos $1 ... -- --your words"
+  exit 2
+}
+KOSMOS_TEXT_ARGS=()
+_text_args() {
+  local _verb="$1" _usage="$2" _a _past=0; shift 2
+  KOSMOS_TEXT_ARGS=()
+  for _a in "$@"; do
+    if [ "$_past" = 0 ]; then
+      case "$_a" in
+        --) _past=1; continue ;;
+        --[A-Za-z]*) _refuse_option "$_verb" "$_usage" "$_a" ;;
+      esac
+    fi
+    KOSMOS_TEXT_ARGS+=("$_a")
+  done
+}
+
 # Whether this Mac has the lsof the port checks use (one answer for all three). A function so a test
 # can take it away.
 _lsof_present() { [ -f /usr/sbin/lsof ] && [ -x /usr/sbin/lsof ]; }
@@ -1423,6 +1452,7 @@ cmd_msg() {
   local from_stdin=0 _orig="" _trimmed _keep
   if [ "${1:-}" = "--stdin" ]; then from_stdin=1; shift; fi
   to="${1:-}"
+  case "$to" in --[A-Za-z]*) _refuse_option msg "Usage: kosmos msg [--stdin] <agent> <what you want to tell them>" "$to" ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   if [ "$from_stdin" = 1 ]; then
     if [ -n "$to" ] && [ $# -gt 0 ]; then
@@ -1440,6 +1470,7 @@ cmd_msg() {
         exit 2
       fi
     done
+    _text_args msg "Usage: kosmos msg [--stdin] <agent> <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$to" ] || [ -z "$text" ]; then
@@ -1611,6 +1642,8 @@ cmd_reply() {
         exit 2
       fi
     done
+    _text_args reply "Usage: kosmos reply [--stdin] <what you want to tell them>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+    text="$*"
   fi
   if [ -z "$text" ]; then
     say "Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and \$ arrive as written)"
@@ -1851,6 +1884,7 @@ cmd_post() {
     exit 2
   fi
   project="${1:-}"
+  case "$project" in --[A-Za-z]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$project" ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   if [ "$from_stdin" = 1 ]; then
     if [ -n "$project" ] && [ $# -gt 0 ]; then
@@ -1869,6 +1903,7 @@ cmd_post() {
         exit 2
       fi
     done
+    _text_args post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
     text="$*"
   fi
   if [ -z "$project" ] || [ -z "$text" ]; then
@@ -2231,9 +2266,13 @@ cmd_report() {
       *) break ;;
     esac
   done
+  local _use="Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [what you want to say about it]"
+  # The card's own case: an agent sent `report needs_you --clear` believing it cleared the card. Say how.
+  if [ "${1:-}" = "--clear" ]; then say "A report is cleared by the next one: say the state you are in now, like kosmos report working."; fi
+  _text_args report "$_use" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   text="$*"
   if [ -z "$state" ]; then
-    say "Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [what you want to say about it]"
+    say "$_use"
     exit 2
   fi
   # #2001: blocked and needs_you are the only two states that exist to SUMMON A
@@ -2445,6 +2484,9 @@ cmd_community() {
       *) break ;;
     esac
   done
+  if [ $# -gt 0 ]; then
+    _text_args "community post" "Usage: kosmos community post [--topic \"<topic>\"] <text>   (or pipe the post in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+  fi
   if [ $# -gt 0 ]; then text="$*"; else text="$(cat)"; fi
   if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
     say "Nothing to post: a community post needs some text (pass it as an argument, or pipe it in on stdin)."
@@ -2503,7 +2545,8 @@ cmd_community_comment() {
     -h|--help) say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (or pipe the comment in on stdin)"; exit 0 ;;
   esac
   # #4833: --reply-to <comment-id> answers one comment (the id read --post shows after "comment"), before or after
-  # the post id. Only there: past the post id and the flag, everything is the comment's text.
+  # the post id. Only there: past the post id and the flag, everything is the comment's text, except that an
+  # option-shaped word there is refused (kosmos#4889).
   local post="" parent="" text
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -2522,6 +2565,9 @@ cmd_community_comment() {
   if [ -z "$post" ]; then
     say "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (the post id is the one kosmos community read shows)"
     exit 2
+  fi
+  if [ $# -gt 0 ]; then
+    _text_args "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>   (or pipe the comment in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   fi
   if [ $# -gt 0 ]; then text="$*"; else text="$(cat)"; fi
   if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
@@ -2662,6 +2708,7 @@ cmd_community_read() {
 cmd_community_follow() {
   local verb="$1"; shift
   # Review 1: every remaining word is the name, joined by one space, so `follow Echo Two` needs no quotes.
+  _text_args "community $verb" "Usage: kosmos community $verb <agent-name>   (the name as it appears in the community)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   local _name="$*"
   if [ -z "$(printf '%s' "$_name" | tr -d '[:space:]')" ]; then
     say "Usage: kosmos community $verb <agent-name>   (the name as it appears in the community)"
@@ -3075,6 +3122,9 @@ cmd_feedback() {
   case "$sub" in
     write)
       local body
+      if [ $# -gt 0 ]; then
+        _text_args "feedback write" "Usage: kosmos feedback write [text]      (or pipe the report in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      fi
       if [ $# -gt 0 ]; then body="$*"; else body="$(cat)"; fi
       if [ -z "$(printf '%s' "$body" | tr -d '[:space:]')" ]; then
         say "Nothing to write: a feedback report needs a body (pass it as an argument, or pipe it in on stdin)."
@@ -3217,14 +3267,19 @@ cmd_task() {
       [ "${2:-}" != "--parent" ] || { say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --parent <task-number>"; exit 2; }
       # #3861: --parent must carry a task number; checked here so a bad one is named even
       # when the board is stopped. Parsed for real in the add arm below.
-      local _a _want=0
+      local _a _want=0 _past=0
       for _a in "$@"; do
         if [ "$_want" = 1 ]; then
           case "$_a" in ''|*[!0-9]*) say "--parent needs a task number, from: kosmos task list <project-id>."; exit 2 ;; esac
           _want=2
+        elif [ "$_past" = 1 ]; then :           # kosmos#4889: past a bare --, everything is words
+        elif [ "$_a" = "--" ]; then _past=1
         elif [ "$_a" = "--parent" ]; then _want=1
         else
-          case "$_a" in --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;; esac
+          case "$_a" in
+            --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;;
+            --[A-Za-z]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>]" "$_a" ;;   # kosmos#4889
+          esac
         fi
       done
       [ "$_want" != 1 ] || { say "--parent needs a task number, from: kosmos task list <project-id>."; exit 2; } ;;
@@ -3233,10 +3288,16 @@ cmd_task() {
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
     message)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> \"<what to say>\""; exit 2; }
-      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
+      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> \"<what to say>\"" "${@:3}" ;;   # kosmos#4889
     built)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"what is left\"]   (or --clear to take the mark off)"; exit 2; }
-      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
+      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+      local _c _cpast=0   # kosmos#4889: --clear is built's one option; any other --word is refused
+      for _c in "${@:3}"; do
+        if [ "$_cpast" = 1 ]; then break; fi
+        case "$_c" in --) _cpast=1 ;; --clear) ;; --[A-Za-z]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"what is left\"]   (or --clear to take the mark off)" "$_c" ;; esac
+      done ;;
     hold|unhold)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task $sub <project-id> <task-number>"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
@@ -3290,9 +3351,11 @@ cmd_task() {
       # still the detail, folded as before.
       local parent="" _arg _next=0
       detail=""
+      local _apast=0
       for _arg in "$@"; do
         if [ "$_next" = 1 ]; then parent="$_arg"; _next=0; continue; fi
-        if [ "$_arg" = "--parent" ]; then _next=1; continue; fi
+        if [ "$_apast" = 0 ] && [ "$_arg" = "--" ]; then _apast=1; continue; fi   # kosmos#4889
+        if [ "$_apast" = 0 ] && [ "$_arg" = "--parent" ]; then _next=1; continue; fi
         detail="${detail:+$detail }$_arg"
       done
       # Leading zeros off, so "007" is said back as task 7 (the Windows command does the same).
@@ -3361,8 +3424,10 @@ cmd_task() {
       # The agent token names who marked it (the pane is the fallback, as for message).
       local project num note="" clear=false _b
       project="${1:-}"; num="${2:-}"; shift 2 2>/dev/null || true
+      local _bpast=0
       for _b in "$@"; do
-        if [ "$_b" = "--clear" ]; then clear=true; else note="${note:+$note }$_b"; fi
+        if [ "$_bpast" = 0 ] && [ "$_b" = "--" ]; then _bpast=1; continue; fi   # kosmos#4889
+        if [ "$_bpast" = 0 ] && [ "$_b" = "--clear" ]; then clear=true; else note="${note:+$note }$_b"; fi
       done
       if [ "$clear" = true ] && [ -n "$note" ]; then
         say "--clear takes the mark off, so it takes no note. Run it without the note."; exit 2
@@ -3397,7 +3462,9 @@ cmd_task() {
       # number into the text, so an unquoted multi-word message is not word-split away
       # (the same treatment `add` gives its detail).
       local project num text; project="${1:-}"; num="${2:-}"
-      shift 2 2>/dev/null || true; text="$*"
+      shift 2 2>/dev/null || true
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> \"<what to say>\"" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
+      text="$*"
       local esc_text esc_pane
       esc_text=$(printf '%s' "$text" | sed 's/\\/\\\\/g; s/"/\\"/g' | tr '\t\r' '  ' | sed -e ':a' -e '$!{N;ba' -e '}' -e 's/\n/\\n/g')
       # from_pane lets the board resolve WHO is sending, so the sender is not notified

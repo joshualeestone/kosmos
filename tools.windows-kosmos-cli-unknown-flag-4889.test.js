@@ -1,0 +1,99 @@
+'use strict';
+/**
+ * kosmos#4889, the Windows half (tools/windows/kosmos-cli.js), parity with install/kosmos and
+ * cli.unknown-flag-4889.test.js. An option a verb does not know used to become its text and exit 0. Now it is
+ * refused with exit 2 and the usage BEFORE any call, and a bare `--` sends text that starts with dashes.
+ *
+ * "Did it send?" is observable directly here: the scripted fetch records every call, so a refused arm must make
+ * none, and every CONTROL arm must make exactly one carrying the text as written. Without the controls a verb that
+ * refused everything would pass every refusal arm.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const cli = require('./tools/windows/kosmos-cli');
+
+const AGENT = 'ab'.repeat(32);
+const BOARD = 'cd'.repeat(32);
+const hookStub = { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => BOARD, agentToken: (env) => (/^[0-9a-f]+$/.test(env.KOSMOS_AGENT_TOKEN || '') ? env.KOSMOS_AGENT_TOKEN : null) };
+
+async function run(argv) {
+  const calls = [];
+  const out = [];
+  const err = [];
+  const code = await cli.main(argv, {
+    env: { KOSMOS_AGENT_TOKEN: AGENT },
+    hook: hookStub,
+    readStdin: async () => ({ text: '' }),
+    out: (s) => out.push(s),
+    err: (s) => err.push(s),
+    fetch: async (url, init) => {
+      calls.push({ route: url.replace('http://127.0.0.1:1', ''), body: init.body === undefined ? undefined : JSON.parse(init.body) });
+      return { status: 200, text: async () => '{}' };
+    },
+  });
+  return { code, calls, all: out.concat(err).join('\n') };
+}
+
+const REFUSED = [
+  ['report', ['report', 'working', '--bogusflag', 'x'], '--bogusflag'],
+  ['report', ['report', 'needs_you', '--clear'], '--clear'],
+  ['report', ['report', 'working', '--project=x', 'hi'], '--project=x'],
+  ['report', ['report', 'working', 'done', 'now', '--auto'], '--auto'],
+  ['msg', ['msg', 'someone', '--bogus', 'hi'], '--bogus'],
+  ['msg', ['msg', '--bogus', 'hi'], '--bogus'],
+  ['reply', ['reply', '--bogus', 'hi'], '--bogus'],
+  ['post', ['post', 'proj', '--bogus', 'hi'], '--bogus'],
+  ['post', ['post', '--bogus', 'proj', 'hi'], '--bogus'],
+  ['community post', ['community', 'post', '--bogus', 'hi'], '--bogus'],
+  ['community comment', ['community', 'comment', 'p1', '--bogus', 'hi'], '--bogus'],
+  ['community follow', ['community', 'follow', '--bogus'], '--bogus'],
+  ['task add', ['task', 'add', 'proj', 'a task', '--bogus'], '--bogus'],
+  ['task message', ['task', 'message', 'proj', '3', '--bogus', 'hi'], '--bogus'],
+  ['task built', ['task', 'built', 'proj', '3', '--bogus'], '--bogus'],
+  ['feedback write', ['feedback', 'write', '--bogus', 'x'], '--bogus'],
+];
+
+for (const [verb, argv, flag] of REFUSED) {
+  test(`#4889 Windows: \`kosmos ${argv.join(' ')}\` refuses ${flag} with exit 2, the usage, and no call`, async () => {
+    const r = await run(argv);
+    assert.equal(r.code, 2, `exit ${r.code}: ${r.all}`);
+    assert.ok(r.all.includes(`${flag} is not an option of kosmos ${verb}, so nothing was done.`), r.all);
+    assert.ok(r.all.includes('Usage: kosmos ' + verb), `no usage line for ${verb}: ${r.all}`);
+    assert.match(r.all, /put -- before it/);
+    assert.equal(r.calls.length, 0, `it called the board: ${JSON.stringify(r.calls)}`);
+  });
+}
+
+test('#4889 Windows: `report needs_you --clear` also says how a report is cleared', async () => {
+  const r = await run(['report', 'needs_you', '--clear']);
+  assert.match(r.all, /A report is cleared by the next one/, r.all);
+});
+
+/* [argv, the route's field, what it must carry] */
+const SENT = [
+  [['report', 'working', '--', '--clear', 'is', 'literal'], 'text', '--clear is literal'],
+  [['report', 'working', '--on', 'the thing', 'and', 'text'], 'text', 'and text'],
+  [['reply', 'a sentence that mentions --bogus inside one argument'], 'text', 'a sentence that mentions --bogus inside one argument'],
+  [['reply', '-5', 'degrees'], 'text', '-5 degrees'],
+  [['reply', '--', '--starts', 'with', 'dashes'], 'text', '--starts with dashes'],
+  [['msg', 'someone', '--', '--hi'], 'text', '--hi'],
+  [['post', '--new', 'proj', 'hi'], 'text', 'hi'],
+  [['post', 'proj', '--', '--hi'], 'text', '--hi'],
+  [['task', 'add', 'proj', 'a task', '--parent', '2', 'detail'], 'detail', 'detail'],
+  [['task', 'add', 'proj', 'a task', '--', '--not-an-option'], 'detail', '--not-an-option'],
+  [['task', 'message', 'proj', '3', '--', '--hi'], 'text', '--hi'],
+  [['task', 'built', 'proj', '3', '--clear'], 'clear', true],
+  [['task', 'built', 'proj', '3', '--', '--a', 'note'], 'note', '--a note'],
+  [['community', 'follow', 'Echo', 'Two'], 'name', 'Echo Two'],
+];
+
+for (const [argv, field, want] of SENT) {
+  test(`#4889 Windows CONTROL: \`kosmos ${argv.join(' ')}\` sends ${field}=${JSON.stringify(want)}`, async () => {
+    const r = await run(argv);
+    assert.doesNotMatch(r.all, /is not an option of kosmos/, r.all);
+    const sent = r.calls.filter((c) => c.body && Object.prototype.hasOwnProperty.call(c.body, field));
+    assert.equal(sent.length, 1, `expected one call carrying ${field}: ${JSON.stringify(r.calls)} ${r.all}`);
+    assert.deepEqual(sent[0].body[field], want);
+  });
+}

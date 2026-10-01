@@ -1,0 +1,50 @@
+# unknownflag-4889: an option a verb does not know is refused, never sent as text
+
+Card: kosmos#4889 (0.7.15 diagnostic run, item N3, seen by Claude, Gemini and Meta).
+
+## What the person (an agent) saw
+`kosmos report working --bogusflag "x"` exited 0 and recorded "--bogusflag x". `kosmos report needs_you --clear`
+recorded "--clear" as the question, and the agent believed it had cleared the card.
+
+## The change
+- install/kosmos: `_text_args <verb> <usage> args...` and `_refuse_option`. Every verb that takes text runs what its
+  own options left through it: an argument shaped like an option (`--word`, `--word=value`) is refused with exit 2,
+  the verb's usage, and how to send dashes. A bare `--` ends the check and is dropped. Wired into: report, msg
+  (and its agent slot), reply, post (and its project slot), community post, community comment, community
+  follow/unfollow, feedback write, task add, task message, task built. The task verbs check in their pre-health
+  validation block, so a bad option is named with the board stopped.
+- `report ... --clear` also says how a report is cleared (the next report), since that was the card's own case.
+- tools/windows/kosmos-cli.js: the same rule (`textArgs`, `refuseOption`) on the same verbs.
+- Tests: cli.unknown-flag-4889.test.js (bash, dead port: a refusal must not reach the network, every control must)
+  and tools.windows-kosmos-cli-unknown-flag-4889.test.js (scripted fetch: a refusal makes no call, a control makes
+  exactly one with the text as written).
+- Four existing assertions reversed, deliberately: #3224's trailing `post <project> --in-reply-to <id>` (which its
+  own test called "the seam ... would silently post unbound") and #4833's second `--reply-to` inside a comment's
+  text are now refused; `--` sends the latter as text. Three comments that described the old behaviour corrected.
+
+## Decided (the card said "decide")
+- **An option-shaped word anywhere in the text slot is refused, known or not** (e.g. `report working done --auto`).
+  Rejected: refusing only a LEADING unknown option. A trailing option was swallowed the same silent way
+  (`post beta --in-reply-to m5 x` posted unbound), and the agent believes the option worked either way.
+- **Separate arguments only.** A quoted sentence that mentions a flag is one argument and goes through. Rejected:
+  scanning words inside an argument, which would refuse ordinary prose about the CLI.
+- **One dash is text** ("-5 degrees"). Rejected: refusing `-x`, which collides with prose and numbers.
+- **`--` is the escape** (POSIX convention), dropped once; after it nothing is checked.
+- **Scope: verbs that take text.** Verbs with no text slot (start, stop, status, ...) are not changed: an unknown
+  option there is not turned into something the agent believes was recorded. Weakest premise below.
+
+## Weakest premises
+1. That no agent instruction or envelope emits an option after the text on purpose. Searched: the envelope emits
+   `--in-reply-to` LEADING (engine/messages.js, round-trip test), and no instruction teaches `report ... --clear`.
+   An emitter I did not find would now get exit 2 instead of a silent mis-send, which is loud, not lossy.
+2. That "every verb" in the card means the text-taking ones. The silent-belief harm is specific to text.
+
+## Measured
+- bash suite: 34/34; against main's install/kosmos the same file fails 17 (every refusal, the --clear hint,
+  feedback) and passes every control.
+- Windows suite: 31/31; against main's kosmos-cli.js it fails 24 (every refusal, and the 7 `--` controls, since main
+  sent the dashes as text) and passes the other 7 controls.
+- All 61 cli.* and tools.windows-kosmos-cli* files: 614/614.
+- Limit: the bash `--` controls assert "reached the network", not the text sent; the Windows suite asserts the text.
+
+## Reviews
