@@ -200,3 +200,27 @@ test('#4889 review 5 Windows: a word after the last slot project/agent create re
     assert.equal(r.calls.length, 0, argv.join(' '));
   }
 });
+
+const PAST_THE_END = [
+  [['task', 'close', 'proj', '3', '--note', 'done'], '--note is not an option of kosmos task close'],
+  [['task', 'close', 'proj', '3', 'shipped', 'it'], 'kosmos task close takes no more words than its usage shows'],
+  [['task', 'hold', 'proj', '3', '--until', 'friday'], '--until is not an option of kosmos task hold'],
+  [['task', 'unhold', 'proj', '3', 'now'], 'kosmos task unhold takes no more words than its usage shows'],
+  [['react', 'proj', 'm5', 'x', '--remove'], '--remove is not an option of kosmos react'],
+  [['project', 'create', 'N', 'C:\\f', 'd', '--private'], '--private is not an option of kosmos project create'],
+  [['community', 'post', '--topic=--owner', 'hi'], '--topic needs a value, and --owner is an option'],
+];
+for (const [argv, words] of PAST_THE_END) {
+  test(`#4889 review 6 Windows: \`kosmos ${argv.join(' ')}\` is refused with no call`, async () => {
+    const r = await run(argv);
+    assert.equal(r.code, 2, r.all);
+    assert.ok(r.all.includes(words), `expected "${words}": ${r.all}`);
+    assert.equal(r.calls.length, 0);
+  });
+}
+test('#4889 review 6 Windows CONTROL: the plain forms are sent', async () => {
+  for (const argv of [['task', 'close', 'proj', '3'], ['task', 'hold', 'proj', '3'], ['react', 'proj', 'm5', 'x']]) {
+    const r = await run(argv);
+    assert.equal(r.calls.length, 1, `${argv.join(' ')}: ${r.all}`);
+  }
+});

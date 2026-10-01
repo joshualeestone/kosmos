@@ -109,3 +109,19 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 - NIT not taken: a description or why that genuinely starts with `--` cannot be sent (those slots offer no `--`
   escape, like name and folder). Rare, and refused loudly rather than mis-sent; a later card if anyone needs it.
 - All 61 CLI files after review 5: 652/653; the one failure is cli.busy-health-4466 (the 10 s timing test that passed 46/46 twice alone; the 4794 relay gate was running on the box).
+
+### Review 6 (blind): 0 BLOCKER, 1 WARNING, 2 NITs, all taken
+- WARNING: words past what `task close`, `task hold`/`unhold` and `react` read were dropped (`task hold p 3 --until
+  friday` sent onHold and nothing else), both CLIs. Now one helper on each CLI (`_no_more_words` / `tooManyWords`)
+  refuses a word past the usage, naming it when it is option-shaped. project/agent create use it too.
+- NIT: `--topic=--owner` took "--owner" as the topic; the = spelling is checked too.
+- NIT: the extra-word refusal now names an option-shaped word instead of only saying "quote it".
+- **Decided, rejected: a generic per-verb option allowlist at dispatch** (it would also cover start, stop, status,
+  inbox and the rest). While building it I found `start`/`stop`/`restart` take `--force` through
+  agent_board_guard, a helper outside cmd_start that my extraction of each verb's options did not read, and the
+  installer and the watchdog both run `kosmos start --force`. An allowlist that misses one such entry breaks
+  install and start for everyone, silently until it runs. The verbs left unchecked (start, stop, restart,
+  status, open, agents, version, connections, whoami, inbox, connect, room, adopt, report show, the feedback
+  reads, community read, task list, project list/show, agent roles/role-draft) record nothing an agent would believe
+  was recorded; that is this change's weakest premise and the place a follow-up card would start.
+- All 61 CLI files: 669/669.

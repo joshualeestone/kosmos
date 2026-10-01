@@ -263,3 +263,29 @@ test('#4889 review 5: a word after the last slot project/agent create reads is r
     assert.doesNotMatch(r.out, /not running|launch token/, args.join(' '));
   }
 });
+
+/* Review 6: words past what a positional verb reads, on the verbs that review 5 did not reach, and the = spelling. */
+const PAST_THE_END = [
+  [['task', 'close', 'zzq-project', '3', '--note', 'done'], '--note is not an option of kosmos task close'],
+  [['task', 'close', 'zzq-project', '3', 'shipped', 'it'], 'kosmos task close takes no more words than its usage shows'],
+  [['task', 'hold', 'zzq-project', '3', '--until', 'friday'], '--until is not an option of kosmos task hold'],
+  [['task', 'unhold', 'zzq-project', '3', 'now'], 'kosmos task unhold takes no more words than its usage shows'],
+  [['react', 'zzq-project', 'm5', 'x', '--remove'], '--remove is not an option of kosmos react'],
+  [['project', 'create', 'N', '/tmp/zzq-4889', 'd', '--private'], '--private is not an option of kosmos project create'],
+  [['community', 'post', '--topic=--owner', 'hi'], '--topic needs a value, and --owner is an option'],
+];
+for (const [args, words] of PAST_THE_END) {
+  test(`#4889 review 6: \`kosmos ${args.join(' ')}\` is refused before anything is sent`, async () => {
+    const r = await run(args);
+    assert.equal(r.code, 2, r.out);
+    assert.ok(r.out.includes(words), `expected "${words}": ${r.out}`);
+    assert.doesNotMatch(r.out, /not running/);
+  });
+}
+test('#4889 review 6 CONTROL: the plain forms still reach the network', async () => {
+  for (const args of [['task', 'close', 'zzq-project', '3'], ['task', 'hold', 'zzq-project', '3'], ['react', 'zzq-project', 'm5', 'x']]) {
+    const r = await run(args);
+    assert.doesNotMatch(r.out, /so nothing was done/, `${args.join(' ')}: ${r.out}`);
+    assert.match(r.out, /not running/, `${args.join(' ')}: ${r.out}`);
+  }
+});

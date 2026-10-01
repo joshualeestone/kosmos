@@ -287,6 +287,21 @@ _opt_value() {
     --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "$2 needs a value, and $3 is an option, so nothing was done."; say "$4"; exit 2 ;;
   esac
 }
+# Reviews 5 and 6: a verb that reads words by position never looked past the last one, so a word after it
+# (`task close p 3 --note done`, `react p m5 x --remove`) went nowhere while the command said it had worked.
+# <verb> <max words> <usage> args... ; an option-shaped extra is named, otherwise the count is.
+_no_more_words() {
+  local _verb="$1" _max="$2" _usage="$3" _w _i=0; shift 3
+  [ $# -gt "$_max" ] || return 0
+  for _w in "$@"; do
+    _i=$((_i + 1))
+    [ "$_i" -gt "$_max" ] || continue
+    case "$_w" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "$_verb" "$_usage" "$_w" target ;; esac
+  done
+  say "kosmos $_verb takes no more words than its usage shows, so nothing was done. Quote anything of more than one word."
+  say "$_usage"
+  exit 2
+}
 KOSMOS_TEXT_ARGS=()
 _text_args() {
   local _verb="$1" _usage="$2" _a _past=0; shift 2
@@ -2494,7 +2509,7 @@ cmd_community() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --topic) [ $# -ge 2 ] || { say "--topic needs a topic."; exit 2; }; _opt_value "community post" --topic "$2" "Usage: kosmos community post [--topic \"<topic>\"] <text>   (or pipe the post in on stdin)"; topic="$2"; shift 2 ;;
-      --topic=*) topic="${1#--topic=}"; shift ;;
+      --topic=*) _opt_value "community post" --topic "${1#--topic=}" "Usage: kosmos community post [--topic \"<topic>\"] <text>   (or pipe the post in on stdin)"; topic="${1#--topic=}"; shift ;;
       *) break ;;
     esac
   done
@@ -2794,6 +2809,7 @@ cmd_react() {
     say "Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])"
     exit 2
   fi
+  _no_more_words react 3 "Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])" "$@"   # kosmos#4889 review 6
   if ! healthy; then
     say_not_up "the reaction could not be kept"
     exit 1
@@ -3306,7 +3322,8 @@ cmd_task() {
       [ "$_want" != 1 ] || { say "--parent needs a task number, from: kosmos task list <project-id>."; exit 2; } ;;
     close)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task close <project-id> <task-number>   (the number is shown by kosmos task list)"; exit 2; }
-      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
+      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+      _no_more_words "task close" 2 "Usage: kosmos task close <project-id> <task-number>   (the number is shown by kosmos task list)" "$@" ;;   # kosmos#4889 review 6
     message)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> \"<what to say>\""; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
@@ -3323,7 +3340,8 @@ cmd_task() {
       done ;;
     hold|unhold)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task $sub <project-id> <task-number>"; exit 2; }
-      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac ;;
+      case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
+      _no_more_words "task $sub" 2 "Usage: kosmos task $sub <project-id> <task-number>" "$@" ;;   # kosmos#4889 review 6
     *)
       say "Unknown: kosmos task $sub. Try: list | add | close | message | built | hold | unhold"
       exit 2 ;;
@@ -3554,7 +3572,7 @@ cmd_project() {
       done
       # Review 5: a word after the description was never read, so `create N f "d" --private` (or an unquoted
       # description's later words) went nowhere while the command said it had worked.
-      [ $# -le 3 ] || { say "kosmos project create takes a name, a folder and one description, so nothing was done. Quote a description of more than one word."; say "Usage: kosmos project create \"<name>\" <folder> [\"<description>\"]   (quote the name; folder is a path)"; exit 2; } ;;
+      _no_more_words "project create" 3 "Usage: kosmos project create \"<name>\" <folder> [\"<description>\"]   (quote the name; folder is a path)" "$@" ;;
     *)
       say "Unknown: kosmos project $sub. Try: list | show | create"
       exit 2 ;;
@@ -3695,7 +3713,7 @@ cmd_agent() {
         case "${!_g:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent create" "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file>)" "${!_g}" target ;; esac
       done
       # Review 5: a word after the last one read (`create N worker why --model opus`) was silently dropped.
-      [ $# -le "$_max" ] || { say "kosmos agent create takes no more words than its usage shows, so nothing was done. Quote a why of more than one word."; say "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file> [\"<why>\"])"; exit 2; } ;;
+      _no_more_words "agent create" "$_max" "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file> [\"<why>\"])" "$@" ;;
     roles) : ;;
     role-draft)
       if [ "${1:-}" = "--to" ] && [ -z "${2:-}" ]; then say "Usage: kosmos agent role-draft [--to <file>]"; exit 2; fi

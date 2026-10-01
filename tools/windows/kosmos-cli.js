@@ -529,6 +529,7 @@ async function verbPost(ctx, args) {
 async function verbReact(ctx, args) {
   const [project, of, emoji] = args;
   if (!project || !of || !emoji) { ctx.err(USAGE.react); return 2; }
+  if (tooManyWords(ctx, 'react', 3, USAGE.react, args)) return 2;   // kosmos#4889 review 6
   const r = await ctx.call('POST', '/api/react', { project, of, emoji, from_pane: '' });
   if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. Your reaction may have landed; check the room before reacting again, because reacting again takes it back off.') : ctx.unreachable('react');
   /* Not kept: a reaction toggles room state this agent cannot see from here. */
@@ -715,6 +716,7 @@ async function taskClose(ctx, args) {
   const [project, num] = args;
   if (!project || !num) { ctx.err('Usage: kosmos task close <project-id> <task-number>   (the number is shown by kosmos task list)'); return 2; }
   if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
+  if (tooManyWords(ctx, 'task close', 2, 'Usage: kosmos task close <project-id> <task-number>   (the number is shown by kosmos task list)', args)) return 2;   // kosmos#4889 review 6
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/close');   // #4491 slice 5: with the agent's own token
   if (!r.reached) return ctx.unreachable('close that task');
   if (r.json && r.json.task) { ctx.out('Closed task ' + num + ' on ' + project + '.'); return 0; }
@@ -754,6 +756,7 @@ function taskHoldAs(want) {
     const [project, num] = args;
     if (!project || !num) { ctx.err('Usage: kosmos task ' + (want ? 'hold' : 'unhold') + ' <project-id> <task-number>'); return 2; }
     if (!/^[0-9]+$/.test(num)) { ctx.err(TASK_NUMBER_NOT_A_NUMBER); return 2; }
+    if (tooManyWords(ctx, 'task ' + (want ? 'hold' : 'unhold'), 2, 'Usage: kosmos task ' + (want ? 'hold' : 'unhold') + ' <project-id> <task-number>', args)) return 2;   // kosmos#4889 review 6
     const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/task/' + num + '/hold', { onHold: want }, { agent: false });
     if (!r.reached) {
       return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
@@ -817,8 +820,7 @@ async function projectCreate(ctx, args) {
   if (!name || !folder) { ctx.err(USAGE.project); return 2; }
   /* kosmos#4889 review 4, as install/kosmos: an option in the name, folder or description slot is refused. */
   for (const p of [name, folder, description]) if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'project create', 'Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)', p, 'target'); return 2; }
-  /* kosmos#4889 review 5, as install/kosmos: a word after the description was never read, so it went nowhere. */
-  if (args.length > 3) { ctx.err('kosmos project create takes a name, a folder and one description, so nothing was done. Quote a description of more than one word.'); ctx.err('Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)'); return 2; }
+  if (tooManyWords(ctx, 'project create', 3, 'Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)', args)) return 2;   // kosmos#4889 review 5
   const body = { name, folder, from_pane: '' };
   if (description) body.description = description;
   const r = await ctx.call('POST', '/api/projects', body, { person: true });   // #4491 slice 5b: with the agent's own token, which names the maker; slice 7: the board token opens it
@@ -870,8 +872,7 @@ async function agentCreate(ctx, args) {
     const p = args[i];
     if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'agent create', 'Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file>)', p, 'target'); return 2; }
   }
-  /* kosmos#4889 review 5, as install/kosmos: a word after the last one read was silently dropped. */
-  if (args.length > (role === '--new-role' ? 6 : 3)) { ctx.err('kosmos agent create takes no more words than its usage shows, so nothing was done. Quote a why of more than one word.'); ctx.err('Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file> ["<why>"])'); return 2; }
+  if (tooManyWords(ctx, 'agent create', role === '--new-role' ? 6 : 3, 'Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file> ["<why>"])', args)) return 2;   // kosmos#4889 review 5
   /* #4474: a role the agent wrote, from a file: the `own` role with its label and the file's text. */
   let member = { name, role };
   if (role === '--new-role') {
@@ -1045,6 +1046,7 @@ async function communityPost(ctx, args) {
       topic = args[1]; args.splice(0, 2);
     } else if (args[0].startsWith('--topic=')) {
       topic = args.shift().slice('--topic='.length);
+      if (optValueRefused(ctx, '--topic', topic, 'Usage: kosmos community post [--topic "<topic>"] <text>   (or pipe the post in on stdin)')) return 2;   // review 6
     } else break;
   }
   if (args.length) {   // kosmos#4889, as install/kosmos
@@ -1483,6 +1485,16 @@ function refuseOption(ctx, verb, usage, a, slot) {
 function optValueRefused(ctx, opt, value, usage) {
   if (typeof value === 'string' && /^--[A-Za-z]/.test(value)) { ctx.err(opt + ' needs a value, and ' + value + ' is an option, so nothing was done.'); ctx.err(usage); return true; }
   return false;
+}
+/* Reviews 5 and 6, as install/kosmos's _no_more_words: a word past the last one a verb reads is refused, an
+   option-shaped one named. Returns true after saying why (the caller returns 2). */
+function tooManyWords(ctx, verb, max, usage, args) {
+  if (args.length <= max) return false;
+  const opt = args.slice(max).find((w) => /^--[A-Za-z]/.test(w));
+  if (opt) { refuseOption(ctx, verb, usage, opt, 'target'); return true; }
+  ctx.err('kosmos ' + verb + ' takes no more words than its usage shows, so nothing was done. Quote anything of more than one word.');
+  ctx.err(usage);
+  return true;
 }
 function textArgs(ctx, verb, usage, args) {
   const out = [];
