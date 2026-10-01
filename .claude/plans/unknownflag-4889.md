@@ -76,3 +76,15 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
   report's states as subcommands (its parser treats that shape as a subcommand list). Rewritten as `case "$1"`. And
   the new test's runs now carry their own data root (the #4796 guard).
 - All 61 CLI files: 627/628; the one failure, cli.busy-health-4466 (a 10 s timing test), passed 46/46 alone (load).
+
+### Review 3 (blind): 0 BLOCKER, 1 WARNING, 4 NITs; the WARNING and one NIT taken
+- WARNING: `task add p -- --t --parent 3` sent "--parent 3" as silent detail with no parent, the card's own harm.
+  Now the leading `--` escapes the TITLE only; after it, --parent and the option check work as usual (both CLIs,
+  tests on both, the bash one through the recording stub board).
+- NIT taken: `task add p --parent=3` now says "Write it as --parent <task-number>, with a space." on Windows too.
+- NIT not taken: the first bare `--` is dropped wherever it sits, not only at the start (`reply wait -- I mean`
+  sends "wait I mean"). That is the POSIX convention and the same on both CLIs; quoting the sentence keeps it.
+- NIT not taken: `--` does not escape `--stdin` (recorded above as deliberate, #2909).
+- NIT not taken: most bash controls assert reaching the network, not the text. The reviewer measured the sent
+  text by hand on both CLIs for report, reply, post, task message, task built and community follow (same on both);
+  bash text is asserted for post, comment and task add, Windows for every verb.

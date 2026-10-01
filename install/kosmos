@@ -3275,9 +3275,12 @@ cmd_task() {
       # #3861: --parent must carry a task number; checked here so a bad one is named even
       # when the board is stopped. Parsed for real in the add arm below.
       # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
+      # Review 3: it escapes the TITLE only; after it, --parent and the option check work as usual, so
+      # `add <p> -- --t --parent 3` files a subtask rather than "--parent 3" as silent detail.
       [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>]"; exit 2; }
-      local _a _want=0 _past=0
-      for _a in "${@:2}"; do
+      local _a _want=0 _past=0 _from=2
+      [ "${2:-}" != "--" ] || _from=4   # the escaped title ($3) is not checked
+      for _a in "${@:_from}"; do
         if [ "$_want" = 1 ]; then
           case "$_a" in ''|*[!0-9]*) say "--parent needs a task number, from: kosmos task list <project-id>."; exit 2 ;; esac
           _want=2
@@ -3355,9 +3358,9 @@ cmd_task() {
     add)
       local project sentence detail
       project="${1:-}"; sentence="${2:-}"   # both validated non-empty before the health check above
-      # kosmos#4889 review 2: a -- before the title escapes it (and, as everywhere, everything after it).
+      # kosmos#4889 review 2/3: a -- before the title escapes the title only; the detail is parsed as usual.
       local _apast=0
-      if [ "$sentence" = "--" ]; then sentence="${3:-}"; _apast=1; shift 1; fi
+      if [ "$sentence" = "--" ]; then sentence="${3:-}"; shift 1; fi
       # Fold EVERY arg after the sentence into detail, so an unquoted multi-word detail is not
       # silently dropped (bash word-splits it into $4, $5, ... which a $3-only read would lose).
       shift 2 2>/dev/null || true   # drop project + sentence; the remaining args are the detail

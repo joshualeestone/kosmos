@@ -144,3 +144,20 @@ test('#4889 review 2 Windows: a non-ASCII letter after -- is text, as on the Mac
   assert.doesNotMatch(r.all, /is not an option/);
   assert.equal(r.calls.length, 1);
 });
+
+test('#4889 review 3 Windows: `task add <p> -- "--t" --parent 3` files a subtask; the escape covers only the title', async () => {
+  const r = await run(['task', 'add', 'proj', '--', '--t', '--parent', '3', 'more']);
+  assert.equal(r.calls.length, 1, r.all);
+  assert.equal(r.calls[0].body.sentence, '--t');
+  assert.equal(r.calls[0].body.parent, 3);
+  assert.equal(r.calls[0].body.detail, 'more');
+  const bad = await run(['task', 'add', 'proj', '--', '--t', '--bogus']);
+  assert.equal(bad.code, 2, bad.all);
+  assert.equal(bad.calls.length, 0);
+});
+
+test('#4889 review 3 Windows: `task add <p> --parent=3` says what the Mac says', async () => {
+  const r = await run(['task', 'add', 'proj', '--parent=3', 'x']);
+  assert.equal(r.code, 2);
+  assert.match(r.all, /Write it as --parent <task-number>, with a space\./);
+});

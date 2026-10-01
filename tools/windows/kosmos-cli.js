@@ -669,18 +669,21 @@ async function taskList(ctx, args) {
 
 async function taskAdd(ctx, args) {
   const project = args[0];
-  /* kosmos#4889 review 2, as install/kosmos: a -- before the title escapes it, and everything after it. */
+  /* kosmos#4889 review 2/3, as install/kosmos: a -- before the title escapes the TITLE only; after it, --parent and
+     the option check work as usual, so `add <p> -- --t --parent 3` files a subtask, not "--parent 3" as detail. */
   const escaped = args[1] === '--';
   const sentence = escaped ? args[2] : args[1];
   if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>]'); return 2; }
   /* #3861, as install/kosmos cmd_task add: the sentence comes first, and `--parent <n>` is
      taken out of the rest wherever it sits; everything else is still the detail. */
-  if (!escaped && (sentence === '--parent' || sentence.startsWith('--parent='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --parent <task-number>'); return 2; }
+  /* Review 3, as install/kosmos: `--parent=3` in the title slot gets the same words as anywhere else. */
+  if (!escaped && sentence.startsWith('--parent=')) { ctx.err('Write it as --parent <task-number>, with a space.'); return 2; }
+  if (!escaped && sentence === '--parent') { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --parent <task-number>'); return 2; }
   if (!escaped && sentence !== '--parent' && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>]', sentence); return 2; }
   const rest = args.slice(escaped ? 3 : 2);
   let parent = null;
   const words = [];
-  let past = escaped;
+  let past = false;
   for (let i = 0; i < rest.length; i += 1) {
     /* kosmos#4889, as install/kosmos: past a bare -- everything is the detail; any other --word is refused. */
     if (past) { words.push(rest[i]); continue; }

@@ -212,3 +212,14 @@ test('#4889 review 2: a non-ASCII letter after -- is text, as on Windows', async
   assert.doesNotMatch(r.out, /is not an option/, r.out);
   assert.match(r.out, /not running/, r.out);
 });
+
+test('#4889 review 3: `task add <p> -- "--t" --parent 3` files a subtask; the escape covers only the title', async () => {
+  const r = await taskAddSends(['task', 'add', 'proj', '--', '--t', '--parent', '3', 'more']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.seen.length, 1, r.out);
+  assert.equal(r.seen[0].sentence, '--t');
+  assert.equal(String(r.seen[0].parent), '3', `the --parent after an escaped title was not taken: ${JSON.stringify(r.seen[0])}`);   // the Mac sends it as a string (as before)
+  assert.equal(r.seen[0].detail, 'more');
+  const bad = await run(['task', 'add', 'zzq-project', '--', '--t', '--bogus']);
+  assert.equal(bad.code, 2, 'an unknown option after an escaped title is still refused: ' + bad.out);
+});
