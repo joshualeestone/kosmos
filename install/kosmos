@@ -271,10 +271,13 @@ die() { printf '  %s\n' "$*" >&2; exit 1; }
 # `kosmos report working -- --like this`. One dash is never an option here ("-5 degrees" is text).
 # It checks separate arguments only, so a quoted sentence that mentions a flag is still one sentence.
 # Sets KOSMOS_TEXT_ARGS to what is left; callers `set --` from it.
+# The letters are listed, not [A-Za-z]: under a UTF-8 locale bash's range matches accented letters too, and the
+# Windows command's /^--[A-Za-z]/ does not (review 2), so the two would disagree about `--é`.
+# A 4th argument "target" is a refusal in an agent or project slot, where `--` is not an escape (review 2).
 _refuse_option() {
   say "$3 is not an option of kosmos $1, so nothing was done."
   say "$2"
-  say "To say something that starts with --, put -- before it: kosmos $1 ... -- --your words"
+  [ "${4:-}" = target ] || say "To say something that starts with --, put -- before it: kosmos $1 ... -- --your words"
   exit 2
 }
 KOSMOS_TEXT_ARGS=()
@@ -285,7 +288,7 @@ _text_args() {
     if [ "$_past" = 0 ]; then
       case "$_a" in
         --) _past=1; continue ;;
-        --[A-Za-z]*) _refuse_option "$_verb" "$_usage" "$_a" ;;
+        --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "$_verb" "$_usage" "$_a" ;;
       esac
     fi
     KOSMOS_TEXT_ARGS+=("$_a")
@@ -1452,7 +1455,7 @@ cmd_msg() {
   local from_stdin=0 _orig="" _trimmed _keep
   if [ "${1:-}" = "--stdin" ]; then from_stdin=1; shift; fi
   to="${1:-}"
-  case "$to" in --[A-Za-z]*) _refuse_option msg "Usage: kosmos msg [--stdin] <agent> <what you want to tell them>" "$to" ;; esac   # kosmos#4889
+  case "$to" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option msg "Usage: kosmos msg [--stdin] <agent> <what you want to tell them>" "$to" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   if [ "$from_stdin" = 1 ]; then
     if [ -n "$to" ] && [ $# -gt 0 ]; then
@@ -1884,7 +1887,7 @@ cmd_post() {
     exit 2
   fi
   project="${1:-}"
-  case "$project" in --[A-Za-z]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$project" ;; esac   # kosmos#4889
+  case "$project" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option post "Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>" "$project" target ;; esac   # kosmos#4889
   shift 2>/dev/null || true
   if [ "$from_stdin" = 1 ]; then
     if [ -n "$project" ] && [ $# -gt 0 ]; then
@@ -2269,7 +2272,8 @@ cmd_report() {
   local _use="Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [what you want to say about it]"
   # Review 1: an option of report's own given last with no value (`report blocked --on`) is left here by the loop's
   # `shift 2 || break`; say what it needs rather than calling it unknown.
-  case "${1:-}" in --on|--owner|--until|--project) [ $# -ge 2 ] || { say "$1 needs a value: $_use"; exit 2; } ;; esac
+  # (Not `case "${1:-}"`: the verbs-parity test reads that shape as a subcommand list.)
+  if [ $# -eq 1 ]; then case "$1" in --on|--owner|--until|--project) say "$1 needs a value: $_use"; exit 2 ;; esac; fi
   # The card's own case: an agent sent `report needs_you --clear` believing it cleared the card. Say how.
   if [ "${1:-}" = "--clear" ]; then say "A report is cleared by the next one: say the state you are in now, like kosmos report working."; fi
   _text_args report "$_use" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
@@ -3270,8 +3274,10 @@ cmd_task() {
       [ "${2:-}" != "--parent" ] || { say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --parent <task-number>"; exit 2; }
       # #3861: --parent must carry a task number; checked here so a bad one is named even
       # when the board is stopped. Parsed for real in the add arm below.
+      # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
+      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>]"; exit 2; }
       local _a _want=0 _past=0
-      for _a in "$@"; do
+      for _a in "${@:2}"; do
         if [ "$_want" = 1 ]; then
           case "$_a" in ''|*[!0-9]*) say "--parent needs a task number, from: kosmos task list <project-id>."; exit 2 ;; esac
           _want=2
@@ -3281,7 +3287,7 @@ cmd_task() {
         else
           case "$_a" in
             --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;;
-            --[A-Za-z]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>]" "$_a" ;;   # kosmos#4889
+            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>]" "$_a" ;;   # kosmos#4889
           esac
         fi
       done
@@ -3301,7 +3307,7 @@ cmd_task() {
       local _c _cpast=0   # kosmos#4889: --clear is built's one option; any other --word is refused
       for _c in "${@:3}"; do
         if [ "$_cpast" = 1 ]; then break; fi
-        case "$_c" in --) _cpast=1 ;; --clear) ;; --[A-Za-z]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"what is left\"]   (or --clear to take the mark off)" "$_c" ;; esac
+        case "$_c" in --) _cpast=1 ;; --clear) ;; --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task built" "Usage: kosmos task built <project-id> <task-number> [\"what is left\"]   (or --clear to take the mark off)" "$_c" ;; esac
       done ;;
     hold|unhold)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task $sub <project-id> <task-number>"; exit 2; }
@@ -3349,6 +3355,9 @@ cmd_task() {
     add)
       local project sentence detail
       project="${1:-}"; sentence="${2:-}"   # both validated non-empty before the health check above
+      # kosmos#4889 review 2: a -- before the title escapes it (and, as everywhere, everything after it).
+      local _apast=0
+      if [ "$sentence" = "--" ]; then sentence="${3:-}"; _apast=1; shift 1; fi
       # Fold EVERY arg after the sentence into detail, so an unquoted multi-word detail is not
       # silently dropped (bash word-splits it into $4, $5, ... which a $3-only read would lose).
       shift 2 2>/dev/null || true   # drop project + sentence; the remaining args are the detail
@@ -3356,7 +3365,6 @@ cmd_task() {
       # still the detail, folded as before.
       local parent="" _arg _next=0
       detail=""
-      local _apast=0
       for _arg in "$@"; do
         if [ "$_next" = 1 ]; then parent="$_arg"; _next=0; continue; fi
         if [ "$_apast" = 0 ] && [ "$_arg" = "--" ]; then _apast=1; continue; fi   # kosmos#4889

@@ -20,9 +20,13 @@ const { execFile } = require('node:child_process');
 
 const CLI = path.join(__dirname, 'install', 'kosmos');
 
+/* #4796: every run gets its own data root, so no live board token is read from the developer's store. */
+const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4889-data-'));
+test.after(() => fs.rmSync(DATA, { recursive: true, force: true }));
+
 function run(args, env) {
   return new Promise((resolve, reject) => {
-    execFile('bash', [CLI, ...args], { env: { ...process.env, KOSMOS_PORT: '9', ...(env || {}) }, timeout: 20000 }, (err, stdout, stderr) => {
+    execFile('bash', [CLI, ...args], { env: { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: '9', ...(env || {}) }, timeout: 20000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '): killed by the harness timeout, over the output buffer, or never started. ' + (stderr || ''))); return; }
       resolve({ code: err ? err.code : 0, out: `${stdout}${stderr}` });
     });
@@ -53,7 +57,8 @@ for (const [verb, args, flag] of REFUSED) {
     assert.equal(r.code, 2, `exit ${r.code}: ${r.out}`);
     assert.ok(r.out.includes(`${flag} is not an option of kosmos ${verb}, so nothing was done.`), `no refusal naming ${flag}: ${r.out}`);
     assert.match(r.out, new RegExp('Usage: kosmos ' + verb.replace(/ /g, ' ')), `no usage line for ${verb}: ${r.out}`);
-    assert.match(r.out, /put -- before it/, 'the refusal does not say how to send text that starts with --');
+    /* An agent or project slot (msg/post's first word) is not text, so it does not offer -- (review 2). */
+    if (!((verb === 'msg' || verb === 'post') && args[1] === flag)) assert.match(r.out, /put -- before it/, 'the refusal does not say how to send text that starts with --');
     assert.doesNotMatch(r.out, /not running/, 'the refusal came after the network, so with a board up it would have sent');
   });
 }
@@ -134,4 +139,76 @@ test('#4889: `feedback write --bogus x` refuses and saves nothing; `feedback wri
     fs.rmSync(h.home, { recursive: true, force: true });
     fs.rmSync(h.data, { recursive: true, force: true });
   }
+});
+
+/* Review 2: a title that starts with dashes. The stub board records what `task add` actually sends, so the title and
+   the detail cannot swap unseen (cli.task-webhook-1307's harness). */
+const http = require('node:http');
+async function taskAddSends(args) {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4889-tahome-'));
+  const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4889-tadata-'));
+  fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
+  fs.symlinkSync(process.execPath, path.join(home, 'runtime', 'bin', 'node'));
+  fs.symlinkSync(__dirname, path.join(home, 'app'));
+  const seen = [];
+  const server = http.createServer((req, res) => {
+    let b = '';
+    req.on('data', (c) => { b += c; });
+    req.on('end', () => {
+      if (req.method === 'POST' && /\/tasks$/.test(req.url.split('?')[0])) {
+        try { seen.push(JSON.parse(b)); } catch { seen.push({ unparsed: b }); }
+        res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ task: { number: 9 } })); return;
+      }
+      res.writeHead(200, { 'content-type': 'text/html' }); res.end('<title>Kosmos</title>Agent Workforce');
+    });
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const r = await run(args, { KOSMOS_HOME: home, KOSMOS_PORT: String(server.address().port), HOME: sandbox,
+      AGENT_WORKFORCE_DATA: path.join(sandbox, 'data'), KOSMOS_NO_LEGACY_MIGRATION: '1', TMUX_PANE: '%42' });
+    return { ...r, seen };
+  } finally {
+    server.close();
+    fs.rmSync(home, { recursive: true, force: true });
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  }
+}
+
+test('#4889 review 2: `task add <p> -- "--title" detail` sends the title as written, and the detail after it', async () => {
+  const r = await taskAddSends(['task', 'add', 'proj', '--', '--title', 'the', 'detail']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.seen.length, 1, `expected one add: ${r.out}`);
+  assert.equal(r.seen[0].sentence, '--title');
+  assert.equal(r.seen[0].detail, 'the detail');
+});
+
+test('#4889 review 2 CONTROL: a plain `task add` sends its title and detail (the harness sees a real add)', async () => {
+  const r = await taskAddSends(['task', 'add', 'proj', 'a title', 'more']);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.seen.length, 1, r.out);
+  assert.equal(r.seen[0].sentence, 'a title');
+  assert.equal(r.seen[0].detail, 'more');
+});
+
+test('#4889 review 2: `task add <p> --title` refuses; `task add <p> --` alone is the usage error', async () => {
+  const a = await run(['task', 'add', 'zzq-project', '--title']);
+  assert.equal(a.code, 2, a.out);
+  assert.match(a.out, /--title is not an option of kosmos task add/);
+  const b = await run(['task', 'add', 'zzq-project', '--']);
+  assert.equal(b.code, 2, b.out);
+  assert.match(b.out, /Usage: kosmos task add/);
+});
+
+test('#4889 review 2: an agent or project slot refusal does not offer -- (it is no escape there)', async () => {
+  for (const args of [['msg', '--x', 'hi'], ['post', '--x', 'hi']]) {
+    const r = await run(args);
+    assert.equal(r.code, 2, r.out);
+    assert.doesNotMatch(r.out, /put -- before it/, `${args.join(' ')}: ${r.out}`);
+  }
+});
+
+test('#4889 review 2: a non-ASCII letter after -- is text, as on Windows', async () => {
+  const r = await run(['reply', '--été'], { LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' });
+  assert.doesNotMatch(r.out, /is not an option/, r.out);
+  assert.match(r.out, /not running/, r.out);
 });

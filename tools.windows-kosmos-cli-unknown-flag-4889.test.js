@@ -60,7 +60,7 @@ for (const [verb, argv, flag] of REFUSED) {
     assert.equal(r.code, 2, `exit ${r.code}: ${r.all}`);
     assert.ok(r.all.includes(`${flag} is not an option of kosmos ${verb}, so nothing was done.`), r.all);
     assert.ok(r.all.includes('Usage: kosmos ' + verb), `no usage line for ${verb}: ${r.all}`);
-    assert.match(r.all, /put -- before it/);
+    if (!((verb === 'msg' || verb === 'post') && argv[1] === flag)) assert.match(r.all, /put -- before it/);   // a target slot offers no -- (review 2)
     assert.equal(r.calls.length, 0, `it called the board: ${JSON.stringify(r.calls)}`);
   });
 }
@@ -112,3 +112,35 @@ for (const [argv, field, want] of SENT) {
     assert.deepEqual(sent[0].body[field], want);
   });
 }
+
+test('#4889 review 2 Windows: `task add <p> -- "--title" detail` sends the title as written, the detail after it', async () => {
+  const r = await run(['task', 'add', 'proj', '--', '--title', 'the', 'detail']);
+  assert.equal(r.calls.length, 1, r.all);
+  assert.equal(r.calls[0].body.sentence, '--title');
+  assert.equal(r.calls[0].body.detail, 'the detail');
+});
+
+test('#4889 review 2 Windows: `task add <p> --title` refuses, `task add <p> --` alone is the usage error', async () => {
+  const a = await run(['task', 'add', 'proj', '--title']);
+  assert.equal(a.code, 2, a.all);
+  assert.match(a.all, /--title is not an option of kosmos task add/);
+  assert.equal(a.calls.length, 0);
+  const b = await run(['task', 'add', 'proj', '--']);
+  assert.equal(b.code, 2, b.all);
+  assert.match(b.all, /Usage: kosmos task add/);
+  assert.equal(b.calls.length, 0);
+});
+
+test('#4889 review 2 Windows: an agent or project slot refusal does not offer --', async () => {
+  for (const argv of [['msg', '--x', 'hi'], ['post', '--x', 'hi']]) {
+    const r = await run(argv);
+    assert.equal(r.code, 2, r.all);
+    assert.doesNotMatch(r.all, /put -- before it/, argv.join(' '));
+  }
+});
+
+test('#4889 review 2 Windows: a non-ASCII letter after -- is text, as on the Mac', async () => {
+  const r = await run(['reply', '--été']);
+  assert.doesNotMatch(r.all, /is not an option/);
+  assert.equal(r.calls.length, 1);
+});

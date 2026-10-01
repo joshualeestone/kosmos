@@ -59,3 +59,20 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 - NIT: `report blocked --on` (no value) was called an unknown option on Mac. Both now say "--on needs a value".
 - NIT: `--file` and `--stdin` keep their own refusals past `--`; listed above as deliberate.
 - NIT: the bash `--` controls did not assert the text; a stub-board arm now does (post), beside comment's.
+
+### Review 2 (blind): 0 BLOCKER, 1 WARNING, 4 NITs; the WARNING and three NITs taken
+- WARNING: `task add` with a title starting with `--` behaved oppositely on Mac and Windows, and the Mac's
+  `task add p -- --x` filed a task titled `--`. Now one rule on both: an option-shaped title is refused, and
+  `task add <p> -- "<title>" [detail]` escapes it (and everything after it). Tests on both: the bash arm uses a stub
+  board that records the add, so title and detail cannot swap unseen.
+- NIT taken: `--é` refused only on the Mac (a UTF-8 locale widens bash's [A-Za-z]). The bash pattern now lists the
+  ASCII letters; tests on both.
+- NIT taken: the refusal of an option-shaped agent or project name (msg/post's first word) no longer suggests `--`,
+  which is no escape there.
+- NIT taken: a test for a dash-led title (above).
+- NIT not taken: a lone `--` as the text after the escape (`reply -- --`) is sent as "--". Standard, and the same on
+  both platforms.
+- Found while running all 61 CLI files: my one-line `case "${1:-}" in --on|... esac` made the verbs-parity test read
+  report's states as subcommands (its parser treats that shape as a subcommand list). Rewritten as `case "$1"`. And
+  the new test's runs now carry their own data root (the #4796 guard).
+- All 61 CLI files: 627/628; the one failure, cli.busy-health-4466 (a 10 s timing test), passed 46/46 alone (load).

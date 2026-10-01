@@ -321,7 +321,7 @@ async function verbMsg(ctx, args) {
   let text = args.join(' ');
   if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the agent name: kosmos msg --stdin <agent>, with the message piped in.'); return 2; }
   /* kosmos#4889, as install/kosmos. */
-  if (to && /^--[A-Za-z]/.test(to)) { refuseOption(ctx, 'msg', USAGE.msg, to); return 2; }
+  if (to && /^--[A-Za-z]/.test(to)) { refuseOption(ctx, 'msg', USAGE.msg, to, 'target'); return 2; }
   if (!fromStdin) { const t = textArgs(ctx, 'msg', USAGE.msg, args); if (!t) return 2; args = t; text = t.join(' '); }
   if (fromStdin) {
     if (!to) { ctx.err(USAGE.msg); return 2; }
@@ -461,7 +461,7 @@ async function verbPost(ctx, args) {
   /* #2909: a --stdin after the project would post the literal word and drop the piped message. */
   if (!fromStdin && args.includes('--stdin')) { ctx.err('--stdin must come before the project id: kosmos post --stdin <project-id>, with the message piped in.'); return 2; }
   /* kosmos#4889, as install/kosmos. */
-  if (project && /^--[A-Za-z]/.test(project)) { refuseOption(ctx, 'post', USAGE.post, project); return 2; }
+  if (project && /^--[A-Za-z]/.test(project)) { refuseOption(ctx, 'post', USAGE.post, project, 'target'); return 2; }
   if (!fromStdin) { const t = textArgs(ctx, 'post', USAGE.post, args); if (!t) return 2; args = t; text = t.join(' '); }
   if (fromStdin) {
     if (!project) { ctx.err(USAGE.post); return 2; }
@@ -669,15 +669,18 @@ async function taskList(ctx, args) {
 
 async function taskAdd(ctx, args) {
   const project = args[0];
-  const sentence = args[1];
+  /* kosmos#4889 review 2, as install/kosmos: a -- before the title escapes it, and everything after it. */
+  const escaped = args[1] === '--';
+  const sentence = escaped ? args[2] : args[1];
   if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>]'); return 2; }
   /* #3861, as install/kosmos cmd_task add: the sentence comes first, and `--parent <n>` is
      taken out of the rest wherever it sits; everything else is still the detail. */
-  if (sentence === '--parent' || sentence.startsWith('--parent=')) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --parent <task-number>'); return 2; }
-  const rest = args.slice(2);
+  if (!escaped && (sentence === '--parent' || sentence.startsWith('--parent='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --parent <task-number>'); return 2; }
+  if (!escaped && sentence !== '--parent' && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>]', sentence); return 2; }
+  const rest = args.slice(escaped ? 3 : 2);
   let parent = null;
   const words = [];
-  let past = false;
+  let past = escaped;
   for (let i = 0; i < rest.length; i += 1) {
     /* kosmos#4889, as install/kosmos: past a bare -- everything is the detail; any other --word is refused. */
     if (past) { words.push(rest[i]); continue; }
@@ -1452,10 +1455,11 @@ async function main(argv, io) {
    does not know used to become the text and exit 0. An argument shaped like an option (--word, --word=value) is
    refused with the verb's usage; a bare `--` ends the check and is dropped, so text that starts with dashes still
    goes. One dash is never an option here. Returns the words left, or null after saying why (the caller returns 2). */
-function refuseOption(ctx, verb, usage, a) {
+function refuseOption(ctx, verb, usage, a, slot) {
   ctx.err(a + ' is not an option of kosmos ' + verb + ', so nothing was done.');
   ctx.err(usage);
-  ctx.err('To say something that starts with --, put -- before it: kosmos ' + verb + ' ... -- --your words');
+  /* An agent or project slot is not text: `--` is no escape there (review 2). */
+  if (slot !== 'target') ctx.err('To say something that starts with --, put -- before it: kosmos ' + verb + ' ... -- --your words');
 }
 function textArgs(ctx, verb, usage, args) {
   const out = [];
