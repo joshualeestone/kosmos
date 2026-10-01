@@ -29,7 +29,10 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 - **Separate arguments only.** A quoted sentence that mentions a flag is one argument and goes through. Rejected:
   scanning words inside an argument, which would refuse ordinary prose about the CLI.
 - **One dash is text** ("-5 degrees"). Rejected: refusing `-x`, which collides with prose and numbers.
-- **`--` is the escape** (POSIX convention), dropped once; after it nothing is checked.
+- **`--` is the escape** (POSIX convention), dropped once; after it nothing is checked. Two words keep their older,
+  more specific refusals even past `--`, on purpose: `post ... --file/--attach` (#1955, attachments unsupported) and
+  `--stdin` after the target on msg/reply/post (#2909, it would silently drop the pipe). Each says why in its own
+  words; honouring `--` there would reopen what they close.
 - **Scope: verbs that take text.** Verbs with no text slot (start, stop, status, ...) are not changed: an unknown
   option there is not turned into something the agent believes was recorded. Weakest premise below.
 
@@ -45,6 +48,14 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 - Windows suite: 31/31; against main's kosmos-cli.js it fails 24 (every refusal, and the 7 `--` controls, since main
   sent the dashes as text) and passes the other 7 controls.
 - All 61 cli.* and tools.windows-kosmos-cli* files: 614/614.
-- Limit: the bash `--` controls assert "reached the network", not the text sent; the Windows suite asserts the text.
+- The bash `--` controls in the new file assert "reached the network"; the text sent is asserted on bash through the
+  stub boards in cli.post-inreplyto-3224 (post) and cli.community-comment-4373 (comment), and on Windows for every verb.
 
 ## Reviews
+
+### Review 1 (blind): 0 BLOCKER, 1 WARNING, 3 NITs, all taken
+- WARNING: Mac `task message <p> <n> --` passed the pre-check and would send an empty message (Windows refused).
+  Now the usage error before the network on both, with a test each.
+- NIT: `report blocked --on` (no value) was called an unknown option on Mac. Both now say "--on needs a value".
+- NIT: `--file` and `--stdin` keep their own refusals past `--`; listed above as deliberate.
+- NIT: the bash `--` controls did not assert the text; a stub-board arm now does (post), beside comment's.

@@ -149,3 +149,12 @@ test('#3224 ENVELOPE ROUND-TRIP: the emitted answer-command order (flag BEFORE p
   assert.match(unbound.stdout + unbound.stderr, /--in-reply-to is not an option of kosmos post/);
   assert.equal(seen.length, 1, 'a flag AFTER the project must NOT bind (leading-only) and, since #4889, must not post at all');
 }));
+
+test('#4889: past a bare --, the text is sent as written and the -- itself is dropped (the bash half sees the words)', () => withStubBoard(async (port, seen) => {
+  const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42' };
+  const out = await runCli(['post', 'beta', '--', '--in-reply-to', 'is', 'just', 'words'], env);
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].text, '--in-reply-to is just words', 'the escaped text must arrive as written, without the --');
+  assert.equal(Object.prototype.hasOwnProperty.call(seen[0], 'in_reply_to'), false, 'an escaped --in-reply-to must not bind');
+}));

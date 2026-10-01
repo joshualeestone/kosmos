@@ -2267,6 +2267,9 @@ cmd_report() {
     esac
   done
   local _use="Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [what you want to say about it]"
+  # Review 1: an option of report's own given last with no value (`report blocked --on`) is left here by the loop's
+  # `shift 2 || break`; say what it needs rather than calling it unknown.
+  case "${1:-}" in --on|--owner|--until|--project) [ $# -ge 2 ] || { say "$1 needs a value: $_use"; exit 2; } ;; esac
   # The card's own case: an agent sent `report needs_you --clear` believing it cleared the card. Say how.
   if [ "${1:-}" = "--clear" ]; then say "A report is cleared by the next one: say the state you are in now, like kosmos report working."; fi
   _text_args report "$_use" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
@@ -3289,7 +3292,9 @@ cmd_task() {
     message)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ] && [ -n "${3:-}" ]; } || { say "Usage: kosmos task message <project-id> <task-number> \"<what to say>\""; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac
-      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> \"<what to say>\"" "${@:3}" ;;   # kosmos#4889
+      _text_args "task message" "Usage: kosmos task message <project-id> <task-number> \"<what to say>\"" "${@:3}"   # kosmos#4889
+      # Review 1: `message p 3 --` leaves no words once the -- is dropped; that is the usage error, not an empty send.
+      [ -n "${KOSMOS_TEXT_ARGS[*]+${KOSMOS_TEXT_ARGS[*]}}" ] || { say "Usage: kosmos task message <project-id> <task-number> \"<what to say>\""; exit 2; } ;;
     built)
       { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task built <project-id> <task-number> [\"what is left\"]   (or --clear to take the mark off)"; exit 2; }
       case "${2:-}" in ''|*[!0-9]*) say "The task number must be a number, from: kosmos task list <project-id>."; exit 2 ;; esac

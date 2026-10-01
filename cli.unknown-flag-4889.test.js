@@ -58,6 +58,20 @@ for (const [verb, args, flag] of REFUSED) {
   });
 }
 
+test('#4889 review 1: `task message <p> <n> --` with nothing after is the usage error, before the network', async () => {
+  const r = await run(['task', 'message', 'zzq-project', '3', '--']);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /Usage: kosmos task message/);
+  assert.doesNotMatch(r.out, /not running/, 'an empty message reached the network');
+});
+
+test('#4889 review 1: `report blocked --on` with no value says --on needs a value, not that it is unknown', async () => {
+  const r = await run(['report', 'blocked', '--on']);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /--on needs a value/);
+  assert.doesNotMatch(r.out, /is not an option/);
+});
+
 test('#4889: `report needs_you --clear` also says how a report is cleared', async () => {
   const r = await run(['report', 'needs_you', '--clear']);
   assert.match(r.out, /A report is cleared by the next one/, r.out);

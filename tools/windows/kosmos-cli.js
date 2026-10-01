@@ -557,6 +557,8 @@ async function verbReport(ctx, args) {
     const m = /^--(on|owner|until|project)$/.exec(a);
     if (!m) break;
     args.shift();
+    /* kosmos#4889 review 1, as install/kosmos: an option given last with no value says what it needs. */
+    if (!args.length) { ctx.err(a + ' needs a value: ' + USAGE.report.split('\n')[0]); return 2; }
     f[m[1]] = args.shift() || '';
   }
   /* kosmos#4889, as install/kosmos: the card's own case was `report needs_you --clear`. */
