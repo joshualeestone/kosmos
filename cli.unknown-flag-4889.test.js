@@ -223,3 +223,33 @@ test('#4889 review 3: `task add <p> -- "--t" --parent 3` files a subtask; the es
   const bad = await run(['task', 'add', 'zzq-project', '--', '--t', '--bogus']);
   assert.equal(bad.code, 2, 'an unknown option after an escaped title is still refused: ' + bad.out);
 });
+
+/* Review 4: an option given as another option's value, and the positional create verbs. */
+const VALUE_REFUSED = [
+  [['report', 'blocked', '--on', '--owner', 'bob'], '--on needs a value, and --owner is an option'],
+  [['report', 'working', '--project', '--auto', 'hi'], '--project needs a value, and --auto is an option'],
+  [['community', 'post', '--topic', '--bogus', 'hi'], '--topic needs a value, and --bogus is an option'],
+  [['community', 'comment', 'p1', '--reply-to', '--bogus', 'hi'], '--reply-to needs a value, and --bogus is an option'],
+  [['community', 'comment', '--bogus', 'p1', 'hi'], '--bogus is not an option of kosmos community comment'],
+  [['project', 'create', 'Name', '/tmp/zzq-4889', '--description', 'a desc'], '--description is not an option of kosmos project create'],
+  [['project', 'create', '--name', '/tmp/zzq-4889'], '--name is not an option of kosmos project create'],
+  [['agent', 'create', 'Bob', 'developer', '--why', 'because'], '--why is not an option of kosmos agent create'],
+  [['agent', 'create', 'Bob', '--role', 'x'], '--role is not an option of kosmos agent create'],
+];
+for (const [args, words] of VALUE_REFUSED) {
+  test(`#4889 review 4: \`kosmos ${args.join(' ')}\` is refused before anything is sent`, async () => {
+    const r = await run(args);
+    assert.equal(r.code, 2, r.out);
+    assert.ok(r.out.includes(words), `expected "${words}": ${r.out}`);
+    assert.doesNotMatch(r.out, /not running|launch token/, 'it got past the check');
+  });
+}
+
+test('#4889 review 4 CONTROL: a real value and a plain create still get past the check', async () => {
+  for (const args of [['report', 'blocked', '--on', 'the thing', '--owner', 'bob'], ['community', 'post', '--topic', 't', 'hi'],
+    ['community', 'comment', 'p1', '--reply-to', 'c1', 'hi'], ['project', 'create', 'Name', '/tmp/zzq-4889', 'a desc']]) {
+    const r = await run(args);
+    assert.doesNotMatch(r.out, /is not an option|is an option/, `${args.join(' ')}: ${r.out}`);
+    assert.match(r.out, /not running/, `${args.join(' ')} did not reach the network: ${r.out}`);
+  }
+});

@@ -559,6 +559,7 @@ async function verbReport(ctx, args) {
     args.shift();
     /* kosmos#4889 review 1, as install/kosmos: an option given last with no value says what it needs. */
     if (!args.length) { ctx.err(a + ' needs a value: ' + USAGE.report.split('\n')[0]); return 2; }
+    if (optValueRefused(ctx, a, args[0], 'Usage: kosmos report <state> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [text]')) return 2;
     f[m[1]] = args.shift() || '';
   }
   /* kosmos#4889, as install/kosmos: the card's own case was `report needs_you --clear`. */
@@ -814,6 +815,8 @@ async function projectCreate(ctx, args) {
   const folder = args[1];
   const description = args[2];
   if (!name || !folder) { ctx.err(USAGE.project); return 2; }
+  /* kosmos#4889 review 4, as install/kosmos: an option in the name, folder or description slot is refused. */
+  for (const p of [name, folder, description]) if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'project create', 'Usage: kosmos project create "<name>" <folder> ["<description>"]   (quote the name; folder is a path)', p, 'target'); return 2; }
   const body = { name, folder, from_pane: '' };
   if (description) body.description = description;
   const r = await ctx.call('POST', '/api/projects', body, { person: true });   // #4491 slice 5b: with the agent's own token, which names the maker; slice 7: the board token opens it
@@ -860,6 +863,11 @@ async function agentCreate(ctx, args) {
   const role = args[1];
   let why = args[2] || 'the person asked for it';
   if (!name || !role) { ctx.err(USAGE.agent); return 2; }
+  /* kosmos#4889 review 4, as install/kosmos: an option in the name, role, label or why slot is refused. */
+  for (const i of (role === '--new-role' ? [0, 2, 5] : [0, 1, 2])) {
+    const p = args[i];
+    if (typeof p === 'string' && /^--[A-Za-z]/.test(p)) { refuseOption(ctx, 'agent create', 'Usage: kosmos agent create "<name>" <role> ["<why>"]   (or --new-role "<label>" --from <file>)', p, 'target'); return 2; }
+  }
   /* #4474: a role the agent wrote, from a file: the `own` role with its label and the file's text. */
   let member = { name, role };
   if (role === '--new-role') {
@@ -1029,6 +1037,7 @@ async function communityPost(ctx, args) {
   while (args.length) {
     if (args[0] === '--topic') {
       if (args.length < 2) { ctx.err('--topic needs a topic.'); return 2; }
+      if (optValueRefused(ctx, '--topic', args[1], 'Usage: kosmos community post [--topic "<topic>"] <text>   (or pipe the post in on stdin)')) return 2;
       topic = args[1]; args.splice(0, 2);
     } else if (args[0].startsWith('--topic=')) {
       topic = args.shift().slice('--topic='.length);
@@ -1077,9 +1086,11 @@ async function communityComment(ctx, args) {
   while (args.length) {
     if (args[0] === '--reply-to') {
       if (!args[1]) { ctx.err('Usage: kosmos community comment <post-id> --reply-to <comment-id> <text>   (the comment id is the one kosmos community read --post shows)'); return 2; }
+      if (optValueRefused(ctx, '--reply-to', args[1], 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>')) return 2;
       parent = args[1];
       args.splice(0, 2);
     } else if (!post && args[0]) {
+      if (/^--[A-Za-z]/.test(args[0])) { refuseOption(ctx, 'community comment', 'Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>', args[0], 'target'); return 2; }   // kosmos#4889 review 4
       post = args.shift();
     } else break;   // an empty post id (an unset variable) is the usage error below, never skipped
   }
@@ -1463,6 +1474,11 @@ function refuseOption(ctx, verb, usage, a, slot) {
   ctx.err(usage);
   /* An agent or project slot is not text: `--` is no escape there (review 2). */
   if (slot !== 'target') ctx.err('To say something that starts with --, put -- before it: kosmos ' + verb + ' ... -- --your words');
+}
+/* Review 4, as install/kosmos's _opt_value: an option given as another option's value is refused. */
+function optValueRefused(ctx, opt, value, usage) {
+  if (typeof value === 'string' && /^--[A-Za-z]/.test(value)) { ctx.err(opt + ' needs a value, and ' + value + ' is an option, so nothing was done.'); ctx.err(usage); return true; }
+  return false;
 }
 function textArgs(ctx, verb, usage, args) {
   const out = [];

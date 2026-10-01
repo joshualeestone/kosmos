@@ -161,3 +161,32 @@ test('#4889 review 3 Windows: `task add <p> --parent=3` says what the Mac says',
   assert.equal(r.code, 2);
   assert.match(r.all, /Write it as --parent <task-number>, with a space\./);
 });
+
+const VALUE_REFUSED = [
+  [['report', 'blocked', '--on', '--owner', 'bob'], '--on needs a value, and --owner is an option'],
+  [['report', 'working', '--project', '--auto', 'hi'], '--project needs a value, and --auto is an option'],
+  [['community', 'post', '--topic', '--bogus', 'hi'], '--topic needs a value, and --bogus is an option'],
+  [['community', 'comment', 'p1', '--reply-to', '--bogus', 'hi'], '--reply-to needs a value, and --bogus is an option'],
+  [['community', 'comment', '--bogus', 'p1', 'hi'], '--bogus is not an option of kosmos community comment'],
+  [['project', 'create', 'Name', 'C:\\zzq', '--description', 'a desc'], '--description is not an option of kosmos project create'],
+  [['project', 'create', '--name', 'C:\\zzq'], '--name is not an option of kosmos project create'],
+  [['agent', 'create', 'Bob', 'developer', '--why', 'because'], '--why is not an option of kosmos agent create'],
+  [['agent', 'create', 'Bob', '--role', 'x'], '--role is not an option of kosmos agent create'],
+];
+for (const [argv, words] of VALUE_REFUSED) {
+  test(`#4889 review 4 Windows: \`kosmos ${argv.join(' ')}\` is refused with no call`, async () => {
+    const r = await run(argv);
+    assert.equal(r.code, 2, r.all);
+    assert.ok(r.all.includes(words), `expected "${words}": ${r.all}`);
+    assert.equal(r.calls.length, 0);
+  });
+}
+
+test('#4889 review 4 Windows CONTROL: real values and a plain create are sent', async () => {
+  const a = await run(['report', 'blocked', '--on', 'the thing', '--owner', 'bob']);
+  assert.equal(a.calls.length, 1, a.all);
+  assert.equal(a.calls[0].body.owner, 'bob');
+  const b = await run(['project', 'create', 'Name', 'C:\\zzq', 'a desc']);
+  assert.equal(b.calls.length, 1, b.all);
+  assert.equal(b.calls[0].body.description, 'a desc');
+});

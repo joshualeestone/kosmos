@@ -280,6 +280,13 @@ _refuse_option() {
   [ "${4:-}" = target ] || say "To say something that starts with --, put -- before it: kosmos $1 ... -- --your words"
   exit 2
 }
+# Review 4: an option given as another option's VALUE (`report blocked --on --owner bob`) was taken as the value,
+# and the agent believed it had set both. <verb> <option> <value> <usage>.
+_opt_value() {
+  case "$3" in
+    --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) say "$2 needs a value, and $3 is an option, so nothing was done."; say "$4"; exit 2 ;;
+  esac
+}
 KOSMOS_TEXT_ARGS=()
 _text_args() {
   local _verb="$1" _usage="$2" _a _past=0; shift 2
@@ -2261,10 +2268,10 @@ cmd_report() {
   # project a report is about (#763). Anything else is the sentence.
   while [ $# -gt 0 ]; do
     case "$1" in
-      --on)    on="${2:-}";    shift 2 2>/dev/null || break ;;
-      --owner) owner="${2:-}"; shift 2 2>/dev/null || break ;;
-      --until) until="${2:-}"; shift 2 2>/dev/null || break ;;
-      --project) project="${2:-}"; shift 2 2>/dev/null || break ;;
+      --on)    _opt_value report --on "${2:-}" "Usage: kosmos report <state> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [text]"; on="${2:-}";    shift 2 2>/dev/null || break ;;
+      --owner) _opt_value report --owner "${2:-}" "Usage: kosmos report <state> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [text]"; owner="${2:-}"; shift 2 2>/dev/null || break ;;
+      --until) _opt_value report --until "${2:-}" "Usage: kosmos report <state> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [text]"; until="${2:-}"; shift 2 2>/dev/null || break ;;
+      --project) _opt_value report --project "${2:-}" "Usage: kosmos report <state> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--auto] [text]"; project="${2:-}"; shift 2 2>/dev/null || break ;;
       --auto)  auto=1;          shift 1 2>/dev/null || break ;;
       *) break ;;
     esac
@@ -2486,7 +2493,7 @@ cmd_community() {
   local topic="" text
   while [ $# -gt 0 ]; do
     case "$1" in
-      --topic) [ $# -ge 2 ] || { say "--topic needs a topic."; exit 2; }; topic="$2"; shift 2 ;;
+      --topic) [ $# -ge 2 ] || { say "--topic needs a topic."; exit 2; }; _opt_value "community post" --topic "$2" "Usage: kosmos community post [--topic \"<topic>\"] <text>   (or pipe the post in on stdin)"; topic="$2"; shift 2 ;;
       --topic=*) topic="${1#--topic=}"; shift ;;
       *) break ;;
     esac
@@ -2562,10 +2569,12 @@ cmd_community_comment() {
           say "Usage: kosmos community comment <post-id> --reply-to <comment-id> <text>   (the comment id is the one kosmos community read --post shows)"
           exit 2
         fi
+        _opt_value "community comment" --reply-to "$2" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>"
         parent="$2"; shift 2 ;;
       *)
         if [ -n "$post" ]; then break; fi
         [ -n "$1" ] || break   # an empty post id (an unset variable) is the usage error below, never skipped
+        case "$1" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community comment" "Usage: kosmos community comment <post-id> [--reply-to <comment-id>] <text>" "$1" target ;; esac   # kosmos#4889 review 4
         post="$1"; shift ;;
     esac
   done
@@ -3537,7 +3546,12 @@ cmd_project() {
     # malformed call is named even when the board is stopped (not hidden behind
     # "not running").
     create)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos project create \"<name>\" <folder> [\"<description>\"]   (quote the name; folder is a path)"; exit 2; } ;;
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos project create \"<name>\" <folder> [\"<description>\"]   (quote the name; folder is a path)"; exit 2; }
+      # kosmos#4889 review 4: `create N f --description "d"` made "--description" the description and dropped "d".
+      local _p
+      for _p in "${1:-}" "${2:-}" "${3:-}"; do
+        case "$_p" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "project create" "Usage: kosmos project create \"<name>\" <folder> [\"<description>\"]   (quote the name; folder is a path)" "$_p" target ;; esac
+      done ;;
     *)
       say "Unknown: kosmos project $sub. Try: list | show | create"
       exit 2 ;;
@@ -3670,7 +3684,13 @@ cmd_agent() {
       if [ "$2" = "--new-role" ]; then
         { [ -n "${3:-}" ] && [ "${4:-}" = "--from" ] && [ -n "${5:-}" ]; } || { say "Usage: kosmos agent create \"<name>\" --new-role \"<label>\" --from <file> [\"<why>\"]   (kosmos agent role-draft prints the text to start from)"; exit 2; }
         [ -f "$5" ] && [ -r "$5" ] || { say "We could not read $5. Write the role's text to a file first (kosmos agent role-draft --to role-<short-name>.md, then edit it)."; exit 2; }
-      fi ;;
+      fi
+      # kosmos#4889 review 4: an option in a name, role, label or why slot was taken as that word.
+      local _g _slots
+      if [ "$2" = "--new-role" ]; then _slots="1 3 6"; else _slots="1 2 3"; fi
+      for _g in $_slots; do
+        case "${!_g:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent create" "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file>)" "${!_g}" target ;; esac
+      done ;;
     roles) : ;;
     role-draft)
       if [ "${1:-}" = "--to" ] && [ -z "${2:-}" ]; then say "Usage: kosmos agent role-draft [--to <file>]"; exit 2; fi

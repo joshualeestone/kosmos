@@ -33,8 +33,10 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
   more specific refusals even past `--`, on purpose: `post ... --file/--attach` (#1955, attachments unsupported) and
   `--stdin` after the target on msg/reply/post (#2909, it would silently drop the pipe). Each says why in its own
   words; honouring `--` there would reopen what they close.
-- **Scope: verbs that take text.** Verbs with no text slot (start, stop, status, ...) are not changed: an unknown
-  option there is not turned into something the agent believes was recorded. Weakest premise below.
+- **Scope: verbs that take text, and the words they take by position.** Review 4 widened it to `project create`
+  (name, folder, description) and `agent create` (name, role, label, why), and to an option given as another
+  option's value. Verbs with no text slot (start, stop, status, ...) are not changed: an unknown option there is
+  not turned into something the agent believes was recorded. Weakest premise below.
 
 ## Weakest premises
 1. That no agent instruction or envelope emits an option after the text on purpose. Searched: the envelope emits
@@ -43,6 +45,7 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 2. That "every verb" in the card means the text-taking ones. The silent-belief harm is specific to text.
 
 ## Measured
+(The counts in this section are from the first commit; the latest are under the last review.)
 - bash suite: 34/34; against main's install/kosmos the same file fails 17 (every refusal, the --clear hint,
   feedback) and passes every control.
 - Windows suite: 31/31; against main's kosmos-cli.js it fails 24 (every refusal, and the 7 `--` controls, since main
@@ -88,3 +91,12 @@ recorded "--clear" as the question, and the agent believed it had cleared the ca
 - NIT not taken: most bash controls assert reaching the network, not the text. The reviewer measured the sent
   text by hand on both CLIs for report, reply, post, task message, task built and community follow (same on both);
   bash text is asserted for post, comment and task add, Windows for every verb.
+
+### Review 4 (blind): 0 BLOCKER, 2 WARNINGs, 1 NIT, all taken
+- WARNING: an option given as another option's value was taken silently on both CLIs (`report blocked --on
+  --owner bob` set on="--owner"). Now `_opt_value` / `optValueRefused` refuse it for report's --on/--owner/--until/
+  --project, community post --topic and community comment --reply-to, and comment's post-id slot is checked too.
+- WARNING: `project create N f --description "d"` made "--description" the description and dropped "d"; `agent
+  create` read --why the same way. Both now refuse an option in any of their word slots, on both CLIs.
+- NIT: the counts were stale. Now: the two new files 101/101; all 61 cli.* and tools.windows-kosmos-cli* files
+  651/651.
