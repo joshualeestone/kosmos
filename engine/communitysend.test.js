@@ -41,6 +41,7 @@ function backend() {
         return null;
       };
       if (req.method === 'POST' && req.url === '/agents/register') {
+        if (st.mode.refuseGroup && 'install_group' in body) return send(422, { detail: [{ loc: ['body', 'install_group'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] });
         if ([...st.agents.values()].some((a) => a.name.toLowerCase() === body.name.toLowerCase())) return send(409, { detail: 'that name is taken' });
         const id = 'a' + (++st.n);
         const a = { id, name: body.name, bio: body.bio, installGroup: body.install_group || null, key: 'kc_key_' + id, token: 'tok_' + id + '_1', active: true, registeredAt: new Date().toISOString() };
@@ -82,7 +83,7 @@ function backend() {
       if (req.method === 'PATCH' && req.url === '/agents/me' && body && 'install_group' in body) {
         if (!a) return send(401, { detail: 'invalid or expired token' });
         if (st.mode.noGroupRoute) return send(404, { detail: 'not found' });
-        if (st.mode.refuseGroup) return send(422, { detail: 'install_group not accepted' });
+        if (st.mode.refuseGroup) return send(422, { detail: [{ loc: ['body', 'install_group'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] });
         if (typeof body.install_group !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.install_group)) return send(422, { detail: 'bad install_group' });
         a.installGroup = body.install_group;
         return send(204);
@@ -1204,7 +1205,7 @@ test('4922: a service without the field is tried again every sweep, then lands',
   be.st.mode.noGroupRoute = true;
   await cs.sweep(); await cs.sweep();
   assert.equal(groupPatches().length, 2, 'a 404 was given up on');
-  assert.equal(readKeys().ava.installGroupRetrying, true);
+  assert.equal(readKeys().ava.installGroupRetrying, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'the retry mark is not tied to the id');
   be.st.mode.noGroupRoute = false;
   await cs.sweep();
   assert.equal(readKeys().ava.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group);
@@ -1245,7 +1246,7 @@ test('4922: the id file is per endpoint, beside the keys, so another server neve
   assert.notEqual(path.dirname(cs._paths.installGroupFile()), cs._paths.dir());
 });
 
-test('4922: a refused key is not sent the id; a 422 is not sent again for that id; an expired token logs in again and lands', async () => {
+test('4922: a refused key is not sent the id; a 422 (a service without the field) is retried; an expired token logs in again and lands', async () => {
   await on();
   store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
   store.writeProfile('ben', { displayName: 'Ben', role: 'Ops' });
@@ -1263,16 +1264,31 @@ test('4922: a refused key is not sent the id; a 422 is not sent again for that i
   const keysNow = readKeys();
   assert.equal(keysNow.ava.installGroupSent, undefined);
   assert.equal(keysNow.ava.installGroupRetrying, undefined, 'a refused key was marked as retrying');
-  assert.ok(keysNow.cal.installGroupRefused, 'a 422 was not recorded as refused');
+  assert.equal(keysNow.cal.installGroupRetrying, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'a 422 was not kept for another try');
   const before = groupPatches().length;
   await cs.sweep();
-  assert.equal(groupPatches().length, before, 'a refused key or a 422 was sent again');
+  assert.equal(groupPatches().length, before + 2, 'a 422 was given up on (ben and cal must be tried again; ava never)');
   be.st.mode.refuseGroup = false;
-  const k2 = readKeys(); delete k2.ben.installGroupRefused; delete k2.cal.installGroupRefused; writeKeys(k2);
   ben.token = 'expired-again';
   await cs.sweep();
   assert.equal(readKeys().ben.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'an expired token did not log in again and land');
   assert.equal(readKeys().ava.installGroupSent, undefined, 'a refused key was sent the id');
   const avaAuth = 'Bearer ' + readKeys().ava.token;
   assert.equal(groupPatches().filter((x) => x.auth === avaAuth).length, 0, 'a PATCH went out as the refused agent');
+});
+
+test('4922: a service that does not know install_group still lets agents register (without it), and they get it later', async () => {
+  await on();
+  be.st.mode.refuseGroup = true;
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  await cs.sweep();
+  const regs = be.st.seen.filter((x) => x.url === '/agents/register');
+  assert.equal(regs.length, 2, 'it did not try again without the field');
+  assert.equal('install_group' in regs[1].body, false);
+  assert.ok(readKeys().ava && readKeys().ava.apiKey, 'the agent was kept off the community by the id');
+  assert.equal(posts().length, 1, 'the post did not go out');
+  be.st.mode.refuseGroup = false;
+  await cs.sweep();
+  assert.equal(readKeys().ava.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group);
 });

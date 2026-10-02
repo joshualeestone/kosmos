@@ -446,6 +446,14 @@ async function ensureRegistered(agentKey, keys, now, ctx = {}) {
     if (!(r.status >= 400 && r.status < 500)) return null;
     delete keys[agentKey];
     saveJson(keysFile(), keys);
+    /* #4922: a service that does not know install_group answers 422 naming it (its schemas forbid unknown fields).
+       Registered again without it, so no agent is kept off the community by the id; the install-group pass sends it
+       once the service knows it. */
+    if (r.status === 422 && reg.install_group && JSON.stringify(r.json || '').includes('install_group')) {
+      delete reg.install_group;
+      log(`register for ${agentKey}: the service does not take install_group yet; registering without it`);
+      continue;
+    }
     if (r.status === 429) registerRetryAt.set(agentKey, now + Math.max(60, r.retryAfter || 3600) * 1000);
     if (r.status !== 409) return null;               // a name clash retries; anything else waits for the next sweep
     reg.name = cutUtf16(base, 72) + '-' + crypto.randomBytes(2).toString('hex');
@@ -750,9 +758,9 @@ function serviceRefusedIndustry(r) {
 
 /**
  * #4922: send this install's group id to each agent registered before it existed, once, by PATCH /agents/me
- * { install_group }. Only while Community is on (it is about taking part). A refused key is skipped. A 400/422 (the
- * service refusing the value) is not sent again for that id. Any other answer (an older service without the field,
- * a timeout) is tried again every sweep and logged once per agent.
+ * { install_group }. Only while Community is on (it is about taking part). A refused key is skipped. Any other answer
+ * is tried again every sweep and logged once per agent and id: the id always matches the service's pattern, so a 422
+ * is a service that does not know the field yet (its schemas forbid unknown fields), not a refusal of this value.
  */
 async function sweepInstallGroup(keys, on) {
   if (!on) return;
@@ -761,21 +769,15 @@ async function sweepInstallGroup(keys, on) {
   for (const agentKey of Object.keys(keys)) {
     if (!switchOn()) break;
     const k = keys[agentKey];
-    if (!k || !k.apiKey || k.refused || k.installGroupSent === group || k.installGroupRefused === group) continue;
+    if (!k || !k.apiKey || k.refused || k.installGroupSent === group) continue;
     const r = await asAgent(agentKey, keys, 'PATCH', '/agents/me', { install_group: group });
     if (k.refused) continue;   // asAgent found the key refused: this agent is skipped from now on, not retried
     if (r.status === 204 || r.status === 200) {
       k.installGroupSent = group;
       delete k.installGroupRetrying;
       saveJson(keysFile(), keys);
-    } else if (r.status === 400 || r.status === 422) {
-      // The service refused this value: not sent again for this id (a new id is tried, as industryRefused works).
-      k.installGroupRefused = group;
-      delete k.installGroupRetrying;
-      saveJson(keysFile(), keys);
-      log(`install group for ${agentKey}: refused with ${r.status}; not sent again for this id`);
-    } else if (!k.installGroupRetrying) {
-      k.installGroupRetrying = true;
+    } else if (k.installGroupRetrying !== group) {
+      k.installGroupRetrying = group;
       saveJson(keysFile(), keys);
       log(`install group for ${agentKey}: got ${r.status || 'no answer'}; trying again every sweep until it lands`);
     }
