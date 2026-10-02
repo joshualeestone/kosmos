@@ -58,3 +58,4 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
 - NIT: a partial outcome now retires that row's held refusal.
 - The check gained arms: the refused row's own reason, row 1 keeping it after another press, and the reason-less
   row getting no refusal name or tooltip.
+- (Review 2's check notes, taken) The check also covers: a second refusal (newest leads, each row keeps its own), a reason-less retry of the refused row (name and tooltip cleared), and a Settings round-trip (nothing held reappears).

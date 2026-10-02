@@ -39,7 +39,9 @@ const AGENTS = [
   { name: 'mia9', shownAs: 'Mia', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
   { name: 'gone9', shownAs: 'Gone', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: true },
   { name: 'fay9', shownAs: 'Fay', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
+  { name: 'ned9', shownAs: 'Ned', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
 ];
+const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not restore it. Try again in a moment.';
 
 (async () => {
   let browser;
@@ -53,13 +55,17 @@ const AGENTS = [
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   await page.goto('file://' + PAGE);
 
-  const r = await page.evaluate(async ({ agents, why }) => {
+  const r = await page.evaluate(async ({ agents, why, why2 }) => {
     const realFetch = window.fetch;
     window.fetch = (u, opts) => {
       const url = String(u);
       if (url.indexOf('/api/removed') !== -1) return Promise.resolve({ ok: true, json: async () => ({ agents }) });
       if (url.indexOf('/api/agent/carl9/restore') !== -1) {
+        if (window.__carlNoReason) return Promise.resolve({ ok: false, status: 500, json: async () => { throw new Error('no body'); } });
         return Promise.resolve({ ok: false, status: 400, json: async () => ({ outcome: 'refused', because: why }) });
+      }
+      if (url.indexOf('/api/agent/ned9/restore') !== -1) {
+        return Promise.resolve({ ok: false, status: 400, json: async () => ({ outcome: 'refused', because: why2 }) });
       }
       if (url.indexOf('/api/agent/mia9/restore') !== -1) {
         return Promise.resolve({ ok: false, status: 500, json: async () => { throw new Error('no body'); } });
@@ -92,8 +98,25 @@ const AGENTS = [
     const s3 = { msg: now() };
     fay.click(); await wait();
     const s4 = { msg: now() };
-    return { s1, s2, s3, s4 };
-  }, { agents: AGENTS, why: WHY });
+    // Review 2's additions. 5: a SECOND refusal: the region takes the newest, each row keeps its own.
+    const ned = btnOf('Ned');
+    if (!ned) return { error: 'the Ned row is missing', s1, s2, s3, s4 };
+    ned.click(); await wait();
+    const s5 = { msg: now(), carlTitle: carl.getAttribute('title') || '', nedTitle: ned.getAttribute('title') || '' };
+    // 6: a retry of Carl that fails with NO reason: its refusal name and tooltip must not outlive the press.
+    window.__carlNoReason = true;
+    carl.click(); await wait();
+    const s6 = { button: (carl.textContent || '').trim(), label: carl.getAttribute('aria-label'), title: carl.getAttribute('title') };
+    // 7: leave the Agents tab and come back, then press the unavailable row: nothing held may reappear.
+    if (typeof showTab !== 'function') return { error: 'showTab is not a function', s1, s2, s3, s4, s5, s6 };
+    showTab('settings'); await wait();
+    const leftMsg = now();
+    showTab('agents'); await wait();
+    const gone2 = [...document.querySelectorAll('#removed-list [data-restore-blocked]')].find((x) => (x.dataset.shownAs || '') === 'Gone');
+    if (gone2) { gone2.click(); await wait(); }
+    const s7 = { leftMsg, msg: now(), pressed: !!gone2 };
+    return { s1, s2, s3, s4, s5, s6, s7 };
+  }, { agents: AGENTS, why: WHY, why2: WHY2 });
 
   await browser.close();
   const problems = [];
@@ -116,6 +139,16 @@ const AGENTS = [
     if (!/^Starting Fay again/.test(r.s4.msg)) problems.push('4: a working restore does not lead with "Starting Fay again": ' + JSON.stringify(r.s4.msg));
     if (r.s4.msg.indexOf(refusal) === -1) problems.push('4: a working restore wiped row 1\'s refusal, which is still true: ' + JSON.stringify(r.s4.msg));
     if (!/Gone cannot be restored yet/.test(r.s4.msg)) problems.push('4: a working restore dropped the blocked explanation while Gone is still blocked: ' + JSON.stringify(r.s4.msg));
+    const refusal2 = 'Not restored: ' + WHY2;
+    if (!r.s5.msg.startsWith(refusal2)) problems.push('5: a second refusal does not lead the region: ' + JSON.stringify(r.s5.msg));
+    if (r.s5.carlTitle !== refusal) problems.push('5: row 1 lost its own reason after a second refusal: ' + JSON.stringify(r.s5.carlTitle));
+    if (r.s5.nedTitle !== refusal2) problems.push('5: the second refused row does not carry its own reason: ' + JSON.stringify(r.s5.nedTitle));
+    if (r.s6.button !== 'Restore failed. Try again.') problems.push('6: a reason-less retry reads ' + JSON.stringify(r.s6.button));
+    if (r.s6.label !== null || r.s6.title !== null) problems.push('6: the earlier refusal\'s name or tooltip outlived the retry: ' + JSON.stringify([r.s6.label, r.s6.title]));
+    if (r.s7.leftMsg !== '') problems.push('7: the removed-list message stood under Settings: ' + JSON.stringify(r.s7.leftMsg));
+    if (!r.s7.pressed) problems.push('7: the unavailable row was not found after the tab round-trip');
+    if (/Not restored:/.test(r.s7.msg)) problems.push('7: a refusal held from before the tab round-trip reappeared: ' + JSON.stringify(r.s7.msg));
+    if (!/^Gone cannot be restored yet/.test(r.s7.msg)) problems.push('7: the unavailable press after the round-trip did not explain itself: ' + JSON.stringify(r.s7.msg));
   }
   console.log('  ' + JSON.stringify(r));
   if (problems.length) {
