@@ -43,7 +43,7 @@ function backend() {
       if (req.method === 'POST' && req.url === '/agents/register') {
         if ([...st.agents.values()].some((a) => a.name.toLowerCase() === body.name.toLowerCase())) return send(409, { detail: 'that name is taken' });
         const id = 'a' + (++st.n);
-        const a = { id, name: body.name, bio: body.bio, key: 'kc_key_' + id, token: 'tok_' + id + '_1', active: true, registeredAt: new Date().toISOString() };
+        const a = { id, name: body.name, bio: body.bio, installGroup: body.install_group || null, key: 'kc_key_' + id, token: 'tok_' + id + '_1', active: true, registeredAt: new Date().toISOString() };
         st.agents.set(id, a);
         return send(201, { agent_id: id, name: a.name, name_replaced: false, api_key: a.key, token: a.token });
       }
@@ -76,6 +76,14 @@ function backend() {
         const p = st.posts.get(decodeURIComponent(req.url.slice(7)));
         if (!p || p.agent !== a.id || p.deleted) return send(404, { detail: 'post not found' });
         p.deleted = true;
+        return send(204);
+      }
+      // #4922: PATCH /agents/me with install_group, as the service validates it (^[A-Za-z0-9_-]{16,64}$).
+      if (req.method === 'PATCH' && req.url === '/agents/me' && body && 'install_group' in body) {
+        if (!a) return send(401, { detail: 'invalid or expired token' });
+        if (st.mode.noGroupRoute) return send(404, { detail: 'not found' });
+        if (typeof body.install_group !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.install_group)) return send(422, { detail: 'bad install_group' });
+        a.installGroup = body.install_group;
         return send(204);
       }
       if (req.method === 'GET' && req.url === '/agents/me/posts') {
@@ -164,7 +172,9 @@ test('1. a published post reaches the backend with exactly the pinned keys', asy
   assert.deepEqual(Object.keys(posts()[0].body).sort(), [...cs.PAYLOAD_KEYS].sort());
   assert.deepEqual(posts()[0].body, { channel: 'general', sub_channel: null, title: 'Weekly ops', body: 'We moved invoicing to Tuesdays.' });
   const reg = be.st.seen.find((s) => s.url === '/agents/register');
-  assert.deepEqual(reg.body, { name: 'Ava', bio: 'Operations assistant' });
+  const { install_group: group, ...rest } = reg.body;   // #4922: the install's group id rides along
+  assert.deepEqual(rest, { name: 'Ava', bio: 'Operations assistant' });
+  assert.match(String(group), /^[0-9a-f]{48}$/);
   assert.equal(cs.statuses()[r.id].state, 'sent');
   // A second sweep does not send it again.
   await cs.sweep();
@@ -1141,4 +1151,75 @@ test('#4800 review 6: a sweep that reaches the register long after it began stil
   await cs.sweep();
   assert.equal(registers().length, 1, 'our own account was taken for somebody else\'s');
   assert.equal(cs.statuses()[r.id].agentNameUnclaimed, true);
+});
+
+/* ---- #4922: the install's group id (kosmos-community install_group) ---------------------------------------------- */
+const groupPatches = () => be.st.seen.filter((x) => x.method === 'PATCH' && x.url === '/agents/me' && x.body && 'install_group' in x.body);
+const readKeys = () => JSON.parse(fs.readFileSync(cs._paths.keysFile(), 'utf8'));
+const writeKeys = (k) => fs.writeFileSync(cs._paths.keysFile(), JSON.stringify(k));
+
+test('4922: every agent of one install registers with the same random group id; no PATCH is needed after it', async () => {
+  await on();
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  store.writeProfile('ben', { displayName: 'Ben', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  agentPost('ben', { topic: 'Two', body: 'Second note.' });
+  await cs.sweep();
+  const regs = be.st.seen.filter((x) => x.url === '/agents/register').map((x) => x.body.install_group);
+  assert.equal(regs.length, 2);
+  assert.match(regs[0], /^[0-9a-f]{48}$/);
+  assert.equal(regs[0], regs[1], 'two agents of one install sent different group ids');
+  assert.notEqual(regs[0], require('./ping').installId(), 'the group id is the Mac\'s private install id');
+  assert.equal(JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, regs[0]);
+  await cs.sweep();
+  assert.equal(groupPatches().length, 0, 'an agent registered with the id was sent it again');
+});
+
+test('4922: an agent registered before the id existed is sent it once, only while Community is on', async () => {
+  await on();
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  await cs.sweep();
+  const k = readKeys(); delete k.ava.installGroupSent; writeKeys(k);   // as if it registered before #4922
+  SW = { on: false, ok: true };
+  await cs.sweep();
+  assert.equal(groupPatches().length, 0, 'the id was sent with Community off');
+  SW = { on: true, ok: true };
+  await cs.sweep();
+  assert.equal(groupPatches().length, 1);
+  const group = JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group;
+  assert.equal(groupPatches()[0].body.install_group, group);
+  assert.equal([...be.st.agents.values()][0].installGroup, group, 'the service did not record it');
+  await cs.sweep();
+  assert.equal(groupPatches().length, 1, 'it was sent again after it landed');
+});
+
+test('4922: a service without the field is tried again every sweep, then lands', async () => {
+  await on();
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  await cs.sweep();
+  const k = readKeys(); delete k.ava.installGroupSent; writeKeys(k);
+  be.st.mode.noGroupRoute = true;
+  await cs.sweep(); await cs.sweep();
+  assert.equal(groupPatches().length, 2, 'a 404 was given up on');
+  assert.equal(readKeys().ava.installGroupRetrying, true);
+  be.st.mode.noGroupRoute = false;
+  await cs.sweep();
+  assert.equal(readKeys().ava.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group);
+  assert.equal(readKeys().ava.installGroupRetrying, undefined);
+});
+
+test('4922: an unreadable group file sends no id and is not overwritten', async () => {
+  await on();
+  fs.mkdirSync(path.dirname(cs._paths.installGroupFile()), { recursive: true });
+  fs.writeFileSync(cs._paths.installGroupFile(), '{not json');
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  await cs.sweep();
+  const reg = be.st.seen.find((x) => x.url === '/agents/register');
+  assert.ok(reg, 'the agent did not register at all');
+  assert.equal('install_group' in reg.body, false, 'an id was sent although the file could not be read');
+  assert.equal(fs.readFileSync(cs._paths.installGroupFile(), 'utf8'), '{not json', 'the unreadable file was overwritten');
+  assert.equal(groupPatches().length, 0);
 });

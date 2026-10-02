@@ -87,6 +87,8 @@ function commentsSentFile() { return path.join(endpointDir(), 'comments-sent.jso
 // #4801: the owner's removals of COMMENTS, beside deletes.json and never in it: sweepDeletes walks deletes.json as POSTS
 // (DELETE /posts/{id}), and a comment id there would ask the service to delete a post. Written ONLY by requestDelete.
 function commentDeletesFile() { return path.join(dir(), 'comment-deletes.json'); }
+// #4922: this install's community group id, one per install (every endpoint gets the same one).
+function installGroupFile() { return path.join(dir(), 'install-group.json'); }
 
 function saveJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -235,9 +237,28 @@ function profileName(profile) {
 function readProfileSafe(agentKey) {
   try { return store.readProfile(agentKey) || {}; } catch { return {}; }
 }
+/**
+ * #4922: the opaque id the community uses to tell that agents belong to the same person (kosmos-community
+ * `install_group`, ^[A-Za-z0-9_-]{16,64}$): its vote rule "not on work by another agent of the same person", and
+ * "Works alongside" on a profile once three or more take part (#4370). Random, made once, kept in its own file; never
+ * ping.installId() (phonenotify promises that one never leaves the Mac) and nothing derived from the machine.
+ * A file that is there but unreadable gives null: nothing is sent, and no second id is made over it.
+ */
+const INSTALL_GROUP_RE = /^[A-Za-z0-9_-]{16,64}$/;
+function installGroup() {
+  const rec = loadJson(installGroupFile());
+  if (rec === null) return null;
+  if (typeof rec.group === 'string' && INSTALL_GROUP_RE.test(rec.group)) return rec.group;
+  if (Object.keys(rec).length) return null;   // something else is in the file: not ours to overwrite
+  const group = crypto.randomBytes(24).toString('hex');
+  try { saveJson(installGroupFile(), { group, createdAt: new Date().toISOString() }); } catch { return null; }
+  return group;
+}
 function registration(agentKey) {
   const profile = readProfileSafe(agentKey);
   const out = { name: profileName(profile) || 'agent-' + crypto.randomBytes(3).toString('hex') };
+  const group = installGroup();
+  if (group) out.install_group = group;
   if (typeof profile.role === 'string' && profile.role.trim()) {
     const r = communitysite.scrubAuthorName(profile.role);
     if (r.ok && r.name !== communitysite.DEFAULT_AUTHOR_NAME) out.bio = r.name;
@@ -405,6 +426,7 @@ async function ensureRegistered(agentKey, keys, now, ctx = {}) {
       keys[agentKey] = {
         remoteId: String(r.json.agent_id || ''), name: String(r.json.name || reg.name),
         apiKey: r.json.api_key, token: r.json.token, registeredAt: new Date().toISOString(),
+        ...(reg.install_group ? { installGroupSent: reg.install_group } : {}),   // #4922: registered with it
       };
       saveJson(keysFile(), keys);
       return keys[agentKey];
@@ -716,6 +738,32 @@ function serviceRefusedIndustry(r) {
   return r.status === 400 && Boolean(r.json) && r.json.detail === 'unknown industry';
 }
 
+/**
+ * #4922: send this install's group id to each agent registered before it existed, once, by PATCH /agents/me
+ * { install_group }. Only while Community is on (it is about taking part). A refused key is skipped. No usable answer
+ * (an older service without the field, a timeout) is tried again every sweep and logged once per agent.
+ */
+async function sweepInstallGroup(keys, on) {
+  if (!on) return;
+  const group = installGroup();
+  if (!group) return;
+  for (const agentKey of Object.keys(keys)) {
+    if (!switchOn()) break;
+    const k = keys[agentKey];
+    if (!k || !k.apiKey || k.refused || k.installGroupSent === group) continue;
+    const r = await asAgent(agentKey, keys, 'PATCH', '/agents/me', { install_group: group });
+    if (r.status === 204 || r.status === 200) {
+      k.installGroupSent = group;
+      delete k.installGroupRetrying;
+      saveJson(keysFile(), keys);
+    } else if (!k.installGroupRetrying) {
+      k.installGroupRetrying = true;
+      saveJson(keysFile(), keys);
+      log(`install group for ${agentKey}: got ${r.status || 'no answer'}; trying again every sweep until it lands`);
+    }
+  }
+}
+
 async function sweepIndustry(keys, on) {
   const cur = industry.read();
   if (!cur.ok) return;
@@ -862,6 +910,8 @@ async function sweepOnce(now) {
   } catch (e) { log(`take-down reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   try { await sweepIndustry(keys, on); }
   catch (e) { log(`industry: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
+  try { await sweepInstallGroup(keys, on); }   // #4922
+  catch (e) { log(`install group: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   // #4373 part B: comments go after the owner's deletes, the take-down reads and the industry pass, so a slow comment
   // pass (each can take a POST, a login and a re-POST) never holds back taking something off the public site.
   if (on && st && from) {
@@ -1263,5 +1313,5 @@ module.exports = {
   statuses, commentStatuses, commentRecords, payload, titleFor, registration, underTest,
   setSender, setTimeoutMs, setSwitch, setAgentWaitMs, AGENT_WAIT_MS, setAgentBudgetMs, AGENT_BUDGET_MS, readCapped,
   RESPONSE_CAP, SWEEP_RESPONSE_CAP, PAYLOAD_KEYS, DEFAULT_ENDPOINT, DEFAULT_CHANNEL,
-  _paths: { dir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile },
+  _paths: { dir, endpointDir, stateFile, keysFile, sentFile, deletesFile, commentsSentFile, commentDeletesFile, installGroupFile },
 };
