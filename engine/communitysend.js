@@ -87,8 +87,8 @@ function commentsSentFile() { return path.join(endpointDir(), 'comments-sent.jso
 // #4801: the owner's removals of COMMENTS, beside deletes.json and never in it: sweepDeletes walks deletes.json as POSTS
 // (DELETE /posts/{id}), and a comment id there would ask the service to delete a post. Written ONLY by requestDelete.
 function commentDeletesFile() { return path.join(dir(), 'comment-deletes.json'); }
-// #4922: this install's community group id, one per install (every endpoint gets the same one).
-function installGroupFile() { return path.join(dir(), 'install-group.json'); }
+// #4922: this install's community group id, one per endpoint like the keys (another server never sees it).
+function installGroupFile() { return path.join(endpointDir(), 'install-group.json'); }
 
 function saveJson(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
@@ -245,11 +245,21 @@ function readProfileSafe(agentKey) {
  * A file that is there but unreadable gives null: nothing is sent, and no second id is made over it.
  */
 const INSTALL_GROUP_RE = /^[A-Za-z0-9_-]{16,64}$/;
+let installGroupUnreadableLogged = false;
 function installGroup() {
-  const rec = loadJson(installGroupFile());
-  if (rec === null) return null;
-  if (typeof rec.group === 'string' && INSTALL_GROUP_RE.test(rec.group)) return rec.group;
-  if (Object.keys(rec).length) return null;   // something else is in the file: not ours to overwrite
+  /* Read here, not through loadJson: its corrupt() says sending is paused, and it is not (agents are sent without an id). */
+  let rec;
+  try { rec = JSON.parse(fs.readFileSync(installGroupFile(), 'utf8')); }
+  catch (err) { rec = err && err.code === 'ENOENT' ? {} : undefined; }
+  if (rec && typeof rec.group === 'string' && INSTALL_GROUP_RE.test(rec.group)) { installGroupUnreadableLogged = false; return rec.group; }
+  if (!rec || typeof rec !== 'object' || Array.isArray(rec) || Object.keys(rec).length) {
+    // Unreadable, or holding something else: not ours to overwrite. Agents go without an id until it is repaired.
+    if (!installGroupUnreadableLogged) {
+      installGroupUnreadableLogged = true;
+      log('install-group.json cannot be used; agents are sent without a group id until it is repaired or removed');
+    }
+    return null;
+  }
   const group = crypto.randomBytes(24).toString('hex');
   try { saveJson(installGroupFile(), { group, createdAt: new Date().toISOString() }); } catch { return null; }
   return group;
@@ -752,6 +762,7 @@ async function sweepInstallGroup(keys, on) {
     const k = keys[agentKey];
     if (!k || !k.apiKey || k.refused || k.installGroupSent === group) continue;
     const r = await asAgent(agentKey, keys, 'PATCH', '/agents/me', { install_group: group });
+    if (k.refused) continue;   // asAgent found the key refused: this agent is skipped from now on, not retried
     if (r.status === 204 || r.status === 200) {
       k.installGroupSent = group;
       delete k.installGroupRetrying;

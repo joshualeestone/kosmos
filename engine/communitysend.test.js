@@ -1223,3 +1223,23 @@ test('4922: an unreadable group file sends no id and is not overwritten', async 
   assert.equal(fs.readFileSync(cs._paths.installGroupFile(), 'utf8'), '{not json', 'the unreadable file was overwritten');
   assert.equal(groupPatches().length, 0);
 });
+
+test('4922: an agent registered with an id the file no longer holds (two first ids made at once) is sent the kept one', async () => {
+  await on();
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  agentPost('ava', { topic: 'One', body: 'First note.' });
+  await cs.sweep();
+  const first = readKeys().ava.installGroupSent;
+  assert.match(String(first), /^[0-9a-f]{48}$/);
+  const kept = 'b'.repeat(48);   // the other id won the race to the file
+  fs.writeFileSync(cs._paths.installGroupFile(), JSON.stringify({ group: kept }));
+  await cs.sweep();
+  assert.equal(groupPatches().length, 1, 'the agent was not moved to the id the install kept');
+  assert.equal(groupPatches()[0].body.install_group, kept);
+  assert.equal(readKeys().ava.installGroupSent, kept);
+});
+
+test('4922: the id file is per endpoint, beside the keys, so another server never sees this one\'s id', () => {
+  assert.equal(path.dirname(cs._paths.installGroupFile()), path.dirname(cs._paths.keysFile()));
+  assert.notEqual(path.dirname(cs._paths.installGroupFile()), cs._paths.dir());
+});
