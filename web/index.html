@@ -41281,7 +41281,23 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
       // ⚠️ Says so ON THE ROW rather than silently re-rendering. A restore that
       // failed and a restore that worked must not look the same.
       btn.disabled = false;
-      btn.textContent = 'Restore failed. Try again.';
+      /* #4976: a REFUSED restore carries the engine's reason, and most refusals are
+         not cleared by a retry (another agent now holds the folder, its account
+         folder is gone), so "Try again" would send the person round forever. The
+         row says it was not restored and the reason goes to #removed-msg, the
+         region the blocked-row explanation already uses; an in-flight "Starting X
+         again" stays beside it, as that handler keeps it. A failure with no reason
+         (a dropped answer) keeps "Try again", which is true for it. */
+      const why = back && back.outcome === 'refused' && typeof back.because === 'string' && back.because.trim()
+        ? back.because.trim() : null;
+      if (why) {
+        btn.textContent = 'Not restored';
+        const say = document.getElementById('removed-msg');
+        const line = why.charAt(0).toUpperCase() + why.slice(1);
+        if (say) say.textContent = RESTORE_WAITING_SENTENCE ? line + ' ' + RESTORE_WAITING_SENTENCE : line;
+      } else {
+        btn.textContent = 'Restore failed. Try again.';
+      }
       return;
     }
     /**
