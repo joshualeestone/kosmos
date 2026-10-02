@@ -76,3 +76,10 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
   covers a refusal landing off-tab plus a working restore after the round-trip (asserts neither the off-tab refusal
   nor the cleared blocked explanation reappears; the off-tab refusal is on its row).
 - (Review 3 tail) Arm 7 asserts the removed list is visible after the round-trip (click works on hidden rows). Not taken: dropping "Not restored." from the aria-label; the visible text must stay in the accessible name (label-in-name), and hearing it twice is the cost.
+
+## Review 4 (23:55 CDT): 0 BLOCKER, 0 SHOULD-FIX = CONVERGED
+- It traced every round-3 path and tabled each browser-check assertion against origin/main: every arm fails on main
+  or is a stated control, and none can pass for a wrong reason on the fixed page (s5 is sound because s4 first
+  proves the refusal was present; s7's negatives test the showTab clears because s6 leaves both sentences held).
+- NIT taken: the partial branch retires through restoreRetireRefusalOf (one path).
+- NIT left: the arrival clear does not strip the refused row's title/aria-label; the next repaint resets the row.

@@ -41394,8 +41394,8 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
     if (back.outcome === 'partial') {
       btn.disabled = false;
       btn.textContent = 'Restore';
-      // #4976 review 2: this row's earlier refusal is not true of this press; its own message replaces it.
-      if (RESTORE_REFUSED_SAID_FOR === name) { RESTORE_REFUSED_SAID = null; RESTORE_REFUSED_SAID_FOR = null; }
+      // #4976: this row's earlier refusal is not true of this press (one retire path; its own message follows).
+      restoreRetireRefusalOf(name);
       /**
        * ⚠️ THE MESSAGE GOES OUTSIDE THE LIST, because which of the two partials
        * happened decides whether the row survives, and it must not decide
