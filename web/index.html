@@ -23088,14 +23088,12 @@ function showTab(tab) {
     /* #4976 review 2: the held explanation and refusal go with the region they were blanked from, or the next writer
        reprints them from nowhere after the person comes back. The in-flight RESTORE_WAITING_SENTENCE is kept: its
        restore is still running, so it is still true, and only its arrival retires it. */
-    /* In a try because these are `let`s declared far below showTab: a showTab reached while the script is still
-       loading would hit them before their declaration (a ReferenceError that would stop the page). */
-    try {
-      RESTORE_BLOCKED_SAID = null;
-      RESTORE_BLOCKED_SAID_FOR = null;
-      RESTORE_REFUSED_SAID = null;
-      RESTORE_REFUSED_SAID_FOR = null;
-    } catch { /* not declared yet: nothing has been said, so nothing is held */ }
+    /* No guard needed (review 3, measured): the only showTab during load is showTab(BOOT_TAB), after these lets are
+       declared, and SURVIVAL_HELD below is assigned the same way. */
+    RESTORE_BLOCKED_SAID = null;
+    RESTORE_BLOCKED_SAID_FOR = null;
+    RESTORE_REFUSED_SAID = null;
+    RESTORE_REFUSED_SAID_FOR = null;
     /* Same reason: it describes the agents screen and must not stand under
        Projects or Settings. */
     const rw = document.getElementById('restart-wrap');
@@ -41214,6 +41212,19 @@ function restoreBlockedStill() {
   if (!still) { RESTORE_BLOCKED_SAID = null; RESTORE_BLOCKED_SAID_FOR = null; }
   return still ? RESTORE_BLOCKED_SAID : null;
 }
+/* Review 3: a later press of the refused row that fails for ANOTHER reason (no answer) makes its held refusal untrue
+   of the row, which now reads "Restore failed. Try again." with its refusal name and title removed. Retired, and
+   the region rewritten without it when it was on screen, so the row and the region never disagree. */
+function restoreRetireRefusalOf(name) {
+  if (RESTORE_REFUSED_SAID_FOR !== name) return;
+  const was = RESTORE_REFUSED_SAID;
+  RESTORE_REFUSED_SAID = null;
+  RESTORE_REFUSED_SAID_FOR = null;
+  const say = document.getElementById('removed-msg');
+  if (say && was && (say.textContent || '').indexOf(was) !== -1 && onAgentsTab()) {
+    say.textContent = [restoreBlockedStill(), RESTORE_WAITING_SENTENCE].filter(Boolean).join(' ');
+  }
+}
 
 /**
  * ⚠️ Answers "we do not know" rather than inventing a date.
@@ -41332,21 +41343,29 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
         btn.textContent = 'Not restored';
         // The visible word is a status; the name says what pressing it does.
         btn.setAttribute('aria-label', 'Not restored. Restore ' + (btn.dataset.shownAs || name) + ' again');
-        /* Review 2: the region holds ONE refusal (the most recent, as the blocked explanation holds one), so
-           every refused row also carries its own reason, on hover and as its accessible description. */
+        /* Review 2: the region holds ONE refusal (the most recent, as the blocked explanation holds one), so the
+           refused row also carries its own reason, on hover and as its accessible description. Review 3, stated:
+           only until the list's markup next changes (another agent removed, restored or blocked), when
+           paintRemoved rewrites every row back to a plain Restore. The row then claims nothing, so nothing false
+           is shown; an older row's reason is simply gone until it is pressed again. */
         btn.setAttribute('title', 'Not restored: ' + why);
         /* Prefixed, not capitalised: raising the first letter would turn a session name ("carl9 is not on the
            removed list") into a name that does not exist. Held and re-asserted like the other two (see
            RESTORE_REFUSED_SAID); what was just pressed leads. */
         const line = 'Not restored: ' + why;
-        RESTORE_REFUSED_SAID = line;
-        RESTORE_REFUSED_SAID_FOR = name;
         /* Review 2: not written under another screen (the person may have left the Agents tab while the request
-           was in flight; see the removedUnreadable note). Held either way, for when they come back. */
+           was in flight; see the removedUnreadable note). Review 3: and then NOT HELD either: nothing writes the
+           region on the way back, so a held sentence would surface on some later, unrelated press. The row's own
+           title still carries the reason. */
         const say = document.getElementById('removed-msg');
-        if (say && onAgentsTab()) say.textContent = [line, restoreBlockedStill(), RESTORE_WAITING_SENTENCE].filter(Boolean).join(' ');
+        if (say && onAgentsTab()) {
+          RESTORE_REFUSED_SAID = line;
+          RESTORE_REFUSED_SAID_FOR = name;
+          say.textContent = [line, restoreBlockedStill(), RESTORE_WAITING_SENTENCE].filter(Boolean).join(' ');
+        }
       } else {
         btn.textContent = 'Restore failed. Try again.';
+        restoreRetireRefusalOf(name);
       }
       return;
     }
@@ -41475,6 +41494,7 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
   } catch {
     btn.disabled = false;
     btn.textContent = 'Restore failed. Try again.';
+    restoreRetireRefusalOf(name);
   }
 });
 

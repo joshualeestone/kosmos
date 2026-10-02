@@ -59,3 +59,19 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
 - The check gained arms: the refused row's own reason, row 1 keeping it after another press, and the reason-less
   row getting no refusal name or tooltip.
 - (Review 2's check notes, taken) The check also covers: a second refusal (newest leads, each row keeps its own), a reason-less retry of the refused row (name and tooltip cleared), and a Settings round-trip (nothing held reappears).
+
+## Review 3 (23:54 CDT): 0 BLOCKER, 3 SHOULD-FIX, NITs, taken
+- A refusal landing after the person left the tab was HELD but not written; nothing writes on the way back, so it
+  surfaced on a later unrelated press. Now held only when written (on the Agents tab); the row's title keeps it.
+- A reason-less retry of the held row left its old refusal in the region while the row said "Try again".
+  restoreRetireRefusalOf(name) retires it and rewrites the region without it, from the reason-less branch and the
+  network catch.
+- The comment claimed every refused row keeps its reason; a list repaint (another agent removed, restored or
+  blocked) resets rows to plain Restore. Comment now says so: the row then claims nothing, so nothing false shows.
+  Not built: a per-name map that paintRemoved renders. Weakest premise: that a lost older reason is acceptable
+  because the row stops claiming "Not restored" with it.
+- NIT taken: the try/catch around showTab's assignments protected nothing (the only load-time showTab runs after
+  the declarations, and SURVIVAL_HELD is assigned the same way). Removed, comment says why.
+- NIT taken: the check now retries Carl while his refusal is the held one (arm 5, asserts the region), and arm 7
+  covers a refusal landing off-tab plus a working restore after the round-trip (asserts neither the off-tab refusal
+  nor the cleared blocked explanation reappears; the off-tab refusal is on its row).
