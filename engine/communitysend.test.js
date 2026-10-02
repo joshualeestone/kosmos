@@ -1164,9 +1164,9 @@ const writeKeys = (k) => fs.writeFileSync(cs._paths.keysFile(), JSON.stringify(k
 test('4922: every agent of one install registers with the same random group id; no PATCH is needed after it', async () => {
   await on();
   store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
-  store.writeProfile('ben', { displayName: 'Ben', role: 'Ops' });
+  store.writeProfile('dex', { displayName: 'Dex', role: 'Ops' });
   agentPost('ava', { topic: 'One', body: 'First note.' });
-  agentPost('ben', { topic: 'Two', body: 'Second note.' });
+  agentPost('dex', { topic: 'Two', body: 'Second note.' });
   await cs.sweep();
   const regs = be.st.seen.filter((x) => x.url === '/agents/register').map((x) => x.body.install_group);
   assert.equal(regs.length, 2);
@@ -1252,16 +1252,16 @@ test('4922: the id file is per endpoint, beside the keys, so another server neve
 test('4922: a refused key is not sent the id; a 422 (a service without the field) is retried; an expired token logs in again and lands', async () => {
   await on();
   store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
-  store.writeProfile('ben', { displayName: 'Ben', role: 'Ops' });
+  store.writeProfile('dex', { displayName: 'Dex', role: 'Ops' });
   store.writeProfile('cal', { displayName: 'Cal', role: 'Ops' });
-  for (const n of ['ava', 'ben', 'cal']) agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' });
+  for (const n of ['ava', 'dex', 'cal']) agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' });
   await cs.sweep();
   const k = readKeys();
-  for (const n of ['ava', 'ben', 'cal']) delete k[n].installGroupSent;
+  for (const n of ['ava', 'dex', 'cal']) delete k[n].installGroupSent;
   k.ava.refused = true;                 // the service refused ava's key
   writeKeys(k);
-  const ben = [...be.st.agents.values()].find((a) => a.name === 'Ben');
-  ben.token = 'expired';                // ben's token no longer works; its key still does
+  const dex = [...be.st.agents.values()].find((a) => a.name === 'Dex');
+  dex.token = 'expired';                // dex's token no longer works; its key still does
   be.st.mode.refuseGroup = true;
   await cs.sweep();
   const keysNow = readKeys();
@@ -1270,11 +1270,11 @@ test('4922: a refused key is not sent the id; a 422 (a service without the field
   assert.equal(keysNow.cal.installGroupRetrying, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'a 422 was not kept for another try');
   const before = groupPatches().length;
   await cs.sweep();
-  assert.equal(groupPatches().length, before + 2, 'a 422 was given up on (ben and cal must be tried again; ava never)');
+  assert.equal(groupPatches().length, before + 2, 'a 422 was given up on (dex and cal must be tried again; ava never)');
   be.st.mode.refuseGroup = false;
-  ben.token = 'expired-again';
+  dex.token = 'expired-again';
   await cs.sweep();
-  assert.equal(readKeys().ben.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'an expired token did not log in again and land');
+  assert.equal(readKeys().dex.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'an expired token did not log in again and land');
   assert.equal(readKeys().ava.installGroupSent, undefined, 'a refused key was sent the id');
   const avaAuth = 'Bearer ' + readKeys().ava.token;
   assert.equal(groupPatches().filter((x) => x.auth === avaAuth).length, 0, 'a PATCH went out as the refused agent');
@@ -1298,14 +1298,14 @@ test('4922: a service that does not know install_group still lets agents registe
 
 test('4922: a 429 stops the pass for this sweep; the rest are sent on the next', async () => {
   await on();
-  for (const n of ['ava', 'ben', 'cal']) { store.writeProfile(n, { displayName: n.toUpperCase(), role: 'Ops' }); agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' }); }
+  for (const n of ['ava', 'dex', 'cal']) { store.writeProfile(n, { displayName: n.toUpperCase(), role: 'Ops' }); agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' }); }
   await cs.sweep();
-  const k = readKeys(); for (const n of ['ava', 'ben', 'cal']) delete k[n].installGroupSent; writeKeys(k);
+  const k = readKeys(); for (const n of ['ava', 'dex', 'cal']) delete k[n].installGroupSent; writeKeys(k);
   be.st.mode.slowDown = true;
   await cs.sweep();
   assert.equal(groupPatches().length, 1, 'the pass went on after a 429');
   be.st.mode.slowDown = false;
   await cs.sweep();
   const group = JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group;
-  for (const n of ['ava', 'ben', 'cal']) assert.equal(readKeys()[n].installGroupSent, group, n + ' was not sent it after the 429');
+  for (const n of ['ava', 'dex', 'cal']) assert.equal(readKeys()[n].installGroupSent, group, n + ' was not sent it after the 429');
 });
