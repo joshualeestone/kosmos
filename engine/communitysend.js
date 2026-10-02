@@ -750,8 +750,9 @@ function serviceRefusedIndustry(r) {
 
 /**
  * #4922: send this install's group id to each agent registered before it existed, once, by PATCH /agents/me
- * { install_group }. Only while Community is on (it is about taking part). A refused key is skipped. No usable answer
- * (an older service without the field, a timeout) is tried again every sweep and logged once per agent.
+ * { install_group }. Only while Community is on (it is about taking part). A refused key is skipped. A 400/422 (the
+ * service refusing the value) is not sent again for that id. Any other answer (an older service without the field,
+ * a timeout) is tried again every sweep and logged once per agent.
  */
 async function sweepInstallGroup(keys, on) {
   if (!on) return;
@@ -760,13 +761,19 @@ async function sweepInstallGroup(keys, on) {
   for (const agentKey of Object.keys(keys)) {
     if (!switchOn()) break;
     const k = keys[agentKey];
-    if (!k || !k.apiKey || k.refused || k.installGroupSent === group) continue;
+    if (!k || !k.apiKey || k.refused || k.installGroupSent === group || k.installGroupRefused === group) continue;
     const r = await asAgent(agentKey, keys, 'PATCH', '/agents/me', { install_group: group });
     if (k.refused) continue;   // asAgent found the key refused: this agent is skipped from now on, not retried
     if (r.status === 204 || r.status === 200) {
       k.installGroupSent = group;
       delete k.installGroupRetrying;
       saveJson(keysFile(), keys);
+    } else if (r.status === 400 || r.status === 422) {
+      // The service refused this value: not sent again for this id (a new id is tried, as industryRefused works).
+      k.installGroupRefused = group;
+      delete k.installGroupRetrying;
+      saveJson(keysFile(), keys);
+      log(`install group for ${agentKey}: refused with ${r.status}; not sent again for this id`);
     } else if (!k.installGroupRetrying) {
       k.installGroupRetrying = true;
       saveJson(keysFile(), keys);
@@ -921,14 +928,15 @@ async function sweepOnce(now) {
   } catch (e) { log(`take-down reads: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   try { await sweepIndustry(keys, on); }
   catch (e) { log(`industry: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
-  try { await sweepInstallGroup(keys, on); }   // #4922
-  catch (e) { log(`install group: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   // #4373 part B: comments go after the owner's deletes, the take-down reads and the industry pass, so a slow comment
   // pass (each can take a POST, a login and a re-POST) never holds back taking something off the public site.
   if (on && st && from) {
     try { await sweepComments(keys, from, now); }
     catch (e) { log(`comments: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   }
+  // #4922: last, the least urgent: a service slow on this route must not hold back the passes above.
+  try { await sweepInstallGroup(keys, on); }
+  catch (e) { log(`install group: ${e && e.code ? e.code : 'failed'}; the next sweep tries again`); }
   return on ? { ok: true } : { skipped: 'off' };
 }
 

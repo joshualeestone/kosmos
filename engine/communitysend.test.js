@@ -82,6 +82,7 @@ function backend() {
       if (req.method === 'PATCH' && req.url === '/agents/me' && body && 'install_group' in body) {
         if (!a) return send(401, { detail: 'invalid or expired token' });
         if (st.mode.noGroupRoute) return send(404, { detail: 'not found' });
+        if (st.mode.refuseGroup) return send(422, { detail: 'install_group not accepted' });
         if (typeof body.install_group !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.install_group)) return send(422, { detail: 'bad install_group' });
         a.installGroup = body.install_group;
         return send(204);
@@ -1224,7 +1225,7 @@ test('4922: an unreadable group file sends no id and is not overwritten', async 
   assert.equal(groupPatches().length, 0);
 });
 
-test('4922: an agent registered with an id the file no longer holds (two first ids made at once) is sent the kept one', async () => {
+test('4922: an agent registered with an id the file no longer holds (as when two first ids were made) is sent the kept one', async () => {
   await on();
   store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
   agentPost('ava', { topic: 'One', body: 'First note.' });
@@ -1242,4 +1243,36 @@ test('4922: an agent registered with an id the file no longer holds (two first i
 test('4922: the id file is per endpoint, beside the keys, so another server never sees this one\'s id', () => {
   assert.equal(path.dirname(cs._paths.installGroupFile()), path.dirname(cs._paths.keysFile()));
   assert.notEqual(path.dirname(cs._paths.installGroupFile()), cs._paths.dir());
+});
+
+test('4922: a refused key is not sent the id; a 422 is not sent again for that id; an expired token logs in again and lands', async () => {
+  await on();
+  store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
+  store.writeProfile('ben', { displayName: 'Ben', role: 'Ops' });
+  store.writeProfile('cal', { displayName: 'Cal', role: 'Ops' });
+  for (const n of ['ava', 'ben', 'cal']) agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' });
+  await cs.sweep();
+  const k = readKeys();
+  for (const n of ['ava', 'ben', 'cal']) delete k[n].installGroupSent;
+  k.ava.refused = true;                 // the service refused ava's key
+  writeKeys(k);
+  const ben = [...be.st.agents.values()].find((a) => a.name === 'Ben');
+  ben.token = 'expired';                // ben's token no longer works; its key still does
+  be.st.mode.refuseGroup = true;
+  await cs.sweep();
+  const keysNow = readKeys();
+  assert.equal(keysNow.ava.installGroupSent, undefined);
+  assert.equal(keysNow.ava.installGroupRetrying, undefined, 'a refused key was marked as retrying');
+  assert.ok(keysNow.cal.installGroupRefused, 'a 422 was not recorded as refused');
+  const before = groupPatches().length;
+  await cs.sweep();
+  assert.equal(groupPatches().length, before, 'a refused key or a 422 was sent again');
+  be.st.mode.refuseGroup = false;
+  const k2 = readKeys(); delete k2.ben.installGroupRefused; delete k2.cal.installGroupRefused; writeKeys(k2);
+  ben.token = 'expired-again';
+  await cs.sweep();
+  assert.equal(readKeys().ben.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group, 'an expired token did not log in again and land');
+  assert.equal(readKeys().ava.installGroupSent, undefined, 'a refused key was sent the id');
+  const avaAuth = 'Bearer ' + readKeys().ava.token;
+  assert.equal(groupPatches().filter((x) => x.auth === avaAuth).length, 0, 'a PATCH went out as the refused agent');
 });
