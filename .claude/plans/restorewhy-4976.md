@@ -83,3 +83,4 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
   proves the refusal was present; s7's negatives test the showTab clears because s6 leaves both sentences held).
 - NIT taken: the partial branch retires through restoreRetireRefusalOf (one path).
 - NIT left: the arrival clear does not strip the refused row's title/aria-label; the next repaint resets the row.
+- First run (00:38, b-4976 on 9b69963ac): arms 1-6 and render-restore-dircheck-2615 GREEN; arm 7 red for a CHECK reason: it re-pressed Fay, restored in arm 4, whose button stays disabled because the stubbed list never repaints the row away. Arm 7 now presses a fresh working row (Kim).

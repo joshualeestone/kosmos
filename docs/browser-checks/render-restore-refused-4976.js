@@ -41,6 +41,7 @@ const AGENTS = [
   { name: 'fay9', shownAs: 'Fay', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
   { name: 'ned9', shownAs: 'Ned', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
   { name: 'oz9', shownAs: 'Oz', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
+  { name: 'kim9', shownAs: 'Kim', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
 ];
 const WHY3 = 'Oz ran on an account whose folder is gone (/Users/x/.kosmos-accounts/o), so restoring it now would start it pointing at a directory that no longer exists. Add that account back under the same name first, then restore.';
 const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not restore it. Try again in a moment.';
@@ -76,6 +77,7 @@ const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not r
         return Promise.resolve({ ok: false, status: 500, json: async () => { throw new Error('no body'); } });
       }
       if (url.indexOf('/api/agent/fay9/restore') !== -1) return Promise.resolve({ ok: true, json: async () => ({ outcome: 'restored' }) });
+      if (url.indexOf('/api/agent/kim9/restore') !== -1) return Promise.resolve({ ok: true, json: async () => ({ outcome: 'restored' }) });
       return realFetch(u, opts);
     };
     if (typeof paintRemoved !== 'function') return { error: 'paintRemoved is not a function' };
@@ -123,7 +125,9 @@ const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not r
     await wait();
     const leftMsg = now();
     showTab('agents'); await wait();
-    const fay2 = btnOf('Fay');
+    /* A FRESH working row (first run, 00:38): Fay restored in arm 4 keeps a disabled "Restoring…" button here,
+       because the stubbed list never changes so the row is never repainted away; a click on it does nothing. */
+    const fay2 = btnOf('Kim');
     if (fay2) { fay2.click(); await wait(); }
     const wrap = document.getElementById('removed-wrap');
     const s7 = { leftMsg, msg: now(), pressed: !!fay2, ozTitle: oz.getAttribute('title') || '', wrapShown: !!wrap && !wrap.hidden && !document.getElementById('removed-list').hidden };
@@ -158,10 +162,10 @@ const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not r
     if (!r.s6.msg.startsWith(refusal2)) problems.push('6: a second refusal does not lead the region: ' + JSON.stringify(r.s6.msg));
     if (r.s6.nedTitle !== refusal2) problems.push('6: the second refused row does not carry its own reason: ' + JSON.stringify(r.s6.nedTitle));
     if (r.s7.leftMsg !== '') problems.push('7: the removed-list message stood under Settings: ' + JSON.stringify(r.s7.leftMsg));
-    if (!r.s7.pressed) problems.push('7: the Fay row was not found after the tab round-trip');
+    if (!r.s7.pressed) problems.push('7: the Kim row was not found after the tab round-trip');
     // Review 3: click() works on hidden rows, so the arm must prove the list is actually on screen again.
     if (!r.s7.wrapShown) problems.push('7: the removed list is not on screen after the round-trip, so the press measured a hidden page');
-    if (!/^Starting Fay again/.test(r.s7.msg)) problems.push('7: the working restore after the round-trip does not lead: ' + JSON.stringify(r.s7.msg));
+    if (!/^Starting Kim again/.test(r.s7.msg)) problems.push('7: the working restore after the round-trip does not lead: ' + JSON.stringify(r.s7.msg));
     if (/Not restored:/.test(r.s7.msg)) problems.push('7: a refusal held from before the trip, or one that landed off-tab, reappeared: ' + JSON.stringify(r.s7.msg));
     if (/cannot be restored yet/.test(r.s7.msg)) problems.push('7: the blocked explanation cleared by the tab leave reappeared: ' + JSON.stringify(r.s7.msg));
     if (r.s7.ozTitle !== 'Not restored: ' + WHY3) problems.push('7: the off-tab refusal is not on its row either: ' + JSON.stringify(r.s7.ozTitle));
