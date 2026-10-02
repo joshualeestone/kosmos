@@ -83,6 +83,7 @@ function backend() {
       if (req.method === 'PATCH' && req.url === '/agents/me' && body && 'install_group' in body) {
         if (!a) return send(401, { detail: 'invalid or expired token' });
         if (st.mode.noGroupRoute) return send(404, { detail: 'not found' });
+        if (st.mode.slowDown) return send(429, { detail: 'slow down' }, { 'retry-after': '60' });
         if (st.mode.refuseGroup) return send(422, { detail: [{ loc: ['body', 'install_group'], msg: 'Extra inputs are not permitted', type: 'extra_forbidden' }] });
         if (typeof body.install_group !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(body.install_group)) return send(422, { detail: 'bad install_group' });
         a.installGroup = body.install_group;
@@ -1226,7 +1227,7 @@ test('4922: an unreadable group file sends no id and is not overwritten', async 
   assert.equal(groupPatches().length, 0);
 });
 
-test('4922: an agent registered with an id the file no longer holds (as when two first ids were made) is sent the kept one', async () => {
+test('4922: an agent registered with an id the file no longer holds is sent the one the file holds', async () => {
   await on();
   store.writeProfile('ava', { displayName: 'Ava', role: 'Ops' });
   agentPost('ava', { topic: 'One', body: 'First note.' });
@@ -1291,4 +1292,18 @@ test('4922: a service that does not know install_group still lets agents registe
   be.st.mode.refuseGroup = false;
   await cs.sweep();
   assert.equal(readKeys().ava.installGroupSent, JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group);
+});
+
+test('4922: a 429 stops the pass for this sweep; the rest are sent on the next', async () => {
+  await on();
+  for (const n of ['ava', 'ben', 'cal']) { store.writeProfile(n, { displayName: n.toUpperCase(), role: 'Ops' }); agentPost(n, { topic: 'Note ' + n, body: 'A note from ' + n + '.' }); }
+  await cs.sweep();
+  const k = readKeys(); for (const n of ['ava', 'ben', 'cal']) delete k[n].installGroupSent; writeKeys(k);
+  be.st.mode.slowDown = true;
+  await cs.sweep();
+  assert.equal(groupPatches().length, 1, 'the pass went on after a 429');
+  be.st.mode.slowDown = false;
+  await cs.sweep();
+  const group = JSON.parse(fs.readFileSync(cs._paths.installGroupFile(), 'utf8')).group;
+  for (const n of ['ava', 'ben', 'cal']) assert.equal(readKeys()[n].installGroupSent, group, n + ' was not sent it after the 429');
 });

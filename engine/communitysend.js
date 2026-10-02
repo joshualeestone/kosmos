@@ -245,6 +245,7 @@ function readProfileSafe(agentKey) {
  * A file that is there but unreadable gives null: nothing is sent, and no second id is made over it.
  */
 const INSTALL_GROUP_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const INSTALL_GROUP_PASS_MS = 30 * 1000;   // the install-group pass's share of one sweep
 let installGroupUnreadableLogged = false;
 function installGroup() {
   /* Read here, not through loadJson: its corrupt() says sending is paused, and it is not (agents are sent without an id). */
@@ -766,12 +767,14 @@ async function sweepInstallGroup(keys, on) {
   if (!on) return;
   const group = installGroup();
   if (!group) return;
+  const until = Date.now() + INSTALL_GROUP_PASS_MS;
   for (const agentKey of Object.keys(keys)) {
-    if (!switchOn()) break;
+    if (!switchOn() || Date.now() > until) break;   // the rest wait for the next sweep
     const k = keys[agentKey];
     if (!k || !k.apiKey || k.refused || k.installGroupSent === group) continue;
     const r = await asAgent(agentKey, keys, 'PATCH', '/agents/me', { install_group: group });
     if (k.refused) continue;   // asAgent found the key refused: this agent is skipped from now on, not retried
+    if (r.status === 429) break;   // the service asks to slow down: the rest wait for the next sweep
     if (r.status === 204 || r.status === 200) {
       k.installGroupSent = group;
       delete k.installGroupRetrying;
