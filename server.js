@@ -183,22 +183,16 @@ function scanCacheInvalidate() { scanCache = { at: 0, result: null }; }
    deliberately never walks. It therefore needs its OWN cache: reusing scanCache would
    either leak the TCC roots into the auto poll or hide them from the import flow. Fresh
    within SCAN_CACHE_MS; a scan that throws yields null so callers refuse rather than read. */
-let importScanCache = { at: 0, result: null };
-function getImportScan() {
-  const now = Date.now();
-  if (importScanCache.result && now - importScanCache.at < SCAN_CACHE_MS) return importScanCache.result;
-  let out = null;
-  try {
-    out = discover.scan({ importScan: true });
-    /* #3/#2125: do NOT cache a PARTIAL result. scan() returns scanning:true when the TCC-root
-       rows are not ready yet (the app-identity hatch has been asked and has not answered); caching
-       that would keep serving the TCC-less list for SCAN_CACHE_MS. Leaving it uncached means the
-       front-end's retry re-runs scan(), which picks up the scan-result.json the hatch has since
-       written and returns the complete list. A complete result (scanning falsey) caches normally. */
-    if (out && !out.scanning) importScanCache = { at: now, result: out };
-  } catch { out = null; }
-  return out;
-}
+/* kosmos#2461: the cache now lives in engine/importscan.js, which also remembers every file any scan
+   offered, until a FULL scan no longer offers it. So a file the list showed from Downloads/Documents/
+   Desktop can still be added after the 30 s cache expires, when a re-scan comes back partial or without
+   those folders (the hatch's answer is consumed on read and must be asked for again). */
+const importScan = require('./engine/importscan').createImportScan({
+  scan: () => discover.scan({ importScan: true }),
+  now: () => Date.now(),
+  cacheMs: SCAN_CACHE_MS,
+});
+function getImportScan() { return importScan.get(); }
 const connect = require('./engine/connect');
 const machine = require('./engine/machine');
 const a11ystatus = require('./engine/a11ystatus');
@@ -946,6 +940,7 @@ const recordGuideOutcome = guidestate.makeRecorder({
 const heartbeat = require('./engine/heartbeat');
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const agentnudge = require('./engine/agentnudge'); // #4544: the Prompter's nudge to the AGENT (an idle agent that still has open work)
+const replynudge = require('./engine/replynudge'); // #4951: tell an idle agent its community post has new comments, once per comment
 const prompternudge = require('./engine/prompternudge'); // #3508: the Prompter's local in-app nudge store (the delivery half #2623 removed)
 const class1autohandle = require('./engine/class1-autohandle'); // #2808 class-1 (c): invisible auto-handle
 const connlostHeal = require('./engine/connlost-heal'); // #3410 PR 2b: nudge a network-wedged agent when the network is back
@@ -6452,6 +6447,8 @@ const server = http.createServer(async (req, res) => {
       currentVersion: st.currentVersion,
       declined: st.declined === true,
       sections: (st.sections || []).map((s) => s.heading),
+      replacing: st.replacing === true,   // #4890: the click replaces Kosmos's own older, unedited copy
+      updating: st.updating === true,     // #4890: the click rewrites an existing marked block
       span: st.spanNext || null,
       hash: st.hash || null,
     });
@@ -6494,9 +6491,13 @@ const server = http.createServer(async (req, res) => {
       return {
         name: a.name || a.sessionName,
         sessionName: a.sessionName,
-        state: st.declined === true && st.state === 'refresh' ? 'declined' : st.state,
-        because: st.because || null,
+        /* #4890: what the fleet click leaves for the agent's own page (doctrine.fleetLeaves), the list says so. */
+        /* In the click's order (refresh-fleet below): a Not now first, then what the click leaves, then the plan. */
+        state: st.declined === true && st.state === 'refresh' ? 'declined' : doctrine.fleetLeaves(st) ? 'could_not' : st.state,
+        because: st.declined === true && st.state === 'refresh' ? (st.because || null) : (doctrine.fleetLeaves(st) || st.because || null),
         sections: (st.sections || []).map((s) => s.heading),
+        replacing: st.replacing === true,   // #4890, as GET /doctrine
+        updating: st.updating === true,
       };
     });
     sendJson(res, 200, { currentVersion: require('./engine/defaults').DOCTRINE_VERSION, agents: rows });
@@ -6932,7 +6933,7 @@ const server = http.createServer(async (req, res) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; } catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
         const r = teamseed.specs({ team: key, names: body.names, project: body.project, checkTaken: body.check === true,
-          provider: body.provider, account: body.account });   // #4719: one choice for the whole team
+          provider: body.provider, account: body.account, model: body.model });   // #4719/#4935: one choice for the whole team
         if (!r.ok) {
           const code = r.unavailable ? 503 : (r.notFound ? 404 : 400);   // flags, never the English (round 1)
           sendJson(res, code, { error: r.because });
@@ -7679,7 +7680,10 @@ const server = http.createServer(async (req, res) => {
     if (!session) { sendJson(res, 409, { error: 'this agent is not running' }); return; }
     const snap = handoffFileSnap(session);
     let delivery;
-    try { delivery = await chat.deliverAsync(name, handoffRestart.pickupPrompt(snap.path), safeRoster(), undefined, undefined); }
+    /* #4959: the pickup is the board's own line after a restart (the handoff twin of the wake hello), so it goes
+       through the shared-quota gate like every automatic sender (#4588). A held verdict is COULD_NOT, answered 409
+       below, and the page shows its manual line. */
+    try { delivery = await chat.deliverAutomaticAsync(name, handoffRestart.pickupPrompt(snap.path), safeRoster(), undefined, undefined); }
     catch (err) { sendJson(res, 500, { error: 'we could not reach this agent', detail: String(err && err.message || err) }); return; }
     sendJson(res, delivery.state === chat.DELIVERY.COULD_NOT ? 409 : 200, { delivery, handoffPath: snap.path });
     return;
@@ -8345,6 +8349,11 @@ const server = http.createServer(async (req, res) => {
           sendJson(res, 429, { error: 'you have written to the community ' + communityCapFor(agentId) + ' times in the last hour, so Kosmos is pausing your posts and comments. Do not try again this hour' }); return;
         }
         candidate.agent = agentId;
+        // #4947: will this post wait past the service's daily post cap? Asked before the store write. The ON period's start
+        // is recorded by #4938's recordPeriodStart just below (postWaits' willSend records the same first-writer-wins
+        // start, so whichever runs first wins and the other changes nothing).
+        let later = false;
+        try { later = communitysend.postWaits(agentId); } catch { later = false; }
         // The agent path does NOT set a board: the category taxonomy is the site's
         // controlled inventory, assigned there, not free text from an agent.
         let r;
@@ -8363,7 +8372,7 @@ const server = http.createServer(async (req, res) => {
         // against it are bounded by the per-agent hourly cap above (10 by default), and
         // by the community server's own feedguard pass and per-agent daily cap. The store
         // keeps the true status for the moderator surface.
-        sendJson(res, 200, { ok: true, status: r.status === 'published' ? 'published' : 'held', id: r.id });
+        sendJson(res, 200, { ok: true, status: r.status === 'published' ? 'published' : 'held', id: r.id, ...(later && r.status === 'published' ? { later: true } : {}) });   // a held post is not going yet at all
         if (r.status === 'published') communitySendSoon();   // #4938
       })
       .catch((e) => { console.error('FAIL /api/community/post (body): ' + (e && e.message || e)); sendJson(res, 500, { error: 'we could not submit that post' }); });
@@ -11546,14 +11555,14 @@ const server = http.createServer(async (req, res) => {
      subset check against this snapshot, so if a TCC-root item it serves is NOT
      here, that check is permanently false and a legitimate dismiss silently
      re-shows the whole scan block for anyone who granted file access. So the
-     snapshot reuses the WARM `importScanCache` (populated by the board's own
-     scan-import polls) when present.
+     snapshot reuses the WARM import cache, `importScan.warm()`, populated by the board's own
+     scan-import polls, when present.
 
      Each population is drawn from ITS OWN source, so the snapshot never depends on
      one scan being a superset of another (an implicit root-ordering assumption a
      future change could quietly break): the auto board population comes from the
      auto scan (a warm `scanCache` when present, else one bounded TCC-free walk),
-     and the TCC-inclusive import population from the warm `importScanCache`.
+     and the TCC-inclusive import population from the warm import cache (`importScan.warm()`).
 
      ⚠️ THE IMPORT CACHE IS READ WARM-ONLY -- a dismiss is a button click and must
      NEVER trigger a fresh `scan({importScan:true})`, which would pop the macOS
@@ -11561,7 +11570,7 @@ const server = http.createServer(async (req, res) => {
      it costs no more than a single board poll, which runs every few seconds anyway;
      the auto scan is a fresh walk only when its cache is cold (the granted case,
      where the board polls scan-import rather than scan-agents). Residual: TCC-root
-     items live ONLY in `importScanCache` (the auto scan is TCC-free by design), so
+     items live ONLY in the import cache (`importScan.warm()`) (the auto scan is TCC-free by design), so
      such an item is snapshotted only when the IMPORT cache is warm; if it is cold
      at the instant of the click (the board has not polled scan-import within
      SCAN_CACHE_MS), the item can miss the snapshot and re-show once, and the next
@@ -11581,9 +11590,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (autoScan) { try { snap.push(...discover.candidateDirs(autoScan)); } catch { /* ignore */ } }
     /* The TCC-inclusive import population, warm cache ONLY (see above). */
-    if (importScanCache.result && (now - importScanCache.at) < SCAN_CACHE_MS) {
-      try { snap.push(...discover.candidateDirs(importScanCache.result)); } catch { /* ignore */ }
-    }
+    { const warm = importScan.warm();
+      if (warm) { try { snap.push(...discover.candidateDirs(warm)); } catch { /* ignore */ } } }
     /* `dismiss()` de-dupes what it is handed, so no Set wrapper is needed here. */
     try { discover.dismiss(snap); }
     catch { sendJson(res, 500, { ok: false, because: 'we could not remember that' }); return; }
@@ -13911,7 +13919,10 @@ const server = http.createServer(async (req, res) => {
      Residual (accepted): O_NOFOLLOW and the lstat check guard the FINAL component only, so
      an intermediate directory swapped to a symlink after scan time would be followed. That
      is outside the threat model here -- loopback-only, board-token-gated, single-user home;
-     anyone who can rename a directory in your home already runs as you. */
+     anyone who can rename a directory in your home already runs as you.
+     kosmos#2461: membership now also honours a file a scan offered earlier, until a FULL scan no longer
+     offers it (engine/importscan.js), so that residual window is no longer bounded by the 30 s cache. The
+     request's path is still never trusted, and every guard below still runs on every add. */
   if (pathname === '/api/agent-import-file' && req.method === 'POST') {
     readBody(req)
       .then((buf) => {
@@ -13928,8 +13939,7 @@ const server = http.createServer(async (req, res) => {
            lives in a TCC folder the auto scan never walks, so it would never be a member
            there. A scan that cannot run leaves `known` false, so the route refuses rather
            than reading. */
-        const scan = getImportScan();
-        const known = !!(scan && Array.isArray(scan.importable) && scan.importable.some((c) => c && c.file === file));
+        const known = importScan.known(file);   // kosmos#2461: any file a scan offered, unless a FULL scan has since lacked it
         if (!known) {
           sendJson(res, 200, { ok: false, because: 'that file is not one we found on this computer to import' });
           return;
@@ -14727,6 +14737,20 @@ const server = http.createServer(async (req, res) => {
          */
         let chose = (typeof body.chose === 'string' && !chat.messageProblem(body.chose))
           ? body.chose : null;
+        /* #4959: `automatic: true` marks a message the board sends FOR the person (the restart wake 'hello'),
+           not one they typed. It goes through chat.deliverAutomaticAsync, the gate every other automatic sender
+           uses (#4588), so a Gemini (Google subscription) agent is not typed into while this machine's shared
+           quota is out. Exactly `true` or absent: any other value is refused rather than ignored (#4889: a flag
+           read loosely is a flag nobody can trust). And plain text only, since a menu answer, a reply or an
+           attachment is always the person's own act. */
+        if (body.automatic !== undefined && body.automatic !== true) {
+          throw new Error('automatic is true or left out');
+        }
+        const automatic = body.automatic === true;
+        if (automatic && (body.chose !== undefined || (body.reply_to !== undefined && body.reply_to !== null)
+          || body.attachment || (Array.isArray(body.attachments) && body.attachments.length))) {
+          throw new Error('an automatic message is plain text');
+        }
 
         // The write gate FIRST, then the expensive look. `knownAgent` is a
         // `list-panes`; `safeRoster` is that plus a `capture-pane` per agent —
@@ -14946,8 +14970,19 @@ const server = http.createServer(async (req, res) => {
            person's words reach deliver unchanged, so their length budget and the paused-agent command check see
            exactly what they typed. The pane gets the same bytes: '[bracket] (answering: "...") words'. */
         const envelope = replied.quote ? opPrefix + ' ' + replied.quote.trim() : opPrefix;
-        const delivery = await chat.deliverAsync(name, body.text, roster, envelope,
-          (attachments.wireNote(files.recs) || '') + reactionNote);
+        const delivery = await (automatic ? chat.deliverAutomaticAsync : chat.deliverAsync)(name, body.text, roster,
+          envelope, (attachments.wireNote(files.recs) || '') + reactionNote);
+        /* #4959: answered 200 with the held verdict, like every delivery this route answers (the verdict, not the status,
+           says what happened). The handoff pickup route answers its held verdict 409, as it answers every COULD_NOT;
+           a client reads delivery.held on either. */
+        /* #4959: a held automatic message typed nothing, so it is not filed in the thread either (a 'hello' bubble
+           for a hello the agent never got would be the false record). The verdict goes back as it is, held and
+           heldUntil included, and the caller treats anything but placed as not said. */
+        if (automatic && delivery && delivery.held === true) {
+          sendJson(res, 200, { delivery, recorded: false,
+            recordedBecause: 'held: nothing was typed while the shared quota is out, so nothing was kept' });
+          return;
+        }
         /* Only PLACED counts as told. The note is the tail of the wire, so an UNCONFIRMED
            send (a paste that failed part-way, a pane that changed before Enter) is the case
            most likely to have lost it. Telling twice costs one extra note; not telling is
@@ -19710,6 +19745,37 @@ function start(port = PORT) {
       if (fedTick && typeof fedTick.unref === 'function') fedTick.unref();
       const heartbeatFirst = setTimeout(heartbeatTick, 0);
       if (heartbeatFirst && typeof heartbeatFirst.unref === 'function') heartbeatFirst.unref();
+      /* #4951: new comments on an agent's own community post: one line to the idle agent, once per comment
+         (engine/replynudge.js holds the gates and is tested there). Shares the Prompter's agent-nudge switch, brake and
+         board-wide hour log (AGENT_NUDGE_SENT). One pass at a time; a pass that is still running when the next is due
+         is skipped, not stacked. unref'd, and first run one interval after boot, off the listen path. */
+      const REPLY_NUDGE_BOOK = new Map();
+      const REPLY_NUDGE_ROTATION = { after: null };   // review 8: each pass starts after the last agent counted
+      const REPLY_NUDGE_IDLE_SEEN = new Map();   // review 14: an agent is nudged only if it was idle at the pass before too
+      let replyNudgeRunning = false;
+      const replyNudgeTick = setInterval(() => {
+        if (replyNudgeRunning) return;
+        replyNudgeRunning = true;
+        replynudge.tick({
+          allowed: () => liveExecution.liveExecutionAllowed(), env: process.env,
+          prompterOn: () => heartbeatSetting.read().on === true,
+          switchOn: () => communitysend.switchOn(),
+          roster: () => safeRoster(), readProjects: () => projects.readAll(),
+          readLimit: () => limits.read(), limitDefaults: limits.DEFAULTS,
+          fresh: (session) => communityread.freshReplies(session),
+          marksNow: (session) => communityread.marksStamp(session),
+          readingNow: (session) => communityread.readingNow(session),   // review 12
+          idleSince: (session) => { const r = selfreport.read(session); const t = r && r.found && r.state === 'idle' ? Date.parse(r.at) : NaN; return Number.isFinite(t) ? t : null; },   // review 15
+          readNudged: (session) => replynudge.readNudged(store.ROOT, session),
+          writeNudged: (session, set) => replynudge.writeNudged(store.ROOT, session, set),
+          book: REPLY_NUDGE_BOOK, sent: AGENT_NUDGE_SENT, rotation: REPLY_NUDGE_ROTATION, idleSeen: REPLY_NUDGE_IDLE_SEEN,
+          quotaHeld: (session, roster) => require('./engine/agyquota').heldForQuota(session, roster, Date.now()) !== null,
+          deliver: (session, text, r) => chat.deliverAutomatic(session, text, r, undefined, undefined),
+          DELIVERY: chat.DELIVERY,
+          log: (r) => process.stdout.write(`reply-nudge: ${r.name} (${r.session}) ${r.act}${r.delivery ? ' delivery=' + r.delivery : ''} - ${r.because}\n`),
+        }).catch(() => null).finally(() => { replyNudgeRunning = false; });
+      }, replynudge.REPLY_NUDGE_INTERVAL_MS);
+      if (replyNudgeTick && typeof replyNudgeTick.unref === 'function') replyNudgeTick.unref();
       resolve(server);
     };
     server.once('error', onError);
