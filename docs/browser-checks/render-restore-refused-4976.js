@@ -125,7 +125,8 @@ const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not r
     showTab('agents'); await wait();
     const fay2 = btnOf('Fay');
     if (fay2) { fay2.click(); await wait(); }
-    const s7 = { leftMsg, msg: now(), pressed: !!fay2, ozTitle: oz.getAttribute('title') || '' };
+    const wrap = document.getElementById('removed-wrap');
+    const s7 = { leftMsg, msg: now(), pressed: !!fay2, ozTitle: oz.getAttribute('title') || '', wrapShown: !!wrap && !wrap.hidden && !document.getElementById('removed-list').hidden };
     return { s1, s2, s3, s4, s5, s6, s7 };
   }, { agents: AGENTS, why: WHY, why2: WHY2, why3: WHY3 });
 
@@ -158,6 +159,8 @@ const WHY2 = 'we could not check which agents use Ned\'s folder, so we did not r
     if (r.s6.nedTitle !== refusal2) problems.push('6: the second refused row does not carry its own reason: ' + JSON.stringify(r.s6.nedTitle));
     if (r.s7.leftMsg !== '') problems.push('7: the removed-list message stood under Settings: ' + JSON.stringify(r.s7.leftMsg));
     if (!r.s7.pressed) problems.push('7: the Fay row was not found after the tab round-trip');
+    // Review 3: click() works on hidden rows, so the arm must prove the list is actually on screen again.
+    if (!r.s7.wrapShown) problems.push('7: the removed list is not on screen after the round-trip, so the press measured a hidden page');
     if (!/^Starting Fay again/.test(r.s7.msg)) problems.push('7: the working restore after the round-trip does not lead: ' + JSON.stringify(r.s7.msg));
     if (/Not restored:/.test(r.s7.msg)) problems.push('7: a refusal held from before the trip, or one that landed off-tab, reappeared: ' + JSON.stringify(r.s7.msg));
     if (/cannot be restored yet/.test(r.s7.msg)) problems.push('7: the blocked explanation cleared by the tab leave reappeared: ' + JSON.stringify(r.s7.msg));

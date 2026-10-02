@@ -75,3 +75,4 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
 - NIT taken: the check now retries Carl while his refusal is the held one (arm 5, asserts the region), and arm 7
   covers a refusal landing off-tab plus a working restore after the round-trip (asserts neither the off-tab refusal
   nor the cleared blocked explanation reappears; the off-tab refusal is on its row).
+- (Review 3 tail) Arm 7 asserts the removed list is visible after the round-trip (click works on hidden rows). Not taken: dropping "Not restored." from the aria-label; the visible text must stay in the accessible name (label-in-name), and hearing it twice is the cost.
