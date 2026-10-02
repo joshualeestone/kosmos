@@ -8,12 +8,15 @@
  * Drives the real `paintRemoved()` and the real Restore click against a stubbed /api/removed and a stubbed
  * /api/agent/<name>/restore (no board), and reads the rendered row and #removed-msg.
  *
- * Arms:
- *   refused  : 400 { outcome: 'refused', because } -> the row reads "Not restored" and #removed-msg carries the
- *              reason, first letter raised. No "Try again" anywhere.
- *   CONTROL  : a failure with NO reason (a 500 with no body) -> "Restore failed. Try again." as before, and
- *              #removed-msg does not carry the previous arm's reason. Without this a page that wrote any old sentence
- *              would pass.
+ * One press sequence on one page, never clearing #removed-msg between presses (review 1: a check that clears the
+ * region itself cannot see a page that leaves a stale sentence up or wipes a true one):
+ *   1 refused   : 400 { outcome: 'refused', because } -> the row reads "Not restored", its accessible name says what
+ *                 pressing it does, and #removed-msg reads "Not restored: <because>" (the engine's own words).
+ *   2 CONTROL   : a failure with NO reason (a 500, no body) -> "Restore failed. Try again." on ITS row, and the
+ *                 region still carries row 1's refusal (still true: that row is still not restored).
+ *   3 blocked   : pressing an unavailable Restore leads with its explanation and KEEPS row 1's refusal.
+ *   4 working   : a Restore that works says "Starting <name> again" and keeps BOTH held sentences (both rows are
+ *                 still listed and both are still true). Nothing reappears that was not on screen just before.
  *
  * Run:
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-restore-refused-4976.js
@@ -29,10 +32,13 @@ catch {
 }
 
 const PAGE = nodePath.join(__dirname, '..', '..', 'web', 'index.html');
-const WHY = "carl's folder is now connected as dan9, and one folder holds one agent. Remove dan9 first to restore Carl.";
+/* A real engine sentence (engine/remove.js restoreInner, #2609), not invented text (review 1). */
+const WHY = 'Carl ran on an account whose folder is gone (/Users/x/.kosmos-accounts/c), so restoring it now would start it pointing at a directory that no longer exists. Add that account back under the same name first, then restore.';
 const AGENTS = [
   { name: 'carl9', shownAs: 'Carl', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
   { name: 'mia9', shownAs: 'Mia', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
+  { name: 'gone9', shownAs: 'Gone', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: true },
+  { name: 'fay9', shownAs: 'Fay', removedAt: '2026-10-01T00:00:00Z', stopped: true, accountFolderGone: false },
 ];
 
 (async () => {
@@ -58,6 +64,7 @@ const AGENTS = [
       if (url.indexOf('/api/agent/mia9/restore') !== -1) {
         return Promise.resolve({ ok: false, status: 500, json: async () => { throw new Error('no body'); } });
       }
+      if (url.indexOf('/api/agent/fay9/restore') !== -1) return Promise.resolve({ ok: true, json: async () => ({ outcome: 'restored' }) });
       return realFetch(u, opts);
     };
     if (typeof paintRemoved !== 'function') return { error: 'paintRemoved is not a function' };
@@ -72,30 +79,39 @@ const AGENTS = [
     if (!msg) return { error: 'there is no #removed-msg' };
     const carl = btnOf('Carl');
     const mia = btnOf('Mia');
-    if (!carl || !mia) return { error: 'a Restore control is missing: ' + JSON.stringify({ carl: !!carl, mia: !!mia }) };
-    msg.textContent = '';
-    carl.click();
-    await new Promise((res) => setTimeout(res, 80));
-    const refused = { button: (carl.textContent || '').trim(), msg: (msg.textContent || '').trim(), disabled: carl.disabled };
-    msg.textContent = '';
-    mia.click();
-    await new Promise((res) => setTimeout(res, 80));
-    const plain = { button: (mia.textContent || '').trim(), msg: (msg.textContent || '').trim() };
-    return { refused, plain };
+    const fay = btnOf('Fay');
+    const gone = [...document.querySelectorAll('#removed-list [data-restore-blocked]')].find((x) => (x.dataset.shownAs || '') === 'Gone');
+    if (!carl || !mia || !fay || !gone) return { error: 'a Restore control is missing: ' + JSON.stringify({ carl: !!carl, mia: !!mia, fay: !!fay, gone: !!gone }) };
+    const now = () => (msg.textContent || '').trim();
+    const wait = () => new Promise((res) => setTimeout(res, 120));
+    carl.click(); await wait();
+    const s1 = { button: (carl.textContent || '').trim(), label: carl.getAttribute('aria-label') || '', msg: now(), disabled: carl.disabled };
+    mia.click(); await wait();
+    const s2 = { button: (mia.textContent || '').trim(), msg: now() };
+    gone.click(); await wait();
+    const s3 = { msg: now() };
+    fay.click(); await wait();
+    const s4 = { msg: now() };
+    return { s1, s2, s3, s4 };
   }, { agents: AGENTS, why: WHY });
 
   await browser.close();
   const problems = [];
   if (r.error) problems.push(r.error);
   else {
-    const want = WHY.charAt(0).toUpperCase() + WHY.slice(1);
-    if (r.refused.button !== 'Not restored') problems.push('a refused Restore reads ' + JSON.stringify(r.refused.button) + ', not "Not restored"');
-    if (r.refused.msg !== want) problems.push('the refusal reason is not in #removed-msg as the engine wrote it: ' + JSON.stringify(r.refused.msg));
-    if (/try again/i.test(r.refused.button + ' ' + r.refused.msg)) problems.push('a refusal a retry cannot clear still says "Try again"');
-    if (r.refused.disabled) problems.push('the refused row\'s Restore was left disabled');
-    // CONTROL: a failure with no reason keeps the old, true sentence and does not borrow a reason.
-    if (r.plain.button !== 'Restore failed. Try again.') problems.push('CONTROL: a reason-less failure reads ' + JSON.stringify(r.plain.button));
-    if (/dan9|one folder/i.test(r.plain.msg)) problems.push('CONTROL: a reason-less failure wrote a refusal reason: ' + JSON.stringify(r.plain.msg));
+    const refusal = 'Not restored: ' + WHY;
+    if (r.s1.button !== 'Not restored') problems.push('1: a refused Restore reads ' + JSON.stringify(r.s1.button) + ', not "Not restored"');
+    if (!/Restore Carl again/.test(r.s1.label)) problems.push('1: the refused control\'s name does not say what pressing it does: ' + JSON.stringify(r.s1.label));
+    if (r.s1.msg !== refusal) problems.push('1: #removed-msg is not the engine\'s reason, prefixed: ' + JSON.stringify(r.s1.msg));
+    if (/try again/i.test(r.s1.button)) problems.push('1: a refusal a retry cannot clear still says "Try again" on its row');
+    if (r.s1.disabled) problems.push('1: the refused row\'s Restore was left disabled');
+    if (r.s2.button !== 'Restore failed. Try again.') problems.push('2 CONTROL: a reason-less failure reads ' + JSON.stringify(r.s2.button));
+    if (r.s2.msg !== refusal) problems.push('2 CONTROL: a reason-less failure changed the region (it must neither invent a reason nor wipe row 1\'s true one): ' + JSON.stringify(r.s2.msg));
+    if (!/^Gone cannot be restored yet/.test(r.s3.msg)) problems.push('3: an unavailable press does not lead with its explanation: ' + JSON.stringify(r.s3.msg));
+    if (r.s3.msg.indexOf(refusal) === -1) problems.push('3: an unavailable press wiped row 1\'s refusal, which is still true: ' + JSON.stringify(r.s3.msg));
+    if (!/^Starting Fay again/.test(r.s4.msg)) problems.push('4: a working restore does not lead with "Starting Fay again": ' + JSON.stringify(r.s4.msg));
+    if (r.s4.msg.indexOf(refusal) === -1) problems.push('4: a working restore wiped row 1\'s refusal, which is still true: ' + JSON.stringify(r.s4.msg));
+    if (!/Gone cannot be restored yet/.test(r.s4.msg)) problems.push('4: a working restore dropped the blocked explanation while Gone is still blocked: ' + JSON.stringify(r.s4.msg));
   }
   console.log('  ' + JSON.stringify(r));
   if (problems.length) {
@@ -103,7 +119,7 @@ const AGENTS = [
     for (const p of problems) console.error('  FAIL  ' + p);
     process.exit(1);
   }
-  console.log('render-restore-refused-4976: a refused Restore says "Not restored" and shows the engine\'s reason; a failure with no reason still says "Restore failed. Try again."');
+  console.log('render-restore-refused-4976: a refused Restore says "Not restored" and shows the engine\'s reason, which stays up while true through a reason-less failure, an unavailable press and a working restore.');
 })().catch((err) => {
   console.error('FAIL  render-restore-refused-4976: the check itself threw: ' + (err && err.message ? err.message.split('\n')[0] : err));
   process.exit(1);

@@ -26,3 +26,21 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
   (a reason-less 500 keeps "Restore failed. Try again." and writes no reason). Queued on Agent1s.
 - browser-checks-reason-grep.test.js counts updated deliberately (+2 finding sites, +1 launch catch), measured.
 - Page script compile-checked.
+
+## Review 1 (23:48 CDT): 0 BLOCKER, 2 SHOULD-FIX, 3 NITs, all taken
+- SHOULD-FIX: the refusal was a THIRD writer to #removed-msg outside the re-assert bookkeeping: it left the blocked
+  explanation held (so a later working Restore reprinted a sentence last seen two presses ago), and the explain
+  handler and a working Restore wiped the refusal while its row still read "Not restored". Now held as
+  RESTORE_REFUSED_SAID / _FOR, re-asserted by all three writers while its row is listed (restoreRefusedStill),
+  retired when that row restores, cleared with the others on the arrival. The refused branch re-asserts the blocked
+  explanation through restoreBlockedStill (the success branch's own scan).
+- SHOULD-FIX: the check cleared #removed-msg between arms, so its CONTROL could not see a stale or wiped sentence.
+  Rewritten as one press sequence (refused, reason-less, unavailable, working) with no clearing, asserting after
+  each press that every still-true sentence is on screen and nothing reappears.
+- NIT: the first-letter raise turned a session name into a name that does not exist ("carl9" -> "Carl9"). Now
+  "Not restored: <because>", the engine's words unchanged.
+- NIT: the comment and the check presented #4896's refusal as current; the check now uses the real #2609 account
+  sentence and the comment says "once #4896 lands".
+- NIT: the refused button's accessible name says what pressing it does ("Not restored. Restore Carl again").
+  Not taken: re-announcing an identical repeat refusal (clear then set on the next frame); a repeat press of a
+  refusal that cannot clear is not news.
