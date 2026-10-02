@@ -85,9 +85,9 @@ const AGENTS = [
     const now = () => (msg.textContent || '').trim();
     const wait = () => new Promise((res) => setTimeout(res, 120));
     carl.click(); await wait();
-    const s1 = { button: (carl.textContent || '').trim(), label: carl.getAttribute('aria-label') || '', msg: now(), disabled: carl.disabled };
+    const s1 = { button: (carl.textContent || '').trim(), label: carl.getAttribute('aria-label') || '', title: carl.getAttribute('title') || '', msg: now(), disabled: carl.disabled };
     mia.click(); await wait();
-    const s2 = { button: (mia.textContent || '').trim(), msg: now() };
+    const s2 = { button: (mia.textContent || '').trim(), msg: now(), carlTitle: carl.getAttribute('title') || '', miaTitle: mia.getAttribute('title') || '', miaLabel: mia.getAttribute('aria-label') || '' };
     gone.click(); await wait();
     const s3 = { msg: now() };
     fay.click(); await wait();
@@ -105,6 +105,10 @@ const AGENTS = [
     if (r.s1.msg !== refusal) problems.push('1: #removed-msg is not the engine\'s reason, prefixed: ' + JSON.stringify(r.s1.msg));
     if (/try again/i.test(r.s1.button)) problems.push('1: a refusal a retry cannot clear still says "Try again" on its row');
     if (r.s1.disabled) problems.push('1: the refused row\'s Restore was left disabled');
+    // Review 2: the region holds one refusal, so each refused row carries its own reason too.
+    if (r.s1.title !== refusal) problems.push('1: the refused row does not carry its own reason (title): ' + JSON.stringify(r.s1.title));
+    if (r.s2.carlTitle !== refusal) problems.push('2: row 1 lost its own reason after another row was pressed: ' + JSON.stringify(r.s2.carlTitle));
+    if (r.s2.miaTitle || r.s2.miaLabel) problems.push('2 CONTROL: a reason-less failure gave its row a refusal name or tooltip: ' + JSON.stringify([r.s2.miaLabel, r.s2.miaTitle]));
     if (r.s2.button !== 'Restore failed. Try again.') problems.push('2 CONTROL: a reason-less failure reads ' + JSON.stringify(r.s2.button));
     if (r.s2.msg !== refusal) problems.push('2 CONTROL: a reason-less failure changed the region (it must neither invent a reason nor wipe row 1\'s true one): ' + JSON.stringify(r.s2.msg));
     if (!/^Gone cannot be restored yet/.test(r.s3.msg)) problems.push('3: an unavailable press does not lead with its explanation: ' + JSON.stringify(r.s3.msg));

@@ -44,3 +44,17 @@ removed list is unreadable, and from #4896 another agent now holds the folder.
 - NIT: the refused button's accessible name says what pressing it does ("Not restored. Restore Carl again").
   Not taken: re-announcing an identical repeat refusal (clear then set on the next frame); a repeat press of a
   refusal that cannot clear is not news.
+
+## Review 2 (23:50 CDT): 0 BLOCKER, 4 SHOULD-FIX, 1 NIT, all taken
+- One held refusal (the most recent, like the blocked explanation): a second refused row replaced the first's reason
+  in the region. Each refused row now also carries its own reason as its title (hover and accessible description).
+- The refused aria-label outlived its state (a retry, a reason-less failure, a partial). Every press now removes the
+  row's aria-label and title first; only the refused branch sets them.
+- Leaving the Agents tab blanked #removed-msg but kept the held explanation and refusal, so the next writer
+  reprinted them from nowhere. showTab now nulls both (in a try: they are lets declared below showTab, and a showTab
+  during load would otherwise throw). The in-flight "Starting X again" is kept: it is still true.
+- The refused write was not gated on onAgentsTab(), so a refusal landing after the person left wrote under Settings.
+  Gated; still held for their return.
+- NIT: a partial outcome now retires that row's held refusal.
+- The check gained arms: the refused row's own reason, row 1 keeping it after another press, and the reason-less
+  row getting no refusal name or tooltip.

@@ -23085,6 +23085,17 @@ function showTab(tab) {
     // Projects, describing a list those screens do not show.
     const msg = document.getElementById('removed-msg');
     if (msg) msg.textContent = '';
+    /* #4976 review 2: the held explanation and refusal go with the region they were blanked from, or the next writer
+       reprints them from nowhere after the person comes back. The in-flight RESTORE_WAITING_SENTENCE is kept: its
+       restore is still running, so it is still true, and only its arrival retires it. */
+    /* In a try because these are `let`s declared far below showTab: a showTab reached while the script is still
+       loading would hit them before their declaration (a ReferenceError that would stop the page). */
+    try {
+      RESTORE_BLOCKED_SAID = null;
+      RESTORE_BLOCKED_SAID_FOR = null;
+      RESTORE_REFUSED_SAID = null;
+      RESTORE_REFUSED_SAID_FOR = null;
+    } catch { /* not declared yet: nothing has been said, so nothing is held */ }
     /* Same reason: it describes the agents screen and must not stand under
        Projects or Settings. */
     const rw = document.getElementById('restart-wrap');
@@ -41298,6 +41309,9 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
   const name = btn.dataset.restore;
   btn.disabled = true;
   btn.textContent = 'Restoring…';
+  /* #4976 review 2: a previous refusal's name and tooltip describe that press, not this one. */
+  btn.removeAttribute('aria-label');
+  btn.removeAttribute('title');
   try {
     const res = await fetch('/api/agent/' + encodeURIComponent(name) + '/restore', { method: 'POST' });
     const back = await res.json().catch(() => null);
@@ -41318,14 +41332,19 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
         btn.textContent = 'Not restored';
         // The visible word is a status; the name says what pressing it does.
         btn.setAttribute('aria-label', 'Not restored. Restore ' + (btn.dataset.shownAs || name) + ' again');
+        /* Review 2: the region holds ONE refusal (the most recent, as the blocked explanation holds one), so
+           every refused row also carries its own reason, on hover and as its accessible description. */
+        btn.setAttribute('title', 'Not restored: ' + why);
         /* Prefixed, not capitalised: raising the first letter would turn a session name ("carl9 is not on the
            removed list") into a name that does not exist. Held and re-asserted like the other two (see
            RESTORE_REFUSED_SAID); what was just pressed leads. */
         const line = 'Not restored: ' + why;
         RESTORE_REFUSED_SAID = line;
         RESTORE_REFUSED_SAID_FOR = name;
+        /* Review 2: not written under another screen (the person may have left the Agents tab while the request
+           was in flight; see the removedUnreadable note). Held either way, for when they come back. */
         const say = document.getElementById('removed-msg');
-        if (say) say.textContent = [line, restoreBlockedStill(), RESTORE_WAITING_SENTENCE].filter(Boolean).join(' ');
+        if (say && onAgentsTab()) say.textContent = [line, restoreBlockedStill(), RESTORE_WAITING_SENTENCE].filter(Boolean).join(' ');
       } else {
         btn.textContent = 'Restore failed. Try again.';
       }
@@ -41356,6 +41375,8 @@ document.getElementById('removed-list').addEventListener('click', async (e) => {
     if (back.outcome === 'partial') {
       btn.disabled = false;
       btn.textContent = 'Restore';
+      // #4976 review 2: this row's earlier refusal is not true of this press; its own message replaces it.
+      if (RESTORE_REFUSED_SAID_FOR === name) { RESTORE_REFUSED_SAID = null; RESTORE_REFUSED_SAID_FOR = null; }
       /**
        * ⚠️ THE MESSAGE GOES OUTSIDE THE LIST, because which of the two partials
        * happened decides whether the row survives, and it must not decide
