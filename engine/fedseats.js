@@ -788,6 +788,8 @@ async function ownerHello(projectId, s, link, frame, me) {
   fedseal.setRoomState(projectId, st);
   fedseal.spendInvite(link.ref, inv.s);
   sendFrame(s, fedseal.shareFrame(inv.s, inv.code, me, frame.pub, st.keys[st.epoch], st.epoch, s.room));
+  // #4649 slice 1b: the owner's room says who joined, by the owner's own label for that invite.
+  try { say(projectId, require('./fedmembers').joinedLine(projectId, inv.invite)); } catch { /* the line is furniture */ }
 }
 function onKeyFrame(projectId, s, frame) {
   const link = safeLink(projectId);
