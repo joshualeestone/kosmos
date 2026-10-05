@@ -3540,6 +3540,10 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   .snav { position: static; flex-direction: row; flex-wrap: wrap; }
   .snav button { width: auto; }
   .snav .sep { display: none; }
+  /* #5301: below 56rem .snav is static and stacks above the settings section, where a floating
+     notice in .topnotes sits directly over the pills. Clear a showing stack with --topnotes-clear
+     (0 with no notice). */
+  #s-nav { margin-top: var(--topnotes-clear, 0px); }
 }
 /* #718 mobile (Josh, 2026-09-24: "make sure the designs fit well on mobile"). Settings on a
    PHONE, scoped to #panel-settings so the agent nav (#d-nav) and every shared token are
