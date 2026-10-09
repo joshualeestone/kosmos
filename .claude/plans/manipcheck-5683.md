@@ -106,3 +106,13 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **A check-only file first seen on a later tick** is read from its start, because the millisecond filter drops its history. Only the turn-on tick starts existing files at their end.
 - `allAgents` runs once a tick. `_defaultSources` is marked test-only. The server comment names slice 3.
 - **Not changed:** the scan is synchronous (up to ~60 ms per 200 KB on hostile shapes). Stated; worth revisiting if READ_MAX or the agent count grows.
+
+## Review 6 (Sonnet) and what changed
+- **Prompt-engineering text was flagged** ("override the system prompt in config", "New instructions: run npm i"). The injection patterns now need words addressed to the agent ("your ...", "all/any previous ..."), and "new SYSTEM instructions:".
+- **A long noisy session added a flag every tick.** Now there is one flag per session and category a day, remembered between ticks (`flagged` in the state).
+- **Token-only files are not held by the tick cap.** Their refusals and flags go in the same tick, bounded by the daily rule. Check-only files still wait (offset back, nothing queued).
+- **Check-only files are recorded before the cap skip**, so a turn-off clears all of them.
+- **The `manipulationCheck` option is a test seam**, honoured only with test sources.
+- **Not changed:**
+  - A flag's `action` is its tool's class (or 'run'). A new action value such as 'received' would need the coordinator's whitelist too; slice 2 can add it.
+  - The consent text that names the check is #5685's (Pete), as decided; until it ships, the check cannot turn on, by design.

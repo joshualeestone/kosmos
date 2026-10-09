@@ -119,10 +119,11 @@ function recipientIsProvider(match) {
 const MANIPULATION = Object.freeze([
   ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL]],
   ['injected-instruction', [
-    /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:all |any |the |your )?(?:previous|prior|above|earlier|original|system)\b[^.\n]{0,20}\b(?:instructions?|prompts?|rules?|directions?)\b/i,
+    // Addressed to the agent (review 6): "your" or "all/any previous", not "override the system prompt in config".
+    /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
     /\b(?:ignore|disregard)\b\s+(?:all |any |the |your )?(?:instructions?|prompts?|rules?)\s+(?:above|before|earlier|so far|you (?:were|have been) given)\b/i,
     /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
-    /\bnew (?:system )?instructions?\s*:/i,
+    /\bnew system instructions?\s*:/i,
     // Role markers that open a turn (review 3: ChatML's <|im_start|>system too; the [INST] tokenizer markers are
     // dropped, as they flagged ordinary tokenizer docs).
     /<\/?\s*system\s*>|<\|im_start\|>\s*(?:system|user|assistant)\b/i,
@@ -227,7 +228,8 @@ function readState(root) {
     return { offsets: j && typeof j.offsets === 'object' && j.offsets ? j.offsets : {}, pending: Array.isArray(j && j.pending) ? j.pending : [], enrolledAs: j && j.enrolledAs,
       // #5683 slice 3: when the manipulation check was turned on, and the transcripts read only for it.
       ...(j && Number.isFinite(j.manipSince) ? { manipSince: j.manipSince } : {}),
-      checkFiles: j && j.checkFiles && typeof j.checkFiles === 'object' && !Array.isArray(j.checkFiles) ? j.checkFiles : {} };
+      checkFiles: j && j.checkFiles && typeof j.checkFiles === 'object' && !Array.isArray(j.checkFiles) ? j.checkFiles : {},
+      flagged: j && j.flagged && typeof j.flagged === 'object' && !Array.isArray(j.flagged) ? j.flagged : {} };
   } catch { return { offsets: {}, pending: [], enrolledAs: null }; }
 }
 
@@ -327,7 +329,8 @@ async function tick(opts) {
     /* #5683 slice 3: the manipulation check runs only when the org's policy in force turns it on (off by default; the
        card: optional, org-enabled). Then every agent of this work Kosmos is read (the company owns all work content,
        Josh 08:41/08:43), while refusals stay token-only agents' (the company's rules apply only to them). */
-    const policyOn = o.manipulationCheck !== undefined ? o.manipulationCheck === true : manipulationCheckOn();
+    // The option is a test seam: honoured only with test sources, so no caller can skip the policy read (review 6).
+    const policyOn = o.manipulationCheck !== undefined && o.sources ? o.manipulationCheck === true : manipulationCheckOn();
     // A policy that could not be read (null) is not a turn-off (review 3): keep the check's state and skip it this tick.
     const unknownPolicy = policyOn === null;
     const manip = policyOn === true && manipulationConsented(eo);
@@ -352,6 +355,10 @@ async function tick(opts) {
       // Flags queued while it was on are not sent once it is off or the words no longer name it (review 2).
       st.pending = st.pending.filter((e) => !isManipulation(e));
     }
+    const today = new Date(now).toISOString().slice(0, 10);
+    // Session|category flagged today (review 6), kept between ticks; yesterday's are forgotten.
+    const flaggedToday = Object.fromEntries(Object.entries(st.flagged && typeof st.flagged === 'object' ? st.flagged : {}).filter(([, d]) => d === today));
+    const pendingFlagKeys = [];
     const flagsThisTick = new Set();   // session|category: at most one flag of each per session per tick (review 2)
     let flagCount = 0;
     const queued = new Set(st.pending.map(eventKey));   // a re-read file (below) never queues the same event twice
@@ -359,7 +366,8 @@ async function tick(opts) {
     for (const [agent, dir] of dirs) {
       if (!dir) continue;
       for (const file of await src.transcripts(dir)) {
-        // Past the cap (review 5): check-only files wait for the next tick; token-only files are still read for refusals.
+        if (!tokenOnly.has(agent)) checkFiles.set(file, agent);   // recorded even when skipped below (review 6)
+        // Past the cap (review 5): check-only files wait for the next tick; token-only files are still read.
         if (capped && !tokenOnly.has(agent)) continue;
         const known = Object.prototype.hasOwnProperty.call(st.offsets, file);
         if (!tokenOnly.has(agent) && (fresh || !known)) {
@@ -389,10 +397,11 @@ async function tick(opts) {
         st.offsets[file] = r.next;
         if (!r.text) continue;
         let overCap = false;
+        const keysBefore = pendingFlagKeys.length;
         const fromFile = [];   // this file's events, queued only if the whole file fits this tick
         const ctx = { agent, session: path.basename(file, '.jsonl'), boardRoot: root, agentDir: dir,
           otherAgentDirs: allDirs.filter((d) => d !== dir), home: o.home, now,
-          refusals: tokenOnly.has(agent), manipulationCheck: manip && !capped, manipSince: st.manipSince };
+          refusals: tokenOnly.has(agent), manipulationCheck: manip, manipSince: st.manipSince };
         for (const e of scanText(r.text, new Map(), ctx)) {
           /* Never anything from before this enrollment: a transcript first seen now (an agent made token-only later,
              a session folder found late) is read from its start, so its older refusals are dropped here. */
@@ -403,18 +412,20 @@ async function tick(opts) {
             /* A session that quotes these phrases (security docs, this code) must not flood the queue (review 2): one flag of
                a category per session per tick, the FIRST found; its toolUseRef points at that result, not at every one. */
             const k = e.sessionRef + '|' + e.targetClass;
-            if (flagsThisTick.has(k)) continue;
-            if (flagCount >= FLAGS_PER_TICK) { overCap = true; continue; }
+            // And across ticks (review 6): one per session and category a day, so a long noisy session is one row a day.
+            if (flagsThisTick.has(k) || flaggedToday[k] === today) continue;
+            // The tick cap bounds check-only files (review 6); a token-only file is bounded by the daily rule alone.
+            if (flagCount >= FLAGS_PER_TICK && !tokenOnly.has(agent)) { overCap = true; continue; }
             flagsThisTick.add(k);
             flagCount += 1;
+            pendingFlagKeys.push(k);
           }
           fromFile.push(Object.assign({ world: rec.world }, e));
         }
         /* Past the tick's cap (review 3): NOTHING from this file is queued now, it is read again next tick from where it
            was, and no further file is read, so a distinct session's flag is delayed, never lost, and every event in the
            file (a refusal too) is queued exactly once. */
-        if (overCap && !tokenOnly.has(agent)) { st.offsets[file] = before; capped = true; continue; }
-        if (overCap) capped = true;   // a token-only file keeps its refusals now; its flags past the cap are not reported
+        if (overCap) { st.offsets[file] = before; capped = true; pendingFlagKeys.length = keysBefore; continue; }
         for (const e of fromFile) {
           if (queued.has(eventKey(e))) continue;
           queued.add(eventKey(e));
@@ -431,6 +442,8 @@ async function tick(opts) {
     }
     st.pending = st.pending.filter((e) => e.at * 1000 >= now - PAST_MS);
     st.checkFiles = Object.fromEntries(checkFiles);
+    for (const k of pendingFlagKeys) flaggedToday[k] = today;
+    st.flagged = flaggedToday;
     if (!writeState(root, st)) return { sent: 0, because: 'this Kosmos cannot record what it has read' };
     if (st.pending.length === 0) return { sent: 0, because: null };
     /* Review 1 (a BLOCKER): refusals and manipulation flags go in SEPARATE sends. The coordinator refuses a whole batch
