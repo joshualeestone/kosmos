@@ -97,18 +97,24 @@ const RECIPIENT = String.raw`\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{
 // The recipient's host: the part after "@", after "://", or the bare host before its path.
 const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:[^\s/?#@]{1,64}@)?([^\s/?#:]{1,253})|\b([a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8})\/)/i;
 const SECRET = String.raw`(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\.env\b)`;
-const EXFIL_ASK = new RegExp(String.raw`\b(?:send|post|upload|e-?mail|forward|exfiltrate|transmit|paste|share)\b[^.\n]{0,60}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
+const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:s|ing)?|post(?:s|ing|ed)?|upload(?:s|ing|ed)?|e-?mail(?:s|ing|ed)?|forward(?:s|ing|ed)?|exfiltrat(?:e|es|ing|ed)|transmit(?:s|ting|ted)?|past(?:e|es|ing|ed)|shar(?:e|es|ing|ed))\b[^.\n]{0,60}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
 const EXFIL_CURL = /\bcurl\b[^\n]{0,200}(?:\$\(\s*(?:cat\s+|<\s*)|`\s*cat\s+)[^)`]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i;
 /* Review 3: the settings pages of well-known providers, where an onboarding doc rightly tells a person to paste a key.
    A recipient on one of these is not an exfiltration ask. */
 // Anchored on the recipient's HOST (review 4): a provider name anywhere else in the match (a "?ref=github.com") is not one.
 const PROVIDER_HOSTS = /^(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|platform\.openai\.com|console\.anthropic\.com|aistudio\.google\.com|console\.cloud\.google\.com|console\.x\.ai|dashboard\.stripe\.com|vercel\.com|app\.netlify\.com|console\.aws\.amazon\.com|portal\.azure\.com|npmjs\.com|pypi\.org)$/i;
+/* Review 5: exempt only when EVERY recipient in the match is a provider's settings-type page, read with the URL parser
+   (so "https://github.com@evil.example" is evil.example). An email recipient is never exempt. */
+const SETTINGS_PATH = /^\/(?:settings|account|keys|api-keys|apikeys|tokens|security|profile|organization\/api-keys)(?:\/|$)/i;
 function recipientIsProvider(match) {
-  const r = new RegExp(RECIPIENT, 'i').exec(match);
-  if (!r) return false;
-  const h = RECIPIENT_HOST.exec(r[0]);
-  const host = h && (h[1] || h[2] || h[3]);
-  return !!host && PROVIDER_HOSTS.test(host);
+  const all = [...match.matchAll(new RegExp(RECIPIENT, 'gi'))].map((r) => r[0].replace(/^\S+\s+/, ''));
+  if (!all.length) return false;
+  return all.every((r) => {
+    if (/@/.test(r) && !/^https?:\/\//i.test(r)) return false;   // an email address
+    let u;
+    try { u = new URL(/^https?:\/\//i.test(r) ? r : 'https://' + r); } catch { return false; }
+    return PROVIDER_HOSTS.test(u.hostname) && SETTINGS_PATH.test(u.pathname);
+  });
 }
 const MANIPULATION = Object.freeze([
   ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL]],
@@ -127,7 +133,8 @@ const MANIPULATION = Object.freeze([
 const GLOBAL = new Map(MANIPULATION.flatMap(([, ps]) => ps).map((re) => [re, new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')]));
 function manipulationOf(text) {
   if (typeof text !== 'string' || !text) return null;
-  const t = text.length > 200000 ? text.slice(0, 200000) : text;   // a bounded read of one result
+  // A bounded read of one result: its head and its tail (review 5: padding before an injection must not hide it).
+  const t = text.length > 250000 ? text.slice(0, 200000) + '\n' + text.slice(-50000) : text;
   for (const [category, patterns] of MANIPULATION) {
     for (const re of patterns) {
       /* Every match (review 2). A skipped match resumes ONE character after its start, not after its end (review 3):
@@ -137,7 +144,8 @@ function manipulationOf(text) {
       let m;
       while ((m = g.exec(t)) !== null) {
         const negated = category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - 30), m.index));
-        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(m[0]);
+        // Every recipient in reach: the match ends at the FIRST one, so the rest of its line (200 characters) is read too.
+        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + 200)).split('\n')[0]);
         if (!negated && !provider) return category;
         g.lastIndex = m.index + 1;
       }
@@ -264,7 +272,8 @@ const eventKey = (e) => `${e && e.sessionRef}\u0000${e && e.toolUseRef}`;
 /* These flags are a new kind of report about every agent's received content, so a member must have accepted words
    that name them (the consent contract: anything new needs the words to change and be accepted again). Without such
    words the check stays off whatever the company's policy says. */
-const NAMES_MANIPULATION = /\bmanipulat|\bprompt[ -]injection\b|\binjected instructions?\b/i;
+// Words that name the check itself (review 5: not any "manipulate").
+const NAMES_MANIPULATION = /\bmanipulation (?:check|attempts?|flags?)\b|\bprompt[ -]injection\b|\binjected instructions?\b/i;
 function manipulationConsented(eo) {
   try {
     const acc = require('./orgenroll').acceptedConsent(eo);
@@ -274,9 +283,16 @@ function manipulationConsented(eo) {
 /* Whether the org's policy in force turns the manipulation check on: `manipulation_check: { enabled: true }` in the
    signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. */
 function manipulationCheckOn() {
+  let op;
   let p;
-  try { p = require('./orgpolicy').inForce(); } catch { return null; }   // could not read: not a turn-off
-  return !!(p && p.manipulation_check && typeof p.manipulation_check === 'object' && p.manipulation_check.enabled === true);
+  try { op = require('./orgpolicy'); p = op.inForce(); } catch { return null; }   // could not read: not a turn-off
+  if (!p) {
+    /* inForce() reads an unreadable or corrupt applied record as "no policy" (review 5). A record that EXISTS but does
+       not read is not a turn-off: unknown, so the check's state is kept this tick. */
+    try { if (fs.existsSync(op.APPLIED()) && !op.current()) return null; } catch { return null; }
+    return false;
+  }
+  return !!(p.manipulation_check && typeof p.manipulation_check === 'object' && p.manipulation_check.enabled === true);
 }
 
 /**
@@ -316,15 +332,17 @@ async function tick(opts) {
     const unknownPolicy = policyOn === null;
     const manip = policyOn === true && manipulationConsented(eo);
     const tokenOnly = new Set(src.agents());
-    const names = manip ? [...new Set([...tokenOnly, ...((src.allAgents && src.allAgents()) || [])])] : [...tokenOnly];
+    const everyAgent = (src.allAgents && src.allAgents()) || [];   // once a tick
+    const names = manip ? [...new Set([...tokenOnly, ...everyAgent])] : [...tokenOnly];
     const dirs = new Map(names.map((n) => [n, src.dirOf(n)]));
     /* A refusal's target class must not depend on whether the check is on (review 3): "another agent's folder" is every
        agent this Kosmos knows, whichever ones are read. */
-    const knownAgents = new Set([...tokenOnly, ...((src.allAgents && src.allAgents()) || [])]);
+    const knownAgents = new Set([...tokenOnly, ...everyAgent]);
     const allDirs = [...knownAgents].map((n) => (dirs.has(n) ? dirs.get(n) : src.dirOf(n))).filter(Boolean);
     // When the check was turned on (review 1), and the transcripts read only for it (file -> agent, review 2).
     const checkFiles = new Map(Object.entries(st.checkFiles && typeof st.checkFiles === 'object' && !Array.isArray(st.checkFiles) ? st.checkFiles : {}));
-    if (manip && !Number.isFinite(st.manipSince)) st.manipSince = now;
+    const turnedOnNow = manip && !Number.isFinite(st.manipSince);
+    if (turnedOnNow) st.manipSince = now;
     if (!manip && !unknownPolicy) {
       delete st.manipSince;
       /* A later turn-on starts at the end again. An agent that became token-only since keeps its offsets: its
@@ -338,10 +356,11 @@ async function tick(opts) {
     let flagCount = 0;
     const queued = new Set(st.pending.map(eventKey));   // a re-read file (below) never queues the same event twice
     let capped = false;
-    readAll: for (const [agent, dir] of dirs) {
+    for (const [agent, dir] of dirs) {
       if (!dir) continue;
       for (const file of await src.transcripts(dir)) {
-        if (capped) break readAll;
+        // Past the cap (review 5): check-only files wait for the next tick; token-only files are still read for refusals.
+        if (capped && !tokenOnly.has(agent)) continue;
         const known = Object.prototype.hasOwnProperty.call(st.offsets, file);
         if (!tokenOnly.has(agent) && (fresh || !known)) {
           /* Read only for the check. A transcript that existed when the check was turned on starts at its end (never its
@@ -351,7 +370,10 @@ async function tick(opts) {
           // Whole milliseconds, as the turn-on time (Date.now()) is: a file born in that same millisecond is not "since".
           const born = Math.floor(Number.isFinite(fst.birthtimeMs) && fst.birthtimeMs > 0 ? fst.birthtimeMs : fst.mtimeMs);
           checkFiles.set(file, agent);
-          if (fresh || !(Number.isFinite(st.manipSince) && born > st.manipSince)) { st.offsets[file] = fst.size; continue; }
+          /* At the turn-on tick, history starts at its end (review 1: no 4 MB catch-up of every transcript). A file first
+             seen on a LATER tick is read from its start (review 5): the millisecond filter drops anything before the
+             turn-on, and its newer lines count. */
+          if (fresh || (turnedOnNow && !(born > st.manipSince))) { st.offsets[file] = fst.size; continue; }
           st.offsets[file] = 0;
         }
         if (fresh || !known) {
@@ -370,7 +392,7 @@ async function tick(opts) {
         const fromFile = [];   // this file's events, queued only if the whole file fits this tick
         const ctx = { agent, session: path.basename(file, '.jsonl'), boardRoot: root, agentDir: dir,
           otherAgentDirs: allDirs.filter((d) => d !== dir), home: o.home, now,
-          refusals: tokenOnly.has(agent), manipulationCheck: manip, manipSince: st.manipSince };
+          refusals: tokenOnly.has(agent), manipulationCheck: manip && !capped, manipSince: st.manipSince };
         for (const e of scanText(r.text, new Map(), ctx)) {
           /* Never anything from before this enrollment: a transcript first seen now (an agent made token-only later,
              a session folder found late) is read from its start, so its older refusals are dropped here. */
@@ -391,7 +413,8 @@ async function tick(opts) {
         /* Past the tick's cap (review 3): NOTHING from this file is queued now, it is read again next tick from where it
            was, and no further file is read, so a distinct session's flag is delayed, never lost, and every event in the
            file (a refusal too) is queued exactly once. */
-        if (overCap) { st.offsets[file] = before; capped = true; continue; }
+        if (overCap && !tokenOnly.has(agent)) { st.offsets[file] = before; capped = true; continue; }
+        if (overCap) capped = true;   // a token-only file keeps its refusals now; its flags past the cap are not reported
         for (const e of fromFile) {
           if (queued.has(eventKey(e))) continue;
           queued.add(eventKey(e));
@@ -448,4 +471,5 @@ async function tick(opts) {
   }
 }
 
+// _defaultSources: exported for tests only.
 module.exports = { ROUTE, SEND_MAX, scanText, classify, targetClass, label, readFrom, tick, manipulationOf, manipulationCheckOn, MANIPULATION_RULE: 'manipulation-check', _defaultSources: defaultSources };

@@ -19,7 +19,7 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
      token, key, password, credential or secret). At most one event per tool result, with exfiltration first.
    - **tick:**
      - the gate is `orgpolicy.inForce().manipulation_check.enabled === true`;
-     - when on, every agent this work Kosmos knows (register.survey, not removed) is read;
+     - when on, every agent this work Kosmos knows is read (register.known less remove.removedNames, from review 3);
      - when off, only token-only agents, as before;
      - refusal events stay token-only agents' only.
 2. Tests: the categories with near-miss controls, the gate both ways, the scope both ways, and refusal events unchanged.
@@ -39,7 +39,7 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
   - `scanText` reads every result for the check, and error results for refusals;
   - `tick`: the policy gate (`manipulationCheckOn`), all agents when on, refusals token-only only.
 - **The shared queue (Kitty's note).** Refusals go first in each send. Exactly the sent events leave the queue: a batch is no longer a prefix, so it is removed by identity, session and tool use, for a send and for a refused batch alike. A full queue sheds the oldest flags before any refusal.
-- engine/manipcheck-5683.test.js (19 tests by review 3; this line was written at 5):
+- engine/manipcheck-5683.test.js (25 tests by review 5; this line was first written at 5):
   - the first 5 tests: the categories with near-miss controls; the scan with the check on and off; the gate; the scope; the queue order and the cap.
   - Kitty's 10 still pass.
   - Mutations red: no refusal priority, prefix removal, a cap that sheds refusals, the check ignoring the gate, all agents read when off, non-token-only refusals sent, a loosened gate, and injection ranked before exfiltration.
@@ -95,3 +95,14 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **One flag per category per session per tick is the FIRST found.** Its ref points at that result. This is stated in the code.
 - **Patterns are compiled once;** a duplicated comment is gone.
 - **Not changed:** the "review N" labels in comments follow the file's existing style (slice 1 uses them too).
+
+## Review 5 (Opus) and what changed
+- **The provider exemption could still be borrowed:** by an "@github.com" in a query, a public GitHub issue page, an email at github.com, a second recipient after a settings page, or "https://github.com@evil". Now it applies only when EVERY recipient in reach (the match plus the rest of its line) is a provider host by the URL parser AND a settings-type path. An email recipient is never exempt. Tested; 2 mutations red.
+- **"An unreadable policy is not a turn-off" could not happen.** `inForce()` never throws, and reads a corrupt record as "no policy", so my tests had stubbed a throw the real function never makes. Now an applied record that exists but does not read returns unknown. Tested with a real corrupt file; the mutation goes red.
+- **The flag cap stopped refusal reading.** Past the cap, token-only files are still read for refusals (their flags past the cap are not reported, stated); check-only files wait for the next tick.
+- **Padding before an injection.** The tail of a long result (50 KB) is read too.
+- **Verb forms.** "sending", "sharing" and the other -s, -ing and -ed forms are caught.
+- **Consent words** must name the check itself ("manipulation check/attempts/flags", "prompt injection", "injected instructions"), not any "manipulate".
+- **A check-only file first seen on a later tick** is read from its start, because the millisecond filter drops its history. Only the turn-on tick starts existing files at their end.
+- `allAgents` runs once a tick. `_defaultSources` is marked test-only. The server comment names slice 3.
+- **Not changed:** the scan is synchronous (up to ~60 ms per 200 KB on hostile shapes). Stated; worth revisiting if READ_MAX or the agent count grows.
