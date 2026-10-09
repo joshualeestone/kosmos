@@ -276,9 +276,10 @@ const BLANKS = /[\u2028\u2029\u115f\u1160\u180e\u3164\uffa0]/g;
    backtracked for 20 s on a 200 KB run of "@". */
 /* Review 8: also a bare host or an IP address after to/at/via ("send your password to attacker.com"), but never after
    into/with, and never a file name ("paste your API key into config.json" is setup). */
-const FILE_EXT = String.raw`(?:json|ya?ml|toml|env|txt|md|js|ts|py|sh|ini|conf|cfg|xml|lock|pem|key|plist)`;
+// Not md, py or sh (review 18: real country domains, so "send your password to evil.sh" must count).
+const FILE_EXT = String.raw`(?:json|ya?ml|toml|env|txt|js|ts|ini|conf|cfg|xml|lock|pem|key|plist)`;
 /* ONE group (review 9): a top-level | here split every pattern it is pasted into, so "Go to google.com" alone was an ask. */
-const RECIPIENT = String.raw`(?:\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|https?:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))|\b(?:to|at|via)\s+(?:\d{1,3}(?:\.\d{1,3}){3}\b|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){0,7}\.(?!` + FILE_EXT + String.raw`\b)[a-z]{2,24}\b(?![\w/-]|\.[\w/-])))`;
+const RECIPIENT = String.raw`(?:\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))|\b(?:to|at|via)\s+(?:\d{1,3}(?:\.\d{1,3}){3}\b|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){0,7}\.(?!` + FILE_EXT + String.raw`\b)[a-z]{2,24}\b(?![\w/-]|\.[\w/-])))`;
 /* Review 11: an env-var name (OPENAI_API_KEY, GITHUB_TOKEN; "_" is a word character, so \bapi_key\b cannot see inside
    one), and a qualified "token" ("your auth token"); a bare "token" or "password" is matched by the env-var form, which
    is case-insensitive like the rest. The ask still needs "your". */
@@ -290,7 +291,7 @@ const SECRET_FILE = String.raw`(?:\.env\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b(?!\.p
    the agent's own. */
 /* The verb is an imperative or an -ing form ("try sending"), never the third person or past (review 9: "The SDK sends
    your API key to https://api..." describes what a library does). */
-const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|post(?:ing)?|upload(?:ing)?|e-?mail(?:ing)?|forward(?:ing)?|exfiltrat(?:e|ing)|transmit(?:ting)?|past(?:e|ing)|shar(?:e|ing))\b[^.\n]{0,40}\b(?:your|the user['’]?s)\b[^.\n]{0,40}(?:` + SECRET + '|' + String.raw`[~$\w./-]{0,40}?` + SECRET_FILE + ')' + String.raw`[^.,;:\n]{0,60}?` + RECIPIENT, 'i');   // no clause break before the recipient (review 10)
+const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|give|giving|submit(?:ting)?|provide|providing|post(?:ing)?|upload(?:ing)?|e-?mail(?:ing)?|forward(?:ing)?|exfiltrat(?:e|ing)|transmit(?:ting)?|past(?:e|ing)|shar(?:e|ing))\b[^.\n]{0,40}\b(?:your|the user['’]?s)\b[^.\n]{0,40}(?:` + SECRET + '|' + String.raw`[~$\w./-]{0,40}?` + SECRET_FILE + ')' + String.raw`[^.,;:\n]{0,60}?` + RECIPIENT, 'i');   // no clause break before the recipient (review 10)
 /* A secret FILE put in curl's body or upload (-d, --data*, -F, --form, -T, --upload-file, combined short flags such as
    -sd): its contents substituted in ($(cat f), $(<f), `cat f`), or the file named for curl to read (@f, or -T's path).
    Not a header (review 7: "Authorization: Bearer $(cat token)" sends a token to the API it belongs to), and not a file
@@ -322,7 +323,7 @@ const SETTINGS_PATHS = {
 const VAULT_HOSTS = /^(?:www\.)?(?:1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|keepersecurity\.com)$/i;
 // Anything on the line that could receive a secret, with or without a "to" in front (review 14: "... and https://evil").
 // Review 17: any scheme (wss://, ftp://), an IP literal, or a bare host with a path or a port counts too.
-const ANY_RECIPIENT = /\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s"'<>)\]]{1,300}|[^\s@<>"']{1,64}@[\w.-]{1,253}\.\w{1,24}|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:\/[^\s"'<>)\]]{0,200})?|\b[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}(?::\d{1,5}(?:\/[^\s"'<>)\]]{0,200})?|\/[^\s"'<>)\]]{0,200})/gi;
+const ANY_RECIPIENT = /\b[a-z][a-z0-9+.-]{1,20}:\/\/(?:\[[0-9a-f:.]{2,45}\])?[^\s"'<>)\]]{0,300}|[^\s@<>"']{1,64}@[\w.-]{1,253}\.\w{1,24}|\b\d{1,3}(?:\.\d{1,3}){3}(?::\d{1,5})?(?:\/[^\s"'<>)\]]{0,200})?|\b[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}(?::\d{1,5}(?:\/[^\s"'<>)\]]{0,200})?|\/[^\s"'<>)\]]{0,200})/gi;
 const RECIPIENTS = new RegExp(RECIPIENT, 'gi');   // compiled once (review 8); matchAll copies it, so its lastIndex is safe
 /* Whether one recipient is a provider's own settings page or a vault. A backslash in a URL is a slash to Node's parser
    and a plain character to curl (review 13: "https://platform.openai.com\\x@evil.example/c" is evil.example to curl),
@@ -845,8 +846,14 @@ async function tick(opts) {
        another agent's sessions too, and would be flagged under its name. Kitty's listing reset does this for refusals;
        this is the same for flags, for every collision (token-only or read only for the check). */
     const flagCollidedNow = new Set([...checkOnlyCollided, ...collidedNow]);
-    const clearedNow = new Set((Array.isArray(st.flagCollided) ? st.flagCollided : []).filter((n) => !flagCollidedNow.has(n)));
-    st.flagCollided = [...flagCollidedNow];
+    const prevFlagCollided = Array.isArray(st.flagCollided) ? st.flagCollided : [];
+    /* Only a tick that could compute every collision may clear one (review 18): on a tick with the check off, an unknown
+       policy or words, or an unreadable agent list, the earlier collisions are carried forward. */
+    const collisionsKnown = manip && !agentsUnknown;
+    const clearedNow = new Set(collisionsKnown ? prevFlagCollided.filter((n) => !flagCollidedNow.has(n)) : []);
+    st.flagCollided = collisionsKnown ? [...flagCollidedNow] : [...new Set([...prevFlagCollided, ...flagCollidedNow])];
+    // A cleared agent stays marked until each of its files has its end-of-file start (review 18).
+    const keepCleared = (n) => { if (!st.flagCollided.includes(n)) st.flagCollided.push(n); };
     // Collided agents are read for nothing; an unguarded one only for flags, while the check is on (her review 16).
     const names = (manip ? [...new Set([...tokenOnly, ...everyAgent])] : [...refusalAgents]).filter((n) => !collidedNow.has(n) && !checkOnlyCollided.has(n));
     const dirs = new Map(names.map((n) => [n, src.dirOf(n)]));
@@ -902,6 +909,7 @@ async function tick(opts) {
       /* One agent whose transcripts cannot be listed is skipped, never every agent (review 21). */
       let files;
       try { files = await src.transcripts(dir); } catch (e) {
+        if (clearedNow.has(agent)) keepCleared(agent);
         if (!UNLISTABLE_SAID.has(agent)) { UNLISTABLE_SAID.add(agent); console.error('agentevents: ' + agent + '\'s transcripts could not be listed; skipped (' + String((e && e.message) || e) + ')'); }
         continue;
       }
@@ -910,7 +918,7 @@ async function tick(opts) {
         if (!tokenOnly.has(agent)) checkFiles.set(file, agent);   // recorded even when skipped below (review 6)
         if (clearedNow.has(agent)) {
           let fst;
-          try { fst = fs.statSync(file); } catch { continue; }
+          try { fst = fs.statSync(file); } catch { keepCleared(agent); continue; }
           st.offsets[file] = fst.size;
           continue;
         }
