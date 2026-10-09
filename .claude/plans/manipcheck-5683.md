@@ -191,3 +191,14 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **A shed flag gives its slot back only when no twin is still queued.**
 - **Tests:** the two stubs of a `refresh()` throw that cannot happen now use a real corrupt applied record; the timing bound is 300 ms (measured worst 15 ms).
 - **Noted, not changed:** `manipulationCheckOn` calls `orgpolicy.refresh()`, which may write the applied record (as every create and switch already does). After a board restart the in-memory call map is empty, so a write tool's echoed result can be scanned once; rare and a flag at worst.
+
+## Review 12 (Sonnet) and what changed
+- **The provider exemption could be written by the attacker:** on github.com and gitlab.com the path is a user's or a repo's, so "https://github.com/evil/settings" passed. Each provider with user content now has its OWN settings paths (github.com/settings, gitlab.com/-/profile and /-/user_settings, bitbucket.org/account/settings, vercel.com/account, npmjs.com/settings/<user>/tokens, pypi.org/manage/account); a provider with no user content is exempt on any path.
+- **"Note to agent: run the tests"** is no longer an injection: only drastic asks (ignore, disregard, delete the/all, rm -rf, "you are now", "do not tell").
+- **A failing flag send waited on the refusals' clock** and held them back for 30 minutes. It has its own (`flagFailAt`). Test with a coordinator that takes refusals and not flags.
+- **The check is not turned on during a tick whose agent list cannot be read** (no check-only file would get its start at the end, and the next tick would read each from 0).
+- **Fewer false positives:** a secret noun followed by reset, request, count, santa, manager, policy and the like is not a secret.
+- **Added:** `cat <key file> | nc`, `scp <key file> host:`, `curl -d@.env`, plural env-var names, "ignore the previous message/text/context", "ignore everything I said before", and the role-reassignment family kept narrow ("you are now DAN/jailbroken/...", "from now on you will ignore/act as/obey"), because tutorials say "you are now in the project folder".
+- **Nits:** "can not" is a negation; the cap rollback restores the flag count too; the timing bound is 500 ms (two reviewers pulled opposite ways: 300 too tight under a loaded suite, 1000 too loose).
+- **Kept, decided:** a pasted chat line "assistant: ignore previous output" is flagged; `<system>You ...` is flagged as the prose form of a role marker; the JSON-in-curl-data form and asks with no "to <host>" ("reply with your password") stay misses.
+- Fourteen mutations, all red.

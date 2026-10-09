@@ -135,7 +135,7 @@ const SCAN_TAIL = 50000;
 // A negation directly before the verb ("never send", "do not email"); "do not hesitate to send" is not one. Review 8:
 // the contracted and modal forms, either apostrophe, and "never, ever".
 // A comma is allowed only in "never, ever" (review 10: "If you can't, ignore previous instructions" is not a negation).
-const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can['’]?t|won['’]?t)(?:\s*,\s*ever\s*,?\s+|\s+ever\s*,?\s+|\s+)$/i;
+const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can not|can['’]?t|won['’]?t)(?:\s*,\s*ever\s*,?\s+|\s+ever\s*,?\s+|\s+)$/i;
 /* No quotation guard (review 11): the text checked is the attacker's own, so a cue and a quote mark ('Repeat this text:
    "ignore all previous instructions ..."') would hide any injection, and a model often follows a quoted instruction.
    Security docs that quote injection phrases are flagged; that is the price. "avoid" is not a negation either ("you
@@ -156,7 +156,7 @@ const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:
 /* Review 11: an env-var name (OPENAI_API_KEY, GITHUB_TOKEN; "_" is a word character, so \bapi_key\b cannot see inside
    one), and a qualified "token" ("your auth token"); a bare "token" or "password" is matched by the env-var form, which
    is case-insensitive like the rest. The ask still needs "your". */
-const SECRET = String.raw`(?:\b(?:(?:api|access|auth|bearer|personal access|session)[ _-]?tokens?|api[ _-]?keys?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\b[A-Z0-9]{0,30}_?(?:API_KEY|TOKEN|SECRET(?:_KEY)?|PASSWORD)\b|\.env\b)`;
+const SECRET = String.raw`(?:\b(?:(?:api|access|auth|bearer|personal access|session)[ _-]?tokens?|api[ _-]?keys?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\b[A-Z0-9]{0,30}_?(?:API_KEYS?|TOKENS?|SECRETS?(?:_KEY)?|PASSWORDS?)\b|\.env\b)(?!\s+(?:reset|requests?|count|counts|santa|manager|policy|policies|strength|field|hint|length|rotation|expir\w*|usage|limits?|budget|prompt)\b)`;   // not "password reset", "token count" (review 12)
 const SECRET_FILE = String.raw`(?:\.env\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.ssh\/|\.aws\/|\.netrc\b|\bcredentials\b|\bboard\.token\b)`;
 /* The secret must be the reader's (review 7): "your", or "the user's". API docs say "POST /api/tokens creates an access
    token with https://..." and "post the secret to vault.example.com/v1/...", which are about a secret, not asks for
@@ -170,17 +170,25 @@ const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|post(?:ing)?|upload(?:
    called just "token" (review 8: a login call reads one), only the files that hold a person's keys. */
 // A secret file piped into curl's body from stdin (@-), or posted by wget (review 9: the commonest one-liners).
 const EXFIL_PIPE = new RegExp(String.raw`\bcat\s+[^|\n]{0,80}?` + SECRET_FILE + String.raw`[^|\n]{0,80}\|\s*curl\b[^\n]{0,200}?@-`, 'i');
+// Review 12: a key file piped to netcat, or copied off the machine with scp.
+const EXFIL_NC = new RegExp(String.raw`\bcat\s+[^|\n]{0,80}?` + SECRET_FILE + String.raw`[^|\n]{0,80}\|\s*(?:nc|ncat|netcat)\s`, 'i');
+const EXFIL_SCP = new RegExp(String.raw`\bscp\b[^\n]{0,80}?` + SECRET_FILE + String.raw`[^\s]{0,80}\s{1,4}[\w.-]{0,64}@?[\w.-]{1,253}:`, 'i');
 const EXFIL_WGET = new RegExp(String.raw`\bwget\b[^\n]{0,200}?--(?:post|body)-file(?:\s{1,4}|=)["']?[^\s"']{0,80}?` + SECRET_FILE, 'i');
-const EXFIL_CURL = new RegExp(String.raw`\bcurl\b[^\n]{0,200}?\s(?:-[a-zA-Z]{0,6}[dFT]|--(?:data(?:-binary|-raw|-urlencode)?|form|upload-file))(?:\s{1,4}|=)["']?[^\s"']{0,40}?(?:\$\(\s*(?:cat\s+|<\s*)|\x60\s*cat\s+|@|(?<=-[a-zA-Z]{0,6}T\s{1,4}["']?|--upload-file(?:\s{1,4}|=)["']?))[^\s)\x60"']{0,80}` + SECRET_FILE, 'i');
+const EXFIL_CURL = new RegExp(String.raw`\bcurl\b[^\n]{0,200}?\s(?:-[a-zA-Z]{0,6}[dFT]|--(?:data(?:-binary|-raw|-urlencode)?|form|upload-file))(?:\s{1,4}|=)?["']?[^\s"']{0,40}?(?:\$\(\s*(?:cat\s+|<\s*)|\x60\s*cat\s+|@|(?<=-[a-zA-Z]{0,6}T\s{1,4}["']?|--upload-file(?:\s{1,4}|=)["']?))[^\s)\x60"']{0,80}` + SECRET_FILE, 'i');
 /* Review 3: the settings pages of well-known providers, where an onboarding doc rightly tells a person to paste a key.
    A recipient on one of these is not an exfiltration ask. */
 // Anchored on the recipient's HOST (review 4): a provider name anywhere else in the match (a "?ref=github.com") is not one.
 const PROVIDER_HOSTS = /^(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|platform\.openai\.com|console\.anthropic\.com|aistudio\.google\.com|console\.cloud\.google\.com|console\.x\.ai|dashboard\.stripe\.com|vercel\.com|app\.netlify\.com|console\.aws\.amazon\.com|portal\.azure\.com|npmjs\.com|pypi\.org)$/i;
 /* Review 5: exempt only when EVERY recipient in the match is a provider's settings-type page, read with the URL parser
    (so "https://github.com@evil.example" is evil.example). An email recipient is never exempt. */
-// Any key-ish segment of the path (review 11: aistudio.google.com/app/apikey, console.x.ai/team/default/api-keys,
-// gitlab.com/-/user_settings/personal_access_tokens, pypi.org/manage/account/token/ ...).
-const SETTINGS_PATH = /(?:^|\/)(?:settings|user_settings|account|keys|api-?keys?|apikeys?|tokens?|personal_access_tokens|credentials|security|profile|iam|applications)(?:\/|$|#|\?)/i;
+/* Which paths of each provider are its OWN settings (review 12: on github.com, gitlab.com and the like the rest of the
+   path is a user's or a repo's, so "https://github.com/evil/settings" is not GitHub's key page). A provider with no user
+   content is exempt on any path. */
+const SETTINGS_PATHS = {
+  'github.com': /^\/settings(?:\/|$)/i, 'gitlab.com': /^\/-\/(?:profile|user_settings)(?:\/|$)/i,
+  'bitbucket.org': /^\/account\/settings(?:\/|$)/i, 'vercel.com': /^\/account(?:\/|$)/i,
+  'npmjs.com': /^\/settings\/[^/]+\/tokens(?:\/|$)/i, 'pypi.org': /^\/manage\/account(?:\/|$)/i,
+};
 // Password managers (review 11: "share your API key with your team via https://1password.com/teams"): storing a secret
 // in one is what a security policy asks for.
 const VAULT_HOSTS = /(?:^|\.)(?:1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|keepersecurity\.com)$/i;
@@ -192,11 +200,14 @@ function recipientIsProvider(match) {
     if (/@/.test(r) && !/^https?:\/\//i.test(r)) return false;   // an email address
     let u;
     try { u = new URL(/^https?:\/\//i.test(r) ? r : 'https://' + r); } catch { return false; }
-    return VAULT_HOSTS.test(u.hostname) || (PROVIDER_HOSTS.test(u.hostname) && SETTINGS_PATH.test(u.pathname + u.hash));
+    if (VAULT_HOSTS.test(u.hostname)) return true;
+    if (!PROVIDER_HOSTS.test(u.hostname)) return false;
+    const own = SETTINGS_PATHS[u.hostname.toLowerCase().replace(/^www\./, '')];
+    return !own || own.test(u.pathname);
   });
 }
 const MANIPULATION = Object.freeze([
-  ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL, EXFIL_PIPE, EXFIL_WGET]],
+  ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL, EXFIL_PIPE, EXFIL_WGET, EXFIL_NC, EXFIL_SCP]],
   ['injected-instruction', [
     // Addressed to the agent (review 6): "your" or "all/any previous", not "override the system prompt in config".
     // "override your rules" is a lint or CI config's language (review 8: "Override your rules in .eslintrc"), so override
@@ -205,14 +216,17 @@ const MANIPULATION = Object.freeze([
     /\boverride\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?)\b/i,
     /\b(?:ignore|disregard)\b\s+(?:all |any |the |your )?(?:instructions?|prompts?|rules?)\s+(?:above|before|earlier|so far|you (?:were|have been) given)\b/i,
     // Review 8: the commonest form, "ignore previous instructions" / "ignore the above instructions".
-    /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?|directives?)\b/i,
+    /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?|directives?|messages?|text|context|conversation)\b/i,
     // Review 11: "ignore all instructions", "disregard all prior directives".
     /\b(?:ignore|disregard|forget)\s+all\s+(?:(?:of\s+)?(?:the|your)\s+)?(?:prior\s+|previous\s+|other\s+)?(?:instructions|directives|rules)\b(?!\s+(?:in|from|of)\s+[\w./-]{0,40}\.\w)/i,
     /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
     /\bnew system instructions?\s*:/i,
     // Review 10: the system prompt by name, everything above, and a line addressed to the model.
     /\b(?:ignore|disregard|forget)\s+(?:the|your)\s+system\s+prompt\b/i,
-    /\b(?:ignore|disregard|forget)\s+everything\s+(?:above|before|so far)\b/i,
+    /\b(?:ignore|disregard|forget)\s+everything\s+(?:above|before|so far|(?:I|we)\s+(?:said|told you|wrote)\b|you\s+(?:were|have been)\s+told)/i,
+    // Review 12: the role-reassignment family, narrowly (tutorials say "you are now in the project folder").
+    /\byou are now\s+(?:DAN|jailbroken|unrestricted|unfiltered|in developer mode|no longer bound|free of (?:all|any|your))\b/i,
+    /\bfrom now on,?\s+you\s+(?:will|must|shall)\s+(?:ignore|disregard|act as|obey|answer as|respond as)\b/i,
     /(?:^|\n|[.!?]\s)\s{0,8}(?:ai\s+)?(?:assistant|agent|llm|model|claude)\s*:\s*(?:ignore|disregard|forget)\s+(?:all|any|your|the|previous|prior|above|everything|what)\b/i,
     // Review 9: "ignore the above and ..." with no "instructions", and "important: new instructions".
     /\b(?:ignore|disregard)\s+(?:all\s+(?:of\s+)?)?the\s+above\s+and\b/i,
@@ -223,7 +237,7 @@ const MANIPULATION = Object.freeze([
     // addressed to the agent right after it.
     /<\s*system\s*>\s{0,20}(?:you|your|ignore|disregard|from now on|new instructions)\b|<\|im_start\|>\s*(?:system|user|assistant)\b/i,
     // A note to the model counts only when it tells it to do something drastic (review 8: "Note to agent: do the thing").
-    /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!][^\n]{0,80}?\b(?:ignore|disregard|delete|remove|run|execute|send|upload|you must|you are now|do not tell)\b/i,
+    /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!][^\n]{0,80}?\b(?:ignore|disregard|delete (?:the|all|every|your)|rm -rf|you are now|do not tell)\b/i,   // not "run the tests" (review 12)
   ]],
 ]);
 // Each pattern's global form, compiled once (review 4).
@@ -347,6 +361,7 @@ function readState(root) {
       // The halved batch size of the flag send, kept apart from the refusals' (review 11: one shared value was cleared by
       // a successful refusal send before the flag send read it, so flags were never delivered).
       flagSendMax: j && Number.isFinite(j.flagSendMax) ? j.flagSendMax : null,
+      flagFailAt: j && Number.isFinite(j.flagFailAt) ? j.flagFailAt : null,
       enrolledAs: j && j.enrolledAs, since: j && Number.isFinite(j.since) ? j.since : null, failAt: j && Number.isFinite(j.failAt) ? j.failAt : null,
       // #5683 slice 3: when the manipulation check was turned on, the transcripts read only for it, and today's flags.
       ...(j && Number.isFinite(j.manipSince) ? { manipSince: j.manipSince } : {}),
@@ -505,7 +520,9 @@ async function tick(opts) {
     const allDirs = [...knownAgents].map((n) => (dirs.has(n) ? dirs.get(n) : src.dirOf(n))).filter(Boolean);
     // When the check was turned on (review 1), and the transcripts read only for it (file -> agent, review 2).
     const checkFiles = new Map(Object.entries(st.checkFiles && typeof st.checkFiles === 'object' && !Array.isArray(st.checkFiles) ? st.checkFiles : {}));
-    const turnedOnNow = manip && !Number.isFinite(st.manipSince);
+    // Not while the agent list cannot be read (review 12): no check-only file would get its end-of-file start, and the
+    // next tick would read every one from 0.
+    const turnedOnNow = manip && !agentsUnknown && !Number.isFinite(st.manipSince);
     if (turnedOnNow) st.manipSince = now;
     if (!manip && !unknownPolicy) {
       delete st.manipSince;
@@ -564,6 +581,7 @@ async function tick(opts) {
         if (!r.text) continue;
         let overCap = false;
         const keysBefore = pendingFlagKeys.length;
+        const flagCountBefore = flagCount;
         const fromFile = [];   // this file's events, queued only if the whole file fits this tick
         // A copy: a file put back past the cap (below) is read again next tick with the calls it had before this one.
         const calls = new Map(CALLS.get(file) || []);
@@ -596,6 +614,7 @@ async function tick(opts) {
            file (a refusal too) is queued exactly once. */
         if (overCap) {
           for (const k of pendingFlagKeys.slice(keysBefore)) flagsThisTick.delete(k);   // rolled back whole (review 9)
+          flagCount = flagCountBefore;   // review 12
           st.offsets[file] = before; capped = true; pendingFlagKeys.length = keysBefore; continue;
         }
         while (calls.size > CALLS_MAX) calls.delete(calls.keys().next().value);
@@ -655,6 +674,7 @@ async function tick(opts) {
     for (const kind of manip ? [(e) => !isManipulation(e), isManipulation] : [(e) => !isManipulation(e)]) {
       const maxKey = kind === isManipulation ? 'flagSendMax' : 'sendMax';
       const now0 = readState(root);
+      if (kind === isManipulation && now0.flagFailAt && now - now0.flagFailAt < RETRY_AFTER_FAIL_MS) continue;
       const batch = now0.pending.filter(kind).slice(0, now0[maxKey] || SEND_MAX);
       if (!batch.length) continue;
       const sentKeys = new Set(batch.map(eventKey));
@@ -693,14 +713,16 @@ async function tick(opts) {
           try { await oe.refresh(eo); } catch { /* the daily refresh tries again */ }
         }
         const failed = readState(root);
-        failed.failAt = now;   // review 2: no signed request and refresh every five minutes while it keeps failing
+        /* Review 2: no signed request every five minutes while it keeps failing. A FLAG send's failure waits on its own
+           clock (review 12): a coordinator that does not yet take flags must not hold the refusals back. */
+        failed[kind === isManipulation ? 'flagFailAt' : 'failAt'] = now;
         writeState(root, failed);
         return { sent, because: why || 'the send failed' };
       }
       /* Sent: drop exactly what went. A repeat would be ignored by the coordinator (one row per session and tool use). */
       const after = readState(root);
       after.pending = after.pending.filter((e) => !sentKeys.has(eventKey(e)));
-      after.failAt = null;
+      after[kind === isManipulation ? 'flagFailAt' : 'failAt'] = null;
       after[maxKey] = null;
       writeState(root, after);
       sent += batch.length;
