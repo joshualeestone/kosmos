@@ -105,6 +105,9 @@ test('#5683 slice 3: the gate is the org policy in force (manipulation_check.ena
     assert.equal(ae.manipulationCheckOn(), false, 'anything but true: off');
     write({ providers_allowed: null, manipulation_check: { enabled: true } });
     assert.equal(ae.manipulationCheckOn(), true);
+    // Review 7: a policy signed for another org (the company this Kosmos left) does not turn it on for the next one.
+    assert.equal(ae.manipulationCheckOn('other-org'), false, 'the last company\'s policy turned the check on');
+    assert.equal(ae.manipulationCheckOn('o'), true, 'CONTROL: the enrolled org\'s own policy');
   } finally { fs.rmSync(applied, { force: true }); }
 });
 
@@ -426,6 +429,12 @@ test('#5683 slice 3 review 3: the board\'s own path (no option): the signed poli
   fs.appendFileSync(file, injectLines('g0'));
   await ae.tick({ root, remote: c, sources, now: Date.now() });
   assert.deepEqual(flagged(), [], 'CONTROL: no policy field, no flag');
+  // Review 7: a policy of another org (one this Kosmos left) is not this company's switch.
+  fs.writeFileSync(applied, JSON.stringify({ org: 'elsewhere', version: 1, policy: { providers_allowed: null, manipulation_check: { enabled: true } } }));
+  await ae.tick({ root, remote: c, sources, now: Date.now() });
+  fs.appendFileSync(file, injectLines('gx'));
+  await ae.tick({ root, remote: c, sources, now: Date.now() });
+  assert.deepEqual(flagged(), [], 'another org\'s policy turned the check on');
   await new Promise((r) => setTimeout(r, 20));   // g0 is history: a real gap before the turn-on (all else ran in one ms)
   fs.writeFileSync(applied, JSON.stringify({ org: 'o', version: 1, policy: { providers_allowed: null, manipulation_check: { enabled: true } } }));
   await ae.tick({ root, remote: c, sources, now: Date.now() });   // on: Rex starts at the end
@@ -435,9 +444,9 @@ test('#5683 slice 3 review 3: the board\'s own path (no option): the signed poli
   assert.deepEqual(flagged(), ['g1'], 'the policy in force did not turn the check on');
   // An unreadable policy for one tick keeps the turn-on (it is not a turn-off).
   const op = require('./orgpolicy');
-  const real = op.inForce;
-  op.inForce = () => { throw new Error('read failed'); };
-  try { await ae.tick({ root, remote: c, sources, now: Date.now() }); } finally { op.inForce = real; }
+  const real = op.refresh;
+  op.refresh = () => { throw new Error('read failed'); };
+  try { await ae.tick({ root, remote: c, sources, now: Date.now() }); } finally { op.refresh = real; }
   const st = JSON.parse(fs.readFileSync(path.join(root, 'agent-events.json'), 'utf8'));
   assert.ok(Number.isFinite(st.manipSince), 'a failed policy read was taken as a turn-off');
 });
@@ -491,9 +500,9 @@ test('#5683 slice 3 review 4: on a tick whose policy cannot be read, queued flag
   fs.writeFileSync(path.join(root, 'agent-events.json'), JSON.stringify({ offsets: {}, pending: [ev('manipulation-check', 'f1'), ev('token-only-guard', 'r1')], enrolledAs: rec.world + '|' + rec.org.id + '|' + rec.enrolledAt + '|' + (rec.consentHash || ''), manipSince: Date.now() - 60e3 }));
   const none = { agents: () => [], allAgents: () => [], dirOf: () => null, transcripts: async () => [] };
   const op = require('./orgpolicy');
-  const real = op.inForce;
-  op.inForce = () => { throw new Error('read failed'); };
-  try { await ae.tick({ root, remote: c, sources: none, now: Date.now() }); } finally { op.inForce = real; }
+  const real = op.refresh;
+  op.refresh = () => { throw new Error('read failed'); };
+  try { await ae.tick({ root, remote: c, sources: none, now: Date.now() }); } finally { op.refresh = real; }
   const sent = c.sent.filter((x) => x.route === ae.ROUTE).flatMap((x) => x.body.events.map((e) => e.toolUseRef));
   assert.deepEqual(sent, ['r1'], 'a flag went out on a tick whose policy could not be read');
   const left = JSON.parse(fs.readFileSync(path.join(root, 'agent-events.json'), 'utf8')).pending.map((e) => e.toolUseRef);

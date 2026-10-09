@@ -308,11 +308,18 @@ function manipulationConsented(eo) {
   } catch { return false; }
 }
 /* Whether the org's policy in force turns the manipulation check on: `manipulation_check: { enabled: true }` in the
-   signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. */
-function manipulationCheckOn() {
+   signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. So is a policy
+   signed for ANOTHER org than the one this Kosmos is enrolled in (review 7): the applied record outlives a company
+   left, and the last company's switch must not read the next one's agents. */
+function manipulationCheckOn(orgId) {
   let op;
   let p;
-  try { op = require('./orgpolicy'); p = op.inForce(); } catch { return null; }   // could not read: not a turn-off
+  try {
+    op = require('./orgpolicy');
+    const r = op.refresh();
+    if (r.applied && typeof orgId === 'string' && r.applied.org !== orgId) return false;
+    p = r.applied ? r.applied.policy : null;
+  } catch { return null; }   // could not read: not a turn-off
   if (!p) {
     /* inForce() reads an unreadable or corrupt applied record as "no policy" (review 5). A record that EXISTS but does
        not read is not a turn-off: unknown, so the check's state is kept this tick. */
@@ -360,7 +367,7 @@ async function tick(opts) {
        card: optional, org-enabled). Then every agent of this work Kosmos is read (the company owns all work content,
        Josh 08:41/08:43), while refusals stay token-only agents' (the company's rules apply only to them). */
     // The option is a test seam: honoured only with test sources, so no caller can skip the policy read (review 6).
-    const policyOn = o.manipulationCheck !== undefined && o.sources ? o.manipulationCheck === true : manipulationCheckOn();
+    const policyOn = o.manipulationCheck !== undefined && o.sources ? o.manipulationCheck === true : manipulationCheckOn(rec.org && rec.org.id);
     // A policy that could not be read (null) is not a turn-off (review 3): keep the check's state and skip it this tick.
     const unknownPolicy = policyOn === null;
     const manip = policyOn === true && manipulationConsented(eo);
