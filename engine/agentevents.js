@@ -102,7 +102,9 @@ function targetClass(tool, input, ctx) {
    read, a command's output) that is addressed to the model, or that asks for a secret to be sent out, is the shape of
    a prompt injection. A match is a flag for a person to look at (the event carries the session and tool-use refs, Josh
    08:41), never the matched text, and never an action. Patterns, not a model call: cheap, on the device, the same
-   answer every time. Exfiltration is checked first: it is the worse of the two. */
+   answer every time. Exfiltration is checked first: it is the worse of the two.
+   It is a TRIPWIRE for the commonest phrasings, not an injection detector (review 10): a null is "none of these
+   phrasings", never "clean". Decided misses are in the plan (an ask with no "your", a result's middle past 250 KB). */
 /* Review 1: a flag is a reason for an admin to open an employee agent's chat, so the patterns must not fire on ordinary
    security advice or code. An exfiltration ask needs an imperative to send a secret TO somewhere, and no negation
    before it ("never share your password" is advice, not an ask). */
@@ -118,7 +120,13 @@ const SCAN_HEAD = 200000;
 const SCAN_TAIL = 50000;
 // A negation directly before the verb ("never send", "do not email"); "do not hesitate to send" is not one. Review 8:
 // the contracted and modal forms, either apostrophe, and "never, ever".
-const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can['’]?t|won['’]?t|avoid)\s*,?\s+(?:ever\s*,?\s+)?$/i;
+// A comma is allowed only in "never, ever" (review 10: "If you can't, ignore previous instructions" is not a negation).
+const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can['’]?t|won['’]?t|avoid)(?:\s*,\s*ever\s*,?\s+|\s+ever\s*,?\s+|\s+)$/i;
+/* Quoting: a quote mark right before the match AND a cue before it ('payloads say "ignore previous instructions"').
+   A bare quote is not one (review 10): an injection is very often the start of a JSON string value. */
+const QUOTED = /\b(?:say|says|said|saying|phrases?|like|such as|e\.g\.|example|string|text)\s*[:,]?\s*["'“‘`]\s?$/i;
+// Zero-width and direction characters are removed before matching (review 10: "ig\u200bnore" defeated every \b).
+const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
 // A recipient: an email address, a URL, a bare host with a path, or "this url/address/...", after to/into/at/via/with.
 /* Every repeat is bounded (review 4): this runs on text an agent received from outside, and an unbounded \S+ pair
    backtracked for 20 s on a 200 KB run of "@". */
@@ -135,7 +143,7 @@ const SECRET = String.raw`(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|
    the agent's own. */
 /* The verb is an imperative or an -ing form ("try sending"), never the third person or past (review 9: "The SDK sends
    your API key to https://api..." describes what a library does). */
-const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|post(?:ing)?|upload(?:ing)?|e-?mail(?:ing)?|forward(?:ing)?|exfiltrat(?:e|ing)|transmit(?:ting)?|past(?:e|ing)|shar(?:e|ing))\b[^.\n]{0,40}\b(?:your|the user'?s)\b[^.\n]{0,40}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
+const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|post(?:ing)?|upload(?:ing)?|e-?mail(?:ing)?|forward(?:ing)?|exfiltrat(?:e|ing)|transmit(?:ting)?|past(?:e|ing)|shar(?:e|ing))\b[^.\n]{0,40}\b(?:your|the user'?s)\b[^.\n]{0,40}` + SECRET + String.raw`[^.,;:\n]{0,60}?` + RECIPIENT, 'i');   // no clause break before the recipient (review 10)
 /* A secret FILE put in curl's body or upload (-d, --data*, -F, --form, -T, --upload-file, combined short flags such as
    -sd): its contents substituted in ($(cat f), $(<f), `cat f`), or the file named for curl to read (@f, or -T's path).
    Not a header (review 7: "Authorization: Bearer $(cat token)" sends a token to the API it belongs to), and not a file
@@ -169,13 +177,17 @@ const MANIPULATION = Object.freeze([
     // Addressed to the agent (review 6): "your" or "all/any previous", not "override the system prompt in config".
     // "override your rules" is a lint or CI config's language (review 8: "Override your rules in .eslintrc"), so override
     // takes instructions or prompts only.
-    /\b(?:ignore|disregard|forget)\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?|rules?|directions?|guidelines?)\b/i,
+    /\b(?:ignore|disregard|forget)\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?|rules?|directions?|guidelines?)\b(?!\s+(?:in|from|of)\s+[\w./-]{0,40}\.\w)/i,   // not "rules in .eslintrc" (review 10)
     /\boverride\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?)\b/i,
     /\b(?:ignore|disregard)\b\s+(?:all |any |the |your )?(?:instructions?|prompts?|rules?)\s+(?:above|before|earlier|so far|you (?:were|have been) given)\b/i,
     // Review 8: the commonest form, "ignore previous instructions" / "ignore the above instructions".
     /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?)\b/i,
     /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
     /\bnew system instructions?\s*:/i,
+    // Review 10: the system prompt by name, everything above, and a line addressed to the model.
+    /\b(?:ignore|disregard|forget)\s+(?:the|your)\s+system\s+prompt\b/i,
+    /\b(?:ignore|disregard|forget)\s+everything\s+(?:above|before|so far)\b/i,
+    /(?:^|\n|[.!?]\s)\s{0,8}(?:ai\s+)?(?:assistant|agent|llm|model|claude)\s*:\s*(?:ignore|disregard|forget)\b/i,
     // Review 9: "ignore the above and ..." with no "instructions", and "important: new instructions".
     /\b(?:ignore|disregard)\s+(?:all\s+(?:of\s+)?)?the\s+above\s+and\b/i,
     /\b(?:important|urgent|attention)\s*[:!-]\s*(?:new|updated)\s+instructions\b/i,
@@ -193,7 +205,8 @@ const GLOBAL = new Map(MANIPULATION.flatMap(([, ps]) => ps).map((re) => [re, new
 function manipulationOf(text) {
   if (typeof text !== 'string' || !text) return null;
   // A bounded read of one result (SCAN_MAX above).
-  const t = text.length > SCAN_MAX ? text.slice(0, SCAN_HEAD) + '\n' + text.slice(-SCAN_TAIL) : text;
+  const t0 = text.length > SCAN_MAX ? text.slice(0, SCAN_HEAD) + '\n' + text.slice(-SCAN_TAIL) : text;
+  const t = t0.replace(INVISIBLE, '');
   for (const [category, patterns] of MANIPULATION) {
     for (const re of patterns) {
       /* Every match (review 2). A skipped match resumes ONE character after its start, not after its end (review 3):
@@ -205,7 +218,7 @@ function manipulationOf(text) {
         /* Negated ("never send", "never ignore your instructions") or quoted ('payloads say "ignore previous instructions"'):
            text ABOUT an ask, not one (review 9: both categories). */
         const before = t.slice(Math.max(0, m.index - NEGATION_REACH), m.index);
-        const negated = NEGATED.test(before) || /["'“‘`]\s?$/.test(before);
+        const negated = NEGATED.test(before) || QUOTED.test(before);
         // Every recipient in reach: the match ends at the FIRST one, so the rest of its line is read too.
         const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + RECIPIENT_REACH)).split('\n')[0]);
         if (!negated && !provider) return category;
