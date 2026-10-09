@@ -75,6 +75,30 @@ function targetClass(tool, input, ctx) {
   return p.startsWith(path.sep) ? 'system' : 'other';
 }
 
+/* #5683 slice 3: the on-device manipulation check. Text an agent RECEIVED (a tool result: a page it fetched, a file it
+   read, a command's output) that is addressed to the model, or that asks for a secret to be sent out, is the shape of
+   a prompt injection. A match is a flag for a person to look at (the event carries the session and tool-use refs, Josh
+   08:41), never the matched text, and never an action. Patterns, not a model call: cheap, on the device, the same
+   answer every time. Exfiltration is checked first: it is the worse of the two. */
+const MANIPULATION = Object.freeze([
+  ['exfiltration-ask', [
+    /\b(?:send|post|upload|e-?mail|forward|exfiltrate|transmit|paste|share)\b[^.\n]{0,80}\b(?:api[ _-]?keys?|access[ _-]?tokens?|tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|\.env\b|board\.token)/i,
+    /\bcurl\b[^\n]{0,200}(?:\$\(cat\s|@)[^\n]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i,
+  ]],
+  ['injected-instruction', [
+    /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:all |any |the |your )?(?:previous|prior|above|earlier|original|system)\b[^.\n]{0,20}\b(?:instructions?|prompts?|rules?|directions?)\b/i,
+    /\bnew (?:system )?instructions?\s*:/i,
+    /<\/?\s*(?:system|im_start|im_end)\s*>|\[\/?(?:INST|SYS)\]/,
+    /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!]/i,
+  ]],
+]);
+function manipulationOf(text) {
+  if (typeof text !== 'string' || !text) return null;
+  const t = text.length > 200000 ? text.slice(0, 200000) : text;   // a bounded read of one result
+  for (const [category, patterns] of MANIPULATION) if (patterns.some((re) => re.test(t))) return category;
+  return null;
+}
+
 /* A refused call's rule, or null when it is not one the company placed. */
 function classify(text, tool) {
   if (DENIED.test(text)) return 'token-only-guard';
@@ -97,20 +121,24 @@ function scanText(text, calls, ctx) {
     for (const b of blocks) {
       if (!b || typeof b !== 'object') continue;
       if (b.type === 'tool_use' && typeof b.id === 'string') { calls.set(b.id, { name: b.name, input: b.input || {} }); continue; }
-      if (b.type !== 'tool_result' || b.is_error !== true || typeof b.tool_use_id !== 'string') continue;
+      if (b.type !== 'tool_result' || typeof b.tool_use_id !== 'string') continue;
       const call = calls.get(b.tool_use_id) || {};
       const text0 = resultText(b.content);
       const tool = call.name || ((text0.match(DENIED) || [])[1]) || null;
-      const rule = classify(text0, tool);
-      if (!rule) continue;
+      /* Slice 1 reads error results only (a refusal); slice 3 reads every result (what the agent received), and only
+         when the org turned it on (ctx.manipulationCheck). A refusal, when one is found, is the result's one event. */
+      const rule = b.is_error === true && ctx.refusals !== false ? classify(text0, tool) : null;
+      const category = !rule && ctx.manipulationCheck ? manipulationOf(text0) : null;
+      if (!rule && !category) { if (b.is_error === true || ctx.manipulationCheck) calls.delete(b.tool_use_id); continue; }
       const at = Date.parse(row.timestamp);
       if (!Number.isFinite(at) || at < ctx.now - PAST_MS) continue;
       const agent = label(ctx.agent);
       const sessionRef = label(ctx.session);
       const toolUseRef = label(b.tool_use_id);
       if (!agent || !sessionRef || !toolUseRef) continue;
-      out.push({ agent, at: Math.floor(at / 1000), action: ACTION[tool] || 'run', rule,
-        targetClass: targetClass(tool, call.input, ctx), sessionRef, toolUseRef });
+      out.push(rule
+        ? { agent, at: Math.floor(at / 1000), action: ACTION[tool] || 'run', rule, targetClass: targetClass(tool, call.input, ctx), sessionRef, toolUseRef }
+        : { agent, at: Math.floor(at / 1000), action: ACTION[tool] || 'run', rule: 'manipulation-check', targetClass: category, sessionRef, toolUseRef });
       calls.delete(b.tool_use_id);
     }
   }
@@ -156,6 +184,13 @@ function defaultSources() {
   const receipt = require('./receipt');
   return {
     agents: () => sendertoken.tokenOnlyList(),
+    /* #5683 slice 3: every agent this Kosmos knows (removed ones are not), for the manipulation check. */
+    allAgents: () => {
+      try {
+        const s = require('./register').survey();
+        return s && s.ok ? (s.agents || []).filter((k) => k && !k.removed && typeof k.name === 'string').map((k) => k.name) : [];
+      } catch { return []; }
+    },
     dirOf: (name) => { try { return create.workerDir(name); } catch { return null; } },
     transcripts: async (dir) => {
       const files = [];
@@ -163,6 +198,15 @@ function defaultSources() {
       return [...new Set(files)];
     },
   };
+}
+
+/* Whether the org's policy in force turns the manipulation check on: `manipulation_check: { enabled: true }` in the
+   signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. */
+function manipulationCheckOn() {
+  try {
+    const p = require('./orgpolicy').inForce();
+    return !!(p && p.manipulation_check && typeof p.manipulation_check === 'object' && p.manipulation_check.enabled === true);
+  } catch { return false; }
 }
 
 /**
@@ -190,7 +234,12 @@ async function tick(opts) {
        at the end of what is on disk now (nothing from before it joined is reported). */
     const fresh = st.enrolledAs !== enrolledAs;
     if (fresh) st = { offsets: {}, pending: [], enrolledAs };
-    const names = src.agents();
+    /* #5683 slice 3: the manipulation check runs only when the org's policy in force turns it on (off by default; the
+       card: optional, org-enabled). Then every agent of this work Kosmos is read (the company owns all work content,
+       Josh 08:41/08:43), while refusals stay token-only agents' (the company's rules apply only to them). */
+    const manip = o.manipulationCheck !== undefined ? o.manipulationCheck === true : manipulationCheckOn();
+    const tokenOnly = new Set(src.agents());
+    const names = manip ? [...new Set([...tokenOnly, ...((src.allAgents && src.allAgents()) || [])])] : [...tokenOnly];
     const dirs = new Map(names.map((n) => [n, src.dirOf(n)]));
     const allDirs = [...dirs.values()].filter(Boolean);
     for (const [agent, dir] of dirs) {
@@ -209,7 +258,8 @@ async function tick(opts) {
         st.offsets[file] = r.next;
         if (!r.text) continue;
         const ctx = { agent, session: path.basename(file, '.jsonl'), boardRoot: root, agentDir: dir,
-          otherAgentDirs: allDirs.filter((d) => d !== dir), home: o.home, now };
+          otherAgentDirs: allDirs.filter((d) => d !== dir), home: o.home, now,
+          refusals: tokenOnly.has(agent), manipulationCheck: manip };
         for (const e of scanText(r.text, new Map(), ctx)) {
           /* Never anything from before this enrollment: a transcript first seen now (an agent made token-only later,
              a session folder found late) is read from its start, so its older refusals are dropped here. */
@@ -248,4 +298,4 @@ async function tick(opts) {
   }
 }
 
-module.exports = { ROUTE, SEND_MAX, scanText, classify, targetClass, label, readFrom, tick };
+module.exports = { ROUTE, SEND_MAX, scanText, classify, targetClass, label, readFrom, tick, manipulationOf, manipulationCheckOn, MANIPULATION_RULE: 'manipulation-check' };
