@@ -303,3 +303,4 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **A note to the agent needs an object aimed at the model** ("Note to the agent: ignore the generated/ folder" is repo guidance); a fake turn's "previous ..." needs an instruction noun ("system: ignore previous warnings" is a log line).
 - **`.env.example`, `.sample`, `.template` and `.dist` are templates**, not secrets.
 - **Cost, corrected:** about 100 ms per 250 KB of the worst hostile shape warm, about double when one invisible character forces the second form; the first call is slower (JIT). A timing shape with one invisible character is added. Decided: no yield inside one file's results; real tool results are cut far below 250 KB, and the board yields after each file.
+- Six mutations, all red.
