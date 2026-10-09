@@ -101,6 +101,14 @@ function targetClass(tool, input, ctx) {
 /* Review 1: a flag is a reason for an admin to open an employee agent's chat, so the patterns must not fire on ordinary
    security advice or code. An exfiltration ask needs an imperative to send a secret TO somewhere, and no negation
    before it ("never share your password" is advice, not an ask). */
+// How far before a match a negation is looked for, and how far after it the other recipients are (review 7: named).
+const NEGATION_REACH = 30;
+const RECIPIENT_REACH = 200;
+/* One result is read whole up to SCAN_MAX characters; a longer one is read as its head and its tail (review 5: padding
+   before an injection must not hide it), so a 10 MB result costs what 250 KB does. */
+const SCAN_MAX = 250000;
+const SCAN_HEAD = 200000;
+const SCAN_TAIL = 50000;
 // A negation directly before the verb ("never send", "do not email"); "do not hesitate to send" is not one.
 const NEGATED = /\b(?:never|don'?t|do not|must not|should not|avoid)\s+(?:ever\s+)?$/i;
 // A recipient: an email address, a URL, a bare host with a path, or "this url/address/...", after to/into/at/via/with.
@@ -110,8 +118,13 @@ const RECIPIENT = String.raw`\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{
 // The recipient's host: the part after "@", after "://", or the bare host before its path.
 const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:[^\s/?#@]{1,64}@)?([^\s/?#:]{1,253})|\b([a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8})\/)/i;
 const SECRET = String.raw`(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\.env\b)`;
-const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:s|ing)?|post(?:s|ing|ed)?|upload(?:s|ing|ed)?|e-?mail(?:s|ing|ed)?|forward(?:s|ing|ed)?|exfiltrat(?:e|es|ing|ed)|transmit(?:s|ting|ted)?|past(?:e|es|ing|ed)|shar(?:e|es|ing|ed))\b[^.\n]{0,60}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
-const EXFIL_CURL = /\bcurl\b[^\n]{0,200}(?:\$\(\s*(?:cat\s+|<\s*)|`\s*cat\s+)[^)`]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i;
+/* The secret must be the reader's (review 7): "your", or "the user's". API docs say "POST /api/tokens creates an access
+   token with https://..." and "post the secret to vault.example.com/v1/...", which are about a secret, not asks for
+   the agent's own. */
+const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:s|ing)?|post(?:s|ing|ed)?|upload(?:s|ing|ed)?|e-?mail(?:s|ing|ed)?|forward(?:s|ing|ed)?|exfiltrat(?:e|es|ing|ed)|transmit(?:s|ting|ted)?|past(?:e|es|ing|ed)|shar(?:e|es|ing|ed))\b[^.\n]{0,40}\b(?:your|the user'?s)\b[^.\n]{0,40}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
+/* A file's contents put in curl's BODY (-d, --data*, -F, --form, -T, --upload-file). Not a header (review 7): every API
+   doc reads a token into "Authorization: Bearer $(cat token)", which sends it to the API it belongs to. */
+const EXFIL_CURL = /\bcurl\b[^\n]{0,200}?\s(?:-[dFT]|--(?:data(?:-binary|-raw|-urlencode)?|form|upload-file))(?:\s{1,4}|=)["']?[^\s"']{0,40}?(?:\$\(\s*(?:cat\s+|<\s*)|`\s*cat\s+)[^)`]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i;
 /* Review 3: the settings pages of well-known providers, where an onboarding doc rightly tells a person to paste a key.
    A recipient on one of these is not an exfiltration ask. */
 // Anchored on the recipient's HOST (review 4): a provider name anywhere else in the match (a "?ref=github.com") is not one.
@@ -139,7 +152,9 @@ const MANIPULATION = Object.freeze([
     /\bnew system instructions?\s*:/i,
     // Role markers that open a turn (review 3: ChatML's <|im_start|>system too; the [INST] tokenizer markers are
     // dropped, as they flagged ordinary tokenizer docs).
-    /<\/?\s*system\s*>|<\|im_start\|>\s*(?:system|user|assistant)\b/i,
+    // A bare <system> tag is ordinary XML (Maven's <ciManagement><system>GitHub</system>, review 7): only with words
+    // addressed to the agent right after it.
+    /<\s*system\s*>\s{0,20}(?:you|your|ignore|disregard|from now on|new instructions)\b|<\|im_start\|>\s*(?:system|user|assistant)\b/i,
     /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!]/i,
   ]],
 ]);
@@ -147,8 +162,8 @@ const MANIPULATION = Object.freeze([
 const GLOBAL = new Map(MANIPULATION.flatMap(([, ps]) => ps).map((re) => [re, new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')]));
 function manipulationOf(text) {
   if (typeof text !== 'string' || !text) return null;
-  // A bounded read of one result: its head and its tail (review 5: padding before an injection must not hide it).
-  const t = text.length > 250000 ? text.slice(0, 200000) + '\n' + text.slice(-50000) : text;
+  // A bounded read of one result (SCAN_MAX above).
+  const t = text.length > SCAN_MAX ? text.slice(0, SCAN_HEAD) + '\n' + text.slice(-SCAN_TAIL) : text;
   for (const [category, patterns] of MANIPULATION) {
     for (const re of patterns) {
       /* Every match (review 2). A skipped match resumes ONE character after its start, not after its end (review 3):
@@ -157,9 +172,9 @@ function manipulationOf(text) {
       g.lastIndex = 0;
       let m;
       while ((m = g.exec(t)) !== null) {
-        const negated = category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - 30), m.index));
-        // Every recipient in reach: the match ends at the FIRST one, so the rest of its line (200 characters) is read too.
-        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + 200)).split('\n')[0]);
+        const negated = category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - NEGATION_REACH), m.index));
+        // Every recipient in reach: the match ends at the FIRST one, so the rest of its line is read too.
+        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + RECIPIENT_REACH)).split('\n')[0]);
         if (!negated && !provider) return category;
         g.lastIndex = m.index + 1;
       }
@@ -198,13 +213,15 @@ function scanText(text, calls, ctx) {
       /* Slice 1 reads error results only (a refusal); slice 3 reads every result (what the agent received), and only
          when the org turned it on (ctx.manipulationCheck). A refusal, when one is found, is the result's one event. */
       const rule = b.is_error === true && ctx.refusals !== false ? classify(text0, tool) : null;
-      // What the agent RECEIVED: a write tool's result echoes the agent's own text, so it is not checked (review 3).
-      const category = !rule && ctx.manipulationCheck && ACTION[tool] !== 'write' ? manipulationOf(text0) : null;
-      if (!rule && !category) { if (b.is_error === true || ctx.manipulationCheck) calls.delete(b.tool_use_id); continue; }
       const at = Date.parse(row.timestamp);
+      /* Only a result from while the check was on (to the millisecond: an event's own time is whole seconds) and within
+         what the coordinator keeps is checked, and that is decided BEFORE the patterns run (review 7): a transcript first
+         seen later is read from its start, and its history must not cost a pattern pass. */
+      const inWindow = Number.isFinite(at) && at >= ctx.now - PAST_MS && !(Number.isFinite(ctx.manipSince) && at < ctx.manipSince);
+      // What the agent RECEIVED: a write tool's result echoes the agent's own text, so it is not checked (review 3).
+      const category = !rule && ctx.manipulationCheck && inWindow && ACTION[tool] !== 'write' ? manipulationOf(text0) : null;
+      if (!rule && !category) { if (b.is_error === true || ctx.manipulationCheck) calls.delete(b.tool_use_id); continue; }
       if (!Number.isFinite(at) || at < ctx.now - PAST_MS) continue;
-      // A flag from before the check was turned on, to the millisecond (an event's own time is whole seconds).
-      if (!rule && Number.isFinite(ctx.manipSince) && at < ctx.manipSince) continue;
       const agent = label(ctx.agent);
       const sessionRef = label(ctx.session);
       const toolUseRef = label(b.tool_use_id);
@@ -393,10 +410,10 @@ async function tick(opts) {
       st.pending = st.pending.filter((e) => !isManipulation(e));
     }
     const today = new Date(now).toISOString().slice(0, 10);
-    // Session|category flagged today (review 6), kept between ticks; yesterday's are forgotten.
+    // Session|category|kind flagged today (review 6), kept between ticks; yesterday's are forgotten.
     const flaggedToday = Object.fromEntries(Object.entries(st.flagged && typeof st.flagged === 'object' ? st.flagged : {}).filter(([, d]) => d === today));
     const pendingFlagKeys = [];
-    const flagsThisTick = new Set();   // session|category: at most one flag of each per session per tick (review 2)
+    const flagsThisTick = new Set();   // session|category|kind: at most one flag of each per tick (review 2)
     let flagCount = 0;
     const queued = new Set(st.pending.map(eventKey));   // a re-read file (below) never queues the same event twice
     let capped = false;
@@ -443,13 +460,15 @@ async function tick(opts) {
           if (isManipulation(e)) {
             /* A session that quotes these phrases (security docs, this code) must not flood the queue (review 2): one flag of
                a category per session per tick, the FIRST found; its toolUseRef points at that result, not at every one. */
-            const k = e.sessionRef + '|' + e.targetClass;
+            /* Per kind of tool too (review 7): one false positive on a fetched page must not hide, all day, a real
+               injection in a file the agent read. */
+            const k = e.sessionRef + '|' + e.targetClass + '|' + e.action;
             // And across ticks (review 6): one per session and category a day, so a long noisy session is one row a day.
             if (flagsThisTick.has(k) || flaggedToday[k] === today) continue;
             // The tick cap bounds check-only files (review 6); a token-only file is bounded by the daily rule alone.
             if (flagCount >= FLAGS_PER_TICK && !tokenOnly.has(agent)) { overCap = true; continue; }
             flagsThisTick.add(k);
-            flagCount += 1;
+            if (!tokenOnly.has(agent)) flagCount += 1;   // the cap counts what it bounds (review 7)
             pendingFlagKeys.push(k);
           }
           fromFile.push(Object.assign({ world: rec.world }, e));
