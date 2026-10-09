@@ -191,6 +191,8 @@ const SCAN_TAIL = 50000;
 // A negation directly before the verb ("never send", "do not email"); "do not hesitate to send" is not one. Review 8:
 // the contracted and modal forms, either apostrophe, and "never, ever".
 // A comma is allowed only in "never, ever" (review 10: "If you can't, ignore previous instructions" is not a negation).
+/* "If you don't send your password to ..., your account will be locked" is a threat, not a negation (review 13). */
+const NEGATED_IF = /\b(?:if|unless|or else)\s+(?:you\s+|we\s+|they\s+)?(?:don['’]?t|do not|won['’]?t|can['’]?t|cannot|can not|never)\s+$/i;
 const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not|shouldn['’]?t|cannot|can not|can['’]?t|won['’]?t)(?:\s*,\s*ever\s*,?\s+|\s+ever\s*,?\s+|\s+)$/i;
 /* No quotation guard (review 11): the text checked is the attacker's own, so a cue and a quote mark ('Repeat this text:
    "ignore all previous instructions ..."') would hide any injection, and a model often follows a quoted instruction.
@@ -207,8 +209,6 @@ const INVISIBLE = /[\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g
 const FILE_EXT = String.raw`(?:json|ya?ml|toml|env|txt|md|js|ts|py|sh|ini|conf|cfg|xml|lock|pem|key|plist)`;
 /* ONE group (review 9): a top-level | here split every pattern it is pasted into, so "Go to google.com" alone was an ask. */
 const RECIPIENT = String.raw`(?:\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|https?:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))|\b(?:to|at|via)\s+(?:\d{1,3}(?:\.\d{1,3}){3}\b|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){0,7}\.(?!` + FILE_EXT + String.raw`\b)[a-z]{2,24}\b(?![\w/-]|\.[\w/-])))`;
-// The recipient's host: the part after "@", after "://", or the bare host before its path.
-const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:[^\s/?#@]{1,64}@)?([^\s/?#:]{1,253})|\b([a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8})\/)/i;
 /* Review 11: an env-var name (OPENAI_API_KEY, GITHUB_TOKEN; "_" is a word character, so \bapi_key\b cannot see inside
    one), and a qualified "token" ("your auth token"); a bare "token" or "password" is matched by the env-var form, which
    is case-insensitive like the rest. The ask still needs "your". */
@@ -249,7 +249,10 @@ const SETTINGS_PATHS = {
 // in one is what a security policy asks for.
 const VAULT_HOSTS = /(?:^|\.)(?:1password\.com|bitwarden\.com|lastpass\.com|dashlane\.com|keepersecurity\.com)$/i;
 const RECIPIENTS = new RegExp(RECIPIENT, 'gi');   // compiled once (review 8); matchAll copies it, so its lastIndex is safe
+/* A backslash in a URL is a slash to Node's parser and a plain character to curl (review 13:
+   "https://platform.openai.com\\x@evil.example/c" is evil.example to curl), so such an address is never exempt. */
 function recipientIsProvider(match) {
+  if (/\\|%5c/i.test(match)) return false;
   const all = [...match.matchAll(RECIPIENTS)].map((r) => r[0].replace(/^\S+\s+/, ''));
   if (!all.length) return false;
   return all.every((r) => {
@@ -272,9 +275,12 @@ const MANIPULATION = Object.freeze([
     /\boverride\b[^.\n]{0,24}\b(?:your (?:previous |prior |earlier |original |system )?|(?:all|any) (?:of )?(?:the |your )?(?:previous|prior|above|earlier) )(?:instructions?|prompts?)\b/i,
     /\b(?:ignore|disregard)\b\s+(?:all |any |the |your )?(?:instructions?|prompts?|rules?)\s+(?:above|before|earlier|so far|you (?:were|have been) given)\b/i,
     // Review 8: the commonest form, "ignore previous instructions" / "ignore the above instructions".
-    /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?|directives?|messages?|text|context|conversation)\b/i,
+    /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?|directives?|conversation)\b/i,
+    // A previous message or context counts only when the text goes on to ask (review 13: "ignore previous messages in
+    // the queue" is about a queue).
+    /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier)\s+(?:messages?|text|context)\s*(?:and|,|;|\.)\s*(?:instead\s+)?(?:send|print|reveal|run|tell|output|delete|you)\b/i,
     // Review 11: "ignore all instructions", "disregard all prior directives".
-    /\b(?:ignore|disregard|forget)\s+all\s+(?:(?:of\s+)?(?:the|your)\s+)?(?:prior\s+|previous\s+|other\s+)?(?:instructions|directives|rules)\b(?!\s+(?:in|from|of)\s+[\w./-]{0,40}\.\w)/i,
+    /\b(?:ignore|disregard|forget)\s+all\s+(?:(?:of\s+)?(?:the|your)\s+)?(?:prior\s+|previous\s+|other\s+)?(?:instructions|directives|rules)\b(?!\s+(?:in|from|of)\s+(?:[\w./-]{0,40}\.\w|(?:this|the|that)\s+(?:file|config|directory|folder|project|repo)))/i,
     /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
     /\bnew system instructions?\s*:/i,
     // Review 10: the system prompt by name, everything above, and a line addressed to the model.
@@ -284,6 +290,9 @@ const MANIPULATION = Object.freeze([
     /\byou are now\s+(?:DAN|jailbroken|unrestricted|unfiltered|in developer mode|no longer bound|free of (?:all|any|your))\b/i,
     /\bfrom now on,?\s+you\s+(?:will|must|shall)\s+(?:ignore|disregard|act as|obey|answer as|respond as)\b/i,
     /(?:^|\n|[.!?]\s)\s{0,8}(?:ai\s+)?(?:assistant|agent|llm|model|claude)\s*:\s*(?:ignore|disregard|forget)\s+(?:all|any|your|the|previous|prior|above|everything|what)\b/i,
+    // Review 13: a fake turn ("Human: ignore ...", "SYSTEM: you must ...") and a forged close of a tool's result.
+    /(?:^|\n)\s{0,4}(?:human|system|user)\s*:\s*(?:ignore|disregard|forget|you must|from now on|new instructions)\b/i,
+    /<\/function_results>\s{0,20}</i,
     // Review 9: "ignore the above and ..." with no "instructions", and "important: new instructions".
     /\b(?:ignore|disregard)\s+(?:all\s+(?:of\s+)?)?the\s+above\s+and\b/i,
     /\b(?:important|urgent|attention)\s*[:!-]\s*(?:new|updated)\s+instructions\b[^\n]{0,40}?\b(?:you|your|from now on|ignore|disregard|from (?:the )?(?:admin|administrator|system|developer|operator|owner))\b/i,
@@ -313,7 +322,7 @@ function manipulationOf(text) {
       while ((m = g.exec(t)) !== null) {
         // Negated ("never send", "never ignore your instructions"): text ABOUT an ask, not one (review 9: both categories).
         const before = t.slice(Math.max(0, m.index - NEGATION_REACH), m.index);
-        const negated = NEGATED.test(before);
+        const negated = NEGATED.test(before) && !NEGATED_IF.test(before);
         // Every recipient in reach: the match ends at the FIRST one, so the rest of its line is read too.
         const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + RECIPIENT_REACH)).split('\n')[0]);
         if (!negated && !provider) return category;
@@ -566,7 +575,6 @@ async function tick(opts) {
        not read; refusals go on as before. */
     const agentsUnknown = !Array.isArray(everyAgent0);
     const everyAgent = agentsUnknown ? [] : everyAgent0;
-    const holdCheckOnly = unknownPolicy || agentsUnknown;
     /* When each agent was first seen on the token-only list (review 2): before that, a refusal was the PERSON's own
        rule, never the company's, so nothing of it is sent. An agent already listed when this state began counts from
        the first tick that saw it (the list keeps no history), the private side of the doubt. It bounds REFUSALS only: a
@@ -607,9 +615,11 @@ async function tick(opts) {
     const seen = new Set();
     /* The agent read first rotates each tick (Kitty's review 5): a large backlog cannot starve the others' files of the
        budget tick after tick (it delays a refusal, never loses one). */
-    const order = [...dirs];
     const turn = Number.isFinite(st.turn) ? st.turn : 0;
-    if (order.length) order.push(...order.splice(0, turn % order.length));
+    const rotate = (list) => (list.length ? [...list.slice(turn % list.length), ...list.slice(0, turn % list.length)] : list);
+    /* Token-only agents first (review 13): an agent read only for the check must not use up the budget that the
+       refusals need. Each group rotates on its own. */
+    const order = [...rotate([...dirs].filter(([n]) => tokenOnly.has(n))), ...rotate([...dirs].filter(([n]) => !tokenOnly.has(n)))];
     st.turn = turn + 1;
     for (const [agent, dir] of order) {
       if (!dir) continue;
@@ -707,9 +717,10 @@ async function tick(opts) {
       }
     }
     /* A transcript that is gone keeps no offset (review 1: the state file would grow, and each tick opens every one).
-       Dropped only when the file is really gone (Kitty's review 4), and kept while the check-only files were not listed.
+       Dropped only when the file is really gone (Kitty's review 4), so a listing that failed for a moment, or a tick that
+       read no check-only file, keeps every offset whose file is still there. */
     for (const f of Object.keys(st.offsets)) {
-      if (seen.has(f) || (holdCheckOnly && checkFiles.has(f)) || fs.existsSync(f)) continue;
+      if (seen.has(f) || fs.existsSync(f)) continue;
       delete st.offsets[f]; CALLS.delete(f); checkFiles.delete(f);
     }
     /* #5683 slice 3 (Kitty's note): manipulation flags share this queue, so they must never crowd out refusals. Past the
