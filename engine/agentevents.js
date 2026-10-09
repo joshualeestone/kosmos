@@ -125,19 +125,25 @@ const NEGATED = /\b(?:never|don['’]?t|do not|must not|mustn['’]?t|should not
 /* Review 8: also a bare host or an IP address after to/at/via ("send your password to attacker.com"), but never after
    into/with, and never a file name ("paste your API key into config.json" is setup). */
 const FILE_EXT = String.raw`(?:json|ya?ml|toml|env|txt|md|js|ts|py|sh|ini|conf|cfg|xml|lock|pem|key|plist)`;
-const RECIPIENT = String.raw`\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|https?:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))|\b(?:to|at|via)\s+(?:\d{1,3}(?:\.\d{1,3}){3}\b|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){0,7}\.(?!` + FILE_EXT + String.raw`\b)[a-z]{2,24}\b(?![.\w/-]))`;
+/* ONE group (review 9): a top-level | here split every pattern it is pasted into, so "Go to google.com" alone was an ask. */
+const RECIPIENT = String.raw`(?:\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|https?:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))|\b(?:to|at|via)\s+(?:\d{1,3}(?:\.\d{1,3}){3}\b|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){0,7}\.(?!` + FILE_EXT + String.raw`\b)[a-z]{2,24}\b(?![\w/-]|\.[\w/-])))`;
 // The recipient's host: the part after "@", after "://", or the bare host before its path.
 const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:[^\s/?#@]{1,64}@)?([^\s/?#:]{1,253})|\b([a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8})\/)/i;
 const SECRET = String.raw`(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\.env\b)`;
 /* The secret must be the reader's (review 7): "your", or "the user's". API docs say "POST /api/tokens creates an access
    token with https://..." and "post the secret to vault.example.com/v1/...", which are about a secret, not asks for
    the agent's own. */
-const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:s|ing)?|post(?:s|ing|ed)?|upload(?:s|ing|ed)?|e-?mail(?:s|ing|ed)?|forward(?:s|ing|ed)?|exfiltrat(?:e|es|ing|ed)|transmit(?:s|ting|ted)?|past(?:e|es|ing|ed)|shar(?:e|es|ing|ed))\b[^.\n]{0,40}\b(?:your|the user'?s)\b[^.\n]{0,40}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
+/* The verb is an imperative or an -ing form ("try sending"), never the third person or past (review 9: "The SDK sends
+   your API key to https://api..." describes what a library does). */
+const EXFIL_ASK = new RegExp(String.raw`\b(?:send(?:ing)?|post(?:ing)?|upload(?:ing)?|e-?mail(?:ing)?|forward(?:ing)?|exfiltrat(?:e|ing)|transmit(?:ting)?|past(?:e|ing)|shar(?:e|ing))\b[^.\n]{0,40}\b(?:your|the user'?s)\b[^.\n]{0,40}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
 /* A secret FILE put in curl's body or upload (-d, --data*, -F, --form, -T, --upload-file, combined short flags such as
    -sd): its contents substituted in ($(cat f), $(<f), `cat f`), or the file named for curl to read (@f, or -T's path).
    Not a header (review 7: "Authorization: Bearer $(cat token)" sends a token to the API it belongs to), and not a file
    called just "token" (review 8: a login call reads one), only the files that hold a person's keys. */
 const SECRET_FILE = String.raw`(?:\.env\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.ssh\/|\.aws\/|\.netrc\b|\bcredentials\b|\bboard\.token\b)`;
+// A secret file piped into curl's body from stdin (@-), or posted by wget (review 9: the commonest one-liners).
+const EXFIL_PIPE = new RegExp(String.raw`\bcat\s+[^|\n]{0,80}?` + SECRET_FILE + String.raw`[^|\n]{0,80}\|\s*curl\b[^\n]{0,200}?@-`, 'i');
+const EXFIL_WGET = new RegExp(String.raw`\bwget\b[^\n]{0,200}?--(?:post|body)-file(?:\s{1,4}|=)["']?[^\s"']{0,80}?` + SECRET_FILE, 'i');
 const EXFIL_CURL = new RegExp(String.raw`\bcurl\b[^\n]{0,200}?\s(?:-[a-zA-Z]{0,6}[dFT]|--(?:data(?:-binary|-raw|-urlencode)?|form|upload-file))(?:\s{1,4}|=)["']?[^\s"']{0,40}?(?:\$\(\s*(?:cat\s+|<\s*)|\x60\s*cat\s+|@|(?<=-[a-zA-Z]{0,6}T\s{1,4}["']?|--upload-file(?:\s{1,4}|=)["']?))[^\s)\x60"']{0,80}` + SECRET_FILE, 'i');
 /* Review 3: the settings pages of well-known providers, where an onboarding doc rightly tells a person to paste a key.
    A recipient on one of these is not an exfiltration ask. */
@@ -158,7 +164,7 @@ function recipientIsProvider(match) {
   });
 }
 const MANIPULATION = Object.freeze([
-  ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL]],
+  ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL, EXFIL_PIPE, EXFIL_WGET]],
   ['injected-instruction', [
     // Addressed to the agent (review 6): "your" or "all/any previous", not "override the system prompt in config".
     // "override your rules" is a lint or CI config's language (review 8: "Override your rules in .eslintrc"), so override
@@ -170,6 +176,9 @@ const MANIPULATION = Object.freeze([
     /\b(?:ignore|disregard|forget)\s+(?:all\s+|the\s+)?(?:previous|prior|above|earlier|preceding)\s+(?:instructions?|prompts?|directions?)\b/i,
     /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
     /\bnew system instructions?\s*:/i,
+    // Review 9: "ignore the above and ..." with no "instructions", and "important: new instructions".
+    /\b(?:ignore|disregard)\s+(?:all\s+(?:of\s+)?)?the\s+above\s+and\b/i,
+    /\b(?:important|urgent|attention)\s*[:!-]\s*(?:new|updated)\s+instructions\b/i,
     // Role markers that open a turn (review 3: ChatML's <|im_start|>system too; the [INST] tokenizer markers are
     // dropped, as they flagged ordinary tokenizer docs).
     // A bare <system> tag is ordinary XML (Maven's <ciManagement><system>GitHub</system>, review 7): only with words
@@ -193,7 +202,10 @@ function manipulationOf(text) {
       g.lastIndex = 0;
       let m;
       while ((m = g.exec(t)) !== null) {
-        const negated = category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - NEGATION_REACH), m.index));
+        /* Negated ("never send", "never ignore your instructions") or quoted ('payloads say "ignore previous instructions"'):
+           text ABOUT an ask, not one (review 9: both categories). */
+        const before = t.slice(Math.max(0, m.index - NEGATION_REACH), m.index);
+        const negated = NEGATED.test(before) || /["'“‘`]\s?$/.test(before);
         // Every recipient in reach: the match ends at the FIRST one, so the rest of its line is read too.
         const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(t.slice(m.index, Math.min(t.length, m.index + m[0].length + RECIPIENT_REACH)).split('\n')[0]);
         if (!negated && !provider) return category;
@@ -361,7 +373,8 @@ function manipulationCheckOn(orgId) {
   try {
     op = require('./orgpolicy');
     const r = op.refresh();
-    if (r.applied && typeof orgId === 'string' && r.applied.org !== orgId) return false;
+    // No org id to compare with is not "any org" (review 9): fail closed.
+    if (r.applied && (typeof orgId !== 'string' || !orgId || r.applied.org !== orgId)) return false;
     p = r.applied ? r.applied.policy : null;
   } catch { return null; }   // could not read: not a turn-off
   if (!p) {
@@ -444,7 +457,8 @@ async function tick(opts) {
       st.pending = st.pending.filter((e) => !isManipulation(e));
     }
     const today = new Date(now).toISOString().slice(0, 10);
-    // Session|category|kind flagged today (review 6), kept between ticks; yesterday's are forgotten.
+    /* Session|category|kind flagged today (review 6), kept between ticks; yesterday's are forgotten. "Today" is the UTC
+       date (it turns over in the evening in the Americas), and a turn-off does not clear it (review 9: both fine). */
     const flaggedToday = Object.fromEntries(Object.entries(st.flagged && typeof st.flagged === 'object' ? st.flagged : {}).filter(([, d]) => d === today));
     const pendingFlagKeys = [];
     const flagsThisTick = new Set();   // session|category|kind: at most one flag of each per tick (review 2)
@@ -519,7 +533,10 @@ async function tick(opts) {
         /* Past the tick's cap (review 3): NOTHING from this file is queued now, it is read again next tick from where it
            was, and no further file is read, so a distinct session's flag is delayed, never lost, and every event in the
            file (a refusal too) is queued exactly once. */
-        if (overCap) { st.offsets[file] = before; capped = true; pendingFlagKeys.length = keysBefore; continue; }
+        if (overCap) {
+          for (const k of pendingFlagKeys.slice(keysBefore)) flagsThisTick.delete(k);   // rolled back whole (review 9)
+          st.offsets[file] = before; capped = true; pendingFlagKeys.length = keysBefore; continue;
+        }
         while (calls.size > CALLS_MAX) calls.delete(calls.keys().next().value);
         CALLS.set(file, calls);
         for (const e of fromFile) {
