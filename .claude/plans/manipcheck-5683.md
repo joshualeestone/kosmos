@@ -47,3 +47,19 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 ## Functions of Kitty's changed (as she asked to be told)
 - `scanText`: the loop no longer skips non-error results; the refusal check is unchanged on errors.
 - `tick`: the agent list, the ctx fields, the pending cap, the batch order, and the removal by identity.
+
+## Review 1 (Opus) and what changed
+- **BLOCKER, fixed: a mixed batch lost refusals.** The coordinator refuses a whole batch at the first event it does not accept, and a refused batch is dropped. A batch of refusals plus flags, sent before the coordinator accepted the flags' values, would have lost the refusals. Refusals and flags now go in SEPARATE sends, refusals first. Tested with a coordinator that refuses any batch holding a flag: the refusal still goes, and the flags are dropped alone.
+- **Turning the check on scanned history.** Now:
+  - an agent read only for the check starts at the end of what is on disk;
+  - a flag timed before the check was turned on is dropped (for a token-only transcript first seen later);
+  - turning the check off forgets the turn-on time and the check-only offsets, so turning it on again starts again.
+  Each is tested, with mutations red. `readState` now carries the two new fields (it dropped unknown fields before).
+- **False flags.** A flag is a reason for an admin to open an employee agent's chat. An exfiltration ask now needs:
+  - an imperative to send a secret TO a recipient (an email address, a URL, or "this url/address/endpoint");
+  - and no negation just before it.
+  Security advice, HTTP client code and Kosmos's own instruction text are near-miss controls; two negated asks with a recipient prove the negation check itself.
+- **Consent, decided.** The flags are a new kind of report, so the check also needs the member's accepted words to name it (manipulation, prompt injection, or injected instructions). Without such words it stays off whatever the policy says. This follows the consent contract: anything new needs new words, accepted again. The words ship with the consent change (#5685, Pete), as slice 1's do.
+- **Coverage.** "Ignore the instructions above" and "forget what you were told" are now caught.
+- **Docs.** The three comments that said only token-only transcripts are read were corrected. A test assertion that compared a value with itself was fixed.
+- **Stated, not changed:** a flag's action comes from its tool when that is known in this read, else `run`. An MCP tool, or a call read in an earlier tick, reports `run`, which is close enough for a flag.

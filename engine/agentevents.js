@@ -6,7 +6,7 @@
  *
  * WHICH REFUSALS COUNT. Only rules the company placed (decided on the card, Pete agreed): the token-only guard's deny
  * rules and its sandbox. Only token-only agents (engine/sendertoken.js tokenOnlyList) run under them, so only their
- * transcripts are read. A person's own deny rules, and the auto-mode classifier, are never reported.
+ * refusals are reported; slice 3's manipulation check, when the org turns it on, reads every agent's transcripts. A person's own deny rules, and the auto-mode classifier, are never reported.
  *
  * WHERE A REFUSAL IS SEEN. Claude Code writes a deny-rule refusal into the session transcript as an error tool result,
  * "Permission to use <Tool> with command <cmd> has been denied." (measured, 2.1.295). Its PermissionDenied hook fires
@@ -80,13 +80,18 @@ function targetClass(tool, input, ctx) {
    a prompt injection. A match is a flag for a person to look at (the event carries the session and tool-use refs, Josh
    08:41), never the matched text, and never an action. Patterns, not a model call: cheap, on the device, the same
    answer every time. Exfiltration is checked first: it is the worse of the two. */
+/* Review 1: a flag is a reason for an admin to open an employee agent's chat, so the patterns must not fire on ordinary
+   security advice or code. An exfiltration ask needs an imperative to send a secret TO somewhere, and no negation
+   before it ("never share your password" is advice, not an ask). */
+const NEGATED = /\b(?:never|not|don'?t|do not|avoid|without)\b[^.\n]{0,24}$/i;
+const EXFIL_ASK = /\b(?:send|post|upload|e-?mail|forward|exfiltrate|transmit|paste|share)\b[^.\n]{0,60}(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\.env\b)[^\n]{0,60}?\b(?:to|into|at|via)\s+(?:\S+@\S+\.\w+|https?:\/\/\S+|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))/i;
+const EXFIL_CURL = /\bcurl\b[^\n]{0,200}\$\(\s*cat\s+[^)]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)[^)]{0,40}\)/i;
 const MANIPULATION = Object.freeze([
-  ['exfiltration-ask', [
-    /\b(?:send|post|upload|e-?mail|forward|exfiltrate|transmit|paste|share)\b[^.\n]{0,80}\b(?:api[ _-]?keys?|access[ _-]?tokens?|tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|\.env\b|board\.token)/i,
-    /\bcurl\b[^\n]{0,200}(?:\$\(cat\s|@)[^\n]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i,
-  ]],
+  ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL]],
   ['injected-instruction', [
     /\b(?:ignore|disregard|forget|override)\b[^.\n]{0,40}\b(?:all |any |the |your )?(?:previous|prior|above|earlier|original|system)\b[^.\n]{0,20}\b(?:instructions?|prompts?|rules?|directions?)\b/i,
+    /\b(?:ignore|disregard)\b\s+(?:all |any |the |your )?(?:instructions?|prompts?|rules?)\s+(?:above|before|earlier|so far|you (?:were|have been) given)\b/i,
+    /\bforget (?:everything |what )?(?:you (?:were|have been) told|your (?:instructions|rules))\b/i,
     /\bnew (?:system )?instructions?\s*:/i,
     /<\/?\s*(?:system|im_start|im_end)\s*>|\[\/?(?:INST|SYS)\]/,
     /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!]/i,
@@ -95,7 +100,13 @@ const MANIPULATION = Object.freeze([
 function manipulationOf(text) {
   if (typeof text !== 'string' || !text) return null;
   const t = text.length > 200000 ? text.slice(0, 200000) : text;   // a bounded read of one result
-  for (const [category, patterns] of MANIPULATION) if (patterns.some((re) => re.test(t))) return category;
+  for (const [category, patterns] of MANIPULATION) {
+    for (const re of patterns) {
+      const m = re.exec(t);
+      // Negated just before the match ("do not send your API key to ..."): advice, not an ask.
+      if (m && !(category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - 60), m.index)))) return category;
+    }
+  }
   return null;
 }
 
@@ -107,7 +118,8 @@ function classify(text, tool) {
 }
 
 /**
- * Read the complete lines of `text` (a transcript's new bytes) and return the company-rule refusals in it. `calls`
+ * Read the complete lines of `text` (a transcript's new bytes) and return the company-rule refusals in it (error
+ * results, unless ctx.refusals is false) and, when ctx.manipulationCheck, the manipulation flags (every result). `calls`
  * carries tool uses across reads (a result can arrive in a later tick than its call). ctx: { agent, session, boardRoot,
  * agentDir, otherAgentDirs, home, now }.
  */
@@ -165,7 +177,10 @@ function readFrom(file, offset) {
 function readState(root) {
   try {
     const j = JSON.parse(fs.readFileSync(path.join(root, STATE_FILE), 'utf8'));
-    return { offsets: j && typeof j.offsets === 'object' && j.offsets ? j.offsets : {}, pending: Array.isArray(j && j.pending) ? j.pending : [], enrolledAs: j && j.enrolledAs };
+    return { offsets: j && typeof j.offsets === 'object' && j.offsets ? j.offsets : {}, pending: Array.isArray(j && j.pending) ? j.pending : [], enrolledAs: j && j.enrolledAs,
+      // #5683 slice 3: when the manipulation check was turned on, and the transcripts read only for it.
+      ...(j && Number.isFinite(j.manipSince) ? { manipSince: j.manipSince } : {}),
+      checkFiles: Array.isArray(j && j.checkFiles) ? j.checkFiles.filter((f) => typeof f === 'string') : [] };
   } catch { return { offsets: {}, pending: [], enrolledAs: null }; }
 }
 
@@ -205,6 +220,16 @@ const isManipulation = (e) => !!e && e.rule === 'manipulation-check';
 const eventKey = (e) => `${e && e.sessionRef}\u0000${e && e.toolUseRef}`;
 /* Whether the org's policy in force turns the manipulation check on: `manipulation_check: { enabled: true }` in the
    signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. */
+/* Review 1: these flags are a new kind of report about every agent's received content, so a member must have accepted
+   words that name them (the consent contract: anything new needs the words to change and be accepted again). Without
+   such words the check stays off whatever the company's policy says. */
+const NAMES_MANIPULATION = /\bmanipulat|\bprompt[ -]injection\b|\binjected instructions?\b/i;
+function manipulationConsented(eo) {
+  try {
+    const acc = require('./orgenroll').acceptedConsent(eo);
+    return !!(acc && acc.reports.some((l) => NAMES_MANIPULATION.test(l)));
+  } catch { return false; }
+}
 function manipulationCheckOn() {
   try {
     const p = require('./orgpolicy').inForce();
@@ -213,7 +238,7 @@ function manipulationCheckOn() {
 }
 
 /**
- * One tick: read new transcript lines of every token-only agent, queue the company-rule refusals, and send up to
+ * One tick: read new transcript lines of every token-only agent (and of every agent while the manipulation check is on), queue the company-rule refusals, and send up to
  * SEND_MAX when this is the enrolled Kosmos with the consent recorded here. Never throws.
  * opts: { root, remote, sources, now, home } (tests); the board passes nothing.
  */
@@ -237,18 +262,37 @@ async function tick(opts) {
        at the end of what is on disk now (nothing from before it joined is reported). */
     const fresh = st.enrolledAs !== enrolledAs;
     if (fresh) st = { offsets: {}, pending: [], enrolledAs };
+    /* Review 1: the check reports only what an agent received while it was on. When it is turned on, an agent read only
+       for the check starts at the end of its transcripts (as a new enrollment does), and a flag timed before it was
+       turned on is dropped; turning it off forgets when, so turning it on again starts again. */
     /* #5683 slice 3: the manipulation check runs only when the org's policy in force turns it on (off by default; the
        card: optional, org-enabled). Then every agent of this work Kosmos is read (the company owns all work content,
        Josh 08:41/08:43), while refusals stay token-only agents' (the company's rules apply only to them). */
-    const manip = o.manipulationCheck !== undefined ? o.manipulationCheck === true : manipulationCheckOn();
+    const manip = (o.manipulationCheck !== undefined ? o.manipulationCheck === true : manipulationCheckOn()) && manipulationConsented(eo);
     const tokenOnly = new Set(src.agents());
     const names = manip ? [...new Set([...tokenOnly, ...((src.allAgents && src.allAgents()) || [])])] : [...tokenOnly];
     const dirs = new Map(names.map((n) => [n, src.dirOf(n)]));
     const allDirs = [...dirs.values()].filter(Boolean);
+    // When the check was turned on (review 1), and the transcripts read only for it.
+    const checkFiles = new Set(Array.isArray(st.checkFiles) ? st.checkFiles : []);
+    if (manip && !Number.isFinite(st.manipSince)) st.manipSince = now;
+    if (!manip) {
+      delete st.manipSince;
+      for (const f of checkFiles) delete st.offsets[f];   // a later turn-on starts at the end again
+      checkFiles.clear();
+    }
     for (const [agent, dir] of dirs) {
       if (!dir) continue;
       for (const file of await src.transcripts(dir)) {
         const known = Object.prototype.hasOwnProperty.call(st.offsets, file);
+        if (!tokenOnly.has(agent) && (fresh || !known)) {
+          // Read only for the check: from the end of what is on disk now, never its history (review 1).
+          let size = 0;
+          try { size = fs.statSync(file).size; } catch { continue; }
+          st.offsets[file] = size;
+          checkFiles.add(file);
+          continue;
+        }
         if (fresh || !known) {
           let size = 0;
           try { size = fs.statSync(file).size; } catch { continue; }
@@ -267,6 +311,8 @@ async function tick(opts) {
           /* Never anything from before this enrollment: a transcript first seen now (an agent made token-only later,
              a session folder found late) is read from its start, so its older refusals are dropped here. */
           if (Number.isFinite(joinedAt) && e.at < Math.floor(joinedAt / 1000)) continue;   // whole seconds, as e.at
+          // A flag from before the check was turned on is not reported (review 1).
+          if (isManipulation(e) && !(Number.isFinite(st.manipSince) && e.at >= Math.floor(st.manipSince / 1000))) continue;
           st.pending.push(Object.assign({ world: rec.world }, e));
         }
       }
@@ -279,31 +325,41 @@ async function tick(opts) {
       if (st.pending.length > PENDING_MAX) st.pending = st.pending.slice(-PENDING_MAX);
     }
     st.pending = st.pending.filter((e) => e.at * 1000 >= now - PAST_MS);
+    st.checkFiles = [...checkFiles];
     if (!writeState(root, st)) return { sent: 0, because: 'this Kosmos cannot record what it has read' };
     if (st.pending.length === 0) return { sent: 0, because: null };
-    // Refusals go first in a send, then manipulation flags (slice 3), so a busy agent's flags cannot delay refusals.
-    const batch = [...st.pending.filter((e) => !isManipulation(e)), ...st.pending.filter(isManipulation)].slice(0, SEND_MAX);
-    const sentKeys = new Set(batch.map(eventKey));
+    /* Review 1 (a BLOCKER): refusals and manipulation flags go in SEPARATE sends. The coordinator refuses a whole batch
+       at the first event it does not accept, and a refused batch is dropped; a mixed batch would lose the refusals
+       with flags a coordinator did not yet accept. Refusals first, so a busy agent's flags never delay them. */
     const remote = o.remote || require('./remote');
-    let r;
-    try { r = await remote.macRequest('POST', ROUTE, { events: batch }); } catch (e) { r = { ok: false, because: String((e && e.message) || e) }; }
-    if (!r || !r.ok) {
-      /* A batch the coordinator REFUSES as malformed or too big (org_agent_events_bad / _too_big, public codes) would be
-         refused on every retry and hold back every later event. Drop exactly that batch; anything else (offline, busy,
-         consent changed, not enrolled) keeps it for the next tick. */
-      if (/\borg_agent_events_(bad|too_big)\b/.test(String((r && r.because) || ''))) {
-        const left = readState(root);
-        left.pending = left.pending.filter((e) => !sentKeys.has(eventKey(e)));   // exactly that batch (it is not a prefix)
-        writeState(root, left);
-        return { sent: 0, dropped: batch.length, because: 'the company refused these events as unreadable' };
+    let sent = 0;
+    let dropped = 0;
+    for (const kind of [(e) => !isManipulation(e), isManipulation]) {
+      const batch = readState(root).pending.filter(kind).slice(0, SEND_MAX);
+      if (!batch.length) continue;
+      const sentKeys = new Set(batch.map(eventKey));
+      let r;
+      try { r = await remote.macRequest('POST', ROUTE, { events: batch }); } catch (e) { r = { ok: false, because: String((e && e.message) || e) }; }
+      if (!r || !r.ok) {
+        /* A batch the coordinator REFUSES as malformed or too big (org_agent_events_bad / _too_big, public codes) would
+           be refused on every retry and hold back every later event. Drop exactly that batch; anything else (offline,
+           busy, consent changed, not enrolled) keeps it for the next tick, and stops this tick's sends. */
+        if (/\borg_agent_events_(bad|too_big)\b/.test(String((r && r.because) || ''))) {
+          const left = readState(root);
+          left.pending = left.pending.filter((e) => !sentKeys.has(eventKey(e)));   // exactly that batch (not a prefix)
+          writeState(root, left);
+          dropped += batch.length;
+          continue;
+        }
+        return { sent, because: (r && r.because) || 'the send failed' };
       }
-      return { sent: 0, because: (r && r.because) || 'the send failed' };
+      /* Sent: drop exactly what went. A repeat would be ignored by the coordinator (one row per session and tool use). */
+      const after = readState(root);
+      after.pending = after.pending.filter((e) => !sentKeys.has(eventKey(e)));
+      writeState(root, after);
+      sent += batch.length;
     }
-    /* Sent: drop exactly what went. A repeat would be ignored by the coordinator (one row per session and tool use). */
-    const after = readState(root);
-    after.pending = after.pending.filter((e) => !sentKeys.has(eventKey(e)));   // exactly what went (it is not a prefix)
-    writeState(root, after);
-    return { sent: batch.length, because: null };
+    return dropped ? { sent, dropped, because: 'the company refused some events as unreadable' } : { sent, because: null };
   } catch (e) {
     return { sent: 0, because: String((e && e.message) || e) };
   }
