@@ -39,8 +39,8 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
   - `scanText` reads every result for the check, and error results for refusals;
   - `tick`: the policy gate (`manipulationCheckOn`), all agents when on, refusals token-only only.
 - **The shared queue (Kitty's note).** Refusals go first in each send. Exactly the sent events leave the queue: a batch is no longer a prefix, so it is removed by identity, session and tool use, for a send and for a refused batch alike. A full queue sheds the oldest flags before any refusal.
-- engine/manipcheck-5683.test.js:
-  - 5 tests: the categories with near-miss controls; the scan with the check on and off; the gate; the scope; the queue order and the cap.
+- engine/manipcheck-5683.test.js (19 tests by review 3; this line was written at 5):
+  - the first 5 tests: the categories with near-miss controls; the scan with the check on and off; the gate; the scope; the queue order and the cap.
   - Kitty's 10 still pass.
   - Mutations red: no refusal priority, prefix removal, a cap that sheds refusals, the check ignoring the gate, all agents read when off, non-token-only refusals sent, a loosened gate, and injection ranked before exfiltration.
 
@@ -74,3 +74,16 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - Not changed:
   - `tick` returns a reason alongside a partial send, but the board ignores its answer;
   - the tests' one-second waits cross whole-second timestamps on purpose.
+
+## Review 3 (Opus) and what changed
+- **A negated or provider-bound match swallowed a real ask after it.** Scanning now resumes one character after a skipped match's start, not after its end. Measured cases are tests.
+- **Recipients.** "with" and a bare host with a path now count as recipients. A recipient on a well-known provider's settings host (GitHub, OpenAI, Anthropic, Google, x.ai, cloud consoles, package registries) is onboarding, not an ask.
+- **curl.** `$(< file)` and backtick substitution are caught.
+- **Role markers.** Real ChatML `<|im_start|>system` is caught. The `[INST]` pattern is dropped: it flagged tokenizer docs.
+- **Flags past the tick cap were lost for good** (offsets advanced first). Now the file that would pass the cap queues nothing this tick, its offset goes back, and no further file is read. Next tick it is read whole, so a distinct session's flag is delayed and never lost, and every event in it, a refusal too, is queued exactly once. The first version of this re-sent a refusal; my own test caught it.
+- **A write tool's result echoes the agent's own text,** so it is not checked.
+- **The known agents** are the profiles less the removed ones (`register.known`, `remove.removedNames`), not the repair survey (which runs the job listing and the stray sweep, and lists stray folders).
+- **A refusal's target class no longer depends on the switch:** "another agent's folder" is every known agent's.
+- **A policy that cannot be read is not a turn-off:** the turn-on time and the check-only offsets are kept for that tick.
+- **The board's own gate path** (no option: the policy file, then the accepted words) is tested end to end.
+- **The intermittent gate-test red, pinned down.** Under load (3 of 4 parallel runs), a check-only transcript born in the same millisecond as the turn-on was read from its start, and a line from before the turn-on but in the same whole second passed the seconds filter. Now the turn-on filter compares each line's own timestamp in milliseconds (inside scanText), and the birth time is floored to whole ms, as Date.now() is. 8 of 8 parallel runs green; removing the ms filter goes red.
