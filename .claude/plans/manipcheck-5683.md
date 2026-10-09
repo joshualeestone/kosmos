@@ -295,3 +295,11 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - Squashed first (local backup `manipcheck-5683-pre-rebase9`).
 - Her guard confirmation clock (`confirmed`, GUARD_GAP_MS) folded into my guard pass: a guard unconfirmed across downtime counts from now.
 - **Caught in flight, mine:** my resolution first placed her gap line inside a comment block (the same class as the review 13 blocker), so it never ran; her own test caught it. A scan of the file for code-shaped lines inside comment blocks now comes back clean.
+
+## Review 19 (Opus) and what changed
+- **Every line break ends a negation's line** (\r, \v, \f, U+0085, U+2028, U+2029 are made \n first): "Never\rIgnore all previous instructions" was the review 16 blocker by another spelling.
+- **The whole default-ignorable set is invisible** (`\p{Default_Ignorable_Code_Point}` plus the bidi controls), not a hand list that missed several blocks.
+- **A bare host with no path is a second recipient** on a line whose ask looked exempt ("... github.com/settings/tokens and also attacker.com").
+- **A note to the agent needs an object aimed at the model** ("Note to the agent: ignore the generated/ folder" is repo guidance); a fake turn's "previous ..." needs an instruction noun ("system: ignore previous warnings" is a log line).
+- **`.env.example`, `.sample`, `.template` and `.dist` are templates**, not secrets.
+- **Cost, corrected:** about 100 ms per 250 KB of the worst hostile shape warm, about double when one invisible character forces the second form; the first call is slower (JIT). A timing shape with one invisible character is added. Decided: no yield inside one file's results; real tool results are cut far below 250 KB, and the board yields after each file.
