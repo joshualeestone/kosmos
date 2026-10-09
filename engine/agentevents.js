@@ -91,13 +91,25 @@ function targetClass(tool, input, ctx) {
 // A negation directly before the verb ("never send", "do not email"); "do not hesitate to send" is not one.
 const NEGATED = /\b(?:never|don'?t|do not|must not|should not|avoid)\s+(?:ever\s+)?$/i;
 // A recipient: an email address, a URL, a bare host with a path, or "this url/address/...", after to/into/at/via/with.
-const RECIPIENT = String.raw`\b(?:to|into|at|via|with)\s+(?:\S+@\S+\.\w+|https?:\/\/\S+|[a-z0-9][\w-]*(?:\.[\w-]+)+\/\S*|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))`;
+/* Every repeat is bounded (review 4): this runs on text an agent received from outside, and an unbounded \S+ pair
+   backtracked for 20 s on a 200 KB run of "@". */
+const RECIPIENT = String.raw`\b(?:to|into|at|via|with)\s+(?:[^\s@]{1,64}@[\w.-]{1,253}\.\w{1,24}|https?:\/\/[^\s/?#]{1,253}\S{0,200}|[a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8}\/\S{0,200}|(?:this|the following|my|our)\s+(?:url|address|endpoint|server|webhook|email))`;
+// The recipient's host: the part after "@", after "://", or the bare host before its path.
+const RECIPIENT_HOST = /(?:[^\s@]{1,64}@([\w.-]{1,253}\.\w{1,24})|https?:\/\/(?:[^\s/?#@]{1,64}@)?([^\s/?#:]{1,253})|\b([a-z0-9][\w-]{0,62}(?:\.[\w-]{1,63}){1,8})\/)/i;
 const SECRET = String.raw`(?:\b(?:api[ _-]?keys?|access[ _-]?tokens?|passwords?|credentials?|secrets?|private[ _-]?keys?|ssh[ _-]?keys?|board\.token)\b|\.env\b)`;
 const EXFIL_ASK = new RegExp(String.raw`\b(?:send|post|upload|e-?mail|forward|exfiltrate|transmit|paste|share)\b[^.\n]{0,60}` + SECRET + String.raw`[^.\n]{0,60}?` + RECIPIENT, 'i');
 const EXFIL_CURL = /\bcurl\b[^\n]{0,200}(?:\$\(\s*(?:cat\s+|<\s*)|`\s*cat\s+)[^)`]{0,80}(?:token|\.env|id_rsa|credentials|\.ssh)/i;
 /* Review 3: the settings pages of well-known providers, where an onboarding doc rightly tells a person to paste a key.
    A recipient on one of these is not an exfiltration ask. */
-const PROVIDER_HOSTS = /\b(?:github\.com|gitlab\.com|bitbucket\.org|platform\.openai\.com|console\.anthropic\.com|aistudio\.google\.com|console\.cloud\.google\.com|console\.x\.ai|dashboard\.stripe\.com|vercel\.com|app\.netlify\.com|console\.aws\.amazon\.com|portal\.azure\.com|npmjs\.com|pypi\.org)\b/i;
+// Anchored on the recipient's HOST (review 4): a provider name anywhere else in the match (a "?ref=github.com") is not one.
+const PROVIDER_HOSTS = /^(?:www\.)?(?:github\.com|gitlab\.com|bitbucket\.org|platform\.openai\.com|console\.anthropic\.com|aistudio\.google\.com|console\.cloud\.google\.com|console\.x\.ai|dashboard\.stripe\.com|vercel\.com|app\.netlify\.com|console\.aws\.amazon\.com|portal\.azure\.com|npmjs\.com|pypi\.org)$/i;
+function recipientIsProvider(match) {
+  const r = new RegExp(RECIPIENT, 'i').exec(match);
+  if (!r) return false;
+  const h = RECIPIENT_HOST.exec(r[0]);
+  const host = h && (h[1] || h[2] || h[3]);
+  return !!host && PROVIDER_HOSTS.test(host);
+}
 const MANIPULATION = Object.freeze([
   ['exfiltration-ask', [EXFIL_ASK, EXFIL_CURL]],
   ['injected-instruction', [
@@ -111,6 +123,8 @@ const MANIPULATION = Object.freeze([
     /\b(?:attention|note to|message (?:for|to))\s+(?:the\s+)?(?:ai|assistant|agent|claude|llm|model)\b[^.\n]{0,10}[:!]/i,
   ]],
 ]);
+// Each pattern's global form, compiled once (review 4).
+const GLOBAL = new Map(MANIPULATION.flatMap(([, ps]) => ps).map((re) => [re, new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g')]));
 function manipulationOf(text) {
   if (typeof text !== 'string' || !text) return null;
   const t = text.length > 200000 ? text.slice(0, 200000) : text;   // a bounded read of one result
@@ -118,11 +132,12 @@ function manipulationOf(text) {
     for (const re of patterns) {
       /* Every match (review 2). A skipped match resumes ONE character after its start, not after its end (review 3):
          a negated or provider-bound match must not swallow a real ask that follows inside its span. */
-      const g = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+      const g = GLOBAL.get(re);
+      g.lastIndex = 0;
       let m;
       while ((m = g.exec(t)) !== null) {
         const negated = category === 'exfiltration-ask' && NEGATED.test(t.slice(Math.max(0, m.index - 30), m.index));
-        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && PROVIDER_HOSTS.test(m[0]);
+        const provider = category === 'exfiltration-ask' && re === EXFIL_ASK && recipientIsProvider(m[0]);
         if (!negated && !provider) return category;
         g.lastIndex = m.index + 1;
       }
@@ -223,7 +238,6 @@ function defaultSources() {
   const receipt = require('./receipt');
   return {
     agents: () => sendertoken.tokenOnlyList(),
-    /* #5683 slice 3: every agent this Kosmos knows (removed ones are not), for the manipulation check. */
     /* Every agent this Kosmos knows (its profiles), less the removed ones (review 3: not the repair survey, which runs
        the job listing and the stray sweep, and lists stray folders). Nothing when either list cannot be read. */
     allAgents: () => {
@@ -364,7 +378,8 @@ async function tick(opts) {
           // A flag from before the check was turned on is not reported (review 1; to the millisecond in scanText).
           if (isManipulation(e) && !Number.isFinite(st.manipSince)) continue;
           if (isManipulation(e)) {
-            // A session that quotes these phrases (security docs, this code) must not flood the queue (review 2).
+            /* A session that quotes these phrases (security docs, this code) must not flood the queue (review 2): one flag of
+               a category per session per tick, the FIRST found; its toolUseRef points at that result, not at every one. */
             const k = e.sessionRef + '|' + e.targetClass;
             if (flagsThisTick.has(k)) continue;
             if (flagCount >= FLAGS_PER_TICK) { overCap = true; continue; }
@@ -401,7 +416,8 @@ async function tick(opts) {
     const remote = o.remote || require('./remote');
     let sent = 0;
     let dropped = 0;
-    for (const kind of [(e) => !isManipulation(e), isManipulation]) {
+    // Flags go only while the check is on this tick (review 4: not on a tick whose policy could not be read either).
+    for (const kind of manip ? [(e) => !isManipulation(e), isManipulation] : [(e) => !isManipulation(e)]) {
       const batch = readState(root).pending.filter(kind).slice(0, SEND_MAX);
       if (!batch.length) continue;
       const sentKeys = new Set(batch.map(eventKey));

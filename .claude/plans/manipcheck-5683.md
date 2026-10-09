@@ -87,3 +87,11 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **A policy that cannot be read is not a turn-off:** the turn-on time and the check-only offsets are kept for that tick.
 - **The board's own gate path** (no option: the policy file, then the accepted words) is tested end to end.
 - **The intermittent gate-test red, pinned down.** Under load (3 of 4 parallel runs), a check-only transcript born in the same millisecond as the turn-on was read from its start, and a line from before the turn-on but in the same whole second passed the seconds filter. Now the turn-on filter compares each line's own timestamp in milliseconds (inside scanText), and the birth time is floored to whole ms, as Date.now() is. 8 of 8 parallel runs green; removing the ms filter goes red.
+
+## Review 4 (Sonnet) and what changed
+- **BLOCKER, fixed: a regex stall.** The recipient's unbounded `\S+@\S+` pair backtracked for 19.5 s on a 200 KB run of "@" in received text. That would have frozen the board on every tick, on input an outsider controls. Every repeat is now bounded. Hostile shapes (runs of @, a@, x., a long URL, repeated trigger words) now take at most 13 ms each. A test bounds them, and the unbounded form goes red.
+- **The provider exemption is anchored on the recipient's HOST** (parsed from the email, the URL or the bare host). A provider name elsewhere in the text ("?ref=github.com") no longer hides an ask.
+- **Flags go out only on a tick where the check is on.** That is not the case on a tick whose policy could not be read; the flags are kept for a later tick.
+- **One flag per category per session per tick is the FIRST found.** Its ref points at that result. This is stated in the code.
+- **Patterns are compiled once;** a duplicated comment is gone.
+- **Not changed:** the "review N" labels in comments follow the file's existing style (slice 1 uses them too).
