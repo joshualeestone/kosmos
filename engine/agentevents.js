@@ -200,6 +200,9 @@ function defaultSources() {
   };
 }
 
+const isManipulation = (e) => !!e && e.rule === 'manipulation-check';
+// One event per session and tool use (the coordinator keeps one row for each), so this names exactly one queued event.
+const eventKey = (e) => `${e && e.sessionRef}\u0000${e && e.toolUseRef}`;
 /* Whether the org's policy in force turns the manipulation check on: `manipulation_check: { enabled: true }` in the
    signed policy (orgpolicy.js accepts a field it does not check). Anything else, or no policy, is off. */
 function manipulationCheckOn() {
@@ -268,11 +271,19 @@ async function tick(opts) {
         }
       }
     }
-    if (st.pending.length > PENDING_MAX) st.pending = st.pending.slice(-PENDING_MAX);
+    /* #5683 slice 3 (Kitty's note): manipulation flags share this queue, so they must never crowd out refusals. Past the
+       cap the oldest flags go first, then the oldest of the rest. */
+    if (st.pending.length > PENDING_MAX) {
+      let over = st.pending.length - PENDING_MAX;
+      st.pending = st.pending.filter((e) => { if (over > 0 && isManipulation(e)) { over -= 1; return false; } return true; });
+      if (st.pending.length > PENDING_MAX) st.pending = st.pending.slice(-PENDING_MAX);
+    }
     st.pending = st.pending.filter((e) => e.at * 1000 >= now - PAST_MS);
     if (!writeState(root, st)) return { sent: 0, because: 'this Kosmos cannot record what it has read' };
     if (st.pending.length === 0) return { sent: 0, because: null };
-    const batch = st.pending.slice(0, SEND_MAX);
+    // Refusals go first in a send, then manipulation flags (slice 3), so a busy agent's flags cannot delay refusals.
+    const batch = [...st.pending.filter((e) => !isManipulation(e)), ...st.pending.filter(isManipulation)].slice(0, SEND_MAX);
+    const sentKeys = new Set(batch.map(eventKey));
     const remote = o.remote || require('./remote');
     let r;
     try { r = await remote.macRequest('POST', ROUTE, { events: batch }); } catch (e) { r = { ok: false, because: String((e && e.message) || e) }; }
@@ -282,7 +293,7 @@ async function tick(opts) {
          consent changed, not enrolled) keeps it for the next tick. */
       if (/\borg_agent_events_(bad|too_big)\b/.test(String((r && r.because) || ''))) {
         const left = readState(root);
-        left.pending = left.pending.slice(batch.length);
+        left.pending = left.pending.filter((e) => !sentKeys.has(eventKey(e)));   // exactly that batch (it is not a prefix)
         writeState(root, left);
         return { sent: 0, dropped: batch.length, because: 'the company refused these events as unreadable' };
       }
@@ -290,7 +301,7 @@ async function tick(opts) {
     }
     /* Sent: drop exactly what went. A repeat would be ignored by the coordinator (one row per session and tool use). */
     const after = readState(root);
-    after.pending = after.pending.slice(batch.length);
+    after.pending = after.pending.filter((e) => !sentKeys.has(eventKey(e)));   // exactly what went (it is not a prefix)
     writeState(root, after);
     return { sent: batch.length, because: null };
   } catch (e) {

@@ -32,3 +32,18 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **Off by default.** The card says optional and org-enabled; the switch is a field in the signed org policy.
 - **Pattern matching, not a model call:** cheap, on-device, deterministic. Its false positives are flags for a person
   to look at, never an action.
+
+## Built (on Kitty's 32c4e1fb3, which drops a batch the coordinator refuses as unreadable)
+- engine/agentevents.js:
+  - `manipulationOf` (the two categories, exfiltration first);
+  - `scanText` reads every result for the check, and error results for refusals;
+  - `tick`: the policy gate (`manipulationCheckOn`), all agents when on, refusals token-only only.
+- **The shared queue (Kitty's note).** Refusals go first in each send. Exactly the sent events leave the queue: a batch is no longer a prefix, so it is removed by identity, session and tool use, for a send and for a refused batch alike. A full queue sheds the oldest flags before any refusal.
+- engine/manipcheck-5683.test.js:
+  - 5 tests: the categories with near-miss controls; the scan with the check on and off; the gate; the scope; the queue order and the cap.
+  - Kitty's 10 still pass.
+  - Mutations red: no refusal priority, prefix removal, a cap that sheds refusals, the check ignoring the gate, all agents read when off, non-token-only refusals sent, a loosened gate, and injection ranked before exfiltration.
+
+## Functions of Kitty's changed (as she asked to be told)
+- `scanText`: the loop no longer skips non-error results; the refusal check is unchanged on errors.
+- `tick`: the agent list, the ctx fields, the pending cap, the batch order, and the removal by identity.

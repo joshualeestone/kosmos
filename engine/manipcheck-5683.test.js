@@ -138,3 +138,36 @@ test('#5683 slice 3 tick: off reads only token-only agents; on reads every agent
     'scope or refusal rule wrong: ' + JSON.stringify(got));
   assert.equal(r.sent, 3);
 });
+
+test('#5683 slice 3: refusals go first in a send, exactly the sent events leave the queue, and a full queue sheds flags first', async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'manipcheck-5683-q-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const c = coordinator();
+  await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  accept(root);
+  const rec = oe.readEnrollment({ root });
+  const enrolledAs = rec.world + '|' + rec.org.id + '|' + rec.enrolledAt;
+  const at = Math.floor(Date.now() / 1000);
+  const flag = (i) => ({ world: rec.world, agent: 'Rex', at, action: 'network', rule: 'manipulation-check', targetClass: 'injected-instruction', sessionRef: 's', toolUseRef: 'f' + i });
+  const refusal = (i) => ({ world: rec.world, agent: 'Scout', at, action: 'run', rule: 'token-only-guard', targetClass: 'home', sessionRef: 's', toolUseRef: 'r' + i });
+  // 60 flags queued BEFORE 5 refusals.
+  const pending = [...Array.from({ length: 60 }, (_, i) => flag(i)), ...Array.from({ length: 5 }, (_, i) => refusal(i))];
+  fs.writeFileSync(path.join(root, 'agent-events.json'), JSON.stringify({ offsets: {}, pending, enrolledAs }));
+  const none = { agents: () => [], allAgents: () => [], dirOf: () => null, transcripts: async () => [] };
+  const r = await ae.tick({ root, remote: c, sources: none, now: Date.now() + 1000, manipulationCheck: true });
+  assert.equal(r.sent, 50);
+  const batch = c.sent.filter((x) => x.route === ae.ROUTE)[0].body.events;
+  assert.deepEqual(batch.slice(0, 5).map((e) => e.toolUseRef), ['r0', 'r1', 'r2', 'r3', 'r4'], 'refusals were not sent first');
+  const left = JSON.parse(fs.readFileSync(path.join(root, 'agent-events.json'), 'utf8')).pending;
+  assert.equal(left.length, 15);
+  assert.ok(left.every((e) => e.rule === 'manipulation-check'), 'a sent refusal stayed, or an unsent flag left the queue');
+  // A full queue: flags go before refusals.
+  // The refusals are the OLDEST here, so dropping the oldest would drop them: the flags must go instead.
+  const many = [...Array.from({ length: 5 }, (_, i) => refusal(100 + i)), ...Array.from({ length: 498 }, (_, i) => flag(1000 + i))];
+  fs.writeFileSync(path.join(root, 'agent-events.json'), JSON.stringify({ offsets: {}, pending: many, enrolledAs }));
+  const fail = { macRequest: async () => ({ ok: false, because: 'offline' }) };
+  await ae.tick({ root, remote: fail, sources: none, now: Date.now() + 1000, manipulationCheck: true });
+  const kept = JSON.parse(fs.readFileSync(path.join(root, 'agent-events.json'), 'utf8')).pending;
+  assert.equal(kept.length, 500);
+  assert.equal(kept.filter((e) => e.rule === 'token-only-guard').length, 5, 'a full queue shed a refusal before a flag');
+});
