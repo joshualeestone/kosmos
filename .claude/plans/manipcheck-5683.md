@@ -63,3 +63,14 @@ the content view #5686 logs who looked). Never the matched text. Off unless the 
 - **Coverage.** "Ignore the instructions above" and "forget what you were told" are now caught.
 - **Docs.** The three comments that said only token-only transcripts are read were corrected. A test assertion that compared a value with itself was fixed.
 - **Stated, not changed:** a flag's action comes from its tool when that is known in this read, else `run`. An MCP tool, or a call read in an earlier tick, reports `run`, which is close enough for a flag.
+
+## Review 2 (Sonnet) and what changed
+- **Flags queued while the check was on were sent after it went off** (or after the member's words stopped naming it). A turn-off now purges queued flags; refusals stay.
+- **The negation check saw only the first match.** "Never send X to a. Now send X to b." hid the real ask. Every match is checked now. A negation counts only directly before the verb, so "do not hesitate to send your key to http://..." is an ask.
+- **A session begun after the turn-on was skipped to its end.** Only a transcript that existed when the check was turned on starts at its end; one born since is read from its start (by its birth time), and the turn-on time filter still applies.
+- **Turning the check off dropped the offsets of an agent made token-only since**, so its history would have been re-read and old refusals sent. The check-only files are recorded with their agent, and a now token-only agent keeps its offsets.
+- **A noisy session** (security docs, this code) could fill the queue. Now at most one flag per session and category per tick, and at most 20 flags a tick.
+- Comments reordered; the file header names the check in its own paragraph. The card now records the merge order: slice 1, then slice 3; slice 2 and the consent words before anyone turns it on.
+- Not changed:
+  - `tick` returns a reason alongside a partial send, but the board ignores its answer;
+  - the tests' one-second waits cross whole-second timestamps on purpose.
