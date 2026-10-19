@@ -28,12 +28,17 @@ rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_ove
   1e12 is taken as milliseconds.
 - engine/status.js: the win32 branch maps that token to rate_limited / scraped (the Mac's reading, so the card says
   "Looks like a usage limit until <time>" and the existing holds apply); claudeLimitUntilIso uses the stream's reset.
+- engine/status.js reconcileReport (review 5): a Windows agent has Kosmos's hooks, and a fresh report outranks a screen
+  reading (#966). The stream's limit is the account's own refusal, not a screen, so a fresh AUTOMATIC report (working
+  when a message is typed in, idle when the refused turn ends) cannot outrank it, exactly as #3723 lets Codex's and
+  Gemini's limit messages stand. The agent's OWN fresh report still wins. Without this, a box whose refused turns fire
+  Stop would read idle and hold nothing: the 17-hour failure again.
 - engine/chat.js: limitHeldVerdict uses a Windows card's limitUntil first (reachedByChannel is true only for Windows
   panes), so the hold and the card agree on the reset (review 1). No Mac card changes.
 - No new control and no new wording on the page.
 
 ## Test
-engine/win32limit-5805.test.js, 17 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
+engine/win32limit-5805.test.js, 21 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
 real state file, the real capture and status.snapshot(), the real holds. A refusal plus a failed turn reads
 rate_limited with the stream's reset and the turn's sentence, and both holds hold with the card's reset; an allowed
 event, a warning event, or a successful real turn clears it; a local command's result does not, also after an
@@ -43,9 +48,15 @@ error as an assistant message, then is_error true), twice, stays limited and kee
 no overage check; no overageInUse; clear on any result; no warning clear; overwrite the line; the sentence's date
 first; no is_error guard; no keep-the-sentence rule) each fail their arm. With no sentence from Claude the card
 quotes nothing (review 4: the account-problem box shows evidence as `Claude says: "..."`), and a write with no init
-starts a new turn for the flag. win32streamstate.test.js and the Mac limit neighbours pass.
+starts a new turn for the flag. The real hook sequences (review 5): against an automatic working report, an automatic
+idle report and StopFailure's blocked report the card stays rate_limited and held; CONTROL the agent's own fresh
+report still outranks it. A refusal with no reset neither sets a limit nor clears a live one. Mutants: no exemption
+(the working and idle arms fail); no no-reset guard (that arm fails). The 24 test files touching reconcile, rate
+limits or limitUntil: 666/666. win32streamstate.test.js and the Mac limit neighbours pass.
 
 ## Not done (the device half, parked as the card says)
+- The page's existing wording says "<name>'s screen said: <sentence>" for a Windows card too, where the sentence comes
+  from its stream (review 5 NIT); left for a wording pass, since changing page copy needs its own browser check.
 - engine/assigner.js's limitedCard reads a reset only from the card's sentence, not limitUntil, so a Windows card
   whose sentence has no date is not treated as limited by the failover (the chat hold is). That errs on the safe side
   (no work is moved off it) and is left for a follow-up (review 4).

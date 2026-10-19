@@ -5066,7 +5066,7 @@ function classify(pane, paneText) {
    */
   if (require('./win32roster').isWin32Pane(pane)) {
     /* #5805: the agent's own stream said its account refused a request on its usage limit (win32streamstate's
-       `limit <until|-> <kind|->[ <line>]`). It reads exactly as the Mac's screen reading does (rate_limited, scraped),
+       `limit <until> <kind|->[ <line>]`; stateFor writes only a reset still ahead). It reads exactly as the Mac's screen reading does (rate_limited, scraped),
        so the card says "Looks like a usage limit until <time>" and the usage-limit holds apply; limitUntil is the reset
        the event gave, and evidence is the refused turn's own sentence when it sent one. */
     const lim = typeof paneText === 'string' ? /^limit (\S+) (\S+)(?: ([\s\S]*))?$/.exec(paneText) : null;
@@ -5075,7 +5075,9 @@ function classify(pane, paneText) {
       /* Evidence is Claude's own sentence or nothing (review 4): it is shown quoted as Claude's words, so a line Kosmos
          wrote must never stand in for one. */
       const line = typeof lim[3] === 'string' && lim[3].trim() ? lim[3].trim() : null;
-      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.SCRAPED, because: 'its account reported a usage limit', evidence: line, limitUntil: until };
+      /* streamLimit: the account's own refusal, not a screen reading, so reconcileReport lets it stand against a fresh
+         AUTOMATIC report, as #3723 does for Codex's and Gemini's limit messages (review 5). */
+      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.SCRAPED, because: 'its account reported a usage limit', evidence: line, limitUntil: until, streamLimit: true };
     }
     if (paneText === 'busy') {
       return { state: STATE.WORKING, confidence: CONFIDENCE.SCRAPED, because: 'it is working' };
@@ -8108,7 +8110,10 @@ function reconcileReport(reported, scraped, nowMs, liveAuth, disruptionRec, code
     /* #3723: except Codex's own limit message against an AUTOMATIC report. Codex's bridge reports
        idle at the end of every turn, and a turn that failed on the limit still ends, so that report
        is the machine noticing the turn ended, not evidence the account works. */
-    const autoOverCodexLimit = (scraped.limitFrom === 'codex' || scraped.limitFrom === 'gemini') && reported.by === 'auto';   // #4004: Gemini's bridge ends a failed turn with idle too
+    /* #5805 review 5: a Windows agent's limit comes from its account's own rate_limit_event, not a screen; its hooks'
+       automatic working (a message typed in) and idle (the refused turn ending) are the machine noticing turns, not
+       evidence the account has room, so they cannot outrank it. Its own report still can. */
+    const autoOverCodexLimit = (scraped.limitFrom === 'codex' || scraped.limitFrom === 'gemini' || scraped.streamLimit === true) && reported.by === 'auto';   // #4004: Gemini's bridge ends a failed turn with idle too
     /* #5805: Claude Code's StopFailure hook reports the same failed turn as an automatic blocked "provider api
        (rate_limit)", the #3723 case in Claude's words: it says the turn hit the limit, so it cannot outrank the screen
        that says so, and the card keeps its dated limit line (the usage-limit hold reads it). */

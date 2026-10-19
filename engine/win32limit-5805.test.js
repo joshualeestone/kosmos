@@ -23,6 +23,7 @@ process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
 
 const status = require('./status');
 const chat = require('./chat');
+const selfreport = require('./selfreport');
 const win32capture = require('./win32capture');
 const win32roster = require('./win32roster');
 const win32streamstate = require('./win32streamstate');
@@ -110,13 +111,15 @@ test('#5805 Windows: a reset already past reads released (idle), so held message
   } finally { b.done(); }
 });
 
-test('#5805 Windows review 2: a refusal with no reset time is no claim, as Claude Code itself counts it', () => {
+test('#5805 Windows review 2-5: a refusal with no reset time is no claim, so it neither sets a limit nor clears a live one', () => {
   const b = box('winnodate', 'sid-l5', 7005);
   try {
     b.pub.started(7005, 'sid-l5');
     b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day' } });
-    assert.equal(b.card().state, status.STATE.IDLE);
-    assert.equal(chat.limitHeldVerdict('winnodate', b.roster()), null);
+    assert.equal(b.card().state, status.STATE.IDLE, 'alone: no limit');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day' } });
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'after a real refusal: the live limit is kept, not replaced by one with no reset');
   } finally { b.done(); }
 });
 
@@ -234,5 +237,33 @@ test('#5805 Windows review 4: a write alone (no init) starts a new turn, so a la
     b.pub.wrote();
     b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: '' });
     assert.equal(b.card().state, status.STATE.RATE_LIMITED);
+  } finally { b.done(); }
+});
+
+for (const [label, report] of [
+  ['an automatic working report (a message typed in)', { state: 'working', auto: true }],
+  ['an automatic idle report (the refused turn ending, Stop)', { state: 'idle', auto: true }],
+  ['StopFailure\'s automatic blocked provider api (rate_limit)', { state: 'blocked', auto: true, on: 'provider api (rate_limit)', owner: 'provider' }],
+]) {
+  test('#5805 Windows review 5: the stream\'s limit stands against ' + label + ', and messages are still held', () => {
+    const name = 'winhook' + label.length;
+    const b = box(name, 'sid-h' + label.length, 7100 + label.length);
+    try {
+      b.pub.started(7100 + label.length, 'sid-h' + label.length);
+      b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+      assert.equal(selfreport.record(name, report).recorded, true, 'CONTROL: the report was recorded');
+      assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'a hook noticing a turn is not evidence the account has room');
+      assert.ok(chat.limitHeldVerdict(name, b.roster()), 'still held');
+    } finally { b.done(); }
+  });
+}
+
+test('#5805 Windows review 5 CONTROL: the agent\'s OWN fresh report still outranks the reading (#966)', () => {
+  const b = box('winown', 'sid-own', 7200);
+  try {
+    b.pub.started(7200, 'sid-own');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    assert.equal(selfreport.record('winown', { state: 'working', on: 'a task' }).recorded, true);
+    assert.notEqual(b.card().state, status.STATE.RATE_LIMITED, 'the agent says it is working, and it is the better witness');
   } finally { b.done(); }
 });

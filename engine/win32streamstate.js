@@ -25,7 +25,7 @@
  * reading idle while messages were typed into sessions that could not answer (17 hours, 10-18/19). A rejected event is
  * kept as the agent's `limit` until an allowed event or a turn that reached the model and succeeded clears it (an
  * account on its extra usage, sent `rejected` with isUsingOverage, is room), and `stateFor` reports
- * `limit <until> <type>` while the reset is ahead, which status reads as the Mac's rate_limited.
+ * `limit <until> <kind|->[ <line>]` while the reset is ahead, which status reads as the Mac's rate_limited.
  *
  * So a message written, or any in-turn event, is BUSY; a `result` is IDLE; a
  * start is IDLE. Nothing is counted: a counter that missed one event would be
