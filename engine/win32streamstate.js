@@ -98,9 +98,10 @@ function resetIso(v) {
 }
 
 /**
- * #5805: what one stream event says about the account's usage limit. `undefined` for no claim, `null` when the event
- * shows the account has room (an allowed or warning rate_limit_event, or a turn that ended without an error), or
- * `{ until, kind }` for a refusal.
+ * #5805: what one rate_limit_event says about the account's usage limit. `undefined` for no claim, `null` when it
+ * shows the account has room (allowed, a warning, or a refusal the account's extra usage covers), or `{ until, kind }`
+ * for a refusal. The test is Claude Code's own (review 2, read from its binary): a refusal counts only with a reset
+ * time and neither isUsingOverage nor overageInUse. Clearing on a finished turn is the publisher's (see event()).
  */
 function limitAfterEvent(event) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return undefined;
@@ -109,8 +110,10 @@ function limitAfterEvent(event) {
     if (!info || typeof info !== 'object') return undefined;
     /* Review 1: Claude Code also sends `rejected` for an account running on its extra usage, whose requests still
        succeed (isUsingOverage true, overageStatus allowed). That is room, not a refusal. */
-    if (info.status === 'rejected' && (info.isUsingOverage === true || info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning')) return null;
+    if (info.status === 'rejected' && (info.isUsingOverage === true || info.overageInUse === true || info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning')) return null;
     if (info.status === 'rejected') {
+      /* No reset time: Claude Code does not count it as a limit either, so neither does this. */
+      if (resetIso(info.resetsAt) === null) return undefined;
       const kind = typeof info.rateLimitType === 'string' && /^[a-z0-9_]{1,40}$/.test(info.rateLimitType) ? info.rateLimitType : null;
       return { until: resetIso(info.resetsAt), kind };
     }
@@ -352,7 +355,6 @@ function publisher(name, opts) {
         const line = e.result.replace(/\s+/g, ' ').trim().slice(0, LIMIT_LINE_MAX);
         if (line) current.limit = { ...current.limit, line };
       }
-      if (e && e.type === 'result') current.reachedModel = false;
       if (next || lim !== undefined || current.limit) flush();
     },
     /** A message reached the agent's stdin. */

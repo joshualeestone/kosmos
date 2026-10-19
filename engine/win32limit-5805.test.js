@@ -109,16 +109,13 @@ test('#5805 Windows: a reset already past reads released (idle), so held message
   } finally { b.done(); }
 });
 
-test('#5805 Windows: a refusal with no reset reads rate_limited with no until, and is not held (as a dateless Mac line)', () => {
+test('#5805 Windows review 2: a refusal with no reset time is no claim, as Claude Code itself counts it', () => {
   const b = box('winnodate', 'sid-l5', 7005);
   try {
     b.pub.started(7005, 'sid-l5');
     b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day' } });
-    const c = b.card();
-    assert.equal(c.state, status.STATE.RATE_LIMITED);
-    assert.equal(c.limitUntil, null);
-    assert.match(c.stateEvidence, /^Claude reported a usage limit \(seven day\)\.$/, 'with no sentence from a turn, a plain one says what was seen');
-    assert.equal(chat.limitHeldVerdict('winnodate', b.roster()), null, 'nothing would wake it, so it is not held');
+    assert.equal(b.card().state, status.STATE.IDLE);
+    assert.equal(chat.limitHeldVerdict('winnodate', b.roster()), null);
   } finally { b.done(); }
 });
 
@@ -132,16 +129,18 @@ test('#5805 Windows: resetsAt in milliseconds is read as the same moment, not 50
   } finally { b.done(); }
 });
 
-test('#5805 Windows review 1: an account on its extra usage (rejected, isUsingOverage) is room, not out of usage', () => {
-  const b = box('winover', 'sid-l7', 7007);
-  try {
-    b.pub.started(7007, 'sid-l7');
-    b.pub.wrote();
-    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, rateLimitType: 'seven_day', isUsingOverage: true, overageStatus: 'allowed' } });
-    assert.notEqual(b.card().state, status.STATE.RATE_LIMITED, 'still working on extra usage');
-    assert.equal(chat.limitHeldVerdict('winover', b.roster()), null, 'nothing held');
-  } finally { b.done(); }
-});
+for (const [label, extra] of [['isUsingOverage', { isUsingOverage: true }], ['overageInUse', { overageInUse: true }], ['overageStatus allowed', { overageStatus: 'allowed' }], ['overageStatus allowed_warning', { overageStatus: 'allowed_warning' }]]) {
+  test('#5805 Windows review 1-2: a refusal its extra usage covers (' + label + ') is room, not out of usage', () => {
+    const b = box('winover', 'sid-l7', 7007);
+    try {
+      b.pub.started(7007, 'sid-l7');
+      b.pub.wrote();
+      b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, rateLimitType: 'seven_day', ...extra } });
+      assert.notEqual(b.card().state, status.STATE.RATE_LIMITED, 'still working on extra usage');
+      assert.equal(chat.limitHeldVerdict('winover', b.roster()), null, 'nothing held');
+    } finally { b.done(); }
+  });
+}
 
 test('#5805 Windows review 1: a turn that never reached the model (a local command) does not clear the limit', () => {
   const b = box('winlocal', 'sid-l8', 7008);
@@ -163,5 +162,32 @@ test('#5805 Windows review 1: a later, different error does not replace the limi
     b.pub.event(failedTurn());
     b.pub.event({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 500 Internal server error' });
     assert.equal(b.card().stateEvidence, LIMIT_SENTENCE);
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 2: a local command after a real turn does not clear a later limit (the flag resets per turn)', () => {
+  const b = box('winflag', 'sid-l10', 7010);
+  try {
+    b.pub.started(7010, 'sid-l10');
+    b.pub.wrote();
+    b.pub.event({ type: 'system', subtype: 'init' });
+    b.pub.event({ type: 'assistant', message: { content: [] } });
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.wrote();
+    b.pub.event({ type: 'system', subtype: 'init' });
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: '' });
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'the earlier real turn must not let a later local result clear it');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 2: a warning event after a refusal clears it (the account has room again)', () => {
+  const b = box('winwarn', 'sid-l11', 7011);
+  try {
+    b.pub.started(7011, 'sid-l11');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'CONTROL: limited first');
+    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.95 } });
+    assert.equal(b.card().state, status.STATE.IDLE);
   } finally { b.done(); }
 });

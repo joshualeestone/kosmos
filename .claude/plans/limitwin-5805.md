@@ -15,43 +15,39 @@ rate_limited card) passed: messages went through win32channel.say and were count
 rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_overage_included|overage, ...}}`.
 
 ## Change
-- engine/win32streamstate.js: the publisher keeps a `limit {until, kind[, line]}` on a rejected event; an allowed or
-  warning event, or a turn that ends without an error, clears it; a refused turn's own `result` sentence rides along
-  (one line, capped at 300). A transition is now the state token AND the limit, so a refusal while idle is written.
-  `stateFor` returns `limit <until|-> <kind|->[ <line>]` while the reset is ahead (or none was given); past it, the
-  plain state comes back. resetsAt above 1e12 is taken as milliseconds.
-- engine/status.js: the win32 branch maps that token to rate_limited / scraped (exactly the Mac's reading, so the card
-  says "Looks like a usage limit until <time>" and the existing holds apply), evidence the turn's sentence or a plain
-  one; claudeLimitUntilIso uses the reset the stream gave when the reading carries one.
-- Nothing else: no new control, no new wording on the page. The holds (chat.limitHeldVerdict, accountHeldVerdict)
-  and the sender's "held: <agent> is out of usage until <time>" line are the Mac's, unchanged.
+- engine/win32streamstate.js: the publisher keeps a `limit {until, kind[, line]}` from a `rate_limit_event` that Claude
+  Code itself counts as a limit (review 2, read from its binary: status rejected, a reset time, and neither
+  isUsingOverage nor overageInUse; an overageStatus of allowed or allowed_warning is room too). An allowed or warning
+  event clears it, and so does a turn that reached the model (an assistant message since the last write or init) and
+  ended without an error; a local command's result does not (review 1: Claude Code sends no new event for the same
+  refusal). The first error sentence after the refusal rides along as its evidence (one line, capped at 300). A
+  transition is the state token AND the limit, so a refusal while idle is written. `stateFor` returns
+  `limit <until> <kind|->[ <line>]` while the reset is ahead; past it, the plain state comes back. resetsAt above
+  1e12 is taken as milliseconds.
+- engine/status.js: the win32 branch maps that token to rate_limited / scraped (the Mac's reading, so the card says
+  "Looks like a usage limit until <time>" and the existing holds apply); claudeLimitUntilIso uses the stream's reset.
+- engine/chat.js: limitHeldVerdict uses a Windows card's limitUntil first (reachedByChannel is true only for Windows
+  panes), so the hold and the card agree on the reset (review 1). No Mac card changes.
+- No new control and no new wording on the page.
 
 ## Test
-engine/win32limit-5805.test.js (win32 in the name, so tools/windows-tests.js selects it for the real Windows runner;
-checked: selectFiles picks it): the real publisher, a real state file, the real capture and status.snapshot(), the
-real holds. A rejected event plus a failed turn reads rate_limited with the event's reset as limitUntil and the
-turn's sentence as evidence, and limitHeldVerdict and accountHeldVerdict hold; an allowed event or a successful turn
-clears it; CONTROL allowed and warning events alone read idle and hold nothing; a past reset reads idle; a refusal
-with no reset reads rate_limited with no until and is not held (as a dateless Mac line); a reset in ms reads right.
-Mutant: with the fix reverted, the four limit arms fail; the control and past-reset arms pass, as they should.
-Neighbours (win32streamstate, win32capture, the Mac limit tests, accountproblem): 161/161.
-
-## Review 1 (fixed)
-- An account on its extra usage gets `rejected` with isUsingOverage (Claude Code's own builder): that is room, not a
-  refusal, or a working agent would read capped and have its messages held for days.
-- A turn that never reached the model (a local command's result) no longer clears the limit: Claude Code sends no new
-  rate_limit_event for the same refusal, so that would bring back the 17-hour silence inside one process. Cleared only
-  by an allowed/warning event or a turn with an assistant message that ended without an error.
-- chat.limitHeldVerdict uses a Windows card's limitUntil first, so the hold and the card agree on the reset.
-- Only the first error sentence after the refusal is kept as its evidence.
-Each has an arm, and each arm fails on its own mutant (overage check removed; clear on any result; overwrite the
-line; the sentence's date first).
+engine/win32limit-5805.test.js, 14 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
+real state file, the real capture and status.snapshot(), the real holds. A refusal plus a failed turn reads
+rate_limited with the stream's reset and the turn's sentence, and both holds hold with the card's reset; an allowed
+event, a warning event, or a successful real turn clears it; a local command's result does not, also after an
+earlier real turn; each of the four extra-usage flags alone is room; a refusal with no reset is no claim; a past reset
+reads idle; a reset in ms reads right; CONTROL allowed and warning events alone read idle. Mutants (reverted fix;
+no overage check; no overageInUse; clear on any result; no warning clear; overwrite the line; the sentence's date
+first) each fail their arm. win32streamstate.test.js and the Mac limit neighbours pass.
 
 ## Not done (the device half, parked as the card says)
 A real capped account on the Windows box. The fixture follows Claude Code's schema; a real capture is still the test
 of the exact `result` sentence.
 
-## Weakest premise
+## Weakest premise (and one more, review 2)
+- Unverified: the `is_error` of a refused turn's `result` in stream-json; the limit stays set either way unless a later
+  turn reaches the model and succeeds.
+
 That a capped Windows session emits a rejected rate_limit_event at all in headless stream-json mode (the schema says
 the event carries status rejected for a refused request, and the box measured rate_limit_event arriving mid-turn, but
 a real capped stream has not been captured). If it does not, the card still reads idle, as today: no regression.
