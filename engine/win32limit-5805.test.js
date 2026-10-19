@@ -263,7 +263,22 @@ test('#5805 Windows review 5 CONTROL: the agent\'s OWN fresh report still outran
   try {
     b.pub.started(7200, 'sid-own');
     b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    const until = Date.now() + 5;
+    while (Date.now() < until) { /* the report comes strictly after the refusal */ }
     assert.equal(selfreport.record('winown', { state: 'working', on: 'a task' }).recorded, true);
     assert.notEqual(b.card().state, status.STATE.RATE_LIMITED, 'the agent says it is working, and it is the better witness');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 6: the agent\'s own report from BEFORE the refusal does not outrank it (it says nothing about now)', () => {
+  const b = box('winbefore', 'sid-bef', 7300);
+  try {
+    b.pub.started(7300, 'sid-bef');
+    assert.equal(selfreport.record('winbefore', { state: 'working', on: 'a task' }).recorded, true, 'CONTROL: reported while it still had room');
+    const until = Date.now() + 5;
+    while (Date.now() < until) { /* the refusal comes strictly after the report */ }
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'an older report cannot outrank the refusal that came after it');
+    assert.ok(chat.limitHeldVerdict('winbefore', b.roster()), 'held');
   } finally { b.done(); }
 });

@@ -25,7 +25,7 @@
  * reading idle while messages were typed into sessions that could not answer (17 hours, 10-18/19). A rejected event is
  * kept as the agent's `limit` until an allowed event or a turn that reached the model and succeeded clears it (an
  * account on its extra usage, sent `rejected` with isUsingOverage, is room), and `stateFor` reports
- * `limit <until> <kind|->[ <line>]` while the reset is ahead, which status reads as the Mac's rate_limited.
+ * `limit <until> <since|-> <kind|->[ <line>]` while the reset is ahead, which status reads as the Mac's rate_limited.
  *
  * So a message written, or any in-turn event, is BUSY; a `result` is IDLE; a
  * start is IDLE. Nothing is counted: a counter that missed one event would be
@@ -236,7 +236,7 @@ function stateFor(name, live, nowMs) {
   if (rec.sessionId !== live.sessionId || rec.pid !== live.pid) return null;
   const base = rec.state === BUSY || rec.state === IDLE ? rec.state : null;
   if (base === null) return null;
-  /* #5805: out of usage while the reset is ahead: `limit <until> <kind|->[ <line>]`. Past the reset the plain state comes
+  /* #5805: out of usage while the reset is ahead: `limit <until> <since|-> <kind|->[ <line>]`. Past the reset the plain state comes
      back, so the card reads released and held messages are typed. A limit with no readable reset is not one (the
      publisher never writes such a record; this is the reader refusing to trust one it did not write). */
   const lim = rec.limit;
@@ -245,8 +245,9 @@ function stateFor(name, live, nowMs) {
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
     if (until !== null && Date.parse(until) > now) {
       const kind = typeof lim.kind === 'string' && /^[a-z0-9_]{1,40}$/.test(lim.kind) ? lim.kind : '-';
+      const since = typeof lim.since === 'string' && Number.isFinite(Date.parse(lim.since)) ? lim.since : '-';
       const line = typeof lim.line === 'string' && lim.line ? ' ' + lim.line : '';
-      return LIMIT + ' ' + until + ' ' + kind + line;
+      return LIMIT + ' ' + until + ' ' + since + ' ' + kind + line;
     }
   }
   return base;
@@ -352,8 +353,13 @@ function publisher(name, opts) {
          carries is_error true (Claude Code 2.1.303: is_error follows the last assistant's isApiErrorMessage). So only
          is_error keeps the refused turn's own result from clearing the limit it just set (review 3). */
       if (lim === undefined && e && e.type === 'result' && e.is_error !== true && current.reachedModel === true) lim = null;
-      /* The same refusal again (Claude Code re-sends it on every rejected response) keeps the sentence already read. */
-      if (lim && current.limit && current.limit.line && lim.until === current.limit.until && lim.kind === current.limit.kind) lim = { ...lim, line: current.limit.line };
+      /* The same refusal again (Claude Code re-sends it on every rejected response) keeps the sentence already read and
+         when it was first seen; a new refusal is stamped now (review 6: status lets only a report newer than this
+         outrank the limit). */
+      if (lim) {
+        const same = current.limit && lim.until === current.limit.until && lim.kind === current.limit.kind;
+        lim = { ...lim, since: same && current.limit.since ? current.limit.since : new Date().toISOString(), ...(same && current.limit.line ? { line: current.limit.line } : {}) };
+      }
       if (lim !== undefined) current.limit = lim;
       /* Only the first error sentence after the refusal (review 1): a later, different error must not become the
          limit's evidence. */

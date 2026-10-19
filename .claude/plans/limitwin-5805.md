@@ -31,14 +31,16 @@ rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_ove
 - engine/status.js reconcileReport (review 5): a Windows agent has Kosmos's hooks, and a fresh report outranks a screen
   reading (#966). The stream's limit is the account's own refusal, not a screen, so a fresh AUTOMATIC report (working
   when a message is typed in, idle when the refused turn ends) cannot outrank it, exactly as #3723 lets Codex's and
-  Gemini's limit messages stand. The agent's OWN fresh report still wins. Without this, a box whose refused turns fire
+  Gemini's limit messages stand. The agent's OWN fresh report still wins, but only if it is newer than the refusal
+  (review 6): a capped session cannot write a new report, so an older one is from before the cap. The token now
+  carries when the refusal was first seen (`limit <until> <since|-> <kind|->[ <line>]`). Without this, a box whose refused turns fire
   Stop would read idle and hold nothing: the 17-hour failure again.
 - engine/chat.js: limitHeldVerdict uses a Windows card's limitUntil first (reachedByChannel is true only for Windows
   panes), so the hold and the card agree on the reset (review 1). No Mac card changes.
 - No new control and no new wording on the page.
 
 ## Test
-engine/win32limit-5805.test.js, 21 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
+engine/win32limit-5805.test.js, 22 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
 real state file, the real capture and status.snapshot(), the real holds. A refusal plus a failed turn reads
 rate_limited with the stream's reset and the turn's sentence, and both holds hold with the card's reset; an allowed
 event, a warning event, or a successful real turn clears it; a local command's result does not, also after an
@@ -52,7 +54,8 @@ starts a new turn for the flag. The real hook sequences (review 5): against an a
 idle report and StopFailure's blocked report the card stays rate_limited and held; CONTROL the agent's own fresh
 report still outranks it. A refusal with no reset neither sets a limit nor clears a live one. Mutants: no exemption
 (the working and idle arms fail); no no-reset guard (that arm fails). The 24 test files touching reconcile, rate
-limits or limitUntil: 666/666. win32streamstate.test.js and the Mac limit neighbours pass.
+limits or limitUntil: 667/667. Review 6: the agent's own report from before the refusal does not outrank it; one
+from after does (CONTROL); mutant without that rule fails its arm. win32streamstate.test.js and the Mac limit neighbours pass.
 
 ## Not done (the device half, parked as the card says)
 - The page's existing wording says "<name>'s screen said: <sentence>" for a Windows card too, where the sentence comes
