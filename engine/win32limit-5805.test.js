@@ -64,6 +64,8 @@ test('#5805 Windows: a rejected rate_limit_event reads rate_limited with its res
     assert.ok(held && held.heldBy === 'limit', 'a message is held, not typed into a session that cannot answer: ' + JSON.stringify(held));
     const acct = chat.accountHeldVerdict('winlimit', b.roster());
     assert.ok(acct && acct.heldBy === 'limit', 'the delivery path\'s own check holds it too: ' + JSON.stringify(acct));
+    /* Review 1: the sentence names its own date (Oct 21, 3pm); the hold uses the stream's reset, which the card shows. */
+    assert.equal(held.limitReset, new Date(reset * 1000).toISOString(), 'the hold and the card agree on the reset');
   } finally { b.done(); }
 });
 
@@ -77,8 +79,11 @@ test('#5805 Windows: room again (an allowed event, or a turn that succeeds) clea
     assert.equal(b.card().state, status.STATE.IDLE, 'an allowed event clears it');
     assert.equal(chat.limitHeldVerdict('winroom', b.roster()), null, 'nothing held once there is room');
     b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.wrote();
+    b.pub.event({ type: 'system', subtype: 'init' });
+    b.pub.event({ type: 'assistant', message: { content: [] } });
     b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
-    assert.equal(b.card().state, status.STATE.IDLE, 'a turn that ends without an error clears it too');
+    assert.equal(b.card().state, status.STATE.IDLE, 'a turn that reached the model and ended without an error clears it too');
   } finally { b.done(); }
 });
 
@@ -124,5 +129,39 @@ test('#5805 Windows: resetsAt in milliseconds is read as the same moment, not 50
     const resetMs = (Math.floor(Date.now() / 1000) + 1800) * 1000;
     b.pub.event(rejected(resetMs, 'five_hour'));
     assert.equal(b.card().limitUntil, new Date(resetMs).toISOString());
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 1: an account on its extra usage (rejected, isUsingOverage) is room, not out of usage', () => {
+  const b = box('winover', 'sid-l7', 7007);
+  try {
+    b.pub.started(7007, 'sid-l7');
+    b.pub.wrote();
+    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: Math.floor(Date.now() / 1000) + 3 * 86400, rateLimitType: 'seven_day', isUsingOverage: true, overageStatus: 'allowed' } });
+    assert.notEqual(b.card().state, status.STATE.RATE_LIMITED, 'still working on extra usage');
+    assert.equal(chat.limitHeldVerdict('winover', b.roster()), null, 'nothing held');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 1: a turn that never reached the model (a local command) does not clear the limit', () => {
+  const b = box('winlocal', 'sid-l8', 7008);
+  try {
+    b.pub.started(7008, 'sid-l8');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.wrote();
+    b.pub.event({ type: 'system', subtype: 'init' });
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: '' });
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'Claude Code sends no new refusal for the same limit, so a local result must not clear it');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 1: a later, different error does not replace the limit\'s sentence', () => {
+  const b = box('winline', 'sid-l9', 7009);
+  try {
+    b.pub.started(7009, 'sid-l9');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'seven_day'));
+    b.pub.event(failedTurn());
+    b.pub.event({ type: 'result', subtype: 'success', is_error: true, result: 'API Error: 500 Internal server error' });
+    assert.equal(b.card().stateEvidence, LIMIT_SENTENCE);
   } finally { b.done(); }
 });

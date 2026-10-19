@@ -36,6 +36,17 @@ with no reset reads rate_limited with no until and is not held (as a dateless Ma
 Mutant: with the fix reverted, the four limit arms fail; the control and past-reset arms pass, as they should.
 Neighbours (win32streamstate, win32capture, the Mac limit tests, accountproblem): 161/161.
 
+## Review 1 (fixed)
+- An account on its extra usage gets `rejected` with isUsingOverage (Claude Code's own builder): that is room, not a
+  refusal, or a working agent would read capped and have its messages held for days.
+- A turn that never reached the model (a local command's result) no longer clears the limit: Claude Code sends no new
+  rate_limit_event for the same refusal, so that would bring back the 17-hour silence inside one process. Cleared only
+  by an allowed/warning event or a turn with an assistant message that ended without an error.
+- chat.limitHeldVerdict uses a Windows card's limitUntil first, so the hold and the card agree on the reset.
+- Only the first error sentence after the refusal is kept as its evidence.
+Each has an arm, and each arm fails on its own mutant (overage check removed; clear on any result; overwrite the
+line; the sentence's date first).
+
 ## Not done (the device half, parked as the card says)
 A real capped account on the Windows box. The fixture follows Claude Code's schema; a real capture is still the test
 of the exact `result` sentence.

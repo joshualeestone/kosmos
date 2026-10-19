@@ -23,7 +23,8 @@
  * installed Claude Code's own schema: status allowed | allowed_warning | rejected; resetsAt an int; rateLimitType
  * five_hour | seven_day | ...). Before this, Windows kept only the event's type, so a capped account left every card
  * reading idle while messages were typed into sessions that could not answer (17 hours, 10-18/19). A rejected event is
- * kept as the agent's `limit` until an allowed event or a turn that succeeds clears it, and `stateFor` reports
+ * kept as the agent's `limit` until an allowed event or a turn that reached the model and succeeded clears it (an
+ * account on its extra usage, sent `rejected` with isUsingOverage, is room), and `stateFor` reports
  * `limit <until> <type>` while the reset is ahead, which status reads as the Mac's rate_limited.
  *
  * So a message written, or any in-turn event, is BUSY; a `result` is IDLE; a
@@ -106,6 +107,9 @@ function limitAfterEvent(event) {
   if (event.type === 'rate_limit_event') {
     const info = event.rate_limit_info;
     if (!info || typeof info !== 'object') return undefined;
+    /* Review 1: Claude Code also sends `rejected` for an account running on its extra usage, whose requests still
+       succeed (isUsingOverage true, overageStatus allowed). That is room, not a refusal. */
+    if (info.status === 'rejected' && (info.isUsingOverage === true || info.overageStatus === 'allowed' || info.overageStatus === 'allowed_warning')) return null;
     if (info.status === 'rejected') {
       const kind = typeof info.rateLimitType === 'string' && /^[a-z0-9_]{1,40}$/.test(info.rateLimitType) ? info.rateLimitType : null;
       return { until: resetIso(info.resetsAt), kind };
@@ -113,7 +117,9 @@ function limitAfterEvent(event) {
     if (info.status === 'allowed' || info.status === 'allowed_warning') return null;
     return undefined;
   }
-  if (event.type === 'result' && event.is_error !== true) return null;
+  /* A turn that ended without an error clears it only when the turn reached the model (the caller passes whether an
+     assistant message was seen): a local command's result never called the API, and Claude Code sends no new
+     rate_limit_event for the same refusal, so clearing on it would leave a capped session reading idle (review 1). */
   return undefined;
 }
 
@@ -326,7 +332,7 @@ function publisher(name, opts) {
         if (was) clear(was.pid);
         return;
       }
-      current = { pid, sessionId, state: IDLE, limit: null };
+      current = { pid, sessionId, state: IDLE, limit: null, reachedModel: false };
       flush();
     },
     /** One parsed stream event. */
@@ -335,17 +341,23 @@ function publisher(name, opts) {
       const next = stateAfterEvent(e);
       if (next) current.state = next;
       /* #5805: a refusal is kept, room clears it, and the refused turn's own sentence rides with it. */
-      const lim = limitAfterEvent(e);
+      if (e && e.type === 'system' && e.subtype === 'init') current.reachedModel = false;
+      if (e && e.type === 'assistant') current.reachedModel = true;
+      let lim = limitAfterEvent(e);
+      if (lim === undefined && e && e.type === 'result' && e.is_error !== true && current.reachedModel === true) lim = null;
       if (lim !== undefined) current.limit = lim;
-      if (current.limit && e && e.type === 'result' && e.is_error === true && typeof e.result === 'string') {
+      /* Only the first error sentence after the refusal (review 1): a later, different error must not become the
+         limit's evidence. */
+      if (current.limit && !current.limit.line && e && e.type === 'result' && e.is_error === true && typeof e.result === 'string') {
         const line = e.result.replace(/\s+/g, ' ').trim().slice(0, LIMIT_LINE_MAX);
         if (line) current.limit = { ...current.limit, line };
       }
+      if (e && e.type === 'result') current.reachedModel = false;
       if (next || lim !== undefined || current.limit) flush();
     },
     /** A message reached the agent's stdin. */
     wrote() {
-      if (current) { current.state = BUSY; flush(); }
+      if (current) { current.state = BUSY; current.reachedModel = false; flush(); }
     },
     /** The agent process is gone. */
     stopped() {
