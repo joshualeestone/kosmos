@@ -3182,7 +3182,10 @@ function limitCaptureSweep(names) {
 function resetLimitFirstSeenForTests() { limitFirstSeen.clear(); limitCapturedAgents.clear(); limitRowGone.clear(); }
 /* The card's limitUntil: only for a Claude pane read rate_limited (a Codex or Gemini limit says its own reset). */
 function claudeLimitUntilIso(pane, status) {
-  if (!pane || !status || status.state !== STATE.RATE_LIMITED || typeof status.evidence !== 'string') return null;
+  if (!pane || !status || status.state !== STATE.RATE_LIMITED) return null;
+  /* #5805: a Windows reading carries the reset its account's stream gave, so it is used as it is. */
+  if (typeof status.limitUntil === 'string' && Number.isFinite(Date.parse(status.limitUntil))) return status.limitUntil;
+  if (typeof status.evidence !== 'string') return null;
   if (pane.runner && pane.runner !== 'claude') return null;
   if (isCodexCommand(pane.command) || isGrokCommand(pane.command) || isAntigravityCommand(pane.command)) return null;
   const at = claudeLimitUntil(pane.name, status.evidence);
@@ -5061,6 +5064,16 @@ function classify(pane, paneText) {
    * which is where "stopped" is decided for win32 -- not here.
    */
   if (require('./win32roster').isWin32Pane(pane)) {
+    /* #5805: the agent's own stream said its account refused a request on its usage limit (win32streamstate's
+       `limit <until|-> <kind|->[ <line>]`). It reads exactly as the Mac's screen reading does (rate_limited, scraped),
+       so the card says "Looks like a usage limit until <time>" and the usage-limit holds apply; limitUntil is the reset
+       the event gave, and evidence is the refused turn's own sentence when it sent one. */
+    const lim = typeof paneText === 'string' ? /^limit (\S+) (\S+)(?: ([\s\S]*))?$/.exec(paneText) : null;
+    if (lim) {
+      const until = lim[1] !== '-' && Number.isFinite(Date.parse(lim[1])) ? new Date(Date.parse(lim[1])).toISOString() : null;
+      const line = typeof lim[3] === 'string' && lim[3].trim() ? lim[3].trim() : 'Claude reported a usage limit' + (lim[2] !== '-' ? ' (' + lim[2].replace(/_/g, ' ') + ')' : '') + '.';
+      return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.SCRAPED, because: 'its account reported a usage limit', evidence: line, limitUntil: until };
+    }
     if (paneText === 'busy') {
       return { state: STATE.WORKING, confidence: CONFIDENCE.SCRAPED, because: 'it is working' };
     }

@@ -1,0 +1,128 @@
+'use strict';
+require('../test-support/tmpscope');   // #4273: this file's temp dirs are removed when it exits
+/**
+ * #5805 (Windows): an agent whose account is out of usage reads rate_limited on its card, with the reset, and the
+ * usage-limit hold keeps messages from being typed into a session that cannot answer.
+ *
+ * Before this, a Windows card's state came only from the event stream's turn boundaries (busy / idle), so a capped
+ * account left every card idle and every message was counted as delivered (17 hours on the Windows box, 10-18/19).
+ * These drive the REAL publisher writing a REAL state file, read through the REAL capture and status.snapshot(), and
+ * ask the REAL hold. The rate_limit_event's shape is the installed Claude Code's own schema (rate_limit_info: status
+ * allowed | allowed_warning | rejected, resetsAt epoch seconds, rateLimitType).
+ *
+ *   node --test engine/win32limit-5805.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'win32limit-5805-'));
+process.env.AGENT_WORKFORCE_DATA = nodePath.join(SANDBOX, 'data');
+
+const status = require('./status');
+const chat = require('./chat');
+const win32capture = require('./win32capture');
+const win32roster = require('./win32roster');
+const win32streamstate = require('./win32streamstate');
+
+const streaming = (sessionId, pid, name) => ({ pid, cwd: 'C:\\w', kind: 'interactive', startedAt: 1, sessionId, name });
+const recordOf = (map) => ({ read: () => map });
+const LIMIT_SENTENCE = "You've hit your weekly limit. Your limit resets Oct 21, 3pm (America/Chicago).";
+const rejected = (resetsAtSec, kind) => ({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', resetsAt: resetsAtSec, rateLimitType: kind, isUsingOverage: false }, uuid: 'u', session_id: 's' });
+const allowed = () => ({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed', isUsingOverage: false }, uuid: 'u', session_id: 's' });
+const failedTurn = () => ({ type: 'result', subtype: 'success', is_error: true, result: LIMIT_SENTENCE });
+
+/** One agent on a fake Windows box, read through the real roster, capture and snapshot. */
+function box(name, sid, pid) {
+  const agents = [streaming(sid, pid, 'cwd-' + name)];
+  const rec = recordOf({ [sid]: { name, runner: 'claude' } });
+  const pub = win32streamstate.publisher(name);
+  status.setPaneSource(win32roster.make({ run: () => agents, record: rec }));
+  status.setPaneCapture(win32capture.make({ run: () => agents, record: rec, ttlMs: 0 }));
+  const roster = () => status.snapshot().agents;
+  const card = () => roster().find((a) => a.sessionName === name);
+  return { pub, roster, card, done() { pub.stopped(); status.setPaneSource(null); status.setPaneCapture(null); } };
+}
+
+test('#5805 Windows: a rejected rate_limit_event reads rate_limited with its reset, carries the refused turn\'s sentence, and holds messages', () => {
+  const b = box('winlimit', 'sid-l1', 7001);
+  try {
+    b.pub.started(7001, 'sid-l1');
+    assert.equal(b.card().state, status.STATE.IDLE, 'CONTROL: started, idle');
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    b.pub.wrote();
+    b.pub.event({ type: 'system', subtype: 'init' });
+    b.pub.event(rejected(reset, 'seven_day'));
+    b.pub.event(failedTurn());
+    const c = b.card();
+    assert.equal(c.state, status.STATE.RATE_LIMITED, 'out of usage, not idle');
+    assert.equal(c.limitUntil, new Date(reset * 1000).toISOString(), 'the reset the event gave, as the card\'s until');
+    assert.equal(c.stateEvidence, LIMIT_SENTENCE, 'the refused turn\'s own sentence rides along');
+    const held = chat.limitHeldVerdict('winlimit', b.roster());
+    assert.ok(held && held.heldBy === 'limit', 'a message is held, not typed into a session that cannot answer: ' + JSON.stringify(held));
+    const acct = chat.accountHeldVerdict('winlimit', b.roster());
+    assert.ok(acct && acct.heldBy === 'limit', 'the delivery path\'s own check holds it too: ' + JSON.stringify(acct));
+  } finally { b.done(); }
+});
+
+test('#5805 Windows: room again (an allowed event, or a turn that succeeds) clears the limit, and nothing is held', () => {
+  const b = box('winroom', 'sid-l2', 7002);
+  try {
+    b.pub.started(7002, 'sid-l2');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'CONTROL: limited first');
+    b.pub.event(allowed());
+    assert.equal(b.card().state, status.STATE.IDLE, 'an allowed event clears it');
+    assert.equal(chat.limitHeldVerdict('winroom', b.roster()), null, 'nothing held once there is room');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+    assert.equal(b.card().state, status.STATE.IDLE, 'a turn that ends without an error clears it too');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows CONTROL: allowed and warning events alone never read as a limit', () => {
+  const b = box('winok', 'sid-l3', 7003);
+  try {
+    b.pub.started(7003, 'sid-l3');
+    b.pub.event(allowed());
+    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.92 } });
+    b.pub.event({ type: 'rate_limit_event' });
+    assert.equal(b.card().state, status.STATE.IDLE);
+    assert.equal(chat.limitHeldVerdict('winok', b.roster()), null);
+  } finally { b.done(); }
+});
+
+test('#5805 Windows: a reset already past reads released (idle), so held messages go', () => {
+  const b = box('winpast', 'sid-l4', 7004);
+  try {
+    b.pub.started(7004, 'sid-l4');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) - 60, 'seven_day'));
+    assert.equal(b.card().state, status.STATE.IDLE, 'the reset has passed');
+    assert.equal(chat.limitHeldVerdict('winpast', b.roster()), null);
+  } finally { b.done(); }
+});
+
+test('#5805 Windows: a refusal with no reset reads rate_limited with no until, and is not held (as a dateless Mac line)', () => {
+  const b = box('winnodate', 'sid-l5', 7005);
+  try {
+    b.pub.started(7005, 'sid-l5');
+    b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'rejected', rateLimitType: 'seven_day' } });
+    const c = b.card();
+    assert.equal(c.state, status.STATE.RATE_LIMITED);
+    assert.equal(c.limitUntil, null);
+    assert.match(c.stateEvidence, /^Claude reported a usage limit \(seven day\)\.$/, 'with no sentence from a turn, a plain one says what was seen');
+    assert.equal(chat.limitHeldVerdict('winnodate', b.roster()), null, 'nothing would wake it, so it is not held');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows: resetsAt in milliseconds is read as the same moment, not 50000 years ahead', () => {
+  const b = box('winms', 'sid-l6', 7006);
+  try {
+    b.pub.started(7006, 'sid-l6');
+    const resetMs = (Math.floor(Date.now() / 1000) + 1800) * 1000;
+    b.pub.event(rejected(resetMs, 'five_hour'));
+    assert.equal(b.card().limitUntil, new Date(resetMs).toISOString());
+  } finally { b.done(); }
+});
