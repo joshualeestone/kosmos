@@ -19,8 +19,10 @@ rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_ove
   Code itself counts as a limit (review 2, read from its binary: status rejected, a reset time, and neither
   isUsingOverage nor overageInUse; an overageStatus of allowed or allowed_warning is room too). An allowed or warning
   event clears it, and so does a turn that reached the model (an assistant message since the last write or init) and
-  ended without an error; a local command's result does not (review 1: Claude Code sends no new event for the same
-  refusal). The first error sentence after the refusal rides along as its evidence (one line, capped at 300). A
+  ended without an error; a local command's result does not (it made no API request, so it says nothing about the
+  account). A refused turn's error arrives as an assistant message and its result carries is_error true (Claude Code
+  2.1.303: is_error follows the last assistant's isApiErrorMessage), so is_error is what keeps that turn's own result
+  from clearing the limit (review 3); a repeat of the same refusal keeps the sentence already read. The first error sentence after the refusal rides along as its evidence (one line, capped at 300). A
   transition is the state token AND the limit, so a refusal while idle is written. `stateFor` returns
   `limit <until> <kind|->[ <line>]` while the reset is ahead; past it, the plain state comes back. resetsAt above
   1e12 is taken as milliseconds.
@@ -31,22 +33,26 @@ rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_ove
 - No new control and no new wording on the page.
 
 ## Test
-engine/win32limit-5805.test.js, 14 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
+engine/win32limit-5805.test.js, 15 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
 real state file, the real capture and status.snapshot(), the real holds. A refusal plus a failed turn reads
 rate_limited with the stream's reset and the turn's sentence, and both holds hold with the card's reset; an allowed
 event, a warning event, or a successful real turn clears it; a local command's result does not, also after an
 earlier real turn; each of the four extra-usage flags alone is room; a refusal with no reset is no claim; a past reset
-reads idle; a reset in ms reads right; CONTROL allowed and warning events alone read idle. Mutants (reverted fix;
+reads idle; a reset in ms reads right; CONTROL allowed and warning events alone read idle; a REAL refused turn (its
+error as an assistant message, then is_error true), twice, stays limited and keeps Claude's sentence (review 3). Mutants (reverted fix;
 no overage check; no overageInUse; clear on any result; no warning clear; overwrite the line; the sentence's date
-first) each fail their arm. win32streamstate.test.js and the Mac limit neighbours pass.
+first; no is_error guard; no keep-the-sentence rule) each fail their arm. win32streamstate.test.js and the Mac limit neighbours pass.
 
 ## Not done (the device half, parked as the card says)
+- The limit lives in the supervisor's memory: a restart while the account is still capped reads idle until its first
+  refused request, and each agent on a shared account reads limited only once its own session is refused. Not a
+  regression; one message is typed and refused before the card says so.
 A real capped account on the Windows box. The fixture follows Claude Code's schema; a real capture is still the test
 of the exact `result` sentence.
 
 ## Weakest premise (and one more, review 2)
-- Unverified: the `is_error` of a refused turn's `result` in stream-json; the limit stays set either way unless a later
-  turn reaches the model and succeeds.
+- The code depends on a refused turn's `result` carrying is_error true. The evidence is the installed binary (is_error
+  follows isApiErrorMessage), not a captured capped stream; if it were false, that turn's result would clear the limit.
 
 That a capped Windows session emits a rejected rate_limit_event at all in headless stream-json mode (the schema says
 the event carries status rejected for a refused request, and the box measured rate_limit_event arriving mid-turn, but

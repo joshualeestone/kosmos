@@ -120,9 +120,9 @@ function limitAfterEvent(event) {
     if (info.status === 'allowed' || info.status === 'allowed_warning') return null;
     return undefined;
   }
-  /* A turn that ended without an error clears it only when the turn reached the model (the caller passes whether an
-     assistant message was seen): a local command's result never called the API, and Claude Code sends no new
-     rate_limit_event for the same refusal, so clearing on it would leave a capped session reading idle (review 1). */
+  /* A turn that ended without an error clears it only when the turn reached the model (the publisher tracks whether an
+     assistant message was seen): a local command's result made no API request, so it says nothing about the account,
+     and clearing on it would leave a capped session reading idle until its next refused request (review 1, 3). */
   return undefined;
 }
 
@@ -236,16 +236,17 @@ function stateFor(name, live, nowMs) {
   if (rec.sessionId !== live.sessionId || rec.pid !== live.pid) return null;
   const base = rec.state === BUSY || rec.state === IDLE ? rec.state : null;
   if (base === null) return null;
-  /* #5805: out of usage while the reset is ahead (or none was given): `limit <until|-> <kind|->[ <line>]`. Past the
-     reset the plain state comes back, so the card reads released and held messages are typed. */
+  /* #5805: out of usage while the reset is ahead: `limit <until> <kind|->[ <line>]`. Past the reset the plain state comes
+     back, so the card reads released and held messages are typed. A limit with no readable reset is not one (the
+     publisher never writes such a record; this is the reader refusing to trust one it did not write). */
   const lim = rec.limit;
   if (lim && typeof lim === 'object') {
     const until = typeof lim.until === 'string' && Number.isFinite(Date.parse(lim.until)) ? lim.until : null;
     const now = Number.isFinite(nowMs) ? nowMs : Date.now();
-    if (until === null || Date.parse(until) > now) {
+    if (until !== null && Date.parse(until) > now) {
       const kind = typeof lim.kind === 'string' && /^[a-z0-9_]{1,40}$/.test(lim.kind) ? lim.kind : '-';
       const line = typeof lim.line === 'string' && lim.line ? ' ' + lim.line : '';
-      return LIMIT + ' ' + (until || '-') + ' ' + kind + line;
+      return LIMIT + ' ' + until + ' ' + kind + line;
     }
   }
   return base;
@@ -347,7 +348,12 @@ function publisher(name, opts) {
       if (e && e.type === 'system' && e.subtype === 'init') current.reachedModel = false;
       if (e && e.type === 'assistant') current.reachedModel = true;
       let lim = limitAfterEvent(e);
+      /* A refused turn's error arrives as an assistant message (so it counts as reaching the model), and its result
+         carries is_error true (Claude Code 2.1.303: is_error follows the last assistant's isApiErrorMessage). So only
+         is_error keeps the refused turn's own result from clearing the limit it just set (review 3). */
       if (lim === undefined && e && e.type === 'result' && e.is_error !== true && current.reachedModel === true) lim = null;
+      /* The same refusal again (Claude Code re-sends it on every rejected response) keeps the sentence already read. */
+      if (lim && current.limit && current.limit.line && lim.until === current.limit.until && lim.kind === current.limit.kind) lim = { ...lim, line: current.limit.line };
       if (lim !== undefined) current.limit = lim;
       /* Only the first error sentence after the refusal (review 1): a later, different error must not become the
          limit's evidence. */

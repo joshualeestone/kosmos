@@ -79,6 +79,7 @@ test('#5805 Windows: room again (an allowed event, or a turn that succeeds) clea
     assert.equal(b.card().state, status.STATE.IDLE, 'an allowed event clears it');
     assert.equal(chat.limitHeldVerdict('winroom', b.roster()), null, 'nothing held once there is room');
     b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'CONTROL: limited again after the first clear');
     b.pub.wrote();
     b.pub.event({ type: 'system', subtype: 'init' });
     b.pub.event({ type: 'assistant', message: { content: [] } });
@@ -150,7 +151,7 @@ test('#5805 Windows review 1: a turn that never reached the model (a local comma
     b.pub.wrote();
     b.pub.event({ type: 'system', subtype: 'init' });
     b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: '' });
-    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'Claude Code sends no new refusal for the same limit, so a local result must not clear it');
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'a local result made no API request, so it must not clear the limit');
   } finally { b.done(); }
 });
 
@@ -189,5 +190,23 @@ test('#5805 Windows review 2: a warning event after a refusal clears it (the acc
     assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'CONTROL: limited first');
     b.pub.event({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', utilization: 0.95 } });
     assert.equal(b.card().state, status.STATE.IDLE);
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 3: a REAL refused turn (its error as an assistant message, then is_error true) stays limited', () => {
+  const b = box('winreal', 'sid-l12', 7012);
+  try {
+    b.pub.started(7012, 'sid-l12');
+    const reset = Math.floor(Date.now() / 1000) + 3600;
+    for (let i = 0; i < 2; i++) {
+      b.pub.wrote();
+      b.pub.event({ type: 'system', subtype: 'init' });
+      b.pub.event(rejected(reset, 'five_hour'));
+      if (i === 1) assert.equal(b.card().stateEvidence, LIMIT_SENTENCE, 'the repeated refusal keeps the sentence already read, before its own result arrives');
+      b.pub.event({ type: 'assistant', message: { content: [{ type: 'text', text: LIMIT_SENTENCE }] } });
+      b.pub.event(failedTurn());
+      assert.equal(b.card().state, status.STATE.RATE_LIMITED, 'turn ' + (i + 1) + ': the refused turn\'s own result must not clear the limit it set');
+      assert.equal(b.card().stateEvidence, LIMIT_SENTENCE, 'turn ' + (i + 1) + ': Claude\'s own sentence, kept across the repeated refusal');
+    }
   } finally { b.done(); }
 });
