@@ -33,7 +33,7 @@ rateLimitType: five_hour|seven_day|seven_day_opus|seven_day_sonnet|seven_day_ove
 - No new control and no new wording on the page.
 
 ## Test
-engine/win32limit-5805.test.js, 15 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
+engine/win32limit-5805.test.js, 17 arms, on the Windows runner's list (selectFiles picks it): the real publisher, a
 real state file, the real capture and status.snapshot(), the real holds. A refusal plus a failed turn reads
 rate_limited with the stream's reset and the turn's sentence, and both holds hold with the card's reset; an allowed
 event, a warning event, or a successful real turn clears it; a local command's result does not, also after an
@@ -41,9 +41,14 @@ earlier real turn; each of the four extra-usage flags alone is room; a refusal w
 reads idle; a reset in ms reads right; CONTROL allowed and warning events alone read idle; a REAL refused turn (its
 error as an assistant message, then is_error true), twice, stays limited and keeps Claude's sentence (review 3). Mutants (reverted fix;
 no overage check; no overageInUse; clear on any result; no warning clear; overwrite the line; the sentence's date
-first; no is_error guard; no keep-the-sentence rule) each fail their arm. win32streamstate.test.js and the Mac limit neighbours pass.
+first; no is_error guard; no keep-the-sentence rule) each fail their arm. With no sentence from Claude the card
+quotes nothing (review 4: the account-problem box shows evidence as `Claude says: "..."`), and a write with no init
+starts a new turn for the flag. win32streamstate.test.js and the Mac limit neighbours pass.
 
 ## Not done (the device half, parked as the card says)
+- engine/assigner.js's limitedCard reads a reset only from the card's sentence, not limitUntil, so a Windows card
+  whose sentence has no date is not treated as limited by the failover (the chat hold is). That errs on the safe side
+  (no work is moved off it) and is left for a follow-up (review 4).
 - The limit lives in the supervisor's memory: a restart while the account is still capped reads idle until its first
   refused request, and each agent on a shared account reads limited only once its own session is refused. Not a
   regression; one message is typed and refused before the card says so.

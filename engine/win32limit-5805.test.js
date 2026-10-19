@@ -210,3 +210,29 @@ test('#5805 Windows review 3: a REAL refused turn (its error as an assistant mes
     }
   } finally { b.done(); }
 });
+
+test('#5805 Windows review 4: with no sentence from Claude yet, the card quotes nothing (never a line Kosmos wrote)', () => {
+  const b = box('winquote', 'sid-l13', 7013);
+  try {
+    b.pub.started(7013, 'sid-l13');
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    const c = b.card();
+    assert.equal(c.state, status.STATE.RATE_LIMITED, 'CONTROL: limited');
+    assert.ok(c.stateEvidence == null, 'no evidence rather than an invented quotation: ' + JSON.stringify(c.stateEvidence));
+    assert.ok(chat.limitHeldVerdict('winquote', b.roster()), 'still held on the stream\'s reset');
+  } finally { b.done(); }
+});
+
+test('#5805 Windows review 4: a write alone (no init) starts a new turn, so a later local result does not clear the limit', () => {
+  const b = box('wininit', 'sid-l14', 7014);
+  try {
+    b.pub.started(7014, 'sid-l14');
+    b.pub.wrote();
+    b.pub.event({ type: 'assistant', message: { content: [] } });
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: 'done' });
+    b.pub.event(rejected(Math.floor(Date.now() / 1000) + 3600, 'five_hour'));
+    b.pub.wrote();
+    b.pub.event({ type: 'result', subtype: 'success', is_error: false, result: '' });
+    assert.equal(b.card().state, status.STATE.RATE_LIMITED);
+  } finally { b.done(); }
+});

@@ -3183,11 +3183,11 @@ function resetLimitFirstSeenForTests() { limitFirstSeen.clear(); limitCapturedAg
 /* The card's limitUntil: only for a Claude pane read rate_limited (a Codex or Gemini limit says its own reset). */
 function claudeLimitUntilIso(pane, status) {
   if (!pane || !status || status.state !== STATE.RATE_LIMITED) return null;
+  if (pane.runner && pane.runner !== 'claude') return null;
+  if (isCodexCommand(pane.command) || isGrokCommand(pane.command) || isAntigravityCommand(pane.command)) return null;
   /* #5805: a Windows reading carries the reset its account's stream gave, so it is used as it is. */
   if (typeof status.limitUntil === 'string' && Number.isFinite(Date.parse(status.limitUntil))) return status.limitUntil;
   if (typeof status.evidence !== 'string') return null;
-  if (pane.runner && pane.runner !== 'claude') return null;
-  if (isCodexCommand(pane.command) || isGrokCommand(pane.command) || isAntigravityCommand(pane.command)) return null;
   const at = claudeLimitUntil(pane.name, status.evidence);
   return at === null ? null : new Date(at).toISOString();
 }
@@ -5048,7 +5048,8 @@ function classify(pane, paneText) {
    *
    * The token comes from `claude agents --json` for an interactive session, and
    * from the agent's own event stream (engine/win32streamstate, #570 7c-5) for a
-   * streaming one, whose live row carries no status. Same two tokens either way.
+   * streaming one, whose live row carries no status. Same two tokens either way, plus a third from the stream alone:
+   * `limit ...` while the agent's account is out of usage (#5805, read just below).
    *
    * 🔑 THIS IS THE SCRAPE-EQUIVALENT, NOT THE WHOLE STATE. It maps only the coarse
    * working/idle the live list can see; `needs_you`/`blocked` are NOT here and
@@ -5071,7 +5072,9 @@ function classify(pane, paneText) {
     const lim = typeof paneText === 'string' ? /^limit (\S+) (\S+)(?: ([\s\S]*))?$/.exec(paneText) : null;
     if (lim) {
       const until = lim[1] !== '-' && Number.isFinite(Date.parse(lim[1])) ? new Date(Date.parse(lim[1])).toISOString() : null;
-      const line = typeof lim[3] === 'string' && lim[3].trim() ? lim[3].trim() : 'Claude reported a usage limit' + (lim[2] !== '-' ? ' (' + lim[2].replace(/_/g, ' ') + ')' : '') + '.';
+      /* Evidence is Claude's own sentence or nothing (review 4): it is shown quoted as Claude's words, so a line Kosmos
+         wrote must never stand in for one. */
+      const line = typeof lim[3] === 'string' && lim[3].trim() ? lim[3].trim() : null;
       return { state: STATE.RATE_LIMITED, confidence: CONFIDENCE.SCRAPED, because: 'its account reported a usage limit', evidence: line, limitUntil: until };
     }
     if (paneText === 'busy') {
@@ -9251,7 +9254,7 @@ function snapshot() {
          usage-limit hold can release once the screen is back at its prompt (chat.limitReleased). Null otherwise. */
       screenState: typeof status.screenState === 'string' ? status.screenState : null,
       /* #5805 slice 3: the reset a capped Claude agent is out of usage until (an ISO time, dated or dateless, see
-         claudeLimitUntil), so the card can say when: "Looks like a usage limit until <time>" (every Claude card is a
+         claudeLimitUntil, or on Windows the reset its account's stream gave), so the card can say when: "Looks like a usage limit until <time>" (every Claude card is a
          screen reading today; a reported one would say "Out of usage until"). Null for any other card or an unread line. */
       limitUntil: claudeLimitUntilIso(pane, status),
       /* #6249: text has sat unsent in its input box for a few minutes ({ since }), else null. */
