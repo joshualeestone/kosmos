@@ -2671,15 +2671,20 @@ function forgetGone(name) {
   const shown = record.shownAs || clean;
   /* A card cleared with its session left running on purpose (the untied override): the record is the only thing
      hiding a RUNNING agent, so forgetting it would put that agent straight back on the board. */
-  if (record.leftRunningByChoice === true) return { outcome: 'running', name: clean, shown };
+  /* And a partial removal (`stopped: false`: we did not stop it, it may still be going): forgetting it would let
+     every reader of the removed list treat a possibly running agent, whose token was revoked, as live. */
+  if (record.leftRunningByChoice === true || record.stopped === false) return { outcome: 'running', name: clean, shown };
   /* On Windows "is the task gone" folds "schtasks would not answer" into gone, so it cannot be told from a task
      still registered; forgetting on an unknown answer could put the agent back on the board. Not offered there. */
   if (process.platform === 'win32') return { outcome: 'unchecked', name: clean, shown, because: `we cannot check here whether ${shown} could still start, so it stays in the removed list.` };
   /* "Something would still start it" is asked exactly as `restore` asks it (the stored record, per platform), so the
      two cannot disagree about one agent. A worker folder left behind also keeps the record: the agent would
      reappear on the board without it, and Restore still works then (it says it will not start on its own). */
-  const startable = Boolean(record.label) && !jobOps().startableGone(clean, record);
-  const folder = existsExactly(create.workerDir(clean));
+  /* Restore's own question first; then a job on disk under this name (jobFor), which the board's other sources read
+     whatever the record says. Either keeps the row: this refusal errs toward keeping it. */
+  const startable = (Boolean(record.label) && !jobOps().startableGone(clean, record)) || Boolean(jobFor(clean));
+  // fs.existsSync, as the board's readers ask (case-insensitive on a Mac volume), so a case variant counts as here.
+  const folder = fs.existsSync(create.workerDir(clean));
   if (startable || folder) {
     // Blocked as restore is blocked (its account folder gone), which needs a job to read the account from.
     return { outcome: 'restorable', name: clean, shown, job: startable, folder, blocked: startable && Boolean(restoreBlockedByMissingAccountDir(clean)) };

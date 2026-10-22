@@ -73,3 +73,13 @@ Restore that cannot work (their job and folder are deleted). There was no route 
   needs a job (restore reads the account from it).
 - NIT fixed: the plan's Change section; punctuation owned by the engine's sentence. NIT noted for #6906: a repeated
   forget answers 404, so its tidy step should read 404 as "already gone".
+
+## Review 4 (opus)
+- WARNING fixed: a partial removal (`stopped: false`, we did not stop it) was forgettable; the removed list's acting
+  readers would then treat a possibly running agent as live. Refused as "running" (test; mutation red).
+- WARNING fixed: "would something start it" read only the record; a job on disk under the name (jobFor, which the
+  board's other sources read) now also keeps the row (test with a null-label record and a plist; mutation red).
+- NIT fixed: the folder check uses fs.existsSync, as the board's readers do, so a case variant counts as present
+  (errs toward keeping the row).
+- NITs wait: the same-name race between the judged read and forget's write; a Linux unit case; the combined
+  "files and a way to start" sentence untested; detail on the 500 arm (as siblings).

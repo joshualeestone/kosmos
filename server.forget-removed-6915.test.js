@@ -172,3 +172,21 @@ test('on Windows every removed agent is answered unchecked and left in the list'
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.deepEqual(listed(), ['win6915']);
 });
+
+test('a partial removal (we did not stop it) is refused like one left running', UNIX, async () => {
+  removedList(['partial6915', 'keep6915'], { partial6915: { label: null, stopped: false } });
+  const r = await forget('partial6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['keep6915', 'partial6915']);
+});
+
+test('a job on disk under the name keeps the row even when the record names none', MAC, async () => {
+  const plist = create.plistPath('disk6915');
+  fs.mkdirSync(path.dirname(plist), { recursive: true });
+  fs.writeFileSync(plist, '<plist/>');
+  removedList(['disk6915'], { disk6915: { label: null } });
+  const r = await forget('disk6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /a way to start/);
+  assert.deepEqual(listed(), ['disk6915']);
+});
