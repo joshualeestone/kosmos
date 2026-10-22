@@ -145,7 +145,7 @@ test('a card cleared with its session left running is refused: forgetting it wou
   removedList(['running6915', 'keep6915'], { running6915: { label: null, stopped: false, leftRunningByChoice: true } });
   const r = await forget('running6915');
   assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.match(r.body.error, /left running/);
+  assert.match(r.body.error, /may still be running/);
   assert.deepEqual(listed(), ['keep6915', 'running6915']);
 });
 

@@ -83,3 +83,14 @@ Restore that cannot work (their job and folder are deleted). There was no route 
   (errs toward keeping the row).
 - NITs wait: the same-name race between the judged read and forget's write; a Linux unit case; the combined
   "files and a way to start" sentence untested; detail on the 500 arm (as siblings).
+
+## Review 5 (sonnet)
+- Confirmed: the gate's throwaway agents (clean remove: stopped true, label and plist recorded) are forgotten once
+  their plist and folder are gone, on Mac and Linux (traced).
+- WARNING fixed: the "running" sentence was wrong for a partial (its card was never cleared); now neutral ("may still
+  be running").
+- WARNING noted for #6906 (said on the card): on Windows every answer is 409 unchecked, so its tidy step must read
+  409 as "kept on purpose", not as a failure that stops the run. The route's comment says how a tidying caller reads
+  404 and 409.
+- WARNING fixed: a comment on jobFor asking the current world and why the Windows return keeps that safe.
+- NITs wait: tests for an unreadable list and a failed write.

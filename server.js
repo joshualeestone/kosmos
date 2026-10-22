@@ -16308,7 +16308,9 @@ const server = http.createServer(async (req, res) => {
 
   /* #6915: forget a removed agent that nothing is left to restore (its job and folder gone), so its row stops
      offering a Restore that cannot work. The promote's spawn gate calls it after its tidy step. Refused while a
-     restore could still work: forgetting then would put the agent back on the board. Guarded like the routes above. */
+     restore could still work: forgetting then would put the agent back on the board. Guarded like the routes above.
+     For a caller tidying up: 404 means it is already gone (a repeat is not a failure), and 409 means it is kept on
+     purpose (on Windows always, where a task cannot be told apart from one that did not answer). */
   const forgetRm = pathname.match(/^\/api\/removed\/([^/]+)$/);
   if (forgetRm && req.method === 'DELETE') {
     const name = decodeSegment(forgetRm[1]);
@@ -16321,7 +16323,7 @@ const server = http.createServer(async (req, res) => {
     if (got.outcome === 'forgotten') { sendJson(res, 200, { forgotten: true, name: who }); return; }
     if (got.outcome === 'dry_run') { sendJson(res, 200, { forgotten: false, dryRun: true, name: who }); return; }
     if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${said} is not in the removed list` }); return; }
-    if (got.outcome === 'running') { sendJson(res, 409, { error: `${said} was left running when its card was cleared, so forgetting it would put it back on the board. Keep it in the removed list, or restore it and remove it again.` }); return; }
+    if (got.outcome === 'running') { sendJson(res, 409, { error: `${said} may still be running, so it stays in the removed list: forgetting it would lose track of an agent that could still be working. Keep it there, or restore it and remove it again.` }); return; }
     if (got.outcome === 'restorable' && got.blocked) { sendJson(res, 409, { error: `${said} could still start on this computer, but the account folder it ran on is gone. Add that account back under the same name, then restore it.` }); return; }
     if (got.outcome === 'bad_name') { sendJson(res, 400, { error: got.because }); return; }
     if (got.outcome === 'unchecked') { sendJson(res, 409, { error: got.because }); return; }

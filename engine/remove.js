@@ -2682,6 +2682,8 @@ function forgetGone(name) {
      reappear on the board without it, and Restore still works then (it says it will not start on its own). */
   /* Restore's own question first; then a job on disk under this name (jobFor), which the board's other sources read
      whatever the record says. Either keeps the row: this refusal errs toward keeping it. */
+  // jobFor asks the CURRENT world; the record's own world is asked through startableGone. Windows returned above,
+  // so its world-keyed task is never judged by jobFor alone: keep that return if this ever changes.
   const startable = (Boolean(record.label) && !jobOps().startableGone(clean, record)) || Boolean(jobFor(clean));
   // fs.existsSync, as the board's readers ask (case-insensitive on a Mac volume), so a case variant counts as here.
   const folder = fs.existsSync(create.workerDir(clean));
