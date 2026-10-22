@@ -42,9 +42,9 @@ test.before(async () => {
 });
 test.after(() => { removal.setRunner(null); server.close(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
 
-function removedList(names) {
+function removedList(names, extra = {}) {
   fs.mkdirSync(path.dirname(LIST), { recursive: true });
-  fs.writeFileSync(LIST, JSON.stringify(names.map((name) => ({ name, removedAt: new Date().toISOString() }))));
+  fs.writeFileSync(LIST, JSON.stringify(names.map((name) => ({ name, removedAt: new Date().toISOString(), ...(extra[name] || {}) }))));
 }
 const listed = () => JSON.parse(fs.readFileSync(LIST, 'utf8')).map((r) => r.name).sort();
 const forget = (name) => fetch(`${base}/api/removed/${encodeURIComponent(name)}`, { method: 'DELETE' })
@@ -69,8 +69,9 @@ test('a removed agent whose worker folder is still here is refused, and stays li
 });
 
 test('a removed agent whose start job is still here is refused, and stays listed', async () => {
-  removedList(['job6915', 'keep6915']);
+  // The record as remove() writes it for an agent with a job: its label and plist, which restore() reads too.
   const plist = create.plistPath('job6915');
+  removedList(['job6915', 'keep6915'], { job6915: { label: create.serviceLabel('job6915'), plist } });
   fs.mkdirSync(path.dirname(plist), { recursive: true });
   fs.writeFileSync(plist, '<plist/>');
   const r = await forget('job6915');
@@ -83,4 +84,45 @@ test('a name that is not in the removed list is a 404 and changes nothing', asyn
   const r = await forget('never6915');
   assert.equal(r.status, 404, JSON.stringify(r.body));
   assert.deepEqual(listed(), ['keep6915']);
+});
+
+test('CONTROL: the same record with its plist gone is forgotten (the job check reads the plist, as restore does)', async () => {
+  const plist = create.plistPath('nojob6915');
+  removedList(['nojob6915', 'keep6915'], { nojob6915: { label: create.serviceLabel('nojob6915'), plist } });
+  const r = await forget('nojob6915');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['keep6915']);
+});
+
+test('it answers with the name it acted on, cleaned', async () => {
+  removedList(['trim6915']);
+  const r = await forget('trim6915 ');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.name, 'trim6915');
+});
+
+test('a dry-run board with no command runner says it did not forget, and writes nothing', async () => {
+  removedList(['dry6915']);
+  removal.setRunner(null);
+  try {
+    const r = await forget('dry6915');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.forgotten, false);
+    assert.equal(r.body.dryRun, true);
+    assert.deepEqual(listed(), ['dry6915']);
+  } finally {
+    removal.setRunner(() => ({ status: 0, stdout: '', stderr: '' }));
+  }
+});
+
+test('a name that is not readable as a path segment is a 400', async () => {
+  const r = await fetch(`${base}/api/removed/%ZZ`, { method: 'DELETE' });
+  assert.equal(r.status, 400);
+});
+
+test('the route is the person\'s: no agent-token route list names it', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const lists = src.split('\n').filter((l) => /^const (AGENT_TOKEN_ROUTES|AGENT_TOKEN_ROUTE_PATTERNS|REMOTE_AGENT_ROUTES|LOOPBACK_AGENT_ROUTES)\b/.test(l));
+  assert.ok(lists.length >= 2, `CONTROL: the route lists were found (${lists.length})`);
+  for (const l of lists) assert.ok(!/removed/.test(l), `an agent-token list names the removed list: ${l.slice(0, 120)}`);
 });

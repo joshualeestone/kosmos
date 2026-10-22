@@ -23,3 +23,19 @@ Restore that cannot work (their job and folder are deleted). There was no route 
   still listed; start job left -> 409, still listed; unknown name -> 404, nothing changed. The board runs DRY_RUN,
   so a command runner is set (forget() writes only with one). Mutation: the restorable check removed -> 2 red.
 - Existing removal tests: 48/48 (root-level) and 142/142 (engine and server) pass.
+
+## Review 1 (sonnet)
+- WARNING fixed: "something would still start it" now asks exactly what `restore` asks (the stored record's label and
+  `jobOps().startableGone`, per platform) instead of `jobFor`, so the two cannot disagree about one agent. A record
+  whose plist is gone is forgotten (CONTROL test); one whose plist is there is refused (test; mutation red). A
+  folder-only removal is still refused: Restore works for it (it says it will not start on its own), so no row is
+  stuck. A job restore would refuse for a missing account folder gets its own 409 sentence (not "Restore it").
+- WARNING fixed: a DRY_RUN board with no runner answered "forgotten" without writing; it now answers
+  `{forgotten:false, dryRun:true}` (test).
+- WARNING fixed: the answer names the cleaned name the engine acted on (test).
+- WARNING fixed (tests): a bad %-encoding is a 400; no agent-token route list names the route (source check with a
+  control); server.test.js's throwing-engine test now includes DELETE /api/removed/<x> (passes).
+- WARNING noted: forgetGone reads the list, then forget re-reads and rewrites it. A remove between them keeps its
+  record (forget rewrites from its own read); a restore after the check means forgetting an agent that came back,
+  which is harmless. Considered, not locked.
+- NITs wait: the route's shape beside /api/agent/<n>/restore; detail on the 500 arm (as the sibling routes).

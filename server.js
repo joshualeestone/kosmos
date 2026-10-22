@@ -16316,9 +16316,12 @@ const server = http.createServer(async (req, res) => {
     let got;
     try { got = removal.forgetGone(name); }
     catch (err) { sendJson(res, 500, { error: 'we could not forget that removed agent', detail: String(err && err.message || err) }); return; }
-    if (got.outcome === 'forgotten') { sendJson(res, 200, { forgotten: true, name }); return; }
-    if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${name} is not in the removed list` }); return; }
-    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${name} can still be restored, so it stays in the removed list. Restore it, or keep it there.` }); return; }
+    const who = got.name || name;
+    if (got.outcome === 'forgotten') { sendJson(res, 200, { forgotten: true, name: who }); return; }
+    if (got.outcome === 'dry_run') { sendJson(res, 200, { forgotten: false, dryRun: true, name: who }); return; }
+    if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${who} is not in the removed list` }); return; }
+    if (got.outcome === 'restorable' && got.blocked) { sendJson(res, 409, { error: `${who} still has a way to start on this computer, but the account folder it ran on is gone, so it can be neither restored nor forgotten yet.` }); return; }
+    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${who} can still be restored, so it stays in the removed list. Restore it, or keep it there.` }); return; }
     sendJson(res, 500, { error: got.because || 'we could not forget that removed agent' });
     return;
   }

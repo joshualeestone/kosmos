@@ -4981,6 +4981,7 @@ test('a throwing removal engine answers an error instead of killing the board', 
   const realRemove = removal.remove;
   const realRestore = removal.restore;
   const realList = removal.removedAgents;
+  const realForgetGone = removal.forgetGone;
 
   const boom = () => { throw new Error('the engine exploded'); };
   try {
@@ -4988,12 +4989,14 @@ test('a throwing removal engine answers an error instead of killing the board', 
     removal.remove = boom;
     removal.restore = boom;
     removal.removedAgents = boom;
+    removal.forgetGone = boom;   // #6915
 
     for (const [method, path] of [
       ['GET', '/api/agent/anything/removal'],
       ['DELETE', '/api/agent/anything/removal'],
       ['POST', '/api/agent/anything/restore'],
       ['GET', '/api/removed'],
+      ['DELETE', '/api/removed/anything'],   // #6915
     ]) {
       const res = await req(path, method === 'GET' ? undefined : { method });
       assert.equal(res.status, 500, `${method} ${path} did not answer at all, which means it took the process with it`);
@@ -5012,6 +5015,7 @@ test('a throwing removal engine answers an error instead of killing the board', 
     removal.remove = realRemove;
     removal.restore = realRestore;
     removal.removedAgents = realList;
+    removal.forgetGone = realForgetGone;
   }
 });
 

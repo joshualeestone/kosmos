@@ -2656,8 +2656,8 @@ function forget(name) {
  * 🛑 REFUSED WHILE A RESTORE COULD STILL WORK. The record is what hides the agent; dropping it while the agent's job
  * or folder is still here would put it back on the board, which nobody asking to forget it wants. Such a removal is
  * undone with Restore, or kept.
- * outcome: 'forgotten' | 'not_removed' | 'restorable' | 'refused' (a name this cannot act on, or the list could not
- * be read or written).
+ * outcome: 'forgotten' | 'not_removed' | 'restorable' (blocked: Restore would refuse too) | 'dry_run' | 'refused' (a
+ * name this cannot act on, or the list could not be read or written). `name` is the name it acted on.
  */
 function forgetGone(name) {
   const clean = create.cleanName(name);
@@ -2665,9 +2665,19 @@ function forgetGone(name) {
   if (unsafe) return { outcome: 'refused', because: unsafe };
   const existing = readRemovedForWrite();
   if (existing === UNREADABLE) return { outcome: 'refused', because: 'we could not read the removed list' };
-  if (!existing.some((r) => r.name === clean)) return { outcome: 'not_removed' };
-  if (jobFor(clean) || existsExactly(create.workerDir(clean))) return { outcome: 'restorable' };
-  return forget(clean) ? { outcome: 'forgotten' } : { outcome: 'refused', because: 'we could not change the removed list' };
+  const record = existing.find((r) => r.name === clean);
+  if (!record) return { outcome: 'not_removed', name: clean };
+  /* "Something would still start it" is asked exactly as `restore` asks it (the stored record, per platform), so the
+     two cannot disagree about one agent. A worker folder left behind also keeps the record: the agent would
+     reappear on the board without it, and Restore still works then (it says it will not start on its own). */
+  const startable = Boolean(record.label) && !jobOps().startableGone(clean, record);
+  if (startable || existsExactly(create.workerDir(clean))) {
+    // A job that restore refuses for a missing account folder: neither Restore nor forgetting is the way out.
+    return { outcome: 'restorable', name: clean, blocked: startable && Boolean(restoreBlockedByMissingAccountDir(clean)) };
+  }
+  // DRY_RUN with no command runner writes nothing (as `forget` does), so it must not be reported as forgotten.
+  if (DRY_RUN && !runner) return { outcome: 'dry_run', name: clean };
+  return forget(clean) ? { outcome: 'forgotten', name: clean } : { outcome: 'refused', because: 'we could not change the removed list' };
 }
 
 module.exports = {
