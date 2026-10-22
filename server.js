@@ -16316,12 +16316,15 @@ const server = http.createServer(async (req, res) => {
     let got;
     try { got = removal.forgetGone(name); }
     catch (err) { sendJson(res, 500, { error: 'we could not forget that removed agent', detail: String(err && err.message || err) }); return; }
-    const who = got.name || name;
+    // `name` is the name acted on; the sentences say it the way the removed list shows it (`shown`).
+    const who = got.name || name; const said = got.shown || who;
     if (got.outcome === 'forgotten') { sendJson(res, 200, { forgotten: true, name: who }); return; }
     if (got.outcome === 'dry_run') { sendJson(res, 200, { forgotten: false, dryRun: true, name: who }); return; }
-    if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${who} is not in the removed list` }); return; }
-    if (got.outcome === 'restorable' && got.blocked) { sendJson(res, 409, { error: `${who} still has a way to start on this computer, but the account folder it ran on is gone, so it can be neither restored nor forgotten yet.` }); return; }
-    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${who} can still be restored, so it stays in the removed list. Restore it, or keep it there.` }); return; }
+    if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${said} is not in the removed list` }); return; }
+    if (got.outcome === 'running') { sendJson(res, 409, { error: `${said} was left running when its card was cleared, so forgetting it would put it back on the board. Keep it in the removed list, or restore it and remove it again.` }); return; }
+    if (got.outcome === 'restorable' && got.blocked) { sendJson(res, 409, { error: `${said} could still start on this computer, but the account folder it ran on is gone. Add that account back under the same name, then restore it.` }); return; }
+    if (got.outcome === 'unchecked') { sendJson(res, 409, { error: `${got.because}.` }); return; }
+    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${said} still has its files on this computer, so it stays in the removed list: forgetting it would put it back on the board.` }); return; }
     sendJson(res, 500, { error: got.because || 'we could not forget that removed agent' });
     return;
   }

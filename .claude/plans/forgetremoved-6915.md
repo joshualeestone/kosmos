@@ -39,3 +39,20 @@ Restore that cannot work (their job and folder are deleted). There was no route 
   record (forget rewrites from its own read); a restore after the check means forgetting an agent that came back,
   which is harmless. Considered, not locked.
 - NITs wait: the route's shape beside /api/agent/<n>/restore; detail on the 500 arm (as the sibling routes).
+
+## Review 2 (opus)
+- WARNING fixed (a running agent could come back): a card cleared with its session left running on purpose (the
+  untied override, `leftRunningByChoice`, `label: null`) usually has no folder or job, so it was forgotten and the
+  running card reappeared. Now refused ("running", 409). Test; mutation red.
+- WARNING fixed (Windows fails open): win32's "task gone" folds "schtasks would not answer" into gone. Forgetting is
+  not offered on Windows ('unchecked', 409, said plainly). Would change my mind: a win32 presence check that keeps
+  "unknown" apart.
+- WARNING fixed: the job tests are Mac-only (jobOps follows the platform); skipped elsewhere, so a Linux runner is
+  not red for the wrong reason.
+- WARNING fixed: the plain 409 sentence said "Restore it", untrue when another agent took the folder (restore refuses
+  then). It now says only what is true ("still has its files on this computer ... forgetting it would put it back on
+  the board"). "Blocked" is restore's own predicate, ungated.
+- WARNING fixed: the blocked 409 now gives restore's way out ("Add that account back under the same name, then
+  restore it"). Test with a real plist naming a missing account folder; mutation red.
+- CONVENTION fixed: sentences use the shown name from the record (test), `name` stays the cleaned one.
+- NITs fixed: comments on why forgetGone's own DRY_RUN check is load-bearing, and on forget re-reading the list.

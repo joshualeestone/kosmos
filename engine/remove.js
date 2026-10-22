@@ -2656,8 +2656,9 @@ function forget(name) {
  * 🛑 REFUSED WHILE A RESTORE COULD STILL WORK. The record is what hides the agent; dropping it while the agent's job
  * or folder is still here would put it back on the board, which nobody asking to forget it wants. Such a removal is
  * undone with Restore, or kept.
- * outcome: 'forgotten' | 'not_removed' | 'restorable' (blocked: Restore would refuse too) | 'dry_run' | 'refused' (a
- * name this cannot act on, or the list could not be read or written). `name` is the name it acted on.
+ * outcome: 'forgotten' | 'not_removed' | 'running' (cleared with its session left running) | 'restorable' (blocked:
+ * Restore would refuse too) | 'unchecked' (Windows) | 'dry_run' | 'refused' (a name this cannot act on, or the list
+ * could not be read or written). `name` is the name it acted on; `shown` is how the removed list names it.
  */
 function forgetGone(name) {
   const clean = create.cleanName(name);
@@ -2666,18 +2667,27 @@ function forgetGone(name) {
   const existing = readRemovedForWrite();
   if (existing === UNREADABLE) return { outcome: 'refused', because: 'we could not read the removed list' };
   const record = existing.find((r) => r.name === clean);
-  if (!record) return { outcome: 'not_removed', name: clean };
+  if (!record) return { outcome: 'not_removed', name: clean, shown: clean };
+  const shown = record.shownAs || clean;
+  /* A card cleared with its session left running on purpose (the untied override): the record is the only thing
+     hiding a RUNNING agent, so forgetting it would put that agent straight back on the board. */
+  if (record.leftRunningByChoice === true) return { outcome: 'running', name: clean, shown };
+  /* On Windows "is the task gone" folds "schtasks would not answer" into gone, so it cannot be told from a task
+     still registered; forgetting on an unknown answer could put the agent back on the board. Not offered there. */
+  if (process.platform === 'win32') return { outcome: 'unchecked', name: clean, shown, because: `we cannot check here whether ${shown} could still start, so it stays in the removed list` };
   /* "Something would still start it" is asked exactly as `restore` asks it (the stored record, per platform), so the
      two cannot disagree about one agent. A worker folder left behind also keeps the record: the agent would
      reappear on the board without it, and Restore still works then (it says it will not start on its own). */
   const startable = Boolean(record.label) && !jobOps().startableGone(clean, record);
   if (startable || existsExactly(create.workerDir(clean))) {
-    // A job that restore refuses for a missing account folder: neither Restore nor forgetting is the way out.
-    return { outcome: 'restorable', name: clean, blocked: startable && Boolean(restoreBlockedByMissingAccountDir(clean)) };
+    // Blocked as restore is blocked (its account folder gone): restore's own predicate, ungated, so they agree.
+    return { outcome: 'restorable', name: clean, shown, blocked: Boolean(restoreBlockedByMissingAccountDir(clean)) };
   }
-  // DRY_RUN with no command runner writes nothing (as `forget` does), so it must not be reported as forgotten.
-  if (DRY_RUN && !runner) return { outcome: 'dry_run', name: clean };
-  return forget(clean) ? { outcome: 'forgotten', name: clean } : { outcome: 'refused', because: 'we could not change the removed list' };
+  /* DRY_RUN with no command runner writes nothing, and `forget` answers true then anyway, so this check (not
+     forget's) is what keeps a dry-run board from reporting a forget that did not happen. */
+  if (DRY_RUN && !runner) return { outcome: 'dry_run', name: clean, shown };
+  // `forget` reads the list again and writes from that read, so a removal recorded meanwhile keeps its row.
+  return forget(clean) ? { outcome: 'forgotten', name: clean, shown } : { outcome: 'refused', name: clean, shown, because: 'we could not change the removed list' };
 }
 
 module.exports = {

@@ -60,15 +60,18 @@ test('a removed agent with nothing left to restore is forgotten, and only it', a
 });
 
 test('a removed agent whose worker folder is still here is refused, and stays listed', async () => {
-  removedList(['folder6915', 'keep6915']);
+  removedList(['folder6915', 'keep6915'], { folder6915: { shownAs: 'Folder Person' } });
   fs.mkdirSync(create.workerDir('folder6915'), { recursive: true });
   const r = await forget('folder6915');
   assert.equal(r.status, 409, JSON.stringify(r.body));
-  assert.match(r.body.error, /can still be restored/);
+  assert.match(r.body.error, /^Folder Person still has its files on this computer/, 'said by the name the removed list shows');
   assert.deepEqual(listed(), ['folder6915', 'keep6915']);
 });
 
-test('a removed agent whose start job is still here is refused, and stays listed', async () => {
+// The start job is a plist only on a Mac (jobOps follows the platform), so the job cases run there.
+const MAC = { skip: process.platform !== 'darwin' && 'the start job checked here is a Mac plist' };
+
+test('a removed agent whose start job is still here is refused, and stays listed', MAC, async () => {
   // The record as remove() writes it for an agent with a job: its label and plist, which restore() reads too.
   const plist = create.plistPath('job6915');
   removedList(['job6915', 'keep6915'], { job6915: { label: create.serviceLabel('job6915'), plist } });
@@ -86,7 +89,7 @@ test('a name that is not in the removed list is a 404 and changes nothing', asyn
   assert.deepEqual(listed(), ['keep6915']);
 });
 
-test('CONTROL: the same record with its plist gone is forgotten (the job check reads the plist, as restore does)', async () => {
+test('CONTROL: the same record with its plist gone is forgotten (the job check reads the plist, as restore does)', MAC, async () => {
   const plist = create.plistPath('nojob6915');
   removedList(['nojob6915', 'keep6915'], { nojob6915: { label: create.serviceLabel('nojob6915'), plist } });
   const r = await forget('nojob6915');
@@ -125,4 +128,23 @@ test('the route is the person\'s: no agent-token route list names it', () => {
   const lists = src.split('\n').filter((l) => /^const (AGENT_TOKEN_ROUTES|AGENT_TOKEN_ROUTE_PATTERNS|REMOTE_AGENT_ROUTES|LOOPBACK_AGENT_ROUTES)\b/.test(l));
   assert.ok(lists.length >= 2, `CONTROL: the route lists were found (${lists.length})`);
   for (const l of lists) assert.ok(!/removed/.test(l), `an agent-token list names the removed list: ${l.slice(0, 120)}`);
+});
+
+test('a card cleared with its session left running is refused: forgetting it would put a running agent back', async () => {
+  removedList(['running6915', 'keep6915'], { running6915: { label: null, stopped: false, leftRunningByChoice: true } });
+  const r = await forget('running6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /left running/);
+  assert.deepEqual(listed(), ['keep6915', 'running6915']);
+});
+
+test('a job whose account folder is gone is refused with the way out restore gives', MAC, async () => {
+  const plist = create.plistPath('acct6915');
+  fs.mkdirSync(path.dirname(plist), { recursive: true });
+  fs.writeFileSync(plist, create.plistFor('acct6915', '/usr/bin/true', '/usr/bin/true', null, path.join(SANDBOX, 'gone-account'), 'claude'));
+  removedList(['acct6915'], { acct6915: { label: create.serviceLabel('acct6915'), plist } });
+  const r = await forget('acct6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /account folder it ran on is gone\. Add that account back under the same name, then restore it/);
+  assert.deepEqual(listed(), ['acct6915']);
 });
