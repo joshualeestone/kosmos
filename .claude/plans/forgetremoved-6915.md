@@ -4,12 +4,18 @@
 The promote's agent-spawn gate (#6906) leaves two throwaway agents in the board's removed list per run, each with a
 Restore that cannot work (their job and folder are deleted). There was no route to forget a removed-list entry.
 
-## Change
-- `engine/remove.js` `forgetGone(name)`: refuses a name it cannot act on or an unreadable list; `not_removed` when
-  the name is not in the list; `restorable` when the agent's start job (`jobFor`) or its worker folder
-  (`existsExactly(create.workerDir)`) is still here; otherwise the existing `forget` drops the record.
-- `server.js` `DELETE /api/removed/<name>`: 200 forgotten, 404 not in the list, 409 still restorable, 500 otherwise.
-  Board-token gated as every non-listed route is (not on the agent-token list).
+## Change (as it stands; the review sections below are the history)
+- `engine/remove.js` `forgetGone(name)`, asking what `restore` asks:
+  - `bad_name` (unsafeToActOn) -> 400; an unreadable list -> `refused` -> 500; not in the list -> 404;
+  - `running` (a card cleared with its session left running on purpose) -> 409;
+  - `unchecked` on Windows (a task gone and a task not queried read the same there) -> 409;
+  - `restorable` when the record's job would still start it (label + `jobOps().startableGone`, as restore asks) or
+    its worker folder is still here -> 409, worded from what is left (files, a way to start, or both); `blocked` when
+    restore itself would refuse (its account folder gone) -> 409 with restore's way out;
+  - `dry_run` (DRY_RUN with no runner writes nothing) -> 200 `{forgotten:false, dryRun:true}`;
+  - otherwise the existing `forget` drops the record -> 200 `{forgotten:true, name}`. Sentences say the shown name.
+- `server.js` `DELETE /api/removed/<name>`, board-token gated (on no agent-token list).
+- `server.test.js`: the throwing-engine test includes the route.
 
 ## Decided
 - Refuse while a Restore could still work. The record is what hides the agent; forgetting it with the job or folder
@@ -56,3 +62,14 @@ Restore that cannot work (their job and folder are deleted). There was no route 
   restore it"). Test with a real plist naming a missing account folder; mutation red.
 - CONVENTION fixed: sentences use the shown name from the record (test), `name` stays the cleaned one.
 - NITs fixed: comments on why forgetGone's own DRY_RUN check is load-bearing, and on forget re-reading the list.
+
+## Review 3 (sonnet)
+- WARNING fixed: a name the engine cannot act on was a 500; now `bad_name` -> 400 (test; mutation red).
+- WARNING fixed: the route-list test read only each declaration's first line (AGENT_TOKEN_ROUTES spans three); it now
+  reads each through to its end, with a CONTROL that a body entry (POST /api/msg) was read (mutation adding the route
+  on a body line: red).
+- WARNING fixed: on Windows the Mac/Linux cases are skipped and a Windows case asserts `unchecked` (runs there only).
+- WARNING fixed: the 409 now says what is left (its files, a way to start, or both); tests on both shapes. `blocked`
+  needs a job (restore reads the account from it).
+- NIT fixed: the plan's Change section; punctuation owned by the engine's sentence. NIT noted for #6906: a repeated
+  forget answers 404, so its tidy step should read 404 as "already gone".

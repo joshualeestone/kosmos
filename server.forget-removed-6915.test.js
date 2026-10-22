@@ -46,11 +46,14 @@ function removedList(names, extra = {}) {
   fs.mkdirSync(path.dirname(LIST), { recursive: true });
   fs.writeFileSync(LIST, JSON.stringify(names.map((name) => ({ name, removedAt: new Date().toISOString(), ...(extra[name] || {}) }))));
 }
+// On Windows the route answers 'unchecked' for every removed agent (it cannot tell a task that is gone from one it
+// could not query), so the cases below are the Mac and Linux behaviour, and Windows gets its own case at the end.
+const UNIX = { skip: process.platform === 'win32' && 'Windows answers unchecked; see the last case' };
 const listed = () => JSON.parse(fs.readFileSync(LIST, 'utf8')).map((r) => r.name).sort();
 const forget = (name) => fetch(`${base}/api/removed/${encodeURIComponent(name)}`, { method: 'DELETE' })
   .then(async (r) => ({ status: r.status, body: await r.json() }));
 
-test('a removed agent with nothing left to restore is forgotten, and only it', async () => {
+test('a removed agent with nothing left to restore is forgotten, and only it', UNIX, async () => {
   removedList(['gone6915', 'keep6915']);
   const r = await forget('gone6915');
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -59,12 +62,13 @@ test('a removed agent with nothing left to restore is forgotten, and only it', a
   assert.equal(again.status, 404, 'forgetting it twice: it is no longer in the list');
 });
 
-test('a removed agent whose worker folder is still here is refused, and stays listed', async () => {
+test('a removed agent whose worker folder is still here is refused, and stays listed', UNIX, async () => {
   removedList(['folder6915', 'keep6915'], { folder6915: { shownAs: 'Folder Person' } });
   fs.mkdirSync(create.workerDir('folder6915'), { recursive: true });
   const r = await forget('folder6915');
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.match(r.body.error, /^Folder Person still has its files on this computer/, 'said by the name the removed list shows');
+  assert.doesNotMatch(r.body.error, /a way to start/, 'no job is left, so it does not say there is one');
   assert.deepEqual(listed(), ['folder6915', 'keep6915']);
 });
 
@@ -79,10 +83,11 @@ test('a removed agent whose start job is still here is refused, and stays listed
   fs.writeFileSync(plist, '<plist/>');
   const r = await forget('job6915');
   assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /still has a way to start on this computer/, 'only the job is left, so it says that and not files');
   assert.deepEqual(listed(), ['job6915', 'keep6915']);
 });
 
-test('a name that is not in the removed list is a 404 and changes nothing', async () => {
+test('a name that is not in the removed list is a 404 and changes nothing', UNIX, async () => {
   removedList(['keep6915']);
   const r = await forget('never6915');
   assert.equal(r.status, 404, JSON.stringify(r.body));
@@ -97,14 +102,14 @@ test('CONTROL: the same record with its plist gone is forgotten (the job check r
   assert.deepEqual(listed(), ['keep6915']);
 });
 
-test('it answers with the name it acted on, cleaned', async () => {
+test('it answers with the name it acted on, cleaned', UNIX, async () => {
   removedList(['trim6915']);
   const r = await forget('trim6915 ');
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.name, 'trim6915');
 });
 
-test('a dry-run board with no command runner says it did not forget, and writes nothing', async () => {
+test('a dry-run board with no command runner says it did not forget, and writes nothing', UNIX, async () => {
   removedList(['dry6915']);
   removal.setRunner(null);
   try {
@@ -125,12 +130,18 @@ test('a name that is not readable as a path segment is a 400', async () => {
 
 test('the route is the person\'s: no agent-token route list names it', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  const lists = src.split('\n').filter((l) => /^const (AGENT_TOKEN_ROUTES|AGENT_TOKEN_ROUTE_PATTERNS|REMOTE_AGENT_ROUTES|LOOPBACK_AGENT_ROUTES)\b/.test(l));
-  assert.ok(lists.length >= 2, `CONTROL: the route lists were found (${lists.length})`);
-  for (const l of lists) assert.ok(!/removed/.test(l), `an agent-token list names the removed list: ${l.slice(0, 120)}`);
+  // Each declaration read through to the end of its statement (a list can span lines).
+  const lists = [];
+  for (const m of src.matchAll(/^const (AGENT_TOKEN_ROUTES|AGENT_TOKEN_ROUTE_PATTERNS|REMOTE_AGENT_ROUTES|LOOPBACK_AGENT_ROUTES)\b/gm)) {
+    const end = src.indexOf(';\n', m.index);
+    lists.push(src.slice(m.index, end === -1 ? undefined : end));
+  }
+  assert.equal(lists.length, 4, 'CONTROL: all four route lists were found');
+  assert.ok(lists.some((l) => l.includes('POST /api/msg')), 'CONTROL: a body was read, not only a first line (POST /api/msg sits in one)');
+  for (const l of lists) assert.ok(!/\/api\/removed/.test(l), `an agent-token list names the removed list: ${l.slice(0, 120)}`);
 });
 
-test('a card cleared with its session left running is refused: forgetting it would put a running agent back', async () => {
+test('a card cleared with its session left running is refused: forgetting it would put a running agent back', UNIX, async () => {
   removedList(['running6915', 'keep6915'], { running6915: { label: null, stopped: false, leftRunningByChoice: true } });
   const r = await forget('running6915');
   assert.equal(r.status, 409, JSON.stringify(r.body));
@@ -147,4 +158,17 @@ test('a job whose account folder is gone is refused with the way out restore giv
   assert.equal(r.status, 409, JSON.stringify(r.body));
   assert.match(r.body.error, /account folder it ran on is gone\. Add that account back under the same name, then restore it/);
   assert.deepEqual(listed(), ['acct6915']);
+});
+
+test('a name the engine cannot act on is a 400, not a server fault', UNIX, async () => {
+  // A leading dash reads as a flag to launchctl and tmux (unsafeToActOn); '..' never reaches here, fetch resolves it.
+  const r = await forget('-x6915');
+  assert.equal(r.status, 400, JSON.stringify(r.body));
+});
+
+test('on Windows every removed agent is answered unchecked and left in the list', { skip: process.platform !== 'win32' && 'Windows only' }, async () => {
+  removedList(['win6915']);
+  const r = await forget('win6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['win6915']);
 });

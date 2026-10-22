@@ -16323,8 +16323,13 @@ const server = http.createServer(async (req, res) => {
     if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${said} is not in the removed list` }); return; }
     if (got.outcome === 'running') { sendJson(res, 409, { error: `${said} was left running when its card was cleared, so forgetting it would put it back on the board. Keep it in the removed list, or restore it and remove it again.` }); return; }
     if (got.outcome === 'restorable' && got.blocked) { sendJson(res, 409, { error: `${said} could still start on this computer, but the account folder it ran on is gone. Add that account back under the same name, then restore it.` }); return; }
-    if (got.outcome === 'unchecked') { sendJson(res, 409, { error: `${got.because}.` }); return; }
-    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${said} still has its files on this computer, so it stays in the removed list: forgetting it would put it back on the board.` }); return; }
+    if (got.outcome === 'bad_name') { sendJson(res, 400, { error: got.because }); return; }
+    if (got.outcome === 'unchecked') { sendJson(res, 409, { error: got.because }); return; }
+    if (got.outcome === 'restorable') {
+      const left = got.job && got.folder ? 'its files and a way to start' : (got.job ? 'a way to start' : 'its files');
+      sendJson(res, 409, { error: `${said} still has ${left} on this computer, so it stays in the removed list: forgetting it would put it back on the board.` });
+      return;
+    }
     sendJson(res, 500, { error: got.because || 'we could not forget that removed agent' });
     return;
   }
