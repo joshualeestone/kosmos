@@ -16306,6 +16306,23 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* #6915: forget a removed agent that nothing is left to restore (its job and folder gone), so its row stops
+     offering a Restore that cannot work. The promote's spawn gate calls it after its tidy step. Refused while a
+     restore could still work: forgetting then would put the agent back on the board. Guarded like the routes above. */
+  const forgetRm = pathname.match(/^\/api\/removed\/([^/]+)$/);
+  if (forgetRm && req.method === 'DELETE') {
+    const name = decodeSegment(forgetRm[1]);
+    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    let got;
+    try { got = removal.forgetGone(name); }
+    catch (err) { sendJson(res, 500, { error: 'we could not forget that removed agent', detail: String(err && err.message || err) }); return; }
+    if (got.outcome === 'forgotten') { sendJson(res, 200, { forgotten: true, name }); return; }
+    if (got.outcome === 'not_removed') { sendJson(res, 404, { error: `${name} is not in the removed list` }); return; }
+    if (got.outcome === 'restorable') { sendJson(res, 409, { error: `${name} can still be restored, so it stays in the removed list. Restore it, or keep it there.` }); return; }
+    sendJson(res, 500, { error: got.because || 'we could not forget that removed agent' });
+    return;
+  }
+
   // --- profile: things the machine cannot derive (role, etc.) --------------
   const prof = pathname.match(/^\/api\/agent\/([^/]+)\/profile$/);
   if (prof && req.method === 'PUT') {

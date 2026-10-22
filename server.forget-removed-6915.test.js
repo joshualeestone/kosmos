@@ -1,0 +1,86 @@
+'use strict';
+require('./test-support/tmpscope');
+
+/**
+ * #6915: DELETE /api/removed/<name> forgets a removed agent that nothing is left to restore (its job and its worker
+ * folder gone, as the promote's spawn gate leaves its throwaway agents), and refuses one whose Restore could still
+ * work. CONTROL throughout: another removed agent's row is never touched.
+ *
+ * The board runs DRY_RUN, where forget() returns before writing unless a command runner is set, so one is set here:
+ * the route's write is what this file proves.
+ */
+
+const test = require('node:test');
+const assert = require('node:assert');
+const os = require('node:os');
+const path = require('node:path');
+const fs = require('node:fs');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-forgetremoved-6915-'));
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
+process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+process.env.AGENT_WORKFORCE_FAKE_PANES = path.join(SANDBOX, 'panes.txt');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+
+const { start, server } = require('./server');
+const removal = require('./engine/remove');
+const create = require('./engine/create');
+const store = require('./engine/store');
+
+const LIST = path.join(store.ROOT, 'removed.json');
+let base;
+
+test.before(async () => {
+  assert.ok(store.ROOT.startsWith(SANDBOX), `the removed list must be the sandbox's, not ${store.ROOT}`);
+  await start(0);
+  base = `http://127.0.0.1:${server.address().port}`;
+  removal.setRunner(() => ({ status: 0, stdout: '', stderr: '' }));
+});
+test.after(() => { removal.setRunner(null); server.close(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
+
+function removedList(names) {
+  fs.mkdirSync(path.dirname(LIST), { recursive: true });
+  fs.writeFileSync(LIST, JSON.stringify(names.map((name) => ({ name, removedAt: new Date().toISOString() }))));
+}
+const listed = () => JSON.parse(fs.readFileSync(LIST, 'utf8')).map((r) => r.name).sort();
+const forget = (name) => fetch(`${base}/api/removed/${encodeURIComponent(name)}`, { method: 'DELETE' })
+  .then(async (r) => ({ status: r.status, body: await r.json() }));
+
+test('a removed agent with nothing left to restore is forgotten, and only it', async () => {
+  removedList(['gone6915', 'keep6915']);
+  const r = await forget('gone6915');
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['keep6915'], 'only the named row goes');
+  const again = await forget('gone6915');
+  assert.equal(again.status, 404, 'forgetting it twice: it is no longer in the list');
+});
+
+test('a removed agent whose worker folder is still here is refused, and stays listed', async () => {
+  removedList(['folder6915', 'keep6915']);
+  fs.mkdirSync(create.workerDir('folder6915'), { recursive: true });
+  const r = await forget('folder6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.match(r.body.error, /can still be restored/);
+  assert.deepEqual(listed(), ['folder6915', 'keep6915']);
+});
+
+test('a removed agent whose start job is still here is refused, and stays listed', async () => {
+  removedList(['job6915', 'keep6915']);
+  const plist = create.plistPath('job6915');
+  fs.mkdirSync(path.dirname(plist), { recursive: true });
+  fs.writeFileSync(plist, '<plist/>');
+  const r = await forget('job6915');
+  assert.equal(r.status, 409, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['job6915', 'keep6915']);
+});
+
+test('a name that is not in the removed list is a 404 and changes nothing', async () => {
+  removedList(['keep6915']);
+  const r = await forget('never6915');
+  assert.equal(r.status, 404, JSON.stringify(r.body));
+  assert.deepEqual(listed(), ['keep6915']);
+});

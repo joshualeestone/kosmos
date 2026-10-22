@@ -2648,6 +2648,28 @@ function forget(name) {
   return !isRemoved(clean);
 }
 
+/**
+ * #6915: forget a removed agent that nothing is left to restore: its start job and its worker folder are both gone,
+ * as the promote's spawn gate leaves its throwaway agents once it has tidied them. Its row in the removed list then
+ * offers a Restore that cannot work, and nothing else ever takes it off.
+ *
+ * 🛑 REFUSED WHILE A RESTORE COULD STILL WORK. The record is what hides the agent; dropping it while the agent's job
+ * or folder is still here would put it back on the board, which nobody asking to forget it wants. Such a removal is
+ * undone with Restore, or kept.
+ * outcome: 'forgotten' | 'not_removed' | 'restorable' | 'refused' (a name this cannot act on, or the list could not
+ * be read or written).
+ */
+function forgetGone(name) {
+  const clean = create.cleanName(name);
+  const unsafe = unsafeToActOn(clean);
+  if (unsafe) return { outcome: 'refused', because: unsafe };
+  const existing = readRemovedForWrite();
+  if (existing === UNREADABLE) return { outcome: 'refused', because: 'we could not read the removed list' };
+  if (!existing.some((r) => r.name === clean)) return { outcome: 'not_removed' };
+  if (jobFor(clean) || existsExactly(create.workerDir(clean))) return { outcome: 'restorable' };
+  return forget(clean) ? { outcome: 'forgotten' } : { outcome: 'refused', because: 'we could not change the removed list' };
+}
+
 module.exports = {
   plan,
   restart,
@@ -2659,6 +2681,7 @@ module.exports = {
   remove,
   restore,
   forget,
+  forgetGone,   // #6915: DELETE /api/removed/<name>, for a removal nothing is left to restore
   isRemoved,
   removedNames,
   removedNamesIn,   // #1704 PR4: another Kosmos's removed list, for the import
