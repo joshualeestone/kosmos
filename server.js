@@ -26911,7 +26911,7 @@ function start(port = PORT) {
              also pushed to the person's phone as needs-you, as a crash loop or a stuck terminal is: one push at a time and
              at most one each 15 minutes (naming the first and how many more), each agent once a day, counted only when it
              went out (deliverystreak.tellStalls). Here, in its own try, so a log line below that throws cannot skip it. */
-          try { ds.tellStalls(r, { file: path.join(store.ROOT, ds.PUSH_FILE), send: (ev) => phonenotify.happened(ev) }); } catch { /* told next minute */ }
+          try { ds.tellStalls(r, { file: path.join(store.ROOT, ds.PUSH_FILE), send: (ev) => phonenotify.happened(ev), ownBound: (c) => ownbounds.peek(c.sessionName, c.state, Date.now()) }); } catch { /* told next minute */ }   // kosmos#7633: own-bounds asked
           require('./engine/stallsignin').sweep();   // #7212 slice 3: accounts no stuck card read for an hour are forgotten
           /* kosmos#7368: each stuck step is said once (deliverystreak.turnsToSay); the streak lines keep their own rule. */
           const isTurn = (n) => byName.get(n).deliveryStall.lastWhy === 'turn';

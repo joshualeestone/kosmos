@@ -319,7 +319,7 @@ function untold(sessions, at, file) {
     if (changed) require('./store').saveFlushed(file, JSON.stringify(book) + '\n');
   } catch { /* the in-memory copy is already taken back */ }
 }
-function tellStalls(cards, { now = Date.now(), file, send }) {
+function tellStalls(cards, { now = Date.now(), file, send, ownBound = null }) {
   try {
     let book = null;
     const bookOf = () => book || (book = typeof file === 'string' && file ? readPushes(file) : Object.create(null));
@@ -328,6 +328,11 @@ function tellStalls(cards, { now = Date.now(), file, send }) {
       try {
         /* Review 6: a card in a crash loop is said by the crash-loop push (server.js), not again here. */
         if (!c || !c.deliveryStall || (c.crashLoop && c.crashLoop.looping === true)) continue;
+        /* kosmos#7633: an agent a Kosmos helper gave up on (its idle nudge, say) is pushed by the own-bounds sweep already
+           (server.js), so it is not pushed again here for the same problem. `ownBound(card)` is ownbounds.peek's answer. */
+        let gaveUp = null;
+        try { gaveUp = typeof ownBound === 'function' ? ownBound(c) : null; } catch { gaveUp = null; }
+        if (gaveUp && gaveUp.raised === true) continue;
         const ev = stallEvent(c, now);
         if (ev && pushDue(ev.session, now, bookOf) && !due.some((d) => d.session === ev.session)) due.push(ev);
       } catch { /* the next card is still looked at */ }

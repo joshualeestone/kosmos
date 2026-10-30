@@ -1,0 +1,21 @@
+# stallob-7633: no second needs-you for an agent a Kosmos helper already gave up on (kosmos#7633)
+
+Stacked on stallpush-7212 (#7212), whose stall push this changes; it merges after #7212.
+
+## The problem
+#7212 pushes a needs-you when an agent's card reads "Messages stuck". When a Kosmos helper gave up on the same agent
+(its idle nudge, say), the own-bounds sweep (server.js, ownbounds.sweepRoster) already pushes needs-you for it, and the
+stall push has its own cooldown class, so the person got two buzzes for one problem.
+
+## The change
+deliverystreak.tellStalls takes an optional ownBound(card) hook; server.js passes ownbounds.peek (the same read-only
+check /api/status uses). A card whose give-up is raised is left to the own-bounds push. A hook that throws reads as no
+give-up, so the stall push still goes.
+
+## Weakest premise
+The own-bounds push is itself once per episode, so for an agent stuck for days after its give-up's episode ended and
+mooted (peek says not raised), the stall push resumes, which is what we want.
+
+## Tests
+engine/stallpush-7212.test.js: a raised give-up is skipped, the rest are pushed, a throwing hook still pushes, no hook
+pushes (control). Mutant (skip removed): red.
