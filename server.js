@@ -1427,6 +1427,32 @@ function ownBoundTold(card, now = Date.now()) {
   const raised = !!(still && still.raised === true && Array.isArray(still.items) && still.items.some((i) => i && i.cls === 'nudge'));
   return raised ? { raised: true } : null;
 }
+/* #5154 slice B's own-bounds push, for one give-up (ownbounds.sweepRoster's tell). kosmos#7633: counted in
+   ownboundsPushed only when it went out, and taken back when Kosmos+ says it did not arrive: set before the send and
+   dropped after it if it did not go (review 2: a sender that answers at once cannot leave a failed push counted; the `at`
+   guard keeps an older answer from dropping a newer push). Review 3: an idle-nudge give-up for an agent whose stall was
+   pushed within the day is the same problem, already told, so it is not pushed again. `deps` is for its test. */
+function tellOwnBound(key, it, shown, deps = {}) {
+  const happened = deps.happened || ((ev) => phonenotify.happened(ev));
+  const at = Number.isFinite(deps.now) ? deps.now : Date.now();
+  const ds = require('./engine/deliverystreak');
+  if (it.cls === 'nudge' && ds.stallToldWithin(key, at, deps.stallFile || path.join(store.ROOT, ds.PUSH_FILE))) {
+    process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so not told again\n`);
+    return false;
+  }
+  process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
+  const pk = ownboundsPushKey(key, it.cls);
+  const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); };
+  ownboundsPushed.set(pk, { at });
+  for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * ds.PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
+  let sent = false;
+  try {
+    sent = happened({ kind: 'needs_you', id: 'ownbounds:' + it.cls + ':' + key + ':' + it.sinceAt, agent: shown, session: key, project: null,
+      onResult: (ok) => { if (ok === false) drop(); } });
+  } catch { sent = false; }
+  if (sent !== true) drop();
+  return sent === true;
+}
 const firstreplyNudge = require('./engine/firstreply-nudge'); // #3226: one reminder to an agent that has not answered its first message
 const liveExecution = require('./engine/live-execution'); // #2808 class-1 (c): gate the auto-handle sweep on the board's live-execution opt-in
 /* #3410: the self-heal's per-agent record, at module scope so /api/status can say where a
@@ -27942,20 +27968,7 @@ function start(port = PORT) {
              removed agent is ownbounds.forget (wired into create/remove/delete-leftover beside stuckterminal.forget). */
           ownbounds.sweepRoster({
             roster: roster, told: OWNBOUNDS_TOLD, now: Date.now(),
-            tell: (key, it, shown) => {
-              process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
-              /* kosmos#7633: counted only when it went out, and taken back when Kosmos+ says it did not arrive. Review 2: set
-                 before the send and dropped after it if it did not go, so a sender that answers at once cannot leave a failed
-                 push counted; the `at` guard keeps an older answer from dropping a newer push. */
-              const at = Date.now();
-              const pk = ownboundsPushKey(key, it.cls);
-              const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); };
-              ownboundsPushed.set(pk, { at });
-              for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * require('./engine/deliverystreak').PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
-              const sent = phonenotify.happened({ kind: 'needs_you', id: 'ownbounds:' + it.cls + ':' + key + ':' + it.sinceAt, agent: shown, session: key, project: null,
-                onResult: (ok) => { if (ok === false) drop(); } });
-              if (sent !== true) drop();
-            },
+            tell: (key, it, shown) => tellOwnBound(key, it, shown),   // kosmos#7633: counted, and not twice for a stall
           });
         } catch { /* never breaks the board */ }
       }, 60 * 1000);
@@ -28575,7 +28588,7 @@ module.exports = { _resetRoomRunSaidForTest, _ageRoomRunSaidForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
-  _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, _ownboundsPushKeyForTest: ownboundsPushKey, // kosmos#7633: the stall push's own-bounds question, for its test
+  _tellOwnBoundForTest: tellOwnBound, _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, _ownboundsPushKeyForTest: ownboundsPushKey, // kosmos#7633: the stall push's own-bounds question, for its test
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test

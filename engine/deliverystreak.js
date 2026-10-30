@@ -268,6 +268,15 @@ function readPushes(file) {
   } catch { /* nobody told */ }
   return book;
 }
+/* kosmos#7633 review 3: whether this agent's stall was pushed within the day (the in-memory copy, then the file), so the
+   own-bounds push (server.js) does not push the same problem again when the stall push went first. Never throws. */
+function stallToldWithin(session, now, file) {
+  try {
+    if (typeof session !== 'string' || !session) return false;
+    const fresh = (t) => Number.isFinite(t) && t <= now && now - t < PUSH_GAP_MS;
+    return fresh(pushedAt.get(session)) || (typeof file === 'string' && !!file && fresh(readPushes(file)[session]));
+  } catch { return false; }
+}
 /* `bookOf()` reads the file at most once per sweep (review 3: not once per stalled card per minute). */
 function pushDue(session, now, bookOf) {
   try {
@@ -346,4 +355,4 @@ function tellStalls(cards, { now = Date.now(), file, send, ownBound = null }) {
   } catch { /* told next minute */ }
 }
 
-module.exports = { stallEvent, tellStalls, PUSH_GAP_MS, PUSH_FILE, turnsToSay, turnNext, turnLine, reset, settleFor, SPEAKS_FOR_ITSELF, NEXT_WORDS, limitShownOn, note, noted, stallOf, turnStuckOf, stallsToSay, stallLine, sweep, whyOf, resetForTests, STALL_MS, STALL_MIN_FAILS, RESAY_MS, FRESH_MS, TURN_STUCK_MS, WHY_WORDS };
+module.exports = { stallEvent, tellStalls, stallToldWithin, PUSH_GAP_MS, PUSH_FILE, turnsToSay, turnNext, turnLine, reset, settleFor, SPEAKS_FOR_ITSELF, NEXT_WORDS, limitShownOn, note, noted, stallOf, turnStuckOf, stallsToSay, stallLine, sweep, whyOf, resetForTests, STALL_MS, STALL_MIN_FAILS, RESAY_MS, FRESH_MS, TURN_STUCK_MS, WHY_WORDS };

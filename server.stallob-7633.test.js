@@ -65,10 +65,44 @@ test('kosmos#7633: only an idle-nudge give-up the person was told about within a
   ownbounds.forget(s);
 });
 
-test('kosmos#7633: the own-bounds push is counted only when it went out, and taken back when it did not arrive', () => {
+test('kosmos#7633: the own-bounds push is counted only when it went out, taken back when it did not arrive, and not sent for a stall told today', () => {
+  const tell = server._tellOwnBoundForTest;
+  const pushed = server._ownboundsPushedForTest;
+  const pushKey = server._ownboundsPushKeyForTest;
+  const it = { cls: 'nudge', sinceAt: 1, forMs: 300000, evidence: 'x' };
+  const stallFile = path.join(SANDBOX, 'no-stall-pushes.json');
+  const now = Date.now();
+  const k = pushKey('s-t', 'nudge');
+  pushed.clear();
+  assert.equal(tell('s-t', it, 'T', { happened: () => true, now, stallFile }), true);
+  assert.deepEqual(pushed.get(k), { at: now }, 'a push that went out was not counted');
+  pushed.clear();
+  tell('s-t', it, 'T', { happened: () => false, now, stallFile });
+  assert.equal(pushed.has(k), false, 'a push that did not go out was counted');
+  tell('s-t', it, 'T', { happened: (ev) => { ev.onResult(false); return true; }, now, stallFile });
+  assert.equal(pushed.has(k), false, 'a push its sender at once said did not arrive stayed counted');
+  let late = null;
+  tell('s-t', it, 'T', { happened: (ev) => { late = ev.onResult; return true; }, now, stallFile });
+  tell('s-t', it, 'T', { happened: () => true, now: now + 1000, stallFile });   // a newer push to the same agent
+  late(false);   // the older one's answer comes after
+  assert.deepEqual(pushed.get(k), { at: now + 1000 }, 'an older push\'s failure dropped a newer push');
+  assert.equal(tell('s-t', it, 'T', { happened: () => { throw new Error('x'); }, now: now + 2000, stallFile }), false, 'a sender that threw counted as sent');
+  /* The stall push went first today: an idle-nudge give-up for that agent is not pushed again; another helper's is. */
+  const told = path.join(SANDBOX, 'stall-pushes.json');
+  fs.writeFileSync(told, JSON.stringify({ 's-t': now - 60000 }));
+  let calls = 0;
+  assert.equal(tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told }), false);
+  assert.equal(calls, 0, 'a nudge give-up was pushed for a stall already told today');
+  tell('s-t', { ...it, cls: 'quota' }, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told });
+  assert.equal(calls, 1, 'CONTROL: a quota give-up (another problem) is still pushed');
+  fs.writeFileSync(told, JSON.stringify({ 's-t': now - ds.PUSH_GAP_MS - 1000 }));
+  tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told });
+  assert.equal(calls, 2, 'a stall told more than a day ago held the nudge push');
+  pushed.clear();
+});
+
+test('kosmos#7633: the board asks both ways (server.js wiring)', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /const pk = ownboundsPushKey\(key, it\.cls\);/, 'the push is not keyed as the stall push reads it');
-  assert.match(src, /ownboundsPushed\.set\(pk, \{ at \}\);[\s\S]{0,400}const sent = phonenotify\.happened\(\{ kind: 'needs_you', id: 'ownbounds:'/, 'not set before the send');
-  assert.match(src, /onResult: \(ok\) => \{ if \(ok === false\) drop\(\); \} \}\);\n\s+if \(sent !== true\) drop\(\);/, 'a push that did not go out stays counted');
+  assert.match(src, /tell: \(key, it, shown\) => tellOwnBound\(key, it, shown\),/, 'the own-bounds sweep does not use tellOwnBound');
   assert.match(src, /ownBound: \(c\) => ownBoundTold\(c\) \}\);/, 'the stall push does not ask ownBoundTold');
 });

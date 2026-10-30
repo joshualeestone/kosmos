@@ -35,3 +35,8 @@ pushes (control). Mutant (skip removed): red.
   push counted; entries older than two days are pruned. The test now uses real ownbounds records. Found while testing:
   my first test could not see a key without the class (deleting the nudge record also deleted the quota one), so it now
   has a quota-only case; that mutant is red.
+- Round 3 (Opus, final read): no BLOCKER. Both directions now: an idle-nudge give-up whose agent's stall was pushed
+  within the day is not pushed again (deliverystreak.stallToldWithin), so the stall-first order and the first sweeps
+  after a board restart are one buzz, not two; a quota or first-reply give-up is still pushed. The own-bounds push is a
+  named function (tellOwnBound) driven by its test with a fake sender: sent, not sent, a failure answered at once, an
+  older failure after a newer push, a sender that throws. Mutants (always drop, never take back, no stall check): red.
