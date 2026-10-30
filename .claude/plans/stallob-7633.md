@@ -28,3 +28,10 @@ pushes (control). Mutant (skip removed): red.
   (a quota or first-reply give-up is not "Messages stuck"). A day later the stall's daily reminder comes back.
   server.stallob-7633.test.js drives ownBoundTold; mutants (record unsent, any class) are red.
   Left as it was (not this card): own-bounds itself marks an episode told before it knows the push went out.
+- Round 2 (Sonnet): no BLOCKER. The record is keyed by store.safeKey and the class on both sides (a capitalised or
+  dotted name matches; a later quota push no longer overwrites the nudge record); the stall push is held only while
+  ownbounds.peek still shows the nudge raised (a give-up that recovered no longer holds a new stall for the day); the
+  push is counted before the send and dropped if it did not go, so a sender that answers at once cannot leave a failed
+  push counted; entries older than two days are pruned. The test now uses real ownbounds records. Found while testing:
+  my first test could not see a key without the class (deleting the nudge record also deleted the quota one), so it now
+  has a quota-only case; that mutant is red.

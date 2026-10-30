@@ -1408,15 +1408,24 @@ const connlostHeal = require('./engine/connlost-heal'); // #3410 PR 2b: nudge a 
 const crashloop = require('./engine/crashloop'); // #5154 slice A: an agent that keeps crashing on start, said on its card
 const stuckterminal = require('./engine/stuckterminal'); // #5154 slice C: an agent stuck on a recurring terminal error (auth_failed / rate_limited), said on its card
 const ownbounds = require('./engine/ownbounds'); // #5154 slice B: a Kosmos helper (quota resume / idle nudge / first-reply nudge) gave up on an agent, said on its card instead of only in a log
-/* kosmos#7633: when each own-bounds needs-you was handed to Kosmos+ (safeKey -> { at, cls }), so the stall push skips
+/* kosmos#7633: when each own-bounds needs-you was handed to Kosmos+ (ownboundsPushKey(session, class) -> { at }), so the stall push skips
    only an agent whose give-up was actually told, and only for a day. Cleared when Kosmos+ says it did not arrive. */
 const ownboundsPushed = new Map();
 /* The stall push's question (deliverystreak.tellStalls ownBound): was this agent told, within a day, that its idle nudge
    gave up? Only the nudge class is the same problem as "Messages stuck"; a quota or first-reply give-up is not, and an
    own-bounds push older than a day lets the stall's daily reminder through. */
+/* Review 2: keyed by store.safeKey and the class on both sides, so a name with a capital or a dot matches and a later
+   quota give-up does not overwrite the nudge's record; and the nudge must still be raised now (ownbounds.peek), so a
+   give-up that recovered does not hold a new stall's push for the rest of the day. */
+const ownboundsPushKey = (session, cls) => store.safeKey(session) + '\u0000' + cls;
 function ownBoundTold(card, now = Date.now()) {
-  const p = card && typeof card.sessionName === 'string' ? ownboundsPushed.get(store.safeKey(card.sessionName)) : null;
-  return p && p.cls === 'nudge' && p.at <= now && now - p.at < require('./engine/deliverystreak').PUSH_GAP_MS ? { raised: true } : null;
+  if (!card || typeof card.sessionName !== 'string') return null;
+  const p = ownboundsPushed.get(ownboundsPushKey(card.sessionName, 'nudge'));
+  if (!(p && p.at <= now && now - p.at < require('./engine/deliverystreak').PUSH_GAP_MS)) return null;
+  let still = null;
+  try { still = ownbounds.peek(card.sessionName, card.state, now); } catch { still = null; }
+  const raised = !!(still && still.raised === true && Array.isArray(still.items) && still.items.some((i) => i && i.cls === 'nudge'));
+  return raised ? { raised: true } : null;
 }
 const firstreplyNudge = require('./engine/firstreply-nudge'); // #3226: one reminder to an agent that has not answered its first message
 const liveExecution = require('./engine/live-execution'); // #2808 class-1 (c): gate the auto-handle sweep on the board's live-execution opt-in
@@ -27935,11 +27944,17 @@ function start(port = PORT) {
             roster: roster, told: OWNBOUNDS_TOLD, now: Date.now(),
             tell: (key, it, shown) => {
               process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
-              /* kosmos#7633: recorded only when it went out, and taken back when Kosmos+ says it did not arrive. */
+              /* kosmos#7633: counted only when it went out, and taken back when Kosmos+ says it did not arrive. Review 2: set
+                 before the send and dropped after it if it did not go, so a sender that answers at once cannot leave a failed
+                 push counted; the `at` guard keeps an older answer from dropping a newer push. */
               const at = Date.now();
+              const pk = ownboundsPushKey(key, it.cls);
+              const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); };
+              ownboundsPushed.set(pk, { at });
+              for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * require('./engine/deliverystreak').PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
               const sent = phonenotify.happened({ kind: 'needs_you', id: 'ownbounds:' + it.cls + ':' + key + ':' + it.sinceAt, agent: shown, session: key, project: null,
-                onResult: (ok) => { if (ok === false && (ownboundsPushed.get(key) || {}).at === at) ownboundsPushed.delete(key); } });
-              if (sent === true) ownboundsPushed.set(key, { at, cls: it.cls });
+                onResult: (ok) => { if (ok === false) drop(); } });
+              if (sent !== true) drop();
             },
           });
         } catch { /* never breaks the board */ }
@@ -28560,7 +28575,7 @@ module.exports = { _resetRoomRunSaidForTest, _ageRoomRunSaidForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
-  _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, // kosmos#7633: the stall push's own-bounds question, for its test
+  _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, _ownboundsPushKeyForTest: ownboundsPushKey, // kosmos#7633: the stall push's own-bounds question, for its test
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test
