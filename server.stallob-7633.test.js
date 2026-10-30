@@ -91,18 +91,24 @@ test('kosmos#7633: the own-bounds push is counted only when it went out, taken b
   const told = path.join(SANDBOX, 'stall-pushes.json');
   fs.writeFileSync(told, JSON.stringify({ 's-t': now - 60000 }));
   let calls = 0;
-  assert.equal(tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told }), false);
-  assert.equal(calls, 0, 'a nudge give-up was pushed for a stall already told today');
-  tell('s-t', { ...it, cls: 'quota' }, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told });
+  const standing = () => true;
+  assert.equal(tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told, stallStands: standing }), false);
+  assert.equal(calls, 0, 'a nudge give-up was pushed for a stall already told today and still standing');
+  tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told, stallStands: () => false });
+  assert.equal(calls, 1, 'review 4: a give-up after the stall cleared was swallowed by the stall told this morning');
+  tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now: now + 1000, stallFile: told });
+  assert.equal(calls, 2, 'a sweep that cannot say whether the stall stands did not push');
+  calls = 0;
+  tell('s-t', { ...it, cls: 'quota' }, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told, stallStands: standing });
   assert.equal(calls, 1, 'CONTROL: a quota give-up (another problem) is still pushed');
   fs.writeFileSync(told, JSON.stringify({ 's-t': now - ds.PUSH_GAP_MS - 1000 }));
-  tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told });
+  tell('s-t', it, 'T', { happened: () => { calls += 1; return true; }, now, stallFile: told, stallStands: standing });
   assert.equal(calls, 2, 'a stall told more than a day ago held the nudge push');
   pushed.clear();
 });
 
 test('kosmos#7633: the board asks both ways (server.js wiring)', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /tell: \(key, it, shown\) => tellOwnBound\(key, it, shown\),/, 'the own-bounds sweep does not use tellOwnBound');
+  assert.match(src, /tell: \(key, it, shown\) => tellOwnBound\(key, it, shown, \{ stallStands: /, 'the own-bounds sweep does not use tellOwnBound with the card\'s stall');
   assert.match(src, /ownBound: \(c\) => ownBoundTold\(c\) \}\);/, 'the stall push does not ask ownBoundTold');
 });

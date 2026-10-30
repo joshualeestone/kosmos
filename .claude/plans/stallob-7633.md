@@ -40,3 +40,8 @@ pushes (control). Mutant (skip removed): red.
   after a board restart are one buzz, not two; a quota or first-reply give-up is still pushed. The own-bounds push is a
   named function (tellOwnBound) driven by its test with a fake sender: sent, not sent, a failure answered at once, an
   older failure after a newer push, a sender that throws. Mutants (always drop, never take back, no stall check): red.
+- Round 4 (Sonnet, final read): BLOCKER. The reverse skip (round 3) looked only at when the stall was last pushed, so a
+  nudge give-up that came after the stall had cleared was swallowed, and own-bounds marks a give-up told before it sends,
+  so it was never told. Fixed: tellOwnBound skips only while the agent's card still carries the stall (stallStands, from
+  the same roster read the own-bounds sweep uses); a sweep that cannot say pushes. Mutant (stands ignored): red.
+  Left as it is: ownboundsPushed is in memory, so a board restart can mean one extra buzz.

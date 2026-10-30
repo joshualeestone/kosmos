@@ -1431,12 +1431,16 @@ function ownBoundTold(card, now = Date.now()) {
    ownboundsPushed only when it went out, and taken back when Kosmos+ says it did not arrive: set before the send and
    dropped after it if it did not go (review 2: a sender that answers at once cannot leave a failed push counted; the `at`
    guard keeps an older answer from dropping a newer push). Review 3: an idle-nudge give-up for an agent whose stall was
-   pushed within the day is the same problem, already told, so it is not pushed again. `deps` is for its test. */
+   pushed within the day is the same problem, already told, so it is not pushed again; review 4: only while that stall
+   still stands on the agent's card (deps.stallStands), so a give-up that comes after the stall cleared is told. An
+   own-bounds sweep that cannot say pushes. `deps` is also for its test. */
 function tellOwnBound(key, it, shown, deps = {}) {
   const happened = deps.happened || ((ev) => phonenotify.happened(ev));
   const at = Number.isFinite(deps.now) ? deps.now : Date.now();
   const ds = require('./engine/deliverystreak');
-  if (it.cls === 'nudge' && ds.stallToldWithin(key, at, deps.stallFile || path.join(store.ROOT, ds.PUSH_FILE))) {
+  let stands = false;
+  try { stands = typeof deps.stallStands === 'function' && deps.stallStands(key) === true; } catch { stands = false; }
+  if (it.cls === 'nudge' && stands && ds.stallToldWithin(key, at, deps.stallFile || path.join(store.ROOT, ds.PUSH_FILE))) {
     process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so not told again\n`);
     return false;
   }
@@ -27968,7 +27972,8 @@ function start(port = PORT) {
              removed agent is ownbounds.forget (wired into create/remove/delete-leftover beside stuckterminal.forget). */
           ownbounds.sweepRoster({
             roster: roster, told: OWNBOUNDS_TOLD, now: Date.now(),
-            tell: (key, it, shown) => tellOwnBound(key, it, shown),   // kosmos#7633: counted, and not twice for a stall
+            /* kosmos#7633: counted, and not twice for a stall that still stands on the card (the same roster read). */
+            tell: (key, it, shown) => tellOwnBound(key, it, shown, { stallStands: (k) => !!((roster || []).find((a) => a && (a.sessionName === k || store.safeKey(a.sessionName) === k)) || {}).deliveryStall }),
           });
         } catch { /* never breaks the board */ }
       }, 60 * 1000);
