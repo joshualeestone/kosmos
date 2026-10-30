@@ -1440,12 +1440,20 @@ function tellOwnBound(key, it, shown, deps = {}) {
   const ds = require('./engine/deliverystreak');
   let stands = false;
   try { stands = typeof deps.stallStands === 'function' && deps.stallStands(key) === true; } catch { stands = false; }
+  /* Review 5: a false answer leaves the episode unmarked in ownbounds.tellBounds, so this is asked again each minute
+     until it is told; each log line is said once per episode, not each minute. */
+  const pk = ownboundsPushKey(key, it.cls);
+  const sayOnce = (what, line) => {
+    const mark = pk + '\u0000' + it.sinceAt + '\u0000' + what;
+    if (ownboundsSaid.has(mark)) return;
+    if (ownboundsSaid.size > 500) ownboundsSaid.clear();
+    ownboundsSaid.add(mark);
+    process.stdout.write(line);
+  };
   if (it.cls === 'nudge' && stands && ds.stallToldWithin(key, at, deps.stallFile || path.join(store.ROOT, ds.PUSH_FILE))) {
-    process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so not told again\n`);
+    sayOnce('held', `own-bound: ${shown} (${key}) ${it.cls} gave up; its stall was already told today, so it waits until the stall clears\n`);
     return false;
   }
-  process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
-  const pk = ownboundsPushKey(key, it.cls);
   const drop = () => { if ((ownboundsPushed.get(pk) || {}).at === at) ownboundsPushed.delete(pk); };
   ownboundsPushed.set(pk, { at });
   for (const [k, v] of ownboundsPushed) if (at - v.at >= 2 * ds.PUSH_GAP_MS) ownboundsPushed.delete(k);   // pruned after two days
@@ -1455,8 +1463,10 @@ function tellOwnBound(key, it, shown, deps = {}) {
       onResult: (ok) => { if (ok === false) drop(); } });
   } catch { sent = false; }
   if (sent !== true) drop();
+  else sayOnce('told', `own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
   return sent === true;
 }
+const ownboundsSaid = new Set();   // review 5: own-bounds log lines already said, per episode
 const firstreplyNudge = require('./engine/firstreply-nudge'); // #3226: one reminder to an agent that has not answered its first message
 const liveExecution = require('./engine/live-execution'); // #2808 class-1 (c): gate the auto-handle sweep on the board's live-execution opt-in
 /* #3410: the self-heal's per-agent record, at module scope so /api/status can say where a

@@ -112,3 +112,50 @@ test('kosmos#7633: the board asks both ways (server.js wiring)', () => {
   assert.match(src, /tell: \(key, it, shown\) => tellOwnBound\(key, it, shown, \{ stallStands: /, 'the own-bounds sweep does not use tellOwnBound with the card\'s stall');
   assert.match(src, /ownBound: \(c\) => ownBoundTold\(c\) \}\);/, 'the stall push does not ask ownBoundTold');
 });
+
+test('kosmos#7633 review 5: through the real own-bounds sweep, a nudge held while its stall stands is told once the stall clears', () => {
+  const ownbounds = require('./engine/ownbounds');
+  const tell = server._tellOwnBoundForTest;
+  const now = Date.now();
+  const s = 's-sweep';
+  ownbounds.forget(s);
+  ownbounds.note(s, 'nudge', 'gave up after 3 nudges', now - 5 * 60000);
+  const told = new Set();
+  const stallFile = path.join(SANDBOX, 'sweep-stall-pushes.json');
+  fs.writeFileSync(stallFile, JSON.stringify({ [s]: now - 60 * 60000 }));   // the stall was pushed an hour ago
+  let stuck = true;
+  let sends = 0;
+  const roster = () => [Object.assign(fleet.install([fleet.agent(s, { state: 'idle' })]).card(s), { name: 'Sweep', state: 'idle', isNamedOurs: true, deliveryStall: stuck ? { since: 'x' } : null })];
+  const sweep = (t) => {
+    const r = roster();
+    ownbounds.sweepRoster({ roster: r, told, now: t, tell: (key, it, shown) => tell(key, it, shown, {
+      now: t, stallFile, happened: () => { sends += 1; return true; },
+      stallStands: (k) => !!(r.find((a) => a.sessionName === k) || {}).deliveryStall,
+    }) });
+  };
+  sweep(now);
+  assert.equal(sends, 0, 'CONTROL: held while the stall stands');
+  sweep(now + 60000);
+  assert.equal(sends, 0, 'held again the next minute while the stall stands');
+  stuck = false;   // one message lands; the nudge still fails
+  sweep(now + 120000);
+  assert.equal(sends, 1, 'a nudge held for a stall was never told once the stall cleared');
+  sweep(now + 180000);
+  assert.equal(sends, 1, 'told again every minute once sent');
+  ownbounds.forget(s);
+});
+
+test('kosmos#7633 review 5: ownbounds keeps an episode unmarked only when tell answers false', () => {
+  const ownbounds = require('./engine/ownbounds');
+  const now = Date.now();
+  const s = 's-mark';
+  ownbounds.forget(s);
+  ownbounds.note(s, 'nudge', 'x', now - 5 * 60000);
+  const rows = [{ key: s, shown: s, state: 'idle', ownNeedsYou: false }];
+  for (const [answer, want] of [[false, false], [undefined, true], [true, true]]) {
+    const told = new Set();
+    ownbounds.tellBounds({ rows, told, now, tell: () => answer });
+    assert.equal(told.size > 0, want, 'tell answered ' + answer + ' and the episode was ' + (want ? 'not ' : '') + 'left unmarked');
+  }
+  ownbounds.forget(s);
+});

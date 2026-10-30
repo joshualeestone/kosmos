@@ -45,3 +45,12 @@ pushes (control). Mutant (skip removed): red.
   so it was never told. Fixed: tellOwnBound skips only while the agent's card still carries the stall (stallStands, from
   the same roster read the own-bounds sweep uses); a sweep that cannot say pushes. Mutant (stands ignored): red.
   Left as it is: ownboundsPushed is in memory, so a board restart can mean one extra buzz.
+- Round 5 (Opus, final read): BLOCKER, the same root as rounds 1 and 4: ownbounds.tellBounds marked an episode told
+  before tell ran and never retried, so a nudge held while its stall stood was never told once the stall cleared.
+  Fixed at the root: tellBounds leaves an episode unmarked when tell answers exactly false (any other answer, and a
+  throw, marks it as before, so other callers keep today's behaviour). tellOwnBound answers false when it held the push
+  or the push did not go out, so it is asked again next minute; that also fixes the old loss of a give-up whose push
+  hit the needs_you cooldown. Its log lines are said once per episode, not each minute. A test now runs the real
+  ownbounds.sweepRoster: held while the stall stands, told once when it clears, not again. Mutant (always mark): red.
+  Got wrong in flight: a one-line perl edit with \n in a line-mode pattern deleted the test's roster line; restored by
+  an exact edit.
