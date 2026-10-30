@@ -1408,6 +1408,16 @@ const connlostHeal = require('./engine/connlost-heal'); // #3410 PR 2b: nudge a 
 const crashloop = require('./engine/crashloop'); // #5154 slice A: an agent that keeps crashing on start, said on its card
 const stuckterminal = require('./engine/stuckterminal'); // #5154 slice C: an agent stuck on a recurring terminal error (auth_failed / rate_limited), said on its card
 const ownbounds = require('./engine/ownbounds'); // #5154 slice B: a Kosmos helper (quota resume / idle nudge / first-reply nudge) gave up on an agent, said on its card instead of only in a log
+/* kosmos#7633: when each own-bounds needs-you was handed to Kosmos+ (safeKey -> { at, cls }), so the stall push skips
+   only an agent whose give-up was actually told, and only for a day. Cleared when Kosmos+ says it did not arrive. */
+const ownboundsPushed = new Map();
+/* The stall push's question (deliverystreak.tellStalls ownBound): was this agent told, within a day, that its idle nudge
+   gave up? Only the nudge class is the same problem as "Messages stuck"; a quota or first-reply give-up is not, and an
+   own-bounds push older than a day lets the stall's daily reminder through. */
+function ownBoundTold(card, now = Date.now()) {
+  const p = card && typeof card.sessionName === 'string' ? ownboundsPushed.get(store.safeKey(card.sessionName)) : null;
+  return p && p.cls === 'nudge' && p.at <= now && now - p.at < require('./engine/deliverystreak').PUSH_GAP_MS ? { raised: true } : null;
+}
 const firstreplyNudge = require('./engine/firstreply-nudge'); // #3226: one reminder to an agent that has not answered its first message
 const liveExecution = require('./engine/live-execution'); // #2808 class-1 (c): gate the auto-handle sweep on the board's live-execution opt-in
 /* #3410: the self-heal's per-agent record, at module scope so /api/status can say where a
@@ -26911,7 +26921,7 @@ function start(port = PORT) {
              also pushed to the person's phone as needs-you, as a crash loop or a stuck terminal is: one push at a time and
              at most one each 15 minutes (naming the first and how many more), each agent once a day, counted only when it
              went out (deliverystreak.tellStalls). Here, in its own try, so a log line below that throws cannot skip it. */
-          try { ds.tellStalls(r, { file: path.join(store.ROOT, ds.PUSH_FILE), send: (ev) => phonenotify.happened(ev), ownBound: (c) => ownbounds.peek(c.sessionName, c.state, Date.now()) }); } catch { /* told next minute */ }   // kosmos#7633: own-bounds asked
+          try { ds.tellStalls(r, { file: path.join(store.ROOT, ds.PUSH_FILE), send: (ev) => phonenotify.happened(ev), ownBound: (c) => ownBoundTold(c) }); } catch { /* told next minute */ }   // kosmos#7633: own-bounds asked
           require('./engine/stallsignin').sweep();   // #7212 slice 3: accounts no stuck card read for an hour are forgotten
           /* kosmos#7368: each stuck step is said once (deliverystreak.turnsToSay); the streak lines keep their own rule. */
           const isTurn = (n) => byName.get(n).deliveryStall.lastWhy === 'turn';
@@ -27925,7 +27935,11 @@ function start(port = PORT) {
             roster: roster, told: OWNBOUNDS_TOLD, now: Date.now(),
             tell: (key, it, shown) => {
               process.stdout.write(`own-bound: ${shown} (${key}) ${it.cls} gave up ${Math.round(it.forMs / 60000)} min ago (${it.evidence}); told the person\n`);
-              phonenotify.happened({ kind: 'needs_you', id: 'ownbounds:' + it.cls + ':' + key + ':' + it.sinceAt, agent: shown, session: key, project: null });
+              /* kosmos#7633: recorded only when it went out, and taken back when Kosmos+ says it did not arrive. */
+              const at = Date.now();
+              const sent = phonenotify.happened({ kind: 'needs_you', id: 'ownbounds:' + it.cls + ':' + key + ':' + it.sinceAt, agent: shown, session: key, project: null,
+                onResult: (ok) => { if (ok === false && (ownboundsPushed.get(key) || {}).at === at) ownboundsPushed.delete(key); } });
+              if (sent === true) ownboundsPushed.set(key, { at, cls: it.cls });
             },
           });
         } catch { /* never breaks the board */ }
@@ -28546,6 +28560,7 @@ module.exports = { _resetRoomRunSaidForTest, _ageRoomRunSaidForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
   _autobalanceSweepDepsForTest: autobalanceSweepDeps, // kosmos#7152 slice 3: the sweep's wiring, for its test
+  _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, // kosmos#7633: the stall push's own-bounds question, for its test
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test

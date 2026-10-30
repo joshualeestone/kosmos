@@ -19,3 +19,12 @@ mooted (peek says not raised), the stall push resumes, which is what we want.
 ## Tests
 engine/stallpush-7212.test.js: a raised give-up is skipped, the rest are pushed, a throwing hook still pushes, no hook
 pushes (control). Mutant (skip removed): red.
+
+## Review rounds
+- Round 1 (Opus): BLOCKER. Skipping on ownbounds.peek().raised left a stall with NO push when the own-bounds push itself
+  never went out (its own needs_you cooldown, push off, Kosmos+ down: it ignores happened's answer and is not retried).
+  Fixed: server.js records an own-bounds push only when phonenotify.happened says it went out (taken back when Kosmos+
+  says it did not arrive), and the stall push asks ownBoundTold: told within a day, and only for the idle-nudge class
+  (a quota or first-reply give-up is not "Messages stuck"). A day later the stall's daily reminder comes back.
+  server.stallob-7633.test.js drives ownBoundTold; mutants (record unsent, any class) are red.
+  Left as it was (not this card): own-bounds itself marks an episode told before it knows the push went out.

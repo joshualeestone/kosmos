@@ -328,8 +328,9 @@ function tellStalls(cards, { now = Date.now(), file, send, ownBound = null }) {
       try {
         /* Review 6: a card in a crash loop is said by the crash-loop push (server.js), not again here. */
         if (!c || !c.deliveryStall || (c.crashLoop && c.crashLoop.looping === true)) continue;
-        /* kosmos#7633: an agent a Kosmos helper gave up on (its idle nudge, say) is pushed by the own-bounds sweep already
-           (server.js), so it is not pushed again here for the same problem. `ownBound(card)` is ownbounds.peek's answer. */
+        /* kosmos#7633: an agent the own-bounds sweep already told (server.js ownBoundTold: its idle nudge gave up, and that
+           push went out within a day) is not pushed again here for the same problem. Only a push that went out counts,
+           so a give-up whose push was held or failed still lets the stall push through. */
         let gaveUp = null;
         try { gaveUp = typeof ownBound === 'function' ? ownBound(c) : null; } catch { gaveUp = null; }
         if (gaveUp && gaveUp.raised === true) continue;

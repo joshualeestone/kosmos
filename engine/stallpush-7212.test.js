@@ -104,7 +104,7 @@ test('the board tells every card carrying a stall, through phonenotify, each min
   const at = src.indexOf('const sayStalls = () => {');
   assert.ok(at > 0, 'CONTROL: sayStalls is found');
   const body = src.slice(at, src.indexOf('} catch { /* said next minute */ }', at));
-  assert.match(body, /try \{ ds\.tellStalls\(r, \{ file: path\.join\(store\.ROOT, ds\.PUSH_FILE\), send: \(ev\) => phonenotify\.happened\(ev\), ownBound: \(c\) => ownbounds\.peek\(c\.sessionName, c\.state, Date\.now\(\)\) \}\); \}/, 'the board does not hand its whole roster to tellStalls, in its own try, with the data root read each sweep and own-bounds asked');
+  assert.match(body, /try \{ ds\.tellStalls\(r, \{ file: path\.join\(store\.ROOT, ds\.PUSH_FILE\), send: \(ev\) => phonenotify\.happened\(ev\), ownBound: \(c\) => ownBoundTold\(c\) \}\); \}/, 'the board does not hand its whole roster to tellStalls, in its own try, with the data root read each sweep and own-bounds asked');
 });
 
 test('review 3: the record is read once per sweep, not once per stalled card, while nothing can be sent', () => {
