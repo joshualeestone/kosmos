@@ -739,6 +739,41 @@ func pageSaysDownloadRefusal(_ url: URL?) -> Bool {
     return false
 }
 
+/// kosmos#8121: PURE, for --kosmos-app-mode-selftest. The computers the person told "Always Allow", read from what was
+/// saved: only names that are Kosmos+ computers by isKosmosPlusURL's own rule (never login, never another site), so a
+/// hand-edited or damaged preference cannot let anything else save files unasked. `also` is the selftest's loopback
+/// stand-in, and nothing else.
+func keptDownloadHosts(_ raw: Any?, also: String? = nil) -> Set<String> {
+    guard let list = raw as? [String] else { return [] }
+    var out = Set<String>()
+    for h in list.prefix(200) {   // a bound, not a feature: nobody owns 200 computers
+        let host = h.lowercased()
+        let coordinator = kosmosPlusSignIn.host!
+        if host == also { out.insert(host); continue }
+        guard host != coordinator, let u = URL(string: "https://" + host + "/"), u.host?.lowercased() == host,
+              isKosmosPlusURL(u) else { continue }
+        out.insert(host)
+    }
+    return out
+}
+
+/// kosmos#8121 (re-land after #8133): what this computer's own board says of an always-allowed computer.
+enum AccountVerdict { case onAccount, notOnAccount, unknown }
+/// kosmos#8121: PURE, for --kosmos-app-mode-selftest. Whether `host` is on THIS Kosmos+ account, read from this computer's
+/// board's /api/remote/computers answer (the list the top-left menu and #8118's reopen use). A Kosmos+ name can pass to
+/// another account (the relay frees a retired computer's name for anyone after 24 hours), so an Always Allow counts only
+/// while its computer is on that list. Anything that does not read as the list is .unknown, and .unknown asks.
+func accountVerdict(_ raw: Any?, host: String) -> AccountVerdict {
+    guard let obj = raw as? [String: Any], (obj["ok"] as? Bool) == true, let list = obj["computers"] as? [Any],
+          let domain = (obj["domain"] as? String)?.lowercased(), !domain.isEmpty else { return .unknown }
+    let h = host.lowercased()
+    guard h.hasSuffix("." + domain) else { return .notOnAccount }
+    for c in list {
+        if let c = c as? [String: Any], let a = c["address"] as? String, a.lowercased() == h { return .onAccount }
+    }
+    return .notOnAccount
+}
+
 /// #5167 (11-06): PURE, for --kosmos-app-mode-selftest. The words a failed download's alert gives: WebKit's own, which for a
 /// file it could not make is only "Cannot create file", then the system's reason when WebKit says one (a POSIX error under
 /// NSUnderlyingErrorKey: "Permission denied", "File exists", "No space left on device"). Only that reason, in libc's fixed
@@ -3768,6 +3803,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         return bar
     }
 
+    /// kosmos#8121: Kosmos > Forget Always-Allowed Computers. Every computer the person answered Always Allow for is
+    /// asked about again, from the next download (this run's plain Allows go too, so the next download asks now).
+    @objc func forgetAlwaysAllowedComputers(_ sender: Any?) {
+        let had = alwaysAllowedHosts.count
+        AppDelegate.keptWrite(nil)
+        allowedDownloadHosts = []
+        logLine("#8121: forgot \(had) always-allowed computer(s)")
+        let alert = NSAlert()
+        alert.messageText = had == 0 ? "No computers were always allowed" : "Kosmos will ask again"
+        alert.informativeText = had == 0
+            ? "Kosmos asks before it saves a file from any Kosmos+ computer."
+            : "Kosmos asks before it saves a file from any Kosmos+ computer, including the ones you had always allowed."
+        alert.addButton(withTitle: "OK")
+        if AppDelegate.downloadAlertPresenter == nil {
+            alertsOnScreen += 1   // review 1: a waiting Allow question does not open over this one
+            alert.runModal()
+            alertsOnScreen -= 1
+        }
+    }
+
     /// The menu item and the bar's button: restart into an installed version, or install the offered
     /// one whatever the Updates switch says, because the person chose it.
     @objc func updateKosmosNow(_ sender: Any?) {
@@ -4111,9 +4166,74 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     /// Only --kosmos-app-download-selftest sets this (kosmos#7952): its loopback page is treated as a Kosmos+ computer's
     /// for the same-origin mark, since no Kosmos+ computer can be served there.
     static var markBoardDownloadsForSelftest = false
+    /* kosmos#8121 (Josh, 11-06: "always allow downloads from Kosmos or something"): the computers the person answered
+       Always Allow for, kept across quits in the app's own preferences. Only an Allow is ever kept; a Don't Allow still
+       lasts until the app quits, so nobody is stuck on a misclick. Kosmos > Forget Always-Allowed Computers clears it. */
+    /* A new key (#8133 review): names kept under the old one by a #8130 build were never checked against an account,
+       so they grant nothing and are wiped on the first read. */
+    static let alwaysAllowedComputersKey = "kosmos.downloads.alwaysAllowedOnAccount"
+    static let retiredAlwaysAllowedKey = "kosmos.downloads.alwaysAllowedComputers"
+    /* Only --kosmos-app-download-selftest sets this: the kept list lives in memory for the run instead of the app's
+       preferences (review 2: a named UserDefaults suite always leaves a file in ~/Library/Preferences, since the system
+       writes it back after any delete), so the selftest never touches the disk or the person's preferences. */
+    static var keptStoreForSelftest: [String: Any]?
+    static func keptRead() -> Any? {
+        if let mem = keptStoreForSelftest { return mem[alwaysAllowedComputersKey] }
+        if UserDefaults.standard.object(forKey: retiredAlwaysAllowedKey) != nil { UserDefaults.standard.removeObject(forKey: retiredAlwaysAllowedKey) }
+        return UserDefaults.standard.object(forKey: alwaysAllowedComputersKey)
+    }
+    static func keptWrite(_ v: [String]?) {
+        if keptStoreForSelftest != nil { keptStoreForSelftest![alwaysAllowedComputersKey] = v; return }
+        if let v { UserDefaults.standard.set(v, forKey: alwaysAllowedComputersKey) }
+        else { UserDefaults.standard.removeObject(forKey: alwaysAllowedComputersKey) }
+    }
+    /// Only --kosmos-app-download-selftest sets this: an Allow from downloadPermissionPresenter counts as Always Allow.
+    static var alwaysAnswerForSelftest = false
+    fileprivate var alwaysAllowedHosts: Set<String> {
+        keptDownloadHosts(AppDelegate.keptRead(),
+                          also: AppDelegate.askAboutHostForSelftest)
+    }
+    fileprivate func keepAlwaysAllowed(_ host: String) {
+        let now = alwaysAllowedHosts.union([host]).sorted()
+        AppDelegate.keptWrite(now)
+    }
+    fileprivate func forgetKept(_ host: String) {
+        let now = alwaysAllowedHosts.subtracting([host]).sorted()
+        AppDelegate.keptWrite(now.isEmpty ? nil : now)
+    }
+    /// Only --kosmos-app-download-selftest sets this: it stands in for the board's account list (no account is signed
+    /// in on the build box). It records the hosts it was asked about.
+    static var accountListForSelftest: ((String) -> AccountVerdict)?
+    /// kosmos#8121: Always Allow is offered only where it can be honoured, which needs this computer's board to read the
+    /// account's list from (a connect-only Mac has none, so a kept answer would always be asked again). Never the sign-in.
+    fileprivate func offersAlwaysAllow(_ host: String) -> Bool {
+        host != kosmosPlusSignIn.host! && (resolvedPort != nil || AppDelegate.accountListForSelftest != nil)
+    }
+    /// kosmos#8121: kept computers this run found not confirmed (not on the account, or the list unread): asked as any
+    /// computer is, for the rest of the run, so a slow list is waited for once, not before every download.
+    private var keptUnconfirmed: Set<String> = []
+    private var accountChecks: [String: [(String?, (Bool) -> Void)]] = [:]
+    /// kosmos#8121: ask this computer's own board whether `host` is on its Kosmos+ account. Answers on the main thread.
+    /// No board, no answer in 15 s, or an answer that does not read: .unknown (the person is asked; never a pass).
+    private func askAccount(_ host: String, _ done: @escaping (AccountVerdict) -> Void) {
+        if let stand = AppDelegate.accountListForSelftest { done(stand(host)); return }
+        var parts = URLComponents()
+        parts.scheme = "http"; parts.host = "127.0.0.1"; parts.port = resolvedPort; parts.path = "/api/remote/computers"
+        guard resolvedPort != nil, let url = parts.url else { done(.unknown); return }
+        var req = URLRequest(url: url)
+        if let tok = boardTokenValue() { req.setValue(tok, forHTTPHeaderField: "x-kosmos-board-token") }
+        req.timeoutInterval = 15   // the person waits on this; past it they are simply asked
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        URLSession.shared.dataTask(with: req) { data, response, _ in
+            let ok = (response as? HTTPURLResponse)?.statusCode == 200
+            let obj = ok ? data.flatMap { try? JSONSerialization.jsonObject(with: $0) } : nil
+            let v = accountVerdict(obj, host: host)
+            DispatchQueue.main.async { done(v) }
+        }.resume()
+    }
     fileprivate var allowedDownloadHosts: Set<String> = []
     private var refusedDownloadHosts: Set<String> = []
-    fileprivate func resetDownloadAsks() { refusedDownloadHosts = [] }   // the selftest, between its arms
+    fileprivate func resetDownloadAsks() { refusedDownloadHosts = []; keptUnconfirmed = [] }   // the selftest, between its arms (and a quit)
     fileprivate var downloadAsks: [String: [(Bool) -> Void]] = [:]   // fileprivate: the selftest sees a question pending
     fileprivate var pageCommits = 0   // main-frame commits; the Allow answer counts only for the page that asked
 
@@ -4122,6 +4242,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
               isKosmosPlusURL(page) || host == AppDelegate.askAboutHostForSelftest
         else { then(true); return }
         if allowedDownloadHosts.contains(host) { then(true); return }
+        /* kosmos#8121: a computer the person answered Always Allow for is not asked again, this run or after a quit, while
+           this computer's board lists it on this Kosmos+ account. Its name can pass to another account, so it is checked
+           first: not on the account forgets it; a list that cannot be read keeps it; either way the person is asked. */
+        if alwaysAllowedHosts.contains(host), !keptUnconfirmed.contains(host) {
+            if accountChecks[host] != nil { accountChecks[host]!.append((file, then)); return }   // one check at a time
+            accountChecks[host] = [(file, then)]
+            let commitsBefore = pageCommits
+            askAccount(host) { verdict in
+                let waiting = self.accountChecks.removeValue(forKey: host) ?? []
+                if verdict == .notOnAccount {
+                    self.forgetKept(host)
+                    logToSystem("#8121: an always-allowed computer is not on this Kosmos+ account any more, so it was forgotten and is asked about")
+                } else if verdict == .unknown {
+                    logToSystem("#8121: this computer's Kosmos+ account list could not be read, so an always-allowed computer is asked about")
+                }
+                // As for the question: an answer for a page no longer there saves nothing (the next page decides afresh).
+                if self.committedPageURL?.host?.lowercased() != host || self.pageCommits != commitsBefore {
+                    logLine("#8121: the page changed while \(host) was checked, so its downloads were not saved")
+                    for w in waiting { w.1(false) }
+                    return
+                }
+                if verdict == .onAccount {
+                    logLine("#8121: \(host) is on this Kosmos+ account, so its Always Allow holds")
+                    self.allowedDownloadHosts.insert(host)
+                    for w in waiting { w.1(true) }
+                    return
+                }
+                logLine("#8121: \(host) was always allowed but is \(verdict == .notOnAccount ? "not on this account" : "unconfirmed"), so it is asked about")
+                self.keptUnconfirmed.insert(host)
+                for w in waiting { self.mayDownload(file: w.0, w.1) }
+            }
+            return
+        }
         if refusedDownloadHosts.contains(host) {
             logLine("#5167: downloads from \(host) were not allowed this time (the person said so; View > Reload asks again)")
             tellDownloadFailed("Downloads from \(host) are off until you choose View > Reload, which asks again.", refusal: true)
@@ -4129,12 +4282,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         }
         if downloadAsks[host] != nil { downloadAsks[host]!.append(then); return }   // one question at a time
         downloadAsks[host] = [then]
-        let answer: (Bool) -> Void = { yes in   // strong: every waiting decision handler must be answered
+        let answerKept: (Bool, Bool) -> Void = { yes, always in   // strong: every waiting decision handler must be answered
             if yes { self.allowedDownloadHosts.insert(host) } else { self.refusedDownloadHosts.insert(host) }
-            logLine("#5167: downloads from \(host) \(yes ? "allowed" : "not allowed")")
+            if yes && always { self.keepAlwaysAllowed(host) }   // kosmos#8121: only an Allow is ever kept past a quit
+            logLine("#5167: downloads from \(host) \(yes ? (always ? "always allowed" : "allowed") : "not allowed")")
             for waiting in self.downloadAsks.removeValue(forKey: host) ?? [] { waiting(yes) }
         }
-        if let ask = AppDelegate.downloadPermissionPresenter { ask(host, answer); return }
+        let answer: (Bool) -> Void = { yes in answerKept(yes, false) }
+        if let ask = AppDelegate.downloadPermissionPresenter {
+            ask(host) { yes in answerKept(yes, AppDelegate.alwaysAnswerForSelftest && self.offersAlwaysAllow(host)) }
+            return
+        }
         let commitsBefore = pageCommits
         // On the next turn, not inside WebKit's policy callback: that callback returns first (its handler waits in
         // downloadAsks). WebKit's calls (a commit, another policy) still arrive while the question is up, which
@@ -4149,10 +4307,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let clean = file.map { downloadDestination(dir: URL(fileURLWithPath: "/"), suggested: $0) { _ in false }.lastPathComponent }
         let shown = clean.map { $0.filter { !"\"\u{201C}\u{201D}\u{2018}\u{2019}'`".contains($0) } }   // cannot close the quotation
         let what = (shown.map { !$0.isEmpty && $0 != "Download" } ?? false) ? "\u{201C}\(shown!)\u{201D}" : "a file"
-        alert.informativeText = "This Kosmos+ computer wants to save \(what) to your Downloads folder. Allow it only if it is one of your own computers. Neither answer is permanent: each lasts until you quit Kosmos, and after Don't Allow, View > Reload asks you again."   // kosmos#7952: Josh read Don't Allow as for good
+        alert.informativeText = "This Kosmos+ computer wants to save \(what) to your Downloads folder. Allow it only if it is one of your own computers. "
+            + (offersAlwaysAllow(host) ? "Always Allow keeps the answer for this computer after you quit, while it is on your Kosmos+ account (Kosmos > Forget Always-Allowed Computers undoes it). " : "")
+            + "Allow lasts until you quit, and after Don't Allow, View > Reload asks you again."
         alert.alertStyle = .warning
         let allow = alert.addButton(withTitle: "Allow")
         let refuse = alert.addButton(withTitle: "Don't Allow")
+        /* kosmos#8121 review 1: never offered for the sign-in itself, which keptDownloadHosts never keeps (it is not a
+           computer): a button that silently did nothing past a quit would contradict the sentence above it. */
+        let offersAlways = offersAlwaysAllow(host)
+        if offersAlways {
+            let always = alert.addButton(withTitle: "Always Allow")   // kept for this computer only
+            always.keyEquivalent = ""   // never a keypress; Return stays Don't Allow
+        }
         // Return answers Don't Allow: the page decides when this appears, so a keypress meant for the
         // composer must never grant it.
         allow.keyEquivalent = ""
@@ -4161,9 +4328,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         // Modal, not a sheet: every download from this computer waits on the answer, and a sheet over another
         // sheet can be dropped (#2807), which would leave them waiting for good.
         let asked: Bool
-        if let stand = AppDelegate.allowAnswerForSelftest { asked = stand() } else {
+        var keep = false
+        if let stand = AppDelegate.allowAnswerForSelftest { asked = stand(); keep = asked && offersAlways && AppDelegate.alwaysAnswerForSelftest } else {
             NSApp.activate(ignoringOtherApps: true)   // in front, where the person can read it
-            asked = alert.runModal() == .alertFirstButtonReturn
+            let r = alert.runModal()
+            asked = r == .alertFirstButtonReturn || r == .alertThirdButtonReturn
+            keep = offersAlways && r == .alertThirdButtonReturn
         }
         // The page may have changed while it was asked (a switch to connect clears it). Don't Allow is always kept
         // (refusing is safe, and a page that reloads cannot ask again and again); only an Allow is void, since it
@@ -4174,7 +4344,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
             tellDownloadFailed("The page changed while you were asked, so the file was not saved. Choose View > Reload to be asked again.")   // the person pressed Allow: say why nothing saved
             return
         }
-        answer(asked)
+        answerKept(asked, keep)   // a void Allow (the page changed) returned above, so it is never kept
         }
         DispatchQueue.main.async { ask() }
     }
@@ -6312,6 +6482,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         updateItem.target = settingsTarget
         updateItem.isHidden = true
         appMenu.addItem(updateItem)
+        /* kosmos#8121: the undo for Always Allow, named in the Allow question itself. Always shown: it is where a person
+           who wonders whether they said yes can make sure they did not. */
+        let forgetItem = NSMenuItem(title: "Forget Always-Allowed Computers",
+                                    action: #selector(AppDelegate.forgetAlwaysAllowedComputers(_:)),
+                                    keyEquivalent: "")
+        forgetItem.target = settingsTarget
+        appMenu.addItem(forgetItem)
         appMenu.addItem(NSMenuItem.separator())
         let servicesItem = NSMenuItem(title: "Services", action: nil, keyEquivalent: "")
         let servicesMenu = NSMenu(title: "Services")
@@ -6678,6 +6855,8 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     /* Above the worst case of a run where NOTHING saves (each expected-file wait, 5s, runs out, then the 20s
        settle: well under 300s), so a product that saves nothing is judged, not timed out. */
     let dl = FileManager.default.temporaryDirectory.appendingPathComponent("kosmos-download-selftest-\(getpid())")
+    AppDelegate.keptStoreForSelftest = [:]   // kosmos#8121: the kept list in memory for this run, never on disk
+    AppDelegate.accountListForSelftest = { _ in .onAccount }   // kosmos#8121: every computer on the account unless a row says not
     DispatchQueue.main.asyncAfter(deadline: .now() + 300) {
         try? FileManager.default.removeItem(at: dl)
         print("download selftest TIMED OUT"); exit(1)
@@ -6843,6 +7022,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     /* The real question's own branch (the one a Kosmos+ computer meets), with only runModal stood in for:
        Don't Allow saves nothing; an Allow given while the page committed again is void, saves nothing and is
        said; then, asked fresh, Allow saves. */
+    var voidAlwaysKept = true   // kosmos#8121 review 1: read once the voided Always Allow has settled
     func modalArm(then: @escaping () -> Void) {
         AppDelegate.askAboutHostForSelftest = "127.0.0.1"
         var answer: () -> Bool = { false }
@@ -6850,7 +7030,10 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
         click("modalno") {
             d.resetDownloadAsks()
             answer = { d.pageCommits += 1; return true }   // the page commits while the person is asked
+            AppDelegate.alwaysAnswerForSelftest = true   // kosmos#8121 review 1: and it was Always Allow that was pressed
             click("modalvoid") {
+                AppDelegate.alwaysAnswerForSelftest = false
+                voidAlwaysKept = d.alwaysAllowedHosts.contains("127.0.0.1")
                 d.resetDownloadAsks()
                 answer = { true }
                 /* Review 3: the question waits while a download alert is on screen. One stands up here until the
@@ -6969,11 +7152,78 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
             d.mayDownload { got.append($0) }
             row(asked.count == 2 && got.suffix(2) == [true, true] && d.allowedDownloadHosts == ["josh.kosmosplus.com"],
                 "Allow holds for that computer only, for this run, and is not asked again (\(d.allowedDownloadHosts))")
+            /* kosmos#8121: Always Allow, kept across a quit (a quit stood in for by clearing this run's answers, with the saved
+               list left as it is), in its own preferences suite, never the person's. Saved and put back around these rows. */
+            do {
+                AppDelegate.keptWrite(nil)
+                let keptAllowed = d.allowedDownloadHosts, keptAsked = asked, keptReply = reply, keptPage = d.committedPageURL
+                func quit() { d.allowedDownloadHosts = []; d.resetDownloadAsks() }
+                func on(_ host: String) { d.committedPageURL = URL(string: "https://\(host)/") }
+                var g: [Bool] = []
+                quit(); asked = []; reply = true; AppDelegate.alwaysAnswerForSelftest = true
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                quit(); d.mayDownload { g.append($0) }
+                row(asked == ["nadia.kosmosplus.com"] && g == [true, true],
+                    "kosmos#8121: ALWAYS ALLOW IS NOT ASKED AGAIN AFTER A QUIT (asked \(asked), got \(g))")
+                AppDelegate.alwaysAnswerForSelftest = false; asked = []; g = []
+                on("omar.kosmosplus.com"); d.mayDownload { g.append($0) }
+                quit(); d.mayDownload { g.append($0) }
+                row(asked == ["omar.kosmosplus.com", "omar.kosmosplus.com"] && g == [true, true],
+                    "kosmos#8121: CONTROL: a plain Allow lasts this run only, and is asked again after a quit (asked \(asked))")
+                AppDelegate.alwaysAnswerForSelftest = true; reply = false; asked = []; g = []
+                on("pia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                quit(); d.mayDownload { g.append($0) }
+                row(asked.count == 2 && g == [false, false] && !d.alwaysAllowedHosts.contains("pia.kosmosplus.com"),
+                    "kosmos#8121: A DON'T ALLOW IS NEVER KEPT past a quit, so nobody is stuck on a misclick (asked \(asked.count))")
+                reply = true; asked = []; g = []
+                on("quinn.kosmosplus.com"); d.mayDownload { g.append($0) }
+                row(asked == ["quinn.kosmosplus.com"] && d.alwaysAllowedHosts == ["nadia.kosmosplus.com", "quinn.kosmosplus.com"],
+                    "kosmos#8121: Always Allow covers that computer only; another computer is still asked (\(d.alwaysAllowedHosts.sorted()))")
+                AppDelegate.alwaysAnswerForSelftest = false
+                asked = []; g = []
+                on("rae.kosmosplus.com"); d.mayDownload { g.append($0) }   // a plain Allow, this run
+                d.forgetAlwaysAllowedComputers(nil)
+                d.mayDownload { g.append($0) }   // no quit: Forget itself must clear this run's Allow
+                row(asked == ["rae.kosmosplus.com", "rae.kosmosplus.com"],
+                    "kosmos#8121 review 1: FORGET ALSO CLEARS THIS RUN'S ALLOWS, so the next download asks now (asked \(asked))")
+                quit(); asked = []; g = []
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                row(asked == ["nadia.kosmosplus.com"] && d.alwaysAllowedHosts.isEmpty,
+                    "kosmos#8121: FORGET ALWAYS-ALLOWED COMPUTERS asks again (asked \(asked))")
+                AppDelegate.keptStoreForSelftest?[AppDelegate.alwaysAllowedComputersKey] = (["evil.example.com", "login.kosmosplus.com", "x.kosmosplus.com.evil.com", "Nadia.KosmosPlus.com", "xn--80ak6aa92e.kosmosplus.com"]
+                          as [String])
+                row(d.alwaysAllowedHosts == ["nadia.kosmosplus.com"],
+                    "kosmos#8121: a saved list keeps only Kosmos+ computers, never another site or the sign-in (\(d.alwaysAllowedHosts.sorted()))")
+                /* kosmos#8121 re-land (#8133): a kept name counts only while the board lists it on THIS account. */
+                var verdict = AccountVerdict.onAccount
+                var checked: [String] = []
+                AppDelegate.accountListForSelftest = { h in checked.append(h); return verdict }
+                AppDelegate.keptWrite(["nadia.kosmosplus.com"])
+                quit(); asked = []; g = []; reply = true
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                row(checked == ["nadia.kosmosplus.com"] && asked.isEmpty && g == [true],
+                    "kosmos#8121: CONTROL: a kept computer on this account is checked and not asked (checked \(checked), asked \(asked))")
+                verdict = .notOnAccount
+                quit(); asked = []; g = []; checked = []; reply = false
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                row(checked == ["nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [false] && d.alwaysAllowedHosts.isEmpty,
+                    "kosmos#8121: A KEPT NAME NOW ON ANOTHER ACCOUNT IS ASKED ABOUT, AND FORGOTTEN (asked \(asked), kept \(d.alwaysAllowedHosts.sorted()))")
+                verdict = .unknown
+                AppDelegate.keptWrite(["nadia.kosmosplus.com"])
+                quit(); asked = []; g = []; checked = []; reply = true
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }; d.mayDownload { g.append($0) }
+                row(checked == ["nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [true, true] && d.alwaysAllowedHosts == ["nadia.kosmosplus.com"],
+                    "kosmos#8121: AN ACCOUNT LIST THAT CANNOT BE READ ASKS (once a run), and keeps the name (checked \(checked), asked \(asked))")
+                AppDelegate.accountListForSelftest = { _ in .onAccount }
+                AppDelegate.keptWrite(nil)
+                quit(); d.allowedDownloadHosts = keptAllowed; asked = keptAsked; reply = keptReply; d.committedPageURL = keptPage
+            }
             row(liveAsked == ["127.0.0.1", "127.0.0.1"] && !saved("asked-no.txt") && saved("asked-yes.txt"),
                 "THROUGH A REAL CLICK: a computer that must be asked saves nothing on Don't Allow, and saves on Allow (asked \(liveAsked))")
             let voided = told.filter { $0.contains("The page changed while you were asked") }
             row(modalAsked == 3 && !saved("modal-no.txt"),
                 "THE REAL ALLOW QUESTION (only its modal stood in for): Don't Allow saves nothing (asked \(modalAsked) of 3)")
+            row(!voidAlwaysKept, "kosmos#8121 review 1: AN ALWAYS ALLOW PRESSED WHILE THE PAGE CHANGED IS VOID AND NOT KEPT")
             row(!saved("modal-void.txt") && voided.count == 1,
                 "AN ALLOW GIVEN WHILE THE PAGE COMMITTED AGAIN IS VOID: nothing saved, and said once (\(voided.count))")
             row(saved("modal-yes.txt"), "asked fresh, the real question's Allow saves")
@@ -7036,7 +7286,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
             row(!leftBoard.contains("foreignatt"),
                 "A REFUSED ATTACHMENT DOES NOT LOAD IN THE WINDOW instead (other arms that left the board, all #5169: \(leftBoard.joined(separator: ", ")))")
             try? FileManager.default.removeItem(at: dl)
-            let expected = 39   // #5167 (11-06): +1 (the uncreatable file says why); kosmos#7952: +6 (start voided by a commit; refused, web page and busy-folder arms); the page's own download says same-origin, a frame's is never marked; 2026-10-27: the policy-refusal row became six (each refusal path's sentence, and the guard); +1 the question waits
+            let expected = 50   // kosmos#8121 re-land: +3 (a kept name on the account, moved to another, the list unread); kosmos#8121: +8 (review 1: an Always Allow pressed on a changed page is void; Forget clears this run's Allows); +6 (Always Allow kept, plain Allow and Don't Allow not, one computer only, Forget, a saved list checked); #5167 (11-06): +1 (the uncreatable file says why); kosmos#7952: +6 (start voided by a commit; refused, web page and busy-folder arms); the page's own download says same-origin, a frame's is never marked; 2026-10-27: the policy-refusal row became six (each refusal path's sentence, and the guard); +1 the question waits
             if ran != expected { print("\ndownload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
             print(bad == 0 ? "\ndownload-check: all good (\(ran) rows)" : "\ndownload-check: \(bad) row(s) wrong")
             exit(bad == 0 ? 0 : 1)
@@ -8311,6 +8561,19 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         fr(downloadFailureWords(fail(NSError(domain: "SomeOtherDomain", code: 4))) == "Cannot create file", downloadFailureWords(fail(NSError(domain: "SomeOtherDomain", code: 4))), "#5167: a reason that is not the system's is not shown")
         fr(downloadFailureCodes(eacces) == "NSURLErrorDomain -3000, NSPOSIXErrorDomain 13", downloadFailureCodes(eacces), "#5167: the log line carries codes only")
         fr(!downloadFailureCodes(eacces).contains("SECRET") && !downloadFailureWords(eacces).contains("SECRET") && !downloadFailureWords(eacces).contains("127.0.0.1"), downloadFailureCodes(eacces), "#5167: and neither carries the download's address or its token")
+        // kosmos#8121 re-land: accountVerdict, the list an Always Allow is checked against.
+        let mine: [String: Any] = ["ok": true, "domain": "kosmosplus.com", "computers": [["address": "nadia.kosmosplus.com", "this": true], ["address": "Omar.kosmosplus.com"]]]
+        func av(_ raw: Any?, _ h: String, _ want: AccountVerdict, _ why: String) { let v = accountVerdict(raw, host: h); fr(v == want, "\(v)", "#8121: " + why) }
+        av(mine, "nadia.kosmosplus.com", .onAccount, "a computer on this account's list is on it")
+        av(mine, "OMAR.kosmosplus.com", .onAccount, "matched without regard to case")
+        av(mine, "pia.kosmosplus.com", .notOnAccount, "A NAME NOT ON THIS ACCOUNT'S LIST (moved to another account) IS NOT ON IT")
+        av(["ok": true, "domain": "other.example", "computers": [["address": "nadia.kosmosplus.com"]]], "nadia.kosmosplus.com", .notOnAccount, "a host under another domain is not on it")
+        av(["ok": false, "because": "x"], "nadia.kosmosplus.com", .unknown, "no list (ok false) is unknown, never a pass")
+        av(["ok": false, "signedIn": false], "nadia.kosmosplus.com", .unknown, "signed out is unknown")
+        av(nil, "nadia.kosmosplus.com", .unknown, "no answer at all is unknown")
+        av(["ok": true, "computers": [["address": "nadia.kosmosplus.com"]]], "nadia.kosmosplus.com", .unknown, "a list with no domain is unknown")
+        av(["ok": true, "domain": "kosmosplus.com", "computers": "nadia.kosmosplus.com"], "nadia.kosmosplus.com", .unknown, "a list that is not a list is unknown")
+        av(["ok": "true", "domain": "kosmosplus.com", "computers": [["address": "nadia.kosmosplus.com"]]], "nadia.kosmosplus.com", .unknown, "ok as a string is not ok")
     }
     dest("report.pdf", ["report.pdf", "report (2).pdf"], "report (3).pdf", "and counts on")
     dest("notes", ["notes"], "notes (2)", "no extension")
@@ -8435,7 +8698,7 @@ if CommandLine.arguments.contains("--kosmos-app-mode-selftest") {
         }
     }
     while certRows < 1 { pin("missing", "present", "the test certificate could not be read"); certRows += 1 }
-    let expected = 298   // kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
+    let expected = 308   // kosmos#8121 re-land: +10 (accountVerdict rows); kosmos#8125: +3 (quitMissesAfter rows); kosmos#8118: +61 (7 computerToRemember rows, 7 rememberableHost rows, 15 reopenAnswerKeeps rows, 3 reopenMissesForget rows, 5 reopenMissesAfter rows, 3 reopenRetryAllowed rows, 6 quitKeeps rows, 15 reopenStep rows); kosmos#5167 (11-06): +8 (downloadFailureWords and downloadFailureCodes); kosmos#7952: +12 (2 download-folder says rows, 2 isFolderDownload rows, 7 downloadAskedByPage rows, 1 marked request); kosmos#5167 (2026-10-27): +9 (refusalShouldShow: two shown and a control, six logged); kosmos#6589: +14 (3 key hash, 10 decision, 1 real-certificate); #6585: +10 (switchGoesHome); #6358: +27 (the sign-in-again throttle, the log redaction, the sign-in-again page, the decision); #6411: +42 (10 isOwnBoardPage, 12 isOwnSettingsPage, 4 ownPlusHostFrom, 7 showsAnotherComputer, 3 board-start retry, 6 advice-origin rows); #5896: +14 (7 config-order rows, 7 disk rows); #5169: +12 (1 clicked-foreign link arm, 8 navCase rows incl. the checkout merge-gate, 3 isKosmosPlusSiteURL rows)
     if ran != expected {
         print("\nmode-check: only \(ran) of \(expected) rows ran, so this proved nothing")
         exit(1)
