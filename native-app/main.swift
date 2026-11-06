@@ -4321,6 +4321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                    asks. Review 5: only one the person pressed; an Allow voided by a page change forgets nothing. */
                 if personSaid && self.alwaysAllowedHosts.contains(host) { self.forgetKept(host) }
             }
+            self.checkedVerdict[host] = nil   // review 6: answered, so no later question reuses this reading
             logLine("#5167: downloads from \(host) \(yes ? (always ? "always allowed" : "allowed") : "not allowed")")
             for waiting in self.downloadAsks.removeValue(forKey: host) ?? [] { waiting(yes) }
         }
@@ -4337,7 +4338,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 if v != .onAccount { logLine("#8121: Always Allow not offered for \(host): the account list said \(v)") }
                 offerReadAt = at; go(v == .onAccount)
             }
-            if let (v, at) = checkedVerdict.removeValue(forKey: host) { said(v, at); return }
+            // Review 6: reused only fresh (a few seconds): one left behind by a question that never asked is not "right now".
+            if let (v, at) = checkedVerdict.removeValue(forKey: host), AppDelegate.keptClock() - at >= 0, AppDelegate.keptClock() - at < 5 { said(v, at); return }
             askAccount(host, within: 8) { v in said(v, AppDelegate.keptClock()) }
         }
         if let ask = AppDelegate.downloadPermissionPresenter {
@@ -4359,7 +4361,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let what = (shown.map { !$0.isEmpty && $0 != "Download" } ?? false) ? "\u{201C}\(shown!)\u{201D}" : "a file"
         alert.informativeText = "This Kosmos+ computer wants to save \(what) to your Downloads folder. Allow it only if it is one of your own computers. "
             + (offersAlways ? "Always Allow keeps the answer for this computer after you quit, while it is on your Kosmos+ account (Kosmos > Forget Always-Allowed Computers undoes it). " : "")
-            + "Allow lasts until you quit, and after Don't Allow, View > Reload asks you again."
+            + (alwaysAllowedHosts.contains(host) ? "You had always allowed this computer: Don't Allow also forgets that. " : "")   // review 6
+            + "Allow lasts until you quit or choose Forget, and after Don't Allow, View > Reload asks you again."
         alert.alertStyle = .warning
         let allow = alert.addButton(withTitle: "Allow")
         let refuse = alert.addButton(withTitle: "Don't Allow")
@@ -4380,7 +4383,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         var keep = false
         if let stand = AppDelegate.allowAnswerForSelftest { asked = stand(); keep = asked && offersAlways && AppDelegate.alwaysAnswerForSelftest } else {
             NSApp.activate(ignoringOtherApps: true)   // in front, where the person can read it
-            let a = downloadAnswer(alert.runModal(), offered: offersAlways)
+            alertsOnScreen += 1   // review 6: nothing of this app's opens over the question while it is up
+            let r = alert.runModal()
+            alertsOnScreen -= 1
+            let a = downloadAnswer(r, offered: offersAlways)
             asked = a.allow
             keep = a.keep
         }
@@ -7287,8 +7293,8 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
                 on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
                 d.forgetAlwaysAllowedComputers(nil)   // Forget pressed while the list is read
                 land(.onAccount)   // the check's answer
-                land(.onAccount)   // the question's own offer check (the name is no longer kept, so it is asked)
-                row(g == [true] && asked == ["nadia.kosmosplus.com"] && d.keptConfirmedAt.isEmpty,
+                land(.onAccount)   // nothing is held here: the question reuses the check's fresh reading (checked stays 1)
+                row(g == [true] && asked == ["nadia.kosmosplus.com"] && d.keptConfirmedAt.isEmpty && checked.count == 1,   // review 6: one reading, reused
                     "kosmos#8121 review 3: FORGET PRESSED DURING THE CHECK WINS: the computer is asked about (asked \(asked))")
                 AppDelegate.accountListForSelftest = { h, done in checked.append(h); done(.onAccount) }
                 AppDelegate.keptWrite(["nadia.kosmosplus.com"])
