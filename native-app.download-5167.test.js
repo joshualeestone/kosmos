@@ -124,7 +124,7 @@ test('#5167: the live download selftest exists, measures the dangerous answers, 
     'AN ATTACHMENT FROM ANOTHER ORIGIN SAVES NOTHING', 'a saved file carries THIS APP', 'a same-origin <a download> is saved']) {
     assert.ok(hatch.includes('"' + row), 'the selftest no longer checks: ' + row);
   }
-  assert.match(hatch, /let expected = 57[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
+  assert.match(hatch, /let expected = 58[^\n]*\n\s+if ran != expected \{/, 'the live selftest no longer counts its rows, so a dropped row still prints all good');
   assert.match(hatch, /d\.badgeOrigin = \("127\.0\.0\.1", Int\(p\)\)/, 'the selftest page is not the board, so every download would be refused');
   assert.match(hatch, /AppDelegate\.downloadAlertPresenter = \{ told\.append\(\$0\) \}/, 'the selftest would put up a real alert nobody can press');
   assert.match(SRC, /static var downloadsDirOverride: URL\?/);
@@ -326,4 +326,14 @@ test('kosmos#7952 review 1: only a download the board page itself asked for is m
   assert.ok(start > guard && mark > guard, 'the request is marked or started before the page check');
   const marks = SRC.split('sameOriginDownloadRequest(').length - 1;
   assert.equal(marks, 3, 'the mark is made somewhere else too (expected: its definition, this branch, its selftest row)');
+});
+
+test('kosmos#8121 review 5: only a Don\'t Allow the person pressed forgets an always-allowed computer, never an Allow voided by a page change', () => {
+  const b = body('fileprivate func mayDownload(file: String? = nil, _ then: @escaping (Bool) -> Void) {');
+  assert.match(b, /if personSaid && self\.alwaysAllowedHosts\.contains\(host\) \{ self\.forgetKept\(host\) \}/, 'a refusal forgets a kept computer whoever gave it');
+  assert.match(b, /let answer: \(Bool\) -> Void = \{ yes in answerKept\(yes, false, false\) \}/, 'the void path counts as the person\'s answer');
+  // Every other answer is the person's: exactly the two calls that pass true.
+  assert.equal((b.match(/answerKept\([^)]*, true\)/g) || []).length, 2, 'an answerKept call that is not the person\'s answer, or one missing');
+  // The void path still goes through answer(false), never through answerKept with the person's flag.
+  assert.match(b, /if asked, committedPageURL\?\.host\?\.lowercased\(\) != host \|\| pageCommits != commitsBefore \{\n[^\n]*\n\s+answer\(false\)/);
 });
