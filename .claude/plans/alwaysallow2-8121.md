@@ -17,8 +17,12 @@ by name alone could then let a stranger's computer save files unasked.
 - notOnAccount: the name is forgotten and the person is asked. unknown: the person is asked, the name kept.
   Either way the host is not re-checked for the rest of the run (one wait per run, not per download).
 - A page that changed during the check saves nothing (the same rule as the question's void Allow).
-- Always Allow is offered only where a board can be read (resolvedPort set); a connect-only Mac never sees a
-  button it could not honour. The alert says "while it is on your Kosmos+ account".
+- Always Allow is offered only when the board lists this host on the account at the moment of the question
+  (review 1), so no board, signed out, an unread list or a name elsewhere never shows a button that cannot
+  hold. The alert says "while it is on your Kosmos+ account".
+- A confirmation lasts one hour (keptConfirmedAt), not the run (review 1: the app runs for days).
+- Forget pressed during a check wins: a late onAccount grants nothing once the name is gone (review 1).
+- Reload clears the run's unconfirmed set; the button mapping is the pure downloadAnswer (review 1).
 - New preference key kosmos.downloads.alwaysAllowedOnAccount; the #8130 key is removed on first read.
 
 ## Rejected
@@ -29,17 +33,20 @@ by name alone could then let a stranger's computer save files unasked.
 ## Weakest premise
 That the local board's list is this account's current list. It is fetched live through the tunnel
 (engine/account-computers.js), not cached, so a moved name drops off it; not measured end to end with two
-accounts here (no second account on this box). Also a run-scoped allow given after onAccount lasts the run,
-as a plain Allow does.
+accounts here (no second account on this box). A name retired and re-claimed inside the hour
+after a confirmation is still trusted for that remainder; the relay holds a retired name 24 h, so this needs
+the hour to straddle the end of that grace.
 
 ## What would change my mind
 A relay change that keeps retired names reserved forever (then the check is redundant but harmless), or a
 measurement that /api/remote/computers can answer from a stale cache.
 
 ## Verification
-- mode selftest 308/308 (+10 accountVerdict rows); download selftest 50/50 (+3: on account not asked,
-  moved account asked and forgotten, unread list asked and kept).
-- Mutants: askAccount stand-in ignored -> 3 download rows FAIL; ok check dropped -> 1 mode row FAIL.
+- mode selftest 312/312 (+10 accountVerdict, +4 downloadAnswer); download selftest 55/55 (+3: on account
+  not asked, moved account asked and forgotten, unread list asked and kept; +5 after review 1: a joined
+  check, a page change mid-check, Forget mid-check, the hour, not offered when unconfirmed).
+- Mutants: askAccount stand-in ignored -> 3 rows FAIL; ok check dropped -> 1 mode row FAIL; review 1's four
+  (stillKept dropped, page guard dropped, hour ignored, offer always on) -> each fails its own row.
 - node: the 49 test files that read main.swift or the bundle script, 585 tests: 1 fail (applog pin 6 -> 8,
   raised with both new lines named in fixed words), then 66/66 on the three pinning files.
 - Windows not touched or claimed.

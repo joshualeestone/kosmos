@@ -4218,6 +4218,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
        an hour, then the list is read again before the next download: the app runs for days, and a name can pass to
        another account a day after it is retired, so a kept name is never trusted for the run on one reading. */
     fileprivate var keptConfirmedAt: [String: TimeInterval] = [:]
+    /// Review 4: the kept check's own verdict, handed to the question that follows it so the list is not read twice.
+    private var checkedVerdict: [String: AccountVerdict] = [:]
     static var keptConfirmLasts: TimeInterval = 3600
     /// kosmos#8121: kept computers this run found not confirmed (not on the account, or the list unread): asked as any
     /// computer is, for the rest of the run, so a slow list is waited for once, not before every download.
@@ -4225,14 +4227,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     private var accountChecks: [String: [(String?, (Bool) -> Void)]] = [:]
     /// kosmos#8121: ask this computer's own board whether `host` is on its Kosmos+ account. Answers on the main thread.
     /// No board, no answer in 15 s, or an answer that does not read: .unknown (the person is asked; never a pass).
-    private func askAccount(_ host: String, _ done: @escaping (AccountVerdict) -> Void) {
+    private func askAccount(_ host: String, within: TimeInterval = 15, _ done: @escaping (AccountVerdict) -> Void) {
         if let stand = AppDelegate.accountListForSelftest { stand(host, done); return }
         var parts = URLComponents()
         parts.scheme = "http"; parts.host = "127.0.0.1"; parts.port = resolvedPort; parts.path = "/api/remote/computers"
         guard resolvedPort != nil, let url = parts.url else { done(.unknown); return }
         var req = URLRequest(url: url)
         if let tok = boardTokenValue() { req.setValue(tok, forHTTPHeaderField: "x-kosmos-board-token") }
-        req.timeoutInterval = 15   // the person waits on this; past it they are simply asked
+        req.timeoutInterval = within   // the person waits on this; past it they are simply asked
         req.cachePolicy = .reloadIgnoringLocalCacheData
         URLSession.shared.dataTask(with: req) { data, response, _ in
             let ok = (response as? HTTPURLResponse)?.statusCode == 200
@@ -4243,7 +4245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     }
     fileprivate var allowedDownloadHosts: Set<String> = []
     private var refusedDownloadHosts: Set<String> = []
-    fileprivate func resetDownloadAsks() { refusedDownloadHosts = []; keptUnconfirmed = []; keptConfirmedAt = [:] }   // the selftest, between its arms (and a quit)
+    fileprivate func resetDownloadAsks() { refusedDownloadHosts = []; keptUnconfirmed = []; keptConfirmedAt = [:]; checkedVerdict = [:] }   // the selftest, between its arms (and a quit)
     fileprivate var downloadAsks: [String: [(Bool) -> Void]] = [:]   // fileprivate: the selftest sees a question pending
     fileprivate var pageCommits = 0   // main-frame commits; the Allow answer counts only for the page that asked
 
@@ -4285,6 +4287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
                 }
                 logLine("#8121: \(host) was always allowed but is \(stillKept ? (verdict == .notOnAccount ? "not on this account" : "unconfirmed") : "forgotten meanwhile"), so it is asked about")
                 if stillKept || verdict != .onAccount { self.keptUnconfirmed.insert(host) }
+                self.checkedVerdict[host] = verdict
                 for w in waiting { self.mayDownload(file: w.0, w.1) }
             }
             return
@@ -4297,8 +4300,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         if downloadAsks[host] != nil { downloadAsks[host]!.append(then); return }   // one question at a time
         downloadAsks[host] = [then]
         let answerKept: (Bool, Bool) -> Void = { yes, always in   // strong: every waiting decision handler must be answered
-            if yes { self.allowedDownloadHosts.insert(host) } else { self.refusedDownloadHosts.insert(host) }
-            if yes && always { self.keepAlwaysAllowed(host) }   // kosmos#8121: only an Allow is ever kept past a quit
+            /* kosmos#8121 review 4: an Always Allow is confirmed for the hour (it was offered only on the account just
+               now), never allowed for the run, so the hour's re-read still runs while the app stays open for days. */
+            if yes && always { self.keepAlwaysAllowed(host); self.keptConfirmedAt[host] = ProcessInfo.processInfo.systemUptime; self.keptUnconfirmed.remove(host) }
+            else if yes { self.allowedDownloadHosts.insert(host) }
+            else {
+                self.refusedDownloadHosts.insert(host)
+                // Review 4: the person's latest answer wins: a Don't Allow forgets a kept computer, so Reload or a quit asks.
+                if self.alwaysAllowedHosts.contains(host) { self.forgetKept(host) }
+            }
             logLine("#5167: downloads from \(host) \(yes ? (always ? "always allowed" : "allowed") : "not allowed")")
             for waiting in self.downloadAsks.removeValue(forKey: host) ?? [] { waiting(yes) }
         }
@@ -4308,7 +4318,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            the button is never one that cannot hold (no board, signed out, a list that does not read, a name elsewhere). */
         func decideOffer(_ go: @escaping (Bool) -> Void) {
             guard host != kosmosPlusSignIn.host! else { go(false); return }
-            askAccount(host) { v in go(v == .onAccount) }
+            // Review 4: the kept check just read the list, so its answer is used; otherwise a short read (3 s): the
+            // question waits on it, and a slow list only means no Always Allow this time.
+            if let v = checkedVerdict.removeValue(forKey: host) { go(v == .onAccount); return }
+            askAccount(host, within: 3) { v in go(v == .onAccount) }
         }
         if let ask = AppDelegate.downloadPermissionPresenter {
             decideOffer { offered in ask(host) { yes in answerKept(yes, AppDelegate.alwaysAnswerForSelftest && offered) } }
@@ -7226,13 +7239,13 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
                 verdict = .notOnAccount
                 quit(); asked = []; g = []; checked = []; reply = false
                 on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
-                row(checked == ["nadia.kosmosplus.com", "nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [false] && d.alwaysAllowedHosts.isEmpty,   // the kept check, then the question's offer check
+                row(checked == ["nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [false] && d.alwaysAllowedHosts.isEmpty,   // review 4: one read, its answer reused for the offer
                     "kosmos#8121: A KEPT NAME NOW ON ANOTHER ACCOUNT IS ASKED ABOUT, AND FORGOTTEN (asked \(asked), kept \(d.alwaysAllowedHosts.sorted()))")
                 verdict = .unknown
                 AppDelegate.keptWrite(["nadia.kosmosplus.com"])
                 quit(); asked = []; g = []; checked = []; reply = true
                 on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }; d.mayDownload { g.append($0) }
-                row(checked == ["nadia.kosmosplus.com", "nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [true, true] && d.alwaysAllowedHosts == ["nadia.kosmosplus.com"],   // the kept check, then the offer check, once
+                row(checked == ["nadia.kosmosplus.com"] && asked == ["nadia.kosmosplus.com"] && g == [true, true] && d.alwaysAllowedHosts == ["nadia.kosmosplus.com"],   // review 4: one read, its answer reused for the offer
                     "kosmos#8121: AN ACCOUNT LIST THAT CANNOT BE READ ASKS (once a run), and keeps the name (checked \(checked), asked \(asked))")
                 /* Review 3: the real list answers later, so these hold the answer and give it after something happens. */
                 var held: [(AccountVerdict) -> Void] = []
@@ -7275,7 +7288,27 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
                 on("sam.kosmosplus.com"); d.mayDownload { g.append($0) }
                 row(asked == ["sam.kosmosplus.com"] && g == [true] && d.alwaysAllowedHosts.isEmpty,
                     "kosmos#8121 review 3: ALWAYS ALLOW IS NOT OFFERED for a computer the list does not confirm (kept \(d.alwaysAllowedHosts.sorted()))")
+                // Review 4: an Always Allow pressed this run is re-read after the hour too, not allowed for the run.
+                AppDelegate.accountListForSelftest = { h, done in checked.append(h); done(.onAccount) }
+                quit(); asked = []; g = []; checked = []
+                on("tess.kosmosplus.com"); d.mayDownload { g.append($0) }; d.mayDownload { g.append($0) }
+                let beforeHour = checked.count
+                AppDelegate.keptConfirmLasts = 0
+                d.mayDownload { g.append($0) }
+                AppDelegate.keptConfirmLasts = 3600
+                row(asked == ["tess.kosmosplus.com"] && beforeHour == 1 && checked.count == 2 && g == [true, true, true] && !d.allowedDownloadHosts.contains("tess.kosmosplus.com"),
+                    "kosmos#8121 review 4: AN ALWAYS ALLOW PRESSED THIS RUN IS READ AGAIN AFTER THE HOUR, never allowed for the run (checked \(checked.count))")
                 AppDelegate.alwaysAnswerForSelftest = false
+                // Review 4: Don't Allow on a kept computer forgets it, so Reload asks, whatever the list says then.
+                AppDelegate.keptWrite(["nadia.kosmosplus.com"])
+                AppDelegate.accountListForSelftest = { h, done in checked.append(h); done(.unknown) }
+                quit(); asked = []; g = []; checked = []; reply = false
+                on("nadia.kosmosplus.com"); d.mayDownload { g.append($0) }
+                AppDelegate.accountListForSelftest = { h, done in checked.append(h); done(.onAccount) }
+                d.resetDownloadAsks()   // View > Reload clears the refusals and the unconfirmed
+                reply = true; d.mayDownload { g.append($0) }
+                row(asked == ["nadia.kosmosplus.com", "nadia.kosmosplus.com"] && g == [false, true] && d.alwaysAllowedHosts.isEmpty,
+                    "kosmos#8121 review 4: DON'T ALLOW ON A KEPT COMPUTER FORGETS IT, so Reload asks (asked \(asked.count), kept \(d.alwaysAllowedHosts.sorted()))")
                 AppDelegate.accountListForSelftest = { _, done in done(.onAccount) }
                 AppDelegate.keptWrite(nil)
                 quit(); d.allowedDownloadHosts = keptAllowed; asked = keptAsked; reply = keptReply; d.committedPageURL = keptPage
@@ -7349,7 +7382,7 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
             row(!leftBoard.contains("foreignatt"),
                 "A REFUSED ATTACHMENT DOES NOT LOAD IN THE WINDOW instead (other arms that left the board, all #5169: \(leftBoard.joined(separator: ", ")))")
             try? FileManager.default.removeItem(at: dl)
-            let expected = 55   // kosmos#8121 review 3: +5 (a joined check, a page change, Forget mid-check, the hour, not offered unconfirmed); kosmos#8121 re-land: +3 (a kept name on the account, moved to another, the list unread); kosmos#8121: +8 (review 1: an Always Allow pressed on a changed page is void; Forget clears this run's Allows); +6 (Always Allow kept, plain Allow and Don't Allow not, one computer only, Forget, a saved list checked); #5167 (11-06): +1 (the uncreatable file says why); kosmos#7952: +6 (start voided by a commit; refused, web page and busy-folder arms); the page's own download says same-origin, a frame's is never marked; 2026-10-27: the policy-refusal row became six (each refusal path's sentence, and the guard); +1 the question waits
+            let expected = 57   // kosmos#8121 review 4: +2 (an Always Allow re-read after the hour, Don't Allow forgets); review 3: +5 (a joined check, a page change, Forget mid-check, the hour, not offered unconfirmed); kosmos#8121 re-land: +3 (a kept name on the account, moved to another, the list unread); kosmos#8121: +8 (review 1: an Always Allow pressed on a changed page is void; Forget clears this run's Allows); +6 (Always Allow kept, plain Allow and Don't Allow not, one computer only, Forget, a saved list checked); #5167 (11-06): +1 (the uncreatable file says why); kosmos#7952: +6 (start voided by a commit; refused, web page and busy-folder arms); the page's own download says same-origin, a frame's is never marked; 2026-10-27: the policy-refusal row became six (each refusal path's sentence, and the guard); +1 the question waits
             if ran != expected { print("\ndownload-check: only \(ran) of \(expected) rows ran, so this proved nothing"); exit(1) }
             print(bad == 0 ? "\ndownload-check: all good (\(ran) rows)" : "\ndownload-check: \(bad) row(s) wrong")
             exit(bad == 0 ? 0 : 1)
