@@ -30938,7 +30938,9 @@ async function paintAccounts(opts) {
       // Review 1: the year when it is not this year, as the login dates above do.
       const since = sinceAt.toLocaleDateString(undefined, sinceAt.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
       // Review 1: "renewed", not "used": the date is when the key ran out, and Kosmos cannot see every use.
-      const sinceWhy = 'This sign-in has not been renewed since its key ran out on ' + since + ', so Kosmos cannot say it still works. If its agents stop at a sign-in screen, press Sign in again.';
+      // Review 3: the row's Sign in again shows only with an email (the engine needs it), so it is named only then.
+      const sinceWhy = 'This sign-in has not been renewed since its key ran out on ' + since + ', so Kosmos cannot say it still works. If its agents stop at a sign-in screen, '
+        + (a.email ? 'press Sign in again.' : 'add the Grok account again here.');
       connBadge = '<span class="acct-unverified" title="' + esc(sinceWhy) + '"><span class="dot" aria-hidden="true"></span>Not confirmed since ' + esc(since) + '<span class="vh"> (' + esc(sinceWhy) + ')</span></span>';
     } else if (badge === 'signed_in_unverified') {
       connBadge = '<span class="acct-unverified" title="' + esc(unverifiedTitle || unverifiedWhy) + '"><span class="dot" aria-hidden="true"></span>Signed in</span>';
@@ -48757,7 +48759,8 @@ async function paintConnLive() {
     }
     /* #8159 review 2: a sign-in not confirmed for days (a Grok one not renewed since) is not "thinking for your agents":
        it is counted on its own, and when it is all there is the box says that, never "Nothing is connected". */
-    const notConfirmed = list.filter((a) => a.connection && Number.isFinite(a.connection.notConfirmedSince)).length;
+    // Review 3: only while still unconfirmed; a row seen working is green on its pill, so it counts as working here too.
+    const notConfirmed = list.filter((a) => a.connection && a.connection.badge === 'signed_in_unverified' && Number.isFinite(a.connection.notConfirmedSince)).length;
     const good = list.length - notConfirmed;
     const ncWords = notConfirmed === 1 ? 'one sign-in is not confirmed' : notConfirmed + ' sign-ins are not confirmed';
     const what = good === 0
@@ -48767,7 +48770,7 @@ async function paintConnLive() {
     el.append(what + ': ');
     const go = document.createElement('button');
     go.type = 'button'; go.className = 'linkish';
-    go.textContent = 'see them in AI Models';
+    go.textContent = list.length === 1 ? 'see it in AI Models' : 'see them in AI Models';   // #8159 review 3: one is "it"
     go.addEventListener('click', () => settingsGo('accounts'));
     el.append(go, document.createTextNode('.'));
   } catch {

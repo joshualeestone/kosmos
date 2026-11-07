@@ -103,17 +103,29 @@ test('#8159 review 1: the reason and kosmos accounts name the same day, even at 
 
 test('#8159 review 2: the board summary never counts a not-confirmed sign-in as thinking for your agents', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  const at = page.indexOf('const notConfirmed = list.filter((a) => a.connection && Number.isFinite(a.connection.notConfirmedSince)).length;');
+  const at = page.indexOf("const notConfirmed = list.filter((a) => a.connection && a.connection.badge === 'signed_in_unverified' && Number.isFinite(a.connection.notConfirmedSince)).length;");
   assert.ok(at > 0, 'the summary no longer counts not-confirmed sign-ins apart');
   const block = page.slice(at, page.indexOf("el.append(what + ': ');", at) + 30);
-  /* Run the shipped words for every mix of good and not-confirmed sign-ins. */
-  const say = (good, nc) => new Function('list', block.replace("el.append(what + ': ');", 'return what;'))(
-    [...Array(good)].map(() => ({ connection: { badge: 'working' } })).concat([...Array(nc)].map(() => ({ connection: { badge: 'signed_in_unverified', notConfirmedSince: 1 } }))));
+  /* Run the shipped words for every mix of good and not-confirmed sign-ins, the rows first through the page's own
+     acctUsableLogin (review 3: a stale row must still pass it, or the box would say "Nothing is connected yet"). */
+  const fnAt = page.indexOf('function acctUsableLogin(a) {');
+  assert.ok(fnAt > 0, 'acctUsableLogin moved');
+  const usable = new Function(page.slice(fnAt, page.indexOf('\n}\n', fnAt) + 2) + '\nreturn acctUsableLogin;')();
+  const rows = (good, nc, extra = []) => [...Array(good)].map(() => ({ connection: { badge: 'working' } }))
+    .concat([...Array(nc)].map(() => ({ connection: { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: 1 } })), extra);
+  const say = (good, nc, extra) => {
+    const all = rows(good, nc, extra);
+    const list = all.filter((a) => usable(a));
+    assert.equal(list.length, all.length, 'a row fell out of the usable list');
+    return new Function('list', block.replace("el.append(what + ': ');", 'return what;'))(list);
+  };
   assert.equal(say(0, 1), 'One sign-in is not confirmed and may need signing in again');
   assert.equal(say(1, 1), 'One account is connected and thinking for your agents, and one sign-in is not confirmed');
   assert.equal(say(2, 0), '2 accounts are connected and thinking for your agents');
   assert.equal(say(1, 0), 'One account is connected and thinking for your agents');
   assert.equal(say(0, 2), '2 sign-ins are not confirmed and may need signing in again');
+  // Review 3: a row seen working keeps its old date in the connection, but it is green on its pill and counts as working.
+  assert.equal(say(0, 0, [{ connection: { badge: 'working', notConfirmedSince: 1 } }]), 'One account is connected and thinking for your agents');
 });
 
 test('#8159 review 1: the automatic move never picks a sign-in not confirmed for days; CONTROL: an unconfirmed one it still may', () => {

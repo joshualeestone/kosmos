@@ -39,7 +39,7 @@ file when xAI refused it; the tests use the same shape (refresh token, expires_a
 A measured xAI refresh-token lifetime (then the line could follow it), or Grok gaining a free status command.
 
 ## Verification
-engine/grokaccounts.stale-8159.test.js (6 tests: the card's case, a 2 h control, the 3-day line both sides, no or
+engine/grokaccounts.stale-8159.test.js (10 tests after review 3; first 6: the card's case, a 2 h control, the 3-day line both sides, no or
 bad expiry, the CLI line, page and server pins). Mutants: threshold 0 fails the control and the line; threshold
 Infinity fails the card's case and the line. 45 related test files (1144 tests) pass. Page change not browser-checked
 (an existing amber pill class with new words).
