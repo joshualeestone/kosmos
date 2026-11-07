@@ -64,5 +64,6 @@ Infinity fails the card's case and the line. 45 related test files (1144 tests) 
 - Round 5: REVISES round 2's create decision. The create picker labels the row in place, "(not confirmed since
   <date>)", the way it already labels an unchecked one, so the person sees it where the agent is made (no create
   result change was needed). Creating on it stays allowed. Check now stays on a row seen working.
-  Kept (NIT): accountline keeps its own copy of the date format (it ships to the Windows CLI as a standalone file);
-  one test pins both to "Oct 19, 2026".
+  Kept (NIT): accountline keeps its own copy of the date format. It requires nothing, and both CLIs load it by
+  itself (install/kosmos via kosmos_engine_module, the Windows CLI via ctx.engine), so it does not pull in
+  grokaccounts. One test pins both to "Oct 19, 2026".
