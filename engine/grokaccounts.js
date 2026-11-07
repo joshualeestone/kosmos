@@ -349,7 +349,7 @@ function subscriptionVerdict(dir) {
        (#3391), so the row says it is NOT CONFIRMED since then. Never "expired": a long-unused token can still work. */
     if (Number.isFinite(until) && Date.now() - until > SUBSCRIPTION_STALE_AFTER_MS) {
       return { state: STATE.CONNECTED, checkedLive: true, notConfirmedSince: until,
-        because: 'Grok has not renewed this sign-in since ' + sinceWords(until) + ', so it is not confirmed. If its agents stop at a sign-in screen, sign in again' };
+        because: 'Grok has not renewed this sign-in since its key ran out on ' + sinceWords(until) + ', so it is not confirmed. If its agents stop at a sign-in screen, sign in again' };
     }
     return { state: STATE.CONNECTED, checkedLive: true, because: 'signed in with your Grok subscription' };
   }

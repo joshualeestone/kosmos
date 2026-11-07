@@ -43,3 +43,14 @@ engine/grokaccounts.stale-8159.test.js (6 tests: the card's case, a 2 h control,
 bad expiry, the CLI line, page and server pins). Mutants: threshold 0 fails the control and the line; threshold
 Infinity fails the card's case and the line. 45 related test files (1144 tests) pass. Page change not browser-checked
 (an existing amber pill class with new words).
+
+## Decided after review
+- Round 1: autobalance never picks a not-confirmed sign-in as an automatic target. The manual move picker still
+  offers it (the person chooses, and Settings labels it). One date wording (this computer's day, with the year).
+  The overlay's reason is grokaccounts.subscriptionReason, tested.
+- Round 2: the board summary counts not-confirmed sign-ins apart ("..., and one sign-in is not confirmed"; alone:
+  "One sign-in is not confirmed and may need signing in again"), never as "thinking for your agents".
+- Round 2, decided not changed: creating an agent on a not-confirmed sign-in is allowed with no new note. Refusing
+  would block a long-unused refresh token that still works, and the person picks the account where Settings says
+  "Not confirmed since". Weakest premise: a person creating from the board may not have looked at Settings. A
+  create-time note would need the create result to carry warnings; a follow-up if that proves to matter.

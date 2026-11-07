@@ -13,6 +13,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
 
+/* Review 2: a timezone west of UTC, so the 02:00 UTC test below can tell a UTC date from this computer's own day.
+   Set before any Date is made. */
+process.env.TZ = 'America/Chicago';
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-grok-stale-8159-'));
 process.env.AGENT_WORKFORCE_HOME = SANDBOX;
 delete process.env.AGENT_WORKFORCE_GROK_HOME;
@@ -37,7 +40,7 @@ test('#8159: THE CARD\'S CASE: a key 18 days past its expiry is not confirmed si
   const v = await grok.checkLive(signIn('.grok-18d', at.toISOString()));
   assert.equal(v.state, 'connected', 'it must not claim the sign-in is gone: the refresh token may still work');
   assert.equal(v.notConfirmedSince, at.getTime());
-  assert.match(v.because, new RegExp('since ' + grok.sinceWords(at.getTime())));
+  assert.ok(v.because.includes('since its key ran out on ' + grok.sinceWords(at.getTime())), v.because);
   assert.match(v.because, /sign in again/);
   assert.doesNotMatch(v.because, /expired/i, '"expired" would claim more than Kosmos knows');
 });
@@ -62,7 +65,7 @@ test('#8159: a key still valid, or no expiry at all, says nothing new', async ()
 
 test('#8159: kosmos accounts says since when, and the plain unconfirmed line is unchanged', () => {
   const row = (connection) => ({ provider: 'xai', providerName: 'Grok', email: 'p@example.com', authMode: 'subscription', connection });
-  const since = Date.UTC(2026, 9, 19, 12);
+  const since = new Date(2026, 9, 19, 12).getTime();   // noon local: Oct 19 in every timezone
   assert.equal(accountLine(row({ state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: since })),
     'Grok: p@example.com (subscription): not confirmed since Oct 19, 2026; if its agents stop at a sign-in screen, the person signs in again in Settings > AI Models');
   assert.equal(accountLine(row({ state: 'connected', badge: 'signed_in_unverified' })),
@@ -96,6 +99,21 @@ test('#8159 review 1: the reason and kosmos accounts name the same day, even at 
   const line = accountLine({ provider: 'xai', providerName: 'Grok', email: 'p@example.com', authMode: 'subscription',
     connection: { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: at } });
   assert.ok(line.includes('not confirmed since ' + grok.sinceWords(at) + ';'), line + ' vs ' + grok.sinceWords(at));
+});
+
+test('#8159 review 2: the board summary never counts a not-confirmed sign-in as thinking for your agents', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const at = page.indexOf('const notConfirmed = list.filter((a) => a.connection && Number.isFinite(a.connection.notConfirmedSince)).length;');
+  assert.ok(at > 0, 'the summary no longer counts not-confirmed sign-ins apart');
+  const block = page.slice(at, page.indexOf("el.append(what + ': ');", at) + 30);
+  /* Run the shipped words for every mix of good and not-confirmed sign-ins. */
+  const say = (good, nc) => new Function('list', block.replace("el.append(what + ': ');", 'return what;'))(
+    [...Array(good)].map(() => ({ connection: { badge: 'working' } })).concat([...Array(nc)].map(() => ({ connection: { badge: 'signed_in_unverified', notConfirmedSince: 1 } }))));
+  assert.equal(say(0, 1), 'One sign-in is not confirmed and may need signing in again');
+  assert.equal(say(1, 1), 'One account is connected and thinking for your agents, and one sign-in is not confirmed');
+  assert.equal(say(2, 0), '2 accounts are connected and thinking for your agents');
+  assert.equal(say(1, 0), 'One account is connected and thinking for your agents');
+  assert.equal(say(0, 2), '2 sign-ins are not confirmed and may need signing in again');
 });
 
 test('#8159 review 1: the automatic move never picks a sign-in not confirmed for days; CONTROL: an unconfirmed one it still may', () => {

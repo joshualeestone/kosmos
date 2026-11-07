@@ -30938,7 +30938,7 @@ async function paintAccounts(opts) {
       // Review 1: the year when it is not this year, as the login dates above do.
       const since = sinceAt.toLocaleDateString(undefined, sinceAt.getFullYear() === new Date().getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
       // Review 1: "renewed", not "used": the date is when the key ran out, and Kosmos cannot see every use.
-      const sinceWhy = 'This sign-in has not been renewed since ' + since + ', so Kosmos cannot say it still works. If its agents stop at a sign-in screen, press Sign in again.';
+      const sinceWhy = 'This sign-in has not been renewed since its key ran out on ' + since + ', so Kosmos cannot say it still works. If its agents stop at a sign-in screen, press Sign in again.';
       connBadge = '<span class="acct-unverified" title="' + esc(sinceWhy) + '"><span class="dot" aria-hidden="true"></span>Not confirmed since ' + esc(since) + '<span class="vh"> (' + esc(sinceWhy) + ')</span></span>';
     } else if (badge === 'signed_in_unverified') {
       connBadge = '<span class="acct-unverified" title="' + esc(unverifiedTitle || unverifiedWhy) + '"><span class="dot" aria-hidden="true"></span>Signed in</span>';
@@ -48755,9 +48755,15 @@ async function paintConnLive() {
         : 'Nothing is connected yet.';
       return;
     }
-    const what = list.length === 1
-      ? 'One account is connected and thinking for your agents'
-      : list.length + ' accounts are connected and thinking for your agents';
+    /* #8159 review 2: a sign-in not confirmed for days (a Grok one not renewed since) is not "thinking for your agents":
+       it is counted on its own, and when it is all there is the box says that, never "Nothing is connected". */
+    const notConfirmed = list.filter((a) => a.connection && Number.isFinite(a.connection.notConfirmedSince)).length;
+    const good = list.length - notConfirmed;
+    const ncWords = notConfirmed === 1 ? 'one sign-in is not confirmed' : notConfirmed + ' sign-ins are not confirmed';
+    const what = good === 0
+      ? ncWords.charAt(0).toUpperCase() + ncWords.slice(1) + ' and may need signing in again'
+      : (good === 1 ? 'One account is connected and thinking for your agents' : good + ' accounts are connected and thinking for your agents')
+        + (notConfirmed ? ', and ' + ncWords : '');
     el.append(what + ': ');
     const go = document.createElement('button');
     go.type = 'button'; go.className = 'linkish';
