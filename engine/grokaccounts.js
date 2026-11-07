@@ -327,6 +327,15 @@ async function checkLive(dir, _opts) {
 /* #8159: how long after its key expired a sign-in grok has not renewed reads as not confirmed. Three days: grok renews
    whenever it runs, so a sign-in in use never gets here, and the words never claim it is dead. */
 const SUBSCRIPTION_STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
+/* #8159 review 1: one date wording for the reason and `kosmos accounts` (this computer's own day, with the year), so
+   the two never disagree by a day around midnight UTC. */
+function sinceWords(ms) { return new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }); }
+/* #8159 review 1: the reason a subscription row shows once the free live check has answered. A sign-in not renewed
+   for days keeps its own (since when): the check's "renews on its next run" would hide the date the row is about. */
+function subscriptionReason(connection, check) {
+  const c = connection || {};
+  return check && !Number.isFinite(c.notConfirmedSince) ? check.because : c.because;
+}
 function subscriptionVerdict(dir) {
   const auth = readAuth(dir);
   if (auth.kind === 'absent') return { state: STATE.NONE, checkedLive: true, because: 'nobody has connected this account yet' };
@@ -340,7 +349,7 @@ function subscriptionVerdict(dir) {
        (#3391), so the row says it is NOT CONFIRMED since then. Never "expired": a long-unused token can still work. */
     if (Number.isFinite(until) && Date.now() - until > SUBSCRIPTION_STALE_AFTER_MS) {
       return { state: STATE.CONNECTED, checkedLive: true, notConfirmedSince: until,
-        because: 'Grok has not renewed this sign-in since ' + new Date(until).toISOString().slice(0, 10) + ', so it is not confirmed. If its agents stop at a sign-in screen, sign in again' };
+        because: 'Grok has not renewed this sign-in since ' + sinceWords(until) + ', so it is not confirmed. If its agents stop at a sign-in screen, sign in again' };
     }
     return { state: STATE.CONNECTED, checkedLive: true, because: 'signed in with your Grok subscription' };
   }
@@ -1080,6 +1089,7 @@ function releaseOwnReauth(dir) {
 const listLive = inflight.collapse(listLiveNow);
 
 module.exports = {
+  sinceWords, subscriptionReason, SUBSCRIPTION_STALE_AFTER_MS,
   readApiKey,
   STATE, PROVIDER, PROVIDER_NAME, DIR_PREFIX, KEY_BASENAME, FORGOTTEN_PREFIX,
   homeDir, defaultDir, keyFile, identityOf, list,

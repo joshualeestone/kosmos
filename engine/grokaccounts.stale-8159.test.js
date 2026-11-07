@@ -37,7 +37,7 @@ test('#8159: THE CARD\'S CASE: a key 18 days past its expiry is not confirmed si
   const v = await grok.checkLive(signIn('.grok-18d', at.toISOString()));
   assert.equal(v.state, 'connected', 'it must not claim the sign-in is gone: the refresh token may still work');
   assert.equal(v.notConfirmedSince, at.getTime());
-  assert.match(v.because, new RegExp('since ' + at.toISOString().slice(0, 10)));
+  assert.match(v.because, new RegExp('since ' + grok.sinceWords(at.getTime())));
   assert.match(v.because, /sign in again/);
   assert.doesNotMatch(v.because, /expired/i, '"expired" would claim more than Kosmos knows');
 });
@@ -78,5 +78,30 @@ test('#8159: the page draws the date in the pill, and the server keeps the reaso
   // It sits before the plain unverified pill, or that one ("Signed in") would always win.
   assert.ok(page.indexOf('Not confirmed since \' + esc(since)') < page.indexOf("} else if (badge === 'signed_in_unverified') {\n      connBadge = '<span class=\"acct-unverified\" title=\"' + esc(unverifiedTitle"));
   const server = fs.readFileSync(nodePath.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(server, /const because = r && !Number\.isFinite\(a\.connection\.notConfirmedSince\) \? r\.because : a\.connection\.because;/);
+  assert.match(server, /const because = grokAccounts\.subscriptionReason\(a\.connection, r\);/, 'the overlay no longer uses the tested reason');
+});
+
+test('#8159 review 1: a stale row keeps its since-when over the live check\'s words; a fresh row takes the check\'s', () => {
+  const stale = { state: 'connected', notConfirmedSince: Date.now() - 18 * DAY, because: 'Grok has not renewed this sign-in since X' };
+  for (const verdict of ['expired', 'pending', 'refused', 'unknown', 'live']) {
+    assert.equal(grok.subscriptionReason(stale, { verdict, because: 'the check said ' + verdict }), stale.because, verdict);
+  }
+  const fresh = { state: 'connected', because: 'signed in with your Grok subscription' };
+  assert.equal(grok.subscriptionReason(fresh, { verdict: 'refused', because: 'Grok did not accept this sign-in just now' }), 'Grok did not accept this sign-in just now');
+  assert.equal(grok.subscriptionReason(fresh, null), fresh.because, 'no check: the verdict\'s own reason');
+});
+
+test('#8159 review 1: the reason and kosmos accounts name the same day, even at 02:00 UTC', () => {
+  const at = Date.UTC(2026, 9, 19, 2);   // Oct 18 in the Americas, Oct 19 in UTC
+  const line = accountLine({ provider: 'xai', providerName: 'Grok', email: 'p@example.com', authMode: 'subscription',
+    connection: { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: at } });
+  assert.ok(line.includes('not confirmed since ' + grok.sinceWords(at) + ';'), line + ' vs ' + grok.sinceWords(at));
+});
+
+test('#8159 review 1: the automatic move never picks a sign-in not confirmed for days; CONTROL: an unconfirmed one it still may', () => {
+  const ab = require('./autobalance');
+  assert.equal(typeof ab._signedInForTest, 'function', 'autobalance no longer exposes signedIn to this test');
+  assert.equal(ab._signedInForTest({ connection: { badge: 'signed_in_unverified', notConfirmedSince: Date.now() - 18 * DAY } }), false);
+  assert.equal(ab._signedInForTest({ connection: { badge: 'signed_in_unverified' } }), true);
+  assert.equal(ab._signedInForTest({ connection: { badge: 'working', notConfirmedSince: Date.now() - 18 * DAY } }), true, 'seen working wins');
 });

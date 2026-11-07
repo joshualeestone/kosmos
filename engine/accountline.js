@@ -34,7 +34,7 @@ function accountState(a, now = Date.now()) {
   if (c.badge === 'working') return 'signed in';
   // #8159: a sign-in nothing has renewed or used for days says since when, never "signed in".
   if (c.badge === 'signed_in_unverified' && Number.isFinite(c.notConfirmedSince)) {
-    return 'not confirmed since ' + new Date(c.notConfirmedSince).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+    return 'not confirmed since ' + new Date(c.notConfirmedSince).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })   // the same words as grokaccounts.sinceWords
       + '; if its agents stop at a sign-in screen, the person signs in again in Settings > AI Models';
   }
   if (c.badge === 'signed_in_unverified') return 'signed in by Kosmos\'s record, not yet confirmed by a real request';
