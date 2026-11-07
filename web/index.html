@@ -30729,7 +30729,7 @@ async function paintAccounts(opts) {
       /* #8159 review 4: nor one not renewed for days: its key ran out, so the check can only say "renews when Grok runs",
          the opposite of the row's advice (Sign in again). */
       : (acctProvider(a) === 'xai' && a.authMode === 'subscription' && a.connection && a.connection.state === 'connected'
-        && !Number.isFinite(a.connection.notConfirmedSince)) ? 'grok'
+        && (a.connection.badge === 'working' || !Number.isFinite(a.connection.notConfirmedSince))) ? 'grok'   // review 5: a row seen working keeps it
         : (acctProvider(a) === 'deepseek' || acctProvider(a) === 'glm' || acctProvider(a) === 'minimax') ? 'compat' : '';   // #7206: asks the vendor's own model list with the key, free
     const canCheckSignIn = !!signInCheck;
     /* #2095: the human-chosen name is the primary label (was key-last-4-only). */
@@ -63088,7 +63088,10 @@ function fillCreateAccounts(given) {
   const acctQual = accountQualifiers(usable);
   const qualOf = (x) => { const q = acctQual.get(String(x.dir || '')); return q ? ' (' + q + ')' : ''; };
   const nameOf = (x) => acctPrimaryName(x) + qualOf(x);  /* #2095: human-chosen name is the primary label; the qualifier (now name-aware) keeps same-named accounts distinct */
-  const labelOf = (x) => acctUnknownLive(x) ? esc(nameOf(x)) + ' (could not check just now)' : esc(nameOf(x));  // #1959: badge vocabulary (unchecked / state unknown), consistent with the offer filter above
+  /* #8159 review 5: a sign-in not confirmed for days says so where the agent is made, not only in Settings. */
+  const ncOf = (x) => { const c = x && x.connection; return c && c.badge === 'signed_in_unverified' && Number.isFinite(c.notConfirmedSince)
+    ? ' (not confirmed since ' + new Date(c.notConfirmedSince).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ')' : ''; };
+  const labelOf = (x) => acctUnknownLive(x) ? esc(nameOf(x)) + ' (could not check just now)' : esc(nameOf(x)) + esc(ncOf(x));  // #1959: badge vocabulary (unchecked / state unknown), consistent with the offer filter above
   asel.innerHTML = usable.length
     ? usable.map((x) =>
       `<option value="${esc(x.dir)}"${x.isDefault ? ' selected' : ''}>${labelOf(x)}</option>`).join('')

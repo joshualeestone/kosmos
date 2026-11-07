@@ -61,3 +61,8 @@ Infinity fails the card's case and the line. 45 related test files (1144 tests) 
   autobalance ever takes another provider. No Check now on a not-confirmed Grok row (its key ran out, so the check
   could only say "renews when Grok runs", against the row's advice). The CLI line says "adds the Grok account
   again" for a row with no email, as the page does; the date words are pinned in one test for both.
+- Round 5: REVISES round 2's create decision. The create picker labels the row in place, "(not confirmed since
+  <date>)", the way it already labels an unchecked one, so the person sees it where the agent is made (no create
+  result change was needed). Creating on it stays allowed. Check now stays on a row seen working.
+  Kept (NIT): accountline keeps its own copy of the date format (it ships to the Windows CLI as a standalone file);
+  one test pins both to "Oct 19, 2026".

@@ -137,7 +137,22 @@ test('#8159 review 4: the automatic move cannot reach a Grok row at all (Claude 
 
 test('#8159 review 4: no Check now on a not-confirmed Grok row (it could only say "renews when Grok runs")', () => {
   const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
-  assert.match(page, /a\.connection\.state === 'connected'\n\s+&& !Number\.isFinite\(a\.connection\.notConfirmedSince\)\) \? 'grok'/);
+  assert.match(page, /a\.connection\.state === 'connected'\n\s+&& \(a\.connection\.badge === 'working' \|\| !Number\.isFinite\(a\.connection\.notConfirmedSince\)\)\) \? 'grok'/);
+});
+
+test('#8159 review 5: the create picker labels a not-confirmed sign-in in place; others read as before', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  const at = page.indexOf('  const ncOf = (x) => {');
+  assert.ok(at > 0, 'the picker no longer labels a not-confirmed sign-in');
+  const src = page.slice(at, page.indexOf('\n', page.indexOf('  const labelOf = (x) =>', at)) + 1);
+  const labelOf = new Function('acctUnknownLive', 'esc', 'nameOf', src + 'return labelOf;')(
+    (x) => !!x.unknown, (t) => String(t), (x) => x.name);
+  const since = new Date(2026, 9, 19, 12).getTime();
+  const wantDay = new Date(since).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  assert.equal(labelOf({ name: 'g@example.com', connection: { badge: 'signed_in_unverified', notConfirmedSince: since } }), 'g@example.com (not confirmed since ' + wantDay + ')');
+  assert.equal(labelOf({ name: 'g@example.com', connection: { badge: 'signed_in_unverified' } }), 'g@example.com');
+  assert.equal(labelOf({ name: 'g@example.com', connection: { badge: 'working', notConfirmedSince: since } }), 'g@example.com', 'seen working wins');
+  assert.equal(labelOf({ name: 'g@example.com', unknown: true, connection: {} }), 'g@example.com (could not check just now)');
 });
 
 test('#8159 review 4: the CLI and the reason use the same words for the date, and the no-email row is told to add it again', () => {
