@@ -276,9 +276,6 @@ const EXCUSED = {
    read the module). Keyed by FILE, like TRIAGED_5548, because several names are generic (setClock, setBin, _lock):
    a by-name excuse would also hide a real orphan of the same name in another module (#5548 review 2). */
 const SEAMS_5548 = {
-  // kosmos#8159 review 1: autobalance's signedIn, so engine/grokaccounts.stale-8159.test.js can show a sign-in not
-  // confirmed for days is never an automatic move target. Production calls signedIn directly, never this name.
-  _signedInForTest: 'engine/autobalance.js',
   // kosmos#7404 personalswitch-7404: forgets when the personal follow-up last refreshed, so each test in
   // engine/personalbackup-7404.test.js can count the hourly refresh from a clean start. Production never calls it.
   _resetFollowUpForTests: 'engine/personalbackup.js',

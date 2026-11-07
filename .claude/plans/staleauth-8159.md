@@ -54,3 +54,10 @@ Infinity fails the card's case and the line. 45 related test files (1144 tests) 
   would block a long-unused refresh token that still works, and the person picks the account where Settings says
   "Not confirmed since". Weakest premise: a person creating from the board may not have looked at Settings. A
   create-time note would need the create result to carry warnings; a follow-up if that proves to matter.
+- Round 3: the summary counts only rows still unconfirmed (badge checked); the pill's title names Sign in again only
+  when the row has an email (the button needs one); "see it" for one row.
+- Round 4: CORRECTION to round 1. Autobalance moves Claude accounts only (decide/eligible keep provider anthropic),
+  so it never reached a Grok row; the guard, its test seam and its test are removed, and a test now fails if
+  autobalance ever takes another provider. No Check now on a not-confirmed Grok row (its key ran out, so the check
+  could only say "renews when Grok runs", against the row's advice). The CLI line says "adds the Grok account
+  again" for a row with no email, as the page does; the date words are pinned in one test for both.

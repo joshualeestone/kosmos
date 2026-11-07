@@ -99,8 +99,6 @@ function sameAccount(a, b) {
    account whose check has not answered (review 1: slice 3 must not move agents onto a login that just timed out). */
 function signedIn(row) {
   const badge = row && row.connection && row.connection.badge;
-  // #8159 review 1: a sign-in not confirmed for days (a Grok one not renewed since) is never a target nobody chose.
-  if (badge === 'signed_in_unverified' && Number.isFinite(row.connection.notConfirmedSince)) return false;
   return badge === 'working' || badge === 'signed_in_unverified';
 }
 
@@ -310,4 +308,4 @@ function movableOnDemand(build) {
   return (session) => (fn || (fn = build()))(session);
 }
 
-module.exports = { decide, movableFor, stoppedAtLimit, movableOnDemand, markTargets, bulkTargetable, eligible, rowsFromReadings, AT_RISK_PCT, TARGET_MAX_PCT, RESET_SOON_MS, FIVE_HOUR_MAX_PCT, _signedInForTest: signedIn };
+module.exports = { decide, movableFor, stoppedAtLimit, movableOnDemand, markTargets, bulkTargetable, eligible, rowsFromReadings, AT_RISK_PCT, TARGET_MAX_PCT, RESET_SOON_MS, FIVE_HOUR_MAX_PCT };

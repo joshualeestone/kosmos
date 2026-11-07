@@ -30726,7 +30726,10 @@ async function paintAccounts(opts) {
     /* #3997: a ChatGPT sign-in and a Grok subscription each have a FREE live check, so they get Check now too. */
     /* A Grok sign-in that has lapsed, or that could not be read, has nothing a check could confirm: no button there. */
     const signInCheck = isOpenai && a.authMode === 'chatgpt' ? 'openai'
-      : (acctProvider(a) === 'xai' && a.authMode === 'subscription' && a.connection && a.connection.state === 'connected') ? 'grok'
+      /* #8159 review 4: nor one not renewed for days: its key ran out, so the check can only say "renews when Grok runs",
+         the opposite of the row's advice (Sign in again). */
+      : (acctProvider(a) === 'xai' && a.authMode === 'subscription' && a.connection && a.connection.state === 'connected'
+        && !Number.isFinite(a.connection.notConfirmedSince)) ? 'grok'
         : (acctProvider(a) === 'deepseek' || acctProvider(a) === 'glm' || acctProvider(a) === 'minimax') ? 'compat' : '';   // #7206: asks the vendor's own model list with the key, free
     const canCheckSignIn = !!signInCheck;
     /* #2095: the human-chosen name is the primary label (was key-last-4-only). */

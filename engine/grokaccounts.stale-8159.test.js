@@ -128,10 +128,22 @@ test('#8159 review 2: the board summary never counts a not-confirmed sign-in as 
   assert.equal(say(0, 0, [{ connection: { badge: 'working', notConfirmedSince: 1 } }]), 'One account is connected and thinking for your agents');
 });
 
-test('#8159 review 1: the automatic move never picks a sign-in not confirmed for days; CONTROL: an unconfirmed one it still may', () => {
-  const ab = require('./autobalance');
-  assert.equal(typeof ab._signedInForTest, 'function', 'autobalance no longer exposes signedIn to this test');
-  assert.equal(ab._signedInForTest({ connection: { badge: 'signed_in_unverified', notConfirmedSince: Date.now() - 18 * DAY } }), false);
-  assert.equal(ab._signedInForTest({ connection: { badge: 'signed_in_unverified' } }), true);
-  assert.equal(ab._signedInForTest({ connection: { badge: 'working', notConfirmedSince: Date.now() - 18 * DAY } }), true, 'seen working wins');
+test('#8159 review 4: the automatic move cannot reach a Grok row at all (Claude accounts only), so it needs no guard', () => {
+  const src = fs.readFileSync(nodePath.join(__dirname, 'autobalance.js'), 'utf8');
+  // If autobalance ever takes another provider, this fails and the not-confirmed rule must be added there.
+  assert.ok((src.match(/provider === 'anthropic'/g) || []).length >= 2, 'autobalance no longer keeps to Claude rows: decide what a not-confirmed sign-in means there');
+  assert.doesNotMatch(src, /xai|grok/i);
+});
+
+test('#8159 review 4: no Check now on a not-confirmed Grok row (it could only say "renews when Grok runs")', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(page, /a\.connection\.state === 'connected'\n\s+&& !Number\.isFinite\(a\.connection\.notConfirmedSince\)\) \? 'grok'/);
+});
+
+test('#8159 review 4: the CLI and the reason use the same words for the date, and the no-email row is told to add it again', () => {
+  const noon = new Date(2026, 9, 19, 12).getTime();
+  assert.equal(grok.sinceWords(noon), 'Oct 19, 2026');
+  const line = accountLine({ provider: 'xai', providerName: 'Grok', authMode: 'subscription',
+    connection: { state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: noon } });
+  assert.ok(line.includes('not confirmed since Oct 19, 2026; if its agents stop at a sign-in screen, the person adds the Grok account again in Settings > AI Models'), line);
 });
