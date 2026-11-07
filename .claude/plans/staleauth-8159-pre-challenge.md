@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: staleauth-8159
-diff_hash: c0d9fbe9b85aa32d016fa57d4b81fae730a1025cfa2ccab50f516b375c7df392
-validation: local (engine/grokaccounts.stale-8159.test.js 13/13; 57 related test files: 1540 tests, 0 fail); the full suite runs in PR CI
+diff_hash: 7cb7bdef2207221bfdb196cd35ed9c57f7a73c65b81a70ae3b6cddf84a5cee6e
+validation: local (engine/grokaccounts.stale-8159.test.js 13/13; 57 related test files: 1540 tests, 0 fail; docs/browser-checks/render-account-badge-1921.js rc=0 in Chromium); the full suite runs in PR CI
 subdir_audit: passed
 timestamp: 2026-11-07T02:14:44Z
 iterations: 6
@@ -54,3 +54,8 @@ converged: true
 ### Mutants run by the author (each fails its test)
 threshold 0, threshold Infinity, autobalance guard dropped (before its removal), subscriptionReason ignoring the date,
 the summary counting stale rows as good, the summary ignoring the badge, the picker label dropped.
+
+### After convergence (test-only)
+PR CI's browser-check gate (#1720) asked for a rendered assertion. Added two rows to
+docs/browser-checks/render-account-badge-1921.js (a stale Grok row with and without an email); run through
+queued-heavy on Agent1s in Chromium, rc=0, not skipped. No product code changed after round 6.
