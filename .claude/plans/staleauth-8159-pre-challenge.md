@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: staleauth-8159
-diff_hash: 7cb7bdef2207221bfdb196cd35ed9c57f7a73c65b81a70ae3b6cddf84a5cee6e
+diff_hash: 853008bdca48d25b3a73ea74e84e2ac9bd46e7d9e152b3169873f33d3319adfe
 validation: local (engine/grokaccounts.stale-8159.test.js 13/13; 57 related test files: 1540 tests, 0 fail; docs/browser-checks/render-account-badge-1921.js rc=0 in Chromium); the full suite runs in PR CI
 subdir_audit: passed
 timestamp: 2026-11-07T02:14:44Z
@@ -59,3 +59,5 @@ the summary counting stale rows as good, the summary ignoring the badge, the pic
 PR CI's browser-check gate (#1720) asked for a rendered assertion. Added two rows to
 docs/browser-checks/render-account-badge-1921.js (a stale Grok row with and without an email); run through
 queued-heavy on Agent1s in Chromium, rc=0, not skipped. No product code changed after round 6.
+PR CI's node suite then failed web.open-sentence-1199 (inline capitalizer copies pinned at 8; the summary added a
+ninth). The two sentence forms are now written out; the words are identical. 18/18 on that guard and the 8159 tests.
