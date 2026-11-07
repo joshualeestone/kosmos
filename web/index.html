@@ -48766,8 +48766,9 @@ async function paintConnLive() {
     const notConfirmed = list.filter((a) => a.connection && a.connection.badge === 'signed_in_unverified' && Number.isFinite(a.connection.notConfirmedSince)).length;
     const good = list.length - notConfirmed;
     const ncWords = notConfirmed === 1 ? 'one sign-in is not confirmed' : notConfirmed + ' sign-ins are not confirmed';
+    // Written out, not capitalized inline (web.open-sentence-1199 counts those copies and they must not grow).
     const what = good === 0
-      ? ncWords.charAt(0).toUpperCase() + ncWords.slice(1) + ' and may need signing in again'
+      ? (notConfirmed === 1 ? 'One sign-in is not confirmed' : notConfirmed + ' sign-ins are not confirmed') + ' and may need signing in again'
       : (good === 1 ? 'One account is connected and thinking for your agents' : good + ' accounts are connected and thinking for your agents')
         + (notConfirmed ? ', and ' + ncWords : '');
     el.append(what + ': ');
