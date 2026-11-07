@@ -1,0 +1,82 @@
+'use strict';
+/**
+ * #8159: a Grok subscription sign-in that grok has not renewed for days read as "signed in" (Kosmos's record) for 18
+ * days after its refresh token had died. grok renews its short key every run, so a key that expired days ago means
+ * nothing has renewed or used the sign-in since. It now reads "not confirmed since <date>", never "expired" (a
+ * long-unused refresh token can still work, and Kosmos will not spend one to find out, #3391).
+ *
+ *   node --test engine/grokaccounts.stale-8159.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const nodePath = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-grok-stale-8159-'));
+process.env.AGENT_WORKFORCE_HOME = SANDBOX;
+delete process.env.AGENT_WORKFORCE_GROK_HOME;
+const grok = require('./grokaccounts');
+const { accountLine } = require('./accountline');
+test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
+
+const DAY = 24 * 60 * 60 * 1000;
+/* The shape of the card's real file (grok 1.0.41): one auth.x.ai entry with a refresh token and the key's expiry. */
+function signIn(name, expiresAt) {
+  const d = nodePath.join(SANDBOX, name);
+  fs.rmSync(d, { recursive: true, force: true });
+  fs.mkdirSync(d, { recursive: true });
+  const entry = { email: 'person@example.com', auth_mode: 'oidc', refresh_token: 'r', key: 'k' };
+  if (expiresAt !== undefined) entry.expires_at = expiresAt;
+  fs.writeFileSync(nodePath.join(d, 'auth.json'), JSON.stringify({ 'https://auth.x.ai::0000-uuid': entry }), { mode: 0o600 });
+  return d;
+}
+
+test('#8159: THE CARD\'S CASE: a key 18 days past its expiry is not confirmed since then, and still connected', async () => {
+  const at = new Date(Date.now() - 18 * DAY);
+  const v = await grok.checkLive(signIn('.grok-18d', at.toISOString()));
+  assert.equal(v.state, 'connected', 'it must not claim the sign-in is gone: the refresh token may still work');
+  assert.equal(v.notConfirmedSince, at.getTime());
+  assert.match(v.because, new RegExp('since ' + at.toISOString().slice(0, 10)));
+  assert.match(v.because, /sign in again/);
+  assert.doesNotMatch(v.because, /expired/i, '"expired" would claim more than Kosmos knows');
+});
+
+test('#8159: CONTROL: a key that expired two hours ago (grok renews it on its next run) reads as before', async () => {
+  const v = await grok.checkLive(signIn('.grok-2h', new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString()));
+  assert.equal(v.state, 'connected');
+  assert.equal(v.notConfirmedSince, undefined);
+  assert.equal(v.because, 'signed in with your Grok subscription');
+});
+
+test('#8159: the line is three days: just inside reads as before, just past reads not confirmed', async () => {
+  assert.equal((await grok.checkLive(signIn('.grok-in', new Date(Date.now() - 3 * DAY + 60 * 1000).toISOString()))).notConfirmedSince, undefined);
+  assert.ok(Number.isFinite((await grok.checkLive(signIn('.grok-out', new Date(Date.now() - 3 * DAY - 60 * 1000).toISOString()))).notConfirmedSince));
+});
+
+test('#8159: a key still valid, or no expiry at all, says nothing new', async () => {
+  assert.equal((await grok.checkLive(signIn('.grok-ahead', new Date(Date.now() + 5 * 60 * 60 * 1000).toISOString()))).notConfirmedSince, undefined);
+  assert.equal((await grok.checkLive(signIn('.grok-noexp'))).notConfirmedSince, undefined);
+  assert.equal((await grok.checkLive(signIn('.grok-bad', 'not a date'))).notConfirmedSince, undefined);
+});
+
+test('#8159: kosmos accounts says since when, and the plain unconfirmed line is unchanged', () => {
+  const row = (connection) => ({ provider: 'xai', providerName: 'Grok', email: 'p@example.com', authMode: 'subscription', connection });
+  const since = Date.UTC(2026, 9, 19, 12);
+  assert.equal(accountLine(row({ state: 'connected', badge: 'signed_in_unverified', notConfirmedSince: since })),
+    'Grok: p@example.com (subscription): not confirmed since Oct 19, 2026; if its agents stop at a sign-in screen, the person signs in again in Settings > AI Models');
+  assert.equal(accountLine(row({ state: 'connected', badge: 'signed_in_unverified' })),
+    'Grok: p@example.com (subscription): signed in by Kosmos\'s record, not yet confirmed by a real request');
+  // A row seen working is "signed in" whatever an old date says: the badge decides first.
+  assert.equal(accountLine(row({ state: 'connected', badge: 'working', notConfirmedSince: since })), 'Grok: p@example.com (subscription): signed in');
+});
+
+test('#8159: the page draws the date in the pill, and the server keeps the reason over the live check\'s', () => {
+  const page = fs.readFileSync(nodePath.join(__dirname, '..', 'web', 'index.html'), 'utf8');
+  assert.match(page, /badge === 'signed_in_unverified' && a\.connection && Number\.isFinite\(a\.connection\.notConfirmedSince\)/);
+  assert.match(page, /Not confirmed since ' \+ esc\(since\)/);
+  // It sits before the plain unverified pill, or that one ("Signed in") would always win.
+  assert.ok(page.indexOf('Not confirmed since \' + esc(since)') < page.indexOf("} else if (badge === 'signed_in_unverified') {\n      connBadge = '<span class=\"acct-unverified\" title=\"' + esc(unverifiedTitle"));
+  const server = fs.readFileSync(nodePath.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(server, /const because = r && !Number\.isFinite\(a\.connection\.notConfirmedSince\) \? r\.because : a\.connection\.because;/);
+});

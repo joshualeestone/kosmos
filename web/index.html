@@ -30931,6 +30931,12 @@ async function paintAccounts(opts) {
       connBadge = '<span class="acct-connected" title="' + esc(workingWhy) + '"><span class="dot" aria-hidden="true"></span>Signed in' + (ageStr ? (fromCheck ? ' · checked ' : ' · active ') + esc(ageStr) : '') + '</span>';
     } else if (badge === 'rejected') {
       connBadge = '<span class="acct-none" title="' + esc(rejectedWhy) + '"><span class="dot" aria-hidden="true"></span>Not connected' + (ageStr ? ' · rejected ' + esc(ageStr) : '') + '</span>';
+    } else if (badge === 'signed_in_unverified' && a.connection && Number.isFinite(a.connection.notConfirmedSince)) {
+      /* #8159: nothing has renewed or used this sign-in for days (Grok's, today), so the pill says since when instead of
+         "Signed in", and the title says what to do. The row's own Sign in again is the remedy. */
+      const since = new Date(a.connection.notConfirmedSince).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const sinceWhy = 'Nothing has used or renewed this sign-in since ' + since + ', so Kosmos cannot say it still works. If its agents stop at a sign-in screen, press Sign in again.';
+      connBadge = '<span class="acct-unverified" title="' + esc(sinceWhy) + '"><span class="dot" aria-hidden="true"></span>Not confirmed since ' + esc(since) + '<span class="vh"> (' + esc(sinceWhy) + ')</span></span>';
     } else if (badge === 'signed_in_unverified') {
       connBadge = '<span class="acct-unverified" title="' + esc(unverifiedTitle || unverifiedWhy) + '"><span class="dot" aria-hidden="true"></span>Signed in</span>';
     } else if (badge === 'signed_out') {
