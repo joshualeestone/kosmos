@@ -775,7 +775,7 @@ function unholdNext7430(withAgent) {
 /* kosmos#7788: a task an agent held for the person (`kosmos task hold --for-you`), shown on the Tasks view under Needs
    Your Decision ('list') or on its own page ('page'). The hold is sent from here, not from the page: the page's own
    request is the person's (isViaScreen), and the board refuses a hold for the person from the person. */
-function holdForYou7788(where) {
+function holdForYou7788(where, suggest) {
   return { go: async (page, data) => {
     const base = new URL(page.url()).origin;
     const post = async (p, body) => {
@@ -787,7 +787,7 @@ function holdForYou7788(where) {
     const n = made.status === 200 ? ((made.json.task && made.json.task.number) || made.json.number) : null;
     if (typeof n !== 'number') throw new Error('holdforyou-7788: could not add the task (' + made.status + ')');
     data.holdForYouTask = n;
-    const held = await post(pbase + '/task/' + n + '/hold', { onHold: true, forPerson: true, because: 'needs your yes on the printer’s price' });
+    const held = await post(pbase + '/task/' + n + '/hold', { onHold: true, forPerson: true, because: 'needs your yes on the printer’s price', ...(suggest ? { suggest } : {}) });
     if (held.status !== 200) throw new Error('holdforyou-7788: the hold answered ' + held.status);
     if (where === 'list') {
       await at(page, '?tab=tasks');   // as the tasks screens open it (openTab has no Tasks door on every layout)
@@ -2842,7 +2842,16 @@ const SCREENS = [
     await page.evaluate(() => { document.querySelector('#tsk-groups .tsk-ask').closest('.tsk-grp').scrollIntoView({ block: 'start' }); });
     await page.waitForTimeout(300);
   } },
-  { name: 'project-holdforyou-7797', owner: 'Mona Lisa', ...holdForYou7788('card') },   // kosmos#7797 item 2: the task card
+  { name: 'project-holdforyou-7797', owner: 'Mona Lisa', ...holdForYou7788('card') },
+  /* kosmos#8395: the same three places, with the agent's suggested answer beside the question. Shots only. */
+  ...['list', 'page', 'card'].map((where) => {
+    const base = holdForYou7788(where, 'Yes: $412 for 40 copies is in budget');
+    return { name: { list: 'tasks', page: 'task', card: 'project' }[where] + '-holdsuggest-8395', owner: 'Angel', ...base, verify: async (page, data) => {
+      if (base.verify) await base.verify(page, data);
+      const txt = await page.evaluate(() => document.body.innerText);
+      if (!txt.includes('$412 for 40 copies')) throw new Error('holdsuggest-8395 (' + where + '): the suggestion is not on the screen');
+    } };
+  }),   // kosmos#7797 item 2: the task card
   { name: 'projects-holdforyou-7797', owner: 'Mona Lisa', ...holdForYou7788('pill') },   // kosmos#7797 item 2: the Question pill
   /* #6923: a task closed as replaced by a later one, and the later one's page. Each screen adds its own pair of tasks,
      closes the first as replaced by the second, opens one of them, and closes both plainly after the shot. */
