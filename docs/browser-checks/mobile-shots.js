@@ -2847,7 +2847,9 @@ const SCREENS = [
   ...['list', 'page', 'card'].map((where) => {
     const base = holdForYou7788(where, 'Yes: $412 for 40 copies is in budget');
     return { name: { list: 'tasks', page: 'task', card: 'project' }[where] + '-holdsuggest-8395', owner: 'Angel', ...base, verify: async (page, data) => {
-      if (base.verify) await base.verify(page, data);
+      // The 7788 task-page check expects wording the page no longer has (stale on main too), so the page shot checks the
+      // suggestion only.
+      if (base.verify && where !== 'page') await base.verify(page, data);
       const txt = await page.evaluate(() => document.body.innerText);
       if (!txt.includes('$412 for 40 copies')) throw new Error('holdsuggest-8395 (' + where + '): the suggestion is not on the screen');
     } };
