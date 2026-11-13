@@ -108,5 +108,10 @@ that wording turns them red.
   names are looked at, a healthy one is adopted first, and only then is the first name's answer given. Test, with a
   control.
 - NITs fixed: ensureGuide's docblock names 'unclear' (worded by the page, not recorded by guidestate) and the new test
-  seams; its adoption path returns finishAdoptedGuide's avatarCopied; the test's em dash is —; the sentences say
+  seams; its adoption path returns finishAdoptedGuide's avatarCopied; the test spells the em dash as an escape; the sentences say
   "To free the name" (no "it" meaning two things).
+
+#### Iteration 5 (sonnet)
+- No BLOCKERs, WARNINGs or CONVENTIONs. NIT fixed: this plan had a literal em dash (written by a shell that expanded
+  an escape). NITs left: the birth-log read and the dependence on create's wording, both named above.
+- Converged.
