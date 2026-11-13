@@ -3159,9 +3159,60 @@ function guideNameStrict() {
  * that must not turn either into an error. The caller writes the once-ever flag
  * on `seeded: true`.
  */
-function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConnectedAccount, avatarDir, model } = {}) {
+/* kosmos#8484: the guide Kosmos already made under `shown`, or null. The seeded flag is the only thing that says a
+   guide exists, and it can be missing while the guide is healthy (its write failed, or the board stopped between the
+   create and the write). The seed then found "Josh" taken and made a SECOND guide, "Josh AI". So before any create,
+   each guide name is checked for the guide itself, by one of two things:
+   - its marker (.kosmos-setup-guide) in its folder, which only the seed writes;
+   - or, when the marker was never written, its birth record: the NEWEST created line for that machine name, if it is
+     the guide's (create.isAutoGuideBirth) and its id is the id the agent's profile carries now. Only the newest
+     line counts, so a person's own later agent under that name stays theirs; and a line whose id does not match the
+     profile (a torn line, or an older guide's folder reused) adopts nothing. The marker is then written.
+   { name, job } where name is the machine name and job is create.hasJob's answer. `deps` is TESTS ONLY. */
+function existingGuide(shown, { hasJob = (n) => create.hasJob(n), birthLog = () => create.createdLog() } = {}) {
+  let slug;
+  try { slug = create.slugFor(shown); } catch { return null; }
+  if (!slug) return null;
+  const dir = guideFolder(slug);
+  if (!dir || !fs.existsSync(dir)) return null;
+  let found = isGuideFolder(slug);
+  if (!found) {
+    let line = null;
+    try {
+      const lines = birthLog();
+      for (let i = lines.length - 1; i >= 0; i -= 1) {
+        const e = lines[i];
+        if (!e || (e.outcome !== create.OUTCOME.CREATED && e.outcome !== create.OUTCOME.PARTIAL)) continue;
+        let key = typeof e.slug === 'string' && e.slug ? e.slug : null;
+        if (!key) { try { key = create.slugFor(String(e.name || '')); } catch { key = null; } }
+        if (key === slug) { line = e; break; }
+      }
+    } catch { line = null; }
+    let id = null;
+    try { id = (store.readProfile(slug) || {}).id || null; } catch { id = null; }
+    found = Boolean(line && create.isAutoGuideBirth(line, module.exports) && line.id && id && line.id === id);
+    if (found) markGuideFolder(slug);
+  }
+  if (!found) return null;
+  let job = false;
+  try { job = hasJob(slug) === true; } catch { job = false; }
+  return { name: slug, job };
+}
+
+function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConnectedAccount, avatarDir, model, deps } = {}) {
   if (typeof createAgent !== 'function') return { seeded: false, reason: 'no createAgent provided' };
   if (setupAssistantSeeded()) return { seeded: false, reason: 'already seeded' };
+
+  /* kosmos#8484: a guide already made under either name is adopted, never made again. Both names are checked before
+     any create, so a guide under "Josh AI" (made when the person's own Josh held the first name) is found too.
+     A guide with no startup job cannot run: no flag is written for it (it would say "seeded" about a guide that
+     never answers), and no second guide is made beside it either. */
+  for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
+    const g = existingGuide(candidate, deps);
+    if (!g) continue;
+    if (!g.job) return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name };
+    return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked: isGuideFolder(g.name) };
+  }
 
 
   // A live agent needs a model. Gate on a connected account rather than create a
@@ -3479,10 +3530,13 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         /* hasConnectedAccount is already answered, more strictly, by usable() (any
            provider, create's own gate); the seed's default check is Claude-only and would
            refuse an OpenAI-only person, so it is bypassed here on purpose. */
-        const seed = seedSetupAssistant({ createAgent, hasConnectedAccount: () => true, avatarDir: deps.avatarDir, model });
+        const seed = seedSetupAssistant({ createAgent, hasConnectedAccount: () => true, avatarDir: deps.avatarDir, model,
+          deps: { ...(deps.hasJob ? { hasJob: deps.hasJob } : {}), ...(deps.birthLog ? { birthLog: deps.birthLog } : {}) } });   // kosmos#8484 seams, tests only
         if (seed && seed.seeded) {
           createdHere = true;
-          markSetupAssistantSeeded({ name: seed.name, via, provider: model.provider });
+          /* kosmos#8484: an adopted guide runs on whatever it was made with, which this model may not be, so its
+             record names no provider rather than a wrong one. */
+          markSetupAssistantSeeded(seed.adopted ? { name: seed.name, via, adopted: true } : { name: seed.name, via, provider: model.provider });
           lastFailedAt = 0;
           failures = 0;
           failedFingerprint = null;
@@ -3492,6 +3546,9 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         /* Both names taken: that is about the NAME, not the model, so the next model would
            be refused the same way after paying for its live check. Stop here. */
         if (/already an agent called/.test(String((seed && seed.reason) || ''))) { namesTaken = true; break; }
+        /* kosmos#8484: a guide that is there without a startup job is about the guide, not the model: stop too. Not
+           final like namesTaken, as a repair can give it its job back; the back-off then retries. */
+        if (seed && seed.guideWithoutJob) break;
         /* Refused on this model (its runner missing, say): try the next one. */
       }
       // A model listed but none usable (a dead sign-in, a failed live check) is its own gate,
@@ -3599,6 +3656,7 @@ module.exports = {
   RETRY_AFTER_MS,
   RETRY_MAX_MS,
   ensureGuide,
+  existingGuide,   // kosmos#8484
   resetEnsureGuideForTests,
   SETTING_DEFAULT,
   settingFrom,
