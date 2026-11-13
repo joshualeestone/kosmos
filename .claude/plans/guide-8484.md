@@ -49,3 +49,16 @@ that wording turns them red.
   josh-ai.
 - Controls: adoption off turns 7 of 8 red; the sentence off turns the 2 held tests red; the server pass-through off
   turns the end-to-end red.
+
+#### Iteration 1 (sonnet)
+- WARNING: a job look that FAILED (jobPresence 'unknown') read as "no job", so a working guide got "delete what was
+  left of it". Fixed: the job is 'yes' / 'no' (proven) / 'unknown'; unknown makes nothing, advises nothing, and is
+  looked at again next time. Test: unknown and a throwing look.
+- WARNING: an adopted guide may never have had its post-create steps (the board can stop after the create).
+  Fixed: finishAdoptedGuide runs refreshGuideGuards (what the board also runs at every start) and copies the picture
+  only when the guide has none. Test: the guards file appears on adoption.
+- WARNING: adoption waited behind the paid live model check. Fixed: ensureGuide asks adoptExisting first; a guide
+  on disk is adopted, or stops the seed, with no live check. Tests assert zero checks.
+- NITs fixed: the seed's docblock sits above the seed again; the two stop comments merged; the removed-list arm is
+  now tested with the real create and a real removal. Its sentence also read as a comma splice and every arm
+  repeated "which frees the name" after "To free it"; both fixed, and the Linux command form reads "To free it, run:".

@@ -10,7 +10,7 @@
  * - a person's own later agent under the name, or a line whose id does not match, adopts nothing;
  * - a guide with no startup job gets no flag and no second guide;
  * - a guide under the fallback name is found too.
- * The job is asked through a seam (create.hasJob is the platform's own look), so every arm runs on every platform.
+ * The job is asked through a seam (create.jobPresence is the platform's own look), so every arm runs on every platform.
  *
  *   node --test engine/setup-assistant.adopt-8484.test.js
  */
@@ -78,7 +78,7 @@ const seed = (createAgent, deps) => sa.seedSetupAssistant({ createAgent, hasConn
 test('kosmos#8484: a healthy guide with no seeded flag is adopted, and no second guide is made', () => {
   const g = agent(sa.GUIDE_NAME, { marked: true });
   const calls = [];
-  const r = seed(created(calls), { hasJob: () => true, birthLog: () => [] });
+  const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => [] });
   assert.equal(r.seeded, true, r.reason || '');
   assert.equal(r.adopted, true);
   assert.equal(r.name, g.slug);
@@ -86,7 +86,7 @@ test('kosmos#8484: a healthy guide with no seeded flag is adopted, and no second
   // CONTROL: with no guide there, the same call creates one.
   clean();
   const made = [];
-  const c = seed(created(made), { hasJob: () => true, birthLog: () => [] });
+  const c = seed(created(made), { jobPresence: () => 'yes', birthLog: () => [] });
   assert.equal(c.seeded, true);
   assert.equal(c.adopted, undefined);
   assert.deepEqual(made, [sa.GUIDE_NAME], 'CONTROL: no guide on disk did not create one');
@@ -98,7 +98,7 @@ test('kosmos#8484: ensureGuide writes the flag for an adopted guide, naming it a
   try {
     const calls = [];
     const deps = { enabled: true, settings: {}, listFor: (mod) => (mod === './accounts' ? [{ dir: '/h/.claude', isDefault: true }] : []),
-      connectable: async () => ({ ok: true }), liveDefault: async () => true, hasJob: () => true, birthLog: () => [] };
+      connectable: async () => ({ ok: true }), liveDefault: async () => true, jobPresence: () => 'yes', birthLog: () => [] };
     const r = await sa.ensureGuide({ createAgent: created(calls), deps });
     assert.equal(r.seeded, true, r.reason || '');
     assert.deepEqual(calls, []);
@@ -110,11 +110,40 @@ test('kosmos#8484: ensureGuide writes the flag for an adopted guide, naming it a
   } finally { fs.rmSync(sa.armPath(), { force: true }); }
 });
 
+test('kosmos#8484: ensureGuide adopts before any live model check, and re-applies the guide\'s guards', async () => {
+  const g = agent(sa.GUIDE_NAME, { marked: true });
+  const guard = path.join(g.dir, '.claude', 'settings.json');
+  assert.equal(fs.existsSync(guard), false, 'fixture: the guards are already there');
+  fs.writeFileSync(sa.armPath(), '{}\n');
+  try {
+    let checks = 0;
+    const deps = { enabled: true, settings: {}, jobPresence: () => 'yes', birthLog: () => [],
+      listFor: (mod) => (mod === './accounts' ? [{ dir: '/h/.claude', isDefault: true }] : []),
+      connectable: async () => { checks += 1; return { ok: false }; }, liveDefault: async () => false };
+    const r = await sa.ensureGuide({ createAgent: created([]), deps });
+    assert.equal(r.seeded, true, r.reason || '');
+    assert.equal(checks, 0, 'adopting a guide already on disk paid for a live model check');
+    assert.equal(fs.existsSync(guard), true, 'an adopted guide was left without its guards (a board can stop before they are written)');
+  } finally { fs.rmSync(sa.armPath(), { force: true }); }
+});
+
+test('kosmos#8484: a guide whose job could not be looked at is not adopted, not replaced, and not called broken', async () => {
+  agent(sa.GUIDE_NAME, { marked: true });
+  for (const look of [() => 'unknown', () => { throw new Error('unreadable'); }]) {
+    const calls = [];
+    const r = seed(created(calls), { jobPresence: look, birthLog: () => [] });
+    assert.equal(r.seeded, false);
+    assert.equal('because' in r, false, 'a guide that may be working was given "delete what was left of it" advice');
+    assert.deepEqual(calls, [], 'a second guide was made beside one whose job could not be checked');
+    assert.equal(sa.setupAssistantSeeded(), false);
+  }
+});
+
 test('kosmos#8484: a guide whose marker was never written is recognised by its newest birth line, and the marker is written', () => {
   const g = agent(sa.GUIDE_NAME);
   assert.equal(sa.isGuideFolder(g.slug), false, 'fixture: the marker is already there');
   const calls = [];
-  const r = seed(created(calls), { hasJob: () => true, birthLog: () => [guideBirth(g.slug, g.id)] });
+  const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => [guideBirth(g.slug, g.id)] });
   assert.equal(r.seeded, true, r.reason || '');
   assert.equal(r.adopted, true);
   assert.deepEqual(calls, []);
@@ -125,7 +154,7 @@ test('kosmos#8484: only the newest birth line counts, so a person\'s own later a
   const g = agent(sa.GUIDE_NAME);
   const calls = [];
   const lines = [guideBirth(g.slug, 'old-guide-id'), ownBirth(g.slug, g.id)];
-  const r = seed(created(calls), { hasJob: () => true, birthLog: () => lines });
+  const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => lines });
   assert.equal(r.adopted, undefined, 'the person\'s own Josh was adopted as the guide');
   assert.equal(sa.isGuideFolder(g.slug), false, 'the person\'s own folder was marked as the guide');
   assert.deepEqual(calls, [sa.GUIDE_NAME, sa.GUIDE_FALLBACK_NAME], 'the seed did not go on to the create, which refuses the held name and moves to the fallback');
@@ -133,7 +162,7 @@ test('kosmos#8484: only the newest birth line counts, so a person\'s own later a
   clean();
   const g2 = agent(sa.GUIDE_NAME);
   const refusedLater = { ...ownBirth(g2.slug, null), outcome: create.OUTCOME.REFUSED };
-  const r2 = seed(created([]), { hasJob: () => true, birthLog: () => [guideBirth(g2.slug, g2.id), refusedLater] });
+  const r2 = seed(created([]), { jobPresence: () => 'yes', birthLog: () => [guideBirth(g2.slug, g2.id), refusedLater] });
   assert.equal(r2.adopted, true, 'a refused create after the guide hid the guide');
 });
 
@@ -142,35 +171,35 @@ test('kosmos#8484: a birth line whose id is not the profile\'s adopts nothing (a
   for (const [why, line] of [['another id', guideBirth(g.slug, 'not-this-agent')], ['no id', guideBirth(g.slug, null)],
     ['partial, which carries no id', guideBirth(g.slug, null, { outcome: create.OUTCOME.PARTIAL })]]) {
     const calls = [];
-    const r = seed(created(calls), { hasJob: () => true, birthLog: () => [line] });
+    const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => [line] });
     assert.equal(r.adopted, undefined, `${why}: adopted`);
     assert.equal(sa.isGuideFolder(g.slug), false, `${why}: marked`);
     fs.rmSync(sa.flagPath(), { force: true });
   }
   // CONTROL: the same line with the profile's id adopts.
-  assert.equal(seed(created([]), { hasJob: () => true, birthLog: () => [guideBirth(g.slug, g.id)] }).adopted, true);
+  assert.equal(seed(created([]), { jobPresence: () => 'yes', birthLog: () => [guideBirth(g.slug, g.id)] }).adopted, true);
 });
 
-test('kosmos#8484: a guide with no startup job gets no flag and no second guide, and ensureGuide asks no other model', async () => {
+test('kosmos#8484: a guide whose job is PROVEN gone gets no flag and no second guide, and ensureGuide pays no live check', async () => {
   agent(sa.GUIDE_NAME, { marked: true });
   const calls = [];
-  const r = seed(created(calls), { hasJob: () => false, birthLog: () => [] });
+  const r = seed(created(calls), { jobPresence: () => 'no', birthLog: () => [] });
   assert.equal(r.seeded, false);
   assert.match(r.reason, /has no startup job, so it cannot run/);
   assert.deepEqual(calls, [], 'a second guide was made beside one with no job');
   assert.equal(sa.setupAssistantSeeded(), false);
-  // A job that cannot be looked at (hasJob throws) is not a job either.
-  assert.equal(seed(created(calls), { hasJob: () => { throw new Error('unreadable'); }, birthLog: () => [] }).seeded, false);
-  assert.deepEqual(calls, []);
+
   fs.writeFileSync(sa.armPath(), '{}\n');
   try {
     let checks = 0;
-    const deps = { enabled: true, settings: {}, hasJob: () => false, birthLog: () => [],
+    const deps = { enabled: true, settings: {}, jobPresence: () => 'no', birthLog: () => [],
       listFor: (mod) => ({ './accounts': [{ dir: '/h/.claude', isDefault: true }], './openaiaccounts': [{ dir: '/h/.codex', isDefault: false }] }[mod] || []),
       connectable: async () => { checks += 1; return { ok: true }; }, liveDefault: async () => true };
     const e = await sa.ensureGuide({ createAgent: created(calls), deps });
     assert.equal(e.seeded, false);
-    assert.equal(checks, 1, 'a guide without a job went on to live-check the next model');
+    assert.equal(e.state, 'refused');
+    assert.match(e.because || '', /^Your Kosmos Guide, Josh, is on this computer but is not set to start, so Kosmos did not make another\./);
+    assert.equal(checks, 0, 'a guide already on disk waited behind a live model check');
     assert.equal(sa.setupAssistantSeeded(), false, 'the flag was written for a guide that cannot run');
     assert.deepEqual(calls, []);
   } finally { fs.rmSync(sa.armPath(), { force: true }); }
@@ -180,16 +209,16 @@ test('kosmos#8484: a guide under the fallback name is found before any create', 
   agent(sa.GUIDE_NAME);   // the person's own Josh: no marker, no guide birth
   const g = agent(sa.GUIDE_FALLBACK_NAME, { marked: true });
   const calls = [];
-  const r = seed(created(calls), { hasJob: () => true, birthLog: () => [] });
+  const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => [] });
   assert.equal(r.adopted, true, r.reason || '');
   assert.equal(r.name, g.slug);
   assert.deepEqual(calls, [], 'a create was asked while the guide stood under the fallback name');
 });
 
 test('kosmos#8484: a marker with no folder behind it, or no folder at all, is not a guide', () => {
-  assert.equal(sa.existingGuide(sa.GUIDE_NAME, { hasJob: () => true, birthLog: () => [] }), null);
+  assert.equal(sa.existingGuide(sa.GUIDE_NAME, { jobPresence: () => 'yes', birthLog: () => [] }), null);
   const g = agent(sa.GUIDE_NAME, { marked: true });
-  assert.deepEqual(sa.existingGuide(sa.GUIDE_NAME, { hasJob: () => true, birthLog: () => [] }), { name: g.slug, job: true }, 'CONTROL');
+  assert.deepEqual(sa.existingGuide(sa.GUIDE_NAME, { jobPresence: () => 'yes', birthLog: () => [] }), { name: g.slug, job: 'yes' }, 'CONTROL');
 });
 
 /* Part 3: a guide name held by a leftover. These use create's REAL refusal (dry run, nothing is written), so a change
@@ -201,15 +230,15 @@ test('kosmos#8484: a guide name held by a leftover folder says how to free it, n
   fs.mkdirSync(create.workerDir(slug), { recursive: true });   // a folder with no marker, no profile and no birth line
   try {
     const calls = [];
-    const r = seed(realCreate(calls), { hasJob: () => false, birthLog: () => [] });
+    const r = seed(realCreate(calls), { jobPresence: () => 'no', birthLog: () => [] });
     assert.equal(r.seeded, false);
     assert.deepEqual(calls, [sa.GUIDE_NAME], 'a leftover folder moved the seed on to the fallback name (behaviour this card leaves alone)');
     assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. There is already a folder for an agent called Josh\./);
-    assert.match(r.because, /To free it, delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name\. Then choose Set it up now\.$/);
-    assert.doesNotMatch(r.because, /Pick another name|try again in a moment|—/i);
+    assert.match(r.because, /To free it, delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab\. Then choose Set it up now\.$/);
+    assert.doesNotMatch(r.because, /Pick another name|try again in a moment|which frees the name|—/i);
     fs.writeFileSync(sa.armPath(), '{}\n');
     let checks = 0;
-    const deps = { enabled: true, settings: {}, hasJob: () => false, birthLog: () => [],
+    const deps = { enabled: true, settings: {}, jobPresence: () => 'no', birthLog: () => [],
       listFor: (mod) => ({ './accounts': [{ dir: '/h/.claude', isDefault: true }], './openaiaccounts': [{ dir: '/h/.codex', isDefault: false }] }[mod] || []),
       connectable: async () => { checks += 1; return { ok: true }; }, liveDefault: async () => true };
     const e = await sa.ensureGuide({ createAgent: realCreate([]), deps, explicit: true });
@@ -225,7 +254,7 @@ test('kosmos#8484: a guide name held by a job with no folder says so in create\'
   fs.mkdirSync(path.dirname(job), { recursive: true });
   fs.writeFileSync(job, process.platform === 'linux' ? '[Unit]\n' : '<plist/>');
   try {
-    const r = seed(realCreate([]), { hasJob: () => true, birthLog: () => [] });
+    const r = seed(realCreate([]), { jobPresence: () => 'yes', birthLog: () => [] });
     if (process.platform === 'win32') return;   // create reads a plist path there; the Windows rule is #8466's
     assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Something called Josh is still set to start on this computer, though there is no folder for it\. To free it, /);
     assert.match(r.because, / Then choose Set it up now\.$/);
@@ -234,9 +263,33 @@ test('kosmos#8484: a guide name held by a job with no folder says so in create\'
 });
 
 test('kosmos#8484: any other refusal keeps its old wording (no sentence), so the page still says what it said', () => {
-  const r = seed(refusedWith('we could not find Claude Code on this computer'), { hasJob: () => true, birthLog: () => [] });
+  const r = seed(refusedWith('we could not find Claude Code on this computer'), { jobPresence: () => 'yes', birthLog: () => [] });
   assert.equal(r.seeded, false);
   assert.equal('because' in r, false, 'a refusal that clears by itself was given a "free the name" sentence');
   assert.equal(sa.heldSentenceForTests('Josh', 'there is already an agent called Josh.'), null, 'CONTROL: a real agent holding the name is names-taken, not this');
 });
 function refusedWith(because) { return () => ({ outcome: create.OUTCOME.REFUSED, because }); }
+
+test('kosmos#8484: a guide name on the removed list says how to free it, in create\'s own words, with no other name offered', () => {
+  const remove = require('./remove');
+  const g = agent(sa.GUIDE_NAME);   // the person's own Josh, then removed (a plain remove deletes nothing on disk)
+  remove.setRunner(() => ({ ok: true, stdout: '' }));   // a stand-in launchctl, so the removal is recorded (dry run records nothing)
+  require('./status').setPaneSource(() => '');
+  let rec;
+  try { rec = remove.remove(g.slug); } finally { remove.setRunner(null); }
+  assert.notEqual(rec.outcome, remove.OUTCOME.REFUSED, rec.because);
+  try {
+    assert.equal(remove.isRemoved(g.slug), true, 'fixture: not on the removed list');
+    const r = seed(realCreate([]), { jobPresence: () => 'no', birthLog: () => [] });
+    assert.equal(r.seeded, false);
+    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Josh is on your removed list\. /, r.reason);
+    assert.match(r.because, /at the bottom of the Agents tab, or delete what was left of it there to free the name\. Then choose Set it up now\.$/);
+    assert.doesNotMatch(r.because, /pick a different name|Pick another name/i);
+  } finally { try { remove.forget(g.slug); } catch { /* best effort */ } }
+});
+
+test('kosmos#8484: the Linux job-only refusal (a command, not a page) reads as one instruction', () => {
+  const linux = "something called Josh is still set to start on this computer, though there is no folder for it. Pick another name, or free it with: systemctl --user disable --now 'kosmos-josh.service' and then delete '/h/kosmos-josh.service'.";
+  assert.equal(sa.heldSentenceForTests('Josh', linux),
+    "Kosmos did not set up the Kosmos Guide, because the name Josh is in use. Something called Josh is still set to start on this computer, though there is no folder for it. To free it, run: systemctl --user disable --now 'kosmos-josh.service' and then delete '/h/kosmos-josh.service'. Then choose Set it up now.");
+});

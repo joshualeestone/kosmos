@@ -3148,17 +3148,6 @@ function guideNameStrict() {
   return rec && typeof rec.name === 'string' && rec.name ? rec.name : null;
 }
 
-/*
- * Seed the setup assistant if it has never been seeded. Returns:
- *   { seeded: true, name, avatarCopied, marked } -- created
- *   { seeded: false, reason: '<why>' }            -- did not create (all benign)
- *
- * `model` ({ provider, account }) picks what it runs on; ensureGuide passes the
- * first connected one. NEVER throws: its automatic caller (ensureGuide) runs at
- * Giddy Up, which has already succeeded, and from a sweep; a helper is a nicety
- * that must not turn either into an error. The caller writes the once-ever flag
- * on `seeded: true`.
- */
 /* kosmos#8484: the guide Kosmos already made under `shown`, or null. The seeded flag is the only thing that says a
    guide exists, and it can be missing while the guide is healthy (its write failed, or the board stopped between the
    create and the write). The seed then found "Josh" taken and made a SECOND guide, "Josh AI". So before any create,
@@ -3168,8 +3157,9 @@ function guideNameStrict() {
      the guide's (create.isAutoGuideBirth) and its id is the id the agent's profile carries now. Only the newest
      line counts, so a person's own later agent under that name stays theirs; and a line whose id does not match the
      profile (a torn line, or an older guide's folder reused) adopts nothing. The marker is then written.
-   { name, job } where name is the machine name and job is create.hasJob's answer. `deps` is TESTS ONLY. */
-function existingGuide(shown, { hasJob = (n) => create.hasJob(n), birthLog = () => create.createdLog() } = {}) {
+   { name, job } where name is the machine name and job is 'yes', 'no' (a PROVEN absence) or 'unknown' (the look
+   failed), from create.jobPresence. `deps` is TESTS ONLY. */
+function existingGuide(shown, { jobPresence = (n) => create.jobPresence(n), birthLog = () => create.createdLog() } = {}) {
   let slug;
   try { slug = create.slugFor(shown); } catch { return null; }
   if (!slug) return null;
@@ -3194,8 +3184,8 @@ function existingGuide(shown, { hasJob = (n) => create.hasJob(n), birthLog = () 
     if (found) markGuideFolder(slug);
   }
   if (!found) return null;
-  let job = false;
-  try { job = hasJob(slug) === true; } catch { job = false; }
+  let job = 'unknown';
+  try { const j = jobPresence(slug); job = j === 'yes' || j === 'no' ? j : 'unknown'; } catch { job = 'unknown'; }
   return { name: slug, job };
 }
 
@@ -3211,29 +3201,65 @@ function heldSentence(shown, because) {
   const s = String(because || '');
   if (!HELD_BY_LEFTOVER.test(s)) return null;
   const how = s.replace(/^[a-z]/, (c) => c.toUpperCase())
+    .replace(/Pick another name, or free it with: /, 'To free it, run: ')   // the Linux job-only form
     .replace(/Pick another name, or ([a-z])/, (m, c) => 'To free it, ' + c)
-    .replace(/, or pick a different name\./, '.');
+    .replace(/, which frees the name\.$/, '.')   // "To free it" already says it
+    // The removed-list sentence lists three choices; with the third gone, the second takes the "or".
+    .replace(/, delete what was left of it there to free the name, or pick a different name\./, ', or delete what was left of it there to free the name.');
   return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${how} Then choose Set it up now.`;
 }
 
+
+/* kosmos#8484: a guide already made under either name, as the seed's answer, or null when there is none. Both names
+   are checked, so a guide under "Josh AI" (made when the person's own Josh held the first name) is found too.
+   - with its startup job: adopted ({ seeded: true, adopted: true }), never made again;
+   - with its job PROVEN gone: no flag (it would say "seeded" about a guide that never answers), no second guide, and
+     a sentence saying how to clear it;
+   - with a job that could not be looked at: nothing made and nothing advised (telling a person to delete a guide
+     that may be working is the worse error); the next try looks again.
+   No model is needed, so ensureGuide asks this before any live check. */
+function adoptExisting(deps) {
+  for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
+    const g = existingGuide(candidate, deps);
+    if (!g) continue;
+    if (g.job === 'yes') return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked: isGuideFolder(g.name) };
+    if (g.job === 'no') {
+      return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
+        because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
+    }
+    return { seeded: false, reason: `could not check whether the setup guide ${g.name} has its startup job`, guideUnchecked: g.name };
+  }
+  return null;
+}
+
+/* kosmos#8484: what a guide made before this board ran may have missed (the board can stop after the create and
+   before the post-create steps): the guide's guards and secrets line (refreshGuideGuards, which the board also runs at
+   every start), and its picture when it has none. A picture already there is never replaced. Best-effort. */
+function finishAdoptedGuide(name, avatarDir) {
+  const out = { guarded: false, avatarCopied: false };
+  try { out.guarded = refreshGuideGuards({ name }).guarded === true; } catch { /* the start-time refresh tries again */ }
+  try { if (!store.avatarPath(name)) out.avatarCopied = copyGuideAvatar(name, avatarDir); } catch { /* initials */ }
+  return out;
+}
+
+/*
+ * Seed the setup assistant if it has never been seeded. Returns:
+ *   { seeded: true, name, avatarCopied, marked } -- created
+ *   { seeded: false, reason: '<why>' }            -- did not create (all benign)
+ *
+ * `model` ({ provider, account }) picks what it runs on; ensureGuide passes the
+ * first connected one. NEVER throws: its automatic caller (ensureGuide) runs at
+ * Giddy Up, which has already succeeded, and from a sweep; a helper is a nicety
+ * that must not turn either into an error. The caller writes the once-ever flag
+ * on `seeded: true`.
+ */
 function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConnectedAccount, avatarDir, model, deps } = {}) {
   if (typeof createAgent !== 'function') return { seeded: false, reason: 'no createAgent provided' };
   if (setupAssistantSeeded()) return { seeded: false, reason: 'already seeded' };
 
-  /* kosmos#8484: a guide already made under either name is adopted, never made again. Both names are checked before
-     any create, so a guide under "Josh AI" (made when the person's own Josh held the first name) is found too.
-     A guide with no startup job cannot run: no flag is written for it (it would say "seeded" about a guide that
-     never answers), and no second guide is made beside it either. */
-  for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
-    const g = existingGuide(candidate, deps);
-    if (!g) continue;
-    if (!g.job) {
-      return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
-        because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
-    }
-    return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked: isGuideFolder(g.name) };
-  }
-
+  /* kosmos#8484: a guide already made is adopted, or stops the seed, before any create (adoptExisting). */
+  const pre = adoptExisting(deps);
+  if (pre) return pre.seeded ? { ...pre, ...finishAdoptedGuide(pre.name, avatarDir) } : pre;
 
   // A live agent needs a model. Gate on a connected account rather than create a
   // KeepAlive agent that would loop on auth failure (see the header note).
@@ -3537,6 +3563,18 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
   if (!wanted) return Promise.resolve({ seeded: false, state: 'off', reason: 'the person turned setup assistance off' });
   /* #4405: the person asking for it (and not switched off) arms the install, so a model connected later still makes one. */
   if (explicit) armSetupAssistant();
+  /* kosmos#8484: a guide already on this computer needs no model, so it is found before the paid live check below.
+     Adopted, the flag is written (naming it, no provider: it runs on whatever it was made with). Otherwise nothing is
+     made, and a guide whose job is proven gone says how to clear it. No back-off: the look is a few file reads. */
+  const seedDeps = { ...(deps.jobPresence ? { jobPresence: deps.jobPresence } : {}), ...(deps.birthLog ? { birthLog: deps.birthLog } : {}) };   // tests only
+  const pre = adoptExisting(seedDeps);
+  if (pre && pre.seeded) {
+    createdHere = true;
+    markSetupAssistantSeeded({ name: pre.name, via, adopted: true });
+    finishAdoptedGuide(pre.name, deps.avatarDir);
+    return Promise.resolve({ ...pre, state: 'seeded' });
+  }
+  if (pre) return Promise.resolve({ seeded: false, state: 'refused', reason: pre.reason, ...(pre.because ? { because: pre.because } : {}) });
   const listed = listedModels(deps);
   if (!listed.rows.length) return Promise.resolve({ seeded: false, state: 'no-model', reason: 'no model connected yet' });
   const changed = failedFingerprint !== null && listed.fingerprint !== failedFingerprint;
@@ -3553,13 +3591,10 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         /* hasConnectedAccount is already answered, more strictly, by usable() (any
            provider, create's own gate); the seed's default check is Claude-only and would
            refuse an OpenAI-only person, so it is bypassed here on purpose. */
-        const seed = seedSetupAssistant({ createAgent, hasConnectedAccount: () => true, avatarDir: deps.avatarDir, model,
-          deps: { ...(deps.hasJob ? { hasJob: deps.hasJob } : {}), ...(deps.birthLog ? { birthLog: deps.birthLog } : {}) } });   // kosmos#8484 seams, tests only
+        const seed = seedSetupAssistant({ createAgent, hasConnectedAccount: () => true, avatarDir: deps.avatarDir, model, deps: seedDeps });
         if (seed && seed.seeded) {
           createdHere = true;
-          /* kosmos#8484: an adopted guide runs on whatever it was made with, which this model may not be, so its
-             record names no provider rather than a wrong one. */
-          markSetupAssistantSeeded(seed.adopted ? { name: seed.name, via, adopted: true } : { name: seed.name, via, provider: model.provider });
+          markSetupAssistantSeeded(seed.adopted ? { name: seed.name, via, adopted: true } : { name: seed.name, via, provider: model.provider });   // kosmos#8484: adopted, no provider
           lastFailedAt = 0;
           failures = 0;
           failedFingerprint = null;
@@ -3569,10 +3604,9 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         /* Both names taken: that is about the NAME, not the model, so the next model would
            be refused the same way after paying for its live check. Stop here. */
         if (/already an agent called/.test(String((seed && seed.reason) || ''))) { namesTaken = true; break; }
-        /* kosmos#8484: a guide that is there without a startup job is about the guide, not the model: stop too. Not
-           final like namesTaken, as a repair can give it its job back; the back-off then retries. */
-        /* And a name held by a leftover: that too is about the name, so the next model would be refused the same way. */
-        if (seed && (seed.guideWithoutJob || seed.because)) break;
+        /* kosmos#8484: and a name held by a leftover (seed.because) or a guide found between the look above and here:
+           also about the name, so stop. Not final like namesTaken: clearing the leftover frees it. */
+        if (seed && (seed.because || seed.guideWithoutJob || seed.guideUnchecked)) break;
         /* Refused on this model (its runner missing, say): try the next one. */
       }
       // A model listed but none usable (a dead sign-in, a failed live check) is its own gate,
