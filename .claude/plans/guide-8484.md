@@ -84,3 +84,17 @@ that wording turns them red.
 - Found while fixing: a cleanup called remove.forget, which does not exist (the try swallowed it), so a removal
   leaked into later tests. The tests now clear the removed list in clean(). The same call sits in an older #7825 test
   (engine/delete-leftover.test.js); left alone, outside this branch.
+
+#### Final validation 1 (after iteration 3 converged): 28925 tests, 2 failed, both guards on this branch
+- [BLOCKER] final-validation: engine.reachable.test.js, heldSentenceForTests exported and reachable from nowhere.
+  Fixed: excused as a test seam with its reason, as its neighbours are.
+- [BLOCKER] final-validation: engine/windows-tests-1777.test.js, the new test file branched on a win32 host and
+  nothing runs it on Windows. Fixed: the one Windows branch is now skipOnWin32 with the kosmos#8378 exception reason
+  (what it checks exists on Windows; the arm is owed by kosmos#8466), and the file is in HOST_BRANCH_EXCLUDED.
+  So this file does not run on Windows yet; its Windows arm comes with #8466.
+
+#### Iteration 3 (sonnet)
+- WARNING, DEFERRED: a removed guide with no flag is refused every sweep with no back-off, and "Put it back" might
+  need the flag. Read: the refusal is a few file reads; "Show removed agents" lists it without the flag (the board
+  hides the guide row only by the flag's name, guideMarkName), and once put back the next sweep adopts it.
+- NIT: a literal em dash in a negative test assertion. NIT: the birth-log read (as iteration 2).

@@ -35,6 +35,7 @@ const sa = require('./setup-assistant');
 const create = require('./create');
 const store = require('./store');
 const instructions = require('./instructions');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
 
 test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
 
@@ -280,14 +281,13 @@ test('kosmos#8484: a guide name held by a leftover folder says how to free it, n
   } finally { fs.rmSync(create.workerDir(slug), { recursive: true, force: true }); fs.rmSync(sa.armPath(), { force: true }); }
 });
 
-test('kosmos#8484: a guide name held by a job with no folder says so in create\'s own platform words', () => {
+test('kosmos#8484: a guide name held by a job with no folder says so in create\'s own platform words', { skip: skipOnWin32('what it checks exists on Windows (a startup job with no folder is a Scheduled Task there), but create reads a plist path on Windows until kosmos#8466 lands its Windows rule, which owes this arm') }, () => {
   const slug = create.slugFor(sa.GUIDE_NAME);
   const job = process.platform === 'linux' ? require('./linuxjob').unitPath(slug) : create.plistPath(slug);
   fs.mkdirSync(path.dirname(job), { recursive: true });
   fs.writeFileSync(job, process.platform === 'linux' ? '[Unit]\n' : '<plist/>');
   try {
     const r = seed(realCreate([]), { jobPresence: () => 'yes', birthLog: () => [] });
-    if (process.platform === 'win32') return;   // create reads a plist path there; the Windows rule is #8466's
     assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Something called Josh is still set to start on this computer, though there is no folder for it\. To free it, /);
     assert.match(r.because, / Then choose Set it up now\.$/);
     assert.doesNotMatch(r.because, /Pick another name/);
