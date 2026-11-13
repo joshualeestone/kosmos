@@ -13,19 +13,25 @@ On macOS and Linux (the logic is platform-free; the job look is create.hasJob):
 
 ## Change
 - engine/setup-assistant.js
-  - `existingGuide(shown, deps)`: the folder must exist; then the marker, or the NEWEST created/partial birth line for
-    the machine name that is create.isAutoGuideBirth and whose id equals the profile id (then the marker is written).
-    Returns { name, job }.
-  - `seedSetupAssistant`: checks both names with existingGuide before any create. Found with a job: `{ seeded: true,
-    adopted: true }`. Found without: no flag, no create, `guideWithoutJob` and a `because` sentence.
-  - `heldSentence`: for create's three leftover refusals (folder only, job only, removed list), a sentence built from
-    create's own words with "Pick another name" taken out. Returned as `because` on the seed's refusal.
-  - `ensureGuide`: an adopted guide's flag names it with `adopted: true` and no provider; a guide without a job or a
-    held name stops at the first model (no live check on the next); `because` is carried on the refusal.
-  - Test seams `deps.hasJob` and `deps.birthLog` (tests only), passed from ensureGuide to the seed.
+  - `existingGuide(shown, deps)`, a read: the folder must exist; then the marker, or the NEWEST created/partial birth
+    line for the machine name that is create.isAutoGuideBirth and whose id equals the profile id. Returns
+    { name, job: 'yes' | 'no' (proven) | 'unknown', byBirth }.
+  - `adoptExisting(deps)`, both names: on the removed list, no adoption and no second guide (a sentence to put it
+    back); job 'yes', adopted (and the marker written when it was known by its birth line); job 'no', no flag, no
+    second guide, a sentence to clear it; job 'unknown', state 'unclear', nothing made and nothing advised.
+  - `finishAdoptedGuide`: refreshGuideGuards (also run at every board start) and the picture only when there is none.
+  - `seedSetupAssistant` asks adoptExisting before any create.
+  - `heldSentence`: for create's leftover refusals (folder only; job only with no folder, both platform forms;
+    removed list), a sentence without "Pick another name". The removed-list form names only deleting, since putting
+    the agent back keeps the name taken. create's "removing it did not work. Pick another name for now." is left as it
+    was (null): nothing here can free that name.
+  - `ensureGuide` asks adoptExisting BEFORE the paid live model check; an adopted guide's flag names it with
+    `adopted: true` and no provider. A held name, a removed guide, or an unchecked job stops at the first model.
+    `because` is carried on the refusal.
+  - Test seams `deps.jobPresence` and `deps.birthLog` (tests only).
 - engine/create.js: exports `isAutoGuideBirth`.
 - server.js: the Settings ON reply passes `guide.because` when the refusal carries one; web/index.html already shows
-  `made.because` for a `refused` state, so the page needs no change.
+  `made.because` for a `refused` state, and its own sentence for `unclear`, so the page needs no change.
 
 ## Decided, and what was rejected
 - State 3 (half-made) is worded, not adopted: every partial create rolls back and writes no profile, so a half-made
@@ -42,13 +48,14 @@ The page sentence depends on create's refusal wording. The tests call the real c
 that wording turns them red.
 
 ## Tests
-- engine/setup-assistant.adopt-8484.test.js (11): adopt by marker; flag record; adopt by birth line; newest line only
-  (a person's later agent, a refused line after); id mismatch, no id, partial with no id; no job (no flag, one live
-  check); fallback name; no folder; held folder and held job with real create; other refusals unchanged.
+- engine/setup-assistant.adopt-8484.test.js (16): adopt by marker; flag record; adopt before any live check, guards
+  re-applied; by birth line; newest line only; id mismatch, no id, partial; job proven gone; job unknown or unreadable
+  (unclear, no advice); removed guide; fallback name; no folder; held folder, held job and removed list with the real
+  create; the Linux command form; other refusals unchanged, including "Pick another name for now".
 - server.asbrow-4405.test.js: Settings ON with a leftover josh folder replies refused with the sentence, no flag, no
   josh-ai.
-- Controls: adoption off turns 7 of 8 red; the sentence off turns the 2 held tests red; the server pass-through off
-  turns the end-to-end red.
+- Controls: adoption off turns 7 of 8 red; the sentence off turns the held tests red; the server pass-through off
+  turns the end-to-end red; the removed check off turns the removed-guide test red.
 
 #### Iteration 1 (sonnet)
 - WARNING: a job look that FAILED (jobPresence 'unknown') read as "no job", so a working guide got "delete what was
@@ -62,3 +69,18 @@ that wording turns them red.
 - NITs fixed: the seed's docblock sits above the seed again; the two stop comments merged; the removed-list arm is
   now tested with the real create and a real removal. Its sentence also read as a comma splice and every arm
   repeated "which frees the name" after "To free it"; both fixed, and the Linux command form reads "To free it, run:".
+
+#### Iteration 2 (opus)
+- WARNING: a removed guide (its plist stays on disk) with no flag was adopted and reported set up, then not found.
+  Fixed: adoptExisting checks the removed list first; no adoption, no second guide, a sentence to put it back.
+- WARNING: the job pattern also matched create's "removing it did not work. Pick another name for now.", which no
+  rewrite fixes. Fixed: the pattern is the no-folder form only; that refusal keeps its old wording. Test added.
+- WARNING: the removed-list sentence offered putting the agent back, which keeps the name taken. Fixed: its own
+  sentence, deleting only.
+- NITs fixed: an unchecked job answers 'unclear' (the page's could-not-tell sentence); the marker is written by
+  adoptExisting only when it adopts; a test title. NIT left: existingGuide reads the whole birth log when a folder
+  under a guide name has no marker, once a minute on the sweep; it is one file read and was judged cheap.
+- CONVENTION fixed: this plan's Change and Tests now match the code.
+- Found while fixing: a cleanup called remove.forget, which does not exist (the try swallowed it), so a removal
+  leaked into later tests. The tests now clear the removed list in clean(). The same call sits in an older #7825 test
+  (engine/delete-leftover.test.js); left alone, outside this branch.

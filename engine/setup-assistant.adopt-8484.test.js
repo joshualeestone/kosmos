@@ -64,6 +64,7 @@ function agent(shown, { marked = false } = {}) {
 }
 function clean() {
   fs.rmSync(sa.flagPath(), { force: true });
+  fs.rmSync(path.join(store.ROOT, 'removed.json'), { force: true });   // the removed list (engine/remove.js REMOVED_FILENAME)
   for (const shown of [sa.GUIDE_NAME, sa.GUIDE_FALLBACK_NAME]) {
     const slug = create.slugFor(shown);
     fs.rmSync(path.dirname(instructions.fileFor(slug)), { recursive: true, force: true });
@@ -137,6 +138,37 @@ test('kosmos#8484: a guide whose job could not be looked at is not adopted, not 
     assert.deepEqual(calls, [], 'a second guide was made beside one whose job could not be checked');
     assert.equal(sa.setupAssistantSeeded(), false);
   }
+  // Through ensureGuide it is 'unclear', which the page words as "could not tell whether a Kosmos Guide is already here".
+  fs.writeFileSync(sa.armPath(), '{}\n');
+  try {
+    const deps = { enabled: true, settings: {}, jobPresence: () => 'unknown', birthLog: () => [],
+      listFor: (mod) => (mod === './accounts' ? [{ dir: '/h/.claude', isDefault: true }] : []), connectable: async () => ({ ok: true }), liveDefault: async () => true };
+    const e = await sa.ensureGuide({ createAgent: created([]), deps });
+    assert.equal(e.state, 'unclear');
+    assert.equal('because' in e, false);
+  } finally { fs.rmSync(sa.armPath(), { force: true }); }
+});
+
+test('kosmos#8484: a guide the person removed is not adopted as here, and none is made beside it', async () => {
+  const remove = require('./remove');
+  const g = agent(sa.GUIDE_NAME, { marked: true });
+  remove.setRunner(() => ({ ok: true, stdout: '' }));
+  require('./status').setPaneSource(() => '');
+  let rec;
+  try { rec = remove.remove(g.slug); } finally { remove.setRunner(null); }
+  assert.notEqual(rec.outcome, remove.OUTCOME.REFUSED, rec.because);
+  fs.writeFileSync(sa.armPath(), '{}\n');
+  try {
+    assert.equal(remove.isRemoved(g.slug), true, 'fixture: not on the removed list');
+    const calls = [];
+    const deps = { enabled: true, settings: {}, jobPresence: () => 'yes', birthLog: () => [],
+      listFor: (mod) => (mod === './accounts' ? [{ dir: '/h/.claude', isDefault: true }] : []), connectable: async () => ({ ok: true }), liveDefault: async () => true };
+    const e = await sa.ensureGuide({ createAgent: created(calls), deps });
+    assert.equal(e.seeded, false, 'a removed guide was reported as set up');
+    assert.equal(e.because, 'Your Kosmos Guide, Josh, is on your removed list, so Kosmos did not make another. Put it back from "Show removed agents" at the bottom of the Agents tab.');
+    assert.equal(sa.setupAssistantSeeded(), false);
+    assert.deepEqual(calls, [], 'a second guide was made beside a removed one');
+  } finally { fs.rmSync(sa.armPath(), { force: true }); }
 });
 
 test('kosmos#8484: a guide whose marker was never written is recognised by its newest birth line, and the marker is written', () => {
@@ -215,10 +247,10 @@ test('kosmos#8484: a guide under the fallback name is found before any create', 
   assert.deepEqual(calls, [], 'a create was asked while the guide stood under the fallback name');
 });
 
-test('kosmos#8484: a marker with no folder behind it, or no folder at all, is not a guide', () => {
+test('kosmos#8484: no folder under the name is not a guide', () => {
   assert.equal(sa.existingGuide(sa.GUIDE_NAME, { jobPresence: () => 'yes', birthLog: () => [] }), null);
   const g = agent(sa.GUIDE_NAME, { marked: true });
-  assert.deepEqual(sa.existingGuide(sa.GUIDE_NAME, { jobPresence: () => 'yes', birthLog: () => [] }), { name: g.slug, job: 'yes' }, 'CONTROL');
+  assert.deepEqual(sa.existingGuide(sa.GUIDE_NAME, { jobPresence: () => 'yes', birthLog: () => [] }), { name: g.slug, job: 'yes', byBirth: false }, 'CONTROL');
 });
 
 /* Part 3: a guide name held by a leftover. These use create's REAL refusal (dry run, nothing is written), so a change
@@ -267,10 +299,13 @@ test('kosmos#8484: any other refusal keeps its old wording (no sentence), so the
   assert.equal(r.seeded, false);
   assert.equal('because' in r, false, 'a refusal that clears by itself was given a "free the name" sentence');
   assert.equal(sa.heldSentenceForTests('Josh', 'there is already an agent called Josh.'), null, 'CONTROL: a real agent holding the name is names-taken, not this');
+  // create's other "still set to start" refusal ends "Pick another name for now", which no rewrite here can fix.
+  assert.equal(sa.heldSentenceForTests('Josh', 'something called Josh is still set to start on this computer from a leftover file, and removing it did not work. Pick another name for now.'), null,
+    'a refusal that only offers another name was turned into a guide sentence that still tells the person to pick a name');
 });
 function refusedWith(because) { return () => ({ outcome: create.OUTCOME.REFUSED, because }); }
 
-test('kosmos#8484: a guide name on the removed list says how to free it, in create\'s own words, with no other name offered', () => {
+test('kosmos#8484: a guide name on the removed list says the one way to free it (putting it back keeps the name taken)', () => {
   const remove = require('./remove');
   const g = agent(sa.GUIDE_NAME);   // the person's own Josh, then removed (a plain remove deletes nothing on disk)
   remove.setRunner(() => ({ ok: true, stdout: '' }));   // a stand-in launchctl, so the removal is recorded (dry run records nothing)
@@ -282,10 +317,8 @@ test('kosmos#8484: a guide name on the removed list says how to free it, in crea
     assert.equal(remove.isRemoved(g.slug), true, 'fixture: not on the removed list');
     const r = seed(realCreate([]), { jobPresence: () => 'no', birthLog: () => [] });
     assert.equal(r.seeded, false);
-    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Josh is on your removed list\. /, r.reason);
-    assert.match(r.because, /at the bottom of the Agents tab, or delete what was left of it there to free the name\. Then choose Set it up now\.$/);
-    assert.doesNotMatch(r.because, /pick a different name|Pick another name/i);
-  } finally { try { remove.forget(g.slug); } catch { /* best effort */ } }
+    assert.equal(r.because, 'Kosmos did not set up the Kosmos Guide, because the name Josh is in use. Josh is on your removed list. To free the name, delete what was left of it from "Show removed agents" at the bottom of the Agents tab. Then choose Set it up now.', r.reason);
+  } finally { /* clean() empties the removed list */ }
 });
 
 test('kosmos#8484: the Linux job-only refusal (a command, not a page) reads as one instruction', () => {

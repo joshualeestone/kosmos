@@ -3156,9 +3156,10 @@ function guideNameStrict() {
    - or, when the marker was never written, its birth record: the NEWEST created line for that machine name, if it is
      the guide's (create.isAutoGuideBirth) and its id is the id the agent's profile carries now. Only the newest
      line counts, so a person's own later agent under that name stays theirs; and a line whose id does not match the
-     profile (a torn line, or an older guide's folder reused) adopts nothing. The marker is then written.
+     profile (a torn line, or an older guide's folder reused) adopts nothing. A read only: the caller writes the
+     marker (adoptExisting, when it adopts).
    { name, job } where name is the machine name and job is 'yes', 'no' (a PROVEN absence) or 'unknown' (the look
-   failed), from create.jobPresence. `deps` is TESTS ONLY. */
+   failed), from create.jobPresence; byBirth when it was known by its birth line. `deps` is TESTS ONLY. */
 function existingGuide(shown, { jobPresence = (n) => create.jobPresence(n), birthLog = () => create.createdLog() } = {}) {
   let slug;
   try { slug = create.slugFor(shown); } catch { return null; }
@@ -3166,6 +3167,7 @@ function existingGuide(shown, { jobPresence = (n) => create.jobPresence(n), birt
   const dir = guideFolder(slug);
   if (!dir || !fs.existsSync(dir)) return null;
   let found = isGuideFolder(slug);
+  let byBirth = false;
   if (!found) {
     let line = null;
     try {
@@ -3181,12 +3183,12 @@ function existingGuide(shown, { jobPresence = (n) => create.jobPresence(n), birt
     let id = null;
     try { id = (store.readProfile(slug) || {}).id || null; } catch { id = null; }
     found = Boolean(line && create.isAutoGuideBirth(line, module.exports) && line.id && id && line.id === id);
-    if (found) markGuideFolder(slug);
+    if (found) byBirth = true;
   }
   if (!found) return null;
   let job = 'unknown';
   try { const j = jobPresence(slug); job = j === 'yes' || j === 'no' ? j : 'unknown'; } catch { job = 'unknown'; }
-  return { name: slug, job };
+  return { name: slug, job, byBirth };
 }
 
 /* kosmos#8484: a guide name held by something left over (a folder with no job, a job with no folder, an agent on
@@ -3196,16 +3198,19 @@ function existingGuide(shown, { jobPresence = (n) => create.jobPresence(n), birt
    person deleted it. This is the sentence to say instead, built from create's own refusal (which already says, per
    platform, how to free the name), with the choice of another name taken out, since the guide's name is not theirs
    to pick. null for every other refusal, which keeps its old wording. */
-const HELD_BY_LEFTOVER = /there is already a folder for an agent called|is still set to start on this computer|is on your removed list/;
+const HELD_BY_LEFTOVER = /there is already a folder for an agent called|though there is no folder for it\. Pick another name, or|is on your removed list/;
 function heldSentence(shown, because) {
   const s = String(because || '');
   if (!HELD_BY_LEFTOVER.test(s)) return null;
+  /* The removed-list refusal also offers putting the agent back, which keeps the name taken: only deleting what was
+     left of it frees the name for the guide. */
+  if (/is on your removed list/.test(s)) {
+    return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${shown} is on your removed list. To free the name, delete what was left of it from "Show removed agents" at the bottom of the Agents tab. Then choose Set it up now.`;
+  }
   const how = s.replace(/^[a-z]/, (c) => c.toUpperCase())
     .replace(/Pick another name, or free it with: /, 'To free it, run: ')   // the Linux job-only form
     .replace(/Pick another name, or ([a-z])/, (m, c) => 'To free it, ' + c)
-    .replace(/, which frees the name\.$/, '.')   // "To free it" already says it
-    // The removed-list sentence lists three choices; with the third gone, the second takes the "or".
-    .replace(/, delete what was left of it there to free the name, or pick a different name\./, ', or delete what was left of it there to free the name.');
+    .replace(/, which frees the name\.$/, '.');   // "To free it" already says it
   return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${how} Then choose Set it up now.`;
 }
 
@@ -3222,12 +3227,23 @@ function adoptExisting(deps) {
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
     if (!g) continue;
-    if (g.job === 'yes') return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked: isGuideFolder(g.name) };
+    /* A guide the person removed (its job file stays on disk) is not adopted as here, and none is made beside it:
+       it is put back, which is the person's choice. */
+    let removed = false;
+    try { removed = require('./remove').isRemoved(g.name); } catch { removed = true; }
+    if (removed) {
+      return { seeded: false, reason: `the setup guide ${g.name} is on the removed list`, guideRemoved: g.name,
+        because: `Your Kosmos Guide, ${candidate}, is on your removed list, so Kosmos did not make another. Put it back from "Show removed agents" at the bottom of the Agents tab.` };
+    }
+    if (g.job === 'yes') {
+      const marked = g.byBirth ? markGuideFolder(g.name) : true;
+      return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked };
+    }
     if (g.job === 'no') {
       return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
         because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
     }
-    return { seeded: false, reason: `could not check whether the setup guide ${g.name} has its startup job`, guideUnchecked: g.name };
+    return { seeded: false, state: 'unclear', reason: `could not check whether the setup guide ${g.name} has its startup job`, guideUnchecked: g.name };
   }
   return null;
 }
@@ -3574,7 +3590,7 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
     finishAdoptedGuide(pre.name, deps.avatarDir);
     return Promise.resolve({ ...pre, state: 'seeded' });
   }
-  if (pre) return Promise.resolve({ seeded: false, state: 'refused', reason: pre.reason, ...(pre.because ? { because: pre.because } : {}) });
+  if (pre) return Promise.resolve({ seeded: false, state: pre.state || 'refused', reason: pre.reason, ...(pre.because ? { because: pre.because } : {}) });
   const listed = listedModels(deps);
   if (!listed.rows.length) return Promise.resolve({ seeded: false, state: 'no-model', reason: 'no model connected yet' });
   const changed = failedFingerprint !== null && listed.fingerprint !== failedFingerprint;
@@ -3606,7 +3622,7 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         if (/already an agent called/.test(String((seed && seed.reason) || ''))) { namesTaken = true; break; }
         /* kosmos#8484: and a name held by a leftover (seed.because) or a guide found between the look above and here:
            also about the name, so stop. Not final like namesTaken: clearing the leftover frees it. */
-        if (seed && (seed.because || seed.guideWithoutJob || seed.guideUnchecked)) break;
+        if (seed && (seed.because || seed.guideWithoutJob || seed.guideUnchecked || seed.guideRemoved)) break;
         /* Refused on this model (its runner missing, say): try the next one. */
       }
       // A model listed but none usable (a dead sign-in, a failed live check) is its own gate,
