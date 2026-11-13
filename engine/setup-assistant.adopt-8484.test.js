@@ -24,6 +24,9 @@ process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+// Dry run (read when create loads): the real create in part 3's tests must never write an agent.
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/nonexistent/claude';
 fs.mkdirSync(process.env.AGENT_WORKFORCE_WORKERS, { recursive: true });
 
 const test = require('node:test');
@@ -188,3 +191,52 @@ test('kosmos#8484: a marker with no folder behind it, or no folder at all, is no
   const g = agent(sa.GUIDE_NAME, { marked: true });
   assert.deepEqual(sa.existingGuide(sa.GUIDE_NAME, { hasJob: () => true, birthLog: () => [] }), { name: g.slug, job: true }, 'CONTROL');
 });
+
+/* Part 3: a guide name held by a leftover. These use create's REAL refusal (dry run, nothing is written), so a change
+   to create's wording that the page sentence depends on turns them red rather than passing on a copied string. */
+const realCreate = (calls) => (opts) => { calls.push(opts.name); return create.createAgent(opts); };
+
+test('kosmos#8484: a guide name held by a leftover folder says how to free it, never "try again", and asks no other model', async () => {
+  const slug = create.slugFor(sa.GUIDE_NAME);
+  fs.mkdirSync(create.workerDir(slug), { recursive: true });   // a folder with no marker, no profile and no birth line
+  try {
+    const calls = [];
+    const r = seed(realCreate(calls), { hasJob: () => false, birthLog: () => [] });
+    assert.equal(r.seeded, false);
+    assert.deepEqual(calls, [sa.GUIDE_NAME], 'a leftover folder moved the seed on to the fallback name (behaviour this card leaves alone)');
+    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. There is already a folder for an agent called Josh\./);
+    assert.match(r.because, /To free it, delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab, which frees the name\. Then choose Set it up now\.$/);
+    assert.doesNotMatch(r.because, /Pick another name|try again in a moment|—/i);
+    fs.writeFileSync(sa.armPath(), '{}\n');
+    let checks = 0;
+    const deps = { enabled: true, settings: {}, hasJob: () => false, birthLog: () => [],
+      listFor: (mod) => ({ './accounts': [{ dir: '/h/.claude', isDefault: true }], './openaiaccounts': [{ dir: '/h/.codex', isDefault: false }] }[mod] || []),
+      connectable: async () => { checks += 1; return { ok: true }; }, liveDefault: async () => true };
+    const e = await sa.ensureGuide({ createAgent: realCreate([]), deps, explicit: true });
+    assert.equal(e.state, 'refused');
+    assert.equal(e.because, r.because, 'ensureGuide dropped the sentence');
+    assert.equal(checks, 1, 'a held name went on to live-check the next model');
+  } finally { fs.rmSync(create.workerDir(slug), { recursive: true, force: true }); fs.rmSync(sa.armPath(), { force: true }); }
+});
+
+test('kosmos#8484: a guide name held by a job with no folder says so in create\'s own platform words', () => {
+  const slug = create.slugFor(sa.GUIDE_NAME);
+  const job = process.platform === 'linux' ? require('./linuxjob').unitPath(slug) : create.plistPath(slug);
+  fs.mkdirSync(path.dirname(job), { recursive: true });
+  fs.writeFileSync(job, process.platform === 'linux' ? '[Unit]\n' : '<plist/>');
+  try {
+    const r = seed(realCreate([]), { hasJob: () => true, birthLog: () => [] });
+    if (process.platform === 'win32') return;   // create reads a plist path there; the Windows rule is #8466's
+    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Something called Josh is still set to start on this computer, though there is no folder for it\. To free it, /);
+    assert.match(r.because, / Then choose Set it up now\.$/);
+    assert.doesNotMatch(r.because, /Pick another name/);
+  } finally { fs.rmSync(job, { force: true }); }
+});
+
+test('kosmos#8484: any other refusal keeps its old wording (no sentence), so the page still says what it said', () => {
+  const r = seed(refusedWith('we could not find Claude Code on this computer'), { hasJob: () => true, birthLog: () => [] });
+  assert.equal(r.seeded, false);
+  assert.equal('because' in r, false, 'a refusal that clears by itself was given a "free the name" sentence');
+  assert.equal(sa.heldSentenceForTests('Josh', 'there is already an agent called Josh.'), null, 'CONTROL: a real agent holding the name is names-taken, not this');
+});
+function refusedWith(because) { return () => ({ outcome: create.OUTCOME.REFUSED, because }); }

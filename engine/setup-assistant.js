@@ -3199,6 +3199,23 @@ function existingGuide(shown, { hasJob = (n) => create.hasJob(n), birthLog = () 
   return { name: slug, job };
 }
 
+/* kosmos#8484: a guide name held by something left over (a folder with no job, a job with no folder, an agent on
+   the removed list) stops the seed, and it stays stopped until that is cleared: a board that stopped in the middle of
+   making the guide leaves exactly this, with no marker and no birth line, so it cannot be told from a person's
+   leftover and is not adopted. The Settings page used to say "Try again in a moment", which was false until the
+   person deleted it. This is the sentence to say instead, built from create's own refusal (which already says, per
+   platform, how to free the name), with the choice of another name taken out, since the guide's name is not theirs
+   to pick. null for every other refusal, which keeps its old wording. */
+const HELD_BY_LEFTOVER = /there is already a folder for an agent called|is still set to start on this computer|is on your removed list/;
+function heldSentence(shown, because) {
+  const s = String(because || '');
+  if (!HELD_BY_LEFTOVER.test(s)) return null;
+  const how = s.replace(/^[a-z]/, (c) => c.toUpperCase())
+    .replace(/Pick another name, or ([a-z])/, (m, c) => 'To free it, ' + c)
+    .replace(/, or pick a different name\./, '.');
+  return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${how} Then choose Set it up now.`;
+}
+
 function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConnectedAccount, avatarDir, model, deps } = {}) {
   if (typeof createAgent !== 'function') return { seeded: false, reason: 'no createAgent provided' };
   if (setupAssistantSeeded()) return { seeded: false, reason: 'already seeded' };
@@ -3210,7 +3227,10 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
     if (!g) continue;
-    if (!g.job) return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name };
+    if (!g.job) {
+      return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
+        because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
+    }
     return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked: isGuideFolder(g.name) };
   }
 
@@ -3255,7 +3275,9 @@ function seedSetupAssistant({ createAgent, hasConnectedAccount = defaultHasConne
   if (!out || out.outcome !== create.OUTCOME.CREATED) {
     // Benign remaining case: createAgent refuses because the Claude runner is not
     // installed (its actual account/model refusal path). No flag is written.
-    return { seeded: false, reason: 'not created: ' + ((out && out.because) || (out && out.outcome) || 'unknown') };
+    const because = (out && out.because) || '';
+    const held = heldSentence(name, because);
+    return { seeded: false, reason: 'not created: ' + (because || (out && out.outcome) || 'unknown'), ...(held ? { because: held } : {}) };
   }
 
   const avatarCopied = copyGuideAvatar(out.name || name, avatarDir);
@@ -3521,7 +3543,8 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
   if (changed) { lastFailedAt = 0; failures = 0; }
   if (!explicit && via !== 'first-run' && lastFailedAt && now - lastFailedAt < retryWaitMs()) return Promise.resolve({ seeded: false, reason: 'waiting before trying again' });
   inFlight = (async () => {
-    const fail = (reason, state = 'refused') => { lastFailedAt = now; failures += 1; failedFingerprint = listed.fingerprint; return { seeded: false, state, reason }; };
+    /* kosmos#8484: `because` is a sentence for the person (seed's heldSentence), passed on when there is one. */
+    const fail = (reason, state = 'refused', because = null) => { lastFailedAt = now; failures += 1; failedFingerprint = listed.fingerprint; return { seeded: false, state, reason, ...(because ? { because } : {}) }; };
     try {
       let last = null;
       for (const row of listed.rows) {
@@ -3548,13 +3571,14 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
         if (/already an agent called/.test(String((seed && seed.reason) || ''))) { namesTaken = true; break; }
         /* kosmos#8484: a guide that is there without a startup job is about the guide, not the model: stop too. Not
            final like namesTaken, as a repair can give it its job back; the back-off then retries. */
-        if (seed && seed.guideWithoutJob) break;
+        /* And a name held by a leftover: that too is about the name, so the next model would be refused the same way. */
+        if (seed && (seed.guideWithoutJob || seed.because)) break;
         /* Refused on this model (its runner missing, say): try the next one. */
       }
       // A model listed but none usable (a dead sign-in, a failed live check) is its own gate,
       // not a refusal: nothing was asked to create.
       return fail(last ? ('not created: ' + (last.reason || 'refused')) : 'a model is listed but none could run yet',
-        namesTaken ? 'names-taken' : last ? 'refused' : 'no-usable-model');
+        namesTaken ? 'names-taken' : last ? 'refused' : 'no-usable-model', (!namesTaken && last && last.because) || null);
     } catch (err) {
       // An internal failure reads 'refused' on /admin like a model refusal; the reason (kept
       // locally) tells them apart.
@@ -3657,6 +3681,7 @@ module.exports = {
   RETRY_MAX_MS,
   ensureGuide,
   existingGuide,   // kosmos#8484
+  heldSentenceForTests: heldSentence,   // kosmos#8484
   resetEnsureGuideForTests,
   SETTING_DEFAULT,
   settingFrom,
