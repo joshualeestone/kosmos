@@ -48,7 +48,7 @@ The page sentence depends on create's refusal wording. The tests call the real c
 that wording turns them red.
 
 ## Tests
-- engine/setup-assistant.adopt-8484.test.js (16): adopt by marker; flag record; adopt before any live check, guards
+- engine/setup-assistant.adopt-8484.test.js (18): adopt by marker; flag record; adopt before any live check, guards
   re-applied; by birth line; newest line only; id mismatch, no id, partial; job proven gone; job unknown or unreadable
   (unclear, no advice); removed guide; fallback name; no folder; held folder, held job and removed list with the real
   create; the Linux command form; other refusals unchanged, including "Pick another name for now".
@@ -98,3 +98,15 @@ that wording turns them red.
   need the flag. Read: the refusal is a few file reads; "Show removed agents" lists it without the flag (the board
   hides the guide row only by the flag's name, guideMarkName), and once put back the next sweep adopts it.
 - NIT: a literal em dash in a negative test assertion. NIT: the birth-log read (as iteration 2).
+
+#### Iteration 4 (opus)
+- WARNING: a removed-list check that failed counted as "removed", so a possibly healthy guide got "put it back"
+  advice. Fixed: the removed state is yes / no / unknown from remove.removedNames (isRemoved reads an unreadable list
+  as empty, which would have said "not removed"); unknown answers 'unclear' with no advice. Test with an unreadable
+  list, and a control that it is unreadable.
+- WARNING: the loop answered for the first name with any guide, so a broken Josh hid a working Josh AI. Fixed: both
+  names are looked at, a healthy one is adopted first, and only then is the first name's answer given. Test, with a
+  control.
+- NITs fixed: ensureGuide's docblock names 'unclear' (worded by the page, not recorded by guidestate) and the new test
+  seams; its adoption path returns finishAdoptedGuide's avatarCopied; the test's em dash is —; the sentences say
+  "To free the name" (no "it" meaning two things).

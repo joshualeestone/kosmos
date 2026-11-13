@@ -3208,9 +3208,9 @@ function heldSentence(shown, because) {
     return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${shown} is on your removed list. To free the name, delete what was left of it from "Show removed agents" at the bottom of the Agents tab. Then choose Set it up now.`;
   }
   const how = s.replace(/^[a-z]/, (c) => c.toUpperCase())
-    .replace(/Pick another name, or free it with: /, 'To free it, run: ')   // the Linux job-only form
-    .replace(/Pick another name, or ([a-z])/, (m, c) => 'To free it, ' + c)
-    .replace(/, which frees the name\.$/, '.');   // "To free it" already says it
+    .replace(/Pick another name, or free it with: /, 'To free the name, run: ')   // the Linux job-only form
+    .replace(/Pick another name, or ([a-z])/, (m, c) => 'To free the name, ' + c)
+    .replace(/, which frees the name\.$/, '.');   // "To free the name" already says it
   return `Kosmos did not set up the Kosmos Guide, because the name ${shown} is in use. ${how} Then choose Set it up now.`;
 }
 
@@ -3224,28 +3224,39 @@ function heldSentence(shown, because) {
      that may be working is the worse error); the next try looks again.
    No model is needed, so ensureGuide asks this before any live check. */
 function adoptExisting(deps) {
+  /* Both names are looked at before answering, so a healthy guide under one name is adopted even when the other
+     name holds a broken one (the duplicate this card describes leaves exactly that pair). */
+  const found = [];
   for (const candidate of [GUIDE_NAME, GUIDE_FALLBACK_NAME]) {
     const g = existingGuide(candidate, deps);
     if (!g) continue;
     /* A guide the person removed (its job file stays on disk) is not adopted as here, and none is made beside it:
-       it is put back, which is the person's choice. */
-    let removed = false;
-    try { removed = require('./remove').isRemoved(g.name); } catch { removed = true; }
-    if (removed) {
-      return { seeded: false, reason: `the setup guide ${g.name} is on the removed list`, guideRemoved: g.name,
-        because: `Your Kosmos Guide, ${candidate}, is on your removed list, so Kosmos did not make another. Put it back from "Show removed agents" at the bottom of the Agents tab.` };
-    }
-    if (g.job === 'yes') {
-      const marked = g.byBirth ? markGuideFolder(g.name) : true;
-      return { seeded: true, name: g.name, adopted: true, avatarCopied: false, marked };
-    }
-    if (g.job === 'no') {
-      return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
-        because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
-    }
-    return { seeded: false, state: 'unclear', reason: `could not check whether the setup guide ${g.name} has its startup job`, guideUnchecked: g.name };
+       it is put back, which is the person's choice. A removed list that cannot be read is not known either way. */
+    let removed = 'unknown';
+    try {
+      // removedNames, not isRemoved: isRemoved reads an unreadable list as empty, which would say "not removed".
+      const rn = require('./remove').removedNames();
+      if (rn && rn.ok === true) removed = rn.names.includes(create.cleanName(g.name)) ? 'yes' : 'no';
+    } catch { removed = 'unknown'; }
+    found.push({ candidate, g, removed });
   }
-  return null;
+  const ok = found.find((f) => f.removed === 'no' && f.g.job === 'yes');
+  if (ok) {
+    const marked = ok.g.byBirth ? markGuideFolder(ok.g.name) : true;
+    return { seeded: true, name: ok.g.name, adopted: true, avatarCopied: false, marked };
+  }
+  const f = found[0];
+  if (!f) return null;
+  const { candidate, g } = f;
+  if (f.removed === 'yes') {
+    return { seeded: false, reason: `the setup guide ${g.name} is on the removed list`, guideRemoved: g.name,
+      because: `Your Kosmos Guide, ${candidate}, is on your removed list, so Kosmos did not make another. Put it back from "Show removed agents" at the bottom of the Agents tab.` };
+  }
+  if (f.removed === 'no' && g.job === 'no') {
+    return { seeded: false, reason: `the setup guide ${g.name} is there but has no startup job, so it cannot run`, guideWithoutJob: g.name,
+      because: `Your Kosmos Guide, ${candidate}, is on this computer but is not set to start, so Kosmos did not make another. Open ${candidate} under Agents and delete what was left of it, then choose Set it up now.` };
+  }
+  return { seeded: false, state: 'unclear', reason: `could not check whether the setup guide ${g.name} is removed or has its startup job`, guideUnchecked: g.name };
 }
 
 /* kosmos#8484: what a guide made before this board ran may have missed (the board can stop after the create and
@@ -3549,14 +3560,17 @@ function retryWaitMs() {
  * it has never been seeded, and a model is connected (`explicit`, below, only arms and skips the retry wait). Tries each connected model in
  * order until one creates (a refused create on the first does not strand a working
  * second). Idempotent and single-flight: a Giddy Up and a sweep tick arriving together
- * create at most one. Never throws. Resolves { seeded, state?, name?, reason? }: `state` is one
- * of guidestate.STATES, absent only for a retry wait (which says nothing new; #4350).
+ * create at most one. Never throws. Resolves { seeded, state?, name?, reason?, because? }: `state` is one
+ * of guidestate.STATES, absent only for a retry wait (which says nothing new; #4350), or 'unclear' (kosmos#8484: a
+ * guide is there and could not be checked), which the page words and guidestate does not record. `because` is a
+ * sentence for the person when a refusal will not clear by waiting.
  * `explicit` (#4405) is the PERSON switching the assistant on in Settings > Help on an install that has never
  * had a guide: it arms the install and skips the retry wait (a click deserves a real try; a dead sign-in costs
  * one live check per click). Every other gate stands, the never-seeded one included: a guide that was made and
  * then removed is RESTORED by the caller (/api/settings), never made a second time.
  * `deps` is TESTS ONLY: listFor / connectable / liveDefault (the account seams),
- * enabled / settings (the switches) and avatarDir. Production passes none.
+ * enabled / settings (the switches), avatarDir, and jobPresence / birthLog (kosmos#8484's look for an existing
+ * guide). Production passes none.
  */
 function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), deps = {}, explicit = false } = {}) {
   if (inFlight) return inFlight;
@@ -3587,8 +3601,7 @@ function ensureGuide({ createAgent, via = 'model-connected', now = Date.now(), d
   if (pre && pre.seeded) {
     createdHere = true;
     markSetupAssistantSeeded({ name: pre.name, via, adopted: true });
-    finishAdoptedGuide(pre.name, deps.avatarDir);
-    return Promise.resolve({ ...pre, state: 'seeded' });
+    return Promise.resolve({ ...pre, ...finishAdoptedGuide(pre.name, deps.avatarDir), state: 'seeded' });
   }
   if (pre) return Promise.resolve({ seeded: false, state: pre.state || 'refused', reason: pre.reason, ...(pre.because ? { because: pre.because } : {}) });
   const listed = listedModels(deps);

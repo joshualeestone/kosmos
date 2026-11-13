@@ -267,8 +267,8 @@ test('kosmos#8484: a guide name held by a leftover folder says how to free it, n
     assert.equal(r.seeded, false);
     assert.deepEqual(calls, [sa.GUIDE_NAME], 'a leftover folder moved the seed on to the fallback name (behaviour this card leaves alone)');
     assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. There is already a folder for an agent called Josh\./);
-    assert.match(r.because, /To free it, delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab\. Then choose Set it up now\.$/);
-    assert.doesNotMatch(r.because, /Pick another name|try again in a moment|which frees the name|—/i);
+    assert.match(r.because, /To free the name, delete what was left of it, from its page under Agents or from "Show removed agents" at the bottom of the Agents tab\. Then choose Set it up now\.$/);
+    assert.doesNotMatch(r.because, /Pick another name|try again in a moment|which frees the name|\u2014/i);
     fs.writeFileSync(sa.armPath(), '{}\n');
     let checks = 0;
     const deps = { enabled: true, settings: {}, jobPresence: () => 'no', birthLog: () => [],
@@ -288,7 +288,7 @@ test('kosmos#8484: a guide name held by a job with no folder says so in create\'
   fs.writeFileSync(job, process.platform === 'linux' ? '[Unit]\n' : '<plist/>');
   try {
     const r = seed(realCreate([]), { jobPresence: () => 'yes', birthLog: () => [] });
-    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Something called Josh is still set to start on this computer, though there is no folder for it\. To free it, /);
+    assert.match(r.because || '', /^Kosmos did not set up the Kosmos Guide, because the name Josh is in use\. Something called Josh is still set to start on this computer, though there is no folder for it\. To free the name, /);
     assert.match(r.because, / Then choose Set it up now\.$/);
     assert.doesNotMatch(r.because, /Pick another name/);
   } finally { fs.rmSync(job, { force: true }); }
@@ -324,5 +324,32 @@ test('kosmos#8484: a guide name on the removed list says the one way to free it 
 test('kosmos#8484: the Linux job-only refusal (a command, not a page) reads as one instruction', () => {
   const linux = "something called Josh is still set to start on this computer, though there is no folder for it. Pick another name, or free it with: systemctl --user disable --now 'kosmos-josh.service' and then delete '/h/kosmos-josh.service'.";
   assert.equal(sa.heldSentenceForTests('Josh', linux),
-    "Kosmos did not set up the Kosmos Guide, because the name Josh is in use. Something called Josh is still set to start on this computer, though there is no folder for it. To free it, run: systemctl --user disable --now 'kosmos-josh.service' and then delete '/h/kosmos-josh.service'. Then choose Set it up now.");
+    "Kosmos did not set up the Kosmos Guide, because the name Josh is in use. Something called Josh is still set to start on this computer, though there is no folder for it. To free the name, run: systemctl --user disable --now 'kosmos-josh.service' and then delete '/h/kosmos-josh.service'. Then choose Set it up now.");
+});
+
+test('kosmos#8484: a healthy guide under one name is adopted even when the other name holds a broken one', () => {
+  const josh = agent(sa.GUIDE_NAME, { marked: true });           // the first guide, its job gone
+  const joshAi = agent(sa.GUIDE_FALLBACK_NAME, { marked: true }); // the duplicate, running
+  const calls = [];
+  const r = seed(created(calls), { jobPresence: (n) => (n === joshAi.slug ? 'yes' : 'no'), birthLog: () => [] });
+  assert.equal(r.adopted, true, r.reason || '');
+  assert.equal(r.name, joshAi.slug, 'the broken guide under the first name hid the working one');
+  assert.equal('because' in r, false, 'the person was told to clean up while a working guide was there');
+  assert.deepEqual(calls, []);
+  // CONTROL: with neither running, the first name's answer is given.
+  const c = seed(created([]), { jobPresence: () => 'no', birthLog: () => [] });
+  assert.match(c.because || '', new RegExp('^Your Kosmos Guide, ' + sa.GUIDE_NAME + ', is on this computer but is not set to start'));
+  assert.ok(josh.slug);
+});
+
+test('kosmos#8484: a removed list that cannot be read is not known, so no "put it back" advice and nothing made', () => {
+  agent(sa.GUIDE_NAME, { marked: true });
+  fs.writeFileSync(path.join(store.ROOT, 'removed.json'), '{not json');
+  const calls = [];
+  const r = seed(created(calls), { jobPresence: () => 'yes', birthLog: () => [] });
+  assert.equal(r.seeded, false, 'a guide was adopted while the removed list could not be read');
+  assert.equal(r.state, 'unclear');
+  assert.equal('because' in r, false, 'the person was told to put back a guide that may not be removed');
+  assert.deepEqual(calls, []);
+  assert.equal(require('./remove').removedNames().ok, false, 'CONTROL: the list really is unreadable');
 });
