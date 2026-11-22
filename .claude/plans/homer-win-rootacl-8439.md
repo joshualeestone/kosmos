@@ -40,3 +40,11 @@ Card: kosmos#8439. Design from Renet Tilley's read-only survey on the card (prot
 2. **A very large data folder** takes a while for icacls to carry the list down. It runs off the boot path, so the board does not wait, but the window in 1 lasts as long as that.
 3. **A temp made outside the folder and renamed in** keeps the list it was made with. Renet's survey found every writer makes its temp inside the folder; a future writer that does not would not be covered.
 4. Undo copies (`copyFileSync` of a person's own files) are covered by inheritance, like everything else in the folder.
+
+## Challenge review 1 (fixed in 9da33e5c09)
+
+- BLOCKER: a data folder on a network drive could be locked against the board itself (the share's server does not know this computer's account). Now network drives and shares are never changed, only reported, and after any change the board writes and reads a probe, undoing the change (`/inheritance:e`) if it cannot.
+- An explicit entry for another account on the folder survived `/grant:r`: each loose SID is now removed (`/remove:g`). A child with its own entry kept it: everything inside is now reset to inherit (`icacls <root>\* /reset /T /C`), with a `started`/`done` marker so an interrupted reset finishes on the next start. A folder owned by another account is taken back (`/setowner`). The worlds' base (it holds every named world) and the legacy leaf are covered (`dataRoots`).
+- The hook moved beside #1760's owner-only step, inside `if (boardAuthState.on)` (a real board only), and a test process never touches the real folder.
+- **Decided, not fixed:** secrets exposed before the change stay valid; the board says so in its log. There is no rotation API, and federation/member keys need their own design (a follow-up card).
+- **Live check:** a fully sandboxed board never enforces auth (boardauth.enforced = !fullySandboxed), by design, so the moved hook cannot be driven by a sandboxed board. Evidence is the earlier live run (same function, hook at its first position: folder protected, all 16 board-written files private), the two real-Windows tests with controls, and the source test pinning the hook's place.
