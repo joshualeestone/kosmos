@@ -40,6 +40,10 @@ const ACL_SCRIPT = [
   /* A FAT32 or exFAT drive keeps no access list at all (.NET reads it as Everyone: full control): say which. */
   '  $fmt = $null',
   '  try { $fmt = (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($p))).DriveFormat } catch { $fmt = $null }',
+  /* kosmos#8439: and whether the drive is a network one (a share's permissions are decided by the server), read here
+     with the rest; win32rootacl never changes a network folder's list. Nothing else reads it. */
+  '  $driveType = $null',
+  '  try { $driveType = [string] (New-Object System.IO.DriveInfo ([System.IO.Path]::GetPathRoot($p))).DriveType } catch { $driveType = $null }',
   "  if ($fmt -match '^(FAT|FAT12|FAT16|FAT32|exFAT)$') { $answers += @{ dir = $p; format = $fmt; owner = $null; rules = @() }; continue }",
   '  if ([System.IO.Directory]::Exists($p)) { $acl = (New-Object System.IO.DirectoryInfo $p).GetAccessControl() }',
   '  else { $acl = (New-Object System.IO.FileInfo $p).GetAccessControl() }',
@@ -49,7 +53,7 @@ const ACL_SCRIPT = [
   '    try { $name = $r.IdentityReference.Translate([System.Security.Principal.NTAccount]).Value } catch { $name = $null }',
   "    $rules += @{ sid = $r.IdentityReference.Value; name = $name; allow = ([string] $r.AccessControlType -eq 'Allow') }",
   '  }',
-  '  $answers += @{ dir = $p; owner = $acl.GetOwner($sidType).Value; rules = $rules }',
+  '  $answers += @{ dir = $p; owner = $acl.GetOwner($sidType).Value; rules = $rules; driveType = $driveType }',
   '}',
   '$json = ConvertTo-Json -Compress -Depth 5 -InputObject @{ user = $user; dirs = $answers }',
   // Redirected output is in the console code page: anything outside ASCII (a name like José) goes as \uXXXX.

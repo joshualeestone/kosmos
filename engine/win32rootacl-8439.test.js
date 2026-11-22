@@ -1,14 +1,14 @@
 'use strict';
 /**
- * kosmos#8439: Kosmos's data folder is made the person's own on Windows, so every secret in it inherits that.
+ * kosmos#8439: Kosmos's data folders are made the person's own on Windows, so every secret in them inherits that.
  *
  *   node --test engine/win32rootacl-8439.test.js
  *
- * The rule (decide), the icacls arguments, and ensurePrivateRoot's outcomes run on every platform with stand-ins for
- * the reads and icacls. On Windows a real folder is made with a loose inherited list (BUILTIN\Users: read, the shape of
- * a data folder moved under C:\tmp, measured on #8439), a secret is written into it, and ensurePrivateRoot is run for
- * real: the secret already there and one written after are then the person's own, and the control shows the same
- * secret was readable by Users before.
+ * The rule (decide), the icacls arguments, dataRoots, and ensurePrivateRoot's outcomes run on every platform with
+ * stand-ins for the reads, icacls and the file system. On Windows real folders are made with loose lists (BUILTIN\Users
+ * inherited, the shape of a data folder moved under C:\tmp, measured on #8439; an explicit entry on the folder; a child
+ * with its own entry), secrets are written into them, and ensurePrivateRoot is run for real. Each control shows the
+ * secret was readable by others before.
  */
 require('../test-support/tmpscope');
 const fs = require('node:fs');
@@ -21,89 +21,165 @@ const rootacl = require('./win32rootacl');
 const recordacl = require('./win32recordacl');
 
 const USER = 'S-1-5-21-1-2-3-1001';
-const one = (rules, extra = {}) => ({ user: USER, dirs: [{ dir: 'D:\\data\\Kosmos', owner: USER, rules, ...extra }] });
+const OTHER = 'S-1-5-21-9-9-9-1002';
+const one = (rules, extra = {}) => ({ user: USER, dirs: [{ dir: 'D:\\data\\Kosmos', owner: USER, driveType: 'Fixed', rules, ...extra }] });
 const allow = (sid) => ({ sid, name: null, allow: true });
+const verdict = (a) => rootacl.decide(a).verdict;
 
-test('#8439: decide reads a folder as private only when nobody but the person, SYSTEM and Administrators is let in', () => {
-  assert.equal(rootacl.decide(one([allow(USER), allow('S-1-5-18'), allow('S-1-5-32-544')])), 'private', 'the profile default');
-  assert.equal(rootacl.decide(one([allow(USER), allow('S-1-3-0')])), 'private', 'CREATOR OWNER is whoever creates inside: the person');
-  assert.equal(rootacl.decide(one([allow(USER), allow('S-1-5-32-545')])), 'protect', 'BUILTIN\\Users let in');
-  assert.equal(rootacl.decide(one([allow(USER), allow('S-1-5-11')])), 'protect', 'Authenticated Users let in');
-  assert.equal(rootacl.decide(one([allow(USER), allow('S-1-5-21-9-9-9-1002')])), 'protect', 'another account');
-  assert.equal(rootacl.decide(one([allow(USER), { sid: 'S-1-1-0', name: 'Everyone', allow: false }])), 'private', 'a deny entry lets nobody in');
-  assert.equal(rootacl.decide(one([], { format: 'exFAT' })), 'fat');
-  assert.equal(rootacl.decide({ user: USER, dirs: { dir: 'D:\\x', owner: USER, rules: allow('S-1-5-32-545') } }), 'protect', 'ConvertTo-Json\'s one-item shapes');
-  for (const bad of [null, {}, { user: '' , dirs: [] }, { user: USER }, { user: USER, dirs: [] }, { user: USER, dirs: [{ dir: 'x' }] },
-    { user: USER, dirs: [{ dir: 'x', rules: [{ allow: true }] }] }, { user: USER, dirs: [one([]).dirs[0], one([]).dirs[0]] }]) {
-    assert.equal(rootacl.decide(bad), 'unreadable', JSON.stringify(bad));
+test('#8439: decide reads a folder as private only when nobody else is let in and one of the three owns it', () => {
+  assert.equal(verdict(one([allow(USER), allow('S-1-5-18'), allow('S-1-5-32-544')])), 'private', 'the profile default');
+  assert.equal(verdict(one([allow(USER), allow('S-1-3-0')])), 'private', 'CREATOR OWNER is whoever creates inside: the person');
+  assert.equal(verdict(one([allow(USER), allow('S-1-5-18')], { owner: 'S-1-5-32-544' })), 'private', 'owned by Administrators');
+  assert.deepEqual(rootacl.decide(one([allow(USER), allow('S-1-5-32-545'), allow('S-1-5-11'), allow('S-1-5-32-545')])),
+    { verdict: 'protect', loose: ['S-1-5-32-545', 'S-1-5-11'], foreignOwner: false }, 'each loose account once');
+  assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true },
+    'review 1: another account owns it, so it can grant itself back in');
+  assert.equal(verdict(one([allow(USER), { sid: 'S-1-1-0', name: 'Everyone', allow: false }])), 'private', 'a deny entry lets nobody in');
+  assert.equal(verdict(one([], { format: 'exFAT' })), 'fat');
+  assert.equal(verdict(one([allow('S-1-1-0')], { driveType: 'Network' })), 'network', 'review 1: a mapped network drive is never changed');
+  assert.equal(verdict(one([allow('S-1-1-0')], { dir: '\\\\nas\\kosmos\\Kosmos', driveType: null })), 'network', 'a share by its path');
+  assert.equal(verdict({ user: USER, dirs: { dir: 'D:\\x', owner: USER, rules: allow('S-1-5-32-545') } }), 'protect', 'ConvertTo-Json\'s one-item shapes');
+  for (const bad of [null, {}, { user: '', dirs: [] }, { user: USER }, { user: USER, dirs: [] }, { user: USER, dirs: [{ dir: 'x', owner: USER }] },
+    { user: USER, dirs: [{ dir: 'x', owner: USER, rules: [{ allow: true }] }] }, { user: USER, dirs: [{ dir: 'x', rules: [] }] },
+    { user: USER, dirs: [one([]).dirs[0], one([]).dirs[0]] }]) {
+    assert.equal(verdict(bad), 'unreadable', JSON.stringify(bad));
   }
 });
 
-test('#8439: icacls breaks inheritance and grants exactly the three, for the folder and everything inside, by SID', () => {
+test('#8439: icacls makes the folder private by SID and removes every other account\'s own entry; its contents inherit', () => {
   assert.deepEqual(rootacl.icaclsArgs('D:\\data\\Kosmos', USER), ['D:\\data\\Kosmos', '/inheritance:r', '/grant:r',
     `*${USER}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q']);
+  assert.deepEqual(rootacl.icaclsArgs('D:\\k', USER, ['S-1-5-11', OTHER]).slice(-4), ['/remove:g', '*S-1-5-11', `*${OTHER}`, '/Q']);
+  assert.deepEqual(rootacl.resetArgs('D:\\data\\Kosmos'), ['D:\\data\\Kosmos\\*', '/reset', '/T', '/C', '/Q']);
 });
 
-test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a loose one, and says why when it cannot', async () => {
-  const calls = [];
-  const icacls = async (args) => { calls.push(args); };
+test('#8439: dataRoots names each Kosmos data folder once, leaving one inside another to the outer one', () => {
+  assert.deepEqual(rootacl.dataRoots({ base: 'D:\\d\\Kosmos', storeRoot: 'D:\\d\\Kosmos', legacyRoot: 'D:\\d\\AgentWorkforce' }), ['D:\\d\\Kosmos', 'D:\\d\\AgentWorkforce']);
+  assert.deepEqual(rootacl.dataRoots({ base: 'D:\\d\\Kosmos', storeRoot: 'D:\\d\\Kosmos\\worlds\\w1\\Kosmos', legacyRoot: null }), ['D:\\d\\Kosmos'],
+    'review 1: a named world is inside the base, so the base covers it');
+  assert.deepEqual(rootacl.dataRoots({ base: null, storeRoot: 'D:\\d\\Kosmos', legacyRoot: undefined }), ['D:\\d\\Kosmos']);
+  assert.deepEqual(rootacl.dataRoots({ base: 'd:\\D\\kosmos\\', storeRoot: 'D:\\d\\Kosmos' }), ['d:\\D\\kosmos\\'], 'spellings of one folder');
+});
+
+/* A stand-in file system: a folder that exists, a marker, and a probe whose write can be made to fail. */
+function fakeFs({ probeFails = false, marker = null, exists = true } = {}) {
+  const files = new Map();
+  if (marker) files.set(rootacl.MARKER, marker);
+  const leaf = (p) => path.basename(p);
+  return {
+    files,
+    statSync: () => { if (!exists) throw new Error('ENOENT'); return { isDirectory: () => true }; },
+    writeFileSync: (p, data) => { if (probeFails && leaf(p).endsWith('.probe')) throw new Error('EACCES'); files.set(leaf(p), String(data)); },
+    readFileSync: (p) => { if (!files.has(leaf(p))) throw new Error('ENOENT'); return files.get(leaf(p)); },
+    unlinkSync: (p) => { files.delete(leaf(p)); },
+  };
+}
+
+test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a loose one, and undoes a change that shut the board out', async () => {
   const seq = (...answers) => { let i = 0; return async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (a instanceof Error) throw a; return a; }; };
   const priv = one([allow(USER), allow('S-1-5-18')]);
   const loose = one([allow(USER), allow('S-1-5-32-545')]);
-  assert.deepEqual(await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'darwin', read: seq(loose), icacls }), { outcome: 'skipped', detail: 'not Windows' });
-  assert.deepEqual(await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', read: seq(priv), icacls }), { outcome: 'private', detail: null });
-  assert.equal(calls.length, 0, 'a private folder is never rewritten (the profile default, every start)');
-  assert.deepEqual(await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', read: seq(loose, priv), icacls }), { outcome: 'protected', detail: null });
-  assert.deepEqual(calls, [rootacl.icaclsArgs('D:\\data\\Kosmos', USER)]);
-  const still = await rootacl.ensurePrivateRoot('D:\\x', { platform: 'win32', read: seq(loose, loose), icacls });
-  assert.equal(still.outcome, 'failed', 'read again after, and it is still loose');
-  assert.match(still.detail, /still reachable by others/);
-  const fat = await rootacl.ensurePrivateRoot('E:\\x', { platform: 'win32', read: seq(one([], { format: 'FAT32' })), icacls });
-  assert.equal(fat.outcome, 'fat');
-  assert.match(fat.detail, /keeps no permissions/);
-  const noRead = await rootacl.ensurePrivateRoot('D:\\x', { platform: 'win32', read: seq(new Error('boom')), icacls });
-  assert.deepEqual(noRead, { outcome: 'failed', detail: 'could not read its access list (boom)' });
-  const noIcacls = await rootacl.ensurePrivateRoot('D:\\x', { platform: 'win32', read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } });
-  assert.deepEqual(noIcacls, { outcome: 'failed', detail: 'could not make it private (Access is denied.)' });
-  const unread = await rootacl.ensurePrivateRoot('D:\\x', { platform: 'win32', read: seq({ user: USER }), icacls });
-  assert.equal(unread.outcome, 'failed');
+  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, ...o }); return { r, calls }; };
+
+  assert.deepEqual((await rootacl.ensurePrivateRoot('D:\\x', { platform: 'darwin' })).outcome, 'skipped');
+  assert.deepEqual((await run({ fs: fakeFs({ exists: false }), read: seq(loose) })).r.outcome, 'skipped', 'no folder yet');
+
+  let x = await run({ fs: fakeFs(), read: seq(priv) });
+  assert.deepEqual(x.r, { outcome: 'private', detail: null });
+  assert.equal(x.calls.length, 0, 'a private folder is never rewritten (the profile default, every start)');
+
+  const ffs = fakeFs();
+  x = await run({ fs: ffs, read: seq(loose, priv) });
+  assert.equal(x.r.outcome, 'protected');
+  assert.match(x.r.detail, /may already have been read/, 'review 1: says the secrets were exposed until now');
+  assert.deepEqual(x.calls, [rootacl.icaclsArgs('D:\\data\\Kosmos', USER, ['S-1-5-32-545']), rootacl.resetArgs('D:\\data\\Kosmos')], 'the folder, then everything in it');
+  assert.equal(ffs.files.get(rootacl.MARKER), 'done\n');
+  assert.ok(![...ffs.files.keys()].some((f) => f.endsWith('.probe')), 'the probe is cleaned up');
+
+  x = await run({ fs: fakeFs(), read: seq(one([allow(USER)], { owner: OTHER }), priv) });
+  assert.deepEqual(x.calls[0], ['D:\\data\\Kosmos', '/setowner', `*${USER}`, '/Q'], 'review 1: a foreign owner is replaced first');
+
+  x = await run({ fs: fakeFs({ probeFails: true }), read: seq(loose, priv) });
+  assert.equal(x.r.outcome, 'failed');
+  assert.match(x.r.detail, /could not write in it, so its inherited permissions were put back/);
+  assert.deepEqual(x.calls[x.calls.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'review 1: a change that shut the board out is undone');
+  assert.ok(!x.calls.some((c) => c.includes('/reset')), 'nothing inside is touched after that');
+
+  // A reset that did not finish: the folder reads private, but the marker says 'started', so the next start finishes it.
+  x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv, priv) });
+  assert.deepEqual(x.calls, [rootacl.resetArgs('D:\\data\\Kosmos')], 'review 1: only the contents, the folder is private already');
+  assert.equal(x.r.outcome, 'protected');
+  x = await run({ fs: fakeFs({ marker: 'done\n' }), read: seq(priv) });
+  assert.equal(x.calls.length, 0, 'a finished one is left alone');
+
+  const halfway = await run({ fs: fakeFs(), read: seq(loose), icacls: async (a) => { if (a.includes('/reset')) throw new Error('killed'); } });
+  assert.match(halfway.r.detail, /not everything in it yet \(killed\); the next start finishes it/);
+
+  for (const [answer, out] of [[one([], { driveType: 'Network' }), 'network'], [one([], { format: 'FAT32' }), 'fat'], [{ user: USER }, 'failed']]) {
+    x = await run({ fs: fakeFs(), read: seq(answer) });
+    assert.equal(x.r.outcome, out);
+    assert.equal(x.calls.length, 0, out + ': nothing is changed');
+  }
+  assert.deepEqual((await run({ fs: fakeFs(), read: seq(new Error('boom')) })).r, { outcome: 'failed', detail: 'could not read its access list (boom)' });
+  assert.deepEqual((await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } })).r,
+    { outcome: 'failed', detail: 'could not make it private (Access is denied.)' });
+  assert.equal((await run({ fs: fakeFs(), read: seq(loose, loose) })).r.outcome, 'failed', 'read again after, and still loose');
 });
 
-test('#8439: the board makes its data folder private after it starts listening, on Windows only, and never waits on it', () => {
+test('#8439: a real board makes its data folders private beside the Mac\'s owner-only step, off the boot path, never in a test on the real folder', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = server.indexOf("require('./engine/win32rootacl').ensurePrivateRoot(store.ROOT)");
-  assert.ok(at > 0, 'server.js no longer makes the data folder private');
-  const listening = server.lastIndexOf('const onListening = () => {', at);
-  assert.ok(listening > 0 && at - listening < 4000, 'it is not run when the board starts listening');
-  const around = server.slice(listening, at);
-  assert.match(around, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(\(\) => \{\s*$/, 'not off the boot path, or not Windows-only');
+  const at = server.indexOf('const r = await rootacl.ensurePrivateRoot(root);');
+  assert.ok(at > 0, 'server.js no longer makes the data folders private');
+  const posix = server.lastIndexOf('const mode = store.secureRoot();', at);
+  assert.ok(posix > 0 && at - posix < 4000, 'not beside #1760\'s owner-only step (a real board only)');
+  const block = server.slice(posix, at);
+  assert.match(block, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(async \(\) => \{\s*try \{/, 'not Windows-only, off the boot path, and caught');
+  assert.match(block, /rootacl\.dataRoots\(\{ base, storeRoot: store\.ROOT, legacyRoot \}\)/, 'not every data folder');
+  assert.match(block, /store\.isTestProcess\(process\.env\) && \(!realParent \|\|/, 'a test process could change the real folder');
 });
 
 const WINDOWS_ONLY = process.platform !== 'win32' && 'Windows only: it reads and sets real access lists with PowerShell and icacls';
+const ICACLS = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+const icacls = (...args) => { const r = spawnSync(ICACLS, args, { encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, 'icacls ' + args.join(' ') + ': ' + r.stdout + r.stderr); };
+const fileVerdict = async (f) => verdict(await recordacl.readAcls([f]));
 
-test('#8439: a data folder under a loose parent: a secret in it is readable by Users, then the person\'s own', { skip: WINDOWS_ONLY }, async () => {
-  const icacls = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+test('#8439: a data folder under a loose parent: secrets in it are readable by Users, then the person\'s own', { skip: WINDOWS_ONLY }, async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
   try {
-    // A parent like C:\tmp: BUILTIN\Users may read everything made under it (inherited).
-    const loose = spawnSync(icacls, [base, '/grant', '*S-1-5-32-545:(OI)(CI)RX'], { encoding: 'utf8', windowsHide: true });
-    assert.equal(loose.status, 0, 'could not loosen the test parent: ' + loose.stdout + loose.stderr);
+    icacls(base, '/grant', '*S-1-5-32-545:(OI)(CI)RX');   // a parent like C:\tmp: Users may read everything made under it
     const root = path.join(base, 'Kosmos');
-    fs.mkdirSync(root);
+    fs.mkdirSync(path.join(root, 'sub'), { recursive: true });
     const before = path.join(root, 'board.token');
     fs.writeFileSync(before, 'x'.repeat(48), { mode: 0o600 });
-    const fileDecision = async (f) => rootacl.decide(await recordacl.readAcls([f]));
-    // Control: mode 0o600 means nothing on Windows; the file is readable by Users.
-    assert.equal(await fileDecision(before), 'protect', 'control: the secret was not readable by others before, so this proves nothing');
+    const own = path.join(root, 'sub', 'own.key');
+    fs.writeFileSync(own, 'k');
+    icacls(own, '/grant', '*S-1-5-11:(R)');   // review 1: a child with its own entry for another account
+    assert.equal(await fileVerdict(before), 'protect', 'control: mode 0o600 means nothing on Windows, so this was readable');
+    assert.equal(await fileVerdict(own), 'protect', 'control: the child\'s own entry');
     const r = await rootacl.ensurePrivateRoot(root);
-    assert.deepEqual(r, { outcome: 'protected', detail: null });
-    assert.equal(await fileDecision(before), 'private', 'the secret already there still lets Users in');
+    assert.equal(r.outcome, 'protected', JSON.stringify(r));
+    assert.equal(await fileVerdict(before), 'private', 'the secret already there still lets Users in');
+    assert.equal(await fileVerdict(own), 'private', 'the child kept its own entry for another account');
     const after = path.join(root, 'after.key');
     fs.writeFileSync(after, 'y');
-    assert.equal(await fileDecision(after), 'private', 'a secret written after still lets Users in');
+    assert.equal(await fileVerdict(after), 'private', 'a secret written after still lets Users in');
     fs.appendFileSync(path.join(root, 'appended.log'), 'z');
-    assert.equal(await fileDecision(path.join(root, 'appended.log')), 'private', 'an appended file still lets Users in');
-    // Run again: nothing left to do.
-    assert.deepEqual(await rootacl.ensurePrivateRoot(root), { outcome: 'private', detail: null });
+    assert.equal(await fileVerdict(path.join(root, 'appended.log')), 'private', 'an appended file still lets Users in');
+    assert.deepEqual(await rootacl.ensurePrivateRoot(root), { outcome: 'private', detail: null }, 'a second run has nothing to do');
+  } finally { fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('#8439: an explicit entry for another account on the folder itself is removed, not left half-changed', { skip: WINDOWS_ONLY }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
+  try {
+    const root = path.join(base, 'Kosmos');
+    fs.mkdirSync(root);
+    icacls(root, '/grant', '*S-1-5-11:(OI)(CI)RX');   // review 1: reproduced; /grant:r alone left it there
+    fs.writeFileSync(path.join(root, 'k'), 'k');
+    assert.equal(await fileVerdict(root), 'protect', 'control');
+    const r = await rootacl.ensurePrivateRoot(root);
+    assert.equal(r.outcome, 'protected', JSON.stringify(r));
+    assert.equal(await fileVerdict(root), 'private');
+    assert.equal(await fileVerdict(path.join(root, 'k')), 'private');
   } finally { fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });

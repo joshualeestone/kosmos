@@ -31284,17 +31284,6 @@ function start(port = PORT) {
       server.removeListener('error', onError);
       // #4230: an existing setup guide still wearing a retired bundled photo gets the current one.
       setImmediate(() => { try { setupAssistant.refreshGuideAvatar(); } catch { /* best-effort */ } });
-      /* kosmos#8439: on Windows, Kosmos's data folder is made the person's own (only them, SYSTEM, Administrators), so
-         every secret in it inherits that however it was written. A no-op in the person's profile (already so); a data
-         folder moved elsewhere is protected once. Off the boot path: it never delays or fails the board. */
-      if (process.platform === 'win32') {
-        setImmediate(() => {
-          require('./engine/win32rootacl').ensurePrivateRoot(store.ROOT).then((r) => {
-            if (r.outcome === 'protected') console.log(`[kosmos#8439] made the data folder private: ${store.ROOT}`);
-            else if (r.outcome === 'fat' || r.outcome === 'failed') console.warn(`[kosmos#8439] the data folder is not private: ${r.detail}`);
-          }, () => { /* ensurePrivateRoot never rejects */ });
-        });
-      }
       // #2528: the board reached `listening`, so the world it booted into serves --
       // clear that world's failed-boot counter. A world only accrues attempts while
       // it fails to reach this point, so a healthy world's count returns to zero
@@ -31349,6 +31338,33 @@ function start(port = PORT) {
           }
         } catch (err) {
           process.stderr.write(`Kosmos: could not make the data folder owner-only: ${String(err && err.message)}\n`);
+        }
+        /* kosmos#8439: Windows' version of the line above (mode bits mean nothing there). Kosmos's data folders are made
+           the person's own (only them, SYSTEM, Administrators), so every secret in them inherits that however it was
+           written: the worlds' base (it holds every named world), the running store, and the old leaf an install may
+           still read its token from. A no-op in the person's profile (already so); a folder moved elsewhere is protected
+           once. Off the boot path: it never delays or fails the board. A test process never touches the real folder. */
+        if (process.platform === 'win32') {
+          setImmediate(async () => {
+            try {
+              const rootacl = require('./engine/win32rootacl');
+              let base = null;
+              let legacyRoot = null;
+              try { base = require('./engine/worldenv').bootedBaseDir(); } catch { /* the running store alone, then */ }
+              try { legacyRoot = store.resolveDataRoot(process.platform, process.env.AGENT_WORKFORCE_HOME || require('os').homedir(), process.env, store.LEGACY_APP); } catch { /* none */ }
+              // The real profile's Roaming folder (the real root's parent, so the old leaf too), never touched by a test.
+              const realRoot = store.isTestProcess(process.env) ? store.realDefaultRoot(process.platform) : null;
+              const realParent = realRoot ? path.win32.dirname(realRoot).toLowerCase() + '\\' : null;
+              for (const root of rootacl.dataRoots({ base, storeRoot: store.ROOT, legacyRoot })) {
+                if (store.isTestProcess(process.env) && (!realParent || (path.win32.resolve(root).toLowerCase() + '\\').startsWith(realParent))) continue;
+                const r = await rootacl.ensurePrivateRoot(root);
+                if (r.outcome === 'protected') process.stderr.write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}\n`);
+                else if (r.outcome === 'network' || r.outcome === 'fat' || r.outcome === 'failed') process.stderr.write(`Kosmos: the data folder ${root} is not private: ${r.detail}\n`);
+              }
+            } catch (err) {
+              process.stderr.write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
+            }
+          });
         }
       }
       // Keep a listener attached for the life of the process. Without one, an
