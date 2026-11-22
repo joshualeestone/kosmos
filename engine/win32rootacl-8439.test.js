@@ -79,7 +79,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   const seq = (...answers) => { let i = 0; return async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (a instanceof Error) throw a; return a; }; };
   const priv = one([allow(USER), allow('S-1-5-18')]);
   const loose = one([allow(USER), allow('S-1-5-32-545')]);
-  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, ...o }); return { r, calls }; };
+  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, countLoose: async () => 0, ...o }); return { r, calls }; };
 
   assert.deepEqual((await rootacl.ensurePrivateRoot('D:\\x', { platform: 'darwin' })).outcome, 'skipped');
   assert.deepEqual((await run({ fs: fakeFs({ exists: false }), read: seq(loose) })).r.outcome, 'skipped', 'no folder yet');
@@ -92,7 +92,9 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   x = await run({ fs: ffs, read: seq(loose, priv) });
   assert.equal(x.r.outcome, 'protected');
   assert.match(x.r.detail, /may already have been read/, 'review 1: says the secrets were exposed until now');
-  assert.deepEqual(x.calls, [rootacl.icaclsArgs('D:\\data\\Kosmos', USER, ['S-1-5-32-545']), rootacl.resetArgs('D:\\data\\Kosmos')], 'the folder, then everything in it');
+  const takeBack = ['D:\\data\\Kosmos\\*', '/setowner', `*${USER}`, '/T', '/C', '/Q'];
+  assert.deepEqual(x.calls, [rootacl.icaclsArgs('D:\\data\\Kosmos', USER, ['S-1-5-32-545']), takeBack, rootacl.resetArgs('D:\\data\\Kosmos')],
+    'the folder, then everything in it (owners taken back first, review 2)');
   assert.equal(ffs.files.get(rootacl.MARKER), 'done\n');
   assert.ok(![...ffs.files.keys()].some((f) => f.endsWith('.probe')), 'the probe is cleaned up');
 
@@ -101,13 +103,13 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
 
   x = await run({ fs: fakeFs({ probeFails: true }), read: seq(loose, priv) });
   assert.equal(x.r.outcome, 'failed');
-  assert.match(x.r.detail, /could not write in it, so its inherited permissions were put back/);
+  assert.match(x.r.detail, /could not write in it, so its inherited permissions were turned back on \(the other changes stay/);
   assert.deepEqual(x.calls[x.calls.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'review 1: a change that shut the board out is undone');
   assert.ok(!x.calls.some((c) => c.includes('/reset')), 'nothing inside is touched after that');
 
   // A reset that did not finish: the folder reads private, but the marker says 'started', so the next start finishes it.
   x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv, priv) });
-  assert.deepEqual(x.calls, [rootacl.resetArgs('D:\\data\\Kosmos')], 'review 1: only the contents, the folder is private already');
+  assert.deepEqual(x.calls, [takeBack, rootacl.resetArgs('D:\\data\\Kosmos')], 'review 1: only the contents, the folder is private already');
   assert.equal(x.r.outcome, 'protected');
   x = await run({ fs: fakeFs({ marker: 'done\n' }), read: seq(priv) });
   assert.equal(x.calls.length, 0, 'a finished one is left alone');
@@ -115,6 +117,9 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   const halfway = await run({ fs: fakeFs(), read: seq(loose), icacls: async (a) => { if (a.includes('/reset')) throw new Error('killed'); } });
   assert.match(halfway.r.detail, /not everything in it yet \(killed\); the next start finishes it/);
 
+  const stillLoose = await run({ fs: fakeFs(), read: seq(loose, priv), countLoose: async () => 2 });
+  assert.equal(stillLoose.r.outcome, 'failed', 'review 2: icacls /C exits 0 past files it could not change, so the contents decide');
+  assert.ok(stillLoose.r.detail.includes('2 file(s) or folder(s) inside are still reachable'), stillLoose.r.detail);
   for (const [answer, out] of [[one([], { driveType: 'Network' }), 'network'], [one([], { format: 'FAT32' }), 'fat'], [{ user: USER }, 'failed']]) {
     x = await run({ fs: fakeFs(), read: seq(answer) });
     assert.equal(x.r.outcome, out);

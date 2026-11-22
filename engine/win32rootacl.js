@@ -95,13 +95,44 @@ function runIcacls(args, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_T
 /* Review 1: the board writes and reads a file there, as itself, after the change, so a list that shut the board out
    is found at once and put back rather than left to break the next write. */
 function boardCanUse(root, fsImpl = fs) {
-  const probe = path.join(root, MARKER + '.probe');
+  const probe = path.join(root, `${MARKER}.${process.pid}.probe`);   // review 2: two boards starting at once
   try {
     fsImpl.writeFileSync(probe, 'ok');
     const back = String(fsImpl.readFileSync(probe));
     fsImpl.unlinkSync(probe);
     return back === 'ok';
   } catch { return false; }
+}
+
+/* Review 2: icacls /C exits 0 even when it could not change some files (measured: "Failed processing 1 files", exit 0),
+   so its exit says nothing about the contents. They are read instead: every file and folder inside whose list lets
+   another account in, or that another account owns. Resolves to that count, or rejects when they cannot be read. */
+const CONTENTS_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '$sidType = [System.Security.Principal.SecurityIdentifier]',
+  '$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+  "$own = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0')",
+  '$bad = 0',
+  'foreach ($i in (Get-ChildItem -LiteralPath $env:KOSMOS_ACL_ROOT -Recurse -Force)) {',
+  '  $acl = $i.GetAccessControl()',
+  "  if (@('S-1-5-18', 'S-1-5-32-544', $user) -notcontains $acl.GetOwner($sidType).Value) { $bad++; continue }",
+  "  foreach ($r in $acl.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $own -notcontains $r.IdentityReference.Value) { $bad++; break } }",
+  '}',
+  '[Console]::Out.Write([string] $bad)',
+].join('\n');
+
+function countLooseInside(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_TIMEOUT_MS } = {}) {
+  const ps = path.win32.join(env.SystemRoot || process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const childEnv = { ...process.env, KOSMOS_ACL_ROOT: root };
+  for (const key of Object.keys(childEnv)) if (key.toLowerCase() === 'psmodulepath') delete childEnv[key];
+  return new Promise((resolve, reject) => {
+    cp.execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', CONTENTS_SCRIPT], { encoding: 'utf8', timeout: icaclsTimeoutMs, windowsHide: true, env: childEnv },
+      (err, stdout) => {
+        const n = Number(String(stdout).trim());
+        if (err || !Number.isInteger(n)) { reject(new Error('the files inside could not be read')); return; }
+        resolve(n);
+      });
+  });
 }
 
 function readMarker(root, fsImpl) { try { return String(fsImpl.readFileSync(path.join(root, MARKER))).trim(); } catch { return null; } }
@@ -141,10 +172,20 @@ async function ensurePrivateRoot(root, opts = {}) {
     } catch (e) { return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e})` }; }
     if (!boardCanUse(root, fsImpl)) {
       try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
-      return { outcome: 'failed', detail: 'after making it private the board could not write in it, so its inherited permissions were put back' };
+      // Review 2: only inheritance is turned back on; the removed entries and any new owner stay as they were made.
+      return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay; icacls "${root}" /reset undoes them)` };
     }
   }
-  try { await icacls(resetArgs(root), opts); } catch (e) { return { outcome: 'failed', detail: `made it private, but not everything in it yet (${(e && e.message) || e}); the next start finishes it` }; }
+  try {
+    // Review 2: a file or folder inside that another account owns keeps the right to change its own list, so it is taken
+    // back first; then everything inside inherits only the three.
+    await icacls([path.win32.join(root, '*'), '/setowner', `*${answer.user}`, '/T', '/C', '/Q'], opts);
+    await icacls(resetArgs(root), opts);
+  } catch (e) { return { outcome: 'failed', detail: `made it private, but not everything in it yet (${(e && e.message) || e}); the next start finishes it` }; }
+  // Review 2: icacls /C exits 0 past files it could not change, so the contents are read before calling it done.
+  let left;
+  try { left = await (opts.countLoose || countLooseInside)(root, opts); } catch (e) { return { outcome: 'failed', detail: `made it private, but could not check what is inside (${(e && e.message) || e}); the next start checks again` }; }
+  if (left > 0) return { outcome: 'failed', detail: `made it private, but ${left} file(s) or folder(s) inside are still reachable by, or owned by, another account; the next start tries again` };
   writeMarker(root, 'done', fsImpl);
   let after;
   try { after = await read([root], opts); } catch (e) { return { outcome: 'failed', detail: `made it private but could not read it again (${(e && e.message) || e})` }; }

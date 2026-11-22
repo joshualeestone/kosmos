@@ -10,7 +10,7 @@ Card: kosmos#8439. Design from Renet Tilley's read-only survey on the card (prot
 - A data folder moved outside the profile (`AGENT_WORKFORCE_DATA` under a folder like `C:\tmp`) inherits `BUILTIN\Users: ReadAndExecute`, and `Authenticated Users` can create in it. So the board token, member and sealing keys, provider keys and community keys there are readable by every local account. Nothing in Kosmos sets or checks this. Node's file `mode` (0o600) does nothing on Windows.
 - The board writes secrets four ways (survey): `securewrite.writeSecret` (61 files), 8 hand-rolled writers (board token, fedseal key, community keys, win32-channel keys, ...), appends, and `copyFileSync`. An append or a copy takes the folder's inherited list, so no per-write helper can carry them all.
 
-## Change
+## Change (first version; the review sections below change it, read them as current)
 
 - New `engine/win32rootacl.js`:
   - `decide(answer)` is the pure rule over `win32recordacl.readAcls`'s answer for one folder. It returns `private` when only the person, SYSTEM, Administrators or CREATOR OWNER are allowed in; `protect` when anyone else is; `fat` for a drive with no access lists; and `unreadable` otherwise.
@@ -48,3 +48,11 @@ Card: kosmos#8439. Design from Renet Tilley's read-only survey on the card (prot
 - The hook moved beside #1760's owner-only step, inside `if (boardAuthState.on)` (a real board only), and a test process never touches the real folder.
 - **Decided, not fixed:** secrets exposed before the change stay valid; the board says so in its log. There is no rotation API, and federation/member keys need their own design (a follow-up card).
 - **Live check:** a fully sandboxed board never enforces auth (boardauth.enforced = !fullySandboxed), by design, so the moved hook cannot be driven by a sandboxed board. Evidence is the earlier live run (same function, hook at its first position: folder protected, all 16 board-written files private), the two real-Windows tests with controls, and the source test pinning the hook's place.
+
+## Challenge review 2
+
+- `icacls /C` exits 0 past files it could not change (measured by the reviewer: "Failed processing 1 files", exit 0), so the contents are now READ after the reset (`countLooseInside`, PowerShell): only when nothing inside lets another account in, or is owned by one, is the marker set to `done`. Otherwise `failed`, and the next start tries again.
+- Files and folders inside that another account owns are taken back first (`icacls <root>\* /setowner *<user> /T /C`): an owner can always rewrite its own list.
+- The probe file carries the process id (two boards starting at once).
+- A board shut out after the change gets inheritance turned back on; the detail now says the other changes stay, and how to undo them (`icacls <root> /reset`). The log line after protecting names the undo too, for someone who shared the folder between their own accounts on purpose.
+- Weakest part, added: a file inside that the person cannot take ownership of (another account removed their rights, without admin) stays reported as `failed` on every start until an administrator fixes it. Reported, never claimed private.
