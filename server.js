@@ -31284,6 +31284,17 @@ function start(port = PORT) {
       server.removeListener('error', onError);
       // #4230: an existing setup guide still wearing a retired bundled photo gets the current one.
       setImmediate(() => { try { setupAssistant.refreshGuideAvatar(); } catch { /* best-effort */ } });
+      /* kosmos#8439: on Windows, Kosmos's data folder is made the person's own (only them, SYSTEM, Administrators), so
+         every secret in it inherits that however it was written. A no-op in the person's profile (already so); a data
+         folder moved elsewhere is protected once. Off the boot path: it never delays or fails the board. */
+      if (process.platform === 'win32') {
+        setImmediate(() => {
+          require('./engine/win32rootacl').ensurePrivateRoot(store.ROOT).then((r) => {
+            if (r.outcome === 'protected') console.log(`[kosmos#8439] made the data folder private: ${store.ROOT}`);
+            else if (r.outcome === 'fat' || r.outcome === 'failed') console.warn(`[kosmos#8439] the data folder is not private: ${r.detail}`);
+          }, () => { /* ensurePrivateRoot never rejects */ });
+        });
+      }
       // #2528: the board reached `listening`, so the world it booted into serves --
       // clear that world's failed-boot counter. A world only accrues attempts while
       // it fails to reach this point, so a healthy world's count returns to zero

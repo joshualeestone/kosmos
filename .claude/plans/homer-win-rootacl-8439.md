@@ -1,0 +1,42 @@
+# homer-win-rootacl-8439: Kosmos's data folder is the person's own on Windows
+
+**Posture:** production
+
+Card: kosmos#8439. Design from Renet Tilley's read-only survey on the card (protect the folder, not each write).
+
+## Problem (measured on the Windows box)
+
+- 258 secret-looking files under `%APPDATA%\Kosmos` and `%LOCALAPPDATA%\Kosmos` on a real 0.8.15 install. Inside the person's profile they are effectively owner-only: the person, SYSTEM and Administrators, inherited from the profile. The connector's `remote\` keys are explicitly protected by kosmos-relay `winacl.rs` (#4597).
+- A data folder moved outside the profile (`AGENT_WORKFORCE_DATA` under a folder like `C:\tmp`) inherits `BUILTIN\Users: ReadAndExecute`, and `Authenticated Users` can create in it. So the board token, member and sealing keys, provider keys and community keys there are readable by every local account. Nothing in Kosmos sets or checks this. Node's file `mode` (0o600) does nothing on Windows.
+- The board writes secrets four ways (survey): `securewrite.writeSecret` (61 files), 8 hand-rolled writers (board token, fedseal key, community keys, win32-channel keys, ...), appends, and `copyFileSync`. An append or a copy takes the folder's inherited list, so no per-write helper can carry them all.
+
+## Change
+
+- New `engine/win32rootacl.js`:
+  - `decide(answer)` is the pure rule over `win32recordacl.readAcls`'s answer for one folder. It returns `private` when only the person, SYSTEM, Administrators or CREATOR OWNER are allowed in; `protect` when anyone else is; `fat` for a drive with no access lists; and `unreadable` otherwise.
+  - `ensurePrivateRoot(root)` (Windows only, never throws):
+    - It reads the folder. If it is already private it does nothing, which is the profile default, so a normal start costs one PowerShell read and changes nothing.
+    - Otherwise it runs `icacls <root> /inheritance:r /grant:r *<user>:(OI)(CI)F *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F /Q` (by SID, so no localized names), then reads it again to be sure.
+    - A FAT or exFAT drive is reported, not "fixed".
+- `server.js` `onListening`: on Windows, `ensurePrivateRoot(store.ROOT)` runs in a `setImmediate`, off the boot path. It logs only when it protected the folder or could not.
+- Windows carries a folder's new inheritable list down to what is already inside, so secrets written before the first protected start are covered too.
+
+## Tests
+
+- New `engine/win32rootacl-8439.test.js` (has `win32` in the name, so Windows CI runs it):
+  - every platform: `decide` over each case, the exact icacls arguments, every `ensurePrivateRoot` outcome with stand-ins (a private folder is never rewritten), and that `server.js` runs it on listening, Windows-only, off the boot path;
+  - Windows: a real folder under a parent with `Users: RX` inherited. Control: a 0o600 file in it is readable by Users. After `ensurePrivateRoot`, that file, a file written after, and an appended file are each private, and a second run does nothing.
+- Live: the real board (sandboxed: own data, workers, projects, launch, fake tmux, DRY_RUN, port 16293) started on a data folder under a loosened parent. It logged `made the data folder private`. The folder is protected with only the three, and all 16 files the board wrote are private.
+
+## Rejected
+
+- A `secret` option on `writeSecret` alone: it misses the hand-rolled writers, appends and copies (the board token, sealing key, community keys and win32-channel keys among them).
+- Rerouting every writer: 8 rewrites, and appends and copies still uncovered.
+- Refusing to start on a loose folder (the #6692 style, `aclRefusal`): that folder is the person's own data. Fixing its list is what they would want, and it can be undone (icacls /reset).
+
+## Weakest part
+
+1. **The first seconds after a start on a loose folder.** The board provisions its token in the same `onListening`, and the protection runs a moment later (one PowerShell read, then icacls). In that window a newly written secret is readable by others; propagation then fixes it. Only on a folder that was loose, and only once.
+2. **A very large data folder** takes a while for icacls to carry the list down. It runs off the boot path, so the board does not wait, but the window in 1 lasts as long as that.
+3. **A temp made outside the folder and renamed in** keeps the list it was made with. Renet's survey found every writer makes its temp inside the folder; a future writer that does not would not be covered.
+4. Undo copies (`copyFileSync` of a person's own files) are covered by inheritance, like everything else in the folder.
