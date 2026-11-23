@@ -57,7 +57,10 @@ Card: kosmos#8439. Design from Renet Tilley's read-only survey on the card (prot
 - A board shut out after the change gets inheritance turned back on; the detail now says the other changes stay, and how to undo them (`icacls <root> /reset`). The log line after protecting names the undo too, for someone who shared the folder between their own accounts on purpose.
 - Weakest part, added: a file inside that the person cannot take ownership of (another account removed their rights, without admin) stays reported as `failed` on every start until an administrator fixes it. Reported, never claimed private.
 
-## Challenge review 3 (open, to fix next)
+## Challenge review 3 (fixed: b06e142774 blocker, 0204fbaabf warnings)
 
 - BLOCKER, reproduced by the reviewer: the contents step's `icacls ... /T` follows directory junctions and symlinks out of the data folder (`/L` does not stop it), so it would change files that are not Kosmos's. To fix: a PowerShell walk that never enters a reparse point replaces both /T calls, with per-item failures counted and named. A real-Windows test will use a junction to an outside folder with its own entry, and a control showing it survives.
 - To fix: the undo hint does not last (an opt-out, or say so); a folder owned by another person's account is reported, not taken; unreadable items are counted, not fatal.
+- Fixed: one PowerShell walk (`resetContents`) replaces both `icacls /T` calls and never enters a reparse point. A real-Windows test makes a junction to an outside folder; its file keeps its own entry. Per-item failures are counted and named, never fatal.
+- Fixed: a folder owned by another person's account (S-1-5-21-...) that is also let in is reported (`shared` -> failed), never taken. The log says plainly that Kosmos keeps the folder private on every start (no undo that would not last).
+- Weakest part, added: someone who shares a data folder outside the profile between two of their own accounts on purpose has no opt-out; it is protected on every start unless the other account owns it (then reported).
