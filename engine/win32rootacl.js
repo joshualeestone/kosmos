@@ -77,10 +77,6 @@ function icaclsArgs(root, userSid, loose = []) {
   return args.concat('/Q');
 }
 
-/* Everything inside: each file and folder's own entries dropped, so it inherits only the three (review 1: a child with
-   its own entry for another account kept it). /C carries on past one it cannot change; the marker records that the
-   reset was not complete only if icacls itself fails. */
-function resetArgs(root) { return [path.win32.join(root, '*'), '/reset', '/T', '/C', '/Q']; }
 
 function runIcacls(args, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_TIMEOUT_MS } = {}) {
   const exe = path.win32.join(env.SystemRoot || process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
@@ -107,30 +103,55 @@ function boardCanUse(root, fsImpl = fs) {
 /* Review 2: icacls /C exits 0 even when it could not change some files (measured: "Failed processing 1 files", exit 0),
    so its exit says nothing about the contents. They are read instead: every file and folder inside whose list lets
    another account in, or that another account owns. Resolves to that count, or rejects when they cannot be read. */
+/* Review 3: one walk does the contents, and never enters a reparse point (a junction or symlink inside could lead out
+   of the data folder: icacls /T follows them, /L included, measured by the reviewer). A link itself is left as it is.
+   Every other file and folder inside is taken back from another account and made to inherit only (its own entries
+   dropped), then read again. Items it cannot handle (a long path, an unreadable list) are counted and named, never fatal.
+   Prints JSON: { bad: <items still reachable or owned by another account>, failed: [first paths it could not handle] }. */
 const CONTENTS_SCRIPT = [
-  "$ErrorActionPreference = 'Stop'",
   '$sidType = [System.Security.Principal.SecurityIdentifier]',
-  '$user = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value',
+  '$me = [System.Security.Principal.WindowsIdentity]::GetCurrent().User',
+  '$user = $me.Value',
   "$own = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0')",
-  '$bad = 0',
-  'foreach ($i in (Get-ChildItem -LiteralPath $env:KOSMOS_ACL_ROOT -Recurse -Force)) {',
-  '  $acl = $i.GetAccessControl()',
-  "  if (@('S-1-5-18', 'S-1-5-32-544', $user) -notcontains $acl.GetOwner($sidType).Value) { $bad++; continue }",
-  "  foreach ($r in $acl.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $own -notcontains $r.IdentityReference.Value) { $bad++; break } }",
+  "$owners = @($user, 'S-1-5-18', 'S-1-5-32-544')",
+  '$bad = 0; $failed = New-Object System.Collections.ArrayList',
+  '$stack = New-Object System.Collections.Stack; $stack.Push($env:KOSMOS_ACL_ROOT)',
+  'while ($stack.Count) {',
+  '  $dir = $stack.Pop()',
+  '  try { $items = [System.IO.Directory]::EnumerateFileSystemEntries($dir) } catch { [void] $failed.Add($dir); continue }',
+  '  foreach ($p in $items) {',
+  '    try {',
+  '      $attr = [System.IO.File]::GetAttributes($p)',
+  "      if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }",
+  "      $isDir = [bool] ($attr -band [System.IO.FileAttributes]::Directory)",
+  '      if ($isDir) { $info = New-Object System.IO.DirectoryInfo $p } else { $info = New-Object System.IO.FileInfo $p }',
+  '      $acl = $info.GetAccessControl()',
+  '      if ($owners -notcontains $acl.GetOwner($sidType).Value) { $acl.SetOwner($me) }',
+  '      $acl.SetAccessRuleProtection($false, $false)',
+  '      foreach ($r in @($acl.GetAccessRules($true, $false, $sidType))) { [void] $acl.RemoveAccessRuleSpecific($r) }',
+  '      $info.SetAccessControl($acl)',
+  '      $after = $info.GetAccessControl()',
+  '      $loose = $owners -notcontains $after.GetOwner($sidType).Value',
+  "      foreach ($r in $after.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $own -notcontains $r.IdentityReference.Value) { $loose = $true } }",
+  '      if ($loose) { $bad++ }',
+  '      if ($isDir) { $stack.Push($p) }',
+  '    } catch { $bad++; if ($failed.Count -lt 5) { [void] $failed.Add($p) } }',
+  '  }',
   '}',
-  '[Console]::Out.Write([string] $bad)',
+  '[Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ bad = $bad; failed = @($failed) }))',
 ].join('\n');
 
-function countLooseInside(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_TIMEOUT_MS } = {}) {
+function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_TIMEOUT_MS } = {}) {
   const ps = path.win32.join(env.SystemRoot || process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const childEnv = { ...process.env, KOSMOS_ACL_ROOT: root };
   for (const key of Object.keys(childEnv)) if (key.toLowerCase() === 'psmodulepath') delete childEnv[key];
   return new Promise((resolve, reject) => {
     cp.execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', CONTENTS_SCRIPT], { encoding: 'utf8', timeout: icaclsTimeoutMs, windowsHide: true, env: childEnv },
       (err, stdout) => {
-        const n = Number(String(stdout).trim());
-        if (err || !Number.isInteger(n)) { reject(new Error('the files inside could not be read')); return; }
-        resolve(n);
+        let r = null;
+        try { r = JSON.parse(String(stdout).trim()); } catch { r = null; }
+        if (err || !r || !Number.isInteger(r.bad)) { reject(new Error('the files inside could not be walked')); return; }
+        resolve({ bad: r.bad, failed: [].concat(r.failed || []) });
       });
   });
 }
@@ -176,16 +197,14 @@ async function ensurePrivateRoot(root, opts = {}) {
       return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay; icacls "${root}" /reset undoes them)` };
     }
   }
-  try {
-    // Review 2: a file or folder inside that another account owns keeps the right to change its own list, so it is taken
-    // back first; then everything inside inherits only the three.
-    await icacls([path.win32.join(root, '*'), '/setowner', `*${answer.user}`, '/T', '/C', '/Q'], opts);
-    await icacls(resetArgs(root), opts);
-  } catch (e) { return { outcome: 'failed', detail: `made it private, but not everything in it yet (${(e && e.message) || e}); the next start finishes it` }; }
-  // Review 2: icacls /C exits 0 past files it could not change, so the contents are read before calling it done.
+  // Reviews 2 and 3: the contents, by one walk that never enters a junction or symlink (icacls /T would follow it out of
+  // the data folder): each item taken back from another account, made to inherit only, and read again.
   let left;
-  try { left = await (opts.countLoose || countLooseInside)(root, opts); } catch (e) { return { outcome: 'failed', detail: `made it private, but could not check what is inside (${(e && e.message) || e}); the next start checks again` }; }
-  if (left > 0) return { outcome: 'failed', detail: `made it private, but ${left} file(s) or folder(s) inside are still reachable by, or owned by, another account; the next start tries again` };
+  try { left = await (opts.resetContents || resetContents)(root, opts); } catch (e) { return { outcome: 'failed', detail: `made it private, but not what is inside yet (${(e && e.message) || e}); the next start tries again` }; }
+  if (left.bad > 0) {
+    return { outcome: 'failed', detail: `made it private, but ${left.bad} file(s) or folder(s) inside are still reachable by, or owned by, another account`
+      + (left.failed.length ? ` (for example ${left.failed.join(', ')})` : '') + '; the next start tries again' };
+  }
   writeMarker(root, 'done', fsImpl);
   let after;
   try { after = await read([root], opts); } catch (e) { return { outcome: 'failed', detail: `made it private but could not read it again (${(e && e.message) || e})` }; }
@@ -212,4 +231,4 @@ function dataRoots({ base, storeRoot, legacyRoot }) {
   return out;
 }
 
-module.exports = { decide, icaclsArgs, resetArgs, dataRoots, ensurePrivateRoot, MARKER };
+module.exports = { decide, icaclsArgs, dataRoots, ensurePrivateRoot, MARKER };
