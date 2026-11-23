@@ -35,6 +35,9 @@ test('#8439: decide reads a folder as private only when nobody else is let in an
   assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true },
     'review 1: another account owns it, so it can grant itself back in');
   assert.equal(verdict(one([allow(USER), { sid: 'S-1-1-0', name: 'Everyone', allow: false }])), 'private', 'a deny entry lets nobody in');
+  assert.equal(verdict(one([allow(USER), allow(OTHER)], { owner: OTHER })), 'shared',
+    'review 3: owned by another person\'s account that is also let in: never taken, it could lock them out of their own data');
+  assert.equal(verdict(one([allow(USER)], { owner: 'S-1-5-32-545' })), 'protect', 'a group owner is taken back as before');
   assert.equal(verdict(one([], { format: 'exFAT' })), 'fat');
   assert.equal(verdict(one([allow('S-1-1-0')], { driveType: 'Network' })), 'network', 'review 1: a mapped network drive is never changed');
   assert.equal(verdict(one([allow('S-1-1-0')], { dir: '\\\\nas\\kosmos\\Kosmos', driveType: null })), 'network', 'a share by its path');

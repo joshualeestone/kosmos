@@ -31358,7 +31358,7 @@ function start(port = PORT) {
               for (const root of rootacl.dataRoots({ base, storeRoot: store.ROOT, legacyRoot })) {
                 if (store.isTestProcess(process.env) && (!realParent || (path.win32.resolve(root).toLowerCase() + '\\').startsWith(realParent))) continue;
                 const r = await rootacl.ensurePrivateRoot(root);
-                if (r.outcome === 'protected') process.stderr.write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}; to share it with another account again: icacls "${root}" /reset /T\n`);
+                if (r.outcome === 'protected') process.stderr.write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}. Kosmos keeps it private: it checks again on every start\n`);
                 else if (r.outcome === 'network' || r.outcome === 'fat' || r.outcome === 'failed') process.stderr.write(`Kosmos: the data folder ${root} is not private: ${r.detail}\n`);
               }
             } catch (err) {

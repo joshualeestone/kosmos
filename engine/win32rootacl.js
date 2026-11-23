@@ -64,6 +64,12 @@ function decide(answer) {
   }
   // Review 1: an owner keeps the right to read and change the list, so a folder another account owns is not private.
   const foreignOwner = ![answer.user, SYSTEM_SID, ADMINISTRATORS_SID].includes(d.owner);
+  // Review 3: owned by another PERSON's account (S-1-5-21-...) that is also let in: a folder shared between two people's
+  // accounts on purpose, or one this board runs as the wrong account for. Taking it could lock that person out of their
+  // own data, so it is reported, never changed.
+  if (foreignOwner && /^S-1-5-21-/.test(d.owner) && list(d.rules).some((r) => r && r.sid === d.owner && r.allow === true)) {
+    return { verdict: 'shared', loose, foreignOwner };
+  }
   return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner };
 }
 
@@ -183,6 +189,7 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (first.verdict === 'network') return { outcome: 'network', detail: `${root} is on a network drive, whose permissions the server decides; Kosmos does not change them. Keep the data folder on this computer to have it private` };
   if (first.verdict === 'fat') return { outcome: 'fat', detail: `${root} is on a drive that keeps no permissions, so the secrets in it cannot be kept private; keep the Kosmos data folder on an NTFS drive` };
   if (first.verdict === 'unreadable') return { outcome: 'failed', detail: 'its access list could not be read' };
+  if (first.verdict === 'shared') return { outcome: 'failed', detail: `${root} belongs to another person's account on this computer, which is also let in, so Kosmos does not change it; if it should be private, its owner can make it so` };
   const resumed = first.verdict === 'private' && readMarker(root, fsImpl) === 'started';
   if (first.verdict === 'private' && !resumed) return { outcome: 'private', detail: null };
   if (!resumed) {
@@ -194,7 +201,7 @@ async function ensurePrivateRoot(root, opts = {}) {
     if (!boardCanUse(root, fsImpl)) {
       try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
       // Review 2: only inheritance is turned back on; the removed entries and any new owner stay as they were made.
-      return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay; icacls "${root}" /reset undoes them)` };
+      return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay as made)` };
     }
   }
   // Reviews 2 and 3: the contents, by one walk that never enters a junction or symlink (icacls /T would follow it out of
