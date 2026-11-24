@@ -76,8 +76,8 @@ classes="AttachMenuUITests:14 RoomTitleUITests:2 KeyboardSlideUITests:9 RoomOpen
 #   task page's message box, due date and Edit title or detail (3), Repeats changed and saved (1), a done task's
 #   receipt (1), its file changes undone (1), and Add subtask
 #   opening New Task for it (1), and a part added, given and done (1), and a hold's wait
-#   and reason set (1).
-classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:9"
+#   and reason set (1), and Done when and the wake line (1).
+classes="$classes UnsentDraftUITests:3 TaskPageActionsUITests:10"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
