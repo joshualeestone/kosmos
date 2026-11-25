@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +36,9 @@ fun BoardTabBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface),
+            .background(MaterialTheme.colorScheme.surface)
+            // The app draws edge to edge, so the bar sits above the system gesture bar, not under it.
+            .navigationBarsPadding(),
         horizontalArrangement = Arrangement.SpaceAround,
     ) {
         for (tab in AppTabs.visible(tasksTab)) {
