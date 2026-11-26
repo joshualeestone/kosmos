@@ -346,13 +346,15 @@ esac
 # Defence in depth: the test sandbox also strips it, and that strip is what its tests exercise.
 _allow_jump="${KOSMOS_ALLOW_VERSION_JUMP:-}"
 unset KOSMOS_ALLOW_VERSION_JUMP
-# #9120: NODE_TEST_CONTEXT is set by node's own `node --test` runner. Step 3 runs the suite, and
-# tools.release-gate.test.js's arms spawn copies of THIS script, which inherit it. A `node --test`
-# child of this script then prints nothing and EXITS 0 when its test file fails to LOAD, so step
-# 1e's quarantine guard read as green while checking nothing (measured in #9104's
-# review). Unset it so every `node --test` this script starts runs as an ordinary run: a load
-# failure is rc 1 and step 1e refuses. A real cut never has it set, so this is a no-op there; the
-# release-gate arm that breaks the guard's load is what exercises it.
+# #9120: NODE_TEST_CONTEXT is set by `node --test` in the per-file child it spawns, so THIS script
+# inherits it only when it is itself run under `node --test`. That happens in the test suite, where
+# tools.release-gate.test.js's arms spawn this script (and step 3's own `yarn test` reaches those
+# arms). With the var set, step 1e's own `node --test` child inherits it, and a `node --test` whose
+# file fails to LOAD then prints nothing and EXITS 0 -- so step 1e read as green while checking
+# nothing (measured in #9104's review). Unset it so every `node --test` this script starts runs as
+# an ordinary run: a load failure is rc 1 and step 1e refuses. A real cut starts from an ordinary
+# shell and never has it set, so this is a no-op there; the release-gate arm that breaks the guard's
+# load is what exercises it.
 unset NODE_TEST_CONTEXT
 # A version is three numbers, always (the override does not waive this), with no leading zero on the major or
 # the minor: 0.07.00 is 0.7.00 to every install, a second spelling (see the 0.6 guard above). The patch keeps its
