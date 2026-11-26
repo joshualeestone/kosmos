@@ -1789,6 +1789,26 @@ _kosmos_old_qh_waiter_live() {
   return 1
 }
 
+# kosmos_qh_main_waiter_live: 0 (echoing its pid) while a queued-heavy.sh is QUEUED for a turn that needs the whole
+# box: a live 'suitewait' marker whose line 2 names queued-heavy and whose line 6 is not "side" (a side-capable light
+# waiter can run beside a heavy holder, so it does not need the box to itself). kosmos#9118 item 3: run-tests.sh does
+# not take the second suite slot (#6334) while one waits, because a queued-heavy turn waits until NO suite runs, and a
+# suite starting in the second slot beside another pushed it back by a whole suite (11-25 19:26, #7357 try 5).
+kosmos_qh_main_waiter_live() {
+  local f pid
+  for f in "$(_kosmos_marker_dir)"/suitewait.*; do
+    [ -e "$f" ] || continue
+    case "${f##*/}" in *.tmp.*) continue ;; esac
+    pid="${f##*.}"; case "$pid" in ''|*[!0-9]*) continue ;; esac
+    [ "$pid" = "$$" ] && continue
+    case "$(sed -n '2p' "$f" 2>/dev/null)" in *queued-heavy*) ;; *) continue ;; esac
+    [ "$(sed -n '6p' "$f" 2>/dev/null)" = side ] && continue
+    _kosmos_suite_waiter_live "$pid" || continue
+    echo "$pid"; return 0
+  done
+  return 1
+}
+
 # kosmos_light_side_intruder <root pid>: 0 (and why, on stdout) when the side turn should YIELD; 1 to stay. queued-heavy.sh
 # asks it every few seconds through a side turn and stops its command when it says yes. Yields on: an older
 # queued-heavy.sh's waiter (round 16); a machine claim other than the holder the take recorded (round 17: an older

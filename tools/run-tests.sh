@@ -659,7 +659,16 @@ _rt_harness_check=1
 _rt_box_clear() {
   kosmos_refuse_if_machine_claimed "this test run" || return 1
   if [ "$_rt_suite_check" = 1 ]; then
-    kosmos_refuse_if_suite_live "this test run" "KOSMOS_TESTS_IGNORE_SUITE=1 runs anyway" "$(($(_rt_suite_max_now) - 1))" || return 1
+    # kosmos#9118 item 3: no second slot (#6334) while a queued-heavy turn waits for the whole box: it waits until NO
+    # suite runs, so a suite starting beside another pushes it back by a whole suite. The first slot is unchanged.
+    local _rt_others _rt_qhw=""
+    _rt_others="$(($(_rt_suite_max_now) - 1))"
+    if [ "$_rt_others" -gt 0 ] && command -v kosmos_qh_main_waiter_live >/dev/null 2>&1 && _rt_qhw="$(kosmos_qh_main_waiter_live)"; then
+      kosmos_refuse_if_suite_live "this test run" "KOSMOS_TESTS_IGNORE_SUITE=1 runs anyway" 0 \
+        || { echo "  (#9118: a queued-heavy run, pid $_rt_qhw, is waiting for the whole machine, so this suite does not start beside another one meanwhile.)" >&2; return 1; }
+    else
+      kosmos_refuse_if_suite_live "this test run" "KOSMOS_TESTS_IGNORE_SUITE=1 runs anyway" "$_rt_others" || return 1
+    fi
   fi
   if [ "${KOSMOS_TESTS_IGNORE_HARNESS:-0}" != 1 ] && [ "$_rt_harness_check" = 1 ]; then
     kosmos_refuse_if_harness_live "this test run" "KOSMOS_TESTS_IGNORE_HARNESS=1 runs anyway" || return 1

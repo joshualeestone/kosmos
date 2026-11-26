@@ -1488,6 +1488,39 @@ out="$(cd "$HERE/.." && KOSMOS_HARNESS_MIN_FREE_MB=999999999 KOSMOS_NO_WAIT=1 KO
 # first such start on a line and only a read written that way; a later start ends its watch on the one before; the
 # text q_ready "$name" counts wherever it stands, a comment included; and a read inside a helper (cw "$g1") or further
 # than eight lines on is not seen.
+# kosmos#9118 item 3: kosmos_qh_main_waiter_live finds a queued-heavy.sh waiting for the whole box, and run-tests.sh
+# then takes no second suite slot (#6334) beside another suite. The stand-in carries a queued-heavy command line.
+MQ="$T/markers-qhw"; mkdir -p "$MQ"
+bash -c "exec -a 'bash /x/queued-heavy.sh --queued-args q' perl -e 'select(undef,undef,undef,3600)'" </dev/null >/dev/null 2>&1 & QHW=$!
+q_ready "$QHW" 'bash /x/queued-heavy.sh*'
+qhw_mark() { printf '100 %s\n%s\n%s\n%s\nheavy\n%s\n' "$QHW" "$(ps -ww -o command= -p "$QHW")" "$(_kosmos_pid_started_local "$QHW")" "$(_kosmos_pid_started "$QHW")" "$1" > "$MQ/suitewait.$QHW"; }
+qhw_mark aware
+out="$(KOSMOS_RUN_MARKER_DIR="$MQ" kosmos_qh_main_waiter_live)"; rc=$?
+{ [ "$rc" = 0 ] && [ "$out" = "$QHW" ]; } && pass "#9118 a queued-heavy waiter for a main turn is found (and its pid named)" \
+  || fail "#9118 a queued-heavy main waiter was not found (rc=$rc, out=$out)"
+qhw_mark side
+out="$(KOSMOS_RUN_MARKER_DIR="$MQ" kosmos_qh_main_waiter_live)"; rc=$?
+[ "$rc" = 1 ] && pass "#9118 a side-capable light waiter does not count (it can run beside a heavy holder)" \
+  || fail "#9118 a side-capable waiter counted as needing the whole box (rc=$rc, out=$out)"
+qhw_mark ""
+out="$(KOSMOS_RUN_MARKER_DIR="$MQ" kosmos_qh_main_waiter_live)"; rc=$?
+[ "$rc" = 0 ] && pass "#9118 an older queued-heavy waiter (no line 6) counts" || fail "#9118 an older queued-heavy waiter was missed (rc=$rc)"
+# Lift run-tests.sh's own box check and run it with one live suite: with the waiter queued it refuses the second slot;
+# CONTROL, with no waiter, the same suite may start beside one (the #6334 default of 2).
+qhw_mark aware
+sed -n '/^_rt_suite_max_of() {/,/^}/p; /^_rt_suite_max_now() {/,/^}/p; /^_rt_box_clear() {/,/^}/p' "$HERE/run-tests.sh" > "$T/boxclear.sh"
+boxclear() { bash -c '. "$1"; . "$2"; kosmos_refuse_if_machine_claimed() { return 0; }; _rt_suite_check=1; _rt_harness_check=0; _rt_suite_own_max=2; KOSMOS_TESTS_IGNORE_HARNESS=1 _rt_box_clear' _ "$HERE/lib/cut-guard.sh" "$T/boxclear.sh" 2>&1; }
+out="$(KOSMOS_RUN_MARKER_DIR="$MQ" KOSMOS_PROCESS_ANCESTOR_PROBE="$T/ancestor-none" KOSMOS_SUITE_SELF_PID=999999 KOSMOS_SUITE_PROBE="$T/sprobe-live" boxclear)"; rc=$?
+{ [ "$rc" = 1 ] && has "$out" "#9118: a queued-heavy run, pid $QHW, is waiting for the whole machine"; } \
+  && pass "#9118 run-tests.sh's box check takes no second slot while a queued-heavy run waits for the whole box" \
+  || fail "#9118 the box check took the second slot beside a waiting queued-heavy run (rc=$rc, $out)"
+out="$(KOSMOS_RUN_MARKER_DIR="$T/markers-empty" KOSMOS_PROCESS_ANCESTOR_PROBE="$T/ancestor-none" KOSMOS_SUITE_SELF_PID=999999 KOSMOS_SUITE_PROBE="$T/sprobe-live" boxclear)"; rc=$?
+[ "$rc" = 0 ] && pass "#9118 CONTROL: with no queued-heavy waiter the same suite starts beside one (the #6334 second slot)" \
+  || fail "#9118 CONTROL: the second slot refused with no waiter (rc=$rc, $out)"
+kill "$QHW" 2>/dev/null; wait "$QHW" 2>/dev/null
+out="$(KOSMOS_RUN_MARKER_DIR="$MQ" kosmos_qh_main_waiter_live)"; rc=$?
+[ "$rc" = 1 ] && pass "#9118 a marker whose queued-heavy process has gone does not count" || fail "#9118 a dead waiter's marker counted (rc=$rc, out=$out)"
+rm -rf "$MQ"
 unready() { awk '
   function chk(s,   r, p) { if (!v) return; r = index(s, "q_ready \"$" v "\""); p = index(s, "command= -p \"$" v "\"")
     if (p && (!r || r > p)) { print at ": " v; v = "" } else if (r) v = "" }
