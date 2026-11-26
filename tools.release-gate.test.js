@@ -933,11 +933,13 @@ test('a clean tree in step with origin gets past the guard', { skip: SKIP_MAC_RE
 });
 
 /* 🛑 #9120: STEP 1E MUST RUN THE GUARD, NOT MERELY FIND IT PRESENT.
-   release.sh step 1e runs `node --test browser-checks-quarantine-guard.test.js`. These arms spawn
-   release.sh from inside `node --test` (step 3's suite), so it inherits NODE_TEST_CONTEXT, and a
-   `node --test` whose file throws at LOAD then prints nothing and EXITS 0. A guard that could not
-   even load therefore read as green and step 1e checked nothing -- the exact masking #9104's review
-   measured. release.sh now unsets NODE_TEST_CONTEXT, so a load failure is rc 1 and step 1e refuses.
+   release.sh step 1e runs `node --test browser-checks-quarantine-guard.test.js`. NODE_TEST_CONTEXT is
+   set by `node --test` in the per-file child it spawns, so release.sh inherits it whenever it is run
+   under `node --test` -- which is what these gate arms do (they spawn release.sh), and what step 3's
+   own `yarn test` does when it later runs these arms. With it set, a `node --test` whose file throws
+   at LOAD prints nothing and EXITS 0, so a guard that could not even load read as green and step 1e
+   checked nothing -- the exact masking #9104's review measured. release.sh now unsets
+   NODE_TEST_CONTEXT, so a load failure is rc 1 and step 1e refuses.
 
    This arm breaks the guard's load (removes the `./test-support/tmpscope` it requires first) and
    asserts step 1e REFUSES before step 2. Its positive control is INLINE below -- the same sandbox
@@ -945,15 +947,14 @@ test('a clean tree in step with origin gets past the guard', { skip: SKIP_MAC_RE
    and neither half depends on a sibling arm staying put. On the pre-fix script the broken-load run
    reaches step 2 (rc 0 at 1e) and this arm goes red.
 
-   NOTE: this arm's premise is that release.sh INHERITS NODE_TEST_CONTEXT from the runner, which holds
-   under `node --test`'s default process isolation (the per-file child carries it in its env), as the
-   canonical tools/run-tests.sh runs it. Under `--test-isolation=none` or a hand-run without that
-   marker, the var is absent either way and step 1e's own child would exit 1 on the load failure with
-   or without the fix, so the broken-load arm would pass regardless -- a false green. Run it the
-   canonical way. */
+   The arm SETS NODE_TEST_CONTEXT explicitly in release.sh's env (the value `node --test` exports)
+   rather than relying on the runner to have set it. That makes the result depend only on the fix:
+   with the var present, the broken-load step 1e exits 0 and PASSES unless release.sh clears it. So
+   the arm is red on the pre-fix script and green on the fix whether the suite runs under process
+   isolation, `--test-isolation=none`, or a bare hand-run. */
 test('#9120: step 1e refuses when the quarantine guard throws at load (NODE_TEST_CONTEXT cleared)', { skip: SKIP_MAC_RELEASE_CUT }, () => {
   const { dir, home, site } = git_sandbox('0.6.02', { breakGuardLoad: true });
-  const r = run_git(dir, '0.6.03', home, site);
+  const r = run_git(dir, '0.6.03', home, site, { env: { NODE_TEST_CONTEXT: 'child' } });
   assert.match(r.said, /or a check says PASS and exits before its browser starts/,
     `step 1e did not refuse on an unloadable guard -- NODE_TEST_CONTEXT may still mask the load failure:\n${r.said.slice(0, 600)}`);
   assert.ok(!/== 2\. the version, in one place ==/.test(r.said),
