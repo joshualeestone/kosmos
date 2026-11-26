@@ -349,7 +349,7 @@ unset KOSMOS_ALLOW_VERSION_JUMP
 # #9120: NODE_TEST_CONTEXT is set by node's own `node --test` runner. Step 3 runs the suite, and
 # tools.release-gate.test.js's arms spawn copies of THIS script, which inherit it. A `node --test`
 # child of this script then prints nothing and EXITS 0 when its test file fails to LOAD, so step
-# 1e's quarantine guard (line ~997) read as green while checking nothing (measured in #9104's
+# 1e's quarantine guard read as green while checking nothing (measured in #9104's
 # review). Unset it so every `node --test` this script starts runs as an ordinary run: a load
 # failure is rc 1 and step 1e refuses. A real cut never has it set, so this is a no-op there; the
 # release-gate arm that breaks the guard's load is what exercises it.
