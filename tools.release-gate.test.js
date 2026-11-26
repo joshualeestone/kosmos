@@ -538,8 +538,10 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
      place (green: no check is quarantined on main) rather than refusing on a missing file. */
   fs.copyFileSync(path.join(__dirname, 'browser-checks-quarantine-guard.test.js'), path.join(dir, 'browser-checks-quarantine-guard.test.js'));
   /* #9104: every suite test file requires ./test-support/tmpscope first, so the copy needs it, and what it loads, beside
-     it; without them step 1e's node --test fails to load the copy (and NODE_TEST_CONTEXT, inherited here, makes that
-     exit 0, so the arms would pass without step 1e checking anything). */
+     it; without them step 1e's node --test fails to load the copy. Before #9120 the inherited NODE_TEST_CONTEXT made
+     that load failure exit 0, so the arms passed without step 1e checking anything; since #9120 release.sh clears it,
+     so a missing copy now makes step 1e REFUSE loudly (the breakGuardLoad arm below pins exactly that). The copy stays
+     required so the ordinary arms still load the guard and reach step 2. */
   fs.mkdirSync(path.join(dir, 'test-support'), { recursive: true });
   for (const f of ['tmpscope.js', 'remove-at-end.js', 'remove-tree.js']) {
     fs.copyFileSync(path.join(__dirname, 'test-support', f), path.join(dir, 'test-support', f));
@@ -941,7 +943,14 @@ test('a clean tree in step with origin gets past the guard', { skip: SKIP_MAC_RE
    asserts step 1e REFUSES before step 2. Its positive control is INLINE below -- the same sandbox
    with the guard loading, which reaches step 2 -- so the pair is a contrast, not a single reading,
    and neither half depends on a sibling arm staying put. On the pre-fix script the broken-load run
-   reaches step 2 (rc 0 at 1e) and this arm goes red. */
+   reaches step 2 (rc 0 at 1e) and this arm goes red.
+
+   NOTE: this arm's premise is that release.sh INHERITS NODE_TEST_CONTEXT from the runner, which holds
+   under `node --test`'s default process isolation (the per-file child carries it in its env), as the
+   canonical tools/run-tests.sh runs it. Under `--test-isolation=none` or a hand-run without that
+   marker, the var is absent either way and step 1e's own child would exit 1 on the load failure with
+   or without the fix, so the broken-load arm would pass regardless -- a false green. Run it the
+   canonical way. */
 test('#9120: step 1e refuses when the quarantine guard throws at load (NODE_TEST_CONTEXT cleared)', { skip: SKIP_MAC_RELEASE_CUT }, () => {
   const { dir, home, site } = git_sandbox('0.6.02', { breakGuardLoad: true });
   const r = run_git(dir, '0.6.03', home, site);
