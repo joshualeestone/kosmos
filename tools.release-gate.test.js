@@ -546,7 +546,7 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
   for (const f of ['tmpscope.js', 'remove-at-end.js', 'remove-tree.js']) {
     fs.copyFileSync(path.join(__dirname, 'test-support', f), path.join(dir, 'test-support', f));
   }
-  /* #9120: the guard's first line is `require('./test-support/tmpscope')`. Removing it reproduces the
+  /* #9120: the guard's first require (line 2, after `'use strict'`) is `require('./test-support/tmpscope')`. Removing it reproduces the
      measured pre-#9104 load failure on purpose: `node --test` throws at LOAD. release.sh now unsets
      NODE_TEST_CONTEXT, so that is rc 1 and step 1e refuses; before the fix the inherited context made
      it exit 0 and step 1e passed a guard that never loaded. The arm below pins this. */
