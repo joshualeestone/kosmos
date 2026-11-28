@@ -1559,7 +1559,7 @@ test('/api/connections answers every built door from the engines, and a connecte
 });
 
 /* ---- #881: GET /api/accounts, end to end through the real route -------- */
-test('GET /api/accounts confirms each Claude account live, through the real route', async () => {
+test('GET /api/accounts confirms each Claude account live, through the real route', { skip: SKIP_WIN_CONNECT }, async () => {
   /* Vertical slice, not just the engine functions: iteration 1's review
      found no test anywhere exercised server.js's own route wiring
      (async, calling accounts.listLive() instead of list()) -- this hits
