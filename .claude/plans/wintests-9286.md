@@ -1,0 +1,39 @@
+# kosmos#9286: the files #8378 made pass on Windows join the Windows CI job
+
+## Finished looks like
+Every test file that speaks about Windows (a win32 host branch, or one of the Windows fixtures #8378 built) runs in
+the Windows CI job unless HOST_BRANCH_EXCLUDED says why it cannot run there; the job fits its time with room; and a
+test fails on the Mac if a file is left out.
+
+## Calls
+- **Selected by content, not by listing.** tools/windows-tests.js selects a file whose text branches on a win32 host
+  (the existing HOST_BRANCH rule) or requires test-support/faketmux-win, jobfixture, runnerstub or
+  tmpscope-outside-home (WINDOWS_FIXTURE). Before, such a file only had to be LISTED somewhere, and the exclusion list
+  was where about 370 of them went. Now leaving one out takes an exclusion entry.
+- **An exclusion is for a file that cannot run there.** A file whose every test skips there is selected and named in
+  ALL_SKIP_OK, so the runner says (stale) when one of its arms starts to run. Only files that fail or hang there stay
+  excluded, each with its reason.
+- **Four shards, one job each** (WINDOWS_TESTS_SHARD=k/4, matrix in windows.yml, fail-fast off). One job had reached 29
+  of its 33 start minutes with 373 files. Round robin over the sorted list; KNOWN_RED, ALL_SKIP_OK and FLAKY are cut to
+  the shard's own files so another shard's entry is not "not run" here.
+- Files fixed with no Windows signal left (cli.version-4892, the feedback-note files) are named in ALSO / ALSO_ROOT.
+
+## Rejected
+- A second job for the new files only: two hand-kept selections, and the first job is already near its budget.
+- "The inventory on Homer's box is the guard": it runs by hand, so a change between inventories is unseen.
+- Listing every file in ALSO by hand: the same gap the card describes, one forgotten line at a time.
+
+## Weakest premise
+That one green probe run means stable greens: each file ran once on the runner (run 46194298475). Timing-sensitive
+files may flake; FLAKY or KNOWN_RED is where they go when they do.
+
+## Measured
+Probe run 46194298475 (branch wintests-9286-never-merge, six shards, every candidate selected): of 456 candidate
+files (371 excluded, 82 with a Windows fixture in no list, 3 by hand), 366 pass, 85 skip every test, 5 have reds
+(10 tests, filed as kosmos#9343 and listed in KNOWN_RED). The 373 already selected all passed. 49 minutes of file time
+in all; 7 to 14 minutes per shard job.
+
+## Result
+HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 85; KNOWN_RED the 5; ALSO and
+ALSO_ROOT carry the three files with no signal. 830 files selected (windows-tests-1777.test.js joins, since its
+fixtures carry the branch text; it is plain logic).
