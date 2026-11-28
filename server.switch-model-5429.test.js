@@ -24,6 +24,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.switch-provider-google-xai-3296.test.js
  */
 
+const SKIP_FAKE_RUNNER = require('./test-support/skip-on-win32').skipOnWin32('it stands in the agent runner with a shell script named as the real program, which Windows cannot run by name, so the board finds no runner there; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const jobfix = require('./test-support/jobfixture');   // #5432: the agent's job as this platform writes it (plist / systemd unit)
 const assert = require('node:assert/strict');
@@ -138,7 +139,7 @@ removal.restart = (...a) => { restarts += 1; return realRestart(...a); };
 test.after(() => { removal.restart = realRestart; });
 const plist = (name) => fs.readFileSync(jobfix.jobPath(name), 'utf8');
 
-test('#5429 route: Gemini to Claude WITH a model is one restart, lands on that model, and says so', async () => {
+test('#5429 route: Gemini to Claude WITH a model is one restart, lands on that model, and says so', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-g2c');
   let r = await switchTo(name, { provider: 'google' });
   assert.equal(r.status, 200, 'setup: on Gemini first ' + JSON.stringify(r.body));
@@ -200,7 +201,7 @@ function withOpenaiList(list, fn) {
   return Promise.resolve(fn()).finally(() => { openaiAccounts.accountModels = realModels; openaiAccounts.runnableAllowlist = realAllow; });
 }
 
-test('#5429 route: to OpenAI with a model the account runs: one restart, the model is in the switched job', () => withOpenaiList(['gpt-6'], async () => {
+test('#5429 route: to OpenAI with a model the account runs: one restart, the model is in the switched job', { skip: SKIP_FAKE_RUNNER }, () => withOpenaiList(['gpt-6'], async () => {
   const name = born('srv-sm-oai-ok');
   restarts = 0;
   const r = await switchTo(name, { provider: 'openai', account: OAI, model: 'gpt-6' });
@@ -220,7 +221,7 @@ test('#5429 route: to OpenAI with a model the account does not run: refused, not
   assert.equal(store.readProfile(name).provider, 'anthropic');
 }));
 
-test("#5429 route: when the account's list cannot be read it fails open, as the model route does", () => withOpenaiList(new Error('offline'), async () => {
+test("#5429 route: when the account's list cannot be read it fails open, as the model route does", { skip: SKIP_FAKE_RUNNER }, () => withOpenaiList(new Error('offline'), async () => {
   const name = born('srv-sm-oai-open');
   const r = await switchTo(name, { provider: 'openai', account: OAI, model: 'gpt-6' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
@@ -243,7 +244,7 @@ test('#5429 review 2: when the switch is partial (the picked Claude account coul
 });
 
 
-test('#5534: under a company model list, a switch WITH a listed model goes through and one without is refused, before anything changes', async () => {
+test('#5534: under a company model list, a switch WITH a listed model goes through and one without is refused, before anything changes', { skip: SKIP_FAKE_RUNNER }, async () => {
   const orgpolicy = require('./engine/orgpolicy');
   const name = born('srv-sm-policy');
   let r = await switchTo(name, { provider: 'google' });
