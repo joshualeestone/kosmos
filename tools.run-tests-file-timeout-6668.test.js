@@ -51,6 +51,9 @@ function env(extra) {
 const GROUP = 'my $pid; $SIG{TERM} = sub { $SIG{TERM} = "IGNORE"; kill "TERM", -$$; exit 143 }; setpgrp(0, 0); ' +
   '$pid = fork; die "fork: $!" unless defined $pid; if (!$pid) { exec @ARGV or exit 127 } ' +
   'waitpid($pid, 0); exit(($? & 127) ? 128 + ($? & 127) : $? >> 8)';
+/* kosmos#8378: Windows has no POSIX process group to put the runner in (Git Bash's perl has no setpgrp), so there the
+   runner is started directly. */
+function grouped(argv) { return process.platform === 'win32' ? [argv[0], argv.slice(1)] : ['perl', ['-e', GROUP, ...argv]]; }
 const { scaleBudget } = require('./test-support/eventually');
 /* Liveness ceilings, scaled by the run's KOSMOS_TEST_TIME_SCALE so a loaded box cannot redden a correct runner. */
 /* HANG_S: the hang arms' limit. It must outlast node's start, both preloads and the fixture writing its pids, or a
@@ -69,7 +72,7 @@ const HARD_MS = scaleBudget(240000);
 function run(args, extra) {
   assert.ok(KNOWS_ONLY, 'tools/run-tests.sh has no --only: not running it, since it would run the whole suite');
   const started = Date.now();
-  const r = spawnSync('perl', ['-e', GROUP, 'bash', RUNNER, ...args], { env: env(extra), encoding: 'utf8', timeout: HARD_MS });
+  const r = spawnSync(...grouped(['bash', RUNNER, ...args]), { env: env(extra), encoding: 'utf8', timeout: HARD_MS });
   return { code: r.status, out: (r.stdout || '') + (r.stderr || ''), ms: Date.now() - started, timedOut: !!(r.error && r.error.code === 'ETIMEDOUT') };
 }
 
