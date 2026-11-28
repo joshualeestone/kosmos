@@ -28,9 +28,15 @@ That nothing honest leaves a name at a fresh temp name while its create fails EP
 Windows builds and non-NTFS volumes.
 
 ## Review 1 (opus)
-Widened: any failed create with a name present at the fresh temp name (lstat answers) is a plant, not only EPERM: the
-name's existence is the evidence, and a link at the name into a missing folder fails ENOENT (ENOENT arm added; with the
-rule narrowed back to EPERM it goes red). Scoped: lstat answering on a delete-pending file is measured on build 26100
-only; where it does not answer, the save falls back as before. Noted: the lstat runs after the failed open, so a holder
-letting go in between makes one attempt an ordinary failure (accepted, like the rename window). The test moved after
-the #9307 test, and now asserts three attempts and the EPERM kept on the cause.
+Scoped: lstat answering on a delete-pending file is measured on build 26100 only; where it does not answer, the save
+falls back as before. Noted: the lstat runs after the failed open, so a holder letting go in between makes one attempt
+an ordinary failure (accepted, like the rename window). Review 1 also proposed counting ANY failed create with a name
+present; I built that, and review 2 reverted it (below).
+
+## Review 2 (sonnet)
+Reverted the widening: on network mounts a create can succeed server-side and still report EIO or a timeout, leaving a
+name, so any-code-with-a-name would refuse honest saves. Only the measured EPERM shape counts; an EIO with a name
+present falls back (test arm; widening the rule again turns it red). The doc names the residual: an EPERM on a network
+mount (root-squash) with a name present can refuse an honest save when the other two attempts fail too. Fixed: the
+duplicated #9307 comment; the test now asserts three attempts and the EPERM kept on the cause (review 2 found the plan
+claimed this before the code had it).
