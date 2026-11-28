@@ -213,7 +213,8 @@ test('#1689 FAIL-CLOSED: an unreadable launch file REFUSES instead of proceeding
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     /* A DIRECTORY where the plist belongs: readJob throws rather than answering. */
-    fs.mkdirSync(jobfix.jobPathIn(ctx.launch, 'ghost'), { recursive: true });
+    process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // as agentOn: jobPath names the file this platform's board reads
+    fs.mkdirSync(jobfix.jobPath('ghost'), { recursive: true });
     return dir;
   });
   assert.equal(r.code, 400, 'it must REFUSE, not proceed. body: ' + JSON.stringify(r.json));
