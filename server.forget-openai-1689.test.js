@@ -23,7 +23,7 @@
  */
 
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
-const SKIP_WIN_JOB = require('./test-support/skip-on-win32').skipOnWin32('it seeds its agents with a Mac launch file (test-support/jobfix), and on Windows the board reads which account an agent is on from its Scheduled Task instead, so the route answers that it could not check which agents are on the account; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
+const SKIP_WIN_JOB = require('./test-support/skip-on-win32').skipOnWin32('it starts its board as a child process, and the stand-in Task Scheduler that test-support/jobfixture.js installs on Windows lives in the test process only, so the child board finds no task for the agent and the route answers that it could not check which agents are on the account; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const jobfix = require('./test-support/jobfixture');   // #5432: the agent's job as this platform writes it (plist / systemd unit)
 const store = require('./engine/store');
