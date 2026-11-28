@@ -766,15 +766,9 @@ struct ContentView: View {
                 pushManager.boardToOpen = PushNotificationManager.BoardRequest(url: url)
             }, openBoard: { showBoardToday() })
         } else if which == .settings {
-            // kosmos#7010: a Kosmos+ page opens under Today in the shared web view, as an agent's chat does, and so does the
-            // board's own Settings. (The account and deleting it are native since kosmos#8959 slices B and C.)
-            SettingsView(coordinator: KosmosConfig.coordinatorOrigin, openPage: { url in
-                pushManager.boardToOpen = PushNotificationManager.BoardRequest(url: url)
-            }, openBoardSettings: {
-                // The board's own Settings, under Today (AppTabs.barTab: its Settings section lights Today).
-                showBoardPage()
-                web.pressBoardSection(.settings)
-            }, signedOut: { token in
+            // kosmos#8959: Settings opens no web page any more. The Kosmos+ account and deleting it are native (slices B and
+            // C), and so is every board section a phone can use (D1, D2); slice D2c removed the board row.
+            SettingsView(coordinator: KosmosConfig.coordinatorOrigin, signedOut: { token in
                 // kosmos#8959 slice B1a: as the web account page's sign-out did, through the app's own path; the web
                 // view drops the session too, since its page keeps a copy (ContentView's forget, kosmos#7042).
                 pushManager.signedOutInSettings()
