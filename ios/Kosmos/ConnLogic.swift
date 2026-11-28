@@ -83,14 +83,16 @@ enum Conn {
         static let saved = "Saved on your computer."
         static let failed = "We could not save the key. Nothing was changed."
         // Review 1: no answer (or a server error) may come after the server already saved it, so this says so.
-        static let unsure = "We could not tell whether the key was saved. The list shows what is saved now."
+        // Review 2: the list cannot tell an old key from a new one, so after a replace it is no proof either way.
+        static let unsure = "We could not tell whether the key was saved. If you are not sure, save it again."
         /* The board's remote_step_up sentences say to sign out "on this page" or press a button "at the foot of the page",
            which are the board's; on the phone the sign-out is the app's own. Review 1: the route needs a sign-in WITH a
            second step, not a recent one, and a second step may be text messages, not an authenticator. With
            `signInAgain` the session can get one by signing in again; without it, this sign-in has no second step at all.
            The other step-up refusals (still starting, a clock) read right anywhere and are the board's. */
         static let stepUp = "Saving a key from your phone needs a sign-in with your second step. Sign out of Kosmos+ in Settings, sign in again with your email code and your second step, then save it again."
-        static let stepUpNone = "Saving a key from your phone needs a Kosmos+ sign-in with a second step, which this one does not have. Set one up in Settings, or add the key at the computer itself."
+        // Review 2: the plain refusal also covers a request that did not come through the Kosmos+ gate, so "may not".
+        static let stepUpNone = "Saving a key from your phone needs a Kosmos+ sign-in with a second step, which this one may not have. Set one up in Settings, or add the key at the computer itself."
         static let field = "Paste the key"
     }
 
