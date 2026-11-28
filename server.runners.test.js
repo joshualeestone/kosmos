@@ -17,6 +17,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.runners.test.js
  */
 
+const SKIP_ECHO_RUNNER = require('./test-support/skip-on-win32').skipOnWin32('it stands in the runner with /bin/echo, an absolute POSIX path Windows does not have; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const SKIP_FAKE_RUNNER = require('./test-support/skip-on-win32').skipOnWin32('it stands in the agent runner with a shell script named as the real program, which Windows cannot run by name, so the board finds no runner there; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const SKIP_INSTALL_WIN = require('./test-support/skip-on-win32').skipOnWin32('it installs a runner from the board, which the board refuses on Windows by design (installing from here is not supported on this kind of computer)');   // kosmos#8378
 const os = require('node:os');
@@ -99,7 +100,7 @@ test('#979: a prototype-chain provider name in the URL is a refusal, not a job',
   assert.equal(json(got).error, j.because);
 });
 
-test('#979: install on an already-present runner answers installed without a job or a download', { skip: SKIP_INSTALL_WIN }, async () => {
+test('#979: install on an already-present runner answers installed without a job or a download', { skip: SKIP_ECHO_RUNNER }, async () => {
   process.env.AGENT_WORKFORCE_CODEX_BIN = '/bin/echo'; // exists on every Mac
   try {
     const got = await post('/api/runners/openai/install');
@@ -122,7 +123,7 @@ test('#979: Add with the runner missing is a STRUCTURED refusal the screen can a
   assert.equal(j.provider, 'openai');
 });
 
-test('#979: Add with the runner present passes the runner gate (no needsRunner in the answer)', { skip: SKIP_FAKE_RUNNER }, async () => {
+test('#979: Add with the runner present passes the runner gate (no needsRunner in the answer)', { skip: SKIP_ECHO_RUNNER }, async () => {
   process.env.AGENT_WORKFORCE_CODEX_BIN = '/bin/echo';
   try {
     const got = await post('/api/accounts/openai', { key: 'sk-test-not-a-real-key' });
@@ -170,7 +171,7 @@ test('#979: POST /api/runners/claude/install is reachable and answers a refusal 
   }
 });
 
-test('#979: claude is listed beside openai with the documented shape (vendor-external kind)', { skip: SKIP_FAKE_RUNNER }, async () => {
+test('#979: claude is listed beside openai with the documented shape (vendor-external kind)', { skip: SKIP_ECHO_RUNNER }, async () => {
   const got = await req('/api/runners');
   assert.equal(got.status, 200);
   const r = json(got).runners;

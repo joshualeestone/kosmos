@@ -284,7 +284,7 @@ test('#6668 a run whose watchdog could not start says the per-file limit was off
   }
 });
 
-test('#6668 the per-file limit scales with the load, is capped at 60 min by the scaling, and takes a larger N as set', { skip: SKIP_POSIX_GROUP }, () => {
+test('#6668 the per-file limit scales with the load, is capped at 60 min by the scaling, and takes a larger N as set', () => {
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '0', KOSMOS_TEST_FILE_TIMEOUT_MIN: '10' }), { label: '10 min', scale: 1 });
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '100000', KOSMOS_TEST_FILE_TIMEOUT_MIN: '10' }), { label: '40 min', scale: 4 });
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '100000' }), { label: '60 min', scale: 4 }, 'the default 30 min at 4x must stop at the 60 min cap');

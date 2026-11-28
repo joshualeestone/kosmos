@@ -6,7 +6,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.project-rename-folder-7968.test.js
  */
-const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('its control expects a name with a question mark to be offered, which holds off Windows only (on Windows the board by design does not offer it); the Windows refusal itself is checked here with the platform set to win32, on every system');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -280,9 +279,10 @@ test('#7968 a member waiting on a question refuses, a stopped one does not, and 
   assert.equal(r2.status, 200, 'CONTROL: a stopped member is reading nothing');
 });
 
-test('#7968 a name Windows cannot hold is not offered there', { skip: SKIP_WIN_NAME }, () => {
+test('#7968 a name Windows cannot hold is not offered there', () => {
   const p = renamed('Starter Win', 'What? Plan');
-  assert.equal(offered(p.id), 'What? Plan', 'CONTROL: this disk can hold it');
+  // kosmos#8378: off Windows the name is offered; on Windows it is refused (the arm below), so the control is not run there.
+  if (process.platform !== 'win32') assert.equal(offered(p.id), 'What? Plan', 'CONTROL: this disk can hold it');
   const real = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: 'win32' });
   try {
