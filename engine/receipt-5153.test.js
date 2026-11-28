@@ -131,7 +131,7 @@ test('a closed task: files, a command COUNT, tokens once per message, only insid
   assert.deepEqual(r.retries, { reopened: 0, handoffs: 1 });
   const a = r.agents.find((x) => x.who === 'ann');
   assert.equal(a.available, true);
-  assert.deepEqual(a.files, ['src/a.js', '/elsewhere/notes.md'], 'edits that succeeded inside the hold, by path in the agent folder when inside it; not a failed or unanswered one');
+  assert.deepEqual(a.files, [path.join('src', 'a.js'), '/elsewhere/notes.md'], 'edits that succeeded inside the hold, by path in the agent folder when inside it; not a failed or unanswered one');
   assert.equal(a.commands, 3, 'a count of commands, each tool call once though its message is restated');
   assert.ok(!JSON.stringify(r).includes('rm -rf'), 'never the text of a command');
   assert.deepEqual(a.models['claude-sonnet-5-5'], { input_tokens: 100 + 5 + 1, output_tokens: 50 + 5 + 2 + 1 + 1, cache_creation_input_tokens: 10, cache_read_input_tokens: 1000, rows: 5 });
@@ -698,14 +698,14 @@ test('files are shown by their short path under either spelling of a linked agen
   activity(project, 1, [{ at: '10:00', kind: 'created', who: 'rue' }, { at: '11:00', kind: 'closed' }]);
   const slug = path.join(SB, '.gemini', 'tmp', 'rue-slug');
   fs.mkdirSync(path.join(slug, 'chats'), { recursive: true });
-  fs.writeFileSync(path.join(slug, '.project_root'), fs.realpathSync(real) + '\n');   // the session records the real spelling
+  fs.writeFileSync(path.join(slug, '.project_root'), fs.realpathSync.native(real) + '\n');   // the session records the real spelling
   const write = (id, fp) => ({ id, name: 'write_file', args: { file_path: fp }, status: 'success', timestamp: T('10:15') });
   fs.writeFileSync(path.join(slug, 'chats', 'session-1.jsonl'), jl([{ id: 'r1', type: 'gemini', timestamp: T('10:15'), model: 'gemini-3.8-flash',
     tokens: { input: 1, output: 1, cached: 0, thoughts: 0, tool: 0 },
-    toolCalls: [write('w1', path.join(fs.realpathSync(real), 'in.md')), write('w2', fs.realpathSync(real) + '2/sibling.md'),
-      write('w3', path.join(fs.realpathSync(real), '..cache', 'x'))] }]));
+    toolCalls: [write('w1', path.join(fs.realpathSync.native(real), 'in.md')), write('w2', fs.realpathSync.native(real) + '2/sibling.md'),
+      write('w3', path.join(fs.realpathSync.native(real), '..cache', 'x'))] }]));
   const a = (await receipt.forTask(project, { number: 1, closedAt: T('11:00') }, { now: ms('11:01') })).agents[0];
-  assert.deepEqual(a.files, ['in.md', fs.realpathSync(real) + '2/sibling.md', path.join('..cache', 'x')]);
+  assert.deepEqual(a.files, ['in.md', fs.realpathSync.native(real) + '2/sibling.md', path.join('..cache', 'x')]);
 });
 
 /* ---- slice 3: an agent's receipts ---- */
