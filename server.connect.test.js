@@ -372,7 +372,6 @@ test('start on an already-connected machine answers connected and runs nothing',
  * (NONE / CONNECTED-agree / UNKNOWN). The seam is `subscription.setRunner` (the
  * same seam the /api/accounts live tests below use).
  */
-// kosmos#8378: skipped with its controls below on Windows, where the route reads idle anyway (#9282), so this arm would pass for the wrong reason.
 test('#1585: a connected-looking FILE does not answer connected through the route when the world says signed out', async () => {
   const subscription = require('./engine/subscription');
   // The paid-plan file alone answers connected, proven by the test above.
