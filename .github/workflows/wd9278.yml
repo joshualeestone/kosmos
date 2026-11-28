@@ -56,3 +56,11 @@ jobs:
           timeout 300 bash tools/run-tests.sh --only tools/wd9278/tmp.test.js > tmp.log 2>&1; rc=$?
           echo "RESULT tmp: rc=$rc"
           grep -E "MEASURED|LEAK|wdnewfamily|new famil" tmp.log | cut -c1-400
+      - name: the new Windows line on a hung file (limit 30 s)
+        shell: bash
+        continue-on-error: true
+        run: |
+          set +e
+          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 60 bash tools/run-tests.sh --only tools/wd9278/hang.test.js > wd.log 2>&1; rc=$?
+          echo "RESULT hang: rc=$rc"
+          grep -E "run-tests:" wd.log | cut -c1-300
