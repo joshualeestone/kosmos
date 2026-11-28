@@ -4,7 +4,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#9278: on Windows (Git Bash), tools/run-tests.sh points TEMP and TMP at the run's temp root as well as TMPDIR,
  * because node there takes os.tmpdir() from TEMP/TMP (measured on a Windows runner: without it a test saw the computer's
  * own temp folder, and the temp leak check caught nothing; with it, a folder left behind was reported). It also says
- * once that the leftover-process checks do not run there (the per-file limit does since winwd-9278: rt_wd_loop_win). Both are behind the Windows flag only,
+ * once how the leftover-process checks run there (through powershell and taskkill /F, kosmos#9278 step 3). Both are behind the Windows flag only,
  * so a Mac or Linux run is unchanged: the lines are cut out of the script and run with the flag set and not set.
  */
 const test = require('node:test');
@@ -22,7 +22,7 @@ function line(re) {
   return hits[0];
 }
 const TEMP_LINE = line(/export TEMP="\$KOSMOS_RUN_TMPDIR" TMP="\$KOSMOS_RUN_TMPDIR"/);
-const SAY_LINE = line(/on Windows the leftover-process checks and stops \(#4273, #8890, #9159\) do not run/);
+const SAY_LINE = line(/on Windows the leftover-process checks and stops \(#4273, #8890, #9159\) read Windows processes through powershell/);
 
 function runWith(win, body) {
   const script = '_RT_WIN=' + win + '; KOSMOS_RUN_TMPDIR=/run/root; TEMP=/orig; TMP=/orig\n' + body
