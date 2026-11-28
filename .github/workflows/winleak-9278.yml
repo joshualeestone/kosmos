@@ -1,0 +1,23 @@
+# kosmos#9278 step 3 MEASUREMENT ONLY. This branch is NEVER merged and has no PR; a push to it runs this. Every other
+# workflow is removed in this branch so it uses no fleet runner.
+name: winleak-9278
+on:
+  push:
+    branches: ["winleak-9278-never-merge"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: keep LF line endings, as shipped
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: probe
+        shell: bash
+        run: bash tools/winleak-9278-probe.sh
