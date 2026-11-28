@@ -153,6 +153,7 @@ const ALSO_ROOT = ['cli.world-outbox-1704.test.js', 'engine.boardauth-1946.test.
 
 // Test files that branch on a win32 host but are not run on Windows, each with why.
 const HOST_BRANCH_EXCLUDED = {
+  'server.file-download-5165.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it makes a file whose name holds a character Windows does not allow in a file name (* or a double quote); and the arms where it swaps the file for a FIFO made with /usr/bin/mkfifo, which Windows does not have',
   'server.agent-account-status-1885.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in the agent runner with a shell script named as the real program, which Windows cannot run by name, so the board finds no runner there; the route exists on Windows, so its coverage there is owed on kosmos#9262',
   'server.agyusage-6176.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in the agent runner with a shell script named as the real program, which Windows cannot run by name, so the board finds no runner there; the route exists on Windows, so its coverage there is owed on kosmos#9262',
   'server.create-live-1903.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in the agent runner with a shell script named as the real program, which Windows cannot run by name, so the board finds no runner there; the route exists on Windows, so its coverage there is owed on kosmos#9262',

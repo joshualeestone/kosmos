@@ -11,6 +11,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('it makes a file whose name holds a character Windows does not allow in a file name (* or a double quote)');   // kosmos#8378
+const SKIP_NO_FIFO = require('./test-support/skip-on-win32').skipOnWin32('it swaps the file for a FIFO made with /usr/bin/mkfifo, which Windows does not have');   // kosmos#8378
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -169,7 +171,7 @@ test('a file the gates pass but that cannot be opened is refused as unreadable (
   }
 });
 
-test('a name with characters RFC 5987 does not allow is percent-encoded in the download\u2019s name', async () => {
+test('a name with characters RFC 5987 does not allow is percent-encoded in the download\u2019s name', { skip: SKIP_WIN_NAME }, async () => {
   const files = path.join(SANDBOX, 'workers', 'rfc', 'Files');
   fs.mkdirSync(files, { recursive: true });
   fs.writeFileSync(path.join(files, "Q3 (final)'s*!.pptx"), PPTX);
@@ -211,7 +213,7 @@ test('a zero-byte file and a file of many stream chunks both arrive whole', asyn
   assert.deepEqual(Buffer.from(await b.arrayBuffer()), big, 'a multi-chunk file arrived changed or short');
 });
 
-test('the ASCII filename= replaces what a quoted string cannot carry (a quote, anything outside printable ASCII)', async () => {
+test('the ASCII filename= replaces what a quoted string cannot carry (a quote, anything outside printable ASCII)', { skip: SKIP_WIN_NAME }, async () => {
   // A backslash never reaches this header: resolveListedFile's first gate refuses a name holding one.
   const files = path.join(SANDBOX, 'workers', 'asc', 'Files');
   fs.mkdirSync(files, { recursive: true });
@@ -289,7 +291,7 @@ test('on a board that enforces its token, both download routes refuse without it
   }
 });
 
-test('#4997 + #5165: a file swapped for a link, or for a FIFO, at the download\'s own open is refused with no bytes (CONTROL: no swap downloads it)', async () => {
+test('#4997 + #5165: a file swapped for a link, or for a FIFO, at the download\'s own open is refused with no bytes (CONTROL: no swap downloads it)', { skip: SKIP_NO_FIFO }, async () => {
   const folder = fs.mkdtempSync(path.join(SANDBOX, 'projects', 'swap-'));
   const outside = fs.mkdtempSync(path.join(SANDBOX, 'outside-swap-'));
   fs.writeFileSync(path.join(outside, 'secret.pptx'), 'not yours');
