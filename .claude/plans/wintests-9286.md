@@ -48,8 +48,12 @@ Probe 2, run 46197221166, after rebasing onto #9336 (which added seven exclusion
 reporthook.test.js reds): of the seven, six run and pass, tools.pinned-keys-read skips every test (ALL_SKIP_OK); the
 projects and reporthook KNOWN_RED entries pass now and are dropped. kosmos#9343 keeps 3 files, 3 tests.
 
+Probe 4, run 46201262704, after rebasing onto #9342 (Angel's #9262 slices): its ten changed files all pass.
+server.remove-2264, server.sourcechannel-2066 and server.sourcechannel-promote-2934 run their arms now and leave
+ALL_SKIP_OK; accountcarry-8048 is fixed (#9273) and leaves KNOWN_RED. kosmos#9343 keeps 2 files, 2 tests.
+
 ## Result
-HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds 90 (the 4 it had, 85 from probe 1, tools.pinned-keys-read from probe 2); KNOWN_RED 3 files (#9343); ALSO and
+HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds 87 (the 4 it had, 85 from probe 1, tools.pinned-keys-read from probe 2, less 3 after probe 4); KNOWN_RED 2 files (#9343); ALSO and
 ALSO_ROOT carry the files with no signal (23, three of them added here). 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
 

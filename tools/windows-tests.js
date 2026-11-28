@@ -234,8 +234,9 @@ const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-17
 // there is selected and listed in ALL_SKIP_OK instead, so the runner says when one of its arms starts to run.
 const HOST_BRANCH_EXCLUDED = {
   // Empty since kosmos#9286: every file listed here before was run on the Windows runner (run 46194298475, and run
-  // 46197221166 for the seven #9336 added). Those whose every test skips there are in ALL_SKIP_OK, the three with reds
-  // have them in KNOWN_RED (kosmos#9343), and the rest are selected and pass.
+  // 46197221166 for the seven #9336 added). Those whose every test skips there are in ALL_SKIP_OK, the files with reds
+  // have them in KNOWN_RED (kosmos#9343), and the rest are selected and pass. Probe 4 (run 46201262704) re-measured the
+  // files #9342 changed after that: three left ALL_SKIP_OK (their arms run now) and accountcarry-8048 left KNOWN_RED.
 };
 
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
@@ -309,9 +310,6 @@ const ALL_SKIP_OK = {
   'server.leftover-removable.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
   'server.offline-nextmove.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
   'server.register-routes-6714.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the three register arms: it expects the notice the macOS login-job survey offers, which this file stands in; on Windows the survey reads Task Scheduler and offers none here, while registering exists there (kosmos#9284)',
-  'server.remove-2264.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms whose route asks which agents run: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
-  'server.sourcechannel-2066.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms that read /api/status: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
-  'server.sourcechannel-promote-2934.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms that read /api/status: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
   'server.startcheck-8865.test.js': 'its win32 branch skips both arms: they run install/kosmos (the Mac and Linux CLI, a bash script) against a real board, which Windows cannot do; the Windows verb is checked in the same arm from the same board answer (kosmos#8865)',
   'server.startup.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it removes a folder a running process works in, which Windows refuses (POSIX lets the folder go and the process keeps a deleted working folder); and the arms where it reads the board process working folder with lsof, a Mac and Linux tool',
   'server.stray-removable.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262',
@@ -342,8 +340,8 @@ const KNOWN_RED = {
   // (#5645 emptied it once: the 8 native-installer probes (#4266) failed on runners whose TEMP is an 8.3 short path; the
   // installer test now builds its scratch paths in long form.)
   // kosmos#9343: found by #9286's probe (run 46194298475); every other test in these files passes on Windows. The
-  // projects.test.js and reporthook.test.js reds it found were fixed by #9336 (probe 2, run 46197221166).
-  'engine/accountcarry-8048.test.js': { card: '#9343', tests: ['kosmos#8048 review 6: a skill is its whole folder; other hook types, matcher spellings and an unreadable script are handled'] },
+  // projects.test.js and reporthook.test.js reds it found were fixed by #9336 (probe 2, run 46197221166), and the
+  // accountcarry-8048 one by #9342 (#9273; probe 4, run 46201262704).
   'engine/status.test.js': { card: '#9343', tests: ['#2955: the wall\'s detail line shows the home folder as ~ (no user name on screen)'] },
   'ios.store-shots-proxy-6262.test.js': { card: '#9343', tests: ['a sibling of the checkout is not swapped'] },
 };
