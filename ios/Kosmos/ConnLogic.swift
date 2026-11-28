@@ -10,7 +10,7 @@ enum Conn {
         static let reading = "Reading your connections…"
         static let failed = "We could not read the connections on this computer."
         static let empty = "No connections on this computer yet."
-        static let footer = "Connect, check or remove a service in Settings on your computer."
+        static let footer = "Sign in to a service, check one, or remove one in Settings on your computer."
         static let savedToken = "Saved on your computer"
         static let savedSignIn = "Signed in on your computer"
         static let notConnected = "Not connected"
