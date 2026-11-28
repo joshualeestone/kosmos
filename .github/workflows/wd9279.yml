@@ -1,0 +1,25 @@
+# #9279 MEASUREMENT ONLY, on branch angel-9279-never-merge (never merged, no PR).
+name: wd9279
+on:
+  push:
+    branches: ["angel-9279-never-merge"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: the four 9279 arms, on Windows
+        shell: bash
+        run: |
+          node --test --test-name-pattern="FAIL-CLOSED" server.post-inreplyto-3224.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test --test-name-pattern="unreadable record leaves" server.post-restartcite-8178.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test --test-name-pattern="#3745" server.projects.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test engine/messages.notafile-9279.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
