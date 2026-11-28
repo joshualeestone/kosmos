@@ -6,8 +6,9 @@
 # runner. Measured before it was written (#1777): on windows-latest, Windows tests that are green
 # on every Mac failed, and win32-only tests that no Mac runs had never run anywhere.
 #
-# ADVISORY, like `test`: nothing here gates a merge. A red is a Windows defect or a test that
-# assumes macOS, and either way it is news the Mac suite cannot give.
+# REQUIRED, like `test`: the repository's "CI must be green" rule (kosmos#6328) lists the check `windows` (read on
+# 2026-11-28, kosmos#9286), which is the last job below. A red is a Windows defect or a test that assumes macOS,
+# and either way it is news the Mac suite cannot give.
 #
 # WHAT A GREEN IS NOT: windows-latest is a Windows Server image, run as an admin, with no Kosmos
 # user setup. It is evidence about Windows, not about a user's Windows 11 laptop.
@@ -38,16 +39,18 @@ env:
   AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
 
 jobs:
-  windows:
+  # The shard jobs are named "windows shard 1" to "windows shard 4". The check named `windows` is the job at the end
+  # of this file, which the repository's "CI must be green" rule (kosmos#6328) requires by that exact name.
+  shard:
+    name: windows shard ${{ matrix.shard }}
     runs-on: windows-latest
     # kosmos#9286: the selection runs in four shards, one job each, side by side. One job had reached 29 of its 33
     # start minutes with 373 files, and #8378 made about twice as many files pass on Windows. The script runs every
     # fourth file of the sorted selection from the shard's own start, so the four together run each file once.
     # fail-fast off: one shard's red must not cancel the others, or their files would go unjudged.
-    # Measured on the runner (run 46194298475): the 829 files then selected took 49 minutes of file time in all, and
+    # Measured on the runner (run 46194298475): the 829 files then probed took 49 minutes of file time in all, and
     # 7 to 14 minutes per job in six shards. Four shards are not measured yet: about 12 minutes each on average, more
     # where slow files fall in one shard (round robin over names, not balanced by time), inside the start budget below.
-    # The check is named "windows (1)" to "windows (4)" since #9286; nothing in this repo reads the old name.
     strategy:
       fail-fast: false
       matrix:
@@ -85,3 +88,16 @@ jobs:
           WINDOWS_TESTS_PR_BASE: ${{ github.event.pull_request.base.sha }}
           WINDOWS_TESTS_SHARD: ${{ matrix.shard }}/4
         run: node tools/windows-tests.js
+
+  # The required `windows` check (kosmos#6328 requires it by this name): green only when every shard is green. A shard
+  # that failed, was cancelled or never ran (needs.shard.result is then failure, cancelled or skipped) makes it red.
+  windows:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: every Windows shard passed
+        run: |
+          echo "shards: ${{ needs.shard.result }}"
+          test "${{ needs.shard.result }}" = success

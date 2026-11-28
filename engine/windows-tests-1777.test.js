@@ -37,6 +37,8 @@ test('kosmos#9286: a file is selected by what it says about Windows, unless an e
     'cli.scope.test.js': "require('./test-support/tmpscope-outside-home');",
     'engine/plain.test.js': "require('../test-support/tmpscope');",
     'engine/lookalike.test.js': "require('../test-support/jobfixtures-old');",
+    'engine/lookalike2.test.js': "require('../test-support/runnerstub-old');",
+    'engine/joined.test.js': "path.join(ROOT, 'test-support', 'faketmux-win');",
     'engine/excluded.test.js': "if (process.platform === 'win32') return;",
   };
   const saved = w.HOST_BRANCH_EXCLUDED['engine/excluded.test.js'];
@@ -45,7 +47,7 @@ test('kosmos#9286: a file is selected by what it says about Windows, unless an e
     const engine = Object.keys(texts).filter((f) => f.startsWith('engine/')).map((f) => f.slice(7));
     const root = Object.keys(texts).filter((f) => !f.startsWith('engine/'));
     const got = w.selectFiles(engine, root, (rel) => texts[rel]);
-    assert.deepEqual(got, ['cli.scope.test.js', 'engine/branches.test.js', 'engine/fixture.test.js', 'engine/nofollow.test.js',
+    assert.deepEqual(got, ['cli.scope.test.js', 'engine/branches.test.js', 'engine/fixture.test.js', 'engine/joined.test.js', 'engine/nofollow.test.js',
       'engine/skips.test.js', 'server.faketmux.test.js', 'server.stub.test.js']);
     // Without a reader only names count, as before #9286.
     assert.deepEqual(w.selectFiles(engine, root), []);
@@ -94,14 +96,15 @@ test('every test file that speaks about Windows is run there, or excluded with i
     ...fs.readdirSync(__dirname).filter((n) => n.endsWith('.test.js')).map((n) => 'engine/' + n),
     ...fs.readdirSync(ROOT).filter((n) => n.endsWith('.test.js')),
   ];
-  // kosmos#9286: re-derived HERE with this test's own patterns, not the script's (HOST_BRANCH, WINDOWS_FIXTURE), so a
-  // narrowed rule in tools/windows-tests.js leaves files out and fails this. Three ways a test says "this host is
+  // kosmos#9286: this test keeps its OWN copy of the patterns (the same as the script's HOST_BRANCH and WINDOWS_FIXTURE
+  // today), so a rule narrowed in tools/windows-tests.js alone leaves files out and fails this. A change made to both
+  // copies at once is not caught here. Three ways a test says "this host is
   // Windows": comparing process.platform with 'win32', testing for the flag Windows lacks (O_NOFOLLOW is undefined
   // there; #1761), or calling skipOnWin32 (test-support/skip-on-win32.js, #8378). And the Windows fixtures #8378
   // built, by a require path or by path.join parts. Other indirect signals (a hardcoded POSIX path, path.sep,
   // skipOnWin32 imported under another name) are not caught; ALSO names those.
   const hostBranch = /process\.platform\s*[!=]==?\s*['"]win32['"]|['"]win32['"]\s*[!=]==?\s*process\.platform|O_NOFOLLOW\s*[!=]==?\s*undefined|\bskipOnWin32\(/;
-  const fixture = /test-support(\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)\b/;
+  const fixture = /test-support(\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)(?![\w-])/;
   const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
   const loose = all.filter((f) => !selected.has(f) && !w.HOST_BRANCH_EXCLUDED[f] && (hostBranch.test(read(f)) || fixture.test(read(f))));
   assert.deepEqual(loose, [], 'these speak about Windows and nothing runs them there: fix the selection in tools/windows-tests.js, or add each to HOST_BRANCH_EXCLUDED with its card');
@@ -343,6 +346,16 @@ test('the workflow runs this script on Windows, on PRs and pushes to main, and c
   assert.ok(n >= 1, 'the job does not hand the script its shard as k/n');
   assert.deepEqual(ks, Array.from({ length: n }, (_, i) => i + 1), `the matrix must list shards 1 to ${n}`);
   assert.match(wf, /fail-fast: false/, 'one red shard must not cancel the others');
+  // The repository's "CI must be green" rule (kosmos#6328) requires a check named exactly `windows`. The shard jobs
+  // carry other names, so a job with id `windows` and no name of its own must report all of them, and fail unless
+  // every shard passed (a failed, cancelled or skipped shard).
+  const agg = wf.slice(wf.search(/^ {2}windows:$/m));
+  assert.ok(/^ {2}windows:$/m.test(wf), 'no job named windows: the required check would never report');
+  assert.match(agg, /^ {4}needs: shard$/m);
+  assert.match(agg, /^ {4}if: always\(\)$/m, 'without always() a failed shard SKIPS it, and a skipped required check reads as passed');
+  assert.match(agg, /test "\$\{\{ needs\.shard\.result \}\}" = success/);
+  assert.doesNotMatch(agg, /^ {4}name:/m, 'a name of its own would rename the required check');
+  assert.match(wf, /^ {4}name: windows shard \$\{\{ matrix\.shard \}\}$/m, 'a shard job named windows would collide with the required check');
   const minutes = Number(wf.match(/timeout-minutes: (\d+)/)[1]);
   // timeout-minutes also covers checkout (full history) and setup-node, before the script's clock
   // starts; 5 minutes is allowed for them.
