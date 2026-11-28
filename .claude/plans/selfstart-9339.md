@@ -28,8 +28,9 @@ is its own fact.
   override create.jobMissing or jobPresence elsewhere: 1249 pass, 1 skipped (a Windows-only arm), 0 fail.
 
 ## Rejected
-- Widening to engine/remove.js: its restart refusal states the self-start sentence for any dead agent, with no job check
-  at all. Related, a different path, and a decision about that refusal's copy; noted on the card, not changed here.
+- Widening to engine/remove.js: its restart refusal also states the self-start sentence, but only after jobFor found
+  the agent's job (restartSteps refuses earlier, "was not started by Kosmos", without one), so it is not this defect.
+  An earlier note here said it had no job check; that was wrong, corrected on the card.
 
 ## Weakest premise
 That 'unknown' is rare enough that a new sentence is better than the old promise. If a platform answers 'unknown' for
