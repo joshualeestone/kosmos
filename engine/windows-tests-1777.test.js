@@ -56,6 +56,24 @@ test('kosmos#9286: a file is selected by what it says about Windows, unless an e
   }
 });
 
+test('kosmos#9286: the ALSO lines that are the only thing selecting their file stay listed', () => {
+  // These files carry no Windows signal the content rule reads (measured 2026-11-28), so their ALSO / ALSO_ROOT line is
+  // all that runs them on Windows; removing one as "redundant" would drop the file silently. A file that gains a signal
+  // can leave this list.
+  const onlyByLine = ['engine/receipt-5153.test.js', 'engine/usageagy-5158.test.js', 'engine/loginexpiry-why-9107.test.js',
+    'engine/attachments-stream-6734.test.js', 'engine/tunnelcommand-8378.test.js', 'engine/platform.test.js', 'engine/store.test.js',
+    'engine/windows-coupling-audit-1732.test.js', 'engine/state.fsync-5434.test.js', 'engine/chat.fsync-5434.test.js',
+    'engine/switches.fsync-5434.test.js', 'engine/create.claude-probe-1916.test.js', 'engine/delete-leftover.offthread-7835.test.js',
+    'engine/dmfiles.test.js', 'engine/openaiaccounts.test.js', 'engine/feedback-note-8896.test.js', 'engine.live-execution-1598.test.js',
+    'bridges.board-proof-1765.test.js', 'test-support.remove-tree.test.js', 'engine.reachable.test.js', 'tools.run-tests-chunks-7257.test.js',
+    'cli.version-4892.test.js', 'cli.feedback-note-8896.test.js'];
+  const selected = new Set(w.selectTree(ROOT));
+  for (const f of onlyByLine) {
+    if (w.speaksWindows(fs.readFileSync(path.join(ROOT, f), 'utf8'))) continue;   // it gained a signal: the rule selects it now
+    assert.ok(selected.has(f), `${f} has no Windows signal, so its ALSO / ALSO_ROOT line is what runs it on Windows; keep the line`);
+  }
+});
+
 test('kosmos#9286: the shards run every selected file exactly once, and a bad shard is refused', () => {
   const files = w.selectTree(ROOT);
   for (const n of [1, 2, 4, 7]) {
