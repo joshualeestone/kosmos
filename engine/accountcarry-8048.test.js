@@ -222,6 +222,21 @@ test('kosmos#8048 review 6: a skill is its whole folder; other hook types, match
     fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo "$CLAUDE_CONFIG_DIR"/state' }] }] } }));
   }
   assert.deepEqual(carry.losses(qa, qb, { home }).hooks, [], 'CONTROL: a quoted folder variable read as another folder');
+  // kosmos#9337: any name character continues a longer name, not only letters, "." and "-" (here "+").
+  const pl = path.join(home, '.claude-l'); const pm = path.join(home, '.claude-m');
+  for (const [d, arg] of [[pl, '~/.claude-l+x/s'], [pm, '$CLAUDE_CONFIG_DIR+x/s']]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
+  }
+  assert.deepEqual(carry.losses(pl, pm, { home }).hooks, ['echo ~/.claude-l+x/s'], 'a folder name continued by + read as the account folder');
+  // kosmos#9337: the same longer-name case in the exec form (command plus args, a script that is there in both).
+  const ep = path.join(home, '.claude-e'); const eq = path.join(home, '.claude-f');
+  for (const [d, arg] of [[ep, '~/.claude-ef/state'], [eq, '${CLAUDE_CONFIG_DIR}f/state']]) {
+    fs.mkdirSync(path.join(d, 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'hooks', 'g.js'), '// the same script in both\n');
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node', args: ['$CLAUDE_CONFIG_DIR/hooks/g.js', arg] }] }] } }));
+  }
+  assert.deepEqual(carry.losses(ep, eq, { home }).hooks, ['g.js'], 'an exec hook naming a longer folder read as the account folder');
   // A source script that is there but cannot be read is "cannot tell", not "does not run here".
   if (process.getuid && process.getuid() !== 0) {
     const s = folder({ hooks: ['bash $CLAUDE_CONFIG_DIR/hooks/locked.sh'] });
