@@ -30,17 +30,19 @@ explicitly to learn the repo's pre-PR commands and conventions.
   at a time. If the runner is killed, even by a SIGKILL, each shard still running stops itself and its
   group within a few seconds (the run's temp folders stay behind).
 - `yarn test:install` / `test:install-gate` exercise the installer.
-- The `windows` CI job (#1777) runs the Windows test files on a real Windows runner:
-  `node tools/windows-tests.js`, which says what it selects and how it judges. A red there is
+- The `windows` CI job (#1777) runs the Windows test files on a real Windows runner, in four shards
+  (#9286): `node tools/windows-tests.js`, which says what it selects and how it judges. Since #9286 a
+  test file is selected by its text: a win32 branch, `skipOnWin32`, or a Windows fixture
+  (faketmux-win, jobfixture, runnerstub, tmpscope-outside-home). A red there is
   news a Mac run cannot give: a Windows defect, or (more often so far) a test that assumes macOS.
   Its lists, each entry with its card or reason: `KNOWN_RED` (tests expected to fail), `FLAKY`
   (not judged), `ALL_SKIP_OK` (may skip everything on the runner) and `HOST_BRANCH_EXCLUDED`
-  (Windows-branching files left out). Run on your own Windows computer (no CI variable), an
+  (a file that cannot run there; each entry names its card, and it is empty since #9286). Run on your own Windows computer (no CI variable), an
   `ALL_SKIP_OK` file whose tests run there (it has the runner) reads "ran here", not stale (#8368).
   A test that cannot run on Windows (an absolute POSIX path such as /bin/bash, a script run by its
   shebang line, tmux, POSIX modes) skips with `{ skip: skipOnWin32('<why>') }` from
-  `test-support/skip-on-win32.js`, which refuses an empty reason; a file using it also goes in
-  `HOST_BRANCH_EXCLUDED` with that reason, or is run on Windows (the #1777 audit sees the call). A bare `bash` works on Windows (Git Bash),
+  `test-support/skip-on-win32.js`, which refuses an empty reason; a file using it is then run on
+  Windows with that arm skipped, and one whose every test skips there goes in `ALL_SKIP_OK`. A bare `bash` works on Windows (Git Bash),
   so it is no reason to skip (#8378).
 - **Use yarn, not npm.** The scripts are also npm-runnable, but `yarn test` is the canonical
   helper (`tools/run-tests.sh`'s coverage-mismatch message names it). There is no committed
