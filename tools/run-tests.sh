@@ -369,10 +369,12 @@ rt_wd_loop() {
 # for the one in progress. Not covered: node behind a shim (the Mac loop's shim step has no Windows twin), and a pid
 # that ends and is reused by another process in the milliseconds between the snapshot and its taskkill /T.
 # A snapshot that hangs (a stuck WMI query) is cut at 20 s, so a stop at the end waits at most that long for it.
+# Line breaks inside a command line are flattened to spaces in the query (kosmos#9278 step 3), so one process is one
+# line and a command line cannot pose as another process's row.
 # KOSMOS_TEST_WIN_SNAP_EMPTY=1 makes it print nothing, for tools.run-tests-winwd-9278's empty-snapshot arm.
 rt_wd_snap_win() {   # one row per Windows process: pid, parent pid, age in whole seconds, start time, command line
   [ "${KOSMOS_TEST_WIN_SNAP_EMPTY:-}" = 1 ] && return 0
-  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, $_.CommandLine }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout; checked at the watchdog start)
+  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, ($_.CommandLine -replace "[\r\n]+", " ") }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout; checked at the watchdog start)
 }
 rt_wd_loop_win() {
   local parent="$1" flag="$2" node="" nodew="" tick=5 sl="" stop=0 looks=0 seen=0 blind=0 stopped="" d pp cmd snap old row pid key krc tl file f p w
@@ -560,8 +562,8 @@ rt_stop_own_node_win() {
   done
   [ -n "${ok// /}" ] || return 0
   # The descendants of each runner the snapshot shows (a runner it does not show has no start ticks to check its
-  # children against, so it has none here), as pid, start ticks, command line. Rows are taken only with numeric
-  # fields, so a command line holding a newline cannot add one.
+  # children against, so it has none here), as pid, start ticks, command line. A row needs numeric fields; the query
+  # itself flattens line breaks inside a command line, which is what keeps one from posing as a row.
   tree="$(printf '%s\n' "$snap" | awk -v roots="$ok" '
       $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { pid[++n] = $1; par[n] = $2; t[$1] = $4; c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); cmd[$1] = c }
       END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) if (q[i] != "" && (q[i] in t)) take[q[i]] = 1
