@@ -25,8 +25,10 @@ test fails on the Mac if a file is left out.
 
 ## Weakest premise
 That one green probe run means stable greens: each file ran once on the runner (run 46194298475). Timing-sensitive
-files may flake; FLAKY or KNOWN_RED is where they go when they do. engine/windows-tests-1777.test.js was not in the
-probe: it joins by its own fixtures and runs on Windows first in this PR's run.
+files may flake; FLAKY or KNOWN_RED is where they go when they do. engine/windows-tests-1777.test.js joins by its own
+fixtures; probe 3 (run 46197721943) ran it there: 25 of 26 pass, and the one red is the workflow test reading the
+probe branch's own edited trigger (`branches: ["main", "wintests-9286-never-merge"]`), which the real workflow does
+not have. This PR's run is the first with the real workflow.
 
 ## The required check
 The "CI must be green" rule (kosmos#6328) requires a check named exactly `windows` (read from the ruleset,
