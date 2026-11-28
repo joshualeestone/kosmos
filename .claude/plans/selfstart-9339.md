@@ -10,7 +10,8 @@ unchanged (the bare diagnosis). Pinned by server.selfstart-unknown-9339 for a jo
 that is unknown and switched off still gets the switched-off sentence first, as before (not pinned).
 
 ## Change
-server.js, the offline `because`: the #671 branch now tests `create.jobPresence(k.name) === 'yes'` instead of
+server.js, the offline `because`: the row reads `create.jobPresence(k.name)` once (`rowJob`, beside `rowRunner`, so the
+two new branches cannot see two answers), and the #671 branch now tests `rowJob === 'yes'` instead of
 `!create.jobMissing(k.name)` (jobMissing is true only for a proven 'no', so 'unknown' took the promise), and a new branch
 gives 'unknown' its own sentence. The switched-off branch above it is left alone: it needs a measured switch-off, which
 is its own fact.
@@ -24,10 +25,6 @@ is its own fact.
   this sentence), engine/windows-tests-1777, fixture-discipline, engine.reachable: 186 pass.
 
 ## Rejected
-- Calling jobPresence once and reusing it: the call sits inside a nested ternary in an object literal. Kept as two
-  calls to leave the ladder's shape as it was. The second runs only when the first was not 'yes'. On Windows
-  (engine/win32job.js presence) a known answer is remembered for two seconds and an 'unknown' is asked again, so this
-  is one more Task Scheduler query for an 'unknown' row, beside the several the same row already makes.
 - Widening to engine/remove.js: its restart refusal states the self-start sentence for any dead agent, with no job check
   at all. Related, a different path, and a decision about that refusal's copy; noted on the card, not changed here.
 
