@@ -100,7 +100,7 @@ test('requiring the module writes nothing', () => {
   /* Same rule as the port: the routing tests require this module, and writing
      files as a side effect of an import is the same class as binding one. */
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-sup-'));
-  const r = spawnSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e',`require(${JSON.stringify(path.join(REPO, 'server.js'))})`], {
+  const r = spawnSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', `require(${JSON.stringify(path.join(REPO, 'server.js'))})`], {
     env: {
       ...process.env,
       AGENT_WORKFORCE_DATA: path.join(sb, 'data'),
