@@ -36,6 +36,8 @@ test('a one-project built row says what it waits on and since when, before wheth
 test('an --all built row carries the same since words in its waits', () => {
   assert.equal(across({ builtAt: AT }), 'web  #4  built  ada  Fix it  (last activity today; waits on a review and close since ' + MIN + ')');
   assert.equal(across({ builtAt: AT, builtWaitingOn: 'release' }), 'web  #4  built  ada  Fix it  (last activity today; waits on a release since ' + MIN + ')');
+  // A builtAt this computer cannot read: the --all row still says what it waits on, with no since words.
+  assert.equal(across({ builtAt: 'not a time', builtWaitingOn: 'person' }), 'web  #4  built  ada  Fix it  (last activity today; waits on the person)');
 });
 
 test('the open and blocked groups never get the built words', () => {

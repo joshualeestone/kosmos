@@ -76,12 +76,6 @@ function addedByOf(x) {
  * built) for `project`. Returns { lines, rc }: rc 1 when the answer is not this group's (an older board that ignored
  * the filter), else 0.
  */
-/* kosmos#9347: on a one-project built row, what the mark waits on and since when, as an --all row's nextWords says it.
-   Only when the mark's time can be read, so a row with none prints as it did. */
-function builtWaitWords(x) {
-  const w = builtSinceWords(x) ? waitsWords(x) : '';
-  return w ? '  (' + w + ')' : '';
-}
 function compactLines(body, state, project) {
   const group = COMPACT[state];
   if (!group) throw new Error('not a compact state: ' + state);
@@ -101,6 +95,13 @@ function compactLines(body, state, project) {
   return { lines, rc: 0 };
 }
 
+/* kosmos#9347: on a one-project built row, what the mark waits on and since when, as an --all row's nextWords says it.
+   Only when the mark's time can be read, so a row with none prints as it did (an --all row still says what it waits
+   on then: engine/tasklist.builtsince-9347.test.js pins both). */
+function builtWaitWords(x) {
+  const w = builtSinceWords(x) ? waitsWords(x) : '';
+  return w ? '  (' + w + ')' : '';
+}
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
  * projects or for what had gone quiet): the same compact lines across EVERY project (`--all`, the board's all=1), and
