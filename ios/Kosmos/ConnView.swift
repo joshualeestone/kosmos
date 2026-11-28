@@ -23,6 +23,8 @@ struct ConnView: View {
     @State private var keyFor: String?
     @State private var key = ""
     @State private var saving: String?
+    // Review 2: which save is in flight, so a late answer from an earlier one (another computer) can never end it.
+    @State private var saveToken = UUID()
     @State private var said: (name: String, text: String, ok: Bool)?
 
     var body: some View {
@@ -57,7 +59,7 @@ struct ConnView: View {
             if shownURL != mac?.url {
                 shownURL = mac?.url
                 load = .reading
-                keyFor = nil; key = ""; said = nil; saving = nil   // review 1: a save to the old computer holds nothing here
+                keyFor = nil; key = ""; said = nil; saving = nil; saveToken = UUID()   // review 1 and 2: a save to the old computer holds nothing here
                 generation += 1
             }
             await read()
@@ -115,9 +117,11 @@ struct ConnView: View {
             HStack(spacing: 16) {
                 Button(saving == s.name ? Conn.SaveWords.saving : "Save") { Task { await save(s) } }
                     .disabled(saving != nil || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel(saving == s.name ? Conn.SaveWords.saving : "Save the key for " + s.name)
                     .accessibilityIdentifier("conn-key-save")
                 Button("Cancel") { keyFor = nil; key = "" }
                     .disabled(saving != nil)
+                    .accessibilityLabel("Cancel the key for " + s.name)
             }
             .buttonStyle(.borderless)
             .font(.subheadline)
@@ -126,6 +130,8 @@ struct ConnView: View {
                 .buttonStyle(.borderless)
                 .font(.subheadline)
                 .disabled(saving != nil)
+                // Review 2: each row's button says which service it is for, so VoiceOver's list of them is not a column of twins.
+                .accessibilityLabel((s.state == .saved ? "Replace the key for " : "Add a key for ") + s.name)
                 .accessibilityIdentifier("conn-key-open")
         }
         if let said, said.name == s.name {
@@ -146,15 +152,21 @@ struct ConnView: View {
         }
         key = ""   // the key leaves the field as it is sent (review 1: only once it really is)
         saving = s.name
+        let token = UUID()
+        saveToken = token
         let sentTo = mac.url
         let answer = try? await Self.http.data(for: request)
+        // Review 2: only this save may end itself. A computer switch has already reset the screen, and a newer save on
+        // the new computer must keep its own "saving".
+        guard saveToken == token, self.mac?.url == sentTo else { return }
         saving = nil
-        guard self.mac?.url == sentTo else { return }   // another computer is on screen now
         let status = (answer?.1 as? HTTPURLResponse)?.statusCode ?? 0
         switch Conn.saved(status: status, data: answer?.0 ?? Data()) {
         case .saved(let text): said = (s.name, text, true); keyFor = nil
         case .refused(let text): said = (s.name, text, false)
         }
+        // Review 2: the field may have gone and focus with it, so the result is said aloud too.
+        if let said { UIAccessibility.post(notification: .announcement, argument: said.text) }
         await read()   // the list is the receipt: it says what is saved now
     }
 
