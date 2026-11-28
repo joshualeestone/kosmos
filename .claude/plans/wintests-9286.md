@@ -49,7 +49,7 @@ reporthook.test.js reds): of the seven, six run and pass, tools.pinned-keys-read
 projects and reporthook KNOWN_RED entries pass now and are dropped. kosmos#9343 keeps 3 files, 3 tests.
 
 ## Result
-HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 86 (plus the 4 it had); KNOWN_RED 3 files (#9343); ALSO and
+HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds 90 (the 4 it had, 85 from probe 1, tools.pinned-keys-read from probe 2); KNOWN_RED 3 files (#9343); ALSO and
 ALSO_ROOT carry the files with no signal (23, three of them added here). 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
 
@@ -58,3 +58,5 @@ fixtures carry the branch text; it is plain logic).
   ALL_SKIP_OK). A Mac-side guess by counting test( against skipOnWin32( calls was measured against the probe: it found
   11 of the 85 real skip-everything files and wrongly flagged one file that runs, because most files share one skip
   value across many tests. Not built.
+- The shard count is written twice in windows.yml (the matrix and the `/4`); the 1777 test fails when they disagree.
+  Deriving it from strategy.job-total was considered and not done: the pin already catches a mismatch.
