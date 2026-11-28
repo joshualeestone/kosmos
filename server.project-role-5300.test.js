@@ -7,6 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.project-role-5300.test.js
  */
+const SKIP_POSIX_MODES = require('./test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or unwritable with chmod, which Windows does not enforce, so the failing read or write cannot be made there');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -146,7 +147,7 @@ test('#5300 review 9: the pane path (no token, as a Mac agent without its token 
   } finally { board.restore(); }
 });
 
-test('#5300 review 13: a write that fails for a reason of the board\'s own is a 500 with a fixed sentence, not a 400 with its details', async () => {
+test('#5300 review 13: a write that fails for a reason of the board\'s own is a 500 with a fixed sentence, not a 400 with its details', { skip: SKIP_POSIX_MODES }, async () => {
   const { board, ada } = twoAgents();
   const dir = path.dirname(projects.file());
   try {

@@ -63,7 +63,8 @@ test('gemini store: a good key -> 200, connection state, and the response NEVER 
   // The key landed in a mode-600 file inside the account dir.
   const dir = nodePath.join(SANDBOX, '.gemini-work-key');
   const mode = fs.statSync(geminiAccounts.keyFile(dir)).mode & 0o777;
-  assert.equal(mode, 0o600, 'the stored key file is owner-only');
+  // kosmos#8378: Windows keeps no POSIX mode bits (a file reads 0o666 there), so owner-only is checked only off Windows.
+  if (process.platform !== 'win32') assert.equal(mode, 0o600, 'the stored key file is owner-only');
 });
 
 test('grok store: a positively-rejected key is refused at ENTRY, and no account dir is left behind', async () => {
