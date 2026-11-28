@@ -95,12 +95,10 @@ function compactLines(body, state, project) {
   return { lines, rc: 0 };
 }
 
-/* kosmos#9347: on a one-project built row, what the mark waits on and since when, as an --all row's nextWords says it.
-   Only when the mark's time can be read, so a row with none prints as it did (an --all row still says what it waits
-   on then: engine/tasklist.builtsince-9347.test.js pins both). */
+/* kosmos#9347: on a one-project built row, what the mark waits on and since when. Only when the mark's time can be
+   read, so a row with none prints byte for byte as before #9347; engine/tasklist.builtsince-9347.test.js pins both. */
 function builtWaitWords(x) {
-  const w = builtSinceWords(x) ? waitsWords(x) : '';
-  return w ? '  (' + w + ')' : '';
+  return builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
 }
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
@@ -172,9 +170,7 @@ function waitsWords(x, now = Date.now()) {
   // kosmos#9177: on an agent's own list, another holder's mark does not cover its open part.
   if (x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt) return 'a mark that does not name you; your part is still open'
     + (x.projectPaused === true ? '; its project is paused' : '');
-  // kosmos#9347: and since when, so a fresh wait reads apart from a stale one (the latest mark, as seenWords reads it).
-  if (typeof x.builtAt === 'string' && x.builtAt) return (x.builtWaitingOn === 'person' ? 'waits on the person'
-    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
+  if (typeof x.builtAt === 'string' && x.builtAt) return builtWaitPhrase(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
   return '';
@@ -185,6 +181,11 @@ function waitsWords(x, now = Date.now()) {
 function builtSinceWords(x) {
   const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
   return when ? ' since ' + when : '';
+}
+// What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
+function builtWaitPhrase(x) {
+  return (x.builtWaitingOn === 'person' ? 'waits on the person'
+    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';

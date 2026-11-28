@@ -13,8 +13,11 @@ Card: kosmos#9347. Owner: Baron Draxum (night shift, claimed 17:3x CST 2026-11-2
   builtAt cannot be read. waitsWords' built branch appends it (all three waits: review, person, release), so the --all
   row reads "(last activity today; waits on a review and close since 2026-11-28 17:35)". A one-project built row gets
   "(waits on ... since ...)" before the seen words, only when the time can be read.
-- Tests: engine/tasklist.builtsince-9347.test.js (new); expectations updated in tasklist.next-8576, cli.task-list-
-  compact-6761, -across-7057, -mine-7992 (an unstamp helper checks the board's real minute is from this run).
+- Tests: engine/tasklist.builtsince-9347.test.js (new). Expectations updated in engine/tasklist.next-8576 and
+  server.builtwaiting-8934 (the exact minute, from the fixture's own time), and in cli.task-list-compact-6761,
+  -across-7057 and -mine-7992 (an unstamp helper checks the real board's minute is from this run, then compares exactly).
+- A one-project row uses only the built wait words (builtWaitPhrase), never the rest of waitsWords, so a hold or
+  another holder's mark cannot leak into it.
 
 ## Decided, not missed
 - The task's own page (web/index.html builtWords) keeps no time: the Tasks row already shows it, and a web change
