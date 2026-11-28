@@ -20,7 +20,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 
 const SKIP_WIN_CHANNEL = require('./test-support/skip-on-win32').skipOnWin32('it reads the update channel from the source-channel stamp of the install, which the Mac and Linux updater does and the Windows updater by design does not (it reads only KOSMOS_UPDATE_CHANNEL, engine/update.js)');   // kosmos#8378
-const SKIP_WIN_POINTER = require('./test-support/skip-on-win32').skipOnWin32('its stand-in update pointer carries only a version, and the Windows updater refuses a pointer without its sha256 and versioned file name (engine/update.js readManifest), so the cache stays empty and these arms never reach the comparison they are named for');   // kosmos#8378
 const test = require('node:test');
 const store = require('./engine/store');
 const assert = require('node:assert/strict');
@@ -110,11 +109,19 @@ function statusesWith(scenarios) {
         else fs.writeFileSync(sourceFile, scenario.content);
         delete process.env.AGENT_WORKFORCE_UPDATE_CHANNEL;
         delete process.env.KOSMOS_UPDATE_CHANNEL;
-        if (scenario.channel) process.env.AGENT_WORKFORCE_UPDATE_CHANNEL = scenario.channel;
+        // both names: the Mac reads either (this one wins there), Windows reads only KOSMOS_UPDATE_CHANNEL
+        if (scenario.channel) process.env.AGENT_WORKFORCE_UPDATE_CHANNEL = process.env.KOSMOS_UPDATE_CHANNEL = scenario.channel;
         updates.resetCache();
         updates.setFetcher(async () => {
           if (scenario.latest === null) throw new Error('offline');
-          return { ok: true, json: async () => ({ version: scenario.latest }) };
+          // the pointer as this platform's updater requires it (readManifest): a sha256 and the versioned name off the Mac
+          const body = { version: scenario.latest };
+          const family = updates.pointerFamily(process.platform);
+          if (family !== 'darwin') {
+            body.sha256 = '0'.repeat(64);
+            body.versioned = family === 'linux' ? updates.linuxBuildName(scenario.latest) : updates.windowsBuildName(scenario.latest, process.arch);
+          }
+          return { ok: true, json: async () => body };
         });
         // poke()/refresh() reject on an unreachable host; production catches it too and the
         // miss stamp is written in refresh()'s finally.
@@ -168,7 +175,7 @@ test('#2969: installed from staging with no channel variable polls STAGING, so t
 });
 
 
-test('THE CARD: installed from staging, build since promoted -- prod publishes our exact version -> prod', { skip: SKIP_WIN_POINTER }, () => {
+test('THE CARD: installed from staging, build since promoted -- prod publishes our exact version -> prod', () => {
   const got = statusWith({ content: 'staging', latest: RUNNING, channel: 'prod' }).sourceChannel;
   assert.equal(got, 'prod',
     'the prod pointer naming our exact version means our bytes ARE the prod bytes (#2036: same bytes promoted)');
@@ -176,13 +183,13 @@ test('THE CARD: installed from staging, build since promoted -- prod publishes o
 
 // ---- THE CASES THE BADGE EXISTS FOR, which must survive the fix --------------------
 
-test('we are NEWER than what prod publishes -> staging (unpromoted pre-release bytes)', { skip: SKIP_WIN_POINTER }, () => {
+test('we are NEWER than what prod publishes -> staging (unpromoted pre-release bytes)', () => {
   const got = statusWith({ content: 'staging', latest: PROD_BEHIND, channel: 'prod' }).sourceChannel;
   assert.equal(got, 'staging',
     'a box ahead of prod is exactly what the STAGING badge is for; darkening it here is the regression');
 });
 
-test('prod publishes something NEWER but DIFFERENT -> staging, because ">=" is not "our bytes shipped"', { skip: SKIP_WIN_POINTER }, () => {
+test('prod publishes something NEWER but DIFFERENT -> staging, because ">=" is not "our bytes shipped"', () => {
   const got = statusWith({ content: 'staging', latest: PROD_AHEAD, channel: 'prod' }).sourceChannel;
   assert.equal(got, 'staging',
     'an ABANDONED staging build while prod moved on satisfies >= yet never reached prod; only equality is sound');
@@ -200,13 +207,13 @@ test('host unreachable -- no cached prod version to compare -> keeps the recorde
   assert.equal(statusWith({ content: 'staging', latest: null, channel: 'prod' }).sourceChannel, 'staging');
 });
 
-test('polling the STAGING pointer -- its version says nothing about prod -> keeps the stamp', { skip: SKIP_WIN_POINTER }, () => {
+test('polling the STAGING pointer -- its version says nothing about prod -> keeps the stamp', () => {
   const got = statusWith({ content: 'staging', latest: RUNNING, channel: 'staging' }).sourceChannel;
   assert.equal(got, 'staging',
     'comparing a staging pointer version against RUNNING would answer a different question');
 });
 
-test('a prod stamp is never re-derived into staging, whatever the cache says', { skip: SKIP_WIN_POINTER }, () => {
+test('a prod stamp is never re-derived into staging, whatever the cache says', () => {
   const scenarios = [PROD_BEHIND, RUNNING, PROD_AHEAD, null]
     .map((latest) => ({ content: 'prod', latest, look: true }));
   scenarios.push({ content: null, latest: PROD_BEHIND, look: true });
