@@ -1586,7 +1586,7 @@ test('GET /api/accounts confirms each Claude account live, through the real rout
 });
 
 /* ---- #960: GET /api/accounts, OpenAI rows through the real route ------- */
-test('GET /api/accounts confirms each OpenAI account live too, through the real route', async () => {
+test('GET /api/accounts confirms each OpenAI account live too, through the real route', { skip: SKIP_WIN_CONNECT }, async () => {
   const openaiAccounts = require('./engine/openaiaccounts');
   const subscription = require('./engine/subscription');
   const dir = path.join(HOME, '.codex');

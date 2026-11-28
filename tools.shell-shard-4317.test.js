@@ -391,10 +391,15 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
   const log = path.join(stub, 'argv.log');
   fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(KOSMOS|AGENT_WORKFORCE)_/.test(k)));
+  // kosmos#8378: Windows names the variable Path, and a copied object is case-sensitive, so it is found by any case
+  // and replaced by one PATH (two spellings in one environment are ambiguous there).
+  const pathKey = Object.keys(base).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+  const basePath = base[pathKey] || '';
+  const withoutPath = Object.fromEntries(Object.entries(base).filter(([k]) => k !== pathKey));
   const seen = (env) => {
     fs.writeFileSync(log, '');
     const r = cp.spawnSync('bash', [path.join(ROOT, 'tools', 'run-tests.sh')], {
-      cwd: ROOT, env: { ...base, PATH: stub + path.delimiter + base.PATH, GITHUB_ACTIONS: 'true', KOSMOS_TEST_PART: 'shell',
+      cwd: ROOT, env: { ...withoutPath, PATH: stub + path.delimiter + basePath, GITHUB_ACTIONS: 'true', KOSMOS_TEST_PART: 'shell',
         // the forward under test does not depend on the suite wait; another agent's suite on the same Mac must not
         // hold this run past its timeout (as test-runner-scale-export-5727 runs it)
         KOSMOS_IGNORE_MACHINE_CLAIM: '1', KOSMOS_TESTS_IGNORE_SUITE: '1', KOSMOS_TESTS_IGNORE_HARNESS: '1', ...env }, encoding: 'utf8', timeout: 120000,
