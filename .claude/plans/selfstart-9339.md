@@ -10,8 +10,9 @@ unchanged (the bare diagnosis). Pinned by server.selfstart-unknown-9339 for a jo
 that is unknown and switched off still gets the switched-off sentence first, as before (not pinned).
 
 ## Change
-server.js, the offline `because`: the row reads `create.jobPresence(k.name)` once (`rowJob`, beside `rowRunner`, so the
-two new branches cannot see two answers), and the #671 branch now tests `rowJob === 'yes'` instead of
+server.js, the offline row: it reads `create.jobPresence(k.name)` once (`rowJob`), and every job question in the row
+reads that answer: `unseen`, the switched-off check, `neverRecorded` and `jobSwitchedOff` use `rowJob !== 'no'` /
+`=== 'no'` (exactly what jobMissing meant), and the #671 branch now tests `rowJob === 'yes'` instead of
 `!create.jobMissing(k.name)` (jobMissing is true only for a proven 'no', so 'unknown' took the promise), and a new branch
 gives 'unknown' its own sentence. The switched-off branch above it is left alone: it needs a measured switch-off, which
 is its own fact.
@@ -22,7 +23,9 @@ is its own fact.
   Against main's server.js only the 'unknown' arm goes red (the defect: it is promised a self-start); 'yes' and 'no'
   pass there and with the fix, so they hold the sentence's other two states steady.
 - server.offline-nextmove, server.socket-split, engine/linux-parity-5445, engine/machine.linux-8384 (the other tests of
-  this sentence), engine/windows-tests-1777, fixture-discipline, engine.reachable: 186 pass.
+  this sentence), engine/windows-tests-1777, fixture-discipline, engine.reachable: 186 pass. After every row field moved to
+  rowJob: all 38 test files that read neverRecorded, jobSwitchedOff, stateConfidence or this sentence, plus the two that
+  override create.jobMissing or jobPresence elsewhere: 1249 pass, 1 skipped (a Windows-only arm), 0 fail.
 
 ## Rejected
 - Widening to engine/remove.js: its restart refusal states the self-start sentence for any dead agent, with no job check
