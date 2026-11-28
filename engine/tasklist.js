@@ -97,7 +97,8 @@ function compactLines(body, state, project) {
 }
 
 /* kosmos#9347: on a one-project built row, what the mark waits on and since when. Only when the mark's time can be
-   read, so a row with none prints byte for byte as before #9347; engine/tasklist.builtsince-9347.test.js pins both.
+   read, so a row with none prints byte for byte as before #9347. An --all row says its wait words then too, without a
+   time: the two lists differ there on purpose, and engine/tasklist.builtsince-9347.test.js pins both.
    Nothing for a mark that does not name the caller (kosmos#9177: it does not cover the caller's open part). */
 function builtWaitWords(x) {
   return x.builtForCaller !== false && builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
