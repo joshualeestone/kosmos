@@ -199,7 +199,11 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
     'echo "after=$(count)"',
   ].join('\n');
   const nlog = path.join(dir, 'node.log');
-  const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env: { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/'), NLOG: nlog.replace(/\\/g, '/') }, timeout: 120000 });
+  // NODE_TEST_CONTEXT dropped: inherited, the inner node --test refuses to run files ("run() is being called
+  // recursively within a test file. skipping running files", measured on the runner) and exits at once.
+  const env = { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/'), NLOG: nlog.replace(/\\/g, '/') };
+  delete env.NODE_TEST_CONTEXT;
+  const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env, timeout: 120000 });
   const said = fs.existsSync(nlog) ? fs.readFileSync(nlog, 'utf8').slice(0, 2000) : '(no node log)';
   assert.match(r.stdout, /before=[2-9]/, 'node --test and its file did not both start: ' + r.stdout + r.stderr + '\nnode said: ' + said);
   assert.match(r.stdout, /run-tests: stopped process \d+ this run was still running when it was ended: .* \(#9159\)/, r.stdout);
