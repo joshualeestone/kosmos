@@ -17,8 +17,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.connect.test.js
  */
 
-const SKIP_WIN_SIGNIN = false && require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this sign-in arm never launched a sign-in; the likely cause, not yet confirmed, is the stand-in for claude, /bin/echo, an absolute POSIX path Windows does not have (owed on kosmos#9282)');   // kosmos#8378
-const SKIP_WIN_CONNECT = false && require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm read idle where the machine is connected, or its route reset the connection; the cause is not found, and a cause in how this file sets the machine up has not been ruled out (owed on kosmos#9282)');   // kosmos#8378
+const SKIP_WIN_SIGNIN = require('./test-support/skip-on-win32').skipOnWin32('these arms check the sign-in Kosmos launches in tmux, through a fake tmux that is a shell script; on Windows the sign-in runs through engine/win32signin.js instead, which engine/connect.win32signin.test.js covers');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -81,7 +80,7 @@ test.after(async () => {
 
 /* kosmos#8378: every request asks for its own connection (connection: close). On the Windows runner a request
    reset (ECONNRESET), each time on the test after a skipped one; a reused keep-alive socket the board had closed is the
-   suspected cause (kosmos#9282), and a fresh connection per request takes socket reuse out of what these tests measure. */
+   likely cause (kosmos#9282): with a fresh connection per request, no request reset in runner passes 11 and 12. */
 async function req(p, options) {
   const o = options || {};
   const res = await fetch(base + p, { ...o, headers: { ...(o.headers || {}), connection: 'close' } });
@@ -349,7 +348,7 @@ test('#1937: a non-boolean reauth is a 400, not a silent falsy', async () => {
   assert.match(json(got).error, /reauth must be true or false/);
 });
 
-test('start on an already-connected machine answers connected and runs nothing', { skip: SKIP_WIN_CONNECT }, async () => {
+test('start on an already-connected machine answers connected and runs nothing', async () => {
   fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify(CONNECTED_CONFIG));
   try {
     const got = await post('/api/connect/start');
@@ -374,7 +373,7 @@ test('start on an already-connected machine answers connected and runs nothing',
  * same seam the /api/accounts live tests below use).
  */
 // kosmos#8378: skipped with its controls below on Windows, where the route reads idle anyway (#9282), so this arm would pass for the wrong reason.
-test('#1585: a connected-looking FILE does not answer connected through the route when the world says signed out', { skip: SKIP_WIN_CONNECT }, async () => {
+test('#1585: a connected-looking FILE does not answer connected through the route when the world says signed out', async () => {
   const subscription = require('./engine/subscription');
   // The paid-plan file alone answers connected, proven by the test above.
   fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify(CONNECTED_CONFIG));
@@ -399,7 +398,7 @@ test('#1585: a connected-looking FILE does not answer connected through the rout
   }
 });
 
-test('#1585 CONTROL: when the world agrees the file, the route still answers connected', { skip: SKIP_WIN_CONNECT }, async () => {
+test('#1585 CONTROL: when the world agrees the file, the route still answers connected', async () => {
   // Without this arm the test above is satisfied by a change that simply never
   // reports connected, which would break every genuinely connected person. This
   // is the arm that must stay green, so the guard is not free to answer "not
@@ -565,7 +564,7 @@ test('#2645 CONTROL: a fresh machine (no credential) still launches a bare claud
   }
 });
 
-test('#1585 CONTROL: an UNVERIFIABLE live check keeps connected rather than forcing a sign-in through the route', { skip: SKIP_WIN_CONNECT }, async () => {
+test('#1585 CONTROL: an UNVERIFIABLE live check keeps connected rather than forcing a sign-in through the route', async () => {
   // The third live state matters and is load-bearing (connect.js reads NONE,
   // not "!== CONNECTED"). checkLive answers UNKNOWN when it cannot reach Claude
   // Code at all, which is a statement about our instrument, not the person.
@@ -911,7 +910,7 @@ test('#1492 CONTROL: asking for both a new account and an existing one is refuse
   assert.match(json(got).error, /not both/);
 });
 
-test('#248: start with another:true points the flow at a fresh prepared work account', { skip: SKIP_WIN_CONNECT }, async () => {
+test('#248: start with another:true points the flow at a fresh prepared work account', async () => {
   /* The global machine is CONNECTED, which is exactly when a person adds a
      second account; without the scoped flow this would answer connected
      and run nothing. */
@@ -1538,7 +1537,7 @@ test('every copy of the default port agrees, and none of them sits in the epheme
 });
 
 /* ---- the shelf's one read (#805) ---------------------------------------- */
-test('/api/connections answers every built door from the engines, and a connected token door is reported connected', { skip: SKIP_WIN_CONNECT }, async () => {
+test('/api/connections answers every built door from the engines, and a connected token door is reported connected', async () => {
   const tokendoors = require('./engine/tokendoors');
   const hetzner = tokendoors.byName('Hetzner');
   hetzner.setFetcher(async () => ({ ok: true, status: 200, body: { server: { id: 1 } } }));
@@ -1566,7 +1565,7 @@ test('/api/connections answers every built door from the engines, and a connecte
 });
 
 /* ---- #881: GET /api/accounts, end to end through the real route -------- */
-test('GET /api/accounts confirms each Claude account live, through the real route', { skip: SKIP_WIN_CONNECT }, async () => {
+test('GET /api/accounts confirms each Claude account live, through the real route', async () => {
   /* Vertical slice, not just the engine functions: iteration 1's review
      found no test anywhere exercised server.js's own route wiring
      (async, calling accounts.listLive() instead of list()) -- this hits
@@ -1592,7 +1591,7 @@ test('GET /api/accounts confirms each Claude account live, through the real rout
 });
 
 /* ---- #960: GET /api/accounts, OpenAI rows through the real route ------- */
-test('GET /api/accounts confirms each OpenAI account live too, through the real route', { skip: SKIP_WIN_CONNECT }, async () => {
+test('GET /api/accounts confirms each OpenAI account live too, through the real route', async () => {
   const openaiAccounts = require('./engine/openaiaccounts');
   const subscription = require('./engine/subscription');
   const dir = path.join(HOME, '.codex');
