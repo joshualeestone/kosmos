@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: tildehook-9273
-diff_hash: b537c1966398c0c3d13290d734995a28601081b3efe0d0b52b0be3c09be3bcbd
+diff_hash: 577ddc6440f4393e2308e91f482b3a499690f39128f74e46978f825d123f75e9
 validation: passed
 subdir_audit: passed
 timestamp: 2026-11-28T21:44:55Z
@@ -18,6 +18,8 @@ converged: true
 **Ledger (WARNINGs and CONVENTIONs, 7 rows):** Fixed 5 | Deferred 2 | Asked 0
 
 Validation ran once in full on this Mac through the shared queue, finishing at 15:44 CST. It covered type-check, lint-fix, test (32069 tests: 31477 pass, 0 fail, 0 cancelled) and build. It PASSED, hash b537c1966398, and the subdir audit passed.
+
+After the merge was refused at 16:18 (main had changed ALSO's head), the branch was squashed into one commit with an identical tree (backup branch backup-tildehook-9273-pre-squash) and rebased onto a01132de45. One conflict, in ALSO: main's lines were kept and this branch's one entry added. accountcarry-8048 is listed once and is not in HOST_BRANCH_EXCLUDED. accountcarry-8048 plus windows-tests-1777: 49 pass. diff_hash was updated to this base.
 
 Windows (windows-latest, never-merge check branch), accountcarry-8048:
 - Green with the fix: runs 46188046771, 46188309348 and 46188656751, each 24 pass, 0 fail, 1 skip.
