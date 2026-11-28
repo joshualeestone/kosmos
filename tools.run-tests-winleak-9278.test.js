@@ -154,10 +154,12 @@ function leftRoot(check) {
     'node "$R/spawner.js"',
     'node "$R/stub.js" --child >/dev/null 2>&1 & CH=$!',
     'sleep 2',
-    'alive() { leak_win_snap | grep -c -F -- "stub.js $1" || true; }',
-    'echo "before orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
+    // The snapshot is taken FIRST and filtered after: a `snapshot | grep` lists the grep, whose own command line holds the
+    // text it looks for (measured on the runner: every count one too high).
+    'alive() { printf "%s\\n" "$SN" | grep -c -F -- "stub.js $1" || true; }',
+    'SN="$(leak_win_snap)"; echo "before orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
     check,
-    'echo "after orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
+    'SN="$(leak_win_snap)"; echo "after orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
     'leak_process_stop_root "$R" >/dev/null; leak_process_stop_root "$SIB" >/dev/null',
     'for w in $(leak_win_snap | grep -i -e "kt$$" | awk "{print \\$1}"); do taskkill //F //PID "$w" >/dev/null 2>&1; done',
   ].join('\n'), { STUB, SPAWNER });
@@ -184,14 +186,17 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
   const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'),
+    // Counted from a snapshot taken first (a piped grep would count itself), and only node's own rows.
+    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | grep -i -F -- "hang.test.js" | grep -c -i -- "node" || true; }',
     'node --test "$HANG" >/dev/null 2>&1 & N=$!',
-    'for i in $(seq 1 50); do rt_wd_snap_win | grep -q -i -- "hang.test.js" && break; sleep 0.2; done',
-    'echo "before=$(rt_wd_snap_win | grep -c -i -- hang.test.js)"',
+    // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
+    'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',
+    'echo "before=$(count)"',
     'rt_stop_own_node_win 2>&1; sleep 1',
-    'echo "after=$(rt_wd_snap_win | grep -c -i -- hang.test.js)"',
+    'echo "after=$(count)"',
   ].join('\n');
   const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env: { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/') }, timeout: 120000 });
-  assert.match(r.stdout, /before=[1-9]/, 'node --test did not start: ' + r.stdout + r.stderr);
+  assert.match(r.stdout, /before=[2-9]/, 'node --test and its file did not both start: ' + r.stdout + r.stderr);
   assert.match(r.stdout, /run-tests: stopped process \d+ this run was still running when it was ended: .* \(#9159\)/, r.stdout);
   assert.match(r.stdout, /after=0/, 'node --test or its file is still running: ' + r.stdout);
 });
