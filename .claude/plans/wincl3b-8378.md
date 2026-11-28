@@ -6,10 +6,10 @@ takes the rest of the 62, one file at a time, from the per-test detail of run 46
 
 ## Real Windows bugs, each with its own card
 
-- **#9263, fixed here.** engine/receipt.js read a Codex `apply_patch` path only up to its first backslash, so an
-  absolute Windows path was cut to `C:` and the receipt listed the agent's folder. An escaped backslash (`\\`, as a
-  JavaScript string carries one) is now part of the path; any other escape still ends it. A new arm, a patched name
-  `a\b.md`, fails on the old reader (it read `a`) and passes now, on the Mac.
+- **#9263, fixed on main, not here.** engine/receipt.js read a Codex `apply_patch` path only up to its first
+  backslash, so an absolute Windows path was cut to `C:`. This slice first fixed it itself (7b83b5f010); the merge of
+  slice 1 and main (e18498e5c9) kept the separately reviewed fix that landed on main (branch receiptwin-9263) instead,
+  and carried over only receipt-5153's linked-folder arm (`fs.realpathSync.native`), which the Windows job needs.
 - **#9267, fixed here.** engine/projects.js `isUnderTmpDir` joined the boundary with `/`, so on Windows no folder in
   `%TEMP%` read as temp and the #525 temp-folder refusal never fired. It joins with `path.sep` now, compares each temp
   root both as given and resolved (an 8.3 name), and on Windows compares case-blind. engine/projects.test.js moves from
