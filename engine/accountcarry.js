@@ -39,10 +39,10 @@ const path = require('node:path');
    a loss. When the host's separator is "\", both sides of each comparison use "/"; elsewhere nothing changes (a "\" is
    a filename character there). */
 const oneSep = path.sep === '\\' ? (s) => s.replace(/\\/g, '/') : (s) => s;
-/* kosmos#9337: the folder or home is one spelling only where it is the whole path segment: followed by a separator or
-   the word's end. A plain split also matched inside a longer name (.claude-a inside .claude-ab), which could make two
-   different files read as the same hook. */
-const swapWhole = (s, from, to) => (from ? s.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?=[\\\\/]|$)', 'g'), to) : s);
+/* kosmos#9337: the folder or home is one spelling only where it is not part of a longer name: no letter, digit, "_",
+   "." or "-" follows it. A plain split also matched inside a longer name (.claude-a inside .claude-ab), which could make
+   two different files read as the same hook. A quote, ":" or "," after it ("$CLAUDE_CONFIG_DIR"/x) still counts. */
+const swapWhole = (s, from, to) => (from ? s.replace(new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\w.-])', 'g'), to) : s);
 
 /* The folder an account is, or null for the default account (accounts.js: unset CLAUDE_CONFIG_DIR is ~/.claude). */
 function folderOf(dir, home = os.homedir()) {
