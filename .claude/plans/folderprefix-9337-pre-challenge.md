@@ -14,7 +14,7 @@ converged: true
 
 **Iterations:** 4
 **Converged:** Yes. Iteration 4 raised no BLOCKER, WARNING or CONVENTION (only NITs).
-**Total findings:** 21 (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs, 16 NITs), summed from the per-iteration counts below
+**Total findings:** 17 (0 BLOCKERs, 5 WARNINGs, 0 CONVENTIONs, 12 NITs), summed from the per-iteration counts below
 **Ledger (WARNINGs, 5 rows):** Fixed 3 | Deferred 2 | Asked 0
 
 Validation: one full run on this Mac through the shared queue, passed at 16:36 CST (hash 26125459eda0). That run was on the branch while it was still stacked on tildehook-9273's pre-squash head. After #9338 merged, only this branch's three commits were rebased onto origin/main d34004e2af (with `git rebase --onto`). The rebase had no conflicts, and the three-file diff is unchanged. On the new base, accountcarry-8048 plus windows-tests-1777 gave 49 pass, 0 fail. PR CI runs the full suite on current main before the merge.
