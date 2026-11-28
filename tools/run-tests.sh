@@ -417,7 +417,7 @@ rt_file_watchdog_start() {
   # run root exists it lands in TMPDIR itself, which the tests then share. A signal in the microseconds between mktemp
   # creating the file and this assignment leaves it behind (the traps remove only a flag they can name).
   _rt_wd_flag="$(mktemp "$(dirname "$KOSMOS_RUN_TMPDIR")/kt$$-file-timeout.XXXXXXXXXX")" || { echo "run-tests: could not make the file watchdog's flag file; running without a per-file limit (#6668)" >&2; _rt_wd_flag=""; return 0; }
-  if [ "$_RT_WIN" = 1 ]; then rt_wd_loop_win "$$" "$_rt_wd_flag" & else rt_wd_loop "$$" "$_rt_wd_flag" & fi
+  rt_wd_loop "$$" "$_rt_wd_flag" &   # CONTROL: the Mac loop on Windows too
   _rt_wd_pid=$!
   _rt_wd_started=1
   # On a TERM to the runner, its EXIT trap signals the watchdog at once (both traps name _rt_wd_pid and remove the
