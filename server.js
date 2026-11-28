@@ -9289,7 +9289,7 @@ const server = http.createServer(async (req, res) => {
                   : (!create.jobMissing(k.name) && create.switchedOffSentence(k.name, switchedOff))
                     // #5445: one function words the switched-off cause per platform (Linux: systemd, a masked unit), tested
                     ? create.switchedOffSentence(k.name, switchedOff)
-                    : !create.jobMissing(k.name)
+                    : create.jobPresence(k.name) === 'yes'
                     /* #671: the one offline cause whose sentence ended at the
                        diagnosis. The agent has a job, is not removed (filtered
                        above) and is not switched off (the branch above), so
@@ -9312,6 +9312,12 @@ const server = http.createServer(async (req, res) => {
                       // #5127: there is no Terminal tab. The place is named (AI Settings on its page), never what
                       // it shows, for the reason above: with no session there may be nothing there to see.
                       + '; if it stays off, look under AI Settings on its page'
+                    /* kosmos#9339: jobPresence also answers 'unknown' (an unreadable launch file, a Task Scheduler
+                       query that failed), which jobMissing does not count as missing; promising a self-start then
+                       would tell the person to wait for a job Kosmos never saw. */
+                    : create.jobPresence(k.name) === 'unknown'
+                    ? 'this agent is not running: nothing on this computer has a session for it, and Kosmos could not '
+                      + 'tell whether it is set to start itself; if it stays off, look under AI Settings on its page'
                     : 'this agent is not running: nothing on this computer has a session for it'),
                 hasAvatar: Boolean(safeAvatarFor(k.name)),
                 /* #2698: a version that moves when the picture changes, so a view
