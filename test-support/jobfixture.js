@@ -583,10 +583,21 @@ function systemdStub() {
   return answer;
 }
 
+/** kosmos#9262: jobPath for a sandbox whose launch folder is `launchDir`, for a test that hands that sandbox to a child
+    board: AGENT_WORKFORCE_LAUNCH is set only for the call and put back after, so it does not outlive the sandbox. */
+function jobPathAt(launchDir, name, worldId) {
+  const had = Object.prototype.hasOwnProperty.call(process.env, 'AGENT_WORKFORCE_LAUNCH');
+  const was = process.env.AGENT_WORKFORCE_LAUNCH;
+  process.env.AGENT_WORKFORCE_LAUNCH = launchDir;
+  try { return jobPath(name, worldId); } finally {
+    if (had) process.env.AGENT_WORKFORCE_LAUNCH = was; else delete process.env.AGENT_WORKFORCE_LAUNCH;
+  }
+}
+
 /** kosmos#9262: for a board a test starts as a child process: on Windows, the node arguments that load
     test-support/jobfixture-preload.js, which installs the stand-in Task Scheduler in that child; elsewhere none. */
 function childArgs(platform = process.platform) {
   return platform === 'win32' ? ['--require', path.join(__dirname, 'jobfixture-preload.js')] : [];
 }
 
-module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch, childArgs };
+module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch, childArgs, jobPathAt };

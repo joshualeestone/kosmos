@@ -55,8 +55,7 @@ function boardWithJobOnlyLeftover() {
   fs.writeFileSync(nodePath.join(profiles, 'leftover.json'),
     JSON.stringify({ role: 'Researcher', displayName: 'Leftover' }));
   // The agent's job, and DELIBERATELY NO WORKER FOLDER under sb/workers.
-  process.env.AGENT_WORKFORCE_LAUNCH = launch;   // jobPath names the file this platform's board reads
-  fs.writeFileSync(jobfix.jobPath('leftover'),
+  fs.writeFileSync(jobfix.jobPathAt(launch, 'leftover'),
     jobfix.jobFor('leftover', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
 
   const bin = nodePath.join(sb, 'bin');

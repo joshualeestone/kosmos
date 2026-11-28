@@ -47,8 +47,7 @@ function boardWithStoppedAgent({ job, named = true }) {
   fs.writeFileSync(nodePath.join(profiles, 'quiet.json'),
     JSON.stringify(named ? { role: 'Researcher', displayName: 'Quiet' } : { role: 'Researcher' }));
   if (job) {
-    process.env.AGENT_WORKFORCE_LAUNCH = launch;   // jobPath names the file this platform's board reads
-    fs.writeFileSync(jobfix.jobPath('quiet'),
+    fs.writeFileSync(jobfix.jobPathAt(launch, 'quiet'),
       jobfix.jobFor('quiet', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
   }
   const bin = nodePath.join(sb, 'bin');
@@ -87,6 +86,7 @@ function boardWithStoppedAgent({ job, named = true }) {
       });
     });
   `;
+  // jobfix.childArgs: on Windows the job-less arm needs the stand-in's definite "no task"; a failed lookup reads as a job (kosmos#9339)
   const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
