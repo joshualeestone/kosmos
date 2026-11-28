@@ -18,7 +18,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 
 const SKIP_WIN_SIGNIN = require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this sign-in arm never launched a sign-in; the likely cause, not yet confirmed, is the stand-in for claude, /bin/echo, an absolute POSIX path Windows does not have (owed on kosmos#9282)');   // kosmos#8378
-const SKIP_WIN_CONNECT = require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm read idle where the machine is connected, or its route reset the connection; the cause is not found, and a cause in how this file sets the machine up has not been ruled out (owed on kosmos#9282)');   // kosmos#8378
+const SKIP_WIN_CONNECT = false && require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm read idle where the machine is connected, or its route reset the connection; the cause is not found, and a cause in how this file sets the machine up has not been ruled out (owed on kosmos#9282)');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -78,8 +78,12 @@ test.after(async () => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
+/* kosmos#8378: every request asks for its own connection (connection: close). On the Windows runner a request
+   reset (ECONNRESET), each time on the test after a skipped one; a reused keep-alive socket the board had closed is the
+   suspected cause (kosmos#9282), and a fresh connection per request takes socket reuse out of what these tests measure. */
 async function req(p, options) {
-  const res = await fetch(base + p, options);
+  const o = options || {};
+  const res = await fetch(base + p, { ...o, headers: { ...(o.headers || {}), connection: 'close' } });
   return { status: res.status, type: res.headers.get('content-type') || '', body: await res.text() };
 }
 const json = (r) => JSON.parse(r.body);
@@ -100,9 +104,10 @@ const CONNECTED_CONFIG = {
   },
 };
 
-/* kosmos#8378: a pid that is not this process and is alive while the test runs, on every platform: the process that
-   started this one. pid 1 was used before, and Windows has no pid 1. */
-const ALIVE_PID = process.ppid;
+/* kosmos#8378: a pid that is not this process and is alive while the test runs. pid 1 off Windows, as before (on a
+   Mac the probe meets EPERM there, which reads as alive); Windows has no pid 1, so there it is the process that started
+   this one. */
+const ALIVE_PID = process.platform === 'win32' ? process.ppid : 1;
 
 test('the state route answers idle before anything has happened', async () => {
   const got = await req('/api/connect');
