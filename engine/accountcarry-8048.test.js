@@ -215,6 +215,13 @@ test('kosmos#8048 review 6: a skill is its whole folder; other hook types, match
     fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
   }
   assert.deepEqual(carry.losses(pp, qq, { home }).hooks, ['echo ~/.claude-pq/state'], 'a longer folder name inside the argument read as the account folder');
+  // kosmos#9337 CONTROL: a quote right after the folder ("$CLAUDE_CONFIG_DIR"/state) is still the folder: one hook.
+  const qa = path.join(home, '.claude-qa'); const qb = path.join(home, '.claude-qb');
+  for (const d of [qa, qb]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo "$CLAUDE_CONFIG_DIR"/state' }] }] } }));
+  }
+  assert.deepEqual(carry.losses(qa, qb, { home }).hooks, [], 'CONTROL: a quoted folder variable read as another folder');
   // A source script that is there but cannot be read is "cannot tell", not "does not run here".
   if (process.getuid && process.getuid() !== 0) {
     const s = folder({ hooks: ['bash $CLAUDE_CONFIG_DIR/hooks/locked.sh'] });

@@ -9,8 +9,9 @@ with <CFG> and <HOME>, by plain substring split. The folder matched inside a lon
 files read as the same hook, so a real loss read as no loss (every host). Found by #9273's review round 5.
 
 ## Change
-swapWhole(s, from, to): replaces `from` only where a separator ("/" or "\") or the end of the word follows, with `from`
-regex-escaped. Both key builders (one, oneX) use it for the folder, then the home. Hook words are already split on
+swapWhole(s, from, to): replaces `from` only where no folder-name character (a letter, digit, "_", "." or "-") follows,
+with `from` regex-escaped. Review round 1: my first version required a separator or the word's end after it, which made
+identical ordinary hooks such as `echo "$CLAUDE_CONFIG_DIR"/state` read as a loss (the inner quote follows the folder). Both key builders (one, oneX) use it for the folder, then the home. Hook words are already split on
 whitespace, so the end of the string is the end of a word.
 
 ## Test
@@ -18,5 +19,6 @@ engine/accountcarry-8048.test.js review 6: accounts .claude-p and .claude-q, hoo
 `echo ${CLAUDE_CONFIG_DIR}q/state`, must be a loss. Against the base branch it reads [] (red on macOS too).
 
 ## Weakest premise
-That a folder is only ever named as a whole segment in a hook argument; a hook that builds a path by gluing text onto
-the folder name ($CLAUDE_CONFIG_DIR-old) now reads that text as not the folder, which is a false loss (safe direction).
+That a folder-name character after the folder means a longer name. A hook that glues one onto the folder
+($CLAUDE_CONFIG_DIR-old, $CLAUDE_CONFIG_DIR.bak) now reads as not the folder, which is a false loss (the safe
+direction). A quote, ":", "," or a separator after it still counts as the folder (a CONTROL arm pins the quoted form).
