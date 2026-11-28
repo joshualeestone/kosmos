@@ -10,6 +10,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.grok-subscription-3391.test.js
  */
+const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -160,7 +161,7 @@ test('a key add during a pending sign-in never lands on its slot; a named one is
 /* Round 19 raised that the Disconnect/Delete sentence says "key" for a sign-in Kosmos
    cannot describe (identityOf null). It cannot be reached: forget and remove refuse such a
    dir before any sentence is built. This pins that refusal, so the deferral stays true. */
-test('a Grok dir holding a sign-in Kosmos cannot describe is refused by Disconnect and Delete, so no "key" sentence is sent', async () => {
+test('a Grok dir holding a sign-in Kosmos cannot describe is refused by Disconnect and Delete, so no "key" sentence is sent', { skip: SKIP_FAKE_TMUX }, async () => {
   const dir = nodePath.join(SANDBOX, '.grok-garbled');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(nodePath.join(dir, 'auth.json'), '{not json', { mode: 0o600 });

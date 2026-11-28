@@ -11,6 +11,7 @@
  *   node --test server.compat-accounts-7206.test.js
  */
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits
+const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -199,7 +200,7 @@ test('check: asks the vendor for a listed account; an unknown folder is 404', as
   assert.equal(missing.status, 404);
 });
 
-test('delete: forget sets the folder aside, remove deletes it; a Claude folder is never touched', async () => {
+test('delete: forget sets the folder aside, remove deletes it; a Claude folder is never touched', { skip: SKIP_FAKE_TMUX }, async () => {
   vendorAnswers(hasModels);
   await post('/api/accounts/compat', { vendor: 'deepseek', key: KEY, label: 'gone' });
   await post('/api/accounts/compat', { vendor: 'deepseek', key: KEY, label: 'kept' });
