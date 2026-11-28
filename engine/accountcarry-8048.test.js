@@ -207,6 +207,14 @@ test('kosmos#8048 review 6: a skill is its whole folder; other hook types, match
     fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node', args: ['$CLAUDE_CONFIG_DIR/hooks/g.js', arg] }] }] } }));
   }
   assert.deepEqual(carry.losses(a2, b2, { home }).hooks, [], 'an exec hook spelling its folder ~/ and $CLAUDE_CONFIG_DIR read as different');
+  // kosmos#9337: the folder is one spelling only as a whole path segment. ~/.claude-pq/state in account .claude-p and
+  // ${CLAUDE_CONFIG_DIR}q/state in account .claude-q are two different files, not one hook spelled two ways.
+  const pp = path.join(home, '.claude-p'); const qq = path.join(home, '.claude-q');
+  for (const [d, arg] of [[pp, '~/.claude-pq/state'], [qq, '${CLAUDE_CONFIG_DIR}q/state']]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
+  }
+  assert.deepEqual(carry.losses(pp, qq, { home }).hooks, ['echo ~/.claude-pq/state'], 'a longer folder name inside the argument read as the account folder');
   // A source script that is there but cannot be read is "cannot tell", not "does not run here".
   if (process.getuid && process.getuid() !== 0) {
     const s = folder({ hooks: ['bash $CLAUDE_CONFIG_DIR/hooks/locked.sh'] });
