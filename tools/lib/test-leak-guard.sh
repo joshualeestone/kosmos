@@ -247,7 +247,8 @@ leak_process_stop_root() {
 leak_on_windows() { case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
 
 # leak_win_root_forms <root>: each spelling of <root> a Windows command line can carry, lower case, one per line:
-# as given, pwd -P, and cygpath's mixed (C:/...) and Windows (C:\...) forms, short and long (-l). No trailing slash.
+# as given, pwd -P, and cygpath's mixed (C:/...) and Windows (C:\...) forms, as given and long (-l), and the DOS 8.3
+# form (-d) with either separator. No trailing slash.
 leak_win_root_forms() {
   local root="${1%/}" real f
   [ -n "$root" ] || return 0
@@ -257,6 +258,7 @@ leak_win_root_forms() {
     if command -v cygpath >/dev/null 2>&1; then
       for f in "$root" "$real"; do
         cygpath -m "$f" 2>/dev/null; cygpath -w "$f" 2>/dev/null; cygpath -m -l "$f" 2>/dev/null; cygpath -w -l "$f" 2>/dev/null
+        cygpath -d "$f" 2>/dev/null; cygpath -d "$f" 2>/dev/null | tr '\\' /
       done
     fi
   } | tr -d '\r' | awk 'NF { sub(/[\/\\]+$/, ""); print tolower($0) }' | awk '!seen[$0]++'
@@ -354,8 +356,8 @@ leak_win_prog() {
   case "$1" in \"*) local r="${1#\"}"; printf '%s' "${r%%\"*}" ;; *) printf '%s' "${1%% *}" ;; esac
 }
 
-# leak_process_check on Windows: as above, an orphan that names the root, judged twice a second apart (by Windows pid
-# AND start ticks, so a pid reused in that second is not taken), stopped with taskkill //F and printed. One that
+# leak_process_check on Windows: as above, an orphan that names the root, judged on two snapshots at least a second
+# apart (by Windows pid AND start ticks, so a pid reused in between is not taken), stopped with taskkill //F and printed. One that
 # taskkill could not stop is printed too, saying so, and still makes the check fail.
 leak_process_check_win() {
   local root="${1%/}" forms rows cands="" found=0 w o m t c rc
@@ -372,7 +374,10 @@ leak_process_check_win() {
   done <<< "$rows"
   [ -n "${cands// /}" ] || return 0
   sleep 1
-  rows="$(leak_win_rows "$$")" || return 0
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty on its second look, so the leftover processes the first one saw were not judged (#4273, kosmos#9278)" >&2
+    return 0
+  fi
   while IFS=$'\t' read -r w o m t c; do
     [ "$o" = 1 ] || continue
     case "$cands" in *" $w@$t "*) ;; *) continue ;; esac
@@ -388,10 +393,12 @@ leak_process_check_win() {
 # leak_process_stop_root on Windows: this run's own processes (orphaned, or descended from this shell) that name the
 # root, stopped with taskkill //F, one line each. A process is stopped only if a second snapshot, taken just before,
 # still shows it (same Windows pid AND start ticks) as this run's and naming the root: a pid freed and reused by
-# another agent's process in between is not ours. Never this shell. Always returns 0 (an exit trap must not fail).
+# another agent's process in between is not ours. That snapshot takes a few seconds, so the window it leaves before each
+# taskkill is that long, not none. Never this shell or the subshell running this. Always returns 0 (an exit trap must not fail).
 leak_process_stop_root_win() {
-  local root="${1%/}" forms rows cands="" w o m t c
+  local root="${1%/}" forms rows cands="" w o m t c self=""
   [ -n "$root" ] || return 0
+  read -r self 2>/dev/null < "/proc/${BASHPID:-$$}/winpid"
   forms="$(leak_win_root_forms "$root")"
   if ! rows="$(leak_win_rows "$$")"; then
     echo "run-tests: the Windows process snapshot came back empty, so this run's leftover processes were not stopped (#8890, kosmos#9278)" >&2 2>/dev/null || true
@@ -399,12 +406,16 @@ leak_process_stop_root_win() {
   fi
   while IFS=$'\t' read -r w o m t c; do
     [ -n "$w" ] || continue
+    [ "$w" = "$self" ] && continue
     [ "$o" = 1 ] || [ "$m" = 1 ] || continue
     leak_names_root_win "$c" "$forms" || continue
     cands="$cands $w@$t "
   done <<< "$rows"
   [ -n "${cands// /}" ] || return 0
-  rows="$(leak_win_rows "$$")" || return 0
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty on its second look, so this run's leftover processes were not stopped (#8890, kosmos#9278)" >&2 2>/dev/null || true
+    return 0
+  fi
   while IFS=$'\t' read -r w o m t c; do
     [ -n "$w" ] || continue
     case "$cands" in *" $w@$t "*) ;; *) continue ;; esac
