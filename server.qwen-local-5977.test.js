@@ -7,6 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   POST /api/accounts/qwen/local/download  (only with { confirm: true })
  * Ollama is replaced through qwenlocal.setTransport (never a real one), in the server.qwen-accounts-5977 harness.
  */
+const SKIP_QWEN_WIN = require('./test-support/skip-on-win32').skipOnWin32('it sets up a local Qwen model, which the board refuses on Windows by design (Kosmos cannot start a Qwen agent on Windows yet, server.js)');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -63,7 +64,7 @@ test('GET says what is missing and only reads', async () => {
   assert.equal((await (await fetch(base + '/api/accounts/qwen/local')).json()).state, 'no_ollama');
 });
 
-test('a download starts only with the person\'s confirm, and only when the base is missing', async () => {
+test('a download starts only with the person\'s confirm, and only when the base is missing', { skip: SKIP_QWEN_WIN }, async () => {
   let calls = ollama([], { '/api/pull': async () => ({ status: 200, body: { status: 'success' } }), '/api/create': async () => ({ status: 200, body: { status: 'success' } }) });
   const no = await post('/api/accounts/qwen/local/download', {});
   assert.equal(no.status, 400);
@@ -78,7 +79,7 @@ test('a download starts only with the person\'s confirm, and only when the base 
   assert.equal(calls.some((c) => c.p === '/api/pull'), false);
 });
 
-test('model: makes the 16k copy when the base is there, refuses when it is not, and is a no-op when ready', async () => {
+test('model: makes the 16k copy when the base is there, refuses when it is not, and is a no-op when ready', { skip: SKIP_QWEN_WIN }, async () => {
   let calls = ollama(['qwen2.5:7b'], { '/api/create': async () => ({ status: 200, body: { status: 'success' } }) });
   const r = await post('/api/accounts/qwen/local/model', {});
   assert.equal(r.status, 200);
