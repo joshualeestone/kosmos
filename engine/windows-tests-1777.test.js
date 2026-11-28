@@ -77,9 +77,9 @@ test('selection on the real tree: named files are in, and the count has not shru
   // raises the count and needs nothing. A single file renamed out of the rule does not; the
   // host-branch test below catches the ones that matter.
   assert.ok(got.length >= 99, `only ${got.length} files selected`);
-  // 830 after kosmos#9286 selected by content. A reader that stopped reading the files (selection by name only) falls
-  // back to about 380 and shows here.
-  assert.ok(got.length >= 800, `only ${got.length} files selected; is the tree still read for its Windows signal?`);
+  // 848 after kosmos#9286 selected by content (rebased on #9336). A reader that stopped reading the files (selection by
+  // name only) falls back to 389 (measured) and shows here; the loose check below catches a narrower rule file by file.
+  assert.ok(got.length >= 840, `only ${got.length} files selected; is the tree still read for its Windows signal?`);
   for (const f of [
     'engine/win32apply.test.js', 'engine/runners.win32-codex.test.js', 'engine/win32board.test.js',
     'engine/runners.win-runnable-2270.test.js', 'engine/windows-coupling-audit-1732.test.js',
