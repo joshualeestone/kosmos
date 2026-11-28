@@ -267,20 +267,23 @@ leak_win_root_forms() {
 }
 
 # leak_names_root_win <text> <forms>: whether <text> names one of <forms> (newline-separated, lower case, from
-# leak_win_root_forms) as a whole path: the form starts the text or follows a space, =, a double or single quote, and
-# is followed by /, \, =, a space, a quote or the end. So kt123 never matches kt1234, and /tmp/kt484 never matches
-# C:/other/tmp/kt484. Case-blind, because Windows paths are. Pure: no process is read.
+# leak_win_root_forms) as a whole path: the form starts the text or follows a space, =, a quote, ; or , (a list such
+# as NODE_PATH), or, for a drive form (c:/... or c:\...), a / (a file:/// URL); and is followed by /, \, =, a space, a
+# quote, ; , or the end. So kt123 never matches kt1234, and /tmp/kt484 never matches C:/other/tmp/kt484. Case-blind,
+# because Windows paths are. The text goes in on stdin (a native command line can be longer than one environment
+# variable may hold). Pure: no process is read.
 leak_names_root_win() {
-  LEAK_TEXT="$1" LEAK_FORMS="$2" awk 'BEGIN {
-    t = tolower(ENVIRON["LEAK_TEXT"]); n = split(ENVIRON["LEAK_FORMS"], f, "\n"); q = sprintf("%c", 39)
+  printf '%s\n' "$1" | LEAK_FORMS="$2" awk '{ t = t (NR > 1 ? "\n" : "") tolower($0) } END {
+    n = split(ENVIRON["LEAK_FORMS"], f, "\n"); q = sprintf("%c", 39)
     for (i = 1; i <= n; i++) {
       if (f[i] == "") continue
+      drive = (f[i] ~ /^[a-z]:[\/\\]/)
       off = 0; s = t
       while ((k = index(s, f[i])) > 0) {
         at = off + k
         b = (at == 1) ? "" : substr(t, at - 1, 1)
         c = substr(t, at + length(f[i]), 1)
-        if ((b == "" || b == " " || b == "=" || b == "\"" || b == q) && (c == "" || c == "/" || c == "\\" || c == "=" || c == " " || c == "\"" || c == q)) exit 0
+        if ((b == "" || b == " " || b == "=" || b == "\"" || b == q || b == ";" || b == "," || (drive && b == "/")) && (c == "" || c == "/" || c == "\\" || c == "=" || c == " " || c == "\"" || c == q || c == ";" || c == ",")) exit 0
         off = at; s = substr(t, at + 1)
       }
     }
@@ -432,6 +435,7 @@ leak_process_stop_root_win() {
   fi
   while IFS=$'\t' read -r w o m t c; do
     [ -n "$w" ] || continue
+    [ "$w" = "$self" ] && continue
     case "$cands" in *" $w@$t "*) ;; *) continue ;; esac
     [ "$o" = 1 ] || [ "$m" = 1 ] || continue
     leak_names_root_win "$c" "$forms" || continue

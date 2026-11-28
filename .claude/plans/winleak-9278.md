@@ -31,7 +31,8 @@ Measured on GitHub's Windows runner (never-merge branch winleak-9278-never-merge
 
 1. **A native command line spells the root several ways.** Started from Git Bash with `"$ROOT/stub.js"`: `C:/Users/RUNNER~1/AppData/Local/Temp/kt484/stub.js` (forward slashes, 8.3 short name). Started by node with `path.join(__dirname, ...)`: `C:\Users\RUNNER~1\AppData\Local\Temp\kt484\stub.js`. The long name (`runneradmin`) is what `pwd -P` and `cygpath -l` give. So the Windows matcher takes the msys, `cygpath -m` and `cygpath -w` forms, short and long, case-blind, with `\` as a boundary too.
 2. **The Windows parent pid cannot say "orphaned".** A process Git Bash started has a `bash.exe` as its Windows parent that lives as long as it does: both the orphan (its subshell had exited) and a live child of the shell showed a live `bash.exe` parent (1648 and 7736; the shell itself was 1420).
-3. **(Superseded by review 1 and run 46199286902: an msys parent of 1 does NOT mean orphaned; see Design, as built.)** **Git Bash's own `/proc` does say it, with the Mac's rule:** the orphan was `msys 497, winpid 4916, ppid 1`. A process node spawned natively (`detached: true`) is not in `/proc`; its Windows parent is simply gone from the snapshot (`8892`: parent `892` not in it). A non-detached grandchild ended with its spawner and needs no stop.
+3. **Superseded.** This item first read Git Bash's /proc parent of 1 as "orphaned". Review 1 and run 46199286902
+   showed it was wrong (it means the parent is not a Git Bash process); see Design, as built, for the rule now used.
 4. **`taskkill //F //PID` stopped each of the three** (rc 0, about 60 ms, then gone from tasklist); a pid that does not exist gives rc 128. The snapshot took 2.45 s for 155 processes.
 
 **Design, as built** (it changed after review 1; see below):
