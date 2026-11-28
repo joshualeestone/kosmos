@@ -54,8 +54,7 @@ function boardWithJobOnlyLeftover() {
   // survey knows the name at all.
   fs.writeFileSync(nodePath.join(profiles, 'leftover.json'),
     JSON.stringify({ role: 'Researcher', displayName: 'Leftover' }));
-  // A launchd job, and DELIBERATELY NO WORKER FOLDER under sb/workers.
-  // `plistFor` is a pure template, so it needs no environment here.
+  // The agent's job, and DELIBERATELY NO WORKER FOLDER under sb/workers.
   process.env.AGENT_WORKFORCE_LAUNCH = launch;   // jobPath names the file this platform's board reads
   fs.writeFileSync(jobfix.jobPath('leftover'),
     jobfix.jobFor('leftover', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
