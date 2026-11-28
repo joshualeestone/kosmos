@@ -156,7 +156,7 @@ test('GET /api/accounts merges gemini/grok rows with provider + a live connectio
   assert.ok(gem.connection && typeof gem.connection.state === 'string', 'the gemini row carries a live connection');
 });
 
-test('DELETE gemini (forget): renames the account aside; DELETE with remove:true deletes it', async () => {
+test('DELETE gemini (forget): renames the account aside; DELETE with remove:true deletes it', { skip: SKIP_FAKE_TMUX }, async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   await post('/api/accounts/gemini/apikey', { label: 'gone-soon', key: 'AIzaSy-gonesoon-key-44445555' });
   const dir = nodePath.join(SANDBOX, '.gemini-gone-soon');
@@ -239,7 +239,7 @@ test('#3566 store: a rejected label-less add gives its claimed slot back', async
   assert.deepEqual(after, before, 'a refused add left a claimed, empty account dir behind');
 });
 
-test('#3566 DELETE: disconnect and delete each say what happened (the row reports `because`)', async () => {
+test('#3566 DELETE: disconnect and delete each say what happened (the row reports `because`)', { skip: SKIP_FAKE_TMUX }, async () => {
   geminiAccounts.setFetcher(async () => ({ status: 200, body: {} }));
   const add = await (await post('/api/accounts/gemini/apikey', { key: 'AIzaSy-because-key-55556666' })).json();
   const f = await del('/api/accounts/gemini', { dir: add.account.dir });
