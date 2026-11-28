@@ -166,6 +166,7 @@ test('#1372 route FAIL-CLOSED: an unreadable launch file REFUSES instead of proc
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // a DIRECTORY where the launch file belongs: readFileSync throws on it
     process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // jobPath names the file this platform's board reads
+    // On Windows the folder sits where the stand-in Task Scheduler reads the task, so it is the scheduler that cannot answer
     fs.mkdirSync(jobfix.jobPath('ghost'), { recursive: true });
     return dir;
   });
@@ -196,6 +197,7 @@ test('#1372 route FAIL-CLOSED: a MALFORMED plist also refuses, not just an unrea
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // A REAL, READABLE file that is not a plist Kosmos can parse.
     process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // jobPath names the file this platform's board reads
+    // On Windows this is task XML win32job cannot read a task from, rather than an unparseable plist
     fs.writeFileSync(jobfix.jobPath('ghost'),
       '<?xml version="1.0"?>\n<plist><dict></dict></plist>\n');
     return dir;
