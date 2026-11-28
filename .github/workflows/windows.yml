@@ -93,6 +93,8 @@ jobs:
   # that failed, was cancelled or never ran (needs.shard.result is then failure, cancelled or skipped) makes it red.
   windows:
     needs: shard
+    # always(), not !cancelled(): when a newer push cancels this run, this job still reports red on the OLD head (the
+    # new head reports its own), whereas a skipped required check would read as passed.
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

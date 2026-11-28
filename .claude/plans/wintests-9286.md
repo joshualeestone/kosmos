@@ -40,9 +40,13 @@ files (371 excluded, 82 with a Windows fixture in no list, 3 by hand), 366 pass,
 (10 tests, filed as kosmos#9343 and listed in KNOWN_RED). The 373 already selected all passed. 49 minutes of file time
 in all; 7 to 14 minutes per shard job.
 
+Probe 2, run 46197221166, after rebasing onto #9336 (which added seven exclusions and fixed the projects.test.js and
+reporthook.test.js reds): of the seven, six run and pass, tools.pinned-keys-read skips every test (ALL_SKIP_OK); the
+projects and reporthook KNOWN_RED entries pass now and are dropped. kosmos#9343 keeps 3 files, 3 tests.
+
 ## Result
-HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 85; KNOWN_RED the 5; ALSO and
-ALSO_ROOT carry the three files with no signal. 830 files selected (windows-tests-1777.test.js joins, since its
+HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 86 (plus the 4 it had); KNOWN_RED 3 files (#9343); ALSO and
+ALSO_ROOT carry the three files with no signal. 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
 
 ## Decided, not missed
