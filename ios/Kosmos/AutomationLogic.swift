@@ -106,7 +106,8 @@ enum Automation {
         // Not the page's: the phone's own line for what is not on this screen yet (card #8959, D1d2 to D2). The Prompter's
         // check-ins left it with slice D1d1, which put them under the Prompter box, and the kind of business with D1d2a.
         // With slice D1d3b the whole Community box is native too.
-        static let elsewhere = "The rest of your computer's settings are in Settings on your computer's board."
+        // kosmos#8959 D2c: the board row is gone; what is left is the Computer section, on the computer itself.
+        static let elsewhere = "Where Kosmos lives on your computer, its sounds, permissions and setup are in Settings on the computer itself."
     }
 
     // The recommender's three guards, in the board's order, with its words.

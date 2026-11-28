@@ -8,9 +8,7 @@ import SwiftUI
 struct SettingsView: View {
     let coordinator: URL
     // A Kosmos+ page, opened in the app's web view (AccountView passes it on).
-    let openPage: (URL) -> Void
     // The board's own Settings, shown under Today (AppTabs.barTab).
-    let openBoardSettings: () -> Void
     // kosmos#8959 slice B1a: the account screen signed this iPhone out (already ended on Kosmos+, or the person chose
     // this iPhone only), with the session it held.
     let signedOut: (String) -> Void
@@ -385,9 +383,11 @@ struct SettingsView: View {
                 Text(Conn.Words.title).foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-connections")
-            Button(action: openBoardSettings) { row("Settings on your computer's board", detail: nil) }
         } footer: {
-            Text("Agents and the rest of your computer's settings are there.")
+            // kosmos#8959 slice D2c: every board section a phone can use is native now, so the row that opened the board's
+            // Settings is gone. What stays is the Computer section (where Kosmos lives, its sounds, permissions and
+            // setup), which changes the Mac itself and means nothing on a phone (the master plan).
+            Text("Where Kosmos lives on your computer, its sounds, permissions and setup are in Settings on the computer itself.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
@@ -400,15 +400,6 @@ struct SettingsView: View {
                 .font(.footnote).foregroundColor(Palette.secondary)
         } header: {
             Text("About")
-        }
-    }
-
-    private func row(_ title: String, detail: String?) -> some View {
-        HStack {
-            Text(title).foregroundColor(Palette.primary)
-            Spacer()
-            if let detail { Text(detail).foregroundColor(Palette.secondary) }
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Palette.tertiary)
         }
     }
 
