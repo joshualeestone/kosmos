@@ -82,9 +82,15 @@ enum Conn {
         static let saving = "Checking the key with the service…"
         static let saved = "Saved on your computer."
         static let failed = "We could not save the key. Nothing was changed."
-        /* The board's remote_step_up sentence says to sign out "on this page", which is the board's; on the phone the
-           sign-out is the app's own. The other step-up refusals (still starting, a clock) read right anywhere. */
-        static let stepUp = "Saving a key from your phone needs a recent sign-in with your second step. Sign out of Kosmos+ in Settings, sign in again with your email code and authenticator code, then save it again."
+        // Review 1: no answer (or a server error) may come after the server already saved it, so this says so.
+        static let unsure = "We could not tell whether the key was saved. The list shows what is saved now."
+        /* The board's remote_step_up sentences say to sign out "on this page" or press a button "at the foot of the page",
+           which are the board's; on the phone the sign-out is the app's own. Review 1: the route needs a sign-in WITH a
+           second step, not a recent one, and a second step may be text messages, not an authenticator. With
+           `signInAgain` the session can get one by signing in again; without it, this sign-in has no second step at all.
+           The other step-up refusals (still starting, a clock) read right anywhere and are the board's. */
+        static let stepUp = "Saving a key from your phone needs a sign-in with your second step. Sign out of Kosmos+ in Settings, sign in again with your email code and your second step, then save it again."
+        static let stepUpNone = "Saving a key from your phone needs a Kosmos+ sign-in with a second step, which this one does not have. Set one up in Settings, or add the key at the computer itself."
         static let field = "Paste the key"
     }
 
@@ -115,12 +121,20 @@ enum Conn {
         let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         func say(_ k: String) -> String? { (obj[k] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
         if status == 200, obj["held"] as? Bool == true {
-            if let who = say("who") { return .saved(SaveWords.saved + " It answered for " + who + ".") }
+            // Review 1: name who said it, and never two full stops.
+            if let who = say("who"), let svc = say("service") {
+                return .saved(SaveWords.saved + " " + svc + " says it is for " + (who.hasSuffix(".") ? String(who.dropLast()) : who) + ".")
+            }
             return .saved(SaveWords.saved)
         }
         if status == 400, let r = say("refused") { return .refused(sentence(r)) }
-        if status == 403, obj["code"] as? String == "remote_step_up" { return .refused(SaveWords.stepUp) }
+        if status == 403, obj["code"] as? String == "remote_step_up" {
+            return .refused(obj["signInAgain"] as? Bool == true ? SaveWords.stepUp : SaveWords.stepUpNone)
+        }
         if status == 403, let e = say("error") { return .refused(sentence(e)) }
+        // No answer, or a server error: the server may have saved it before the answer was lost (tokendoor.js writes
+        // first). A redirect, a 404 or another refusal: it did not.
+        if status == 0 || status >= 500 { return .refused(SaveWords.unsure) }
         return .refused(SaveWords.failed)
     }
 

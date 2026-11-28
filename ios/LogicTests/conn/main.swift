@@ -59,15 +59,20 @@ check(server.contains("const m = /^\\/api\\/svc\\/([a-z0-9-]+)(?:\\/(token|forge
 
 section("D2b2: what the save answers")
 func sv(_ st: Int, _ s: String) -> Conn.Saved { C.saved(status: st, data: Data(s.utf8)) }
-check(sv(200, #"{"connected":true,"held":true,"who":"dana"}"#) == .saved("Saved on your computer. It answered for dana."), "saved, with the account the service answered for")
+check(sv(200, #"{"service":"Exa","connected":true,"held":true,"who":"dana"}"#) == .saved("Saved on your computer. Exa says it is for dana."), "saved, with the account the service names")
+check(sv(200, #"{"service":"Exa","held":true,"who":"Team Ltd."}"#) == .saved("Saved on your computer. Exa says it is for Team Ltd."), "never two full stops")
 check(sv(200, #"{"connected":true,"held":true,"who":null}"#) == .saved("Saved on your computer."), "saved, no account named")
 check(sv(200, #"{"held":false}"#) == .refused(Conn.SaveWords.failed), "a 200 that holds nothing is not a save")
 check(sv(400, #"{"held":false,"refused":"paste the token first"}"#) == .refused("Paste the token first."), "the door's refusal, said as a sentence")
 check(sv(400, #"{"refused":"Exa did not accept that token: invalid key."}"#) == .refused("Exa did not accept that token: invalid key."), "a refusal that is already a sentence is kept")
 check(sv(400, #"{"error":"we could not read that request"}"#) == .refused(Conn.SaveWords.failed), "a 400 with no refusal: nothing was changed")
-check(sv(403, #"{"code":"remote_step_up","error":"From a remote session ... on this page ..."}"#) == .refused(Conn.SaveWords.stepUp), "the step-up refusal in the phone's words (its sign-out is the app's, not the page's)")
+check(sv(403, #"{"code":"remote_step_up","signInAgain":true,"error":"From a remote session ... on this page ..."}"#) == .refused(Conn.SaveWords.stepUp), "the step-up refusal in the phone's words (its sign-out is the app's, not the page's)")
+check(sv(403, #"{"code":"remote_step_up","error":"From a remote session ..."}"#) == .refused(Conn.SaveWords.stepUpNone), "without signInAgain this sign-in has no second step: set one up, or at the computer")
+check(!Conn.SaveWords.stepUp.contains("recent") && !Conn.SaveWords.stepUp.contains("authenticator"), "not 'recent' (the route is not time-bounded) and not only an authenticator (a second step may be text messages)")
 check(sv(403, #"{"code":"remote_step_up_unavailable","error":"Kosmos+ is still starting on this computer, so it cannot check a remote sign-in yet. Try again in a minute."}"#) == .refused("Kosmos+ is still starting on this computer, so it cannot check a remote sign-in yet. Try again in a minute."), "the other step-up refusals in the board's words")
-check(sv(500, "") == .refused(Conn.SaveWords.failed) && sv(0, "") == .refused(Conn.SaveWords.failed), "no answer or a server error: nothing was changed")
+check(sv(500, "") == .refused(Conn.SaveWords.unsure) && sv(0, "") == .refused(Conn.SaveWords.unsure), "no answer or a server error: it may have been saved, so the phone says it cannot tell")
+check(sv(302, "") == .refused(Conn.SaveWords.failed) && sv(404, #"{"error":"no such door"}"#) == .refused(Conn.SaveWords.failed), "a redirect or a missing door: nothing was changed")
+check(server.contains("signInAgain: true,") && server.contains("const REMOTE_STEP_UP = Object.freeze({\n  code: 'remote_step_up',"), "the server's step-up refusals: the plain one without signInAgain, the others with it")
 check(server.contains("/^\\/api\\/svc\\/[a-z0-9-]+\\/token$/") && server.contains("code: 'remote_step_up',") && server.contains("Sign out of Kosmos+ on this page"), "the route is step-up gated, and the board's sentence names its own page (why the phone words it)")
 check(repoText("engine/tokendoor.js").contains("if (t.length < (spec.minLength || 16)) return { ok: false, because: 'that is too short to be a token' };"), "the door refuses a short key itself (the phone does not pre-judge it)")
 
