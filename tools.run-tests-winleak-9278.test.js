@@ -192,11 +192,13 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
     'node --test "$HANG" > "$NLOG" 2>&1 & N=$!',
     // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
     'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',
-    'echo "before=$(count)"',
+    // For the failure message: the counted rows themselves (pid, parent pid, start ticks), before and after the stop.
+    'rows() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk -v w="$1" \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), "hang.test.js") { print w " pid " $1 " parent " $2 " ticks " $4 }\'; }',
+    'echo "before=$(count)"; rows before',
     // For the failure message: this shell's direct children as Git Bash's /proc lists them (what the stop matches).
     'for d in /proc/[0-9]*; do pp=""; read -r pp < "$d/ppid" 2>/dev/null; [ "$pp" = "$$" ] && echo "kid ${d#/proc/}: $(tr "\\0" " " < "$d/cmdline" 2>/dev/null)"; done',
     'rt_stop_own_node_win 2>&1; sleep 1',
-    'echo "after=$(count)"',
+    'echo "after=$(count)"; rows after',
   ].join('\n');
   const nlog = path.join(dir, 'node.log');
   // NODE_TEST_CONTEXT dropped: inherited, the inner node --test refuses to run files ("run() is being called
