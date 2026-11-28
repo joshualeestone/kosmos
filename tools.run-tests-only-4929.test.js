@@ -162,7 +162,10 @@ test('--only reads a relative name from the runner\'s tree, whatever the caller\
   const shown = process.platform === 'win32' ? '/' + real[0].toLowerCase() + real.slice(2).replace(/\\/g, '/') : real;
   assert.ok(out.includes('run-tests: --only:   ' + shown + '\n'), 'the physical path of what runs is not printed; the --only lines were: ' + JSON.stringify(out.split('\n').filter((l) => l.includes('--only:'))));
   // The shell names the caller's folder by its real path (macOS /var is /private/var), so either spelling counts.
-  assert.ok(out.includes('not from your folder (' + DIR) || out.includes('not from your folder (' + fs.realpathSync(DIR)),
+  // kosmos#8378: on Windows Git Bash names the folder its own way (the temp folder is /tmp there); cygpath, which the
+  // runner itself needs on Windows, gives that name.
+  const bashDir = process.platform === 'win32' ? String(spawnSync('cygpath', ['-u', DIR], { encoding: 'utf8' }).stdout || '').trim() : '';
+  assert.ok(out.includes('not from your folder (' + DIR) || out.includes('not from your folder (' + fs.realpathSync(DIR)) || (bashDir !== '' && out.includes('not from your folder (' + bashDir + ')')),
     'no note that the name was read from the runner\'s tree: ' + out.slice(0, 600));
   assert.match(out, /stands down inside its own inner run/);
 });
