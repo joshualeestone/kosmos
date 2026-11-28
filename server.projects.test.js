@@ -38,6 +38,7 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-projects-'));
 const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 // #2724: SEAL THE ENGINE'S HOME SEAM TOO, not only the OS home. `accounts.js`
 // resolves `AGENT_WORKFORCE_HOME || os.homedir()`, so sealing `$HOME` alone
 // leaves the account lookup steerable by an ambient `AGENT_WORKFORCE_HOME` --
