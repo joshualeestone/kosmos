@@ -17,6 +17,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.connect.test.js
  */
 
+const SKIP_WIN_SIGNIN = require('./test-support/skip-on-win32').skipOnWin32('it drives the Claude sign-in the Mac and Linux way (a claude login in a tmux session), and the board by design does not run the sign-in on Windows (Kosmos cannot run the Claude sign-in on Windows yet, engine/connect.js)');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,6 +26,7 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-connect-'));
 const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
@@ -415,7 +417,7 @@ test('#1585 CONTROL: when the world agrees the file, the route still answers con
 // into the "Not logged in" REPL against a dead credential and never opens the browser
 // (the #1937 hazard, previously fixed only for reauth). The launch argv is captured
 // through connect.setRunner (the same seam the "start, poll, cancel" test above uses).
-test('#2645: a present-but-dead credential launches a real login (auth login --claudeai), not a bare claude', async () => {
+test('#2645: a present-but-dead credential launches a real login (auth login --claudeai), not a bare claude', { skip: SKIP_WIN_SIGNIN }, async () => {
   const subscription = require('./engine/subscription');
   fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify(CONNECTED_CONFIG));
   subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: false }), err: null }));
@@ -451,7 +453,7 @@ test('#2645: a present-but-dead credential launches a real login (auth login --c
 // #3367 had gated this on a liveness probe, which launched nothing for a live credential; this
 // drives the real route to prove the gate is gone. The already-connected test above (no reauth,
 // answers connected, runs nothing) is the control.
-test('#3326: sign-up with reauth forces a real login even when the credential is LIVE', async () => {
+test('#3326: sign-up with reauth forces a real login even when the credential is LIVE', { skip: SKIP_WIN_SIGNIN }, async () => {
   const subscription = require('./engine/subscription');
   fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify(CONNECTED_CONFIG));
   subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: true }), err: null }));
@@ -490,7 +492,7 @@ for (const [label, runner] of [
   ['EXPIRED (live check says signed out)', async () => ({ stdout: JSON.stringify({ loggedIn: false }), err: null })],
   ['UNVERIFIABLE (live check cannot reach Claude)', async () => { throw new Error('claude is not reachable'); }],
 ]) {
-  test('#3326: sign-up with reauth never accepts a stale Connected, credential ' + label, async () => {
+  test('#3326: sign-up with reauth never accepts a stale Connected, credential ' + label, { skip: SKIP_WIN_SIGNIN }, async () => {
     const subscription = require('./engine/subscription');
     fs.writeFileSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, JSON.stringify(CONNECTED_CONFIG));
     subscription.setRunner(runner);
@@ -525,7 +527,7 @@ for (const [label, runner] of [
 // deadCredential fall-through is never entered) must still launch a BARE claude for its
 // own onboarding. Without this arm, the test above is satisfied by a change that ALWAYS
 // forces a login, which would break the fresh-machine path the #1937 comment protects.
-test('#2645 CONTROL: a fresh machine (no credential) still launches a bare claude, no forced login', async () => {
+test('#2645 CONTROL: a fresh machine (no credential) still launches a bare claude, no forced login', { skip: SKIP_WIN_SIGNIN }, async () => {
   const subscription = require('./engine/subscription');
   fs.rmSync(process.env.AGENT_WORKFORCE_CLAUDE_CONFIG, { force: true });
   subscription.setRunner(async () => ({ stdout: JSON.stringify({ loggedIn: false }), err: null }));
@@ -1196,7 +1198,7 @@ test('download progress is honest: a real total gets a bar, no total gets a coun
   assert.match(bare.els['fr-conn-prog'].textContent, /50MB so far/);
 });
 
-test('start, poll, cancel: the flow is drivable through the routes alone', async () => {
+test('start, poll, cancel: the flow is drivable through the routes alone', { skip: SKIP_WIN_SIGNIN }, async () => {
   /**
    * DRY_RUN makes every subprocess a no-op that reports ok, so the driver
    * launches and then sits looking at a blank pane -- which is exactly enough
