@@ -312,12 +312,14 @@ leak_win_rows() {
   done)"
   snap="$(leak_win_snap)"
   [ -n "$snap" ] || return 2
-  { printf '%s\n' "$procs"; printf '%s\n' "$snap" | awk 'NF >= 4 { print "W " $0 }'; } | leak_win_join "$me"
+  { printf '%s\n' "$procs"; printf '%s\n' "$snap" | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { print "W " $0 }'; } | leak_win_join "$me"
 }
 
 # leak_win_join <me>: the join itself, pure (stdin, no process read), so a Mac can test it on the shapes measured on
 # Windows: "M <msys pid> <msys parent> <Windows pid>" lines from /proc and "W <pid> <parent> <age> <ticks> <command line>"
 # lines from the snapshot, in; leak_win_rows' rows, out. <me> itself is left out.
+#  Start ticks (about 6.4e17) are compared as awk numbers, so to about 13 microseconds: far finer than a pid reuse.
+#  The pid@ticks keys the checks match on keep them as text, exactly.
 #  - mine: a descendant of msys pid <me> through /proc, or a Windows descendant of one of those (so a Git Bash process
 #    this run's own node started through bash is this run's, though its msys parent is 1).
 #  - orphan: walk up the Windows parents, passing through a stub: a bash that is not in /proc, directly above a process
