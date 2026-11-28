@@ -16,8 +16,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: the two other 9279 arms, on Windows
+      - name: the new test file, on Windows
         shell: bash
-        run: |
-          node --test --test-name-pattern="FAIL-CLOSED" server.post-inreplyto-3224.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
-          node --test --test-name-pattern="unreadable record leaves" server.post-restartcite-8178.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+        run: node --test tools.run-tests-winwd-9278.test.js 2>&1 | grep -E "MEASURED|^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-300
