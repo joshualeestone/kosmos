@@ -7,6 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * the same limit as its timeout. It also pins run-tests.sh's default: `yarn test` runs everything.
  */
 
+const SKIP_WIN_EARLY_NODE = require('./test-support/skip-on-win32').skipOnWin32('it puts a stub node first on the PATH to watch what run-tests.sh runs, and on Windows run-tests.sh runs node first to read the schtasks rule (kosmos#7247) before it checks its arguments, so the stub sees that call first; noted on kosmos#9278');   // kosmos#8378
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -320,7 +321,7 @@ test('the limit step fails loudly when the clock never started, instead of readi
   assert.equal(r.summary, '', 'no percentage may be reported without a clock');
 });
 
-test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', (t) => {
+test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', { skip: SKIP_WIN_EARLY_NODE }, (t) => {
   const { spawnSync } = require('node:child_process');
   /* Stub node and yarn that exit 97, first on the PATH: if a refusal were missing, the run would
      reach the suite and fail at once with 97, rather than run the real suite on this machine. */
@@ -385,7 +386,7 @@ test('#6799: the list header states how many commands it lists (test.yml points 
   assert.notEqual(listed(off), sh.macOnly(text, all).size, 'CONTROL: a header one count off must not match');
 });
 
-test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost forward would turn the macOS job into all of test:shell, green)', () => {
+test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost forward would turn the macOS job into all of test:shell, green)', { skip: SKIP_WIN_EARLY_NODE }, () => {
   const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shard-6791-stub-'));
   const log = path.join(stub, 'argv.log');
   fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
