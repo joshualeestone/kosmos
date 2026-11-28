@@ -1,0 +1,44 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9347 (feedback: a task marked built showed only that it was built, so a coordinator could not tell a fresh wait
+ * from a stale one): a built row in `kosmos task list --built` (one project or --all) says what the mark waits on and
+ * since when, from builtAt (the latest mark). A builtAt this computer cannot read prints the row as it did.
+ *
+ *   node --test engine/tasklist.builtsince-9347.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const tasklist = require('./tasklist');
+const { localStamp } = require('./localstamp');
+
+const AT = new Date(2026, 10, 20, 9, 5).toISOString();   // a local 09:05, so any time zone prints the same minute
+const MIN = localStamp(Date.parse(AT)).slice(0, 16);
+const compact = (x) => tasklist.compactLines({ listState: 'built', tasks: [{ number: 4, sentence: 'Fix it', whoNames: ['ada'], ...x }] }, 'built', 'web').lines[0];
+const across = (x) => tasklist.acrossLines({ all: true, listState: 'built', tasks: [{ projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'], lastActivityAt: AT, ...x }] }, 'built', { now: Date.parse(AT) }).lines[0];
+
+test('the since words come from builtAt, and nothing when it cannot be read', () => {
+  assert.equal(MIN, '2026-11-20 09:05', 'CONTROL: the fixture minute is the local one');
+  assert.equal(tasklist.builtSinceWords({ builtAt: AT }), ' since ' + MIN);
+  for (const bad of [undefined, '', true, 'not a time']) assert.equal(tasklist.builtSinceWords({ builtAt: bad }), '', String(bad));
+  assert.equal(tasklist.builtSinceWords(null), '');
+});
+
+test('a one-project built row says what it waits on and since when, before whether the person saw it', () => {
+  assert.equal(compact({ builtAt: AT }), '#4  built  ada  Fix it  (waits on a review and close since ' + MIN + ')');
+  assert.equal(compact({ builtAt: AT, seenByPerson: null }), '#4  built  ada  Fix it  (waits on a review and close since ' + MIN + ')  (not seen by the person since built)');
+  assert.equal(compact({ builtAt: AT, builtWaitingOn: 'person' }), '#4  built  ada  Fix it  (waits on the person since ' + MIN + ')');
+  assert.equal(compact({ builtAt: AT, builtWaitingOn: 'release' }), '#4  built  ada  Fix it  (waits on a release since ' + MIN + ')');
+  // A builtAt this computer cannot read: the row prints as it did before #9347, with no empty brackets.
+  assert.equal(compact({ builtAt: 'not a time', seenByPerson: null }), '#4  built  ada  Fix it  (not seen by the person since built)');
+});
+
+test('an --all built row carries the same since words in its waits', () => {
+  assert.equal(across({ builtAt: AT }), 'web  #4  built  ada  Fix it  (last activity today; waits on a review and close since ' + MIN + ')');
+  assert.equal(across({ builtAt: AT, builtWaitingOn: 'release' }), 'web  #4  built  ada  Fix it  (last activity today; waits on a release since ' + MIN + ')');
+});
+
+test('the open and blocked groups never get the built words', () => {
+  const open = tasklist.compactLines({ listState: 'open', tasks: [{ number: 4, sentence: 'Fix it', whoNames: ['ada'], builtAt: AT }] }, 'open', 'web').lines[0];
+  assert.equal(open, '#4  open  ada  Fix it');
+});

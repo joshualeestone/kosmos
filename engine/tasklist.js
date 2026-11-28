@@ -76,6 +76,12 @@ function addedByOf(x) {
  * built) for `project`. Returns { lines, rc }: rc 1 when the answer is not this group's (an older board that ignored
  * the filter), else 0.
  */
+/* kosmos#9347: on a one-project built row, what the mark waits on and since when, as an --all row's nextWords says it.
+   Only when the mark's time can be read, so a row with none prints as it did. */
+function builtWaitWords(x) {
+  const w = builtSinceWords(x) ? waitsWords(x) : '';
+  return w ? '  (' + w + ')' : '';
+}
 function compactLines(body, state, project) {
   const group = COMPACT[state];
   if (!group) throw new Error('not a compact state: ' + state);
@@ -86,7 +92,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
-    + (group === 'built' ? seenWords(x) : ''));
+    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : ''));
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -165,11 +171,19 @@ function waitsWords(x, now = Date.now()) {
   // kosmos#9177: on an agent's own list, another holder's mark does not cover its open part.
   if (x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt) return 'a mark that does not name you; your part is still open'
     + (x.projectPaused === true ? '; its project is paused' : '');
-  if (typeof x.builtAt === 'string' && x.builtAt) return x.builtWaitingOn === 'person' ? 'waits on the person'
-    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close';
+  // kosmos#9347: and since when, so a fresh wait reads apart from a stale one (the latest mark, as seenWords reads it).
+  if (typeof x.builtAt === 'string' && x.builtAt) return (x.builtWaitingOn === 'person' ? 'waits on the person'
+    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
   return '';
+}
+/* kosmos#9347 (feedback: a built task showed only that it was built, so a coordinator could not tell a fresh wait from a
+   stale one): " since <local time>" from builtAt, the LATEST mark (it moves on every new mark). Nothing when builtAt is
+   not a time this computer can read. */
+function builtSinceWords(x) {
+  const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
+  return when ? ' since ' + when : '';
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
@@ -836,4 +850,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, builtSinceWords, STALE_DAYS_DEFAULT: 7 };
