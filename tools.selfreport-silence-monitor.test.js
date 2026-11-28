@@ -159,7 +159,7 @@ test('a return to HEALTH clears the alarm state, so a future outage alarms immed
   });
 });
 
-test('a FAILING gh does NOT advance the heartbeat clock (a dead alert channel must not read as watched)', () => {
+test('a FAILING gh does NOT advance the heartbeat clock (a dead alert channel must not read as watched)', { skip: SKIP_FAKE_GH }, () => {
   withHarness(({ ghStub, storeDir, dir }) => {
     // a gh stub that FAILS (exit 1)
     const failGh = path.join(dir, 'gh-fail.sh');
