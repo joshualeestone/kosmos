@@ -10,6 +10,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const tasklist = require('./tasklist');
+const { localStamp } = require('./localstamp');
+const stamp = (iso) => localStamp(Date.parse(iso)).slice(0, 16);   // kosmos#9347: the built row's "since" minute
 
 const NOW = new Date(2026, 10, 16, 12, 0).getTime();   // local noon: the day counts are local calendar days, so any time zone agrees
 const DAY = 86400000;
@@ -53,10 +55,10 @@ test('what a held task waits on, from its hold', () => {
 
 test('a built task waits on a review, a paused project on being resumed, a repeating one on its next run', () => {
   const built = rows('built', [{ projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'], lastActivityAt: ago(2), builtAt: ago(2) }])[0];
-  assert.equal(built, 'web  #4  built  ada  Fix it  (last activity 2 days ago; waits on a review and close)');
+  assert.equal(built, 'web  #4  built  ada  Fix it  (last activity 2 days ago; waits on a review and close since ' + stamp(ago(2)) + ')');
   assert.match(row({ lastActivityAt: ago(2), projectPaused: true }), /; waits on its project being resumed\)$/);
   const builtPaused = rows('built', [{ projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'], lastActivityAt: ago(2), builtAt: ago(2), projectPaused: true }])[0];
-  assert.match(builtPaused, /; waits on a review and close\)$/, 'a built task in a paused project is in the built list because its review can still happen');
+  assert.match(builtPaused, /; waits on a review and close since \d{4}-\d\d-\d\d \d\d:\d\d\)$/, 'a built task in a paused project is in the built list because its review can still happen');
   assert.match(row({ lastActivityAt: ago(2), repeat: { every: 'day' }, repeatNextWords: 'tomorrow at 9:00' }), /; next run tomorrow at 9:00\)$/);
 });
 
@@ -78,7 +80,7 @@ test('#8577: a person\'s hold with a condition not yet met still says it is held
 
 test('#8577: a built row needs builtAt to be a non-empty string, as tasks.listGroup does', () => {
   const r = (builtAt) => rows('built', [{ projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'], lastActivityAt: ago(2), builtAt }])[0];
-  assert.match(r(ago(2)), /; waits on a review and close\)$/, 'CONTROL: a real builtAt');
+  assert.match(r(ago(2)), /; waits on a review and close since \d{4}-\d\d-\d\d \d\d:\d\d\)$/, 'CONTROL: a real builtAt');
   assert.doesNotMatch(r(true), /waits on a review/, 'a non-string builtAt was read as built');
   assert.doesNotMatch(r(''), /waits on a review/, 'an empty builtAt was read as built');
 });
