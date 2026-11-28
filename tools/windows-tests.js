@@ -15,7 +15,7 @@
  * the workflow runs one job per shard. One file at a time, stdin closed (a child that reads
  * stdin would otherwise wait for ever), with a per-test timeout so a hang is named as the test
  * that hangs, and an overall budget so the job ends with a verdict rather than being killed.
- * Left out: the files in HOST_BRANCH_EXCLUDED, each with its card. github.test.js (a fake `gh`
+ * Left out: the files in HOST_BRANCH_EXCLUDED (none since #9286; an entry needs a card). github.test.js (a fake `gh`
  * script, measured red on Windows in #1777) and tools.build-windows (Mac-side release tooling)
  * are out only because neither their names nor their text match the rule; one that gains a
  * Windows signal is selected and needs an exclusion to leave again. tools.publish-windows-2008
@@ -60,8 +60,9 @@ const cp = require('node:child_process');
 
 // Files without "win32" in their name that still speak about Windows behaviour. The engine ones
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
-// (speaksWindows) is selected without a line here, so most entries below are now redundant and kept
-// for their notes; a line is NEEDED only for a file with no Windows signal left in its text.
+// (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
+// for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
+// 2026-11-28, pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',

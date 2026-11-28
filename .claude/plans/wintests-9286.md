@@ -17,6 +17,7 @@ test fails on the Mac if a file is left out.
   of its 33 start minutes with 373 files. Round robin over the sorted list; KNOWN_RED, ALL_SKIP_OK and FLAKY are cut to
   the shard's own files so another shard's entry is not "not run" here.
 - Files fixed with no Windows signal left (cli.version-4892, the feedback-note files) are named in ALSO / ALSO_ROOT.
+  In all 23 ALSO / ALSO_ROOT entries have no signal and run only by their line; a test pins them.
 
 ## Rejected
 - A second job for the new files only: two hand-kept selections, and the first job is already near its budget.
@@ -40,7 +41,8 @@ required check counts as passed.
 Probe run 46194298475 (branch wintests-9286-never-merge, six shards, every candidate selected): of 456 candidate
 files (371 excluded, 82 with a Windows fixture in no list, 3 by hand), 366 pass, 85 skip every test, 5 have reds
 (10 tests, filed as kosmos#9343 and listed in KNOWN_RED). The 373 already selected all passed. 49 minutes of file time
-in all; 7 to 14 minutes per shard job.
+in all; 7 to 14 minutes per shard job. Not measured by any probe: 11 files main selected by name after the probe's
+base (#9336's ALSO additions); main's own Windows job runs them. Four-shard timing is measured first by this PR's run.
 
 Probe 2, run 46197221166, after rebasing onto #9336 (which added seven exclusions and fixed the projects.test.js and
 reporthook.test.js reds): of the seven, six run and pass, tools.pinned-keys-read skips every test (ALL_SKIP_OK); the
@@ -48,7 +50,7 @@ projects and reporthook KNOWN_RED entries pass now and are dropped. kosmos#9343 
 
 ## Result
 HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 86 (plus the 4 it had); KNOWN_RED 3 files (#9343); ALSO and
-ALSO_ROOT carry the three files with no signal. 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
+ALSO_ROOT carry the files with no signal (23, three of them added here). 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
 
 ## Decided, not missed
