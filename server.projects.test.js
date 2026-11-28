@@ -23,6 +23,7 @@
    leak check then saw aw-projects-*. The exit sweep runs after every in-process timer; a child process that outlives
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
+const SKIP_STATUS_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it asks /api/status whether the board still answers, and /api/status reads the roster from tmux, which this file stands in with test-support/fake-tmux.sh, a shell script Windows cannot run; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const SKIP_MSGLOG_WIN = require('./test-support/skip-on-win32').skipOnWin32('it replaces the message log with a folder to make it unreadable, and on Windows the log reader takes a folder for an empty log, so the refusal it checks is not given there (a product fix owed on kosmos#9279)');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
@@ -33,7 +34,7 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-projects-'));
 // ⚠️ HOME IS SANDBOXED TOO, and it is not a nicety. `/api/folders` is rooted at
 // `os.homedir()`, which on POSIX reads `$HOME` — so without this the folder
 // tests built their fixtures in the OPERATOR'S REAL HOME, including a symlink
-// pointing at `/etc`. A crash between creating that and the `finally` would
+// pointing outside home. A crash between creating that and the `finally` would
 // leave it sitting there. The plan's own rule is to sandbox every root the
 // code writes to, and this route reads one the others do not.
 const HOME = path.join(SANDBOX, 'home');
@@ -412,9 +413,11 @@ test('a SYMLINK inside home pointing outside it is refused', async () => {
   // link is inside home by every prefix test there is.
   const link = path.join(HOME, 'escape-hatch');
   fs.rmSync(link, { force: true });
-  // kosmos#8378: a real folder outside home on every platform (Windows has no /etc); a junction needs no privilege
+  // kosmos#8378: a real folder beside home on every platform (Windows has no /etc); a junction needs no privilege
   // there, and the type is ignored elsewhere.
-  fs.symlinkSync(SANDBOX, link, 'junction');
+  const outside = path.join(SANDBOX, 'outside-home');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.symlinkSync(outside, link, 'junction');
   const res = await req(`/api/folders?path=${encodeURIComponent(link)}`);
   assert.equal(res.status, 403, res.body);
   assert.ok(!/"folders"/.test(res.body), 'and nothing outside home was listed');
@@ -775,7 +778,7 @@ async function withCorruptStore(fn) {
   }
 }
 
-test('a corrupt store does not kill the board, on any projects route', { skip: SKIP_FAKE_TMUX }, async () => {
+test('a corrupt store does not kill the board, on any projects route', { skip: SKIP_STATUS_TMUX }, async () => {
   // ⚠️ MEASURED before the fix: the list route answered its honest 500 and the
   // very next request for ONE project took the whole process down (exit 9).
   // The app that watches the fleet dying on a plain read is worse than every

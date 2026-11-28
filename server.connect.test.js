@@ -17,7 +17,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.connect.test.js
  */
 
-const SKIP_WIN_CONNECT = require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm reads idle where the machine is connected, or its route resets the connection, and the cause is not found yet (owed on kosmos#9282)');   // kosmos#8378
+const SKIP_WIN_CONNECT = require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm read idle where the machine is connected, or its route reset the connection; the cause is not found, and a cause in how this file sets the machine up has not been ruled out (owed on kosmos#9282)');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
