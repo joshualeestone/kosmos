@@ -28,27 +28,47 @@ function lib(body, env = {}) {
   return spawnSync('bash', ['-c', '. "$LEAK_LIB"\n' + body], { encoding: 'utf8', env: { ...process.env, LEAK_LIB: libPath, ...env }, timeout: 120000 });
 }
 
-/* The shapes measured on the runner: this shell (msys 484, Windows 1420); an orphan Git Bash started (msys parent 1)
-   whose Windows parent is a live bash.exe; a live child of the shell, also under a bash.exe; a native grandchild whose
-   parent is gone from the snapshot; a native child of the shell's own node; and a native process whose parent pid was
-   reused by a newer process. */
+/* The shapes measured on the runner (runs 46196896505 and 46199286902). In /proc: this shell (msys 938, Windows 6376),
+   its msys parent, and the Git Bash processes; in the snapshot, each Windows process. A Git Bash process that runs a
+   program has a bash "stub" as its Windows parent, which is not in /proc; the stub's parent is what tells whether
+   something still owns it. Shapes: an orphan from an exited subshell; a live child of this shell; a Git Bash process
+   this run's own node started through bash (msys parent 1, its native parent alive); one whose native parent exited;
+   a native process whose parent is gone; a native child of this run's node; a parent pid reused by a newer process;
+   and, the case the stops must never touch, a Git Bash process ANOTHER live program started (an agent's shell running
+   tail -f on a log in the root), with and without a stub. */
 const JOIN_IN = [
-  'M 484 1 1420 bash tools/run-tests.sh',
-  'M 497 1 4916 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt484/stub.js --orphan',
-  'M 499 484 9180 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt484/stub.js --child',
-  'W 1420 1616 6 100 "C:\\Git\\bin\\bash.exe" tools/run-tests.sh',
-  'W 1648 1420 5 150 "C:\\Git\\bin\\bash.exe" tools/run-tests.sh',
-  'W 4916 1648 5 200 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt484/stub.js --orphan',
-  'W 7736 1420 5 205 "C:\\Git\\bin\\bash.exe" tools/run-tests.sh',
-  'W 9180 7736 5 210 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt484/stub.js --child',
-  'W 8892 892 5 220 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484\\stub.js --grand',
-  'W 7000 9180 3 300 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484\\server.js',
+  'M 937 1 8540',
+  'M 938 937 6376',
+  'M 944 1 6708',
+  'M 945 938 8764',
+  'M 946 938 9844',
+  'M 948 1 2440',
+  'M 949 1 1312',
+  'M 950 1 5100',
+  'M 951 1 5300',
+  'W 6376 8540 9 100 "C:\\Git\\usr\\bin\\bash.exe" tools/run-tests.sh',
+  'W 9188 9872 5 150 "C:\\Git\\usr\\bin\\bash.exe" tools/run-tests.sh',
+  'W 6708 9188 5 160 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js --orphanA',
+  'W 8892 6376 5 155 "C:\\Git\\usr\\bin\\bash.exe" tools/run-tests.sh',
+  'W 8764 8892 5 170 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js --childA',
+  'W 9896 6376 5 158 "C:\\Git\\usr\\bin\\bash.exe" tools/run-tests.sh',
+  'W 9844 9896 5 165 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/keeper.js',
+  'W 8076 9844 5 175 bash -c "exec node \\"C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js\\" --nativelive"',
+  'W 2440 8076 5 180 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js --nativelive',
+  'W 8952 9392 5 176 bash -c "exec node \\"C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js\\" --nativegone"',
+  'W 1312 8952 5 181 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/stub.js --nativegone',
+  'W 7777 892 5 190 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt938\\stub.js --grand',
+  'W 7000 8764 3 300 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt938\\server.js',
   'W 6000 1 1 500 C:\\other.exe',
-  'W 7100 6000 3 400 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484\\late.js',
+  'W 7100 6000 3 400 C:\\node.exe C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt938\\late.js',
+  'W 5000 4 50 50 "C:\\Program Files\\Claude\\claude.exe"',
+  'W 5100 5000 4 60 bash -c "tail -f /tmp/kt938/log"',
+  'W 5200 5000 4 61 bash -c "exec node /tmp/kt938/x.js"',
+  'W 5300 5200 4 62 C:\\node.exe /tmp/kt938/x.js',
 ].join('\n') + '\n';
 
-function joinRows() {
-  const r = spawnSync('bash', ['-c', '. "$LEAK_LIB"; leak_win_join 484'], { input: JOIN_IN, encoding: 'utf8', env: { ...process.env, LEAK_LIB: WIN ? LIB.replace(/\\/g, '/') : LIB } });
+function joinRows(input = JOIN_IN) {
+  const r = spawnSync('bash', ['-c', '. "$LEAK_LIB"; leak_win_join 938'], { input, encoding: 'utf8', env: { ...process.env, LEAK_LIB: WIN ? LIB.replace(/\\/g, '/') : LIB } });
   assert.equal(r.status, 0, r.stderr);
   const rows = {};
   for (const l of r.stdout.split('\n').filter(Boolean)) {
@@ -60,20 +80,31 @@ function joinRows() {
 
 test('#9278: the join marks each measured shape orphaned and this run\'s own as Windows shows it', { skip: NO_BASH }, () => {
   const rows = joinRows();
-  assert.equal(rows['4916'], '10', 'an orphan Git Bash started (msys parent 1) is orphaned, though its bash.exe parent lives');
-  assert.equal(rows['9180'], '01', 'a live child of the shell is its own and not orphaned, though its Windows parent is a bash.exe');
-  assert.equal(rows['8892'], '10', 'a native process whose parent is gone from the snapshot is orphaned');
+  assert.equal(rows['6708'], '10', 'an orphan from an exited subshell: its stub\'s parent is gone');
+  assert.equal(rows['8764'], '01', 'a live child of the shell is its own and not orphaned');
+  assert.equal(rows['2440'], '01', 'a Git Bash process this run\'s node started through bash is this run\'s, though its msys parent is 1');
+  assert.equal(rows['1312'], '10', 'a Git Bash process whose native parent exited is orphaned');
+  assert.equal(rows['7777'], '10', 'a native process whose parent is gone from the snapshot is orphaned');
   assert.equal(rows['7000'], '01', 'a native child of the shell\'s own node is the shell\'s own');
   assert.equal(rows['7100'], '10', 'a parent pid held by a NEWER process is a reused pid: orphaned');
-  assert.equal(rows['1420'], undefined, 'the shell itself is never listed');
+  assert.equal(rows['6376'], undefined, 'the shell itself is never listed');
+});
+
+test('#9278: a Git Bash process another live program started is neither orphaned nor this run\'s, stub or no stub', { skip: NO_BASH }, () => {
+  const rows = joinRows();
+  assert.equal(rows['5100'], '00', 'msys parent 1 under a live claude.exe: the stops must never touch it');
+  assert.equal(rows['5300'], '00', 'the same through a stub');
+});
+
+test('#9278 CONTROL: with the foreign program gone, the same two rows ARE orphans (so the arm above can fail)', { skip: NO_BASH }, () => {
+  const rows = joinRows(JOIN_IN.split('\n').filter((l) => !l.startsWith('W 5000 ')).join('\n'));
+  assert.equal(rows['5100'], '10');
+  assert.equal(rows['5300'], '10');
 });
 
 test('#9278 CONTROL: with the orphan\'s msys parent alive, the same row is not orphaned', { skip: NO_BASH }, () => {
-  const r = spawnSync('bash', ['-c', '. "$LEAK_LIB"; leak_win_join 484'], {
-    input: JOIN_IN.replace('M 497 1 4916', 'M 497 484 4916'), encoding: 'utf8', env: { ...process.env, LEAK_LIB: WIN ? LIB.replace(/\\/g, '/') : LIB },
-  });
-  const row = r.stdout.split('\n').find((l) => l.startsWith('4916\t'));
-  assert.equal(row.split('\t').slice(1, 3).join(''), '01', 'the /proc parent decides, so a live msys parent makes it the shell\'s own');
+  const rows = joinRows(JOIN_IN.replace('M 944 1 6708', 'M 944 938 6708'));
+  assert.equal(rows['6708'], '01', 'an msys process with a live msys parent is never an orphan');
 });
 
 const FORMS = ['/tmp/kt484', 'c:/users/runner~1/appdata/local/temp/kt484', 'c:\\users\\runner~1\\appdata\\local\\temp\\kt484', 'c:/users/runneradmin/appdata/local/temp/kt484'].join('\n');
@@ -93,6 +124,31 @@ test('#9278 CONTROL: a sibling root, another folder and no root at all are not t
   assert.ok(!names('C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt4841/stub.js'), 'kt4841 is not kt484');
   assert.ok(!names('C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt48/stub.js'), 'kt48 is not kt484');
   assert.ok(!names('C:\\node.exe C:\\elsewhere\\stub.js'), 'a command line with no root');
+  assert.ok(!names('C:\\node.exe C:/agents/b/tmp/kt484/stub.js'), 'another TMPDIR\'s kt484 is not this /tmp/kt484');
+  assert.ok(!names('x C:/Users/RUNNER~1/AppData/Local/Temp/kt484backup/stub.js'), 'a longer name that starts with the root');
+});
+
+test('#9278: the library\'s Windows snapshot query is the watchdog\'s, character for character', () => {
+  const q = (txt, fn) => { const i = txt.indexOf('\n' + fn + '() {'); const b = txt.slice(i, txt.indexOf('\n}\n', i)); const m = b.match(/powershell -NoProfile -NonInteractive -Command '([^']+)'/); assert.ok(m, fn + ' has no powershell query'); return m[1]; };
+  assert.equal(q(fs.readFileSync(LIB, 'utf8'), 'leak_win_snap'), q(SRC, 'rt_wd_snap_win'), 'the two Windows snapshot queries differ');
+});
+
+test('#9278: an empty Windows snapshot says the check did not run, and does not fail the run', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-empty-'));
+  const r = lib('leak_process_check_win "$R"; echo "rc=$?"; leak_process_stop_root_win "$R"; echo "rc=$?"', { R: dir, PATH: '/usr/bin:/bin' });
+  assert.match(r.stdout, /rc=0\nrc=0/, r.stdout + r.stderr);
+  assert.match(r.stderr, /snapshot came back empty, so the leftover-process check did not run/);
+  assert.match(r.stderr, /snapshot came back empty, so this run's leftover processes were not stopped/);
+});
+
+test('#9278 CONTROL: with a snapshot that has rows, neither check says it did not run', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-full-'));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-ps-'));
+  fs.writeFileSync(path.join(bin, 'powershell'), '#!/bin/sh\necho "1 0 9 9 C:\\\\idle.exe"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });   // the Mac has none; Git Bash ships coreutils'
+  const r = lib('leak_process_check_win "$R"; echo "rc=$?"; leak_process_stop_root_win "$R"; echo "rc=$?"', { R: dir, PATH: bin + ':/usr/bin:/bin' });
+  assert.match(r.stdout, /rc=0\nrc=0/, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stderr, /came back empty/, r.stderr);
 });
 
 test('#9278: the root forms are lower case with no trailing slash, as given and as pwd -P reads them', { skip: NO_BASH }, () => {
@@ -185,10 +241,10 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-own-'));
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
-  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'),
+  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_own_node_cmd'),
     // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
     // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
-    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), "hang.test.js") { n++ } END { print n + 0 }\'; }',
+    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',
     'node --test "$HANG" > "$NLOG" 2>&1 & N=$!',
     // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
     'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',
@@ -203,6 +259,8 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   // recursively within a test file. skipping running files", measured on the runner) and exits at once.
   const env = { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/'), NLOG: nlog.replace(/\\/g, '/') };
   delete env.NODE_TEST_CONTEXT;
+  // Only this arm's own folder: node --test runs files at once, and another file's hang.test.js is not ours (measured).
+  env.OWNDIR = path.basename(dir);
   const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env, timeout: 120000 });
   const said = fs.existsSync(nlog) ? fs.readFileSync(nlog, 'utf8').slice(0, 2000) : '(no node log)';
   assert.match(r.stdout, /before=[2-9]/, 'node --test and its file did not both start: ' + r.stdout + r.stderr + '\nnode said: ' + said);
