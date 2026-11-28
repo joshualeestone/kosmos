@@ -97,6 +97,10 @@ const CONNECTED_CONFIG = {
   },
 };
 
+/* kosmos#8378: a pid that is not this process and is alive while the test runs, on every platform: the process that
+   started this one. pid 1 was used before, and Windows has no pid 1. */
+const ALIVE_PID = process.ppid;
+
 test('the state route answers idle before anything has happened', async () => {
   const got = await req('/api/connect');
   assert.match(got.type, /application\/json/);
@@ -156,8 +160,8 @@ test('the page and the engine agree on which phases are active', () => {
 
 test('a live record from ANOTHER process is reported as it stands, not as interrupted', () => {
   /**
-   * ⚠️ "Another pid" is not "a dead pid". pid 1 (launchd) is definitionally
-   * alive, so a mid-flight record carrying it must keep its phase; only a
+   * ⚠️ "Another pid" is not "a dead pid". ALIVE_PID is alive while this test
+   * runs, so a mid-flight record carrying it must keep its phase; only a
    * pid the kernel says is gone earns the interrupted verdict.
    */
   connect.resetForTests();
@@ -165,7 +169,7 @@ test('a live record from ANOTHER process is reported as it stands, not as interr
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
     fs.writeFileSync(file, JSON.stringify({
-      phase: 'downloading', progress: { got: 5, total: 10 }, pid: 1,
+      phase: 'downloading', progress: { got: 5, total: 10 }, pid: ALIVE_PID,
       updatedAt: new Date().toISOString(),
     }));
     assert.equal(connect.state().phase, 'downloading',
@@ -175,7 +179,7 @@ test('a live record from ANOTHER process is reported as it stands, not as interr
     // flow: without the freshness bound, that record renders as live progress
     // nobody is moving, forever.
     fs.writeFileSync(file, JSON.stringify({
-      phase: 'downloading', progress: { got: 5, total: 10 }, pid: 1,
+      phase: 'downloading', progress: { got: 5, total: 10 }, pid: ALIVE_PID,
       updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
     }));
     assert.equal(connect.state().phase, 'interrupted',
@@ -185,7 +189,7 @@ test('a live record from ANOTHER process is reported as it stands, not as interr
     // Date.parse coercion and would have failed OPEN into "live forever" if
     // the parse ever changed; the comment records the rule, this pins it.
     fs.writeFileSync(file, JSON.stringify({
-      phase: 'downloading', progress: { got: 5, total: 10 }, pid: 1,
+      phase: 'downloading', progress: { got: 5, total: 10 }, pid: ALIVE_PID,
     }));
     assert.equal(connect.state().phase, 'interrupted',
       'a live-pid record with no timestamp at all was treated as a live foreign flow');
@@ -207,14 +211,14 @@ test('cancel refuses to destroy a LIVE flow belonging to another process', () =>
    * ⚠️ `state()` deliberately reports a second server's live flow as it
    * stands; a cancel posted to the WRONG server must then refuse to kill
    * that flow's session and clobber its record -- the reporting side and the
-   * destructive side must agree about whose flow it is. pid 1 is
-   * definitionally alive; the fresh timestamp makes it a live flow.
+   * destructive side must agree about whose flow it is. ALIVE_PID is
+   * alive; the fresh timestamp makes it a live flow.
    */
   connect.resetForTests();
   const file = connect.STATE_FILE();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const record = {
-    phase: 'downloading', progress: { got: 5, total: 10 }, pid: 1,
+    phase: 'downloading', progress: { got: 5, total: 10 }, pid: ALIVE_PID,
     updatedAt: new Date().toISOString(),
   };
   return (async () => {
@@ -250,7 +254,7 @@ test('start also refuses to clobber a LIVE flow belonging to another process', a
   const file = connect.STATE_FILE();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const record = {
-    phase: 'signin-awaiting-code', url: 'https://claude.com/oauth?x=1', pid: 1,
+    phase: 'signin-awaiting-code', url: 'https://claude.com/oauth?x=1', pid: ALIVE_PID,
     updatedAt: new Date().toISOString(),
   };
   try {
@@ -261,7 +265,7 @@ test('start also refuses to clobber a LIVE flow belonging to another process', a
     const after = JSON.parse(fs.readFileSync(file, 'utf8'));
     assert.equal(after.phase, 'signin-awaiting-code',
       'start on the non-owning server clobbered the owner\'s live record');
-    assert.equal(after.pid, 1, 'the record changed hands');
+    assert.equal(after.pid, ALIVE_PID, 'the record changed hands');
   } finally {
     fs.rmSync(file, { force: true });
     connect.resetForTests();
@@ -280,7 +284,7 @@ test('a code posted to the non-owning server is refused with the TRUE sentence',
   fs.mkdirSync(path.dirname(file), { recursive: true });
   try {
     fs.writeFileSync(file, JSON.stringify({
-      phase: 'signin-awaiting-code', url: 'https://claude.com/oauth?x=1', pid: 1,
+      phase: 'signin-awaiting-code', url: 'https://claude.com/oauth?x=1', pid: ALIVE_PID,
       updatedAt: new Date().toISOString(),
     }));
     const put = connect.submitCode('abCD1234#efGH5678');
