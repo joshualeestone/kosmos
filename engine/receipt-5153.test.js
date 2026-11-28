@@ -131,7 +131,7 @@ test('a closed task: files, a command COUNT, tokens once per message, only insid
   assert.deepEqual(r.retries, { reopened: 0, handoffs: 1 });
   const a = r.agents.find((x) => x.who === 'ann');
   assert.equal(a.available, true);
-  assert.deepEqual(a.files, ['src/a.js', '/elsewhere/notes.md'], 'edits that succeeded inside the hold, by path in the agent folder when inside it; not a failed or unanswered one');
+  assert.deepEqual(a.files, [path.join('src', 'a.js'), '/elsewhere/notes.md'], 'edits that succeeded inside the hold, by path in the agent folder when inside it; not a failed or unanswered one');
   assert.equal(a.commands, 3, 'a count of commands, each tool call once though its message is restated');
   assert.ok(!JSON.stringify(r).includes('rm -rf'), 'never the text of a command');
   assert.deepEqual(a.models['claude-sonnet-5-5'], { input_tokens: 100 + 5 + 1, output_tokens: 50 + 5 + 2 + 1 + 1, cache_creation_input_tokens: 10, cache_read_input_tokens: 1000, rows: 5 });
