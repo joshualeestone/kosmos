@@ -30,16 +30,31 @@ jobs:
         shell: bash
         continue-on-error: true
         run: |
+          set +e
           start=$(date +%s)
-          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 300 bash tools/run-tests.sh --only tools/wd9278/hang.test.js > wd.log 2>&1; rc=$?
-          echo "RESULT hang: rc=$rc seconds=$(( $(date +%s) - start )) (timeout 300 gives 124)"
+          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 150 bash tools/run-tests.sh --only tools/wd9278/hang.test.js > wd.log 2>&1; rc=$?
+          echo "RESULT hang: rc=$rc seconds=$(( $(date +%s) - start )) (timeout 150 gives 124)"
           grep -E "TIMED OUT|not found yet|watchdog|run-tests:" wd.log | head -20
           echo "--- tail"; tail -15 wd.log
       - name: leak guard on a green file that leaks a process
         shell: bash
         continue-on-error: true
         run: |
+          set +e
           timeout 300 bash tools/run-tests.sh --only tools/wd9278/leak.test.js > leak.log 2>&1; rc=$?
           echo "RESULT leak: rc=$rc"
           grep -iE "leak|left|still running|run-tests:" leak.log | head -20
           echo "--- tail"; tail -15 leak.log
+      - name: what a Windows fix could use
+        shell: bash
+        continue-on-error: true
+        run: |
+          set +e
+          node -e 'setTimeout(()=>{},30000)' & NP=$!; sleep 2
+          echo "msys pid $NP, /proc winpid: $(cat /proc/$NP/winpid 2>&1)"
+          s=$(date +%s%N); powershell -NoProfile -Command "Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CreationDate | Measure-Object | Select-Object -ExpandProperty Count"; e=$(date +%s%N)
+          echo "MEASURED: Get-CimInstance Win32_Process took $(( (e - s) / 1000000 )) ms"
+          s=$(date +%s%N); tasklist /FO CSV /NH | wc -l; e=$(date +%s%N); echo "MEASURED: tasklist took $(( (e - s) / 1000000 )) ms"
+          s=$(date +%s%N); ps -W | wc -l; e=$(date +%s%N); echo "MEASURED: ps -W took $(( (e - s) / 1000000 )) ms"
+          ps -W | head -3
+          kill "$NP" 2>/dev/null
