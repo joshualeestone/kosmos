@@ -213,9 +213,8 @@ test('#1659 route FAIL-CLOSED: an unreadable launch file REFUSES instead of proc
     ctx.panesFile = nodePath.join(ctx.sb, 'panes.txt');
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
-    process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // as agentOn: jobPath names the file this platform's board reads
     // On Windows the folder sits where the stand-in Task Scheduler reads the task, so it is the scheduler that cannot answer
-    fs.mkdirSync(jobfix.jobPath('ghost'), { recursive: true });
+    fs.mkdirSync(jobfix.jobPathAt(ctx.launch, 'ghost'), { recursive: true });
     return dir;
   });
   assert.equal(r.code, 400, 'it must REFUSE, not proceed. body: ' + JSON.stringify(r.json));
