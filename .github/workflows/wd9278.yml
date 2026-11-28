@@ -1,0 +1,45 @@
+# #9278 MEASUREMENT ONLY, on branch angel-9278-never-merge (never merged, no PR).
+name: wd9278
+on:
+  push:
+    branches: ["angel-9278-never-merge"]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: tools Git Bash has
+        shell: bash
+        run: |
+          for t in ps pgrep pkill perl awk kill taskkill tasklist; do printf '%s: ' "$t"; command -v "$t" || echo ABSENT; done
+          echo "--- ps -A -o pid=,ppid= (head)"; ps -A -o pid=,ppid= 2>&1 | head -5 || true
+          echo "--- ps -W (head)"; ps -W 2>&1 | head -5 || true
+          node -e 'setTimeout(()=>{},20000)' & NP=$!; sleep 2
+          echo "--- a native node started from bash, pid $NP: ps -p"; ps -ww -o command= -p "$NP" 2>&1 || echo "ps -p: rc $?"
+          echo "--- pgrep -P $$"; pgrep -P $$ 2>&1 || echo "pgrep rc $?"
+          kill "$NP" 2>/dev/null || true
+      - name: watchdog on a hung file (limit 30 s)
+        shell: bash
+        continue-on-error: true
+        run: |
+          start=$(date +%s)
+          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 300 bash tools/run-tests.sh --only tools/wd9278/hang.test.js > wd.log 2>&1; rc=$?
+          echo "RESULT hang: rc=$rc seconds=$(( $(date +%s) - start )) (timeout 300 gives 124)"
+          grep -E "TIMED OUT|not found yet|watchdog|run-tests:" wd.log | head -20
+          echo "--- tail"; tail -15 wd.log
+      - name: leak guard on a green file that leaks a process
+        shell: bash
+        continue-on-error: true
+        run: |
+          timeout 300 bash tools/run-tests.sh --only tools/wd9278/leak.test.js > leak.log 2>&1; rc=$?
+          echo "RESULT leak: rc=$rc"
+          grep -iE "leak|left|still running|run-tests:" leak.log | head -20
+          echo "--- tail"; tail -15 leak.log
