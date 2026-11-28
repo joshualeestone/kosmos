@@ -3,7 +3,7 @@
 name: wincand-8378
 on:
   push:
-    branches: ["wincand-8378-never-merge"]
+    branches: ["angel4-8378-never-merge"]
 permissions:
   contents: read
 jobs:
@@ -28,6 +28,13 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}
           SHARDS: '8'
-          WINCAND_LIST: tools/wincand-8378-cluster1.txt
+          WINCAND_LIST: tools/wincand-8378-cluster4.txt
+          WINCAND_OUT: wincand-out
           WINCAND_DETAIL: '4000'
         run: node tools/wincand-8378.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wincand4-shard-${{ matrix.shard }}
+          path: wincand-out
+          if-no-files-found: warn

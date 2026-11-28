@@ -25,6 +25,7 @@ for (const file of mine) {
     cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], timeout: PER_FILE_MS, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
   });
   const out = `${run.stdout || ''}\n${run.stderr || ''}`;
+  if (process.env.WINCAND_OUT) { fs.mkdirSync(process.env.WINCAND_OUT, { recursive: true }); fs.writeFileSync(path.join(process.env.WINCAND_OUT, file.replace(/[\\/]/g, '__') + '.txt'), out); }
   const num = (k) => { const m = out.match(new RegExp(`^ℹ ${k} (\\d+)`, 'm')); return m ? Number(m[1]) : -1; };
   const failing = wt.failingTests(out, file);
   const killed = run.status === null;
