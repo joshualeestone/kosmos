@@ -20,7 +20,7 @@ jobs:
           node-version: '26'
       - name: probe
         shell: bash
-        run: bash tools/winleak-9278-probe.sh
+        run: bash tools/winleak-9278-probe2.sh
       - name: step 3 tests on real Windows processes
         if: always()
         shell: bash
