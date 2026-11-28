@@ -25,6 +25,10 @@ enum Conn {
         let name: String
         let signIn: Bool         // how === 'sign-in' (else a token)
         let state: State
+        // D2b2: the token door's slug (connectionsHeld's `connect`), for a token service a key can be pasted into.
+        // Only a slug the route's own pattern accepts ([a-z0-9-]+); Cloudflare's has a route of its own, not this one.
+        var slug: String? = nil
+        var takesKey: Bool { !signIn && slug != nil }
         var line: String {
             switch state {
             case .saved: return signIn ? Words.savedSignIn : Words.savedToken
@@ -63,9 +67,69 @@ enum Conn {
         let services = rows.compactMap { r -> Service? in
             guard let name = (r["name"] as? String).map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }), !name.isEmpty
             else { return nil }
-            return Service(name: name, signIn: r["how"] as? String == "sign-in", state: state(r["held"]))
+            let route = r["route"] as? String ?? ""
+            let connect = r["connect"] as? String ?? ""
+            // Only a door served at /api/svc/<slug> takes a key at /api/svc/<slug>/token (server.js); review the route.
+            let slug = route == "/api/svc/" + connect && connect.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil ? connect : nil
+            return Service(name: name, signIn: r["how"] as? String == "sign-in", state: state(r["held"]), slug: slug)
         }
         return .got(services)
+    }
+
+    // MARK: D2b2, a pasted key
+
+    enum SaveWords {
+        static let saving = "Checking the key with the service…"
+        static let saved = "Saved on your computer."
+        static let failed = "We could not save the key. Nothing was changed."
+        /* The board's remote_step_up sentence says to sign out "on this page", which is the board's; on the phone the
+           sign-out is the app's own. The other step-up refusals (still starting, a clock) read right anywhere. */
+        static let stepUp = "Saving a key from your phone needs a recent sign-in with your second step. Sign out of Kosmos+ in Settings, sign in again with your email code and authenticator code, then save it again."
+        static let field = "Paste the key"
+    }
+
+    // POST /api/svc/<slug>/token {"token": ...}, as the page's Connect. The server checks the key ONCE against the service
+    // (one metered call, on the person's own press) and saves it mode 600 (engine/tokendoor.js connect).
+    static func saveRequest(_ mac: Settings.Mac, slug: String, token: String) -> URLRequest? {
+        guard slug.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil,
+              let body = try? JSONSerialization.data(withJSONObject: ["token": token]) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/svc/\(slug)/token", relativeTo: mac.url)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.cachePolicy = .reloadIgnoringLocalCacheData
+        r.timeoutInterval = 30   // the server asks the service before it answers
+        r.httpShouldHandleCookies = false
+        r.setValue("\(Board.macCookieName)=\(mac.cookie)", forHTTPHeaderField: "Cookie")
+        r.setValue("same-origin", forHTTPHeaderField: Board.fetchSiteHeader)
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        return r
+    }
+
+    enum Saved: Equatable { case saved(String), refused(String) }
+
+    // 200: saved (with the account the service answered for, when it says). 400: the door's own refusal sentence. 403:
+    // a step-up refusal (the phone's sentence for remote_step_up, the board's for the rest) or the board's error.
+    // Anything else, or a sentence missing: nothing was changed, as far as the phone can tell.
+    static func saved(status: Int, data: Data) -> Saved {
+        let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        func say(_ k: String) -> String? { (obj[k] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
+        if status == 200, obj["held"] as? Bool == true {
+            if let who = say("who") { return .saved(SaveWords.saved + " It answered for " + who + ".") }
+            return .saved(SaveWords.saved)
+        }
+        if status == 400, let r = say("refused") { return .refused(sentence(r)) }
+        if status == 403, obj["code"] as? String == "remote_step_up" { return .refused(SaveWords.stepUp) }
+        if status == 403, let e = say("error") { return .refused(sentence(e)) }
+        return .refused(SaveWords.failed)
+    }
+
+    // The board's refusals are lower-case phrases ("paste the token first"); said alone they start with a capital and end
+    // with a full stop.
+    static func sentence(_ s: String) -> String {
+        guard let f = s.first else { return s }
+        let head = String(f).uppercased() + s.dropFirst()
+        return head.hasSuffix(".") || head.hasSuffix("?") || head.hasSuffix("!") ? head : head + "."
     }
 
     // The sample build's services: one of each state and both kinds.
