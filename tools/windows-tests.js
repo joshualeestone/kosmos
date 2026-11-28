@@ -59,8 +59,9 @@ const path = require('node:path');
 const cp = require('node:child_process');
 
 // Files without "win32" in their name that still speak about Windows behaviour. The engine ones
-// are named bare; root ones carry no prefix. Every test file that branches on a win32 HOST must
-// be selected here or excluded in HOST_BRANCH_EXCLUDED, or the Mac-side test goes red (#1777).
+// are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
+// (speaksWindows) is selected without a line here, so most entries below are now redundant and kept
+// for their notes; a line is NEEDED only for a file with no Windows signal left in its text.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
@@ -395,7 +396,7 @@ function forFiles(table, files) {
    (a hardcoded POSIX path, path.sep, skipOnWin32 imported under another name) are not read; ALSO names those. */
 const HOST_BRANCH = /process\.platform\s*[!=]==?\s*['"]win32['"]|['"]win32['"]\s*[!=]==?\s*process\.platform|O_NOFOLLOW\s*[!=]==?\s*undefined|\bskipOnWin32\(/;
 // Both spellings of the path: a require string ('../test-support/jobfixture') and path.join parts ('test-support', 'faketmux-win').
-const WINDOWS_FIXTURE = /test-support(?:\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)\b/;
+const WINDOWS_FIXTURE = /test-support(?:\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)(?![\w-])/;
 function speaksWindows(text) { return HOST_BRANCH.test(text) || WINDOWS_FIXTURE.test(text); }
 
 /* read(relPath) gives a file's text, so a file is selected by what it says (above). Without it only the names count,

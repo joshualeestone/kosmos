@@ -25,7 +25,14 @@ test fails on the Mac if a file is left out.
 
 ## Weakest premise
 That one green probe run means stable greens: each file ran once on the runner (run 46194298475). Timing-sensitive
-files may flake; FLAKY or KNOWN_RED is where they go when they do.
+files may flake; FLAKY or KNOWN_RED is where they go when they do. engine/windows-tests-1777.test.js was not in the
+probe: it joins by its own fixtures and runs on Windows first in this PR's run.
+
+## The required check
+The "CI must be green" rule (kosmos#6328) requires a check named exactly `windows` (read from the ruleset,
+2026-11-28). The shard jobs are "windows shard k", and a last job with id `windows` (no name of its own, needs the
+shards, if always()) is green only when every shard is. Without always() a failed shard skips it, and a skipped
+required check counts as passed.
 
 ## Measured
 Probe run 46194298475 (branch wintests-9286-never-merge, six shards, every candidate selected): of 456 candidate
