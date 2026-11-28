@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: the new test file, on Windows
+      - name: the two unskipped arms, on Windows
         shell: bash
-        run: node --test tools.run-tests-winwd-9278.test.js 2>&1 | grep -E "MEASURED|^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-300
+        run: |
+          node --test --test-name-pattern="prototype-chain provider name" server.runners.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test --test-name-pattern="#3745" server.projects.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
