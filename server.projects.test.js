@@ -24,7 +24,6 @@
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
 const SKIP_STATUS_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it asks /api/status whether the board still answers, and /api/status reads the roster from tmux, which this file stands in with test-support/fake-tmux.sh, a shell script Windows cannot run; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
-const SKIP_MSGLOG_WIN = require('./test-support/skip-on-win32').skipOnWin32('it replaces the message log with a folder to make it unreadable, and on Windows the log reader takes a folder for an empty log, so the refusal it checks is not given there (a product fix owed on kosmos#9279)');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -2885,7 +2884,7 @@ test('the room serves a plain-text tail for `kosmos room`, and says so when it c
   });
 });
 
-test('#3745: a room post can reply to another post in the same room, and only that', { skip: SKIP_MSGLOG_WIN }, async () => {
+test('#3745: a room post can reply to another post in the same room, and only that', async () => {
   reset();
   await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
     const first = await post(`/api/project/${project.id}/room`, { text: 'trial length is 14 days' });
@@ -2917,18 +2916,21 @@ test('#3745: a room post can reply to another post in the same room, and only th
     assert.equal(JSON.parse(across.body).delivery.state, 'could_not', across.body);
     const final = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
     assert.equal(final.length, rows.length, 'a reply to another room\'s post was posted');
-    // An unreadable record fails CLOSED: 200 with could_not, never a 500 and never a blind post.
-    const messages = require('./engine/messages');
-    const aside = messages.LOG + '.aside-3745';
-    fs.renameSync(messages.LOG, aside);
-    fs.mkdirSync(messages.LOG);
-    messages.resetForTests();
-    let blind;
-    try { blind = await post(`/api/project/${project.id}/room`, { text: 'while unreadable', reply_to: firstId }); }
-    finally { fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests(); }
-    assert.equal(blind.status, 200, blind.body);
-    assert.equal(JSON.parse(blind.body).delivery.state, 'could_not', blind.body);
-    assert.match(JSON.parse(blind.body).delivery.because, /could not check/);
+    // kosmos#8378: off Windows only; there the log reader takes a folder for an empty log (#9279).
+    if (process.platform !== 'win32') {
+      // An unreadable record fails CLOSED: 200 with could_not, never a 500 and never a blind post.
+      const messages = require('./engine/messages');
+      const aside = messages.LOG + '.aside-3745';
+      fs.renameSync(messages.LOG, aside);
+      fs.mkdirSync(messages.LOG);
+      messages.resetForTests();
+      let blind;
+      try { blind = await post(`/api/project/${project.id}/room`, { text: 'while unreadable', reply_to: firstId }); }
+      finally { fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests(); }
+      assert.equal(blind.status, 200, blind.body);
+      assert.equal(JSON.parse(blind.body).delivery.state, 'could_not', blind.body);
+      assert.match(JSON.parse(blind.body).delivery.because, /could not check/);
+    }
     const still = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
     assert.equal(still.length, rows.length, 'a reply was posted while the record could not be read');
   });
