@@ -7,7 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * the same limit as its timeout. It also pins run-tests.sh's default: `yarn test` runs everything.
  */
 
-const SKIP_WIN_EARLY_NODE = require('./test-support/skip-on-win32').skipOnWin32('it puts a stub node first on the PATH to watch what run-tests.sh runs, and on Windows run-tests.sh runs node first to read the schtasks rule (kosmos#7247) before it checks its arguments, so the stub sees that call first; noted on kosmos#9278');   // kosmos#8378
+const SKIP_WIN_EARLY_NODE = require('./test-support/skip-on-win32').skipOnWin32('it puts a stub node first on the PATH that exits 97, and on Windows run-tests.sh runs node to read the schtasks rule (kosmos#7247) before it checks KOSMOS_SHELL_PLATFORM, so the platform refusals meet the stub there first; noted on kosmos#9278');   // kosmos#8378
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -386,7 +386,7 @@ test('#6799: the list header states how many commands it lists (test.yml points 
   assert.notEqual(listed(off), sh.macOnly(text, all).size, 'CONTROL: a header one count off must not match');
 });
 
-test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost forward would turn the macOS job into all of test:shell, green)', { skip: SKIP_WIN_EARLY_NODE }, () => {
+test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost forward would turn the macOS job into all of test:shell, green)', () => {
   const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shard-6791-stub-'));
   const log = path.join(stub, 'argv.log');
   fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`, { mode: 0o755 });
@@ -399,11 +399,13 @@ test('#6791 review 2: run-tests.sh hands its platform to shell-shard.js (a lost 
         // hold this run past its timeout (as test-runner-scale-export-5727 runs it)
         KOSMOS_IGNORE_MACHINE_CLAIM: '1', KOSMOS_TESTS_IGNORE_SUITE: '1', KOSMOS_TESTS_IGNORE_HARNESS: '1', ...env }, encoding: 'utf8', timeout: 120000,
     });
-    assert.equal(r.status, 0, `${JSON.stringify(env)}: exit ${r.status}: ${r.stderr.slice(-400)}`);
+    assert.equal(r.status, 0, `${JSON.stringify(env)}: exit ${r.status}: ${String(r.stderr || '').slice(-400)}${r.error ? ' (' + r.error.message + ')' : ''}`);
     return fs.readFileSync(log, 'utf8').split('\n').filter((l) => /shell-shard\.js/.test(l));
   };
   try {
-    const shardJs = path.join(ROOT, 'tools', 'shell-shard.js');
+    // kosmos#8378: run-tests.sh is a Git Bash script on Windows and names the file in that form (/d/a/... for D:\\a\\...)
+    const native = path.join(ROOT, 'tools', 'shell-shard.js');
+    const shardJs = process.platform === 'win32' ? '/' + native[0].toLowerCase() + native.slice(2).replace(/\\/g, '/') : native;
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/1', KOSMOS_SHELL_PLATFORM: 'mac' }), [`${shardJs} run 1 1 mac`]);
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '2/2', KOSMOS_SHELL_PLATFORM: 'linux' }), [`${shardJs} run 2 2 linux`]);
     assert.deepEqual(seen({ KOSMOS_SHELL_SHARD: '1/2' }), [`${shardJs} run 1 2`], 'CONTROL: no platform, no fourth word');

@@ -1,7 +1,7 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
-const SKIP_FAKE_GH = require('./test-support/skip-on-win32').skipOnWin32('it stands in gh with a shell script, which Windows cannot run by name, so the board answers that GitHub is not connected; what it covers exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
+const SKIP_FAKE_GH = require('./test-support/skip-on-win32').skipOnWin32('it stands in gh with a shell script, which Windows cannot run by name, so the monitor cannot post through it (it says gh failed); the monitor can run on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
