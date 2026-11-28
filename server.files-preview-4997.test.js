@@ -11,7 +11,6 @@
 require('./test-support/tmpscope');
 const SKIP_PARITY_MAC = require('./test-support/skip-on-win32').skipOnWin32('its fixture is a macOS folder: a name Windows does not allow (the Icon file carriage return), two folders that differ only in case (one folder on Windows), and links made without a type');   // kosmos#8378
 const SKIP_CASE_BLIND = require('./test-support/skip-on-win32').skipOnWin32('it asks for a listed file in another case, which the board refuses off Windows and on Windows deliberately serves (paths are case-blind there, projects.sameListedPath)');   // kosmos#8378
-const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('it makes a file whose name holds a colon, which Windows reads as an alternate data stream');   // kosmos#8378
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -318,11 +317,12 @@ test('#4997 #1732: with the kernel O_NOFOLLOW taken away (as on Windows), a link
   assert.equal(got.because, 'that file changed while it was being read');
 });
 
-test('#4997 review 6: on Windows a name with a colon (an alternate data stream, photo.png:Zone.Identifier) is refused (CONTROL: the same file, a real name here, is served off Windows)', { skip: SKIP_WIN_NAME }, () => {
+test('#4997 review 6: on Windows a name with a colon (an alternate data stream, photo.png:Zone.Identifier) is refused (CONTROL: the same file, a real name here, is served off Windows)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-files-preview-ads-'));
   fs.writeFileSync(path.join(dir, 'photo.png:Zone.Identifier'), PNG);   // a legal file name on macOS and Linux
   const ask = () => projects.resolveListedFile(dir, 'photo.png:Zone.Identifier', 'here', { listed: true, maxDepth: 0 });
-  assert.equal(ask().ok, true, 'CONTROL: off Windows the file is listed and served');
+  // kosmos#8378: on Windows the write makes an alternate data stream and the refusal below is the real answer there
+  if (process.platform !== 'win32') assert.equal(ask().ok, true, 'CONTROL: off Windows the file is listed and served');
   const was = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
   let got;

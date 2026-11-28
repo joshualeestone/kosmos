@@ -7,7 +7,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * the same limit as its timeout. It also pins run-tests.sh's default: `yarn test` runs everything.
  */
 
-const SKIP_WIN_EARLY_NODE = require('./test-support/skip-on-win32').skipOnWin32('it puts a stub node first on the PATH that exits 97, and on Windows run-tests.sh runs node to read the schtasks rule (kosmos#7247) before it checks KOSMOS_SHELL_PLATFORM, so the platform refusals meet the stub there first; noted on kosmos#9278');   // kosmos#8378
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -321,13 +320,19 @@ test('the limit step fails loudly when the clock never started, instead of readi
   assert.equal(r.summary, '', 'no percentage may be reported without a clock');
 });
 
-test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', { skip: SKIP_WIN_EARLY_NODE }, (t) => {
+test('run-tests.sh refuses a bad part, a bad or misplaced shard, and node arguments to a shell run, first', (t) => {
   const { spawnSync } = require('node:child_process');
   /* Stub node and yarn that exit 97, first on the PATH: if a refusal were missing, the run would
      reach the suite and fail at once with 97, rather than run the real suite on this machine. */
   const stub = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'shard-4317-stub-'));
-  for (const bin of ['node', 'yarn']) fs.writeFileSync(path.join(stub, bin), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
-  const base = { ...process.env, PATH: stub + path.delimiter + process.env.PATH, GITHUB_ACTIONS: 'true' };
+  /* kosmos#8378: run-tests.sh reads the #7247 schtasks rule with `node -e` on Windows before its platform check, so
+     the stub hands a `-e` call to the real node; any other node call still exits 97. */
+  const realNode = process.execPath.replace(/\\/g, '/');
+  fs.writeFileSync(path.join(stub, 'node'), `#!/bin/sh\ncase "$1" in -e) exec "${realNode}" "$@" ;; esac\nexit 97\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(stub, 'yarn'), '#!/bin/sh\nexit 97\n', { mode: 0o755 });
+  // Windows names the variable Path; one PATH only, since two spellings in one environment are ambiguous there.
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toUpperCase() !== 'PATH'));
+  Object.assign(base, { PATH: stub + path.delimiter + (process.env.PATH || ''), GITHUB_ACTIONS: 'true' });
   delete base.KOSMOS_TEST_PART; delete base.KOSMOS_SHELL_SHARD; delete base.KOSMOS_TEST_PART_LOCAL; delete base.KOSMOS_SHELL_PLATFORM;
   t.after(() => fs.rmSync(stub, { recursive: true, force: true }));
   const cases = [

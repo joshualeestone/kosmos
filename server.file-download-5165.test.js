@@ -12,7 +12,6 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('it makes a file whose name holds a character Windows does not allow in a file name (* or a double quote)');   // kosmos#8378
-const SKIP_NO_FIFO = require('./test-support/skip-on-win32').skipOnWin32('it swaps the file for a FIFO made with /usr/bin/mkfifo, which Windows does not have');   // kosmos#8378
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -291,7 +290,7 @@ test('on a board that enforces its token, both download routes refuse without it
   }
 });
 
-test('#4997 + #5165: a file swapped for a link, or for a FIFO, at the download\'s own open is refused with no bytes (CONTROL: no swap downloads it)', { skip: SKIP_NO_FIFO }, async () => {
+test('#4997 + #5165: a file swapped for a link, or for a FIFO, at the download\'s own open is refused with no bytes (CONTROL: no swap downloads it)', async () => {
   const folder = fs.mkdtempSync(path.join(SANDBOX, 'projects', 'swap-'));
   const outside = fs.mkdtempSync(path.join(SANDBOX, 'outside-swap-'));
   fs.writeFileSync(path.join(outside, 'secret.pptx'), 'not yours');
@@ -301,7 +300,8 @@ test('#4997 + #5165: a file swapped for a link, or for a FIFO, at the download\'
   const realOpen = fs.open;
   for (const [what, swap] of [
     ['a link out of the folder', () => fs.symlinkSync(path.join(outside, 'secret.pptx'), target)],
-    ['a FIFO', () => require('node:child_process').execFileSync('/usr/bin/mkfifo', [target])],
+    // kosmos#8378: Windows has no FIFO (/usr/bin/mkfifo), so that swap is made off Windows only; the link swap runs everywhere.
+    ...(process.platform === 'win32' ? [] : [['a FIFO', () => require('node:child_process').execFileSync('/usr/bin/mkfifo', [target])]]),
   ]) {
     fs.writeFileSync(target, PPTX);
     const control = await dl();
