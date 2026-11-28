@@ -10,6 +10,7 @@
  *   node --test tools.run-tests-file-timeout-6668.test.js
  */
 require('./test-support/tmpscope');
+const SKIP_POSIX_GROUP = require('./test-support/skip-on-win32').skipOnWin32('it stops a hung file or the runner itself with POSIX signals to a process group (a perl setpgrp parent, kill to the group, pgrep), which Windows does not have; whether the watchdog works there is owed on kosmos#9278');   // kosmos#8378
 const test = require('node:test');
 /* A run this file starts must never start this file again (the same stand-down as tools.run-tests-only-4929). */
 if (process.env.KOSMOS_FILE_TIMEOUT_6668_INNER === '1') {
@@ -143,11 +144,11 @@ function timesOut(file, { also = [], extra = {} } = {}) {
   }
 }
 
-test('#6668 a file blocked in spawnSync is stopped at the limit, named, red, and leaves nothing running', () => {
+test('#6668 a file blocked in spawnSync is stopped at the limit, named, red, and leaves nothing running', { skip: SKIP_POSIX_GROUP }, () => {
   timesOut(HANG);
 });
 
-test('#6668 a file and child that ignore TERM are KILLed', () => {
+test('#6668 a file and child that ignore TERM are KILLed', { skip: SKIP_POSIX_GROUP }, () => {
   timesOut(STUBBORN);
 });
 
@@ -172,7 +173,7 @@ function shimRanTheSuite() {
 /* Behind the shim, the hanging file is still the one stopped and named. QUICK runs beside it and ends normally: if
    the watchdog watched the shim's children instead, it would stop the real node --test (the whole suite), named by
    its last argument, QUICK. */
-test('#6668 behind a non-exec node shim, a hanging file is still stopped and named, not the whole suite', () => {
+test('#6668 behind a non-exec node shim, a hanging file is still stopped and named, not the whole suite', { skip: SKIP_POSIX_GROUP }, () => {
   fs.rmSync(SHIM_LOG, { force: true });
   timesOut(HANG, { also: [QUICK], extra: shimEnv() });
   shimRanTheSuite();
@@ -282,7 +283,7 @@ test('#6668 a run whose watchdog could not start says the per-file limit was off
   }
 });
 
-test('#6668 the per-file limit scales with the load, is capped at 60 min by the scaling, and takes a larger N as set', () => {
+test('#6668 the per-file limit scales with the load, is capped at 60 min by the scaling, and takes a larger N as set', { skip: SKIP_POSIX_GROUP }, () => {
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '0', KOSMOS_TEST_FILE_TIMEOUT_MIN: '10' }), { label: '10 min', scale: 1 });
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '100000', KOSMOS_TEST_FILE_TIMEOUT_MIN: '10' }), { label: '40 min', scale: 4 });
   assert.deepEqual(limitSeen({ KOSMOS_FAKE_LOAD: '100000' }), { label: '60 min', scale: 4 }, 'the default 30 min at 4x must stop at the 60 min cap');
@@ -378,7 +379,7 @@ async function stoppedRunnerLeavesNoWatchdog(label, how, windowMs, extra = {}) {
    as the first is named. The watchdog must stop at its next check and never reach the second, so exactly one TIMED
    OUT line is printed. (Without the checks it would KILL the first after its grace and go on to the second.) */
 const STUB2 = hangFixture('stubborn2.test.js', true);
-test('#6668 a watchdog stopped while it is stopping one file does not go on to the next', async () => {
+test('#6668 a watchdog stopped while it is stopping one file does not go on to the next', { skip: SKIP_POSIX_GROUP }, async () => {
   assert.ok(KNOWS_ONLY, 'tools/run-tests.sh has no --only: not running it, since it would run the whole suite');
   fs.rmSync(PIDS, { force: true });
   // kosmos#9159: with the runner's own stop of its node tree off, so this arm tests the WATCHDOG's stop checks (with it
@@ -404,10 +405,10 @@ test('#6668 a watchdog stopped while it is stopping one file does not go on to t
 
 /* Liveness at any scale: the watchdog is gone after a TERM (the exit trap or the loop's own next look at its parent,
    as a pair; the exit trap alone is not proven by a test). */
-test('#6668 a runner sent TERM leaves no watchdog', async () => { await stoppedRunnerLeavesNoWatchdog('term', 'TERM', scaleBudget(7000)); });
+test('#6668 a runner sent TERM leaves no watchdog', { skip: SKIP_POSIX_GROUP }, async () => { await stoppedRunnerLeavesNoWatchdog('term', 'TERM', scaleBudget(7000)); });
 /* This arm guards the PAIR (the exit trap or the normal stop after node): on a Ctrl-C bash outlives node and stops
    the watchdog normally, so it stays green with the trap's stop removed. */
-test('#6668 a runner stopped by Ctrl-C (INT to its group) leaves no watchdog', async () => { await stoppedRunnerLeavesNoWatchdog('int', 'INT', scaleBudget(1000)); });
+test('#6668 a runner stopped by Ctrl-C (INT to its group) leaves no watchdog', { skip: SKIP_POSIX_GROUP }, async () => { await stoppedRunnerLeavesNoWatchdog('int', 'INT', scaleBudget(1000)); });
 /* The same, with yarn's own `node` first on PATH (an exec of node by its full path, as `yarn test` puts there), so
    node --test reads by its full path. The arm proves the wrapper was in the path: the runner's child is node by the
    full path this test's node runs from. */
@@ -415,7 +416,7 @@ const EXEC_DIR = fs.mkdtempSync(path.join(DIR, 'execnode-'));
 /* The path in single quotes, each ' in it written as '\\'' (sh expands nothing inside single quotes). */
 const shQuote = (v) => "'" + String(v).replace(/'/g, "'\\''") + "'";
 fs.writeFileSync(path.join(EXEC_DIR, 'node'), `#!/bin/sh\n\nexec ${shQuote(process.execPath)} "$@"\n`, { mode: 0o755 });
-test('#6668 behind yarn\'s node (an exec by full path), a runner sent TERM still leaves no watchdog', async () => {
+test('#6668 behind yarn\'s node (an exec by full path), a runner sent TERM still leaves no watchdog', { skip: SKIP_POSIX_GROUP }, async () => {
   const { nodeCmd } = await stoppedRunnerLeavesNoWatchdog('term-execnode', 'TERM', scaleBudget(7000), { PATH: EXEC_DIR + ':' + process.env.PATH });
   assert.ok(nodeCmd.startsWith(process.execPath + ' --test '), 'node --test did not run by its full path, so this arm tested no wrapper: ' + nodeCmd);
 });

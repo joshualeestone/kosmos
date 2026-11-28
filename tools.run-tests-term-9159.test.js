@@ -10,7 +10,7 @@
  *   node --test tools.run-tests-term-9159.test.js
  */
 require('./test-support/tmpscope');
-const SKIP_POSIX_SIGNALS = require('./test-support/skip-on-win32').skipOnWin32('it sends SIGTERM to tools/run-tests.sh and its process group and checks what is left running, which needs POSIX signals and process groups');   // kosmos#8378
+const SKIP_POSIX_SIGNALS = require('./test-support/skip-on-win32').skipOnWin32('it sends SIGTERM to tools/run-tests.sh and its process group and checks what is left running, which needs POSIX signals and process groups; whether that works on Windows is owed on kosmos#9278');   // kosmos#8378
 const test = require('node:test');
 /* A run this file starts must never start this file again (the same stand-down as tools.run-tests-file-timeout-6668). */
 if (process.env.KOSMOS_TERM_9159_INNER === '1') {
