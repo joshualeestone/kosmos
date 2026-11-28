@@ -42,7 +42,10 @@ test('off Windows it does nothing: no seam installed, and a board child keeps it
   assert.equal(jobArgs[0], '--require');
   assert.ok(fs.existsSync(jobArgs[1]), 'the preload the Windows argv names does not exist: ' + jobArgs[1]);
   assert.match(fs.readFileSync(jobArgs[1], 'utf8'), /\.useJobStore\(\)/, 'the preload no longer installs the stand-in');
-  // jobPathAt sets the launch folder for the call only, and puts back what was there (or its absence)
+});
+
+test('jobfixture.jobPathAt sets the launch folder for the call only, and puts back what was there (or its absence)', () => {
+  const job = require('./test-support/jobfixture');
   const had = process.env.AGENT_WORKFORCE_LAUNCH;
   try {
     delete process.env.AGENT_WORKFORCE_LAUNCH;

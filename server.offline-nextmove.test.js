@@ -99,7 +99,7 @@ function boardWithStoppedAgent({ job, named = true }) {
       AGENT_WORKFORCE_DATA: nodePath.join(sb, 'data'),
       AGENT_WORKFORCE_WORKERS: nodePath.join(sb, 'workers'),
       AGENT_WORKFORCE_LAUNCH: launch,
-      // #5500: the unit folder jobPath wrote to; a sandbox without one refuses every systemd call.
+      // #5500: the unit folder jobPathAt wrote to; a sandbox without one refuses every systemd call.
       AGENT_WORKFORCE_SYSTEMD_DIR: nodePath.join(launch, 'systemd', 'user'),
       AGENT_WORKFORCE_PROJECTS: nodePath.join(sb, 'projects'), // sandboxed whole (#634)
     },

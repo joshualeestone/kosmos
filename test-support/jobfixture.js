@@ -523,7 +523,7 @@ function jobPath(name, worldId) {
 /** Where a board whose sandbox is `launchDir` (its AGENT_WORKFORCE_LAUNCH, with no AGENT_WORKFORCE_SYSTEMD_DIR) keeps the
     agent's job: the plist in launchDir on macOS, the unit in launchDir/systemd/user on Linux (linuxjob.defaultSystemdDir).
     For tests that hand the sandbox only to a child board. The folder is made. On Windows this is still the plist path,
-    which no Windows board reads: there, set AGENT_WORKFORCE_LAUNCH, use jobPath, and start the child with childArgs().
+    which no Windows board reads: there, use jobPathAt and start the child with childArgs().
     The name comes from THIS process's world (KOSMOS_WORLD, unless worldId is given), so the child board must inherit
     that variable to look for the same file. */
 function jobPathIn(launchDir, name, worldId) {
@@ -583,8 +583,9 @@ function systemdStub() {
   return answer;
 }
 
-/** kosmos#9262: jobPath for a sandbox whose launch folder is `launchDir`, for a test that hands that sandbox to a child
-    board: AGENT_WORKFORCE_LAUNCH is set only for the call and put back after, so it does not outlive the sandbox. */
+/** kosmos#9262: jobPath with AGENT_WORKFORCE_LAUNCH set to `launchDir` for the call only, then put back, for a test that
+    hands that sandbox to a child board. It resolves as jobPath does, so on Linux an AGENT_WORKFORCE_SYSTEMD_DIR already
+    set in this process wins over `launchDir`. */
 function jobPathAt(launchDir, name, worldId) {
   const had = Object.prototype.hasOwnProperty.call(process.env, 'AGENT_WORKFORCE_LAUNCH');
   const was = process.env.AGENT_WORKFORCE_LAUNCH;
