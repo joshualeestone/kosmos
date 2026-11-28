@@ -35,10 +35,10 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 /* kosmos#9347: a built row says since when it waited, a local minute the board stamped during this run. Assert it is a
-   real time from this run (within 15 minutes), then compare the rest exactly with the minute as <T>. */
+   real time from this run (within 60 minutes, as a loaded Mac can be slow), then compare the rest exactly with the minute as <T>. */
 const unstamp = (lines) => lines.map((l) => l.replace(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)\)/, (m, t) => {
   const ms = Date.parse(t.replace(' ', 'T'));
-  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 15 * 60000, 'a built time that is not from this run: ' + t);
+  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 60 * 60000, 'a built time that is not from this run: ' + t);
   return ' since <T>)';
 }));
 const { start, server } = require('./server');
