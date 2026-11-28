@@ -9,8 +9,9 @@
  *   node --test server.files-preview-4997.test.js
  */
 require('./test-support/tmpscope');
+const SKIP_PARITY_MAC = require('./test-support/skip-on-win32').skipOnWin32('its fixture is a macOS folder: a name Windows does not allow (the Icon file carriage return), two folders that differ only in case (one folder on Windows), and links made without a type');   // kosmos#8378
 const SKIP_CASE_BLIND = require('./test-support/skip-on-win32').skipOnWin32('it asks for a listed file in another case, which the board refuses off Windows and on Windows deliberately serves (paths are case-blind there, projects.sameListedPath)');   // kosmos#8378
-const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('it makes a file whose name Windows does not allow (a colon, which Windows reads as an alternate data stream, or the carriage return in the macOS Icon file)');   // kosmos#8378
+const SKIP_WIN_NAME = require('./test-support/skip-on-win32').skipOnWin32('it makes a file whose name holds a colon, which Windows reads as an alternate data stream');   // kosmos#8378
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -330,7 +331,7 @@ test('#4997 review 6: on Windows a name with a colon (an alternate data stream, 
   assert.match(got.because, /not a file in here/);
 });
 
-test('#4997 review 9 (parity): the routes accept exactly the files listFiles lists, flat and walked, but for a name with a backslash, which openFile\'s shape gate refuses on every route (the card: safe) (CONTROL: the depths swapped disagree)', { skip: SKIP_WIN_NAME }, () => {
+test('#4997 review 9 (parity): the routes accept exactly the files listFiles lists, flat and walked, but for a name with a backslash, which openFile\'s shape gate refuses on every route (the card: safe) (CONTROL: the depths swapped disagree)', { skip: SKIP_PARITY_MAC }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-files-preview-parity-'));
   const put = (rel, body = 'x') => { fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true }); fs.writeFileSync(path.join(dir, rel), body); };
   for (const rel of ['top.png', 'Icon\r', 'Thumbs.db', '~$doc.docx', '~WRL0001.tmp', '.hidden', 'build', 'a/one.png', 'a/b/two.png', 'a/b/c/three.png',
