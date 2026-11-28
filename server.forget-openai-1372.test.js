@@ -59,7 +59,7 @@ function board(seed) {
     });
   `;
 
-  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...require('./test-support/jobfixture').childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -165,7 +165,8 @@ test('#1372 route FAIL-CLOSED: an unreadable launch file REFUSES instead of proc
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // a DIRECTORY where the launch file belongs: readFileSync throws on it
-    fs.mkdirSync(jobfix.jobPathIn(ctx.launch, 'ghost'), { recursive: true });
+    process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // jobPath names the file this platform's board reads
+    fs.mkdirSync(jobfix.jobPath('ghost'), { recursive: true });
     return dir;
   });
 
@@ -194,7 +195,8 @@ test('#1372 route FAIL-CLOSED: a MALFORMED plist also refuses, not just an unrea
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // A REAL, READABLE file that is not a plist Kosmos can parse.
-    fs.writeFileSync(jobfix.jobPathIn(ctx.launch, 'ghost'),
+    process.env.AGENT_WORKFORCE_LAUNCH = ctx.launch;   // jobPath names the file this platform's board reads
+    fs.writeFileSync(jobfix.jobPath('ghost'),
       '<?xml version="1.0"?>\n<plist><dict></dict></plist>\n');
     return dir;
   });
