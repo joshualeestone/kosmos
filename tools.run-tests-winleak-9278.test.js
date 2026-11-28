@@ -190,6 +190,16 @@ test('#9278 CONTROL: when the second snapshot still shows the orphan, it is acte
   assert.match(r.stdout, /rc=1/, 'a leftover process seen twice must fail the check');
 });
 
+test('#9278: a snapshot line whose first four fields are not numbers is no row (a command line holding a newline)', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-nl-'));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-ps3-'));
+  fs.writeFileSync(path.join(bin, 'powershell'), '#!/bin/sh\nprintf \'%s\\n\' "4242 x 9 9 C:\\\\node.exe ' + dir + '/stub.js"\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
+  const r = lib('leak_process_check_win "$R"; echo "rc=$?"', { R: dir, PATH: bin + ':/usr/bin:/bin' });
+  assert.match(r.stdout, /rc=0/, r.stdout + r.stderr);
+  assert.doesNotMatch(r.stdout, /process 4242/, 'a malformed line was judged as a row');
+});
+
 test('#9278: the root forms are lower case with no trailing slash, as given and as pwd -P reads them', { skip: NO_BASH }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-'));
   const given = WIN ? spawnSync('cygpath', ['-u', dir], { encoding: 'utf8' }).stdout.trim() : dir;
@@ -282,7 +292,7 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-own-'));
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
-  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_own_node_cmd'),
+  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_cmd'),
     // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
     // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
     'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',
