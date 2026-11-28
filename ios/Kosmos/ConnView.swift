@@ -165,14 +165,19 @@ struct ConnView: View {
         key = ""   // the key leaves the field as it is sent (review 1: only once it really is)
         saving = s.name
         Conn.inFlight.insert(flight)
-        defer { Conn.inFlight.remove(flight) }
+        defer { Conn.inFlight.remove(flight) }   // every exit, a cancelled or thrown request included
         let token = UUID()
         saveToken = token
         let sentTo = mac.url
         let answer = try? await Self.http.data(for: request)
+        // Review 4: the server has answered, so the key is no longer "being checked", even while the list re-reads.
+        Conn.inFlight.remove(flight)
         // Review 2: only this save may end itself. A computer switch has already reset the screen, and a newer save on
-        // the new computer must keep its own "saving".
-        guard saveToken == token, self.mac?.url == sentTo else { return }
+        // the new computer must keep its own "saving". Review 4: back on the same computer, the list still shows the receipt.
+        guard saveToken == token, self.mac?.url == sentTo else {
+            if self.mac?.url == sentTo { await read() }
+            return
+        }
         saving = nil
         let status = (answer?.1 as? HTTPURLResponse)?.statusCode ?? 0
         switch Conn.saved(status: status, data: answer?.0 ?? Data()) {
