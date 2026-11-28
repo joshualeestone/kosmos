@@ -7,8 +7,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * query that failed) was promised a self-start too. Only a job Kosmos saw ('yes') gets the promise; 'unknown' says
  * Kosmos could not tell; 'no' says neither.
  *
- * The answer jobPresence gives is set in the board child itself (the module the board reads it through), so each arm
- * asks the real server for the row and the platform's own job lookup decides nothing here. server.offline-nextmove
+ * The answer jobPresence (and jobMissing, to agree with it) gives is set in the board child itself, the module the board
+ * reads it through, so each arm asks the real server for the row and the platform's own job lookup decides nothing here.
+ * Not pinned: a job that is unknown AND switched off; the switched-off sentence comes first there, as before this card. server.offline-nextmove
  * covers 'yes' and 'no' through a real job file.
  */
 
@@ -37,8 +38,11 @@ function stoppedRow(presence) {
   const script = `
     const http = require('node:http');
     const create = require(${JSON.stringify(nodePath.join(REPO, 'engine', 'create.js'))});
+    // every job question the board asks through create gets the same answer (jobMissing reads its own module's
+    // jobPresence, not this export, so it is set to agree), and none reaches this machine's launchd, systemd or
+    // Task Scheduler
     create.jobPresence = () => ${JSON.stringify(presence)};
-    // nothing here may ask the machine running the suite what its launchd or systemd holds
+    create.jobMissing = () => ${JSON.stringify(presence === 'no')};
     create.setRunner(() => ({ ok: true, stdout: '' }));
     require(${JSON.stringify(nodePath.join(REPO, 'engine', 'linuxjob.js'))}).setRunnerForTests(() => ({ ok: false, code: 1, stdout: '', because: 'test child: no real systemd' }));
     const app = require(${JSON.stringify(nodePath.join(REPO, 'server.js'))});
