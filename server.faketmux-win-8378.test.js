@@ -32,6 +32,14 @@ test('off Windows it does nothing: no seam installed, and a board child keeps it
   const args = win.childArgs('win32');
   assert.equal(args[0], '--require');
   assert.ok(fs.existsSync(args[1]), 'the preload the Windows argv names does not exist: ' + args[1]);
+  // kosmos#9262: the same for jobfixture's preload, which installs its stand-in Task Scheduler in a board child
+  const job = require('./test-support/jobfixture');
+  assert.deepEqual(job.childArgs('darwin'), []);
+  assert.deepEqual(job.childArgs('linux'), []);
+  const jobArgs = job.childArgs('win32');
+  assert.equal(jobArgs[0], '--require');
+  assert.ok(fs.existsSync(jobArgs[1]), 'the preload the Windows argv names does not exist: ' + jobArgs[1]);
+  assert.match(fs.readFileSync(jobArgs[1], 'utf8'), /\.useJobStore\(\)/, 'the preload no longer installs the stand-in');
 });
 
 test('asked to act as Windows, it answers what fake-tmux.sh answers, from the same files and defaults', () => {
