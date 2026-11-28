@@ -581,4 +581,10 @@ function systemdStub() {
   return answer;
 }
 
-module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch };
+/** kosmos#9262: for a board a test starts as a child process: on Windows, the node arguments that load
+    test-support/jobfixture-preload.js, which installs the stand-in Task Scheduler in that child; elsewhere none. */
+function childArgs(platform = process.platform) {
+  return platform === 'win32' ? ['--require', path.join(__dirname, 'jobfixture-preload.js')] : [];
+}
+
+module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch, childArgs };
