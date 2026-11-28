@@ -131,7 +131,7 @@ test('--only runs the named file with the suite\'s environment and guards', () =
   assert.equal(e.codexHome, null, 'an inherited CODEX_HOME reached the test');
   assert.equal(e.tokenOnly, null, 'an inherited KOSMOS_AGENT_TOKEN_ONLY reached the test');
   // kosmos#8378: either separator, so the same check reads a Windows path
-  assert.ok(String(e.tmpdir).startsWith(PLAIN_TMP + path.sep + 'kt') && /[\\/]kt\d+$/.test(e.tmpdir), 'the test did not get the run\'s own temp root: ' + e.tmpdir);
+  assert.ok(String(e.tmpdir).startsWith(PLAIN_TMP + path.sep + 'kt') && (process.platform === 'win32' ? /\\kt\d+$/ : /\/kt\d+$/).test(e.tmpdir), 'the test did not get the run\'s own temp root: ' + e.tmpdir);
   assert.match(e.guards, /launch-guard\.js/);
   assert.match(e.guards, /tool-guard\.js/);
   assert.match(r.out, /tests 1\b/, 'more than the named file ran');

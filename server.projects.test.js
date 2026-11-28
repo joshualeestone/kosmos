@@ -23,7 +23,7 @@
    leak check then saw aw-projects-*. The exit sweep runs after every in-process timer; a child process that outlives
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
-const SKIP_STATUS_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it asks /api/status whether the board still answers, and /api/status reads the roster from tmux, which this file stands in with test-support/fake-tmux.sh, a shell script Windows cannot run; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
+const SKIP_STATUS_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it asks /api/status whether the board still answers, and with the server loaded as a module (not started as the board) /api/status reads the roster through tmux, which this file stands in with test-support/fake-tmux.sh, a shell script Windows cannot run; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -2884,7 +2884,7 @@ test('the room serves a plain-text tail for `kosmos room`, and says so when it c
   });
 });
 
-test('#3745: a room post can reply to another post in the same room, and only that', async () => {
+test('#3745: a room post can reply to another post in the same room, and only that', async (t) => {
   reset();
   await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
     const first = await post(`/api/project/${project.id}/room`, { text: 'trial length is 14 days' });
@@ -2917,7 +2917,8 @@ test('#3745: a room post can reply to another post in the same room, and only th
     const final = JSON.parse((await req(`/api/project/${project.id}/room`)).body).rows.filter((r) => r.kind === 'post');
     assert.equal(final.length, rows.length, 'a reply to another room\'s post was posted');
     // kosmos#8378: off Windows only; there the log reader takes a folder for an empty log (#9279).
-    if (process.platform !== 'win32') {
+    if (process.platform === 'win32') t.diagnostic('the unreadable-record arm is left out on Windows, where the message log reader takes a folder for an empty log (kosmos#9279)');
+    else {
       // An unreadable record fails CLOSED: 200 with could_not, never a 500 and never a blind post.
       const messages = require('./engine/messages');
       const aside = messages.LOG + '.aside-3745';
