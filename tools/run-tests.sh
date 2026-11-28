@@ -386,8 +386,7 @@ rt_wd_loop_win() {
       fi
     elif ! kill -0 "$node" 2>/dev/null; then
       # One #7257 chunk ended: the next starts as another node --test under the runner, so look for it.
-      node=""; nodew=""; looks=0
-      continue
+      return 0   # CONTROL: the iteration-1 behaviour, ends with the first chunk
     else
       old="$(rt_wd_snap_win | awk -v n="$nodew" -v lim="$RT_FILE_TIMEOUT_S" '$2 == n && $3 >= lim && tolower($0) ~ /node(\.exe)?"? /')"
       while IFS= read -r row; do
