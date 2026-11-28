@@ -186,9 +186,10 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
   const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'),
-    // Counted from a snapshot taken first (a piped grep would count itself), and only node's own rows.
-    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | grep -i -F -- "hang.test.js" | grep -c -i -- "node" || true; }',
-    'node --test "$HANG" >/dev/null 2>&1 & N=$!',
+    // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
+    // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
+    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), "hang.test.js") { n++ } END { print n + 0 }\'; }',
+    'node --test "$HANG" > "$NLOG" 2>&1 & N=$!',
     // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
     'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',
     'echo "before=$(count)"',
@@ -197,8 +198,10 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
     'rt_stop_own_node_win 2>&1; sleep 1',
     'echo "after=$(count)"',
   ].join('\n');
-  const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env: { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/') }, timeout: 120000 });
-  assert.match(r.stdout, /before=[2-9]/, 'node --test and its file did not both start: ' + r.stdout + r.stderr);
+  const nlog = path.join(dir, 'node.log');
+  const r = spawnSync('bash', ['-c', body], { encoding: 'utf8', env: { ...process.env, HANG: path.join(dir, 'hang.test.js').replace(/\\/g, '/'), NLOG: nlog.replace(/\\/g, '/') }, timeout: 120000 });
+  const said = fs.existsSync(nlog) ? fs.readFileSync(nlog, 'utf8').slice(0, 2000) : '(no node log)';
+  assert.match(r.stdout, /before=[2-9]/, 'node --test and its file did not both start: ' + r.stdout + r.stderr + '\nnode said: ' + said);
   assert.match(r.stdout, /run-tests: stopped process \d+ this run was still running when it was ended: .* \(#9159\)/, r.stdout);
   assert.match(r.stdout, /after=0/, 'node --test or its file is still running: ' + r.stdout);
 });
