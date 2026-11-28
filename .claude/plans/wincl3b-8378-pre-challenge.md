@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: wincl3b-8378
-diff_hash: 2a1f8b0b76b65c11065b1a40ca718334890581dbeaf0e8246b3741f79a5186b3
+diff_hash: b57cd28f92841c97b468353a5e0e18ffc756576b28fbea310c8dad96ec27fff4
 validation: passed
 subdir_audit: passed
 timestamp: 2026-11-28T20:53:53Z
@@ -42,3 +42,9 @@ install.this-computer-1290, receipt-5153, projects and reporthook (329 pass, 0 f
 - e18498e5c9 (slice 1 into slice 2): kept main's #9263 receipt fix; carried over only receipt-5153's
   fs.realpathSync.native linked-folder arm, which the Windows job needs; ALSO and ALSO_ROOT keep both sides.
 - 4cd5e67119 (main): HOST_BRANCH_EXCLUDED keeps this slice's side (reporthook and projects run on Windows now).
+
+## Change after review and validation
+
+- 7d7e15dff1 restores one line of reviewed commit 7b83b5f010 that the slice 1 merge dropped: receipt-5153's closed-task
+  arm expects path.join('src', 'a.js'), not 'src/a.js'. Found by this PR's Windows job (1 red file of 386). It is a
+  test expectation only, identical on the Mac (34 pass, 0 fail there); the PR's Windows job is what can show it.
