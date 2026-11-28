@@ -349,14 +349,17 @@ test('the workflow runs this script on Windows, on PRs and pushes to main, and c
   // The repository's "CI must be green" rule (kosmos#6328) requires a check named exactly `windows`. The shard jobs
   // carry other names, so a job with id `windows` and no name of its own must report all of them, and fail unless
   // every shard passed (a failed, cancelled or skipped shard).
-  const agg = wf.slice(wf.search(/^ {2}windows:$/m));
   assert.ok(/^ {2}windows:$/m.test(wf), 'no job named windows: the required check would never report');
+  const agg = wf.slice(wf.search(/^ {2}windows:$/m));
   assert.match(agg, /^ {4}needs: shard$/m);
   assert.match(agg, /^ {4}if: always\(\)$/m, 'without always() a failed shard SKIPS it, and a skipped required check reads as passed');
   assert.match(agg, /test "\$\{\{ needs\.shard\.result \}\}" = success/);
   assert.doesNotMatch(agg, /^ {4}name:/m, 'a name of its own would rename the required check');
   assert.match(wf, /^ {4}name: windows shard \$\{\{ matrix\.shard \}\}$/m, 'a shard job named windows would collide with the required check');
-  const minutes = Number(wf.match(/timeout-minutes: (\d+)/)[1]);
+  // The shard job's own timeout, read from its block (the jobs section up to the `windows` job), not the first in the file.
+  const shardJob = wf.slice(wf.search(/^ {2}shard:$/m), wf.search(/^ {2}windows:$/m));
+  assert.ok(/^ {2}shard:$/m.test(wf) && shardJob.length > 0, 'no shard job before the windows job');
+  const minutes = Number(shardJob.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
   // timeout-minutes also covers checkout (full history) and setup-node, before the script's clock
   // starts; 5 minutes is allowed for them.
   const SETUP_ALLOWANCE_MS = 5 * 60000;
