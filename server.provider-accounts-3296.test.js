@@ -11,6 +11,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.provider-accounts-3296.test.js
  */
+const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -174,7 +175,7 @@ test('DELETE gemini (forget): renames the account aside; DELETE with remove:true
   assert.equal(fs.existsSync(dir2), false, 'the account dir and its key are gone');
 });
 
-test('DELETE grok: a name-shaped non-account is refused (defence in depth on a dir-renaming endpoint)', async () => {
+test('DELETE grok: a name-shaped non-account is refused (defence in depth on a dir-renaming endpoint)', { skip: SKIP_FAKE_TMUX }, async () => {
   const bogus = nodePath.join(SANDBOX, '.grok-notanaccount');
   fs.mkdirSync(bogus, { recursive: true });
   const r = await del('/api/accounts/grok', { dir: bogus });

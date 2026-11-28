@@ -23,6 +23,7 @@
    leak check then saw aw-projects-*. The exit sweep runs after every in-process timer; a child process that outlives
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
+const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -3488,7 +3489,7 @@ test('a project records who asked for it, and a process runaway is paused while 
   assert.equal(stored.made.via, 'process');
 });
 
-test('the first agent brings its own home, once, and never regrows a removed one (#166)', async () => {
+test('the first agent brings its own home, once, and never regrows a removed one (#166)', { skip: SKIP_FAKE_TMUX }, async () => {
   reset();
   const projectsEngine = require('./engine/projects');
   const fsx = require('node:fs');
@@ -3546,7 +3547,7 @@ test('the first agent brings its own home, once, and never regrows a removed one
     'the removed seed came back');
 });
 
-test('#732: the first agent is not born stale: its home exists before it does and rides into the creation, so the block is composed at birth', async () => {
+test('#732: the first agent is not born stale: its home exists before it does and rides into the creation, so the block is composed at birth', { skip: SKIP_FAKE_TMUX }, async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');
@@ -3582,7 +3583,7 @@ test('#732: the first agent is not born stale: its home exists before it does an
   assert.ok(src.slice(callAt, callAt + 1600).includes('projects: projectsToJoin,'), 'the creation is not handed the list the seed pushed into');
 });
 
-test('#2279: first-run completion seeds the welcome home even with no agent created through Kosmos', async () => {
+test('#2279: first-run completion seeds the welcome home even with no agent created through Kosmos', { skip: SKIP_FAKE_TMUX }, async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');
