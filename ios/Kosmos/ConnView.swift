@@ -57,7 +57,7 @@ struct ConnView: View {
             if shownURL != mac?.url {
                 shownURL = mac?.url
                 load = .reading
-                keyFor = nil; key = ""; said = nil
+                keyFor = nil; key = ""; said = nil; saving = nil   // review 1: a save to the old computer holds nothing here
                 generation += 1
             }
             await read()
@@ -107,7 +107,7 @@ struct ConnView: View {
     @ViewBuilder private func keyArea(_ s: Conn.Service) -> some View {
         if keyFor == s.name {
             SecureField(Conn.SaveWords.field, text: $key)
-                .textContentType(.password)
+                // Review 1: no content type, so no password AutoFill (a saved website password must not go out as a key).
                 .autocorrectionDisabled(true)
                 .textInputAutocapitalization(.never)
                 .disabled(saving != nil)
@@ -136,13 +136,15 @@ struct ConnView: View {
 
     @MainActor private func save(_ s: Conn.Service) async {
         guard saving == nil, let slug = s.slug else { return }
-        let typed = key
-        key = ""   // the key leaves the field as it is sent
         if sample {
-            said = (s.name, Conn.SaveWords.saved, true); keyFor = nil
+            key = ""; said = (s.name, Conn.SaveWords.saved, true); keyFor = nil
             return
         }
-        guard let mac, mac.url == shownURL, let request = Conn.saveRequest(mac, slug: slug, token: typed) else { return }
+        guard let mac, mac.url == shownURL, let request = Conn.saveRequest(mac, slug: slug, token: key) else {
+            said = (s.name, Conn.SaveWords.failed, false)   // review 1: never a silent press
+            return
+        }
+        key = ""   // the key leaves the field as it is sent (review 1: only once it really is)
         saving = s.name
         let sentTo = mac.url
         let answer = try? await Self.http.data(for: request)
