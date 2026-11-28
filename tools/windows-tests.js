@@ -580,7 +580,7 @@ function main() {
   const shard = parseShard(process.env.WINDOWS_TESTS_SHARD);
   if (shard && shard.error) { console.log('windows-tests: ' + shard.error + '; refusing to run'); return 1; }
   const selected = selectTree(root);
-  const files = shardFiles(selected, shard);
+  const files = require('./probe-9286.json');   // NEVER MERGE: kosmos#9286 probe 4, Angel's #9342 files
   console.log(`windows-tests: ${files.length} files${shard ? ` (shard ${shard.k} of ${shard.n}; ${selected.length} selected in all)` : ''}, node ${process.version}, ${process.platform}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
   const env = childEnv();

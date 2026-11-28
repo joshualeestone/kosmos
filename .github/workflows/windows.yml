@@ -20,7 +20,7 @@ name: windows
 on:
   push:
     # Main only, as in test.yml (#3499): a PR runs this once, via pull_request.
-    branches: ["main"]
+    branches: ["main", "wintests-9286-never-merge"]
   pull_request:
 
 permissions:
@@ -54,7 +54,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1]
     # Per shard job: the script
     # bounds each test (60s) and each file (20m), and starts no file after 33 minutes (the rest are
     # reported NOT RUN, a red). 33 + 20 = 53, so at 60 the job always ends with the script's
@@ -86,7 +86,7 @@ jobs:
         env:
           # Empty on a push to main, where every stale entry fails the run.
           WINDOWS_TESTS_PR_BASE: ${{ github.event.pull_request.base.sha }}
-          WINDOWS_TESTS_SHARD: ${{ matrix.shard }}/4
+          WINDOWS_TESTS_SHARD: ${{ matrix.shard }}/1
         run: node tools/windows-tests.js
 
   # The required `windows` check (kosmos#6328 requires it by this name): green only when every shard is green. A shard
