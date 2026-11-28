@@ -24,7 +24,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * server.socket-split.test.js does.
  */
 
-const SKIP_SH_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const store = require('./engine/store');
 const assert = require('node:assert/strict');
@@ -48,7 +47,8 @@ function boardWithStoppedAgent({ job, named = true }) {
   fs.writeFileSync(nodePath.join(profiles, 'quiet.json'),
     JSON.stringify(named ? { role: 'Researcher', displayName: 'Quiet' } : { role: 'Researcher' }));
   if (job) {
-    fs.writeFileSync(jobfix.jobPathIn(launch, 'quiet'),
+    process.env.AGENT_WORKFORCE_LAUNCH = launch;   // jobPath names the file this platform's board reads
+    fs.writeFileSync(jobfix.jobPath('quiet'),
       jobfix.jobFor('quiet', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
   }
   const bin = nodePath.join(sb, 'bin');
@@ -87,7 +87,7 @@ function boardWithStoppedAgent({ job, named = true }) {
       });
     });
   `;
-  const out = execFileSync(process.execPath, ['-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -99,7 +99,7 @@ function boardWithStoppedAgent({ job, named = true }) {
       AGENT_WORKFORCE_DATA: nodePath.join(sb, 'data'),
       AGENT_WORKFORCE_WORKERS: nodePath.join(sb, 'workers'),
       AGENT_WORKFORCE_LAUNCH: launch,
-      // #5500: the unit folder jobPathIn wrote to; a sandbox without one refuses every systemd call.
+      // #5500: the unit folder jobPath wrote to; a sandbox without one refuses every systemd call.
       AGENT_WORKFORCE_SYSTEMD_DIR: nodePath.join(launch, 'systemd', 'user'),
       AGENT_WORKFORCE_PROJECTS: nodePath.join(sb, 'projects'), // sandboxed whole (#634)
     },
@@ -110,7 +110,7 @@ function boardWithStoppedAgent({ job, named = true }) {
 
 
 
-test('#671: the plain offline sentence carries the launch model and the honest could-not-tell', { skip: SKIP_SH_TMUX }, () => {
+test('#671: the plain offline sentence carries the launch model and the honest could-not-tell', () => {
   const row = (boardWithStoppedAgent({ job: true }).agents || []).find((a) => a.sessionName === 'quiet');
   assert.ok(row, 'the stopped agent fell out of the roster');
   assert.equal(row.running, false);
@@ -130,14 +130,14 @@ test('#671: the plain offline sentence carries the launch model and the honest c
     'the sentence still asserts the cause is unknowable, beside the box that holds it (#1663)');
 });
 
-test('#671: a job-less agent gets no self-starting claim, because nothing will start it', { skip: SKIP_SH_TMUX }, () => {
+test('#671: a job-less agent gets no self-starting claim, because nothing will start it', () => {
   const row = (boardWithStoppedAgent({ job: false }).agents || []).find((a) => a.sessionName === 'quiet');
   assert.ok(row, 'the job-less agent fell out of the roster');
   assert.doesNotMatch(row.because, /starts itself/,
     'the sentence promises a self-start to an agent with no job, which is false');
 });
 
-test('#671: the composer speaks the row\'s own cause at the decision point, and leaves live-pane reasons alone', { skip: SKIP_SH_TMUX }, () => {
+test('#671: the composer speaks the row\'s own cause at the decision point, and leaves live-pane reasons alone', () => {
   const PAGE_SCRIPT = page.scriptOf(fs.readFileSync(nodePath.join(REPO, 'web', 'index.html'), 'utf8'));
   // eslint-disable-next-line no-new-func
   const dmOffLine = new Function(
@@ -166,7 +166,7 @@ test('#671: the composer speaks the row\'s own cause at the decision point, and 
     'a live row\'s state line was spoken as a reachability reason');
 });
 
-test('#684: an offline agent with a chosen name is not disclosed as unnamed, and one without one is', { skip: SKIP_SH_TMUX }, () => {
+test('#684: an offline agent with a chosen name is not disclosed as unnamed, and one without one is', () => {
   /* The offline mapper hardcoded nameDerived: false, so every offline agent
      WITH a chosen name wore the panel's no-name disclosure about a name
      somebody chose (witnessed on the first-run journey walk: a just-created
