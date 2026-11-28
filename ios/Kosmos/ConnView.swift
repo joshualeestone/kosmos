@@ -109,7 +109,12 @@ struct ConnView: View {
     @ViewBuilder private func keyArea(_ s: Conn.Service) -> some View {
         if keyFor == s.name {
             SecureField(Conn.SaveWords.field, text: $key)
-                // Review 1: no content type, so no password AutoFill (a saved website password must not go out as a key).
+                /* Review 1 and 3: never a saved password. With no content type iOS still offers the app's own Kosmos+
+                   passwords (its webcredentials domain), so the field says what it is: a one-time code, which iOS does
+                   not fill from the Passwords store. Weakest premise: only a real phone shows what iOS offers; the
+                   TestFlight check on the card looks at this too. */
+                .textContentType(.oneTimeCode)
+                .accessibilityLabel("The key for " + s.name)
                 .autocorrectionDisabled(true)
                 .textInputAutocapitalization(.never)
                 .disabled(saving != nil)
@@ -142,6 +147,13 @@ struct ConnView: View {
 
     @MainActor private func save(_ s: Conn.Service) async {
         guard saving == nil, let slug = s.slug else { return }
+        // Review 3: a save outlives the screen (going back and coming in again must not send a second key while the
+        // first is still being checked), so the in-flight saves are kept outside the view, per computer and service.
+        let flight = (mac?.url.absoluteString ?? "") + " " + slug
+        if Conn.inFlight.contains(flight) {
+            said = (s.name, Conn.SaveWords.stillChecking, false)
+            return
+        }
         if sample {
             key = ""; said = (s.name, Conn.SaveWords.saved, true); keyFor = nil
             return
@@ -152,6 +164,8 @@ struct ConnView: View {
         }
         key = ""   // the key leaves the field as it is sent (review 1: only once it really is)
         saving = s.name
+        Conn.inFlight.insert(flight)
+        defer { Conn.inFlight.remove(flight) }
         let token = UUID()
         saveToken = token
         let sentTo = mac.url

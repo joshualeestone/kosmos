@@ -49,7 +49,6 @@ final class ConnUITests: XCTestCase {
         XCTAssertEqual(said.label, "Saved on your computer.")
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: field)
         XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the field closes after a save")
-        XCTAssertFalse(said.label.contains("sample-key-not-real-0001"), "the key is never said back")
     }
 
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {

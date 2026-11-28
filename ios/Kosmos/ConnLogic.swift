@@ -94,6 +94,7 @@ enum Conn {
         // Review 2: the plain refusal also covers a request that did not come through the Kosmos+ gate, so "may not".
         static let stepUpNone = "Saving a key from your phone needs a Kosmos+ sign-in with a second step, which this one may not have. Set one up in Settings, or add the key at the computer itself."
         static let field = "Paste the key"
+        static let stillChecking = "A key for this service is still being checked. Wait a moment, then look at the list."
     }
 
     // POST /api/svc/<slug>/token {"token": ...}, as the page's Connect. The server checks the key ONCE against the service
@@ -113,6 +114,9 @@ enum Conn {
         r.httpBody = body
         return r
     }
+
+    // Review 3: the saves in flight, per computer and slug, kept outside any one screen (main actor only).
+    @MainActor static var inFlight: Set<String> = []
 
     enum Saved: Equatable { case saved(String), refused(String) }
 
