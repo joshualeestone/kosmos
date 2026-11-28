@@ -151,6 +151,35 @@ test('#9278 CONTROL: with a snapshot that has rows, neither check says it did no
   assert.doesNotMatch(r.stderr, /came back empty/, r.stderr);
 });
 
+/* A stand-in powershell that prints one orphan naming <root> on its first call, and on later calls that row again
+   (KEEP=1) or nothing (the second snapshot coming back empty). With the Mac's lack of /proc it reads as a native
+   process whose parent is gone. timeout is stood in too: the Mac has none. */
+function fakeSnap(root, keep) {
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-ps2-'));
+  const n = path.join(bin, 'n');
+  fs.writeFileSync(path.join(bin, 'powershell'), '#!/bin/sh\nc=$(cat "' + n + '" 2>/dev/null || echo 0); echo $((c + 1)) > "' + n + '"\n'
+    + 'if [ "$c" = 0 ] || [ "' + (keep ? 1 : 0) + '" = 1 ]; then printf \'%s\\n\' "4242 99999 9 9 C:\\\\node.exe ' + root + '/stub.js"; fi\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
+  return bin;
+}
+
+test('#9278: a second snapshot that comes back empty is said, for the check and for the end-of-run stop', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-2nd-'));
+  for (const [fn, said] of [['leak_process_check_win', /second look, so the leftover processes the first one saw were not judged/], ['leak_process_stop_root_win', /second look, so this run's leftover processes were not stopped/]]) {
+    const r = lib(fn + ' "$R"; echo "rc=$?"', { R: dir, PATH: fakeSnap(dir, false) + ':/usr/bin:/bin' });
+    assert.match(r.stdout, /rc=0/, fn + ': ' + r.stdout + r.stderr);
+    assert.match(r.stderr, said, fn + ' did not say it: ' + r.stderr);
+  }
+});
+
+test('#9278 CONTROL: when the second snapshot still shows the orphan, it is acted on and nothing is said about an empty look', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-2nd-'));
+  const r = lib('leak_process_check_win "$R"; echo "rc=$?"', { R: dir, PATH: fakeSnap(dir, true) + ':/usr/bin:/bin' });
+  assert.doesNotMatch(r.stderr, /second look/, r.stderr);
+  assert.match(r.stdout, /^process 4242: C:\\node\.exe \(taskkill could not stop it: \d+\)$/m, 'the orphan was not judged on the second look: ' + r.stdout);
+  assert.match(r.stdout, /rc=1/, 'a leftover process seen twice must fail the check');
+});
+
 test('#9278: the root forms are lower case with no trailing slash, as given and as pwd -P reads them', { skip: NO_BASH }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-'));
   const given = WIN ? spawnSync('cygpath', ['-u', dir], { encoding: 'utf8' }).stdout.trim() : dir;
