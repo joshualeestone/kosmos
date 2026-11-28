@@ -17,7 +17,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.connect.test.js
  */
 
-const SKIP_WIN_SIGNIN = require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this sign-in arm never launched a sign-in; the likely cause, not yet confirmed, is the stand-in for claude, /bin/echo, an absolute POSIX path Windows does not have (owed on kosmos#9282)');   // kosmos#8378
+const SKIP_WIN_SIGNIN = false && require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this sign-in arm never launched a sign-in; the likely cause, not yet confirmed, is the stand-in for claude, /bin/echo, an absolute POSIX path Windows does not have (owed on kosmos#9282)');   // kosmos#8378
 const SKIP_WIN_CONNECT = false && require('./test-support/skip-on-win32').skipOnWin32('on the Windows runner this arm read idle where the machine is connected, or its route reset the connection; the cause is not found, and a cause in how this file sets the machine up has not been ruled out (owed on kosmos#9282)');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -44,7 +44,8 @@ process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
 // `/bin/echo` exists and is executable, which is all "Claude is installed"
 // means to `start` -- so no test here ever reaches the download path.
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+// kosmos#8378: Windows has no /bin/echo, so there the stand-in is node itself, which is a runnable file the same way.
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = process.platform === 'win32' ? process.execPath : '/bin/echo';
 /* ⚠️ A FAKE TMUX, NOT /bin/echo (#332). echo stubbed the writes and printed
    its arguments to the reads, which the parser refused, so every read fell
    through to the real tmux on the PATH and these tests measured the
