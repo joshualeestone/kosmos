@@ -335,8 +335,13 @@ test('#5774 route 3 review 3: a connected agent\'s own .claude rules, the manage
   } finally { fs.rmSync(path.join(HOME, '.claude', 'rules'), { recursive: true, force: true }); }
 });
 
-test('#5774 route 3 review 4: a link in the middle of an import\'s chain is denied; a store root the rules cannot carry is named; the text extensions are 2.1.296\'s', { skip: POSIX_GUARD }, () => {
+/* kosmos#9306: the text-extension count is platform-neutral, so it is its own test with no skip and runs on the Windows
+   job too; the arm below skips there (it runs the macOS guard). */
+test('#5774 route 3 review 4: the text extensions are 2.1.296\'s', () => {
   assert.equal(si.TEXT_EXTS.size, 106, '2.1.296 lists 107, one of them ".R", which the lowercased lookup makes the same as ".r"');
+});
+
+test('#5774 route 3 review 4: a link in the middle of an import\'s chain is denied; a store root the rules cannot carry is named', { skip: POSIX_GUARD }, () => {
   const base = fs.realpathSync.native(SANDBOX);
   const dots = path.join(base, 'dots-r4');
   fs.mkdirSync(dots, { recursive: true });
