@@ -34,11 +34,25 @@ Measured on GitHub's Windows runner (never-merge branch winleak-9278-never-merge
 3. **Git Bash's own `/proc` does say it, with the Mac's rule:** the orphan was `msys 497, winpid 4916, ppid 1`. A process node spawned natively (`detached: true`) is not in `/proc`; its Windows parent is simply gone from the snapshot (`8892`: parent `892` not in it). A non-detached grandchild ended with its spawner and needs no stop.
 4. **`taskkill //F //PID` stopped each of the three** (rc 0, about 60 ms, then gone from tasklist); a pid that does not exist gives rc 128. The snapshot took 2.45 s for 155 processes.
 
-**Design, from that:**
-- One Windows snapshot (the step 2 watchdog's `rt_wd_snap_win`) plus one read of `/proc` (msys pid, ppid, winpid, cmdline).
-- Orphaned (#4273): `/proc` ppid 1, or (for a native process not in `/proc`) a parent pid missing from the snapshot or started after it (a reused pid).
-- This run's own (#8890, #9159): descendants of `$$` in `/proc`, then the native tree under their winpids from the snapshot.
-- A stop is `taskkill //F` on the Windows pid, named as on the Mac. No TERM grace on Windows: a native process has no TERM to answer, which the summary line will say.
-- The Mac code is not changed.
+**Design, as built** (it changed after review 1; see below):
+- One Windows snapshot (`leak_win_snap`, the same query as the step 2 watchdog's `rt_wd_snap_win`, held equal by a
+  test) joined with Git Bash's `/proc` (msys pid, msys parent, Windows pid), in a pure `leak_win_join`.
+- **Orphaned (#4273).** Review 1 found that an msys parent of 1 does NOT mean orphaned: it means the parent is not a
+  Git Bash process, so a Git Bash process another live program started (another agent's shell, a terminal) has it
+  too, as does this run's own shell. Measured on the runner (run 46199286902): a Git Bash process that runs a program
+  keeps a bash "stub" as its Windows parent, not in `/proc`, and the stub's own parent is gone for an orphan and alive
+  for a process something owns. So the join walks up the Windows parents, passing through a stub (a bash not in
+  `/proc`, directly above a process that is: review 3, so another installation's shell is an owner); a parent that
+  is gone, or started after its child (a reused pid), means orphaned; any other live parent means owned.
+- **This run's own (#8890, #9159):** descendants of `$$` in `/proc`, or Windows descendants of those (with the same
+  reused-pid rule).
+- **Stops** are `taskkill //F` per Windows pid, no TERM grace. The end-of-run stop and the leak check act only on what
+  a second snapshot still shows with the same pid and start ticks; the own-node stop re-reads `/proc` before each
+  runner and stops each process of the tree it built, not `taskkill //T` (review 2). An empty snapshot is said.
+- The Mac code is not changed: each Mac function hands over to its Windows twin first.
 
-**Weakest premise:** that the 8.3 short and long spellings are all the forms a test's child can carry. A child given the root through an environment variable only is not seen, as on the Mac.
+**Weakest premises:** that the 8.3 short and long spellings are all the forms a test's child can carry (a child given
+the root through an environment variable only is not seen, as on the Mac); and that every Git Bash stub is a bash
+directly above a `/proc` process, which holds for each shape measured (an orphan from a subshell, a live child, a bash
+started by a native program, live and exited) but not for an sh.exe stub, which reads as an owner (a missed leak,
+never a wrong stop).

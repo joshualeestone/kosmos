@@ -65,6 +65,11 @@ const JOIN_IN = [
   'W 5100 5000 4 60 bash -c "tail -f /tmp/kt938/log"',
   'W 5200 5000 4 61 bash -c "exec node /tmp/kt938/x.js"',
   'W 5300 5200 4 62 C:\\node.exe /tmp/kt938/x.js',
+  // A process OLDER than its recorded parent 8764 (this run's child): that pid was reused, so it is not this run's.
+  'W 4000 8764 3 120 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/old.js',
+  // Another installation's live shell (never in this /proc), whose own parent has exited, and a process under it.
+  'W 3000 2999 9 40 "C:\\msys64\\usr\\bin\\bash.exe" -l',
+  'W 3001 3000 9 41 C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt938/tailer.js',
 ].join('\n') + '\n';
 
 function joinRows(input = JOIN_IN) {
@@ -94,6 +99,11 @@ test('#9278: a Git Bash process another live program started is neither orphaned
   const rows = joinRows();
   assert.equal(rows['5100'], '00', 'msys parent 1 under a live claude.exe: the stops must never touch it');
   assert.equal(rows['5300'], '00', 'the same through a stub');
+  assert.equal(rows['3001'], '00', 'under another installation\'s live bash: that bash is an owner, not a stub, though it is not in /proc');
+});
+
+test('#9278: a process older than its recorded parent is not this run\'s, though that pid is this run\'s now', { skip: NO_BASH }, () => {
+  assert.equal(joinRows()['4000'], '10', 'a reused parent pid must not make a foreign process this run\'s');
 });
 
 test('#9278 CONTROL: with the foreign program gone, the same two rows ARE orphans (so the arm above can fail)', { skip: NO_BASH }, () => {
@@ -246,7 +256,9 @@ function leftRoot(check) {
     check,
     'SN="$(leak_win_snap)"; echo "after orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
     'leak_process_stop_root "$R" >/dev/null; leak_process_stop_root "$SIB" >/dev/null',
-    'for w in $(leak_win_snap | grep -i -e "kt$$" | awk "{print \\$1}"); do taskkill //F //PID "$w" >/dev/null 2>&1; done',
+    // Clean up by this arm's two roots exactly (the matcher), never by a substring other runs could share.
+    'FR="$(leak_win_root_forms "$R")"; FS="$(leak_win_root_forms "$SIB")"; SN="$(leak_win_snap)"',
+    'while read -r w _ _ _ c; do [ -n "$w" ] || continue; { leak_names_root_win "$c" "$FR" || leak_names_root_win "$c" "$FS"; } && taskkill //F //PID "$w" >/dev/null 2>&1; done <<< "$SN"',
   ].join('\n'), { STUB, SPAWNER });
 }
 

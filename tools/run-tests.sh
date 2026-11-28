@@ -486,7 +486,8 @@ rt_file_watchdog_start() {
 # names the same Windows pid running it. Its tree comes from one Windows snapshot (rt_wd_snap_win) with the join's rule
 # (a parent that started after its child holds a reused pid, so it is no parent), and each process in it is stopped by
 # its own taskkill //F, the runner first: taskkill //T would walk the tree in Windows, with no start-time check. Only a
-# process taskkill stopped is named. No TERM first: a native process has none to answer. Measured on GitHub's Windows
+# process taskkill stopped is named. A pid freed and reused in the seconds between the snapshot and its taskkill is
+# still a residual, as in the watchdog. No TERM first: a native process has none to answer. Measured on GitHub's Windows
 # runner (run 46196896505): taskkill //F stopped each shape a run leaves (rc 0).
 rt_stop_own_node_win() {
   local d pp cmd wp roots="" ok="" snap list e m r p c
