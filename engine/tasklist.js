@@ -5,7 +5,8 @@
  * --built`. ONE copy, run by both CLIs (install/kosmos through `node tasklist.js compact`, the Windows CLI through
  * require), so the two can never print it differently.
  *
- * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says whether the person has seen it, kosmos#7875),
+ * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says what it waits on and since when, kosmos#9347,
+ * and whether the person has seen it, kosmos#7875),
  * then a count line. Nothing is cut: a title is printed whole
  * (folded onto its one line, so its words can never print a line of their own), and when the board's own count differs
  * from the rows it sent, that is said rather than passed off as the whole group. A task a webhook added is marked and
@@ -96,9 +97,10 @@ function compactLines(body, state, project) {
 }
 
 /* kosmos#9347: on a one-project built row, what the mark waits on and since when. Only when the mark's time can be
-   read, so a row with none prints byte for byte as before #9347; engine/tasklist.builtsince-9347.test.js pins both. */
+   read, so a row with none prints byte for byte as before #9347; engine/tasklist.builtsince-9347.test.js pins both.
+   Nothing for a mark that does not name the caller (kosmos#9177: it does not cover the caller's open part). */
 function builtWaitWords(x) {
-  return builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
+  return x.builtForCaller !== false && builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
 }
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across

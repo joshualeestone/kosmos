@@ -29,9 +29,10 @@ test('a one-project built row says what it waits on and since when, before wheth
   assert.equal(compact({ builtAt: AT, seenByPerson: null }), '#4  built  ada  Fix it  (waits on a review and close since ' + MIN + ')  (not seen by the person since built)');
   assert.equal(compact({ builtAt: AT, builtWaitingOn: 'person' }), '#4  built  ada  Fix it  (waits on the person since ' + MIN + ')');
   assert.equal(compact({ builtAt: AT, builtWaitingOn: 'release' }), '#4  built  ada  Fix it  (waits on a release since ' + MIN + ')');
-  // Only the built words: a held flag or another holder's mark on the row adds nothing of waitsWords' other branches.
+  // Only the built words: a held flag adds nothing of waitsWords' hold branch.
   assert.equal(compact({ builtAt: AT, onHold: true }), '#4  built  ada  Fix it  (waits on a review and close since ' + MIN + ')');
-  assert.equal(compact({ builtAt: AT, builtForCaller: false }), '#4  built  ada  Fix it  (waits on a review and close since ' + MIN + ')');
+  // kosmos#9177: a mark that does not name the caller does not cover their part, so it is never said to wait on a review.
+  assert.equal(compact({ builtAt: AT, builtForCaller: false }), '#4  built  ada  Fix it');
   // A builtAt this computer cannot read: the row prints as it did before #9347, with no empty brackets.
   assert.equal(compact({ builtAt: 'not a time', seenByPerson: null }), '#4  built  ada  Fix it  (not seen by the person since built)');
 });
