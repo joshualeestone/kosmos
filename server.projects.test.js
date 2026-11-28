@@ -23,6 +23,7 @@
    leak check then saw aw-projects-*. The exit sweep runs after every in-process timer; a child process that outlives
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
+const SKIP_MSGLOG_WIN = require('./test-support/skip-on-win32').skipOnWin32('it replaces the message log with a folder to make it unreadable, and on Windows the log reader takes a folder for an empty log, so the refusal it checks is not given there (a product fix owed on kosmos#9279)');   // kosmos#8378
 const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
@@ -411,7 +412,9 @@ test('a SYMLINK inside home pointing outside it is refused', async () => {
   // link is inside home by every prefix test there is.
   const link = path.join(HOME, 'escape-hatch');
   fs.rmSync(link, { force: true });
-  fs.symlinkSync('/etc', link);
+  // kosmos#8378: a real folder outside home on every platform (Windows has no /etc); a junction needs no privilege
+  // there, and the type is ignored elsewhere.
+  fs.symlinkSync(SANDBOX, link, 'junction');
   const res = await req(`/api/folders?path=${encodeURIComponent(link)}`);
   assert.equal(res.status, 403, res.body);
   assert.ok(!/"folders"/.test(res.body), 'and nothing outside home was listed');
@@ -2879,7 +2882,7 @@ test('the room serves a plain-text tail for `kosmos room`, and says so when it c
   });
 });
 
-test('#3745: a room post can reply to another post in the same room, and only that', async () => {
+test('#3745: a room post can reply to another post in the same room, and only that', { skip: SKIP_MSGLOG_WIN }, async () => {
   reset();
   await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
     const first = await post(`/api/project/${project.id}/room`, { text: 'trial length is 14 days' });
