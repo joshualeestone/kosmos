@@ -26,16 +26,6 @@ jobs:
           echo "--- a native node started from bash, pid $NP: ps -p"; ps -ww -o command= -p "$NP" 2>&1 || echo "ps -p: rc $?"
           echo "--- pgrep -P $$"; pgrep -P $$ 2>&1 || echo "pgrep rc $?"
           kill "$NP" 2>/dev/null || true
-      - name: watchdog on a hung file (limit 30 s)
-        shell: bash
-        continue-on-error: true
-        run: |
-          set +e
-          start=$(date +%s)
-          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 150 bash tools/run-tests.sh --only tools/wd9278/hang.test.js > wd.log 2>&1; rc=$?
-          echo "RESULT hang: rc=$rc seconds=$(( $(date +%s) - start )) (timeout 150 gives 124)"
-          grep -E "TIMED OUT|not found yet|watchdog|run-tests:" wd.log | head -20
-          echo "--- tail"; tail -15 wd.log
       - name: leak guard on a green file that leaks a process
         shell: bash
         continue-on-error: true
@@ -58,3 +48,11 @@ jobs:
           s=$(date +%s%N); ps -W | wc -l; e=$(date +%s%N); echo "MEASURED: ps -W took $(( (e - s) / 1000000 )) ms"
           ps -W | head -3
           kill "$NP" 2>/dev/null
+      - name: temp root on Windows
+        shell: bash
+        continue-on-error: true
+        run: |
+          set +e
+          timeout 300 bash tools/run-tests.sh --only tools/wd9278/tmp.test.js > tmp.log 2>&1; rc=$?
+          echo "RESULT tmp: rc=$rc"
+          grep -E "MEASURED|LEAK|wdnewfamily|new famil" tmp.log | cut -c1-400
