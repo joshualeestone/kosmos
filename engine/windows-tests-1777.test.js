@@ -88,18 +88,25 @@ test('selection on the real tree: named files are in, and the count has not shru
   for (const n of w.ALSO_ROOT) assert.ok(got.includes(n), `ALSO_ROOT names ${n}, which is not selected`);
 });
 
-test('every test file that branches on a win32 HOST is run on Windows or excluded with a reason', () => {
+test('every test file that speaks about Windows is run there, or excluded with its card', () => {
   const selected = new Set(w.selectTree(ROOT));
   const all = [
     ...fs.readdirSync(__dirname).filter((n) => n.endsWith('.test.js')).map((n) => 'engine/' + n),
     ...fs.readdirSync(ROOT).filter((n) => n.endsWith('.test.js')),
   ];
-  // What counts as speaking about Windows is tools/windows-tests.js's own rule (HOST_BRANCH, WINDOWS_FIXTURE), which
-  // since kosmos#9286 also SELECTS by it; this re-reads every file so a change to how the tree is read shows here.
-  const hostBranch = w.HOST_BRANCH;
-  const loose = all.filter((f) => !selected.has(f) && !w.HOST_BRANCH_EXCLUDED[f]
-    && w.speaksWindows(fs.readFileSync(path.join(ROOT, f), 'utf8')));
-  assert.deepEqual(loose, [], 'these branch on a win32 host and nothing runs them on Windows: add each to ALSO, or to HOST_BRANCH_EXCLUDED with why');
+  // kosmos#9286: re-derived HERE with this test's own patterns, not the script's (HOST_BRANCH, WINDOWS_FIXTURE), so a
+  // narrowed rule in tools/windows-tests.js leaves files out and fails this. Three ways a test says "this host is
+  // Windows": comparing process.platform with 'win32', testing for the flag Windows lacks (O_NOFOLLOW is undefined
+  // there; #1761), or calling skipOnWin32 (test-support/skip-on-win32.js, #8378). And the Windows fixtures #8378
+  // built, by a require path or by path.join parts. Other indirect signals (a hardcoded POSIX path, path.sep,
+  // skipOnWin32 imported under another name) are not caught; ALSO names those.
+  const hostBranch = /process\.platform\s*[!=]==?\s*['"]win32['"]|['"]win32['"]\s*[!=]==?\s*process\.platform|O_NOFOLLOW\s*[!=]==?\s*undefined|\bskipOnWin32\(/;
+  const fixture = /test-support(\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)\b/;
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const loose = all.filter((f) => !selected.has(f) && !w.HOST_BRANCH_EXCLUDED[f] && (hostBranch.test(read(f)) || fixture.test(read(f))));
+  assert.deepEqual(loose, [], 'these speak about Windows and nothing runs them there: fix the selection in tools/windows-tests.js, or add each to HOST_BRANCH_EXCLUDED with its card');
+  // CONTROL: the patterns above find the files the script selects by text, so an empty `loose` is not a blind check.
+  assert.ok(all.filter((f) => selected.has(f) && fixture.test(read(f))).length >= 50, 'this test\'s fixture pattern finds almost nothing');
   for (const [f, why] of Object.entries(w.HOST_BRANCH_EXCLUDED)) {
     assert.ok(fs.existsSync(path.join(ROOT, f)), `HOST_BRANCH_EXCLUDED names ${f}, which does not exist`);
     assert.ok(!selected.has(f), `${f} is both selected and excluded`);
@@ -107,16 +114,20 @@ test('every test file that branches on a win32 HOST is run on Windows or exclude
     // kosmos#9286: an exclusion is for a file that cannot run on Windows, and that is a defect or a decision with a
     // card. A file whose tests all skip there goes in ALL_SKIP_OK instead; one with a few reds, in KNOWN_RED.
     assert.match(why, /#\d+/, `${f}: its HOST_BRANCH_EXCLUDED entry names no card`);
-    /* kosmos#8378: a file whose skip is skipOnWin32 says its reason twice, there and here; the entry must carry the
-       file's own reason, so the two cannot drift apart. */
-    const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    const calls = [...text.matchAll(/\bskipOnWin32\(/g)].length;
-    const said = [...text.matchAll(/\bskipOnWin32\('((?:\\.|[^'\\])*)'\)/g)].map((x) => x[1].replace(/\\(.)/g, '$1'));
-    for (const r of said) assert.ok(why.includes(r), `${f}: its HOST_BRANCH_EXCLUDED entry does not carry the reason its skipOnWin32 gives`);
-    if (why.includes('its only win32 branch is skipOnWin32')) {
-      // The entry's claim, checked: every call has a literal reason it carries, and no other host branch is in the file.
-      assert.ok(calls >= 1 && said.length === calls, `${f}: its entry says skipOnWin32, but a call there has no single-quoted reason this check can read`);
-      assert.ok(!hostBranch.test(text.replace(/\bskipOnWin32\(/g, '')), `${f}: its entry says skipOnWin32 is its only win32 branch, but it has another`);
+  }
+  /* kosmos#8378: a file whose skip is skipOnWin32 says its reason twice, there and in its entry; the entry must carry
+     the file's own reason, so the two cannot drift apart. Since kosmos#9286 those entries are mostly ALL_SKIP_OK's. */
+  for (const [table, entries] of [['HOST_BRANCH_EXCLUDED', w.HOST_BRANCH_EXCLUDED], ['ALL_SKIP_OK', w.ALL_SKIP_OK]]) {
+    for (const [f, why] of Object.entries(entries)) {
+      const text = read(f);
+      const calls = [...text.matchAll(/\bskipOnWin32\(/g)].length;
+      const said = [...text.matchAll(/\bskipOnWin32\('((?:\\.|[^'\\])*)'\)/g)].map((x) => x[1].replace(/\\(.)/g, '$1'));
+      for (const r of said) assert.ok(why.includes(r), `${f}: its ${table} entry does not carry the reason its skipOnWin32 gives`);
+      if (why.includes('its only win32 branch is skipOnWin32')) {
+        // The entry's claim, checked: every call has a literal reason it carries, and no other host branch is in the file.
+        assert.ok(calls >= 1 && said.length === calls, `${f}: its ${table} entry says skipOnWin32, but a call there has no single-quoted reason this check can read`);
+        assert.ok(!hostBranch.test(text.replace(/\bskipOnWin32\(/g, '')), `${f}: its ${table} entry says skipOnWin32 is its only win32 branch, but it has another`);
+      }
     }
   }
 });

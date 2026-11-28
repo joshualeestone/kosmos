@@ -32,7 +32,7 @@ explicitly to learn the repo's pre-PR commands and conventions.
 - `yarn test:install` / `test:install-gate` exercise the installer.
 - The `windows` CI job (#1777) runs the Windows test files on a real Windows runner, in four shards
   (#9286): `node tools/windows-tests.js`, which says what it selects and how it judges. Since #9286 a
-  test file is selected by its text: a win32 branch, `skipOnWin32`, or a Windows fixture
+  test file is selected by its text: a win32 branch, `skipOnWin32`, an `O_NOFOLLOW` check, or a Windows fixture
   (faketmux-win, jobfixture, runnerstub, tmpscope-outside-home). A red there is
   news a Mac run cannot give: a Windows defect, or (more often so far) a test that assumes macOS.
   Its lists, each entry with its card or reason: `KNOWN_RED` (tests expected to fail), `FLAKY`
