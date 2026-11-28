@@ -18,6 +18,12 @@ struct ConnView: View {
     // so another computer starts the screen over.
     @State private var generation = 0
     @State private var shownURL: URL?
+    // D2b2: the key being typed for one service (one at a time), the save in flight, and what the last save said. The
+    // key lives only in this field: never shown, never kept, cleared after every save.
+    @State private var keyFor: String?
+    @State private var key = ""
+    @State private var saving: String?
+    @State private var said: (name: String, text: String, ok: Bool)?
 
     var body: some View {
         List {
@@ -51,6 +57,7 @@ struct ConnView: View {
             if shownURL != mac?.url {
                 shownURL = mac?.url
                 load = .reading
+                keyFor = nil; key = ""; said = nil
                 generation += 1
             }
             await read()
@@ -83,14 +90,70 @@ struct ConnView: View {
     }
 
     private func serviceRow(_ s: Conn.Service) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(s.name).foregroundColor(Palette.primary)
-            Text(s.line).font(.footnote).foregroundColor(Palette.secondary)
+        VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(s.name).foregroundColor(Palette.primary)
+                Text(s.line).font(.footnote).foregroundColor(Palette.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(s.name + ", " + s.line)
+            .accessibilityIdentifier("conn-service")
+            if s.takesKey { keyArea(s) }
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(s.name + ", " + s.line)
-        .accessibilityIdentifier("conn-service")
+    }
+
+    // D2b2: a token service's key, pasted natively. The server checks it once with the service, then saves it.
+    @ViewBuilder private func keyArea(_ s: Conn.Service) -> some View {
+        if keyFor == s.name {
+            SecureField(Conn.SaveWords.field, text: $key)
+                .textContentType(.password)
+                .autocorrectionDisabled(true)
+                .textInputAutocapitalization(.never)
+                .disabled(saving != nil)
+                .accessibilityIdentifier("conn-key-field")
+            HStack(spacing: 16) {
+                Button(saving == s.name ? Conn.SaveWords.saving : "Save") { Task { await save(s) } }
+                    .disabled(saving != nil || key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityIdentifier("conn-key-save")
+                Button("Cancel") { keyFor = nil; key = "" }
+                    .disabled(saving != nil)
+            }
+            .buttonStyle(.borderless)
+            .font(.subheadline)
+        } else {
+            Button(s.state == .saved ? "Replace the key" : "Add a key") { keyFor = s.name; key = ""; said = nil }
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+                .disabled(saving != nil)
+                .accessibilityIdentifier("conn-key-open")
+        }
+        if let said, said.name == s.name {
+            Text(said.text).font(.footnote).foregroundColor(said.ok ? Palette.secondary : Palette.dangerWord)
+                .accessibilityIdentifier("conn-key-said")
+        }
+    }
+
+    @MainActor private func save(_ s: Conn.Service) async {
+        guard saving == nil, let slug = s.slug else { return }
+        let typed = key
+        key = ""   // the key leaves the field as it is sent
+        if sample {
+            said = (s.name, Conn.SaveWords.saved, true); keyFor = nil
+            return
+        }
+        guard let mac, mac.url == shownURL, let request = Conn.saveRequest(mac, slug: slug, token: typed) else { return }
+        saving = s.name
+        let sentTo = mac.url
+        let answer = try? await Self.http.data(for: request)
+        saving = nil
+        guard self.mac?.url == sentTo else { return }   // another computer is on screen now
+        let status = (answer?.1 as? HTTPURLResponse)?.statusCode ?? 0
+        switch Conn.saved(status: status, data: answer?.0 ?? Data()) {
+        case .saved(let text): said = (s.name, text, true); keyFor = nil
+        case .refused(let text): said = (s.name, text, false)
+        }
+        await read()   // the list is the receipt: it says what is saved now
     }
 
     // MARK: Reading
