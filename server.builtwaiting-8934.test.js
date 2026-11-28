@@ -239,10 +239,12 @@ test('the list rows: --all --built says what each built task waits on, and a pla
   const out = tasklist.acrossLines({ all: true, listState: 'built', tasks: [row(1, { builtWaitingOn: 'person' }), row(2, { builtWaitingOn: 'release' }), row(3, { builtWaitingOn: 'review' }), row(4, {})] }, 'built', { now });
   assert.equal(out.rc, 0, JSON.stringify(out));
   const at = (n) => out.lines.find((l) => l.includes('#' + n + ' ')) || '';
-  assert.match(at(1), /waits on the person\)/, at(1));
-  assert.match(at(2), /waits on a release\)/, at(2));
-  assert.match(at(3), /waits on a review and close\)/, at(3));
-  assert.match(at(4), /waits on a review and close\)/, 'CONTROL: a plain mark lost its words: ' + at(4));
+  // kosmos#9347: each wait says since when, as the local minute of the mark.
+  const since = ' since ' + require('./engine/localstamp').localStamp(now).slice(0, 16) + ')';
+  assert.ok(at(1).includes('waits on the person' + since), at(1));
+  assert.ok(at(2).includes('waits on a release' + since), at(2));
+  assert.ok(at(3).includes('waits on a review and close' + since), at(3));
+  assert.ok(at(4).includes('waits on a review and close' + since), 'CONTROL: a plain mark lost its words: ' + at(4));
 });
 
 test('the board page: the row helper says "waiting on you" for the person, and nothing for a mark without one', () => {
