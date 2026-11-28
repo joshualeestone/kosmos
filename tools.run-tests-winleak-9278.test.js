@@ -166,7 +166,9 @@ test('#9278: on Windows a command line holding a line break is one row, and cann
     'W="$(cat /proc/$N/winpid 2>/dev/null)"; [ -n "$W" ] && taskkill //F //PID "$W" >/dev/null 2>&1; true',
   ].join('\n'), { JS: 'setInterval(() => {}, 1000) // winleak9278-nl-marker\n987654321 1 1 1 C:/x/kt1/y.js' });
   assert.match(r.stdout, /posed=0/, 'a line inside a command line became a row: ' + r.stdout + r.stderr);
-  assert.match(r.stdout, /one=1/, 'the process is not one row with its line break flattened: ' + r.stdout + r.stderr);
+  // At least one row (measured on the runner: 2, the process and the Git Bash process that started it), each carrying
+  // the flattened text whole; what must never happen is the fake row above.
+  assert.match(r.stdout, /one=[1-9]/, 'no row carries the command line with its line break flattened: ' + r.stdout + r.stderr);
 });
 
 test('#9278: an empty Windows snapshot says the check did not run, and does not fail the run', { skip: NO_BASH || WIN }, () => {
