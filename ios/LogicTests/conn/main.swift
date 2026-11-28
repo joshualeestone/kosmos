@@ -72,7 +72,13 @@ check(!Conn.SaveWords.stepUp.contains("recent") && !Conn.SaveWords.stepUp.contai
 check(sv(403, #"{"code":"remote_step_up_unavailable","error":"Kosmos+ is still starting on this computer, so it cannot check a remote sign-in yet. Try again in a minute."}"#) == .refused("Kosmos+ is still starting on this computer, so it cannot check a remote sign-in yet. Try again in a minute."), "the other step-up refusals in the board's words")
 check(sv(500, "") == .refused(Conn.SaveWords.unsure) && sv(0, "") == .refused(Conn.SaveWords.unsure), "no answer or a server error: it may have been saved, so the phone says it cannot tell")
 check(sv(302, "") == .refused(Conn.SaveWords.failed) && sv(404, #"{"error":"no such door"}"#) == .refused(Conn.SaveWords.failed), "a redirect or a missing door: nothing was changed")
-check(server.contains("signInAgain: true,") && server.contains("const REMOTE_STEP_UP = Object.freeze({\n  code: 'remote_step_up',"), "the server's step-up refusals: the plain one without signInAgain, the others with it")
+// Review 3: the plain refusal really has no signInAgain, and its siblings do (the phone's two sentences rest on it).
+func objectText(_ name: String) -> String {
+    guard let a = server.range(of: "const " + name + " = Object.freeze({"), let b = server.range(of: "});", range: a.upperBound..<server.endIndex) else { return "" }
+    return String(server[a.upperBound..<b.lowerBound])
+}
+check(!objectText("REMOTE_STEP_UP").isEmpty && !objectText("REMOTE_STEP_UP").contains("signInAgain"), "the plain step-up refusal carries no signInAgain")
+check(objectText("REMOTE_STEP_UP_SIGNIN").contains("signInAgain: true") && objectText("REMOTE_STEP_UP_LOGOUT").contains("signInAgain: true"), "the sign-in-again refusals carry it")
 check(server.contains("/^\\/api\\/svc\\/[a-z0-9-]+\\/token$/") && server.contains("code: 'remote_step_up',") && server.contains("Sign out of Kosmos+ on this page"), "the route is step-up gated, and the board's sentence names its own page (why the phone words it)")
 check(repoText("engine/tokendoor.js").contains("if (t.length < (spec.minLength || 16)) return { ok: false, because: 'that is too short to be a token' };"), "the door refuses a short key itself (the phone does not pre-judge it)")
 
