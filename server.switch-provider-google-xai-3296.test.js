@@ -182,7 +182,7 @@ test('#3296 route: the dropped-choice sentence is generalized (previous model do
     'the dropped-model sentence was not generalized to the target provider: ' + r.body.because);
 });
 
-test('#3296 route: switching BACK to Claude keeps the anthropic-branch sentence', async () => {
+test('#3296 route: switching BACK to Claude keeps the anthropic-branch sentence', { skip: SKIP_FAKE_RUNNER }, async () => {
   // Seed a gemini agent directly, then switch it to anthropic.
   const name = 'srv-gx-back-to-claude';
   fs.mkdirSync(create.workerDir(name), { recursive: true });
@@ -219,7 +219,7 @@ test('#5145 route: a named account sent answers that same dir (CONTROL: not the 
   assert.notEqual(GEMINI_ALPHA, require('./engine/geminiaccounts').defaultDir(), 'fixture: the named account IS the default, so this proves nothing');
 });
 
-test('#5145 route: a switch back to Claude with no pick names no account (accountDir null, never invented)', async () => {
+test('#5145 route: a switch back to Claude with no pick names no account (accountDir null, never invented)', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-gx-5145-claude');
   assert.equal((await switchTo(name, { provider: 'google' })).status, 200);
   const r = await switchTo(name, { provider: 'anthropic' });

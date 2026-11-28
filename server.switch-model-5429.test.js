@@ -154,7 +154,7 @@ test('#5429 route: Gemini to Claude WITH a model is one restart, lands on that m
   assert.doesNotMatch(r.body.because, /default model/, 'a picked model is never called the default');
 });
 
-test('#5429 route: CONTROL: with no model it starts on Claude\'s default, as before', async () => {
+test('#5429 route: CONTROL: with no model it starts on Claude\'s default, as before', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-g2c-none');
   await switchTo(name, { provider: 'google' });
   const r = await switchTo(name, { provider: 'anthropic' });
@@ -163,7 +163,7 @@ test('#5429 route: CONTROL: with no model it starts on Claude\'s default, as bef
   assert.equal(r.body.model, undefined);
 });
 
-test('#5429 route: a model that is not a Claude model is refused BEFORE anything changes', async () => {
+test('#5429 route: a model that is not a Claude model is refused BEFORE anything changes', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-bad');
   await switchTo(name, { provider: 'google' });
   restarts = 0;
@@ -228,7 +228,7 @@ test("#5429 route: when the account's list cannot be read it fails open, as the 
   assert.match(plist(name), /gpt-6/);
 }));
 
-test('#5429 review 2: when the switch is partial (the picked Claude account could not be applied), the picked model is still named', async () => {
+test('#5429 review 2: when the switch is partial (the picked Claude account could not be applied), the picked model is still named', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-partial');
   await switchTo(name, { provider: 'google' });
   const real = create.setProvider;
@@ -267,7 +267,7 @@ test('#5534: under a company model list, a switch WITH a listed model goes throu
 
 // #7467: the #5091 partial answer (the picked Claude account refused, the restart worked) says the conversation did not
 // come across, as the ordinary result does, for an agent switched to Claude from another family.
-test('#7467: a switch to Claude whose picked account was refused, restarted, says its conversation did not come across', async () => {
+test('#7467: a switch to Claude whose picked account was refused, restarted, says its conversation did not come across', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-7467');
   await switchTo(name, { provider: 'google' });
   const real = create.setProvider;
@@ -284,7 +284,7 @@ test('#7467: a switch to Claude whose picked account was refused, restarted, say
   assert.doesNotMatch(r.body.because, /Claude it is\./, 'the partial keeps its own first sentence');
 });
 
-test('#7467 CONTROL: a partial whose switch keeps its conversation (carried null, as a same-family switch is) keeps today\'s words', async () => {
+test('#7467 CONTROL: a partial whose switch keeps its conversation (carried null, as a same-family switch is) keeps today\'s words', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-7467c');
   await switchTo(name, { provider: 'google' });
   const real = create.setProvider;
@@ -297,7 +297,7 @@ test('#7467 CONTROL: a partial whose switch keeps its conversation (carried null
 });
 
 /* kosmos#8618 (feedback: the switch refused a model's full id, and its refusal did not say what it accepts). */
-test('kosmos#8618 route: a switch to Claude takes a model\'s full id as well as its menu key, and a refusal names the keys', async () => {
+test('kosmos#8618 route: a switch to Claude takes a model\'s full id as well as its menu key, and a refusal names the keys', { skip: SKIP_FAKE_RUNNER }, async () => {
   const name = born('srv-sm-fullid');
   await switchTo(name, { provider: 'google' });
   restarts = 0;

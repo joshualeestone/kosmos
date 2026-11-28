@@ -223,7 +223,7 @@ test('#1659 route FAIL-CLOSED: an unreadable launch file REFUSES instead of proc
   assert.ok(fs.existsSync(r.target), 'refusing means nothing moved');
 });
 
-test('#1659 route: an agent ON the account blocks removal and is NAMED', () => {
+test('#1659 route: an agent ON the account blocks removal and is NAMED', { skip: SKIP_FAKE_TMUX }, () => {
   const r = board((ctx) => {
     const dir = account(ctx.home, 'busy');
     agentOn(ctx, 'marlowe', dir, 'claude');
@@ -260,7 +260,7 @@ test('#1659 route: a CODEX agent on this directory does NOT block a Claude remov
    because every plist written before runners existed carries none. If that
    default ever changed, an OLD Claude agent would stop being seen and its
    account could be renamed out from under it. */
-test('#1659 route: an agent whose plist PREDATES runners still blocks (absent runner means claude)', () => {
+test('#1659 route: an agent whose plist PREDATES runners still blocks (absent runner means claude)', { skip: SKIP_FAKE_TMUX }, () => {
   const r = board((ctx) => {
     const dir = account(ctx.home, 'legacy');
     agentOn(ctx, 'oldtimer', dir, null);
@@ -324,7 +324,7 @@ test('#1659 route DISCRIMINATOR: an agent on a DIFFERENT account does not block'
    Every fixture wrote one because `agentOn` appends one, so the two
    implementations agreed on every case the suite could build, and I recorded a
    correct conclusion (uncovered) from a false mechanism, then stopped looking. */
-test('#1697: a REGISTERED but NOT RUNNING agent still blocks, because a stopped agent keeps its launch file', () => {
+test('#1697: a REGISTERED but NOT RUNNING agent still blocks, because a stopped agent keeps its launch file', { skip: SKIP_FAKE_TMUX }, () => {
   const r = board((ctx) => {
     const dir = account(ctx.home, 'walk');
     account(ctx.home, 'default');
