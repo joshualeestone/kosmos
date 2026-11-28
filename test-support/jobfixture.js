@@ -23,8 +23,8 @@
  * again later is read back stale there. Once installed, the stand-in stays until the next win32job.setRunner call: a test
  * that puts the runner back with setRunner(null) leaves later tests reading "could not look" until one asks for a path
  * again (loud, never a false pass). The stand-in lives in the process that installed it: a board a test spawns sees it
- * only when started with childArgs() (test-support/jobfixture-preload.js, kosmos#9262). It also stands in for the start: /Run writes the ownership row the agent's
- * supervisor would (win32sessions, in the sandboxed store).
+ * only when started with childArgs() (test-support/jobfixture-preload.js, kosmos#9262). It also stands in for the
+ * start: /Run writes the ownership row the agent's supervisor would (win32sessions, in the sandboxed store).
  *
  * kosmos#8456: three more, for the Windows arms of tests whose Mac arm stops, restarts or watches an agent through a
  * runner stub. watchScheduler lets a test see every schtasks call at the stand-in (and answer one itself: an /End that

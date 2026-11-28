@@ -54,7 +54,7 @@ function board(seed) {
     });
   `;
 
-  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...require('./test-support/jobfixture').childArgs(), '-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
