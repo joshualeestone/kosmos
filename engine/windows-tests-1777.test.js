@@ -90,7 +90,7 @@ test('selection on the real tree: named files are in, and the count has not shru
   for (const n of w.ALSO_ROOT) assert.ok(got.includes(n), `ALSO_ROOT names ${n}, which is not selected`);
 });
 
-test('every test file that speaks about Windows is run there, or excluded with its card', () => {
+test('the selection agrees with this test\'s own copy of the Windows rule, and an exclusion or skip entry says why', () => {
   const selected = new Set(w.selectTree(ROOT));
   const all = [
     ...fs.readdirSync(__dirname).filter((n) => n.endsWith('.test.js')).map((n) => 'engine/' + n),
