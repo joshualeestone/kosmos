@@ -78,8 +78,12 @@ test.after(async () => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
+/* kosmos#8378: every request asks for its own connection (connection: close). On the Windows runner a request
+   reset (ECONNRESET), each time on the test after a skipped one; a reused keep-alive socket the board had closed is the
+   suspected cause (kosmos#9282), and a fresh connection per request takes socket reuse out of what these tests measure. */
 async function req(p, options) {
-  const res = await fetch(base + p, options);
+  const o = options || {};
+  const res = await fetch(base + p, { ...o, headers: { ...(o.headers || {}), connection: 'close' } });
   return { status: res.status, type: res.headers.get('content-type') || '', body: await res.text() };
 }
 const json = (r) => JSON.parse(r.body);
