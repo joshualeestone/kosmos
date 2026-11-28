@@ -486,28 +486,43 @@ rt_file_watchdog_start() {
 # stopped with taskkill //T //F on the runner's Windows pid. No TERM first: a native process has none to answer.
 # Measured on GitHub's Windows runner (run 46196896505): taskkill //F stopped each shape a run leaves (rc 0).
 rt_stop_own_node_win() {
-  local d pp cmd wp roots="" snap list r
+  local d pp cmd wp roots="" snap list e m r
   for d in /proc/[0-9]*; do
     pp=""; read -r pp < "$d/ppid" 2>/dev/null
     [ "$pp" = "$$" ] || continue
     cmd="$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null)"
-    case "$cmd" in
-      "node --test "*|*/node" --test "*|*/node.exe" --test "*|*\\node.exe" --test "*|"node "*shell-shard.js" run"*|*/node" "*shell-shard.js" run"*|*/node.exe" "*shell-shard.js" run"*|*\\node.exe" "*shell-shard.js" run"*)
-        wp=""; read -r wp < "$d/winpid" 2>/dev/null; [ -n "$wp" ] && roots="$roots $wp" ;;
-    esac
+    rt_own_node_cmd "$cmd" || continue
+    wp=""; read -r wp < "$d/winpid" 2>/dev/null; [ -n "$wp" ] && roots="$roots ${d#/proc/}:$wp"
   done
   [ -n "${roots// /}" ] || return 0
   snap="$(rt_wd_snap_win)"
+  [ -n "$snap" ] || echo "run-tests: the Windows process snapshot came back empty, so only this run's own node --test is stopped, not named with its files (#9159, kosmos#9278)" >&2
   # The tree under each root, from the snapshot, for the report (a parent that started after its child holds a reused
   # pid, so it is no parent). Named as the Mac stop names it: the program and its last word.
   list="$(printf '%s\n' "$snap" | awk -v roots="$roots" '
       NF >= 4 { pid[NR] = $1; par[NR] = $2; t[$1] = $4; c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); cmd[$1] = c; n = NR }
-      END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) if (q[i] != "" && (q[i] in cmd)) take[q[i]] = 1
+      END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) { sub(/^[0-9]+:/, "", q[i]); if (q[i] != "" && (q[i] in cmd)) take[q[i]] = 1 }
             grew = 1; while (grew) { grew = 0; for (j = 1; j <= n; j++) if ((par[j] in take) && !(pid[j] in take) && t[par[j]] + 0 <= t[pid[j]] + 0) { take[pid[j]] = 1; grew = 1 } }
             for (x in take) print x "\t" cmd[x] }')"
-  for r in $roots; do taskkill //T //F //PID "$r" >/dev/null 2>&1; done
+  # Review 1: each root is stopped only if /proc, read again now, still names the same Windows pid running node --test
+  # (or the shell-shard runner): a pid freed and reused while the snapshot ran is not ours, and /T would take its tree.
+  for e in $roots; do
+    m="${e%%:*}"; r="${e#*:}"
+    wp=""; read -r wp < "/proc/$m/winpid" 2>/dev/null
+    [ "$wp" = "$r" ] || continue
+    rt_own_node_cmd "$(tr '\0' ' ' < "/proc/$m/cmdline" 2>/dev/null)" || continue
+    taskkill //T //F //PID "$r" >/dev/null 2>&1
+  done
   [ -n "$list" ] && printf '%s\n' "$list" | awk -F '\t' '$1 != "" { n = split($2, w, " "); printf "run-tests: stopped process %s this run was still running when it was ended: %s%s (#9159)\n", $1, w[1], (n > 1 ? " ... " w[n] : "") }' >&2 2>/dev/null || true
   return 0
+}
+# Whether a command line (from Git Bash's /proc) is this runner's own node --test or shell-shard runner, as the Windows
+# watchdog matches node --test.
+rt_own_node_cmd() {
+  case "$1" in
+    "node --test "*|*/node" --test "*|*/node.exe" --test "*|*\\node.exe" --test "*|"node "*shell-shard.js" run"*|*/node" "*shell-shard.js" run"*|*/node.exe" "*shell-shard.js" run"*|*\\node.exe" "*shell-shard.js" run"*) return 0 ;;
+  esac
+  return 1
 }
 rt_stop_own_node() {
   # Review 1: the WHOLE tree under this run's own node runners, from ONE ps snapshot taken before the first signal: a
