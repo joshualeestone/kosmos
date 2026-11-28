@@ -195,7 +195,7 @@ test('only the person\'s page can answer: no screen header, no answer', async ()
   assert.equal(restarts, before);
 });
 
-test('the thread offers the box only while the real dialog is on the screen', async () => {
+test('the thread offers the box only while the real dialog is on the screen', { skip: SKIP_FAKE_TMUX }, async () => {
   born('di-thread', account('acct-d'));
   fs.writeFileSync(SCREEN, DIALOG);
   const on = await (await fetch(base + '/api/agent/di-thread/thread')).json();
