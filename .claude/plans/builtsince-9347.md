@@ -16,8 +16,10 @@ Card: kosmos#9347. Owner: Baron Draxum (night shift, claimed 17:3x CST 2026-11-2
 - Tests: engine/tasklist.builtsince-9347.test.js (new). Expectations updated in engine/tasklist.next-8576 and
   server.builtwaiting-8934 (the exact minute, from the fixture's own time), and in cli.task-list-compact-6761,
   -across-7057 and -mine-7992 (an unstamp helper checks the real board's minute is from this run, then compares exactly).
-- A one-project row uses only the built wait words (builtWaitPhrase), never the rest of waitsWords, so a hold or
-  another holder's mark cannot leak into it.
+- A one-project row uses only the built wait words (builtWaitPhrase), never the rest of waitsWords, so hold words
+  cannot leak into it. A mark that does not name the caller (builtForCaller false, #9177) gets no wait words there:
+  it does not cover the caller's part. Today only --mine sends that field, and every --mine list goes through
+  acrossLines, so the case is unreachable from the one-project list; the guard keeps it honest if that changes.
 
 ## Decided, not missed
 - The task's own page (web/index.html builtWords) keeps no time: the Tasks row already shows it, and a web change
