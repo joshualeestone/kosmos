@@ -9171,6 +9171,9 @@ const server = http.createServer(async (req, res) => {
                 && runningNow.has(k.name);
               /* #246/#2811's runner for this row, read once: the `runner` field below and #4416's plannedModelId both use it. */
               const rowRunner = runnerOfCard({ sessionName: k.name, runner: null });
+              /* kosmos#9339: this row's job presence, read once, so the offline sentence's self-start branch and its
+                 could-not-tell branch read one answer ('unknown' is asked again on Windows: win32job keeps only answers). */
+              const rowJob = create.jobPresence(k.name);
               return {
                 name: k.shownAs || k.name,
                 sessionName: k.name,
@@ -9289,7 +9292,7 @@ const server = http.createServer(async (req, res) => {
                   : (!create.jobMissing(k.name) && create.switchedOffSentence(k.name, switchedOff))
                     // #5445: one function words the switched-off cause per platform (Linux: systemd, a masked unit), tested
                     ? create.switchedOffSentence(k.name, switchedOff)
-                    : create.jobPresence(k.name) === 'yes'
+                    : rowJob === 'yes'
                     /* #671: the one offline cause whose sentence ended at the
                        diagnosis. The agent has a job, is not removed (filtered
                        above) and is not switched off (the branch above), so
@@ -9315,7 +9318,7 @@ const server = http.createServer(async (req, res) => {
                     /* kosmos#9339: jobPresence also answers 'unknown' (an unreadable launch file, a Task Scheduler
                        query that failed), which jobMissing does not count as missing; promising a self-start then
                        would tell the person to wait for a job Kosmos never saw. */
-                    : create.jobPresence(k.name) === 'unknown'
+                    : rowJob === 'unknown'
                     ? 'this agent is not running: nothing on this computer has a session for it, and Kosmos could not '
                       + 'tell whether it is set to start itself; if it stays off, look under AI Settings on its page'
                     : 'this agent is not running: nothing on this computer has a session for it'),
