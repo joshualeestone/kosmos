@@ -16,8 +16,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: the two unskipped arms, on Windows
+      - name: the two other 9279 arms, on Windows
         shell: bash
         run: |
-          node --test --test-name-pattern="prototype-chain provider name" server.runners.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
-          node --test --test-name-pattern="#3745" server.projects.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test --test-name-pattern="FAIL-CLOSED" server.post-inreplyto-3224.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
+          node --test --test-name-pattern="unreadable record leaves" server.post-restartcite-8178.test.js 2>&1 | grep -E "^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-200
