@@ -243,8 +243,8 @@ leak_process_stop_root() {
 #  - taskkill //F stops each of them (rc 0); rc 128 is a pid that is not there. A native process has no TERM to
 #    answer, so a Windows stop is taskkill //F at once, with no grace.
 # What it does not see, beyond the Mac's list: a process that names the root in another spelling (none measured); an
-# orphan whose stub is not a bash (an sh.exe running a #!/bin/sh script reads as its live owner: a missed leak, never a
-# wrong stop); and everything when the snapshot comes back empty (powershell missing or stuck), which each check then
+# orphan whose stub is not a single bash (an sh.exe, nohup or env stub, or two stubs in a row, reads as its live owner:
+# a missed leak, never a wrong stop; only the single bash stub was measured); and everything when the snapshot comes back empty (powershell missing or stuck), which each check then
 # says. Each snapshot is cut at 20 s, so a stuck one holds an exit trap that long per look.
 leak_on_windows() { case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
 
@@ -319,7 +319,8 @@ leak_win_rows() {
 # Windows: "M <msys pid> <msys parent> <Windows pid>" lines from /proc and "W <pid> <parent> <age> <ticks> <command line>"
 # lines from the snapshot, in; leak_win_rows' rows, out. <me> itself is left out.
 #  Start ticks (about 6.4e17) are compared as awk numbers, so to about 13 microseconds: far finer than a pid reuse.
-#  The pid@ticks keys the checks match on keep them as text, exactly.
+#  The pid@ticks keys the checks match on keep them as text, exactly. The snapshot has no KOSMOS_TEST_WIN_SNAP_EMPTY
+#  seam (that one is the watchdog's); the empty-snapshot arms stand in a powershell instead.
 #  - mine: a descendant of msys pid <me> through /proc, or a Windows descendant of one of those (so a Git Bash process
 #    this run's own node started through bash is this run's, though its msys parent is 1).
 #  - orphan: walk up the Windows parents, passing through a stub: a bash that is not in /proc, directly above a process

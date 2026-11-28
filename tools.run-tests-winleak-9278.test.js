@@ -207,6 +207,8 @@ test('#9278: the root forms are lower case with no trailing slash, as given and 
   assert.equal(r.status, 0, r.stderr);
   const forms = r.stdout.split('\n').filter(Boolean);
   assert.ok(forms.includes(given.toLowerCase()), 'the root as given is a form: ' + r.stdout);
+  const real = spawnSync('bash', ['-c', 'cd "$R" && pwd -P'], { encoding: 'utf8', env: { ...process.env, R: given } }).stdout.trim();
+  assert.ok(real && forms.includes(real.toLowerCase()), 'the root as pwd -P reads it is a form: ' + real + ' in ' + r.stdout);
   for (const f of forms) {
     assert.equal(f, f.toLowerCase(), 'a form is not lower case: ' + f);
     assert.ok(!/[\\/]$/.test(f), 'a form ends with a separator: ' + f);
@@ -261,13 +263,16 @@ function leftRoot(check) {
     'sleep 2',
     // The snapshot is taken FIRST and filtered after: a `snapshot | grep` lists the grep, whose own command line holds the
     // text it looks for (measured on the runner: every count one too high).
-    'alive() { printf "%s\\n" "$SN" | grep -c -F -- "stub.js $1" || true; }',
-    'SN="$(leak_win_snap)"; echo "before orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
+    // Counted only where the row names THIS arm's root (by the matcher), so another run of this file on the same
+    // computer is not counted.
+    'FR="$(leak_win_root_forms "$R")"; FS="$(leak_win_root_forms "$SIB")"',
+    'alive() { printf "%s\\n" "$SN" | grep -F -- "stub.js $1" | while read -r w _ _ _ c; do leak_names_root_win "$c" "$2" && echo x; done | grep -c x || true; }',
+    'SN="$(leak_win_snap)"; echo "before orphan=$(alive --orphan "$FR") grand=$(alive --grand "$FR") child=$(alive --child "$FR") sibling=$(alive --sibling "$FS")"',
     check,
-    'SN="$(leak_win_snap)"; echo "after orphan=$(alive --orphan) grand=$(alive --grand) child=$(alive --child) sibling=$(alive --sibling)"',
+    'SN="$(leak_win_snap)"; echo "after orphan=$(alive --orphan "$FR") grand=$(alive --grand "$FR") child=$(alive --child "$FR") sibling=$(alive --sibling "$FS")"',
     'leak_process_stop_root "$R" >/dev/null; leak_process_stop_root "$SIB" >/dev/null',
     // Clean up by this arm's two roots exactly (the matcher), never by a substring other runs could share.
-    'FR="$(leak_win_root_forms "$R")"; FS="$(leak_win_root_forms "$SIB")"; SN="$(leak_win_snap)"',
+    'SN="$(leak_win_snap)"',
     'while read -r w _ _ _ c; do [ -n "$w" ] || continue; { leak_names_root_win "$c" "$FR" || leak_names_root_win "$c" "$FS"; } && taskkill //F //PID "$w" >/dev/null 2>&1; done <<< "$SN"',
   ].join('\n'), { STUB, SPAWNER });
 }
@@ -295,7 +300,7 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_cmd'),
     // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
     // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
-    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ p = tolower($5); gsub(/"/, "", p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',
+    'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); if (c ~ /^"/) { p = substr(c, 2); sub(/".*/, "", p) } else { p = c; sub(/ .*/, "", p) }; p = tolower(p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',
     'node --test "$HANG" > "$NLOG" 2>&1 & N=$!',
     // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
     'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',

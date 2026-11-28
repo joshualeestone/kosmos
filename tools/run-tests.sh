@@ -575,7 +575,7 @@ rt_stop_own_node_win() {
   snap2="$(rt_wd_snap_win)"
   while IFS=$'\t' read -r p t c; do
     [ -n "$p" ] || continue
-    printf '%s\n' "$snap2" | awk -v p="$p" -v t="$t" '$1 == p && $4 == t { f = 1 } END { exit !f }' || continue
+    printf '%s\n' "$snap2" | awk -v p="$p" -v t="$t" '$1 == p && $4 "" == t "" { f = 1 } END { exit !f }' || continue
     taskkill //F //PID "$p" >/dev/null 2>&1 || continue
     rt_stop_own_node_win_said "$p" "$c"
   done <<< "$tree"
