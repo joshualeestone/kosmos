@@ -271,7 +271,7 @@ function about(file, { projects, nameOf = (s) => s, now = Date.now() } = {}) {
     const mountOf = (p) => { const m = /^(\/(?:net|Volumes|Network)\/[^/]+|\\\\(?![?.]\\)[^\\]+|\/\/(?![?.]\/)[^/]+)/.exec(p); return m ? m[1] : null; };
     const mount = mountOf(lexical);
     const onMount = (p) => typeof p === 'string' && p && fold(path.resolve(p) + path.sep).startsWith(fold(mount + path.sep));
-    if (mount) {
+    if (mount && !list.some((p) => p && onMount(p.folder)) && !roots.some((r) => onMount(r.root))) {
       return { ok: false, because: 'outside' };
     }
     // Review 2: resolved once, and every later read uses this, so a link swapped between two reads cannot redirect one.
