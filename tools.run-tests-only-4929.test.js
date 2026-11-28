@@ -130,7 +130,8 @@ test('--only runs the named file with the suite\'s environment and guards', () =
   assert.equal(e.legacy, '1');
   assert.equal(e.codexHome, null, 'an inherited CODEX_HOME reached the test');
   assert.equal(e.tokenOnly, null, 'an inherited KOSMOS_AGENT_TOKEN_ONLY reached the test');
-  assert.ok(String(e.tmpdir).startsWith(PLAIN_TMP + '/kt') && /\/kt\d+$/.test(e.tmpdir), 'the test did not get the run\'s own temp root: ' + e.tmpdir);
+  // kosmos#8378: either separator, so the same check reads a Windows path
+  assert.ok(String(e.tmpdir).startsWith(PLAIN_TMP + path.sep + 'kt') && /[\\/]kt\d+$/.test(e.tmpdir), 'the test did not get the run\'s own temp root: ' + e.tmpdir);
   assert.match(e.guards, /launch-guard\.js/);
   assert.match(e.guards, /tool-guard\.js/);
   assert.match(r.out, /tests 1\b/, 'more than the named file ran');
@@ -156,7 +157,7 @@ test('--only reads a relative name from the runner\'s tree, whatever the caller\
   const out = (r.stdout || '') + (r.stderr || '');
   assert.equal(r.status, 0, out.slice(-1500));
   assert.match(out, /--only: 1 named file\(s\)/, 'four spellings of one file were counted apart');
-  assert.ok(out.includes('run-tests: --only:   ' + fs.realpathSync(__filename) + '\n'), 'the physical path of what runs is not printed');
+  assert.ok(out.includes('run-tests: --only:   ' + fs.realpathSync(__filename) + '\n'), 'the physical path of what runs is not printed; the --only lines were: ' + JSON.stringify(out.split('\n').filter((l) => l.includes('--only:'))));
   // The shell names the caller's folder by its real path (macOS /var is /private/var), so either spelling counts.
   assert.ok(out.includes('not from your folder (' + DIR) || out.includes('not from your folder (' + fs.realpathSync(DIR)),
     'no note that the name was read from the runner\'s tree: ' + out.slice(0, 600));

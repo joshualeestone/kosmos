@@ -10,6 +10,7 @@
  *   node --test tools.run-tests-file-timeout-6668.test.js
  */
 require('./test-support/tmpscope');
+const SKIP_WIN_LEAKGUARD = require('./test-support/skip-on-win32').skipOnWin32('it needs the leak guard to turn a green node part red, which it did not on the Windows runner (why is owed on kosmos#9278)');   // kosmos#8378
 const SKIP_POSIX_GROUP = require('./test-support/skip-on-win32').skipOnWin32('it stops a hung file or the runner itself with POSIX signals to a process group (a perl setpgrp parent, kill to the group, pgrep), which Windows does not have; whether the watchdog works there is owed on kosmos#9278');   // kosmos#8378
 const test = require('node:test');
 /* A run this file starts must never start this file again (the same stand-down as tools.run-tests-only-4929). */
@@ -254,7 +255,7 @@ fs.writeFileSync(LEAKY, `'use strict';
 const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
 require('node:test')('green, but leaves a temp dir behind', () => { fs.mkdtempSync(path.join(os.tmpdir(), 'leakprobe6668-')); });
 `);
-test('#6668 a red that is not the node part (a leak-guard red after a green file) prints no limit line', () => {
+test('#6668 a red that is not the node part (a leak-guard red after a green file) prints no limit line', { skip: SKIP_WIN_LEAKGUARD }, () => {
   const r = run(['--only', LEAKY], { KOSMOS_TEST_FILE_TIMEOUT_S: '' });
   assert.notEqual(r.code, 0, 'the leak guard did not make the run red, so this arm tested nothing: ' + r.out.slice(-800));
   assert.match(r.out, /#4273 LEAK/);

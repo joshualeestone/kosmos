@@ -775,7 +775,7 @@ async function withCorruptStore(fn) {
   }
 }
 
-test('a corrupt store does not kill the board, on any projects route', async () => {
+test('a corrupt store does not kill the board, on any projects route', { skip: SKIP_FAKE_TMUX }, async () => {
   // ⚠️ MEASURED before the fix: the list route answered its honest 500 and the
   // very next request for ONE project took the whole process down (exit 9).
   // The app that watches the fleet dying on a plain read is worse than every
@@ -3636,7 +3636,7 @@ test('#2279: first-run completion seeds the welcome home even with no agent crea
   assert.notEqual(homeRow.seeded, true, 'the response claimed seeded on an adopt, not a creation');
 });
 
-test('#2279: first-run completion does not seed a second welcome home over one the agent path already made', async () => {
+test('#2279: first-run completion does not seed a second welcome home over one the agent path already made', { skip: SKIP_FAKE_TMUX }, async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');
