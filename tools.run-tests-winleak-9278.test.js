@@ -21,6 +21,7 @@ const SRC = fs.readFileSync(RUNNER, 'utf8');
 const WIN = process.platform === 'win32';
 const BASH = spawnSync('bash', ['--version']).status === 0;
 const NO_BASH = !BASH && 'no bash';
+const SKIP_OFF_WIN_EARLY = !WIN && 'a real Windows process';
 
 /* Runs <body> in bash with the library sourced; extra env goes in through the environment, never the script text. */
 function lib(body, env = {}) {
@@ -128,6 +129,7 @@ test('#9278: the Windows root matcher takes each measured spelling, case-blind, 
   assert.ok(names('node --dir=C:/Users/runneradmin/AppData/Local/Temp/kt484'), 'the long name, at the end after =');
   assert.ok(names('node "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484" x'), 'a quoted path');
   assert.ok(names('bash /tmp/kt484/x.sh'), 'the msys form');
+  assert.ok(names('x\t/tmp/kt484/y'), 'after a tab');
   assert.ok(names('node --import file:///C:/Users/RUNNER~1/AppData/Local/Temp/kt484/x.mjs'), 'a drive form in a file:/// URL');
   assert.ok(names('node x.js NODE_PATH=a;C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484;b'), 'a drive form in a ; list');
   assert.ok(names('node ' + 'a'.repeat(40000) + ' C:/Users/RUNNER~1/AppData/Local/Temp/kt484/x.js'), 'a command line longer than one environment variable holds');
@@ -139,12 +141,32 @@ test('#9278 CONTROL: a sibling root, another folder and no root at all are not t
   assert.ok(!names('C:\\node.exe C:\\elsewhere\\stub.js'), 'a command line with no root');
   assert.ok(!names('C:\\node.exe C:/agents/b/tmp/kt484/stub.js'), 'another TMPDIR\'s kt484 is not this /tmp/kt484');
   assert.ok(!names('x file:///agents/b/tmp/kt484/y'), 'a / before the msys form is still a longer path, not this root');
+  assert.ok(!names('node D:/tmp/kt484/x.js'), 'a drive letter and : before /tmp/kt484 is another folder, not this root');
   assert.ok(!names('x C:/Users/RUNNER~1/AppData/Local/Temp/kt484backup/stub.js'), 'a longer name that starts with the root');
 });
 
 test('#9278: the library\'s Windows snapshot query is the watchdog\'s, character for character', () => {
   const q = (txt, fn) => { const i = txt.indexOf('\n' + fn + '() {'); const b = txt.slice(i, txt.indexOf('\n}\n', i)); const m = b.match(/powershell -NoProfile -NonInteractive -Command '([^']+)'/); assert.ok(m, fn + ' has no powershell query'); return m[1]; };
   assert.equal(q(fs.readFileSync(LIB, 'utf8'), 'leak_win_snap'), q(SRC, 'rt_wd_snap_win'), 'the two Windows snapshot queries differ');
+});
+
+test('#9278: both Windows snapshot queries flatten line breaks inside a command line', () => {
+  for (const [txt, fn] of [[fs.readFileSync(LIB, 'utf8'), 'leak_win_snap'], [SRC, 'rt_wd_snap_win']]) {
+    const i = txt.indexOf('\n' + fn + '() {'); const body = txt.slice(i, txt.indexOf('\n}\n', i));
+    assert.ok(body.includes('($_.CommandLine -replace "[\\r\\n]+", " ")'), fn + ' does not flatten line breaks in the command line');
+  }
+});
+
+test('#9278: on Windows a command line holding a line break is one row, and cannot pose as another', { skip: SKIP_OFF_WIN_EARLY }, () => {
+  const r = lib([
+    'node -e "$JS" >/dev/null 2>&1 & N=$!',
+    'sleep 2; SN="$(leak_win_snap)"',
+    'echo "posed=$(printf "%s\\n" "$SN" | grep -c "^987654321 " || true)"',
+    'echo "one=$(printf "%s\\n" "$SN" | grep -c -F -- "winleak9278-nl-marker 987654321 1 1 1" || true)"',
+    'W="$(cat /proc/$N/winpid 2>/dev/null)"; [ -n "$W" ] && taskkill //F //PID "$W" >/dev/null 2>&1; true',
+  ].join('\n'), { JS: 'setInterval(() => {}, 1000) // winleak9278-nl-marker\n987654321 1 1 1 C:/x/kt1/y.js' });
+  assert.match(r.stdout, /posed=0/, 'a line inside a command line became a row: ' + r.stdout + r.stderr);
+  assert.match(r.stdout, /one=1/, 'the process is not one row with its line break flattened: ' + r.stdout + r.stderr);
 });
 
 test('#9278: an empty Windows snapshot says the check did not run, and does not fail the run', { skip: NO_BASH || WIN }, () => {

@@ -245,7 +245,11 @@ leak_process_stop_root() {
 # What it does not see, beyond the Mac's list: a process that names the root in another spelling (none measured); an
 # orphan whose stub is not a single bash (an sh.exe, nohup or env stub, or two stubs in a row, reads as its live owner:
 # a missed leak, never a wrong stop; only the single bash stub was measured); and everything when the snapshot comes back empty (powershell missing or stuck), which each check then
-# says. Each snapshot is cut at 20 s, so a stuck one holds an exit trap that long per look.
+# says. Each snapshot is cut at 20 s, so a stuck one holds an exit trap that long per look; a stopped run's exit trap
+# takes up to four looks (two for its own node --test, two for its leftovers), so up to about 80 s, against about 2.5 s
+# each when WMI answers. A capper that KILLs the run sooner cuts that clean-up short, as it would the Mac's. Also not
+# seen: a root after a : (the msys PATH form), since a : before /tmp/... is also a drive letter (C:/tmp/... is
+# another folder), or after a ( .
 leak_on_windows() { case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
 
 # leak_win_root_forms <root>: each spelling of <root> a Windows command line can carry, lower case, one per line:
@@ -283,7 +287,7 @@ leak_names_root_win() {
         at = off + k
         b = (at == 1) ? "" : substr(t, at - 1, 1)
         c = substr(t, at + length(f[i]), 1)
-        if ((b == "" || b == " " || b == "=" || b == "\"" || b == q || b == ";" || b == "," || (drive && b == "/")) && (c == "" || c == "/" || c == "\\" || c == "=" || c == " " || c == "\"" || c == q || c == ";" || c == ",")) exit 0
+        if ((b == "" || b == " " || b == "\t" || b == "=" || b == "\"" || b == q || b == ";" || b == "," || (drive && b == "/")) && (c == "" || c == "/" || c == "\\" || c == "=" || c == " " || c == "\"" || c == q || c == ";" || c == ",")) exit 0
         off = at; s = substr(t, at + 1)
       }
     }
@@ -297,11 +301,12 @@ leak_win_root_rows() {
   LEAK_FORMS="$2" awk 'BEGIN { n = split(ENVIRON["LEAK_FORMS"], f, "\n") } { t = tolower($0); for (i = 1; i <= n; i++) if (f[i] != "" && index(t, f[i])) { print; next } }' <<< "$1"
 }
 
-# leak_win_snap: every Windows process, one line each: pid, parent pid, age in whole seconds, start ticks, command line.
+# leak_win_snap: every Windows process, one line each: pid, parent pid, age in whole seconds, start ticks, command line
+# (its line breaks flattened to spaces, so a multi-line argv cannot pose as another process's row).
 # Cut at 20 s, like the watchdog's own (a stuck WMI query); empty when powershell is missing or refuses.
 leak_win_snap() {
   command -v powershell >/dev/null 2>&1 || return 0
-  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, $_.CommandLine }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout)
+  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, ($_.CommandLine -replace "[\r\n]+", " ") }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout)
 }
 
 # leak_win_rows <me>: every Windows process as "winpid<TAB>orphan<TAB>mine<TAB>ticks<TAB>command line" (leak_win_join
