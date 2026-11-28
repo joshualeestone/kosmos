@@ -8,7 +8,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - server.js still wires the two factories the preload replaces (win32roster.make, win32capture.make), so a rename
  *     there cannot make the preload silently stop applying in a board child.
  *   - test-support/jobfixture.js childArgs names its own preload (jobfixture-preload.js, kosmos#9262) on Windows only;
- *     that the preload's text calls useJobStore is checked, not that it runs (Windows runs of the forget files do that).
+ *     that the preload's text calls useJobStore is checked, not that it runs.
  *
  *   node --test server.faketmux-win-8378.test.js
  */
