@@ -532,8 +532,8 @@ rt_stop_own_node() {
 # own node --test runners and its shell-shard runner are found as the Windows watchdog finds node (Git Bash's /proc: a
 # direct child of this shell, by command line), and each is kept only if /proc, read again after the snapshot, still
 # names the same Windows pid running it. Its tree comes from one Windows snapshot (rt_wd_snap_win) with the join's rule
-# (a parent that started after its child holds a reused pid, so it is no parent); a runner the snapshot does not show
-# is stopped alone, with no tree. The runners are stopped first (so none starts another file), each by its own
+# (a parent that started after its child holds a reused pid, so it is no parent); a runner the snapshot does not show,
+# or every runner when the snapshot came back empty, is stopped alone, with no tree. The runners are stopped first (so none starts another file), each by its own
 # taskkill //F (taskkill //T would walk the tree in Windows, with no start-time check); then a second snapshot, and only
 # a process it still shows with the same Windows pid AND start ticks is stopped: children exit once their runner goes,
 # and a pid they free can be reused by another agent's process. That second snapshot takes seconds, so the window it

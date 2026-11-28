@@ -128,6 +128,9 @@ test('#9278: the Windows root matcher takes each measured spelling, case-blind, 
   assert.ok(names('node --dir=C:/Users/runneradmin/AppData/Local/Temp/kt484'), 'the long name, at the end after =');
   assert.ok(names('node "C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484" x'), 'a quoted path');
   assert.ok(names('bash /tmp/kt484/x.sh'), 'the msys form');
+  assert.ok(names('node --import file:///C:/Users/RUNNER~1/AppData/Local/Temp/kt484/x.mjs'), 'a drive form in a file:/// URL');
+  assert.ok(names('node x.js NODE_PATH=a;C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\kt484;b'), 'a drive form in a ; list');
+  assert.ok(names('node ' + 'a'.repeat(40000) + ' C:/Users/RUNNER~1/AppData/Local/Temp/kt484/x.js'), 'a command line longer than one environment variable holds');
 });
 
 test('#9278 CONTROL: a sibling root, another folder and no root at all are not this root', { skip: NO_BASH }, () => {
@@ -135,6 +138,7 @@ test('#9278 CONTROL: a sibling root, another folder and no root at all are not t
   assert.ok(!names('C:\\node.exe C:/Users/RUNNER~1/AppData/Local/Temp/kt48/stub.js'), 'kt48 is not kt484');
   assert.ok(!names('C:\\node.exe C:\\elsewhere\\stub.js'), 'a command line with no root');
   assert.ok(!names('C:\\node.exe C:/agents/b/tmp/kt484/stub.js'), 'another TMPDIR\'s kt484 is not this /tmp/kt484');
+  assert.ok(!names('x file:///agents/b/tmp/kt484/y'), 'a / before the msys form is still a longer path, not this root');
   assert.ok(!names('x C:/Users/RUNNER~1/AppData/Local/Temp/kt484backup/stub.js'), 'a longer name that starts with the root');
 });
 
@@ -164,14 +168,25 @@ test('#9278 CONTROL: with a snapshot that has rows, neither check says it did no
 /* A stand-in powershell that prints one orphan naming <root> on its first call, and on later calls that row again
    (KEEP=1) or nothing (the second snapshot coming back empty). With the Mac's lack of /proc it reads as a native
    process whose parent is gone. timeout is stood in too: the Mac has none. */
-function fakeSnap(root, keep) {
+function fakeSnap(root, keep, taskkill) {
   const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-ps2-'));
+  if (taskkill) fs.writeFileSync(path.join(bin, 'taskkill'), '#!/bin/sh\necho "$@" >> "' + path.join(bin, 'killed') + '"\nexit 0\n', { mode: 0o755 });
   const n = path.join(bin, 'n');
   fs.writeFileSync(path.join(bin, 'powershell'), '#!/bin/sh\nc=$(cat "' + n + '" 2>/dev/null || echo 0); echo $((c + 1)) > "' + n + '"\n'
     + 'if [ "$c" = 0 ] || [ "' + (keep ? 1 : 0) + '" = 1 ]; then printf \'%s\\n\' "4242 99999 9 9 C:\\\\node.exe ' + root + '/stub.js"; fi\n', { mode: 0o755 });
   fs.writeFileSync(path.join(bin, 'timeout'), '#!/bin/sh\nshift\nexec "$@"\n', { mode: 0o755 });
   return bin;
 }
+
+test('#9278 CONTROL: when the second snapshot still shows the orphan, the end-of-run stop stops it and names it', { skip: NO_BASH || WIN }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-2nd-'));
+  const bin = fakeSnap(dir, true, true);
+  const r = lib('leak_process_stop_root_win "$R"; echo "rc=$?"', { R: dir, PATH: bin + ':/usr/bin:/bin' });
+  assert.match(r.stdout, /^run-tests: stopped process 4242 this run left running: C:\\node\.exe \(#8890\)$/m, r.stdout + r.stderr);
+  assert.match(r.stdout, /rc=0/);
+  assert.equal(fs.readFileSync(path.join(bin, 'killed'), 'utf8').trim(), '//F //PID 4242', 'taskkill was not called once, on that pid');
+  assert.doesNotMatch(r.stderr, /second look/, r.stderr);
+});
 
 test('#9278: a second snapshot that comes back empty is said, for the check and for the end-of-run stop', { skip: NO_BASH || WIN }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-2nd-'));
