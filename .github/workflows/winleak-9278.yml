@@ -24,7 +24,7 @@ jobs:
       - name: step 3 tests on real Windows processes
         if: always()
         shell: bash
-        run: node --test --test-name-pattern="rt_stop_own_node" tools.run-tests-winleak-9278.test.js
+        run: node --test tools.run-tests-winleak-9278.test.js tools.run-tests-winwd-9278.test.js tools.run-tests-wintmp-9278.test.js
       - name: the leak guard's own shell test
         if: always()
         shell: bash
