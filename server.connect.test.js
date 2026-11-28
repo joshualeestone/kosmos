@@ -100,9 +100,10 @@ const CONNECTED_CONFIG = {
   },
 };
 
-/* kosmos#8378: a pid that is not this process and is alive while the test runs, on every platform: the process that
-   started this one. pid 1 was used before, and Windows has no pid 1. */
-const ALIVE_PID = process.ppid;
+/* kosmos#8378: a pid that is not this process and is alive while the test runs. pid 1 off Windows, as before (on a
+   Mac the probe meets EPERM there, which reads as alive); Windows has no pid 1, so there it is the process that started
+   this one. */
+const ALIVE_PID = process.platform === 'win32' ? process.ppid : 1;
 
 test('the state route answers idle before anything has happened', async () => {
   const got = await req('/api/connect');
