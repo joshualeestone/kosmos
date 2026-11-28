@@ -192,6 +192,8 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
     // Wait until node --test runs AND has started the file's own node (2 rows), so the stop has a tree to take.
     'for i in $(seq 1 60); do [ "$(count)" -ge 2 ] && break; sleep 0.5; done',
     'echo "before=$(count)"',
+    // For the failure message: this shell's direct children as Git Bash's /proc lists them (what the stop matches).
+    'for d in /proc/[0-9]*; do pp=""; read -r pp < "$d/ppid" 2>/dev/null; [ "$pp" = "$$" ] && echo "kid ${d#/proc/}: $(tr "\\0" " " < "$d/cmdline" 2>/dev/null)"; done',
     'rt_stop_own_node_win 2>&1; sleep 1',
     'echo "after=$(count)"',
   ].join('\n');
