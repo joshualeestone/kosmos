@@ -44,3 +44,9 @@ in all; 7 to 14 minutes per shard job.
 HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds the 85; KNOWN_RED the 5; ALSO and
 ALSO_ROOT carry the three files with no signal. 830 files selected (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
+
+## Decided, not missed
+- A new file whose every test skips on Windows is caught on the Windows runner only (a red naming the file and
+  ALL_SKIP_OK). A Mac-side guess by counting test( against skipOnWin32( calls was measured against the probe: it found
+  11 of the 85 real skip-everything files and wrongly flagged one file that runs, because most files share one skip
+  value across many tests. Not built.
