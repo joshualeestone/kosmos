@@ -15,10 +15,11 @@
  * the workflow runs one job per shard. One file at a time, stdin closed (a child that reads
  * stdin would otherwise wait for ever), with a per-test timeout so a hang is named as the test
  * that hangs, and an overall budget so the job ends with a verdict rather than being killed.
- * Left out on purpose: the files in HOST_BRANCH_EXCLUDED, each with its reason; github.test.js,
- * which the rule never selects (a fake `gh` script, measured red on Windows in #1777); and
- * tools.build-windows / tools.publish-windows (Mac-side release tooling that builds the Windows
- * bundle; it never runs on Windows).
+ * Left out: the files in HOST_BRANCH_EXCLUDED, each with its card. github.test.js (a fake `gh`
+ * script, measured red on Windows in #1777) and tools.build-windows (Mac-side release tooling)
+ * are out only because neither their names nor their text match the rule; one that gains a
+ * Windows signal is selected and needs an exclusion to leave again. tools.publish-windows-2008
+ * is selected since #9286 by its skipOnWin32 arms: its channel vocabulary arm runs there.
  *
  * FLAKY: a few tests' results depend on the runner's own network or timing; FLAKY names them,
  * and they are not judged either way. A kill or crash is never excused as flaky.
@@ -270,13 +271,13 @@ const ALL_SKIP_OK = {
   "cli.post-noreply-2908.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.post-setE-2321.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.presents-board-token-1968.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
-  "cli.presents-token.test.js": "its only win32 branch is skipOnWin32, which skips its one arm: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do (kosmos#8378, group 5); not in this selection (kosmos#9286)",
+  "cli.presents-token.test.js": "its only win32 branch is skipOnWin32, which skips its one arm: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do (kosmos#8378, group 5)",
   "cli.project-create-3388.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.project-pause-4771.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.project-role-5300.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.react-2255.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.reply-file-6726.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
-  "cli.reply-token-3769.test.js": "its only win32 branch is skipOnWin32, which skips its one arm: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do (kosmos#8378, group 5); not in this selection (kosmos#9286)",
+  "cli.reply-token-3769.test.js": "its only win32 branch is skipOnWin32, which skips its one arm: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do (kosmos#8378, group 5)",
   "cli.room-busy-8769.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.room-idreject-2702.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
   "cli.room-reopen-2710.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do",
@@ -302,7 +303,7 @@ const ALL_SKIP_OK = {
   "server.createdbeacon-route-3038.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms whose route asks which agents run: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
   "server.leftover-removable.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
   "server.offline-nextmove.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms where it stands in tmux with a shell script, which Windows cannot run by name, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
-  "server.register-routes-6714.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the three register arms: it expects the notice the macOS login-job survey offers, which this file stands in; on Windows the survey reads Task Scheduler and offers none here, while registering exists there (kosmos#9284); not in this selection (kosmos#9286)",
+  "server.register-routes-6714.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the three register arms: it expects the notice the macOS login-job survey offers, which this file stands in; on Windows the survey reads Task Scheduler and offers none here, while registering exists there (kosmos#9284)",
   "server.remove-2264.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms whose route asks which agents run: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
   "server.sourcechannel-2066.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms that read /api/status: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
   "server.sourcechannel-promote-2934.test.js": "its only win32 branch is skipOnWin32 (kosmos#8378), on the arms that read /api/status: it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262",
@@ -375,7 +376,9 @@ function shardFiles(files, shard) {
   return files.filter((_, i) => i % shard.n === shard.k - 1);
 }
 /* The judge's lists, cut to the files this shard runs: a KNOWN_RED entry for a file another shard runs is that
-   shard's to judge, and would otherwise read here as "not run", a stale entry. */
+   shard's to judge, and would otherwise read here as "not run", a stale entry. So judge's "not run" arm is not reached
+   from main(); a KNOWN_RED entry for a file nothing selects is caught on the Mac instead, by
+   engine/windows-tests-1777.test.js ("every KNOWN_RED entry names a selected file"). */
 function forFiles(table, files) {
   const keep = new Set(files);
   return Object.fromEntries(Object.entries(table).filter(([f]) => keep.has(f)));
@@ -391,7 +394,8 @@ function forFiles(table, files) {
    about 450 sat in the exclusion list or in no list at all after #8378 made them pass there. Other indirect signals
    (a hardcoded POSIX path, path.sep, skipOnWin32 imported under another name) are not read; ALSO names those. */
 const HOST_BRANCH = /process\.platform\s*[!=]==?\s*['"]win32['"]|['"]win32['"]\s*[!=]==?\s*process\.platform|O_NOFOLLOW\s*[!=]==?\s*undefined|\bskipOnWin32\(/;
-const WINDOWS_FIXTURE = /test-support\/(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)\b/;
+// Both spellings of the path: a require string ('../test-support/jobfixture') and path.join parts ('test-support', 'faketmux-win').
+const WINDOWS_FIXTURE = /test-support(?:\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)\b/;
 function speaksWindows(text) { return HOST_BRANCH.test(text) || WINDOWS_FIXTURE.test(text); }
 
 /* read(relPath) gives a file's text, so a file is selected by what it says (above). Without it only the names count,
