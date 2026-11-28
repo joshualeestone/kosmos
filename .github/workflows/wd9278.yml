@@ -16,13 +16,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: the Windows watchdog on a hung file (limit 30 s)
+      - name: the new test file, on Windows
         shell: bash
-        continue-on-error: true
-        run: |
-          set +e
-          start=$(date +%s)
-          KOSMOS_TEST_FILE_TIMEOUT_S=30 timeout 200 bash tools/run-tests.sh --only tools/wd9278/hang.test.js tools/wd9278/quick.test.js > wd.log 2>&1; rc=$?
-          echo "RESULT hang: rc=$rc seconds=$(( $(date +%s) - start )) (timeout 200 gives 124)"
-          grep -E "run-tests:|^. |ℹ (pass|fail)" wd.log | cut -c1-300
-          echo "--- node processes left:"; powershell -NoProfile -Command "Get-CimInstance Win32_Process -Filter \"Name='node.exe'\" | ForEach-Object { \$_.ProcessId.ToString() + ' ' + \$_.CommandLine }"
+        run: node --test tools.run-tests-winwd-9278.test.js 2>&1 | grep -E "MEASURED|^. |ℹ (tests|pass|fail|skipped)|Error" | cut -c1-300
