@@ -101,6 +101,13 @@ test('the win32 hook file runs the bridge on a Grok edit under every Windows she
       const keeps = board.seen.filter((s) => s.url === '/api/undo/keep');
       assert.deepEqual(keeps.map((s) => s.body), [{ path: path.join(work, 'a.txt'), cwd: work, session: 's1' }], `${sh.name}: one keep, for the file`);
 
+      // A write, which grok sends with an absolute Windows path.
+      board.seen.length = 0;
+      const abs = path.join(work, 'b.md');
+      const wrote = await run(sh, command, { ...edit, tool_name: 'write', tool_input: { file_path: abs, content: 'z' } }, board.port);
+      assert.equal(wrote.code, 0, `${sh.name}: exit ${wrote.code} ${wrote.stderr}`);
+      assert.deepEqual(board.seen.filter((s) => s.url === '/api/undo/keep').map((s) => s.body), [{ path: abs, cwd: work, session: 's1' }], `${sh.name}: one keep, for the absolute path`);
+
       // The control: a read is not kept, so the stub can show an absence. The same run also sends a Stop through the same
       // command and expects its report, so "no keep" cannot mean the bridge never started under this shell.
       board.seen.length = 0;

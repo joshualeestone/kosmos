@@ -404,8 +404,8 @@ function turnEnv(runner, base, configDir, deps) {
     /* The Mac exports the default account's dir as GROK_HOME too, so the dir judged here is
        the dir grok reads. */
     envSet(env, 'GROK_HOME', String(dir));
-    /* kosmos#8348: put Kosmos's own hook file back in that home before every turn, the Windows half of what the Mac
-       supervisor does before every launch (#7976). create.js writes it once, at birth, so a grok agent born before the
+    /* kosmos#8348: put Kosmos's own hook file back in that home. turnEnv is called when a Windows agent's supervisor
+       starts (win32codexsup), the Windows half of what the Mac supervisor does before every launch (#7976). create.js writes it once, at birth, so a grok agent born before the
        edit hook existed on Windows never got it, and a wiped home lost every report. ensurePrepared owns that one file
        and is idempotent by content, so an unchanged file is not rewritten. Best effort: a hook that cannot be written
        costs a report, never the turn. Inside a test run the default writes nothing (the bridge seam is null). For the

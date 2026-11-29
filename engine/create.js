@@ -7778,7 +7778,7 @@ function createAgentInner(opts) {
        run the person's Claude Code or Cursor hooks. (Hooks configured in the grok home itself still run; for a
        default-account agent that home is the person's ~/.grok.)
        #7976: on a Mac or Linux, a WIPED ~/.grok no longer loses the hook file: the supervisor puts it back before every
-       launch. kosmos#8348: on Windows the turn does (win32keyed.turnEnv). Gemini still has this residual (#3136). */
+       launch. kosmos#8348: on Windows its supervisor start does (win32keyed.turnEnv). Gemini still has this residual (#3136). */
     if (provider === 'xai') {
       try {
         const groksettings = require('./groksettings');
@@ -8172,7 +8172,7 @@ module.exports = {
      asserted at runtime from a Mac because it reads process.platform. */
   supportDir,
   geminiBridgePath,
-  grokBridgePath,   // kosmos#8348: the Windows grok turn puts the hook file back before every turn (win32keyed)
+  grokBridgePath,   // kosmos#8348: win32keyed.turnEnv puts the hook file back on Windows
   /* #1315: exported so the fix that unblocks a codex agent's first launch
      can be tested directly, rather than only through a full creation. */
   dismissCodexUpdateNotice,

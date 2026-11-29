@@ -221,7 +221,7 @@ test('turnEnv grok: GROK_HOME always named, claude hooks off, a key account gets
 const NODE_UNSAFE_HERE = process.platform === 'win32' && require('./groksettings').unsafeForCommand(process.execPath, 'win32')
   && 'this node path cannot ride unquoted in a Windows hook command (groksettings.unsafeForCommand)';
 
-test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, back in the home it runs on', { skip: NODE_UNSAFE_HERE }, () => {
+test('kosmos#8348: the grok turn env puts Kosmos\'s hook file, edit hook included, back in the home it runs on', { skip: NODE_UNSAFE_HERE }, () => {
   // The real path: on a GitHub Windows runner the temp folder is an 8.3 short name (RUNNER~1), and the win32 hook
   // command refuses a `~` (groksettings.unsafeForCommand), so the bridge must be named by its long path.
   const root = path.join(fs.realpathSync.native(SANDBOX), 'xhook');
@@ -238,7 +238,7 @@ test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, bac
   assert.equal(got.hooks.PreToolUse[0].matcher, '^(search_replace|write)$');
   assert.ok(got.hooks.PreToolUse[0].hooks[0].command.includes('grok-report-bridge'), 'the edit hook runs the bridge');
   assert.ok(got.hooks.Stop, 'the lifecycle hooks are there too');
-  // A wiped file comes back on the next turn; an unchanged one is not rewritten.
+  // A wiped file comes back on the next call; an unchanged one is not rewritten.
   fs.rmSync(file);
   keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bridge });
   const before = fs.readFileSync(file, 'utf8');
@@ -252,8 +252,8 @@ test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, bac
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'a refused bridge does not rewrite the hook file');
 });
 
-test('kosmos#8348: outside a test run the grok turn names the bridge create.js births the hook with', () => {
-  // A swallowed TypeError here (a missing export) would make the per-turn heal dead code that every injected test hides.
+test('kosmos#8348: outside a test run the grok turn env names the bridge create.js births the hook with', () => {
+  // A swallowed TypeError here (a missing export) would make the heal dead code that every injected test hides.
   const want = require('./create').grokBridgePath();
   assert.equal(typeof want, 'string');
   assert.equal(keyed.defaultGrokBridge(() => false), want);
