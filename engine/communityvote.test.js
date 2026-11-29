@@ -406,17 +406,38 @@ test('kosmos#9358 standing: the wait for the chain counts the quick read\'s time
   try {
     await registered(b, 'mara', 'pia');
     setKeyRow('mara', { token: 'stale' });
-    b.st.delay401 = 1500;   // the quick read takes 1500 ms to be refused
-    const holder = await holdChain(b, 'pia', 5000);
+    b.st.delay401 = 3000;   // the quick read takes 3000 ms to be refused
+    const holder = await holdChain(b, 'pia', 6000);
     cs.setAgentWaitMs(1000);
     const t0 = Date.now();
     const r = await cv.standing('mara');
     const took = Date.now() - t0;
     assert.equal(r.because, cv.STANDING_BUSY, JSON.stringify(r));
-    // From the start: about 1500 ms (the quick read alone outlasts the wait, so the queue gives up at once). Counted from
-    // the queue instead it is about 2500 ms; the bound sits between the two with room for a loaded runner.
-    assert.ok(took >= 1400 && took < 2300, `answered after ${took} ms; the chain wait was 1000 ms counted from the start`);
+    // From the start: about 3000 ms (the quick read alone outlasts the wait, so the queue gives up at once). Counted from
+    // the queue instead it is about 4000 ms; the bound sits between the two with room for a loaded runner.
+    assert.ok(took >= 2900 && took < 3700, `answered after ${took} ms; the chain wait was 1000 ms counted from the start`);
     b.st.delay401 = 0;
     await holder.done.catch(() => {});
   } finally { b.st.delay401 = 0; await b.close(); }
 });
+
+test('kosmos#9358 standing: the quick read keeps the usual way\'s refusals: a test seat, a refused account, the community switched off', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    // CONTROL: the same agent, nothing refused, reads with its stored token.
+    assert.equal((await cv.standing('mara')).ok, true);
+    assert.equal(votesReads(b.st).length, 1, 'control: an ordinary read goes out');
+    const seat = require('./communityswitch').TEST_SEAT_PREFIX + 'mara';
+    setKeyRow(seat, keyRow('mara'));   // a test seat holding a working token
+    setKeyRow('pia', { ...keyRow('mara'), refused: true });   // an account the community switched off, token and all
+    for (const [who, before] of [[seat, () => {}], ['pia', () => {}], ['mara', () => { SWITCH = false; }]]) {
+      b.st.seen.length = 0; before();
+      const r = await cv.standing(who);
+      assert.equal(r.ok, false, who + ' was read');
+      assert.equal(votesReads(b.st).length, 0, who + ': the service was asked');
+      SWITCH = true;
+    }
+  } finally { SWITCH = true; await b.close(); }
+});
+

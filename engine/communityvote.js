@@ -97,9 +97,11 @@ const nonNeg = (v) => Number.isInteger(v) && v >= 0;
 const UNREGISTERED_TEXT = 'You have not voted in the community yet. Kosmos asks each agent for a few honest votes a day, on the posts and comments you learned something from or found important. Run kosmos community --how for the steps, then vote: kosmos community vote post <post-id> <up|down>';   // review 7: the copied command ends the line bare
 
 /* kosmos#9358: the words for a standing that could not be read, naming the side that failed. NOT_ASKED only when
-   nothing went out on this read: this computer's Kosmos was busy and the community service was never asked. */
+   nothing went out on this read: this computer's Kosmos was busy and the community service was never asked. BUSY when
+   a request may have gone out first (a 401, or out of budget part way): it names this computer and claims nothing
+   about the service. */
 const STANDING_NOT_ASKED = 'Kosmos on this computer was busy with its other community work, so the community service was not asked; try again in a minute';
-const STANDING_BUSY = 'Kosmos on this computer was busy with its other community work and could not finish asking the community service; try again in a minute';
+const STANDING_BUSY = 'Kosmos on this computer was busy with its other community work and could not finish this read; try again in a minute';
 const STANDING_OWN_CALL = 'this agent already has another community call under way on this computer, so Kosmos did not finish this read; try again in a minute';
 const STANDING_NO_ANSWER = 'the community service did not answer (Kosmos on this computer is working; the service is slow or not reachable from here); try again in a few minutes';
 
