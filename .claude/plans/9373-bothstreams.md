@@ -28,6 +28,9 @@ and refuses a restart that happened); the look-again still decides when it is re
   and nothing failed reads as "ended it", because the async runner cuts each stream at 2000 characters and /T lists
   the children first, so our own SUCCESS line can be cut off.
 
+- Review round 7: a lone SUCCESS for a child of ours (exit 1), which #7451 read as a failure, now lets the look-again
+  decide (pinned in both directions); a stream cut right after a child's "could not be terminated" is a failure.
+
 ## Tests
 - failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.
 - The sync path with that output notes "no such process", as the async path does.
@@ -39,7 +42,8 @@ and refuses a restart that happened); the look-again still decides when it is re
 - Checked by hand, not a test: a mutant of failedOutput keeping stdout only fails the first two.
 
 ## Not covered
-run()'s one call to failedOutput: run() calls the real taskkill.exe, which no test reaches. The call is one line.
+Nothing on run()'s side now: one test opens the live gate for itself and stubs execFileSync, so the real run() and
+its call to failedOutput are exercised. A real taskkill.exe is still reached by no test.
 
 ## Weakest premise
 That execFileSync's error carries stderr as text or a Buffer (it does with encoding utf8, as run() sets it).

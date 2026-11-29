@@ -349,8 +349,13 @@ function taskkillSaid(r, pid) {
   const out = String((r && r.out) || '');
   if (r && r.ok) return 'ended it';
   /* Something in the tree could not be ended for a reason other than being gone already (access denied, say): /T did
-     not do its job, so this is a failure even when ours ended (review round 4 of kosmos#9373). */
+     not do its job, so this is a failure even when ours ended. */
   if (/could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out)) return 'failed';
+  // A stream cut right after another process's "could not be terminated" line (no Reason after it) may hide a live
+  // child: a failure too.
+  const lines = out.split(/\r?\n/).map((l) => l.trim());
+  const oursLine = new RegExp('with PID ' + Number(pid) + '\\b', 'i');
+  if (lines.some((l, i) => /could not be terminated/i.test(l) && !oursLine.test(l) && !/^Reason:/i.test(lines[i + 1] || ''))) return 'failed';
   if (new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
   if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
