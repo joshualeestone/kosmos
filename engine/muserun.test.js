@@ -454,12 +454,24 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
   const realKill = process.kill; const groupSignals = [];
   process.kill = function (pid, sig) { if (pid < 0 && sig) groupSignals.push(pid); return realKill.apply(process, arguments); };
   try {
-    const t0 = Date.now();
-    const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
-    assert.ok(Date.now() - t0 < 3000, 'the turn waited on a helper outside the group');
+    /* kosmos#9388: under load the stand-in launcher may not start (and write its pid) inside the 500 ms turn, and the
+       control below then had nothing to measure. As turnThatStarted does for the other arms: try the turn again, a few
+       times inside a deadline, until the launcher is seen to have run, each try from a clean slate. */
+    let r; let waited = 0; let launcher = NaN;
+    const deadline = Date.now() + 4000;
+    for (let i = 0; i < 5 && Date.now() < deadline; i += 1) {
+      fs.rmSync(pidFile, { force: true }); fs.rmSync(helperFile, { force: true });
+      groupSignals.length = 0;
+      const t0 = Date.now();
+      r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
+      waited = Date.now() - t0;
+      launcher = readPid(pidFile);
+      if (isRealPid(launcher)) break;
+      stopIfAlive(readPid(helperFile));   // this try's helper, if it started at all
+    }
+    assert.ok(isRealPid(launcher), 'CONTROL: the launcher ran (5 turns or 4 s)');
+    assert.ok(waited < 3000, 'the turn waited on a helper outside the group');
     assert.equal(r.because, run.TIMED_OUT);
-    const launcher = readPid(pidFile);
-    assert.ok(launcher > 0, 'CONTROL: the launcher ran');
     assert.deepEqual(groupSignals.filter((g) => g === -launcher), [], 'the exited launcher\'s group number was signalled');
   } finally {
     process.kill = realKill;
