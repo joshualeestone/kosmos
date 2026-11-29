@@ -1639,7 +1639,7 @@ function laterOwnPost(rows, i, reader, toldAt) {
     const r = rows[j];
     if (!r || r.kind !== 'post' || r.operator === true || r.from !== reader) continue;
     if (heldThenTold && !(Date.parse(r.at) > toldAt)) { mine.add(r.id); continue; }   // made before it reached the reader
-    if (Array.isArray(r.alsoAnswers) && r.alsoAnswers.includes(ask.id)) return null;   // kosmos#9422: it cites this ask among its others
+    if (answeredIds(r).filter((x) => x !== r.replyTo).includes(ask.id)) return null;   // kosmos#9422: it cites this ask among its others
     if (typeof r.replyTo !== 'string') return String(r.id);
     // A reply to the reader's own post carries on that thread, which may be about something older (as N7's x.from === member).
     if (order(r.replyTo) > order(ask.id) && !mine.has(r.replyTo)) return String(r.id);

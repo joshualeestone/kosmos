@@ -98,6 +98,20 @@ test('#9422 one reply citing three asks: it quotes the first, records the others
     assert.ok(!t.includes('after [' + x + '] without citing it'), x + ' still reads as uncited:\n' + t);
   }
   assert.ok(t.includes('(answering [' + a + '], [' + b + '], [' + c + '])'), 'the reply line names what it answers:\n' + t);
+  // The room JSON (the page's and the phone's) carries the others too, for them to draw (kosmos#9424).
+  const json = await (await fetch(`${base}/api/project/${encodeURIComponent(pid)}/room`, { headers: { 'sec-fetch-site': 'same-origin' } })).json();
+  const mine = (json.rows || json.messages || json).find ? (json.rows || json.messages || json).find((m) => m && m.id === id) : null;
+  assert.ok(mine, 'the reply is in the room JSON: ' + JSON.stringify(json).slice(0, 300));
+  assert.deepEqual(mine.alsoAnswers, [b, c]);
+});
+
+test('#9422 a trailing comma is no piece: the list still answers both', async () => {
+  const pid = newRoom('Multicite 9422 l');
+  const [a, b] = await asks(pid, 2);
+  const r = await post({ project: pid, text: 'both', from_pane: '', in_reply_to: a + ',' + b + ',' }, 'dana');
+  const id = r.json.delivery && r.json.delivery.id;
+  assert.match(String(id), /^m\d+$/, JSON.stringify(r.json));
+  assert.deepEqual(messages.answeredIds(rowOf(id)), [a, b]);
 });
 
 test('#9422 CONTROL: the same reply citing only the newest ask leaves the two before it uncited', async () => {
