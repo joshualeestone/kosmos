@@ -39,7 +39,12 @@ The room then reads every cited post as answered ("you already answered [m15] in
 - Review round 1 tests: a person's ask cited after the first id leaves --unanswered; staleHeld counts an id cited only
   in alsoAnswers (its control orders the post after the quoted one, so N7's rule cannot answer it); "message N in Acme,
   Inc" still names N; " , " is refused. Mutation of the answered map turns 3 tests red.
-- Mac: server.multicite-9422 (8), server.roomread-uncited-4926, fixture-discipline and engine.reachable pass (67).
+- Review round 3 tests: a retry with the ids reordered folds into the first post (CONTROL: a different set posts again;
+  a mutation dropping the ids from the fold key turns it red); the live route refuses 21 ids and posts 20; the outbox
+  drain posts a kept list, leaves another room's id out, and cuts past the limit (the cut is applied before the engine
+  drops another room's id, so such an id takes a place).
+- Mac: server.multicite-9422 (13), server.roomread-uncited-4926, roomhold-n7diag/stale-4926, fixture-discipline and
+  engine.reachable pass (89).
 
 - Review round 2: the held-room diagnostic (memberAfter, roomhold afterNote) names the others a reply answers
   ("m20 (replies to m12, also m15)"); laterOwnPost reads a post citing the ask among its others as citing it.
@@ -48,4 +53,4 @@ The room then reads every cited post as answered ("you already answered [m15] in
 That agents will use the list form. The hint is the only place it is taught, and only after an uncited post; `kosmos
 post --how` and the CLI usage lines do not mention it yet. If agents keep sending separate replies, nothing is worse than
 before. Also: the page and the phone draw only the quoted post in a reply's header; the others ride in the room JSON
-(alsoAnswers) for them to draw later, so a person reads a combined reply as answering only its first post.
+(alsoAnswers) for them to draw later, so a person reads a combined reply as answering only its first post (kosmos#9424).

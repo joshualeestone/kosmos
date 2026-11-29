@@ -230,3 +230,47 @@ test('#9422 laterOwnPost: a later post that cites the ask among its others is no
   const plain = Object.assign({}, reply, { alsoAnswers: undefined });
   assert.equal(messages.laterOwnPost([ask, newer, plain], 0, 'dana'), 'm4', 'CONTROL: a reply to a newer post is an uncited later post');
 });
+
+test('#9422 a retry with the same ids in another order folds into the first post; CONTROL: a different set posts again', async () => {
+  const pid = newRoom('Multicite 9422 h');
+  const [a, b, c] = await asks(pid, 3);
+  const first = await post({ project: pid, text: 'the same words', from_pane: '', in_reply_to: [a, b, c].join(',') }, 'dana');
+  const id = first.json.delivery && first.json.delivery.id;
+  assert.match(String(id), /^m\d+$/, JSON.stringify(first.json));
+  const n = postsIn(pid);
+  const again = await post({ project: pid, text: 'the same words', from_pane: '', in_reply_to: [a, c, b].join(',') }, 'dana');
+  assert.equal(postsIn(pid), n, 'the reordered retry posted twice: ' + JSON.stringify(again.json));
+  const other = await post({ project: pid, text: 'the same words', from_pane: '', in_reply_to: [a, b].join(',') }, 'dana');
+  assert.equal(postsIn(pid), n + 1, 'CONTROL: answering a different set is a different post: ' + JSON.stringify(other.json));
+});
+
+test('#9422 the live route refuses more than 20 ids; nothing is posted', async () => {
+  const pid = newRoom('Multicite 9422 i');
+  const ids = await asks(pid, 21);
+  const before = postsIn(pid);
+  const r = await post({ project: pid, text: 'all of them', from_pane: '', in_reply_to: ids.join(',') }, 'dana');
+  assert.equal(r.json.delivery && r.json.delivery.state, 'could_not', JSON.stringify(r.json));
+  assert.match(r.json.delivery.because, /up to 20 posts at once/);
+  assert.equal(postsIn(pid), before);
+  const ok = await post({ project: pid, text: 'twenty of them', from_pane: '', in_reply_to: ids.slice(0, 20).join(',') }, 'dana');
+  assert.match(String(ok.json.delivery && ok.json.delivery.id), /^m\d+$/, 'CONTROL: 20 posts: ' + JSON.stringify(ok.json));
+});
+
+test('#9422 the outbox drain posts a kept list: another room\'s id is left out, and more than the limit is cut, never refused', async () => {
+  const { drainOutboxNow } = require('./server');
+  const outbox = require('./engine/outbox');
+  const pid = newRoom('Multicite 9422 j');
+  const other = newRoom('Multicite 9422 k');
+  const ids = await asks(pid, 22);
+  const [elsewhere] = await asks(other, 1);
+  const n = postsIn(pid);
+  assert.equal(outbox.keep({ verb: 'post', body: { project: pid, text: 'kept, answering a pile', from_pane: '', in_reply_to: [ids[0], elsewhere, ...ids.slice(1)].join(',') }, from: 'dana' }).ok, true);
+  drainOutboxNow();
+  for (let i = 0; i < 50 && postsIn(pid) === n; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.equal(postsIn(pid), n + 1, 'the kept post was not posted');
+  const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
+  assert.equal(row.replyTo, ids[0]);
+  assert.ok(!row.alsoAnswers.includes(elsewhere), 'another room\'s post was recorded as answered');
+  assert.equal(row.alsoAnswers.length, 18, 'the limit after another room\'s id took one of the 19 places: ' + JSON.stringify(row.alsoAnswers));
+  assert.ok(row.alsoAnswers.every((x) => ids.includes(x)));
+});

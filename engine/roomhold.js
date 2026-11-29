@@ -815,7 +815,7 @@ function afterNote(after) {
     if (!o.after.length) return id + ': none';
     const listed = o.after.filter((a) => a && /^m\d+$/.test(a.id))
       .map((a) => a.id + (a.cites && /^m\d+$/.test(a.cites)
-        ? ' (replies to ' + a.cites + (Array.isArray(a.also) && a.also.length ? ', also ' + a.also.filter((x) => /^m\d+$/.test(x)).join(', ') : '') + ')'   // kosmos#9422
+        ? ' (replies to ' + a.cites + ((also) => (also.length ? ', also ' + also.join(', ') : ''))(Array.isArray(a.also) ? a.also.filter((x) => /^m\d+$/.test(x)) : []) + ')'   // kosmos#9422
         : ' (cites nothing)'));
     const more = Number.isInteger(o.total) && o.total > o.after.length ? ' +' + (o.total - o.after.length) + ' more' : '';
     return id + ': ' + listed.join(', ') + more;
