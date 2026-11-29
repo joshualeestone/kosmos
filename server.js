@@ -5783,17 +5783,25 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
      a retention change must revisit both. A proactive post (no in_reply_to) is unchanged. */
   /* kosmos#9422: --in-reply-to m12,m15 answers several posts in one reply. The first is the one it quotes, and every
      check below is about it, as before; the others (alsoIds) must each be a post of this room, and are read only where a
-     post's answers are counted or named (messages.answeredIds), and in the fold of a retry. A single id is unchanged. */
+     post's answers are counted or named (messages.answeredIds; the room JSON and the held-room line carry them), and in
+     the fold of a retry. A single id is unchanged. */
   /* A list only when the whole value is not one citation and EVERY piece reads as a post id: "message 530 in Acme, Inc"
      (a room name may hold a comma) is one citation, as before, and "," cites nothing (the live route refuses it). */
   const pieces = typeof inReplyTo === 'string' && inReplyTo.includes(',') && !/^m\d+$/.test(messages.messageIdOf(inReplyTo))
     ? inReplyTo.split(',').map((x) => x.trim()).filter(Boolean).map((x) => messages.messageIdOf(x)) : null;   // a stray comma is no piece
-  let citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
+  let citedList = pieces && pieces.length && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;   // one left ("m12 ,") is one citation
   // The outbox drain's sender has moved on: it keeps the pieces that are ids rather than post the whole as citing nothing.
   if (pieces && !citedList && citationMustResolve !== true && pieces.some((x) => /^m\d+$/.test(x))) citedList = pieces.filter((x) => /^m\d+$/.test(x));
   // A list where only some pieces are ids ("m12, banana"): say the list was the problem, not "no such post".
   if (pieces && !citedList && pieces.some((x) => /^m\d+$/.test(x)) && citationMustResolve === true) {
     return { state: 'could_not', because: 'to answer several posts, give only their ids after --in-reply-to, like m12,m15, so nothing was posted' };
+  }
+  /* On the outbox drain, the first id that is a post of this room leads, so a lost or mistyped first id does not take
+     the others with it (with no quoted post found, messages keeps none of the others). */
+  if (citedList && citedList.length > 1 && citationMustResolve !== true) {
+    let lead = -1;
+    try { lead = citedList.findIndex((x) => messages.projectOfPost(x) === found.id); } catch { lead = -1; }
+    if (lead > 0) citedList = [citedList[lead], ...citedList.filter((_, i) => i !== lead)];
   }
   const citedId = messages.messageIdOf(citedList ? citedList[0] : inReplyTo);   // #4631: '530' and 'message 530' name m530 too
   let alsoIds = citedList ? [...new Set(citedList.slice(1))].filter((x) => x !== citedId) : [];
