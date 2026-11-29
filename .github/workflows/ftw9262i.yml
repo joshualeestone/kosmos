@@ -24,4 +24,5 @@ jobs:
             timeout 300 node --test --test-timeout=60000 "$f" > out.txt 2>&1; rc=$?
             echo "=== $f rc=$rc $(grep -E '^ℹ (pass|fail|skipped)' out.txt | tr '\n' ' ')"
             grep -E '^✖ ' out.txt | grep -v 'failing tests' | sort -u | head -12 | cut -c1-200
+            [ $rc -ne 0 ] && grep -nE 'error:|expected|actual|Error|at .*test.js' out.txt | head -40 | cut -c1-400
           done
