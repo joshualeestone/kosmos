@@ -5784,20 +5784,24 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
   /* kosmos#9422: --in-reply-to m12,m15 answers several posts in one reply. The first is the one it quotes, and every
      check below is about it, as before; the others (alsoIds) must each be a post of this room, and only count it as
      answered (messages.answeredIds). A single id is unchanged. */
-  const citedList = typeof inReplyTo === 'string' && inReplyTo.includes(',')
-    ? inReplyTo.split(',').map((x) => x.trim()).filter(Boolean) : null;
+  /* A list only when the whole value is not one citation and EVERY piece reads as a post id: "message 530 in Acme, Inc"
+     (a room name may hold a comma) is one citation, as before, and "," cites nothing (the live route refuses it). */
+  const pieces = typeof inReplyTo === 'string' && inReplyTo.includes(',') && !/^m\d+$/.test(messages.messageIdOf(inReplyTo))
+    ? inReplyTo.split(',').map((x) => messages.messageIdOf(x.trim())) : null;
+  const citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
   const citedId = messages.messageIdOf(citedList ? citedList[0] : inReplyTo);   // #4631: '530' and 'message 530' name m530 too
-  const alsoIds = citedList ? [...new Set(citedList.slice(1).map((x) => messages.messageIdOf(x)))].filter((x) => x !== citedId) : [];
+  let alsoIds = citedList ? [...new Set(citedList.slice(1))].filter((x) => x !== citedId) : [];
   if (alsoIds.length > ALSO_ANSWERS_MAX) {
-    return { state: 'could_not', because: 'a reply can answer up to ' + (ALSO_ANSWERS_MAX + 1) + ' posts at once, so nothing was posted' };
+    // The outbox drain's sender has moved on and would never see a refusal (as for the quoted id below): it keeps the first ones.
+    if (citationMustResolve !== true) alsoIds = alsoIds.slice(0, ALSO_ANSWERS_MAX);
+    else return { state: 'could_not', because: 'a reply can answer up to ' + (ALSO_ANSWERS_MAX + 1) + ' posts at once, so nothing was posted' };
   }
   for (const x of alsoIds) {
-    if (!/^m\d+$/.test(x)) return { state: 'could_not', because: 'one of the ids after --in-reply-to is not a post id like m12, so nothing was posted' };
     let at = null;
     try { at = messages.projectOfPost(x); } catch {
       return { state: 'could_not', because: 'we could not check which room ' + x + ' is in, so nothing was posted -- try that reply again in a moment' };
     }
-    // The live route refuses one that is not a post of this room; the outbox drain drops it (messages records only this room's).
+    // The live route refuses one that is not a post of this room; on the outbox drain messages records only this room's.
     if (at !== found.id && citationMustResolve === true) {
       return { state: 'could_not', because: x + ' is not one of this room\'s posts, so nothing was posted. Check the ids (kosmos room shows each as [m...]), or leave that one out.' };
     }

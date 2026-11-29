@@ -131,10 +131,70 @@ test('#9422 an id from another room, or one that is not an id, posts nothing', a
   const r1 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: a + ',' + elsewhere }, 'dana');
   assert.equal(r1.json.delivery && r1.json.delivery.state, 'could_not', JSON.stringify(r1.json));
   assert.match(r1.json.delivery.because, new RegExp(elsewhere + ' is not one of this room'));
+  // Not every piece is an id, so it is one citation, as before a list was possible, and names no post: refused (#8165).
   const r2 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: a + ',banana' }, 'dana');
   assert.equal(r2.json.delivery && r2.json.delivery.state, 'could_not', JSON.stringify(r2.json));
-  assert.match(r2.json.delivery.because, /not a post id like m12/);
+  const r3 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: ' , ' }, 'dana');
+  assert.equal(r3.json.delivery && r3.json.delivery.state, 'could_not', 'a list of nothing posted as citing nothing: ' + JSON.stringify(r3.json));
   assert.equal(postsIn(pid), before, 'a refused reply was posted anyway');
+});
+
+test('#9422 a single citation with a comma in it ("message N in Acme, Inc", the page\'s copied reference) still names N', async () => {
+  const pid = newRoom('Acme, Inc');
+  const [a] = await asks(pid, 1);
+  const r = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: 'message ' + a.slice(1) + ' in Acme, Inc' }, 'dana');
+  const id = r.json.delivery && r.json.delivery.id;
+  assert.match(String(id), /^m\d+$/, 'it was refused: ' + JSON.stringify(r.json));
+  assert.equal(rowOf(id).replyTo, a);
+  assert.equal(rowOf(id).alsoAnswers, undefined);
+});
+
+/* Rows written straight to the log, as server.roomread-uncited-4926.test.js does, for a person's ask (which the
+   waiting list keeps until it is cited) and for staleHeld. */
+let seq = 0;
+let clock = Date.now() - 60 * 60000;
+function row(project, fields) {
+  const id = 'm' + (94220 + (++seq));
+  clock += 1000;
+  fs.mkdirSync(path.dirname(messages.LOG), { recursive: true });
+  fs.appendFileSync(messages.LOG, JSON.stringify(Object.assign({
+    id, kind: 'post', from: 'mara', to: ['dana'], project, text: 'row ' + id, at: new Date(clock).toISOString(), outcomes: {},
+  }, fields)) + '\n');
+  return id;
+}
+const personAsk = (pid) => row(pid, { operator: true, from: 'you', text: 'please do this', outcomes: { dana: 'placed' } });
+
+test('#9422 a person\'s ask cited only after the first id leaves the waiting list (the list keeps the person\'s asks)', async () => {
+  const pid = newRoom('Multicite 9422 g');
+  // Backdated, as server.roomread-uncited-4926.test.js does: these rows are dated before now, and a room reads none older than itself.
+  projects.writeAll(projects.readAll().map((q) => (q.id === pid ? { ...q, createdAt: '2020-01-01T00:00:00.000Z' } : q)));
+  const p1 = personAsk(pid);
+  const p2 = personAsk(pid);
+  const waiting = async () => (await fetch(`${base}/api/project/${encodeURIComponent(pid)}/room?as=text&unanswered=1`, {
+    headers: { 'x-kosmos-agent-token': sendertoken.mint('dana').token } })).text();
+  const before = await waiting();
+  assert.ok(before.includes('[' + p1 + ']') && before.includes('[' + p2 + ']'), 'premise: both are waiting:\n' + before);
+  row(pid, { from: 'dana', to: ['you'], text: 'done, both', replyTo: p2, alsoAnswers: [p1] });
+  const after = await waiting();
+  const listed = (id) => after.split('\n').some((l) => l.includes('[' + id + ']') && !l.includes('[kosmos]'));
+  assert.ok(!listed(p1), p1 + ' is still waiting:\n' + after);
+  assert.ok(!listed(p2), p2 + ' is still waiting:\n' + after);
+});
+
+test('#9422 staleHeld counts a held post cited only in alsoAnswers as answered; CONTROL: not without it', () => {
+  const pid = 'held9422';
+  const at = (s) => new Date(Date.parse('2026-11-29T12:00:00Z') + s * 1000).toISOString();
+  const log = [
+    // m1 comes AFTER the quoted m2, so N7's rule (a reply to X covers the posts a read showing X showed before it)
+    // cannot be what answers it: only alsoAnswers can.
+    { id: 'm2', kind: 'post', project: pid, from: 'mara', to: ['dana'], text: 'two', at: at(0), mentioned: ['dana'] },
+    { id: 'm1', kind: 'post', project: pid, from: 'mara', to: ['dana'], text: 'one', at: at(1), mentioned: ['dana'] },
+    { id: 'm3', kind: 'post', project: pid, from: 'dana', to: ['mara'], text: 'both', at: at(2), replyTo: 'm2', alsoAnswers: ['m1'] },
+  ];
+  const now = Date.parse(at(10));
+  assert.ok(messages.staleHeld(pid, ['m1'], log, now, 'dana').answered.has('m1'), 'm1 was answered through alsoAnswers');
+  const control = log.map((r) => (r.id === 'm3' ? Object.assign({}, r, { alsoAnswers: undefined }) : r));
+  assert.ok(!messages.staleHeld(pid, ['m1'], control, now, 'dana').answered.has('m1'), 'CONTROL: without it m1 reads answered anyway');
 });
 
 test('#9422 a repeated id, or the quoted one again, is recorded once', async () => {

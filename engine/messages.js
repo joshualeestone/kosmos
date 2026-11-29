@@ -2932,11 +2932,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      with the same name and exactly the same size, within the fold's window, still folds. */
   const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
   const fileKey = fileOf(attachment, attachments);
-  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + alsoIds.join(',') : '') + '\u0000' + fileKey, stored);
+  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + '\u0000' + fileKey, stored);
   if (operator !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
-    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? r.alsoAnswers.join(',') : '') === alsoIds.join(',')
+    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
       && fileOf(r.attachment, r.attachments) === fileKey);   // kosmos#9242
     // An outside party's reply in a federated room is an 'external' row: it breaks the quiet like any post.
     if (samePost && quietSince(log, samePost, (r) => (r.kind === 'post' || r.kind === 'external') && r.project === projectId)) {
