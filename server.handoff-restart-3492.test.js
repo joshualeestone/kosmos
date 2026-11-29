@@ -88,7 +88,7 @@ test.before(async () => {
 });
 test.after(() => {
   try { server.close(); } catch { /* going away anyway */ }
-  require('./engine/chat').setRunner(null);   // serveChatOnWindows's runner off again (a no-op off Windows)
+  require('./engine/chat').setRunner(null);
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 

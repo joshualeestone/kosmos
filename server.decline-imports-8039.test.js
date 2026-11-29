@@ -70,10 +70,8 @@ const DIALOG = [
 /* kosmos#9262: on Windows the running agents, for the restart's did-it-come-up look (jobfix.win32Processes: the live
    list and the supervisor's state file); null elsewhere. */
 const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
-/* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, and on Windows the
-   task's /Run, which a stop never sends (measured on a GitHub Windows runner, run 46282830511: the restart's steps are
-   schtasks /End then /Run, and no taskkill). Both go to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null
-   off Windows). */
+/* Restarts counted at tmux's kill-session, and on Windows at the task's /Run (a Windows restart's steps, run
+   46282830511: schtasks /End then /Run). Windows steps go to jobfix.win32Step, null off Windows. */
 let restarts = 0;
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
@@ -110,7 +108,7 @@ test.after(() => {
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
   if (procs) procs.stop();
-  require('./engine/chat').setRunner(null);   // serveChatOnWindows's runner off again (a no-op off Windows)
+  require('./engine/chat').setRunner(null);
   try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
