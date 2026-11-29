@@ -645,8 +645,10 @@ heartbeat_due() {
 # is deliberate: it survives exit codes being equal (they are: both exit 2)
 # and never parses a version number.
 say_loudly() {
-  # SessionStart stdout: a systemMessage the person sees in their session.
-  printf '{"systemMessage":"%s"}\n' "$1"
+  # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
+  # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
+  # reporting was off could not know it. One JSON object, as before. $1 arrives already escaped for a JSON string.
+  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$1" "$1"
 }
 
 case "$EVENT" in

@@ -55,10 +55,14 @@ test('an older Claude Code with no source is a startup too', () => {
 test('a failed started report prints only the reporting-off message, never the digest too', () => {
   const r = run(startup, JSONLINE + '\n', 1);
   assert.deepEqual(r.calls, ['away|--hook|', 'report|started|--auto|']);
-  assert.doesNotMatch(r.out, /hookSpecificOutput/);
+  assert.ok(!r.out.includes('while this agent was not running'), 'the digest was printed too: ' + r.out);
   const lines = r.out.trim().split('\n');
   assert.equal(lines.length, 1, 'one JSON object: ' + r.out);
-  assert.match(JSON.parse(lines[0]).systemMessage, /^Kosmos reporting is OFF for this session: the report could not be recorded\. the board is not running/);
+  const o = JSON.parse(lines[0]);
+  assert.match(o.systemMessage, /^Kosmos reporting is OFF for this session: the report could not be recorded\. the board is not running/);
+  // kosmos#9422: the agent is told too (additionalContext reaches the model; a systemMessage is shown to the person only).
+  assert.equal(o.hookSpecificOutput && o.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.equal(o.hookSpecificOutput.additionalContext, o.systemMessage);
 });
 
 test('anything that is not the hook JSON is dropped', () => {
