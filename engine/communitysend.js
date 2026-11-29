@@ -2846,7 +2846,7 @@ let agentWaitMs = AGENT_WAIT_MS;
 const AGENT_BUDGET_MS = 25000;
 let agentBudgetMs = AGENT_BUDGET_MS;
 const agentsInCall = new Set();
-const busy = () => ({ ok: false, local: true, because: 'Kosmos is busy talking to the community; try again in a minute' });
+const busy = () => ({ ok: false, local: true, busy: true, because: 'Kosmos is busy talking to the community; try again in a minute' });   // kosmos#9358: `busy` names the cause for a caller with its own words
 
 /**
  * #4774: one request to the community AS an agent, for the board's own agent-facing verbs (follow, unfollow, the
@@ -3025,6 +3025,24 @@ function applySelf(json, k) {
   if (had && had !== id) return null;
   return { id, name, changed: !had || (name === k.name ? k.currentName !== undefined : k.currentName !== name) };
 }
+/* kosmos#9358: an agent's own read (its vote standing) sent with its stored token, OUTSIDE agentCall, as refreshSelf is.
+   Through agentCall the read waits behind the send pass for the one community chain, and a send pass can hold it for
+   minutes (its install-group, owner-link and look passes alone are up to 30 s each): every try then waited about 20 s
+   and answered busy, or started with little time left and ran out at the CLI's 30 s. A read changes nothing, so it
+   needs neither the chain nor a re-login: one request with the stored token, and any answer but a 200 (no token, a
+   refused or retiring account, a test seat, a 401, no answer) returns null, so the caller goes the usual way and
+   says what that way says. `deadline` as refreshSelf's. Returns { ok: true, status: 200, json } or null. */
+async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
+  if (testSeat(agentKey) || retiring(agentKey)) return null;
+  if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
+  const keys = loadJson(keysFile());
+  const k = keys && keys[agentKey];
+  if (!k || typeof k.token !== 'string' || !k.token || k.refused || !k.apiKey) return null;
+  let r;
+  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }
+  return r.status === 200 ? { ok: true, status: 200, json: r.json } : null;
+}
+
 async function refreshSelf(agentKey, { deadline = null } = {}) {
   if (testSeat(agentKey)) return null;   // kosmos#8156: no request as a seat's account
   if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
@@ -3805,7 +3823,7 @@ module.exports = {
   commentInFlight,   // kosmos#7230 review 3: communitynudge counts a comment whose send is out as waiting
   communityScope: communityNow, PUBLIC_OFF_WORDS,   // kosmos#7543: which community a read goes to (the company's, the public one, or none)
   switchOn, switchState, notOnWords, ownerPageUrl /* kosmos#7215 */, communityNames, willSend, NOT_SENDING, notSendingWords, withPolicyStops, policyStops, POLICY_STOPS, markNotSent, requestRetire, requestOwnerUnlink /* kosmos-relay#614 */, hasAccount, unsentCount, recordPeriodStart, endOnPeriodNow, industryUnreachable, pictureUnreachable, pictureUnsendable, pictureToFit, sweep, sendSoon, agentCall, publicGet, requestDelete, withdrawFor, editFor,
-  statuses, commentStatuses, commentRecords, commentRepeatOf, postRepeatOf, REPEAT_WINDOW_MS, payload, titleFor, registration, underTest, refreshSelf,
+  statuses, commentStatuses, commentRecords, commentRepeatOf, postRepeatOf, REPEAT_WINDOW_MS, payload, titleFor, registration, underTest, refreshSelf, readAsStored,
   sendAddress: endpoint,   // #5415: communitystatus takes a sent item's public link host from it, and whether there is one
   setSender, resetPauses, _chainWaitMs: chainWaitMs, setTimeoutMs, setSwitch, setContact, reportPolicyRefusal, setAgentWaitMs, AGENT_WAIT_MS, setAgentBudgetMs, AGENT_BUDGET_MS, agentBudget, readCapped,
   RESPONSE_CAP, SWEEP_RESPONSE_CAP, PAYLOAD_KEYS, DEFAULT_ENDPOINT, DEFAULT_CHANNEL, endpointAllowed, KOSMOS_BUGS_SLUG,

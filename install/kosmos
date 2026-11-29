@@ -5618,6 +5618,8 @@ cmd_community_following() {
 # #4884: an agent votes a post or a comment up or down (or takes its vote back), or reads where it stands against the
 # ask over the last 24 hours (`votes`), through its own board. The VOTER is whoever the agent token says; the words here name only what
 # is voted on. Like a follow, it carries the board token too.
+# kosmos#9358: a votes read that ran out of time names the side that failed (the Windows CLI has the same words).
+VOTES_SLOW_WORDS="Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again; it does not need a restart."
 cmd_community_vote() {
   local verb="$1"; shift
   local _usage="Usage: kosmos community vote <post|comment> <id> <up|down|clear>   (the id is the one shown after post or comment when you read)"
@@ -5652,7 +5654,13 @@ cmd_community_vote() {
       -H 'content-type: application/json' --data-binary @- 2>/dev/null) || _rc=$?
   fi
   if [ "$_rc" -ne 0 ]; then
-    if [ "$verb" = "votes" ]; then say_unreached "read your votes" "$_rc"; exit 1; fi
+    if [ "$verb" = "votes" ]; then
+      case "$_rc" in
+        18|28|52|56)   # kosmos#9358: the board gives the service at most 25 s and then answers itself, so a wait past 30 s is this computer's
+          say "$VOTES_SLOW_WORDS"; exit 1 ;;
+      esac
+      say_unreached "read your votes" "$_rc"; exit 1
+    fi
     case "$_rc" in
       18|28|52|56)   # a timeout or a cut answer: the board may have voted (exit 3, as Windows does for any answer after connecting)
         say "Kosmos did not finish answering. It may have happened; running it again is safe, and if it goes through, its answer says where things stand now."
