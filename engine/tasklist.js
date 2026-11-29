@@ -5,7 +5,8 @@
  * --built`. ONE copy, run by both CLIs (install/kosmos through `node tasklist.js compact`, the Windows CLI through
  * require), so the two can never print it differently.
  *
- * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says whether the person has seen it, kosmos#7875),
+ * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says what it waits on and since when, kosmos#9347,
+ * and whether the person has seen it, kosmos#7875),
  * then a count line. Nothing is cut: a title is printed whole
  * (folded onto its one line, so its words can never print a line of their own), and when the board's own count differs
  * from the rows it sent, that is said rather than passed off as the whole group. A task a webhook added is marked and
@@ -86,7 +87,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
-    + (group === 'built' ? seenWords(x) : ''));
+    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : ''));
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -95,6 +96,13 @@ function compactLines(body, state, project) {
   return { lines, rc: 0 };
 }
 
+/* kosmos#9347: on a one-project built row, what the mark waits on and since when. Only when the mark's time can be
+   read, so a row with none prints byte for byte as before #9347. An --all row says its wait words then too, without a
+   time: the two lists differ there on purpose, and engine/tasklist.builtsince-9347.test.js pins both.
+   Nothing for a mark that does not name the caller (kosmos#9177: it does not cover the caller's open part). */
+function builtWaitWords(x) {
+  return x.builtForCaller !== false && builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
+}
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
  * projects or for what had gone quiet): the same compact lines across EVERY project (`--all`, the board's all=1), and
@@ -165,11 +173,22 @@ function waitsWords(x, now = Date.now()) {
   // kosmos#9177: on an agent's own list, another holder's mark does not cover its open part.
   if (x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt) return 'a mark that does not name you; your part is still open'
     + (x.projectPaused === true ? '; its project is paused' : '');
-  if (typeof x.builtAt === 'string' && x.builtAt) return x.builtWaitingOn === 'person' ? 'waits on the person'
-    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close';
+  if (typeof x.builtAt === 'string' && x.builtAt) return builtWaitPhrase(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
   return '';
+}
+/* kosmos#9347 (feedback: a built task showed only that it was built, so a coordinator could not tell a fresh wait from a
+   stale one): " since <local time>" from builtAt, the LATEST mark (it moves on every new mark). Nothing when builtAt is
+   not a time this computer can read. */
+function builtSinceWords(x) {
+  const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
+  return when ? ' since ' + when : '';
+}
+// What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
+function builtWaitPhrase(x) {
+  return (x.builtWaitingOn === 'person' ? 'waits on the person'
+    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
@@ -836,4 +855,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, builtSinceWords, STALE_DAYS_DEFAULT: 7 };

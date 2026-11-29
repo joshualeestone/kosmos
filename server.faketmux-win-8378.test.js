@@ -7,6 +7,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   - asked to act as Windows, it answers what test-support/fake-tmux.sh answers, from the same files and defaults;
  *   - server.js still wires the two factories the preload replaces (win32roster.make, win32capture.make), so a rename
  *     there cannot make the preload silently stop applying in a board child.
+ *   - test-support/jobfixture.js childArgs names its own preload (jobfixture-preload.js, kosmos#9262) on Windows only;
+ *     that the preload's text calls useJobStore is checked, not that it runs (Windows runs of the forget files do that).
  *
  *   node --test server.faketmux-win-8378.test.js
  */
@@ -23,7 +25,7 @@ const SCREEN = path.join(SANDBOX, 'screen.txt');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 const win = require('./test-support/faketmux-win');
 
-test('off Windows it does nothing: no seam installed, and a board child keeps its argv', () => {
+test('off Windows it does nothing: no seam installed, and a board child keeps its argv (this helper and jobfixture)', () => {
   assert.equal(win.serveOnWindows('darwin'), false);
   assert.equal(win.serveOnWindows('linux'), false);
   assert.deepEqual(win.current(), { source: null, capture: null }, 'a seam was installed off Windows');
@@ -32,6 +34,14 @@ test('off Windows it does nothing: no seam installed, and a board child keeps it
   const args = win.childArgs('win32');
   assert.equal(args[0], '--require');
   assert.ok(fs.existsSync(args[1]), 'the preload the Windows argv names does not exist: ' + args[1]);
+  // kosmos#9262: the same for jobfixture's preload, which installs its stand-in Task Scheduler in a board child
+  const job = require('./test-support/jobfixture');
+  assert.deepEqual(job.childArgs('darwin'), []);
+  assert.deepEqual(job.childArgs('linux'), []);
+  const jobArgs = job.childArgs('win32');
+  assert.equal(jobArgs[0], '--require');
+  assert.ok(fs.existsSync(jobArgs[1]), 'the preload the Windows argv names does not exist: ' + jobArgs[1]);
+  assert.match(fs.readFileSync(jobArgs[1], 'utf8'), /\.useJobStore\(\)/, 'the preload no longer installs the stand-in');
 });
 
 test('asked to act as Windows, it answers what fake-tmux.sh answers, from the same files and defaults', () => {

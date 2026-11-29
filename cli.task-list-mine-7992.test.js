@@ -34,6 +34,13 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9347: a built row says since when it waited, a local minute the board stamped during this run. Assert it is a
+   real time from this run (within 60 minutes, as a loaded Mac can be slow), then compare the rest exactly with the minute as <T>. */
+const unstamp = (lines) => lines.map((l) => l.replace(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)\)/, (m, t) => {
+  const ms = Date.parse(t.replace(' ', 'T'));
+  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 60 * 60000, 'a built time that is not from this run: ' + t);
+  return ' since <T>)';
+}));
 const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
@@ -265,7 +272,7 @@ test('Windows: --mine and --all --mine list only this agent\'s tasks; without an
   }
   const built = await win(['task', 'list', '--mine', '--built'], 'mara');
   assert.equal(built.code, 0, built.err);
-  assert.deepEqual(built.out, [A + '  #' + N['a-mara-ready'] + '  built  mara  Task a-mara-ready  (' + ACT() + '; waits on a review and close)  (not seen by the person since built)', '1 built task of yours across 1 project.']);
+  assert.deepEqual(unstamp(built.out), [A + '  #' + N['a-mara-ready'] + '  built  mara  Task a-mara-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)', '1 built task of yours across 1 project.']);
   const none = await win(['task', 'list', '--mine'], null);
   assert.equal(none.code, 2);
   assert.match(none.err, /needs an agent's token/);

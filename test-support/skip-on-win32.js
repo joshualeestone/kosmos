@@ -19,9 +19,9 @@
  * and on GitHub's Windows runners); what Windows cannot run is an absolute POSIX path (/bin/bash, /bin/sh, /usr/bin/...)
  * or a script run directly by its shebang line.
  *
- * The Windows coupling audit (engine/windows-tests-1777.test.js) sees this call as a Windows branch, as it sees
- * `process.platform === 'win32'`. So a test file that uses it must be in HOST_BRANCH_EXCLUDED in tools/windows-tests.js,
- * with its reason (or be run on Windows), or that audit fails.
+ * tools/windows-tests.js reads this call as a Windows branch, as it reads `process.platform === 'win32'`, so since
+ * kosmos#9286 a test file that uses it is run in the Windows CI job with this arm skipped. If EVERY test in the file
+ * skips there, list the file in ALL_SKIP_OK in tools/windows-tests.js with this reason, or that job goes red.
  *
  * `platform` is a seam for this helper's own tests; callers leave it out.
  */

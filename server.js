@@ -9167,7 +9167,10 @@ const server = http.createServer(async (req, res) => {
                  EXISTING the same way the switched-off sentence is: a
                  running pid for a label whose plist is gone is #127's
                  leftover shape and keeps that sentence. */
-              const unseen = !create.jobMissing(k.name) && k.folder
+              /* kosmos#9339: this row's job presence, read once, so every job question below reads one answer
+                 ('unknown' is asked again on Windows: win32job keeps only answers). `!== 'no'` is what !jobMissing meant. */
+              const rowJob = create.jobPresence(k.name);
+              const unseen = rowJob !== 'no' && k.folder
                 && runningNow.has(k.name);
               /* #246/#2811's runner for this row, read once: the `runner` field below and #4416's plannedModelId both use it. */
               const rowRunner = runnerOfCard({ sessionName: k.name, runner: null });
@@ -9286,10 +9289,10 @@ const server = http.createServer(async (req, res) => {
                      words (Mona Lisa's ruling: a person who installed Kosmos
                      has no reason to have heard "tmux"). */
                   ? 'something is off about this agent: this computer says its background job is running, but no session for it is visible from here, so Kosmos cannot show or reach whatever that job started'
-                  : (!create.jobMissing(k.name) && create.switchedOffSentence(k.name, switchedOff))
+                  : (rowJob !== 'no' && create.switchedOffSentence(k.name, switchedOff))
                     // #5445: one function words the switched-off cause per platform (Linux: systemd, a masked unit), tested
                     ? create.switchedOffSentence(k.name, switchedOff)
-                    : !create.jobMissing(k.name)
+                    : rowJob === 'yes'
                     /* #671: the one offline cause whose sentence ended at the
                        diagnosis. The agent has a job, is not removed (filtered
                        above) and is not switched off (the branch above), so
@@ -9312,6 +9315,12 @@ const server = http.createServer(async (req, res) => {
                       // #5127: there is no Terminal tab. The place is named (AI Settings on its page), never what
                       // it shows, for the reason above: with no session there may be nothing there to see.
                       + '; if it stays off, look under AI Settings on its page'
+                    /* kosmos#9339: jobPresence also answers 'unknown' (an unreadable launch file, a Task Scheduler
+                       query that failed), which jobMissing does not count as missing; promising a self-start then
+                       would tell the person to wait for a job Kosmos never saw. */
+                    : rowJob === 'unknown'
+                    ? 'this agent is not running: nothing on this computer has a session for it, and Kosmos could not '
+                      + 'tell whether it is set to start itself; if it stays off, look under AI Settings on its page'
                     : 'this agent is not running: nothing on this computer has a session for it'),
                 hasAvatar: Boolean(safeAvatarFor(k.name)),
                 /* #2698: a version that moves when the picture changes, so a view
@@ -9346,11 +9355,11 @@ const server = http.createServer(async (req, res) => {
                    stray is loose about provenance; re-labeling that card
                    state belongs with #514's delete-leftover surface work,
                    not a midnight re-plumb of the model panel. */
-                neverRecorded: create.jobMissing(k.name),
+                neverRecorded: rowJob === 'no',
                 /* #310: the Login Items switch. Only meaningful on a stopped
                    agent with a job that EXISTS and is overridden off; the
                    never-recorded case above wins when both could apply. */
-                jobSwitchedOff: !create.jobMissing(k.name) && switchedOff.has(k.name),
+                jobSwitchedOff: rowJob !== 'no' && switchedOff.has(k.name),
                 /* #668: the card branches on this the way it branches on
                    nothing else in the offline shape -- the one row whose
                    "Not running" pill would be a lie gets the could-not-check

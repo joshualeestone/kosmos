@@ -22,9 +22,9 @@
  * its own install or remove (the #2717 cache), and jobPath is what forgets it. A path kept in a variable and written
  * again later is read back stale there. Once installed, the stand-in stays until the next win32job.setRunner call: a test
  * that puts the runner back with setRunner(null) leaves later tests reading "could not look" until one asks for a path
- * again (loud, never a false pass). The stand-in lives in this process only: a board a test spawns does not see it
- * (jobPathIn still writes a plist there). It also stands in for the start: /Run writes the ownership row the agent's
- * supervisor would (win32sessions, in the sandboxed store).
+ * again (loud, never a false pass). The stand-in lives in the process that installed it: a board a test spawns sees it
+ * only when started with childArgs() (test-support/jobfixture-preload.js, kosmos#9262). It also stands in for the
+ * start: /Run writes the ownership row the agent's supervisor would (win32sessions, in the sandboxed store).
  *
  * kosmos#8456: three more, for the Windows arms of tests whose Mac arm stops, restarts or watches an agent through a
  * runner stub. watchScheduler lets a test see every schtasks call at the stand-in (and answer one itself: an /End that
@@ -522,8 +522,10 @@ function jobPath(name, worldId) {
 
 /** Where a board whose sandbox is `launchDir` (its AGENT_WORKFORCE_LAUNCH, with no AGENT_WORKFORCE_SYSTEMD_DIR) keeps the
     agent's job: the plist in launchDir on macOS, the unit in launchDir/systemd/user on Linux (linuxjob.defaultSystemdDir).
-    For tests that hand the sandbox only to a child board. The folder is made. The name comes from THIS process's
-    world (KOSMOS_WORLD, unless worldId is given), so the child board must inherit that variable to look for the same file. */
+    For tests that hand the sandbox only to a child board. The folder is made. On Windows this is still the plist path,
+    which no Windows board reads: there, set AGENT_WORKFORCE_LAUNCH, use jobPath, and start the child with childArgs().
+    The name comes from THIS process's world (KOSMOS_WORLD, unless worldId is given), so the child board must inherit
+    that variable to look for the same file. */
 function jobPathIn(launchDir, name, worldId) {
   if (linux()) {
     const dir = path.join(launchDir, 'systemd', 'user');
@@ -581,4 +583,10 @@ function systemdStub() {
   return answer;
 }
 
-module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch };
+/** kosmos#9262: for a board a test starts as a child process: on Windows, the node arguments that load
+    test-support/jobfixture-preload.js, which installs the stand-in Task Scheduler in that child; elsewhere none. */
+function childArgs(platform = process.platform) {
+  return platform === 'win32' ? ['--require', path.join(__dirname, 'jobfixture-preload.js')] : [];
+}
+
+module.exports = { jobPath, jobPathIn, jobFor, systemdStub, useJobStore, watchScheduler, win32Step, win32Processes, win32Task, resetScheduler, argsMatch, childArgs };

@@ -34,6 +34,13 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9347: a built row says since when it waited, a local minute the board stamped during this run. Assert it is a
+   real time from this run (within 60 minutes, as a loaded Mac can be slow), then compare the rest exactly with the minute as <T>. */
+const unstamp = (lines) => lines.map((l) => l.replace(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)\)/, (m, t) => {
+  const ms = Date.parse(t.replace(' ', 'T'));
+  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 60 * 60000, 'a built time that is not from this run: ' + t);
+  return ' since <T>)';
+}));
 const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
@@ -74,7 +81,7 @@ const WANT = {
   // kosmos#8576: a board this new sends lastActivityAt on every all=1 row, so each row says when it last moved.
   open: () => [A + '  #' + N['a-open'] + '  open  mara  Task a-open  (' + ACT() + ')', B + '  #' + N['b-open'] + '  open  nobody  Task b-open  (' + ACT() + ')', '2 open tasks across 2 projects.'],
   blocked: () => [B + '  #' + N['b-held'] + '  blocked  otto  Task b-held  (' + ACT() + ')', '1 blocked task across 1 project.'],
-  built: () => [A + '  #' + N['a-ready'] + '  built  mara  Task a-ready  (' + ACT() + '; waits on a review and close)  (not seen by the person since built)', '1 built task across 1 project.'],
+  built: () => [A + '  #' + N['a-ready'] + '  built  mara  Task a-ready  (' + ACT() + '; waits on a review and close since <T>)  (not seen by the person since built)', '1 built task across 1 project.'],
 };
 
 // ── the renderer, on its own ────────────────────────────────────────────────
@@ -136,7 +143,7 @@ test('Windows: --all, --all --blocked and --all --built list every project from 
   for (const [args, want] of [[['--all'], WANT.open], [['--all', '--open'], WANT.open], [['--all', '--blocked'], WANT.blocked], [['--all', '--built'], WANT.built]]) {
     const r = await win(['task', 'list', ...args]);
     assert.equal(r.code, 0, r.err);
-    assert.deepEqual(r.out, want(), args.join(' '));
+    assert.deepEqual(unstamp(r.out), want(), args.join(' '));
   }
   /* The real board's --stale: everything here was made a moment ago, so nothing has been quiet for a day. */
   const stale = await win(['task', 'list', '--all', '--stale', '1']);
@@ -168,11 +175,11 @@ test('kosmos#8917: --all --state open|built|held lists what --open, --built and 
   for (const [group, want] of [['open', WANT.open], ['built', WANT.built], ['held', WANT.blocked]]) {
     const w = await win(['task', 'list', '--all', '--state', group]);
     assert.equal(w.code, 0, w.err);
-    assert.deepEqual(w.out, want(), 'Windows --all --state ' + group);
+    assert.deepEqual(unstamp(w.out), want(), 'Windows --all --state ' + group);
     if (!SKIP_POSIX_SHELL) {
       const m = await mac(['task', 'list', '--all', '--state', group]);
       assert.equal(m.code, 0, m.out);
-      assert.deepEqual(m.out.trimEnd().split('\n'), want(), 'Mac --all --state ' + group);
+      assert.deepEqual(unstamp(m.out.trimEnd().split('\n')), want(), 'Mac --all --state ' + group);
     }
   }
 });
@@ -181,7 +188,7 @@ test('Mac: the same forms print the same lines as Windows, from the real board',
   for (const [args, want] of [[['--all'], WANT.open], [['--all', '--blocked'], WANT.blocked], [['--all', '--built'], WANT.built]]) {
     const r = await mac(['task', 'list', ...args]);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.out.trimEnd().split('\n'), want(), args.join(' '));
+    assert.deepEqual(unstamp(r.out.trimEnd().split('\n')), want(), args.join(' '));
   }
   const stale = await mac(['task', 'list', '--all', '--stale', '007']);
   assert.equal(stale.code, 0, stale.out);

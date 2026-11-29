@@ -34,6 +34,13 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9347: a built row says since when it waited, a local minute the board stamped during this run. Assert it is a
+   real time from this run (within 60 minutes, as a loaded Mac can be slow), then compare the rest exactly with the minute as <T>. */
+const unstamp = (lines) => lines.map((l) => l.replace(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)\)/, (m, t) => {
+  const ms = Date.parse(t.replace(' ', 'T'));
+  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 60 * 60000, 'a built time that is not from this run: ' + t);
+  return ' since <T>)';
+}));
 const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
@@ -64,7 +71,7 @@ test.after(() => {
 const WANT = {
   open: () => ['#' + N.open2 + '  open  nobody  Task open2', '#' + N.open1 + '  open  mara  Task open1 with a second line', '2 open tasks in ' + projectId + '.'],
   blocked: () => ['#' + N.held + '  blocked  otto  Task held', '1 blocked task in ' + projectId + '.'],
-  built: () => ['#' + N.ready + '  built  mara  Task ready  (not seen by the person since built)', '1 built task in ' + projectId + '.'],
+  built: () => ['#' + N.ready + '  built  mara  Task ready  (waits on a review and close since <T>)  (not seen by the person since built)', '1 built task in ' + projectId + '.'],
 };
 
 // ── the renderer, on its own ────────────────────────────────────────────────
@@ -115,7 +122,7 @@ test('Windows: --open, --blocked and --built print the group compactly from the 
   for (const f of ['open', 'blocked', 'built']) {
     const r = await win(['task', 'list', projectId, '--' + f]);
     assert.equal(r.code, 0, r.err);
-    assert.deepEqual(r.out, WANT[f](), f);
+    assert.deepEqual(unstamp(r.out), WANT[f](), f);
   }
   const extra = await win(['task', 'list', projectId, '--open', 'x']);
   assert.equal(extra.code, 2);
@@ -144,7 +151,7 @@ test('Mac: --open, --blocked and --built print the same lines as Windows, from t
   for (const f of ['open', 'blocked', 'built']) {
     const r = await mac(['task', 'list', projectId, '--' + f]);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.out.trimEnd().split('\n'), WANT[f](), f);
+    assert.deepEqual(unstamp(r.out.trimEnd().split('\n')), WANT[f](), f);
   }
   const extra = await mac(['task', 'list', projectId, '--built', 'more']);
   assert.equal(extra.code, 2);
