@@ -217,7 +217,8 @@ const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-17
   'cli.agent-move-8048.test.js',   // kosmos#8378: the Windows CLI's arms run here; its Mac CLI arms skip by skipOnWin32
   'cli.agent-delete-leftovers-8547.test.js',   // kosmos#8378: the Windows CLI's arms run here; its Mac CLI arms skip by skipOnWin32
   'cli.agent-restart-8071.test.js',   // kosmos#8378: the Windows CLI's arms run here; its Mac CLI arms skip by skipOnWin32
-  'cli.task-who-4887.test.js'];   // kosmos#8378: the Windows CLI's arms run here; its Mac CLI arms skip by skipOnWin32
+  'cli.task-who-4887.test.js',   // kosmos#8378: the Windows CLI's arms run here; its Mac CLI arms skip by skipOnWin32
+  'server.register-routes-6714.test.js'];   // kosmos#9284: the register routes, with the survey and the register asking a stand-in Task Scheduler
 
 // Test files that branch on a win32 host but are not run on Windows, each with why.
 const HOST_BRANCH_EXCLUDED = {
@@ -297,7 +298,6 @@ const HOST_BRANCH_EXCLUDED = {
   'web.pluginreach-5309.test.js': 'its win32 branch pins four calls in three arms to the Mac platform through the existing seam (the tmux host to linux), as they check the Mac shape; every arm runs on Windows (kosmos#8378, group 5); not in this selection (kosmos#9286)',
   'server.update-pause-6620.test.js': 'its only win32 branch pins the Mac update arm on a Windows host (kosmos#8378, group 5): there the Windows arm finds its build through win32board, not the stub root this file sets, so nothing was on offer; it passes on a Windows runner but is not in this selection (kosmos#9286)',
   'server.attachment-range-6805.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the abandoned-ranged-download arm: its whole subject is the descriptor the board holds on the file, counted through /dev/fd, which Windows does not have; what it checks exists on Windows (kosmos#9276); not in this selection (kosmos#9286)',
-  'server.register-routes-6714.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the three register arms: it expects the notice the macOS login-job survey offers, which this file stands in; on Windows the survey reads Task Scheduler and offers none here, while registering exists there (kosmos#9284); not in this selection (kosmos#9286)',
   'server.away-9049.test.js': 'its only win32 branch leaves out one Mac control on a Windows host (kosmos#8378, group 5): the control shows the Windows resume path is refused on a Mac board, and on Windows that path is the real one, which the arm after it pins; not in this selection (kosmos#9286)',
   'server.undo-5153.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378, group 5), which skips the CLI arm: it writes a file whose name holds a double quote, which Windows does not allow in a name, and runs install/kosmos, the Mac and Linux CLI; not in this selection (kosmos#9286)',
   'server.compat-hidden-7206.test.js': 'its win32 branches (kosmos#8378, group 5) word the add refusal as Windows does in the OFF arm, and skip the ON control: it adds a DeepSeek agent, and DeepSeek agents run on a Mac for now: the add route refuses them on Windows; so on Windows nothing shows the add route is gated by the switch, only that it refuses; not in this selection (kosmos#9286)',
