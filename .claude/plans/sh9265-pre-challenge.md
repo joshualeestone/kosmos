@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sh9265
-diff_hash: 44619349887f6929c2ef691142b82432dd8fc9cc472052b2be2fd8ef1235c38f
+diff_hash: 15d28bf9648e2b84f710c35dc957cec8627e3f34069485c4ae8bf24b9ceb9aa0
 validation: passed
 subdir_audit: passed
 timestamp: 2026-11-28T23:03:59Z
@@ -24,7 +24,11 @@ Measured on GitHub's Windows runner through the never-merged sh9265-never-merge:
 after the round-1 fixes. Mutation: removing restore's path check in listFiles reds the new arm (measured).
 
 **Closing validation.** Full validation of 550faa946c passed through queued-heavy: 32080 node tests, 0 fail, 593
-skipped; validation_rc 0, audit_rc 0, clean tree, head unchanged (17:02 CST 11-28).
+skipped; validation_rc 0, audit_rc 0, clean tree, head unchanged (17:02 CST 11-28). Then #9352 (#9286) merged: it
+empties HOST_BRANCH_EXCLUDED and selects these two files for the Windows job by their text, so this branch's two
+entry edits in tools/windows-tests.js were dropped in the rebase (main's file kept). The two test files are
+byte-identical to the validated head; engine/windows-tests-1777 and both files 293/293 after, and both are in the
+Windows job, so the PR's own windows check runs them.
 
 ### Per-Iteration Breakdown
 
