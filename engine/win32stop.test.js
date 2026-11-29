@@ -122,6 +122,13 @@ test('kosmos#7451: the async stop notes a real end, and not a dry run', () => {
     'stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone',
     'stop: pid 4242 (session ' + SID + '), taskkill /T failed; afterwards not gone, we could not close it (ERROR: Access is denied.)',
   ]);
+  // The same /T kill as the sync path's: ours ended (stdout), a child already gone (stderr). Both streams are read.
+  notes.length = 0;
+  win32stop.setAlive(() => false);
+  const mixed = win32stop.endSteps('pigeonpete');
+  mixed.next();
+  mixed.next({ ok: false, code: 128, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.', stderr: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.' });
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone']);
 });
 test('kosmos#7451: a dry run ends nothing, so it notes nothing', () => {
   const notes = [];
@@ -155,12 +162,12 @@ test('kosmos#7451: every end is noted with its pid and session, and whether it w
   assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
   // A real end whose /T found a child already gone: SUCCESS for ours, so "ended it", never the stale-pid sign.
   notes.length = 0;
-  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.\r\nERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.' }));
+  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.' }));   // execFileSync keeps stdout
   win32stop.end('pigeonpete');
   assert.match(notes[0], /taskkill \/T ended it; afterwards gone$/);
   // A child's SUCCESS names our pid only as its parent: that is not ours ending.
   notes.length = 0;
-  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.\r\nERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: Access is denied.' }));
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.' }));
   win32stop.end('pigeonpete');
   assert.match(notes[0], /taskkill \/T failed; afterwards not gone, we could not close it/);
 });

@@ -22,8 +22,8 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
   ("a sentence the person can act on") stays open.
 - Every real end writes a note in the board log (win32-logs): the pid, the session, what taskkill said (ended it, no
   such process, failed: "no such process" is the stale-pid sign) and whether it was gone afterwards; a refusal says so.
-  The note is one small synchronous append on each stop. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run (on both the sync and the
-  async path).
+  The note is one small synchronous append on each stop. Notes are written only where a real taskkill may run (#1598's gate) and never inside a test run; an end is not
+  noted after a dry run (on both paths), while a refusal is noted even then, since nothing was run either way.
   The next loss then names the pid that was ended just before it.
 
 ## Rejected

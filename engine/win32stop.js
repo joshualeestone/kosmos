@@ -284,9 +284,10 @@ function finishKill(r, pid, sessionId) {
    this process or the process that started it, and every real end is noted in the board log (win32-logs), so the next
    loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
    parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
-   this process, or that equals the recorded parent of something above it, can still reach it; the note shows that. The callers in remove.js
-   keep only whether the stop worked, so the reason reaches the board log, not the person. `ownPids` and `note` are
-   seams; production reads the real ones, and writes a note only where a real taskkill may run (#1598's gate).
+   this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
+   The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
+   run (#1598's gate), never in a test run.
    Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
    that agent's stops are refused until this process restarts. A task-started board leaves when its parent goes
    (win32orphan), so this needs a board started some other way; checking the parent is alive cannot tell a reused pid. */
@@ -319,7 +320,7 @@ function taskkillSaid(r, pid) {
   const out = String((r && r.out) || '');
   if ((r && r.ok) || new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
-  if (r && r.code === 128 && !/SUCCESS/i.test(out)) return 'no such process';
+  if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
   return 'failed';
 }
 function noteEnd(pid, sessionId, result, dryRun, said) {
@@ -347,7 +348,10 @@ function* endSteps(name, opts) {
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
   const said = require('./win32job').win32StepResult(r);
-  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(said, found.pid));
+  /* What taskkill said is read from BOTH streams here: its SUCCESS lines go to stdout and its ERROR lines to stderr,
+     and the normalised result keeps only one of them on a failure. */
+  const both = { ok: said.ok, code: said.code, out: [r && r.stdout, r && r.stderr].filter(Boolean).join('\n') };
+  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
