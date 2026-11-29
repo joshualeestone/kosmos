@@ -47,6 +47,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { execFile } = require('child_process');
+const { envDelete } = require('./win32env');   // kosmos#9389: one key per name, whatever its case
 const platformGate = require('./platform');
 
 
@@ -832,12 +833,12 @@ function fileSha512Hex(file) {
 }
 
 /* kosmos#9389: the environment for the Windows PowerShell 5.1 that reads a signature. A board started from a
-   PowerShell 7 window carries 7's PSModulePath, and 5.1 given it cannot load Microsoft.PowerShell.Security, so
+   PowerShell 7 window carries 7's PSModulePath; with it, 5.1 cannot load Microsoft.PowerShell.Security, so
    Get-AuthenticodeSignature errors and a genuine Google download read as unsigned (measured on windows-latest, run
    46268443591, with PSModulePath deleted as the control). Deleted in any spelling, as win32launch does for agents
    (#5385): unset, 5.1 rebuilds its own. Pure; exported for the test. */
 function signatureEnv(base, file) {
-  return require('./win32env').envDelete(Object.assign({}, base, { KOSMOS_SIGNED_FILE: file }), 'PSModulePath');
+  return envDelete(Object.assign({}, base, { KOSMOS_SIGNED_FILE: file }), 'PSModulePath');
 }
 
 /* Authenticode, asked of Windows itself: { status, subject }. The path rides in the environment, not

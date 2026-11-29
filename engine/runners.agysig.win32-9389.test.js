@@ -1,7 +1,7 @@
 'use strict';
 
 /* kosmos#9389: the Windows PowerShell 5.1 that checks an Antigravity download's signature gets no PSModulePath. A
-   board started from a PowerShell 7 window carries 7's module path, 5.1 given it cannot load
+   board started from a PowerShell 7 window carries 7's module path; with it, 5.1 cannot load
    Microsoft.PowerShell.Security, and Google's genuine download was refused as unsigned (measured on windows-latest,
    run 46268443591). The pure arm runs on any host; the other asks Windows itself, so it runs on Windows only. */
 
@@ -34,7 +34,8 @@ test('on Windows, a signed file reads as signed even when the board carries Powe
     // The control: with that module path left in, 5.1 cannot load the module, so the bad case exists on this box.
     const inherited = await new Promise((resolve) => execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', '(Get-AuthenticodeSignature -LiteralPath $env:KOSMOS_SIGNED_FILE).Status'],
       { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) }, (err, stdout, stderr) => resolve({ err, out: String(stdout).trim(), stderr: String(stderr) })));
-    assert.ok(inherited.err || inherited.out !== 'Valid', 'with 7\'s module path, 5.1 should fail to read the signature: ' + JSON.stringify(inherited));
+    assert.ok(inherited.err || inherited.out !== 'Valid', 'the control no longer reproduces: 5.1 read the signature with 7\'s module path left in, so '
+      + 'this box cannot show the #9389 failure and the arm below proves nothing here. Re-measure before changing the fix: ' + JSON.stringify(inherited));
     const sig = await runners.authenticodeOf(file);
     assert.equal(sig.status, 'Valid', JSON.stringify(sig));
     assert.match(sig.subject, /Microsoft/);
