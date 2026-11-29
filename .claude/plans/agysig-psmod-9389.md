@@ -35,6 +35,10 @@ engine/runners.agysig.win32-9389.test.js: a pure arm (any spelling dropped, the 
 Windows arm that forces 7's module path, shows 5.1 failing with it left in (the control), and reads cmd.exe as Valid
 through authenticodeOf.
 
+The Windows arm reads System32\cmd.exe, which is catalog-signed: run 46268443591 read it as Valid through
+Get-AuthenticodeSignature in 5.1 with PSModulePath deleted. Its Microsoft subject was not printed there; the PR's Windows
+run is the first to assert it.
+
 ## Status
 - [x] code and tests (pure arm local green; guards reachable, coupling-audit, windows-tests, pwsh-cache green)
 - [x] challenge loop (3 rounds, converged), full validation (31573 pass, 0 fail), PR #9404
