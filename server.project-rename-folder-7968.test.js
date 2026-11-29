@@ -24,6 +24,9 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-confi
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+/* kosmos#9262: on Windows fake tmux's reads served in process (the script cannot run there), so a test that installs no
+   fleet still reads an empty board, as it does here; elsewhere nothing. After every variable above. */
+require('./test-support/faketmux-win').serveOnWindows();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
