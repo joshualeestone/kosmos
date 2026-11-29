@@ -20,6 +20,9 @@ under-claiming direction; the look-again still decides when it is read as gone.
 - The reason quoted is our pid's ERROR line with its Reason line, else the first "could not be terminated" with its
   reason, else the first line; lines split on CRLF too.
 
+- The 128 reading moved into taskkillSaid only (review round 5), after the live-child rule, so a 128 that also shows a
+  child still alive is a failure too.
+
 ## Tests
 - failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.
 - The sync path with that output notes "no such process", as the async path does.
@@ -28,7 +31,7 @@ under-claiming direction; the look-again still decides when it is read as gone.
 - Ours ended but a child could not be (access denied): a failure on both paths, quoting the child's reason.
 - A child's line first: the reason quoted is ours with its Reason line.
 - A child gone while ours was denied: a failure, quoting ours.
-- A mutant keeping stdout only fails both.
+- Checked by hand, not a test: a mutant of failedOutput keeping stdout only fails the first two.
 
 ## Not covered
 run()'s one call to failedOutput: run() calls the real taskkill.exe, which no test reaches. The call is one line.

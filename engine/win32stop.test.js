@@ -454,4 +454,12 @@ test('kosmos#9373: the reason quoted is OUR pid\'s error with its Reason line, e
   win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput({ stderr }), code: 1 }));
   assert.equal(win32stop.end('pigeonpete').because, 'we could not close it (ERROR: The process with PID 4242 (child process of PID 9) could not be terminated. Reason: Access is denied.)');
 });
+test('kosmos#9373: an exit 128 that also shows a child still alive is a failure, not gone', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: Access is denied.' }));
+  assert.equal(win32stop.end('pigeonpete').ok, false);
+});
 

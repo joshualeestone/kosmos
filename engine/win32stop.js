@@ -257,7 +257,8 @@ function finishKill(r, pid, sessionId) {
      the whole-command INFO answer). The output now carries stderr, and with /T a child that left mid-kill prints its
      own "no running instance", which says nothing about ours. A bare "not found" naming no pid reads as could not
      close: the under-claiming direction. */
-  const gone = r.ok || r.code === 128 || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
+  // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
+  const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
     return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')' };
   }
@@ -323,8 +324,6 @@ function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
 }
-/* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
-   stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
 /* kosmos#9373: the line worth quoting from a failed taskkill: the error naming OUR pid with its "Reason:" line, else
    the first "could not be terminated" error with its reason, else the first line. With /T a child's line can come
    first, and the cause is on the line after the error. */
@@ -337,6 +336,8 @@ function reasonOf(text, pid) {
   if (any >= 0) return withReason(any);
   return lines[0] || '';
 }
+/* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
+   stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
 function taskkillSaid(r, pid) {
   /* Anchored to OUR pid: with /T a child that left during the kill prints its own "no running instance" line beside
      the SUCCESS lines, and that must not read as the stale-pid sign. */
