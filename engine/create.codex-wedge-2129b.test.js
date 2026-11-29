@@ -28,6 +28,9 @@ const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const projectHeader = (dir) => new RegExp(reEsc(`[projects.${create.tomlProjectKeyString(dir)}]`));
 
 const ENVKEYS = ['CODEX_HOME', 'AGENT_WORKFORCE_CODEX_HOME'];
+/* kosmos#9419: only Windows still writes a default-account agent's trust into ~/.codex (create.js personCodexTrustNeeded);
+   elsewhere that home is the person's, the agent boots a private one, and nothing is written there. */
+const PERSON_TRUST = process.platform === 'win32';
 let saved;
 test.beforeEach(() => { saved = {}; for (const k of ENVKEYS) { saved[k] = process.env[k]; delete process.env[k]; } });
 test.afterEach(() => { for (const k of ENVKEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } });
@@ -61,10 +64,15 @@ test('trustCodexFolder(agentDefaultAccount) writes into the agent home ~/.codex,
   const folder = path.join(SANDBOX, 'w-openai');
   create.trustCodexFolder(folder, null, true);
 
-  const agentToml = fs.readFileSync(path.join(agentCodex, 'config.toml'), 'utf8');
-  assert.match(agentToml, projectHeader(folder),
-    'the codex trust lands in the home the default agent reads (AGENT_WORKFORCE_HOME/.codex)');
-  assert.match(agentToml, /trust_level = "trusted"/);
+  if (PERSON_TRUST) {
+    const agentToml = fs.readFileSync(path.join(agentCodex, 'config.toml'), 'utf8');
+    assert.match(agentToml, projectHeader(folder),
+      'the codex trust lands in the home the default agent reads (AGENT_WORKFORCE_HOME/.codex)');
+    assert.match(agentToml, /trust_level = "trusted"/);
+  } else {
+    assert.equal(fs.existsSync(path.join(agentCodex, 'config.toml')), false,
+      "kosmos#9419: a default-account agent's trust was written into the person's own ~/.codex");
+  }
   assert.equal(fs.existsSync(path.join(engineCodex, 'config.toml')), false,
     'the codex trust must NOT be written to the engine CODEX_HOME -- that is the wedge');
 
@@ -82,7 +90,13 @@ test('forgetCodexFolder(agentDefaultAccount) removes from the same default-accou
   fs.mkdirSync(engineCodex, { recursive: true });
   process.env.CODEX_HOME = engineCodex;
   const folder = path.join(SANDBOX, 'w-openai-2');
-  create.trustCodexFolder(folder, null, true);
+  if (PERSON_TRUST) create.trustCodexFolder(folder, null, true);
+  else {
+    /* kosmos#9419: nothing writes here any more off Windows, but entries an earlier Kosmos wrote stay in people's
+       files and must still be removable: seed one as that writer did (the header and the trust line). */
+    fs.mkdirSync(agentCodex, { recursive: true });
+    fs.appendFileSync(path.join(agentCodex, 'config.toml'), `[projects.${create.tomlProjectKeyString(path.resolve(folder))}]\ntrust_level = "trusted"\n`);
+  }
   assert.match(fs.readFileSync(path.join(agentCodex, 'config.toml'), 'utf8'), /trust_level = "trusted"/);
   const got = create.forgetCodexFolder(folder, null, true);
   assert.equal(got.removed, true, 'the untrust must find and remove the entry the trust wrote (same home, create/remove symmetric)');
