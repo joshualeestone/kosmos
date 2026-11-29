@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const remove = require('./remove');
+const LINUX_ONLY = require('../test-support/skip-on-win32').skipOnWin32('the Linux tmux lookup asks runners.isRunnable, which on a Windows host judges by PATHEXT, so an extensionless fake tmux never counts');
 
 function firstExec(ops) {
   const it = ops.endSteps('kosmos-9405-nobody');
@@ -25,7 +26,7 @@ function withEnv(vars, fn) {
   }
 }
 
-test('#9405: on linux with no AGENT_WORKFORCE_TMUX_BIN, sessionOps runs the tmux on PATH, not Homebrew\'s', () => {
+test('#9405: on linux with no AGENT_WORKFORCE_TMUX_BIN, sessionOps runs the tmux on PATH, not Homebrew\'s', { skip: LINUX_ONLY }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-9405-'));
   try {
     const fake = path.join(dir, 'tmux');

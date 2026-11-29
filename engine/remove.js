@@ -923,7 +923,7 @@ const MAC_STEPS = {
    Linux it was the same Homebrew path, which no Linux box has: a board started without the variable (a dev
    `node server.js`) answered every restart of a running agent with "could not close its window" (#9405's diag). On
    Linux the variable is used when it is runnable, else create's Linux picker (PATH and the usual folders), else a bare
-   `tmux`. Required at call time: connect requires create, which requires this module. */
+   `tmux`. Required at call time, as connect itself requires create: kept lazy by habit, not to break a cycle. */
 function defaultTmux(platform) {
   return require('./connect').tmuxBinPath(platform || process.platform);
 }
