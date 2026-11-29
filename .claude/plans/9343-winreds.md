@@ -26,8 +26,9 @@ The other three files on the card were fixed by #9336 and #9342.
   guard rightly answers 502 (measured, run 46215199167: "LEAK /sibling: user").
 - The arm now asserts what holds everywhere: the sibling is never swapped. It is either refused by the name guard (502
   and "LEAK /sibling: home|user") or comes back unchanged (200, exactly CHECKOUT-other/x). It runs on Windows.
-- A refusal is accepted only on Windows or with the checkout inside the home folder (review iteration 3), so on a Mac
-  by default a wrong refusal of the sibling still fails the arm, as before this card.
+- A refusal is accepted only with the checkout inside the home folder (any letter case, / and \\ alike), which is
+  where Windows keeps temp; anywhere else, a Mac by default or a Windows temp on another drive, a wrong refusal of
+  the sibling still fails the arm.
 - Premise: the Windows refusal is the guard's USER-name check (its home check cannot read a JSON-escaped C:\\Users path).
   Where that check is off (a name of 2 characters or fewer, or a word on the board page), the answer is 200 unchanged,
   which the arm also accepts.

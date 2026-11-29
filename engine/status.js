@@ -706,9 +706,6 @@ function tmuxRepick() {
   TMUX_LAST_SEARCH = 'found-nothing';
   return false;
 }
-/* The detail line for a look that failed. PURE, for the tests. #2955: the version wall gets a cause, said as likely
-   rather than certain: tmuxSaidNoServer stats only the default socket path and reads an unreadable one as "could not
-   check", so these words usually, not always, mean a different version owns a live server. */
 /**
  * kosmos#9343: `bin` with the home folder said as ~ (or `bin` unchanged, or 'tmux' when there is none). The home folder
  * ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too. On `platform` win32 the prefix is
@@ -724,6 +721,9 @@ function homeAsTilde(bin, home, platform) {
     && (bin[home.length] === '/' || bin[home.length] === '\\'));
   return under ? '~' + bin.slice(home.length) : (bin || 'tmux');
 }
+/* The detail line for a look that failed. PURE, for the tests. #2955: the version wall gets a cause, said as likely
+   rather than certain: tmuxSaidNoServer stats only the default socket path and reads an unreadable one as "could not
+   check", so these words usually, not always, mean a different version owns a live server. */
 function lookProblemFor(got, bin, searched) {
   if (!got || !got.ran) {
     return searched === 'found-nothing' ? 'we could not run tmux at all on this computer, and Kosmos found no other tmux here that it could use'
