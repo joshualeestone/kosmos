@@ -26,12 +26,78 @@ test('selection: win32 test files in engine/ and at the root, plus ALSO, and not
   ]);
 });
 
+test('kosmos#9286: a file is selected by what it says about Windows, unless an exclusion names it', () => {
+  const texts = {
+    'engine/branches.test.js': "if (process.platform === 'win32') return;",
+    'engine/skips.test.js': "test('x', skipOnWin32('posix modes'), () => {});",
+    'engine/nofollow.test.js': 'if (fs.constants.O_NOFOLLOW === undefined) {}',
+    'engine/fixture.test.js': "const { fakeJobs } = require('../test-support/jobfixture');",
+    'server.faketmux.test.js': "require('./test-support/faketmux-win');",
+    'server.stub.test.js': "const { writeRunnerStub } = require('./test-support/runnerstub.js');",
+    'cli.scope.test.js': "require('./test-support/tmpscope-outside-home');",
+    'engine/plain.test.js': "require('../test-support/tmpscope');",
+    'engine/lookalike.test.js': "require('../test-support/jobfixtures-old');",
+    'engine/lookalike2.test.js': "require('../test-support/runnerstub-old');",
+    'engine/joined.test.js': "path.join(ROOT, 'test-support', 'faketmux-win');",
+    'engine/excluded.test.js': "if (process.platform === 'win32') return;",
+  };
+  const saved = w.HOST_BRANCH_EXCLUDED['engine/excluded.test.js'];
+  w.HOST_BRANCH_EXCLUDED['engine/excluded.test.js'] = 'planted for this test';
+  try {
+    const engine = Object.keys(texts).filter((f) => f.startsWith('engine/')).map((f) => f.slice(7));
+    const root = Object.keys(texts).filter((f) => !f.startsWith('engine/'));
+    const got = w.selectFiles(engine, root, (rel) => texts[rel]);
+    assert.deepEqual(got, ['cli.scope.test.js', 'engine/branches.test.js', 'engine/fixture.test.js', 'engine/joined.test.js', 'engine/nofollow.test.js',
+      'engine/skips.test.js', 'server.faketmux.test.js', 'server.stub.test.js']);
+    // Without a reader only names count, as before #9286.
+    assert.deepEqual(w.selectFiles(engine, root), []);
+  } finally {
+    if (saved === undefined) delete w.HOST_BRANCH_EXCLUDED['engine/excluded.test.js']; else w.HOST_BRANCH_EXCLUDED['engine/excluded.test.js'] = saved;
+  }
+});
+
+test('kosmos#9286: the ALSO lines that are the only thing selecting their file stay listed', () => {
+  // These files carry no Windows signal the content rule reads (measured 2026-11-28), so their ALSO / ALSO_ROOT line is
+  // all that runs them on Windows; removing one as "redundant" would drop the file silently. A file that gains a signal
+  // can leave this list.
+  const onlyByLine = ['engine/receipt-5153.test.js', 'engine/usageagy-5158.test.js', 'engine/loginexpiry-why-9107.test.js',
+    'engine/attachments-stream-6734.test.js', 'engine/tunnelcommand-8378.test.js', 'engine/platform.test.js', 'engine/store.test.js',
+    'engine/windows-coupling-audit-1732.test.js', 'engine/state.fsync-5434.test.js', 'engine/chat.fsync-5434.test.js',
+    'engine/switches.fsync-5434.test.js', 'engine/create.claude-probe-1916.test.js', 'engine/delete-leftover.offthread-7835.test.js',
+    'engine/dmfiles.test.js', 'engine/openaiaccounts.test.js', 'engine/feedback-note-8896.test.js', 'engine.live-execution-1598.test.js',
+    'bridges.board-proof-1765.test.js', 'test-support.remove-tree.test.js', 'engine.reachable.test.js', 'tools.run-tests-chunks-7257.test.js',
+    'cli.version-4892.test.js', 'cli.feedback-note-8896.test.js'];
+  const selected = new Set(w.selectTree(ROOT));
+  for (const f of onlyByLine) {
+    if (w.speaksWindows(fs.readFileSync(path.join(ROOT, f), 'utf8'))) continue;   // it gained a signal: the rule selects it now
+    assert.ok(selected.has(f), `${f} has no Windows signal, so its ALSO / ALSO_ROOT line is what runs it on Windows; keep the line`);
+  }
+});
+
+test('kosmos#9286: the shards run every selected file exactly once, and a bad shard is refused', () => {
+  const files = w.selectTree(ROOT);
+  for (const n of [1, 2, 4, 7]) {
+    const seen = [];
+    for (let k = 1; k <= n; k += 1) seen.push(...w.shardFiles(files, w.parseShard(`${k}/${n}`)));
+    assert.deepEqual(seen.sort(), [...files].sort(), `the ${n} shards do not cover the selection once each`);
+  }
+  assert.equal(w.parseShard(undefined), null);
+  assert.equal(w.parseShard(''), null);
+  assert.deepEqual(w.shardFiles(files, null), files);
+  for (const bad of ['0/4', '5/4', '1/0', '4', '1/4 ', 'a/b', '-1/4']) assert.ok(w.parseShard(bad).error, `${bad} is accepted`);
+  // A KNOWN_RED entry for a file another shard runs is not this shard's "not run".
+  assert.deepEqual(w.forFiles({ 'a.test.js': 1, 'b.test.js': 2 }, ['b.test.js']), { 'b.test.js': 2 });
+});
+
 test('selection on the real tree: named files are in, and the count has not shrunk', () => {
-  const got = w.selectFiles(fs.readdirSync(__dirname), fs.readdirSync(ROOT));
+  const got = w.selectTree(ROOT);
   // 99 when this was written (#1777). A narrowed rule or a mass rename shows here; a new file
   // raises the count and needs nothing. A single file renamed out of the rule does not; the
   // host-branch test below catches the ones that matter.
   assert.ok(got.length >= 99, `only ${got.length} files selected`);
+  // 848 after kosmos#9286 selected by content (rebased on #9336). A reader that stopped reading the files (selection by
+  // name only) falls back to 389 (measured) and shows here; the loose check below catches a narrower rule file by file.
+  assert.ok(got.length >= 840, `only ${got.length} files selected; is the tree still read for its Windows signal?`);
   for (const f of [
     'engine/win32apply.test.js', 'engine/runners.win32-codex.test.js', 'engine/win32board.test.js',
     'engine/runners.win-runnable-2270.test.js', 'engine/windows-coupling-audit-1732.test.js',
@@ -42,35 +108,47 @@ test('selection on the real tree: named files are in, and the count has not shru
   for (const n of w.ALSO_ROOT) assert.ok(got.includes(n), `ALSO_ROOT names ${n}, which is not selected`);
 });
 
-test('every test file that branches on a win32 HOST is run on Windows or excluded with a reason', () => {
-  const selected = new Set(w.selectFiles(fs.readdirSync(__dirname), fs.readdirSync(ROOT)));
+test('the selection agrees with this test\'s own copy of the Windows rule, and an exclusion or skip entry says why', () => {
+  const selected = new Set(w.selectTree(ROOT));
   const all = [
     ...fs.readdirSync(__dirname).filter((n) => n.endsWith('.test.js')).map((n) => 'engine/' + n),
     ...fs.readdirSync(ROOT).filter((n) => n.endsWith('.test.js')),
   ];
-  // Three ways a test says "this host is Windows": comparing process.platform with 'win32',
-  // testing for the flag Windows lacks (O_NOFOLLOW is undefined there; #1761), or calling
-  // skipOnWin32 (test-support/skip-on-win32.js, #8378), whose Windows arm skips. Other indirect
-  // signals (a hardcoded POSIX path, path.sep, skipOnWin32 imported under another name) are not
-  // caught; the plan names that limit.
+  // kosmos#9286: this test keeps its OWN copy of the patterns (the same as the script's HOST_BRANCH and WINDOWS_FIXTURE
+  // today), so a rule narrowed in tools/windows-tests.js alone leaves files out and fails this. A change made to both
+  // copies at once is not caught here. Three ways a test says "this host is
+  // Windows": comparing process.platform with 'win32', testing for the flag Windows lacks (O_NOFOLLOW is undefined
+  // there; #1761), or calling skipOnWin32 (test-support/skip-on-win32.js, #8378). And the Windows fixtures #8378
+  // built, by a require path or by path.join parts. Other indirect signals (a hardcoded POSIX path, path.sep,
+  // skipOnWin32 imported under another name) are not caught; ALSO names those.
   const hostBranch = /process\.platform\s*[!=]==?\s*['"]win32['"]|['"]win32['"]\s*[!=]==?\s*process\.platform|O_NOFOLLOW\s*[!=]==?\s*undefined|\bskipOnWin32\(/;
-  const loose = all.filter((f) => !selected.has(f) && !w.HOST_BRANCH_EXCLUDED[f]
-    && hostBranch.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
-  assert.deepEqual(loose, [], 'these branch on a win32 host and nothing runs them on Windows: add each to ALSO, or to HOST_BRANCH_EXCLUDED with why');
+  const fixture = /test-support(\/|['"],\s*['"])(faketmux-win|jobfixture|runnerstub|tmpscope-outside-home)(?![\w-])/;
+  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+  const loose = all.filter((f) => !selected.has(f) && !w.HOST_BRANCH_EXCLUDED[f] && (hostBranch.test(read(f)) || fixture.test(read(f))));
+  assert.deepEqual(loose, [], 'these speak about Windows and nothing runs them there: fix the selection in tools/windows-tests.js, or add each to HOST_BRANCH_EXCLUDED with its card');
+  // CONTROL: the patterns above find the files the script selects by text, so an empty `loose` is not a blind check.
+  assert.ok(all.filter((f) => selected.has(f) && fixture.test(read(f))).length >= 50, 'this test\'s fixture pattern finds almost nothing');
   for (const [f, why] of Object.entries(w.HOST_BRANCH_EXCLUDED)) {
     assert.ok(fs.existsSync(path.join(ROOT, f)), `HOST_BRANCH_EXCLUDED names ${f}, which does not exist`);
     assert.ok(!selected.has(f), `${f} is both selected and excluded`);
     assert.ok(why.length > 10, `${f} needs a reason`);
-    /* kosmos#8378: a file whose skip is skipOnWin32 says its reason twice, there and here; the entry must carry the
-       file's own reason, so the two cannot drift apart. */
-    const text = fs.readFileSync(path.join(ROOT, f), 'utf8');
-    const calls = [...text.matchAll(/\bskipOnWin32\(/g)].length;
-    const said = [...text.matchAll(/\bskipOnWin32\('((?:\\.|[^'\\])*)'\)/g)].map((x) => x[1].replace(/\\(.)/g, '$1'));
-    for (const r of said) assert.ok(why.includes(r), `${f}: its HOST_BRANCH_EXCLUDED entry does not carry the reason its skipOnWin32 gives`);
-    if (why.includes('its only win32 branch is skipOnWin32')) {
-      // The entry's claim, checked: every call has a literal reason it carries, and no other host branch is in the file.
-      assert.ok(calls >= 1 && said.length === calls, `${f}: its entry says skipOnWin32, but a call there has no single-quoted reason this check can read`);
-      assert.ok(!hostBranch.test(text.replace(/\bskipOnWin32\(/g, '')), `${f}: its entry says skipOnWin32 is its only win32 branch, but it has another`);
+    // kosmos#9286: an exclusion is for a file that cannot run on Windows, and that is a defect or a decision with a
+    // card. A file whose tests all skip there goes in ALL_SKIP_OK instead; one with a few reds, in KNOWN_RED.
+    assert.match(why, /#\d+/, `${f}: its HOST_BRANCH_EXCLUDED entry names no card`);
+  }
+  /* kosmos#8378: a file whose skip is skipOnWin32 says its reason twice, there and in its entry; the entry must carry
+     the file's own reason, so the two cannot drift apart. Since kosmos#9286 those entries are mostly ALL_SKIP_OK's. */
+  for (const [table, entries] of [['HOST_BRANCH_EXCLUDED', w.HOST_BRANCH_EXCLUDED], ['ALL_SKIP_OK', w.ALL_SKIP_OK]]) {
+    for (const [f, why] of Object.entries(entries)) {
+      const text = read(f);
+      const calls = [...text.matchAll(/\bskipOnWin32\(/g)].length;
+      const said = [...text.matchAll(/\bskipOnWin32\('((?:\\.|[^'\\])*)'\)/g)].map((x) => x[1].replace(/\\(.)/g, '$1'));
+      for (const r of said) assert.ok(why.includes(r), `${f}: its ${table} entry does not carry the reason its skipOnWin32 gives`);
+      if (why.includes('its only win32 branch is skipOnWin32')) {
+        // The entry's claim, checked: every call has a literal reason it carries, and no other host branch is in the file.
+        assert.ok(calls >= 1 && said.length === calls, `${f}: its ${table} entry says skipOnWin32, but a call there has no single-quoted reason this check can read`);
+        assert.ok(!hostBranch.test(text.replace(/\bskipOnWin32\(/g, '')), `${f}: its ${table} entry says skipOnWin32 is its only win32 branch, but it has another`);
+      }
     }
   }
 });
@@ -228,7 +306,7 @@ test('FLAKY: a listed flaky test failing is not judged, and a file failing only 
 });
 
 test('every FLAKY entry names a selected file, a card and tests in that file', () => {
-  const selected = new Set(w.selectFiles(fs.readdirSync(__dirname), fs.readdirSync(ROOT)));
+  const selected = new Set(w.selectTree(ROOT));
   for (const [file, entry] of Object.entries(w.FLAKY)) {
     assert.ok(selected.has(file), `${file} is FLAKY but not selected`);
     assert.match(entry.card, /^#\d+$/);
@@ -238,7 +316,7 @@ test('every FLAKY entry names a selected file, a card and tests in that file', (
 });
 
 test('every ALL_SKIP_OK entry is a selected file with a reason', () => {
-  const selected = new Set(w.selectFiles(fs.readdirSync(__dirname), fs.readdirSync(ROOT)));
+  const selected = new Set(w.selectTree(ROOT));
   for (const [f, why] of Object.entries(w.ALL_SKIP_OK)) {
     assert.ok(selected.has(f), `${f} is in ALL_SKIP_OK but not selected`);
     assert.ok(why.length > 10, `${f} needs a reason`);
@@ -255,7 +333,7 @@ test('verdict: an unlisted failure, and a file the budget did not reach, are new
 });
 
 test('every KNOWN_RED entry names a selected file, a card and at least one test in that file', () => {
-  const selected = new Set(w.selectFiles(fs.readdirSync(__dirname), fs.readdirSync(ROOT)));
+  const selected = new Set(w.selectTree(ROOT));
   for (const [file, entry] of Object.entries(w.KNOWN_RED)) {
     assert.ok(selected.has(file), `${file} is listed as known red but is not a selected file`);
     assert.match(entry.card, /^#\d+$/, `${file} must name its card as #N`);
@@ -277,7 +355,29 @@ test('the workflow runs this script on Windows, on PRs and pushes to main, and c
   assert.doesNotMatch(wf, /continue-on-error/, 'a job that cannot fail is not a check');
   assert.match(wf, /WINDOWS_TESTS_PR_BASE: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/);
   assert.match(wf, /fetch-depth: 0/, 'the PR diff needs the base commit');
-  const minutes = Number(wf.match(/timeout-minutes: (\d+)/)[1]);
+  // kosmos#9286: one job per shard. The matrix and the k/n the script reads must agree, or a shard's files never run
+  // (fewer jobs than n) or a job is refused (more jobs than n).
+  const shards = wf.match(/^ {8}shard: \[([\d, ]+)\]$/m);
+  assert.ok(shards, 'the workflow has no shard matrix');
+  const ks = shards[1].split(',').map((x) => Number(x.trim()));
+  const n = Number((wf.match(/WINDOWS_TESTS_SHARD: \$\{\{ matrix\.shard \}\}\/(\d+)$/m) || [])[1]);
+  assert.ok(n >= 1, 'the job does not hand the script its shard as k/n');
+  assert.deepEqual(ks, Array.from({ length: n }, (_, i) => i + 1), `the matrix must list shards 1 to ${n}`);
+  assert.match(wf, /fail-fast: false/, 'one red shard must not cancel the others');
+  // The repository's "CI must be green" rule (kosmos#6328) requires a check named exactly `windows`. The shard jobs
+  // carry other names, so a job with id `windows` and no name of its own must report all of them, and fail unless
+  // every shard passed (a failed, cancelled or skipped shard).
+  assert.ok(/^ {2}windows:$/m.test(wf), 'no job named windows: the required check would never report');
+  const agg = wf.slice(wf.search(/^ {2}windows:$/m));
+  assert.match(agg, /^ {4}needs: shard$/m);
+  assert.match(agg, /^ {4}if: always\(\)$/m, 'without always() a failed shard SKIPS it, and a skipped required check reads as passed');
+  assert.match(agg, /test "\$\{\{ needs\.shard\.result \}\}" = success/);
+  assert.doesNotMatch(agg, /^ {4}name:/m, 'a name of its own would rename the required check');
+  assert.match(wf, /^ {4}name: windows shard \$\{\{ matrix\.shard \}\}$/m, 'a shard job named windows would collide with the required check');
+  // The shard job's own timeout, read from its block (the jobs section up to the `windows` job), not the first in the file.
+  const shardJob = wf.slice(wf.search(/^ {2}shard:$/m), wf.search(/^ {2}windows:$/m));
+  assert.ok(/^ {2}shard:$/m.test(wf) && shardJob.length > 0, 'no shard job before the windows job');
+  const minutes = Number(shardJob.match(/^ {4}timeout-minutes: (\d+)$/m)[1]);
   // timeout-minutes also covers checkout (full history) and setup-node, before the script's clock
   // starts; 5 minutes is allowed for them.
   const SETUP_ALLOWANCE_MS = 5 * 60000;
