@@ -170,7 +170,7 @@ test('kosmos#8593: a stale Codex the person installed is replaced only when the 
   await settle();
 });
 
-test('kosmos#8593: the board wires codexAgents to the restart sweep\'s own test, and that test reads a real roster shape', () => {
+test('kosmos#8593: the board wires codexAgents to the restart sweep\'s own test', () => {
   const fs = require('node:fs');
   const nodePath = require('node:path');
   const src = fs.readFileSync(nodePath.join(__dirname, '..', 'server.js'), 'utf8');
