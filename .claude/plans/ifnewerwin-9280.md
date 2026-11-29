@@ -21,7 +21,10 @@ Card: kosmos#9280 (follow-up to #8378). Claimed by Baron Draxum, 2026-11-28.
 - New: the Windows arm, on every host: platform pinned to win32, the bundle root named through setWindowsBundleRoot,
   a full latest-win.json published; it must report the newer build and start no installer.
 - reset() also removes latest-win.json.
-- Red check: with decide()'s setAutoPref guard removed, both arms fail (the auto-install runs); restored, both pass.
+- The Windows arm removes latest.json, so only the Windows pointer can make the offer, and a control checks that a
+  Windows pointer naming another arch's zip is no offer.
+- Red checks: with decide()'s setAutoPref guard removed, both arms fail (the auto-install runs); with setPlatform made
+  a no-op, the Windows arm fails (it no longer reads the Windows pointer). Restored, all 20 pass.
 
 ## Decided, not missed
 - The seam, not a real Windows layout on disk: win32board.bundleRoot only answers on a win32 host, so a layout alone
