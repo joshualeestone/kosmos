@@ -584,14 +584,15 @@ function systemdStub() {
 }
 
 /** kosmos#9262: jobPath with AGENT_WORKFORCE_LAUNCH set to `launchDir` for the call only, then put back, for a test that
-    hands that sandbox to a child board. It resolves as jobPath does, so on Linux an AGENT_WORKFORCE_SYSTEMD_DIR already
-    set in this process wins over `launchDir`. */
+    hands that sandbox to a child board. AGENT_WORKFORCE_SYSTEMD_DIR is cleared for the call too, so on Linux the unit
+    lands in launchDir/systemd/user, as jobPathIn put it, whatever this process had set. */
 function jobPathAt(launchDir, name, worldId) {
-  const had = Object.prototype.hasOwnProperty.call(process.env, 'AGENT_WORKFORCE_LAUNCH');
-  const was = process.env.AGENT_WORKFORCE_LAUNCH;
+  const keys = ['AGENT_WORKFORCE_LAUNCH', 'AGENT_WORKFORCE_SYSTEMD_DIR'];
+  const saved = keys.map((k) => [k, Object.prototype.hasOwnProperty.call(process.env, k), process.env[k]]);
   process.env.AGENT_WORKFORCE_LAUNCH = launchDir;
+  delete process.env.AGENT_WORKFORCE_SYSTEMD_DIR;
   try { return jobPath(name, worldId); } finally {
-    if (had) process.env.AGENT_WORKFORCE_LAUNCH = was; else delete process.env.AGENT_WORKFORCE_LAUNCH;
+    for (const [k, had, was] of saved) { if (had) process.env[k] = was; else delete process.env[k]; }
   }
 }
 

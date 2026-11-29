@@ -47,6 +47,7 @@ test('off Windows it does nothing: no seam installed, and a board child keeps it
 test('jobfixture.jobPathAt sets the launch folder for the call only, and puts back what was there (or its absence)', () => {
   const job = require('./test-support/jobfixture');
   const had = process.env.AGENT_WORKFORCE_LAUNCH;
+  const hadSd = process.env.AGENT_WORKFORCE_SYSTEMD_DIR;
   try {
     delete process.env.AGENT_WORKFORCE_LAUNCH;
     assert.ok(job.jobPathAt(SANDBOX, 'pin').startsWith(SANDBOX), 'jobPathAt did not use the folder it was given');
@@ -54,7 +55,14 @@ test('jobfixture.jobPathAt sets the launch folder for the call only, and puts ba
     process.env.AGENT_WORKFORCE_LAUNCH = '/before';
     job.jobPathAt(SANDBOX, 'pin');
     assert.equal(process.env.AGENT_WORKFORCE_LAUNCH, '/before', 'jobPathAt did not put the earlier launch folder back');
-  } finally { if (had === undefined) delete process.env.AGENT_WORKFORCE_LAUNCH; else process.env.AGENT_WORKFORCE_LAUNCH = had; }
+    // the in-sandbox check below can only fail on Linux, the one platform whose jobPath reads this; the restore holds on all
+    process.env.AGENT_WORKFORCE_SYSTEMD_DIR = '/elsewhere';
+    assert.ok(job.jobPathAt(SANDBOX, 'pin').startsWith(SANDBOX), 'a systemd folder set in this process moved the job out of the sandbox');
+    assert.equal(process.env.AGENT_WORKFORCE_SYSTEMD_DIR, '/elsewhere', 'jobPathAt did not put the systemd folder back');
+  } finally {
+    if (had === undefined) delete process.env.AGENT_WORKFORCE_LAUNCH; else process.env.AGENT_WORKFORCE_LAUNCH = had;
+    if (hadSd === undefined) delete process.env.AGENT_WORKFORCE_SYSTEMD_DIR; else process.env.AGENT_WORKFORCE_SYSTEMD_DIR = hadSd;
+  }
 });
 
 test('asked to act as Windows, it answers what fake-tmux.sh answers, from the same files and defaults', () => {
