@@ -268,6 +268,31 @@ test('#5759: with the mtime put back, the size and the inode still catch a shrin
   await same('replaced by another file, same size, seam and mtime: the inode check', { rebuilt: true });
 });
 
+/* kosmos#9397: on Windows two different files can share a number st.ino (kosmos#7229), so the arm above can see a
+   replacement as the same file now and then (it failed once on a runner). Here a replacement is MADE with a colliding
+   number id, same size, seam and mtime, and the cursor must still rebuild: it compares the exact id there. */
+test('#9397: a replacement whose number id collides with the old file\'s is still a replacement (Windows)', { skip: process.platform !== 'win32' && 'Windows file ids (elsewhere an id fits a number)' }, async () => {
+  reset();
+  const got = require('../test-support/colliding-ino').collidingFiles(nodePath.join(SANDBOX, 'ids'));
+  if (!got.pair) assert.fail('no colliding pair could be made on this disk (never a silent skip): ' + got.gaveUp);
+  const [a, b] = got.pair;
+  const whole = Math.floor(Date.now() / 1000) * 1000 - 60000;
+  const tailRow = row('t1', 1);
+  fs.writeFileSync(a, cwdLine('/w/b') + row('b1', 30) + tailRow, 'utf8');
+  fs.writeFileSync(b, cwdLine('/w/z') + row('b1', 20) + tailRow, 'utf8');   // same size, same last bytes
+  assert.equal(fs.statSync(a).size, fs.statSync(b).size, 'precondition: the same size');
+  for (const f of [a, b]) fs.utimesSync(f, new Date(whole), new Date(whole));
+  fs.mkdirSync(P('p'), { recursive: true });
+  const g = P('p/b.jsonl');
+  fs.renameSync(a, g);
+  await same('b read', { rebuilt: true });
+  const before = fs.statSync(g).ino;
+  fs.renameSync(b, g);
+  fs.utimesSync(g, new Date(whole), new Date(whole));
+  assert.equal(fs.statSync(g).ino, before, 'precondition: the replacement has the same NUMBER id (the collision)');
+  await same('replaced by a file with a colliding number id, same size, seam and mtime: the exact id', { rebuilt: true });
+});
+
 test('#5759: a transcript too big to decode is counted unreadable, never thrown out of the call', async (t) => {
   reset();
   const saved = { ...usage.CURSOR_LIMITS };
