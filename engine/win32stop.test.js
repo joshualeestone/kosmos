@@ -102,7 +102,7 @@ test('kosmos#7451: the async stop notes a real end, and not a dry run', () => {
   const step = real.next();
   assert.deepEqual(step.value.exec.slice(0, 2), ['taskkill.exe', ['/PID', '4242', '/T', '/F']]);
   assert.equal(real.next({ ok: true, stdout: '' }).value.ok, true);
-  assert.deepEqual(notes, ['stop: ended pid 4242 (session ' + SID + ') with its tree: gone']);
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone']);
   notes.length = 0;
   win32stop.setAlive(() => true);
   const dry = win32stop.endSteps('pigeonpete');
@@ -131,9 +131,15 @@ test('kosmos#7451: every end is noted with its pid and session, and whether it w
   win32stop.setAlive(() => true);
   assert.equal(win32stop.end('pigeonpete').ok, false);
   assert.deepEqual(notes, [
-    'stop: ended pid 4242 (session ' + SID + ') with its tree: gone',
-    'stop: ended pid 4242 (session ' + SID + ') with its tree: not gone, it is still running after we asked it to close',
+    'stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone',
+    'stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards not gone, it is still running after we asked it to close',
   ]);
+  // A pid that no longer exists (the stale-pid sign) is said as such, never as "ended it".
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'ERROR: The process "4242" not found.' }));
+  win32stop.setAlive(() => false);
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
 });
 test('#570 THE LOOK-AGAIN: taskkill said ok, the process is still there, so this is NOT a success', () => {
   win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));

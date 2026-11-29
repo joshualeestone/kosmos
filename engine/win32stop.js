@@ -310,9 +310,17 @@ function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
 }
-function noteEnd(pid, sessionId, result, dryRun) {
+/* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
+   stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
+function taskkillSaid(r) {
+  if (r && r.code === 128) return 'no such process';
+  if (/not found|no running instance/i.test((r && r.out) || '')) return 'no such process';
+  return r && r.ok ? 'ended it' : 'failed';
+}
+function noteEnd(pid, sessionId, result, dryRun, said) {
   if (dryRun) return result;   // nothing was ended, so there is nothing to note
-  note('stop: ended pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') with its tree: ' + (result.ok ? 'gone' : 'not gone, ' + result.because));
+  note('stop: pid ' + pid + ' (session ' + (sessionId || 'unknown') + '), taskkill /T ' + said + '; afterwards '
+    + (result.ok ? 'gone' : 'not gone, ' + result.because));
   return result;
 }
 
@@ -320,7 +328,7 @@ function noteEnd(pid, sessionId, result, dryRun) {
 function killAndForget(pid, sessionId) {
   if (isOwn(pid)) return refuseOwn(pid, sessionId);
   const r = run(['/PID', String(pid), '/T', '/F']);
-  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun));
+  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun), taskkillSaid(r));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The
@@ -333,7 +341,8 @@ function* endSteps(name, opts) {
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  return noteEnd(found.pid, found.sessionId, finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId), Boolean(r && r.dryRun));
+  const said = require('./win32job').win32StepResult(r);
+  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(said));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };

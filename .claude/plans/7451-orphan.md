@@ -19,8 +19,9 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
 - The callers in remove.js keep only whether the stop worked, so the person sees an ordinary "could not stop" and the
   reason goes to the board log. Threading the reason to the person is not done here; that half of the card's done-when
   ("a sentence the person can act on") stays open.
-- Every real end writes a note in the board log (win32-logs): the pid, the session, and whether it went; a refusal
-  says so. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run (on both the sync and the
+- Every real end writes a note in the board log (win32-logs): the pid, the session, what taskkill said (ended it, no
+  such process, failed: "no such process" is the stale-pid sign) and whether it was gone afterwards; a refusal says so.
+  The note is one small synchronous append on each stop. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run (on both the sync and the
   async path).
   The next loss then names the pid that was ended just before it.
 
@@ -35,6 +36,13 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
 process.ppid is the parent at start. If that parent is gone and its pid is handed to an agent, that agent's stops are
 refused until the board restarts. A task-started board leaves when its parent goes, so it needs a board started another
 way. Checking the parent is alive cannot tell a reused pid, so no check was added.
+
+A refused stop inside create's rollback (it ignores endSession's result) leaves the agent running while its folder is
+removed; that needs the same reused parent pid.
+
+## Not done
+- One helper for the guard on both paths: endSteps is a generator that yields its taskkill, so the two keep their own
+  few lines; the shared part is finishKill, and every entry point is tested.
 
 ## Weakest premise
 That the board's host was the stale target. The guard is cheap and correct either way, but if the host died some other
