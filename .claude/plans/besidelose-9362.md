@@ -13,9 +13,11 @@ so it can be explained from the log rather than reproduced.
 
 ## Cause: NOT found. What was ruled out, and how
 - Not current-code drift: the failing run tested main's cut-guard files exactly.
-- Not CPU load: 100 runs on ubuntu-latest, half with two busy loops per CPU, lost nothing.
-- Not a failed fork: bash prints "fork: retry ... Resource temporarily unavailable" when one fails, and the failing
-  job's log has no such line. And a failed fork does not return to the fallbacks at all: measured on bash 3.2 (this
+- Not reproduced under CPU load (not ruled out): 100 runs on ubuntu-latest, half with two busy loops per CPU, lost
+  nothing. They ran the scenario alone, not beside the shell suite, and 0 in 100 bounds a rare event only to about 3%.
+- Not a failed fork, as far as the log can show: bash prints "fork: retry ... Resource temporarily unavailable" when
+  one fails, the writers' stderr reaches the job log (shell-shard.js runs each command with inherited stdio and the arm
+  does not redirect it), and the failing job's log has no such line. And a failed fork does not return to the fallbacks at all: measured on bash 3.2 (this
   Mac) and 5.3 (ubuntu-latest, run 46229357969), a failed fork for a $( ) is retried for about 15 s and then ENDS the
   shell (exit 254 there; no "caught", no line after it ran). Other forks (an external command) were not measured;
   that run died on the first case.

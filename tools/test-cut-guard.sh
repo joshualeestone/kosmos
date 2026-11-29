@@ -1581,6 +1581,11 @@ rm -f "$MB"/beside-runs.log.pending* 2>/dev/null
 # Review 2: the reader sees that line meanwhile, and a writer that holds the lock folds it once it is past 60 s.
 [ ! -s "$MB/beside-runs.log" ] && KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
   && pass "#9362 the reader sees a line left in a pending-tmp file" || fail "#9362 the reader missed a pending-tmp line"
+# Review 6: and with no log at all, only that pending-tmp file (the reader's early return must not skip it).
+mv "$MB/beside-runs.log" "$MB/log.aside"
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
+  && pass "#9362 with no log yet, the reader still sees a pending-tmp line" || fail "#9362 with no log, the reader returned before the pending-tmp line"
+mv "$MB/log.aside" "$MB/beside-runs.log"
 for _f in "$MB"/beside-runs.log.pending-tmp.*; do [ -e "$_f" ] && touch -t 202001010000 "$_f"; done   # past 60 s
 rm -rf "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end after-nomv
 { grep -q '^S nomv ' "$MB/beside-runs.log" && ! ls "$MB" | grep -q '^beside-runs\.log\.pending-tmp\.'; } \

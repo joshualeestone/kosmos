@@ -1933,7 +1933,7 @@ kosmos_note_beside_run() {
   local out="$f"
   if [ "$got" != 1 ]; then
     out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out=""
-    [ -n "$out" ] || out="$f.pending-tmp.${BASHPID:-$$}${RANDOM}${RANDOM}"
+    [ -n "$out" ] || out="$f.pending-tmp.${BASHPID:-$$}-${RANDOM}-${RANDOM}"
   fi
   # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
   if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$out"; } 2>/dev/null || true
