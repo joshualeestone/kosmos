@@ -41,7 +41,7 @@ function recordingKill(reply) {
   return calls;
 }
 
-function reset() { win32stop.setRunner(null); win32stop.setAlive(null); win32stop.setLive(null); win32stop.setPark(null); }
+function reset() { win32stop.setRunner(null); win32stop.setAlive(null); win32stop.setLive(null); win32stop.setPark(null); win32stop.setOwnPids(null); win32stop.setNote(null); }
 test.afterEach(reset);
 test.after(reset);
 
@@ -56,6 +56,47 @@ test('#570 it kills the TREE by pid, and confirms the process is gone', () => {
     '/T because killing a parent on Windows leaves its children running -- ending a pane does not');
 });
 
+/* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended: its host was gone. The pid
+   comes from the list of running agents, Windows reuses pids, and /T ends the tree, so a stale entry must never end
+   this board or the process hosting it. */
+for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b) => [77, b]]]) {
+  test('kosmos#7451: a stale entry naming ' + who + ' is refused, with no taskkill, on every way in', () => {
+    const notes = [];
+    win32stop.setNote((t) => notes.push(t));
+    win32stop.setOwnPids(() => own(4242));
+    win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+    const kills = recordingKill();
+    win32stop.setAlive(() => false);
+    const ended = win32stop.end('pigeonpete');
+    assert.equal(ended.ok, false);
+    assert.equal(ended.ownPid, true);
+    assert.match(ended.because, /this board's own/);
+    const session = win32stop.endSession(SID, { waitMs: 0 });
+    assert.equal(session.ownPid, true);
+    const steps = win32stop.endSteps('pigeonpete');
+    const first = steps.next();
+    assert.equal(first.done, true, 'a taskkill was yielded for the board\'s own pid');
+    assert.equal(first.value.ownPid, true);
+    assert.deepEqual(kills, [], 'taskkill ran against the board or its host');
+    assert.equal(notes.length, 3);
+    for (const n of notes) assert.match(n, /^stop refused: pid 4242 \(session aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\) is this board or its host/);
+  });
+}
+test('kosmos#7451: every end is noted with its pid and session, and whether it went', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  recordingKill();
+  win32stop.setAlive(() => false);
+  assert.equal(win32stop.end('pigeonpete').ok, true);
+  win32stop.setAlive(() => true);
+  assert.equal(win32stop.end('pigeonpete').ok, false);
+  assert.deepEqual(notes, [
+    'stop: ended pid 4242 (session ' + SID + ') with its tree: gone',
+    'stop: ended pid 4242 (session ' + SID + ') with its tree: not gone, it is still running after we asked it to close',
+  ]);
+});
 test('#570 THE LOOK-AGAIN: taskkill said ok, the process is still there, so this is NOT a success', () => {
   win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
   recordingKill({ ok: true, out: 'SUCCESS: Sent termination signal' });
@@ -175,6 +216,7 @@ test('#570 the default look-again, exercised for real on whatever platform this 
      far above any real one is not. */
   win32stop.setLive(() => new Map([['self', { sessionId: SID, pid: process.pid, status: 'busy' }]]));
   recordingKill();
+  win32stop.setOwnPids(() => []);   // kosmos#7451: this process stands in for a live agent here, not for the board
   const r = win32stop.end('self');
   assert.equal(r.ok, false, 'we are running, so the look-again must not call us gone');
   assert.match(r.because, /still running/);

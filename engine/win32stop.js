@@ -274,9 +274,40 @@ function finishKill(r, pid, sessionId) {
   return { ok: true };
 }
 
+/* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended (Homer, 10-28, run 107):
+   its host conhost was gone, so it left (win32orphan). The pid ended here comes from the list of running agents, and
+   taskkill /T ends a pid and everything recorded as its child; Windows reuses pids. So a pid is never ended when it is
+   this process or the process hosting it, and every end is noted in the board log (win32-logs), so the next loss
+   names the pid that was ended just before it. `ownPids` and `note` are seams; production reads the real ones. */
+let ownPidsFn = null;
+function setOwnPids(fn) { ownPidsFn = typeof fn === 'function' ? fn : null; }
+let noteFn = null;
+function setNote(fn) { noteFn = typeof fn === 'function' ? fn : null; }
+function note(text) {
+  try {
+    if (noteFn) { noteFn(text); return; }
+    if (process.platform === 'win32') require('./win32boardwatch').boardLogNote(text);
+  } catch { /* the note is a courtesy: it never changes what the stop does */ }
+}
+function isOwn(pid) {
+  let own;
+  try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
+  return (own || []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
+}
+const OWN_PID_BECAUSE = 'the process the list of running agents named for it is this board\'s own, so it was not ended (the list was out of date); try again in a moment';
+function refuseOwn(pid, sessionId) {
+  note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this board or its host (kosmos#7451)');
+  return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
+}
+function noteEnd(pid, sessionId, result) {
+  note('stop: ended pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') with its tree: ' + (result.ok ? 'gone' : 'not gone, ' + result.because));
+  return result;
+}
+
 /** The kill, the look-again, and the record -- shared by both entry points. */
 function killAndForget(pid, sessionId) {
-  return finishKill(run(['/PID', String(pid), '/T', '/F']), pid, sessionId);
+  if (isOwn(pid)) return refuseOwn(pid, sessionId);
+  return noteEnd(pid, sessionId, finishKill(run(['/PID', String(pid), '/T', '/F']), pid, sessionId));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The
@@ -287,8 +318,9 @@ function* endSteps(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
   if (!found.found) return { ok: true, already: true };
+  if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  return finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId);
+  return noteEnd(found.pid, found.sessionId, finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId));
 }
 
-module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark };
+module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
