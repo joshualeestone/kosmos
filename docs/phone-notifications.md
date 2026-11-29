@@ -58,7 +58,7 @@ own window in `phonenotify.js` (none, or at most once per agent or per room per 
 **Not held by any test:** the coordinator makes the words itself (kosmos-relay `push.rs` `notice_text`), and its own
 tests pin the same strings by hand, so a change on one side only is caught by neither repo. Change both together.
 Within Sent today the test holds only the switch, its on or off, the title and the How often of the rows the table has.
-It does not hold the Body or When it fires columns, "once per episode", "on demand", which rows share a window, the
+It does not hold the Body or When it fires columns, "once per episode", "on demand", that the first four needs-you rows share one window, the
 stuck-messages row's 15-minute gap, its one retry, its "and N more" or that its gap is counted per agent, or
 whether the per-room window keys on the project id; and it cannot see an event the table has no row for. Known: the
 crash notice keys its window on the session's stored form (lowercase, some characters dropped), the report, stuck and
@@ -80,7 +80,8 @@ helper notices on the session name itself, so for a name with a capital or a dot
 | Test notice | someone running Kosmos+ sends a test from the coordinator (iPhone only; a tap opens nothing) | `Kosmos has something for you` | `in Kosmos` | none (operator only) | on demand |
 
 The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row keeps its own, so it and a
-permission prompt never swallow each other; it is told at most once a day per agent. A stall whose push went out within the
+permission prompt never swallow each other; it is told at most once a day per agent (twice when the first push may not
+have arrived). A stall whose push went out within the
 day and still stands holds back a later idle-nudge give-up, and a give-up whose push went out within the day and still
 stands holds back the stall. The agents whose stalls are due at the
 same minute are one push, named for the first and how many more, and there is at most one such push every 15 minutes,
