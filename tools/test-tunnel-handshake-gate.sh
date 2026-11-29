@@ -244,6 +244,11 @@ printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "S " ;; *command=*) echo "
 chmod +x "$W/zpg/pgrep" "$W/zps/ps" "$W/sps/ps"
 PATH="$W/zps:$W/zpg:$PATH" run "a connector ps reports as a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
 PATH="$W/sps:$W/zpg:$PATH" run "CONTROL: the same unreadable pid that is not a zombie still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"
+# The card's own race: alive at the gate's first look, a zombie by its read of the command line. stat answers S once
+# (so the top-of-loop check keeps the pid), then Z; the command line is "<defunct>" throughout.
+mkdir -p "$W/zps2"
+printf '%s\n' '#!/bin/sh' "case \"\$*\" in *stat=*) if [ ! -e '$W/zps2/once' ]; then : > '$W/zps2/once'; echo 'S '; else echo 'Z '; fi ;; *command=*) echo '<defunct>' ;; *) exec /bin/ps \"\$@\" ;; esac" > "$W/zps2/ps"; chmod +x "$W/zps2/ps"
+PATH="$W/zps2:$W/zpg:$PATH" run "a connector that dies between the gate's first look and its read holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
 # The same for the FIRST scan (this gate's own state dir): a pgrep stub that names the pid for that scan only.
 mkdir -p "$W/zpg1"
 printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) exit 1 ;; *) echo '"$ZPID"' ;; esac' > "$W/zpg1/pgrep"; chmod +x "$W/zpg1/pgrep"
@@ -375,6 +380,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 73 = every row above (57, plus nine kosmos#9149 rows, plus seven kosmos#9385 rows); equal to the count so a dropped
+# 74 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows); equal to the count so a dropped
 # row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 73 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 74 ]

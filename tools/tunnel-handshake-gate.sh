@@ -242,7 +242,9 @@ _gate_pgrep() {
 # it. Measured on macOS: ps shows its command line as "<defunct>" and its stat as Z, which the scan below read as a
 # connector it could not read, and counted. The likely route (reasoned, not reproduced): another test run's stand-in,
 # killed between this gate's pgrep and its ps, held a gate it had nothing to do with (seen once under two concurrent
-# suites). A stat ps cannot read is not Z, so that pid still counts.
+# suites). A stat ps cannot read is not Z, so that pid still counts. "Gone" also covers a pid kill -0 may not signal
+# (another user's), as the kill -0 check always did. Z alone is right on macOS, where this gate runs (nc -G); on Linux
+# procps, Zl is a process whose main thread exited while others run, which is still alive.
 _gate_gone() {
   kill -0 "$1" 2>/dev/null || return 0
   case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 0 ;; esac

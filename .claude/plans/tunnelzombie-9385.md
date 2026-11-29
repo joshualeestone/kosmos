@@ -18,8 +18,7 @@ read as an unreadable connector, counted. A transient failed argument read under
 ## Change
 - tools/tunnel-handshake-gate.sh: `_gate_gone` (not alive, or stat Z) in both scans; a command line with no state dir
   is read again up to three times (0.1 s apart) before it counts; the refusal names each pid's reason.
-- tools/test-tunnel-handshake-gate.sh: five rows (zombie -> PASS, non-zombie control -> CANNOT TELL, once-unreadable
-  -> PASS, a check that the once-stub was asked, never-readable control -> CANNOT TELL); row count 66 -> 71.
+- tools/test-tunnel-handshake-gate.sh: eight rows (see the review rounds below for the last three); row count 66 -> 74.
 
 ## Rejected
 - Changing only the test (the card's suggestion, matching only its own temp roots): the gate's own scan is what
@@ -47,3 +46,10 @@ main's gate (4 red), no zombie skip (1), no re-read (1), never count unreadable 
   measured with a real zombie on this Mac (python fork, kill, no wait).
 - Deferred: "pid" before a list of pids (cosmetic; the matched text is unchanged); the once-asked check is weak under
   concurrency but cannot make the PASS row pass without a real re-read.
+
+## Review round 3 (opus)
+- WARNING: the card's own race (alive at the first look, a zombie by the read) had no row. Added: stat S once, then
+  Z, command line <defunct> -> PASS. It guards the post-loop `[ -z "$d" ] && _gate_gone && continue` (deleting it
+  counts the pid). The in-loop `_gate_gone && break` only ends the re-reads early; deleting it costs 0.2 s, not
+  correctness, so no row pins it.
+- NITs: comments name EPERM (another user's pid reads gone, as before) and Linux procps Zl; plan summary updated.
