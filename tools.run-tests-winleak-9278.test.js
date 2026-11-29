@@ -292,6 +292,8 @@ const TREE_IN = [
   '100 1 9 1000 C:\\node.exe --test a.test.js',
   '101 100 9 1010 C:\\node.exe a.test.js',
   '103 100 9 900 C:\\node.exe older.js',
+  // A reused pid one level down: older than its recorded parent 101, which is itself a runner's child.
+  '109 101 9 1005 C:\\node.exe reused-grandchild.js',
   '104 300 9 1100 C:\\node.exe orphan-of-missing.js',
   // The bad fields hold digits too (1a2, 9x, 12ab), so only an ANCHORED number check refuses them.
   '1a2 100 9 1030 C:\\node.exe junk.js',
@@ -318,7 +320,7 @@ function tree(input) {
 
 test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
   const rows = tree(TREE_IN);
-  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '108', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (1a2) or seconds column (106) is not a number (a negative one, 108, is taken), or an unrelated process');
+  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '108', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not a reused pid (103 under a runner, 109 under its child), a missing runner\'s child (104), a row whose pid (1a2) or seconds column (106) is not a number (a negative one, 108, is taken), or an unrelated process');
   assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
 });
 
@@ -330,7 +332,7 @@ test('#9349: rt_stop_own_node_win builds its tree with rt_own_node_tree, from it
 });
 
 test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip: NO_BASH }, () => {
-  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ')).map((r) => r[0]), ['101', '102', '103', '107', '108', '201']);
+  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ').replace('109 101 9 1005 ', '109 101 9 1015 ')).map((r) => r[0]), ['101', '102', '103', '107', '108', '109', '201']);
 });
 
 /* ---- Windows only: real processes left in a real root ---- */
