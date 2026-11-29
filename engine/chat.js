@@ -228,6 +228,10 @@ let unsentIdNext = 0;
    words put back in the box later (the person's own up-arrow history) and press them. */
 const UNSENT_KEEP_MS = 24 * 60 * 60 * 1000;
 const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retry (30 s)
+/* kosmos#9398 slice 2: when a line that read as sent is looked at again, and how long it is watched (just past the
+   last look). On 0.8.36 the line was back in the box by 65 s. */
+const SENT_WATCH_MS = [20 * 1000, 45 * 1000, 90 * 1000];
+const SENT_WATCH_LIFE_MS = 100 * 1000;
 function loadUnsent() {
   if (unsentLoaded) return;
   unsentLoaded = true;
@@ -273,7 +277,7 @@ function recallUnsent(target) {
   const e = unsentWires.get(target) || null;
   /* A light record (an unread watch: the line usually went, so it may sit in the agent's own history) lives only past its
      one retry: a person recalling those words later must never have them pressed. */
-  const life = e && e.light ? UNSENT_LIGHT_MS : UNSENT_KEEP_MS;
+  const life = e && e.sentWatch ? SENT_WATCH_LIFE_MS : e && e.light ? UNSENT_LIGHT_MS : UNSENT_KEEP_MS;
   if (e && Date.now() - e.at > life) { forgetUnsent(target); return null; }
   return e;
 }
@@ -1121,6 +1125,14 @@ function turnTaken(name) {
   try { return require('./selfreport').turnTakenOf(name); } catch { return null; }
 }
 const neverTurned = (name) => turnTaken(name) === false;
+/* kosmos#9398 slice 2: one board-log line for what a watch found. Only the agent's name and the line's own time: never
+   any text of the box (review rounds of slice 1). */
+function noteSentWatch(kept, what) {
+  try {
+    const when = typeof kept.lineAt === 'string' && kept.lineAt ? ' (the line at ' + kept.lineAt + ')' : '';
+    process.stderr.write('delivery: ' + kept.name + when + ' read as sent to an agent that had never taken a turn; ' + what + ' (kosmos#9398)\n');
+  } catch { /* a log line never breaks anything */ }
+}
 function noteUnreadAfterEnter(target, card, at) {
   try {
     const name = card && card.sessionName;
@@ -1293,6 +1305,8 @@ function confirmedVerdict(placed, result) {
 async function pressRememberedNow(target, card, wide = false) {
   const kept = recallUnsent(target);
   if (!kept) return 'gone';
+  /* kosmos#9398 slice 2: a watched line is done once the agent has taken a turn (it went) or its record cannot say. */
+  if (kept.sentWatch && !neverTurned(kept.name)) { forgetUnsent(target); return 'gone'; }
   if (deliveryQueues.has(target)) return 'busy';
   const box = readComposer(target);
   if (!box.ok) return 'unread';
@@ -1307,12 +1321,17 @@ async function pressRememberedNow(target, card, wide = false) {
     if (!again.ok) return 'unread';
     if (again.text) return 'changed';
     const still = recallUnsent(target);
-    if (still && still.id === kept.id) forgetUnsent(target);
+    /* kosmos#9398 slice 2: a watched line read as sent with the box empty; it is kept until its life ends, because the
+       loss measured is the line coming BACK into the box after that. */
+    if (still && still.id === kept.id && !kept.sentWatch) forgetUnsent(target);
     return 'empty';
   }
   /* Wide only while the box is over STUCK_ROWS_MAX, at each read: a box cut down meanwhile is no longer ours. */
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
-  if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) return 'changed';
+  if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
+    if (kept.sentWatch) noteSentWatch(kept, 'its input box holds other text, so it was left as it is');
+    return 'changed';
+  }
   /* Every hold an automatic sender passes (a menu up, a usage limit or sign-out, a quota) and every gate a delivery
      passes before a keystroke (a question being answered, the trust dialog, a paused swarm, quiet hours, the usage
      cap, Claude Code's menus and prompts read fresh: an Enter on a permission prompt would approve it), on the roster
@@ -1354,6 +1373,7 @@ async function pressRememberedNow(target, card, wide = false) {
     const outcome = step.value && step.value.outcome;
     const still = recallUnsent(target);
     const mine = still && still.id === kept.id;
+    if (kept.sentWatch) noteSentWatch(kept, outcome === 'sent' ? 'it came back into its input box unsent and was pressed again: it went' : 'it came back into its input box unsent; pressing it again did not take');
     if (outcome === 'sent') {
       if (mine) forgetUnsent(target);   // only the line this retry pressed
       deliverystreak.note(name, { state: DELIVERY.PLACED });   // #7212 slice 2 round 3: a line Kosmos sent through ends the streak
@@ -3022,6 +3042,13 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       rememberUnsent(target, { wire, at: Date.now(), seq: null, seen: '', light: true });
       scheduleUnsentRetries(target, allowed.card, UNSENT_RETRY_MS.slice(0, 1));
       noteUnreadAfterEnter(target, allowed.card, v && v.at);   // kosmos#9398
+    } else if (result && result.outcome === 'sent' && allowed.card && neverTurned(allowed.card.sessionName)) {
+      /* kosmos#9398 slice 2: a first line to an agent that has never taken a turn can leave the box on the Enter and
+         come back into it unsent (measured on 0.8.36: box empty after the Enter, then "holds text not yet sent", no
+         turn). It is watched lightly for SENT_WATCH_MS: each look forgets it once the agent has taken a turn, and
+         presses Enter only when the box shows exactly this whole line again, through the gates every retry passes. */
+      rememberUnsent(target, { wire, at: Date.now(), seq: null, seen: '', light: true, sentWatch: true, name: allowed.card.sessionName, lineAt: v && v.at });
+      scheduleUnsentRetries(target, allowed.card, SENT_WATCH_MS);
     } else forgetUnsent(target);
     /* #6249: the sentence promises a later send only for a line kept here. */
     const out = confirmedVerdict(v, result && result.ours && !keptMixed ? { ...result, ours: false } : result);

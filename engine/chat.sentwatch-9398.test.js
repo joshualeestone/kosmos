@@ -1,0 +1,147 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9398 slice 2. Measured on 0.8.36 (Mortals, 11-29): a first message to a just-started Claude agent read as
+ * placed with its box emptied after the Enter (confirm 'sent'), then 65 s later the box "holds text not yet sent", and
+ * the agent never took a turn. So the line left the box and came back into it unsent.
+ *
+ * Pins: after a sent verdict, a line to an agent that has never taken a turn is watched lightly; a look that finds
+ * exactly that line in the box presses Enter, and says so in one board-log line (no box text); an empty box keeps the
+ * watch; a turn ends it; other text in the box is never pressed; an agent that has taken a turn is not watched.
+ */
+
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-sentwatch-9398-'));
+process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
+process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const chat = require('./chat');
+const selfreport = require('./selfreport');
+const fleet = require('../test-support/fleet');
+
+const RULE = '\x1b[38;5;244m' + '─'.repeat(80);
+const box = (text) => [RULE, '\x1b[39m❯ ' + text, RULE, '  scratch · Haiku 5.5'].join('\n') + '\n';
+const EMPTY = [RULE, '\x1b[39m❯ \x1b[2mTry "write a test"\x1b[0m', RULE, '  scratch · Haiku 5.5'].join('\n') + '\n';
+const MSG = 'A release check: reply here with the single word ready, and do nothing else.';
+const OTHER = 'some other words a person is typing into the box';
+
+function ok(out) { return { ran: true, spawnFailed: false, status: 0, out: out || '', err: '' }; }
+/* Each -e read takes the next box in the queue, the last one repeating. */
+function arm(boxes) {
+  const calls = [];
+  const queue = boxes.slice();
+  const fn = (args) => {
+    calls.push(args);
+    if (args[0] === 'display-message') return ok('2.1.302\t\t0\n');
+    if (args[0] === 'capture-pane' && args.includes('-e')) return ok(queue.length > 1 ? queue.shift() : queue[0]);
+    return ok();
+  };
+  fn.enters = () => calls.filter((a) => a[0] === 'send-keys' && a[a.length - 1] === 'Enter').length;
+  fn.pasted = () => calls.filter((a) => a[0] === 'paste-buffer').length;
+  chat.setRunner(fn);
+  chat.setDryRun(false);
+  chat.setPauser(() => {});
+  return fn;
+}
+const flush = async () => { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); };
+let turned = false;
+const realTurnTaken = selfreport.turnTakenOf;
+test.beforeEach(() => { chat.resetForTests(); turned = false; selfreport.turnTakenOf = () => turned; });
+test.after(() => { selfreport.turnTakenOf = realTurnTaken; });
+function withAgent(fn) {
+  const board = fleet.install([fleet.agent('al', { state: 'idle' })]);
+  let out;
+  try { out = fn(board.agents); } catch (e) { board.restore(); throw e; }
+  if (out && typeof out.then === 'function') return out.finally(() => board.restore());
+  board.restore();
+  return out;
+}
+function logLines(fn) {
+  const lines = [];
+  const orig = process.stderr.write;
+  process.stderr.write = (s) => { lines.push(String(s)); return true; };
+  return Promise.resolve().then(fn).finally(() => { process.stderr.write = orig; }).then(() => lines.filter((l) => l.includes('kosmos#9398') && l.includes('read as sent')));
+}
+/* Send MSG: the box empties after the Enter (a sent verdict), and the watch's looks are collected, not run. */
+function sendWatched(roster) {
+  const scheduled = [];
+  arm([EMPTY, EMPTY]);
+  chat.setUnsentRetryScheduler((ms, fn) => scheduled.push({ ms, fn }));
+  chat.setRosterSource(() => roster);
+  const v = chat.deliver('al', MSG, roster);
+  assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
+  assert.equal(v.confirm, 'sent', 'PRECONDITION: the box emptied after the Enter');
+  return scheduled;
+}
+
+test('kosmos#9398: a line that comes back into a never-turned agent\'s box after reading as sent is pressed again, and said', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  assert.deepEqual(scheduled.map((s) => s.ms), [20000, 45000, 90000], 'the watch is set');
+  // The first look: the box is still empty. The watch is kept (the loss measured is the line coming back later).
+  const t0 = arm([EMPTY]);
+  scheduled[0].fn();
+  await flush();
+  assert.equal(t0.enters(), 0);
+  // The second look: our line is back in the box, unsent. Enter, and it empties.
+  const t1 = arm([box(MSG), box(MSG), EMPTY]);
+  const lines = await logLines(async () => { scheduled[1].fn(); await flush(); });
+  assert.equal(t1.enters(), 1, 'the line that came back was pressed');
+  assert.equal(t1.pasted(), 0, 'nothing was typed again');
+  assert.equal(lines.length, 1, lines.join(''));
+  assert.match(lines[0], /^delivery: al \(the line at [^)]+\) read as sent to an agent that had never taken a turn; it came back into its input box unsent and was pressed again: it went \(kosmos#9398\)\n$/);
+  assert.ok(!lines[0].includes(MSG.slice(0, 20)), 'no text of the box in the log');
+  // The third look: nothing left to watch.
+  const t2 = arm([box(MSG)]);
+  scheduled[2].fn();
+  await flush();
+  assert.equal(t2.enters(), 0, 'a line pressed and gone is not pressed again');
+}));
+
+test('kosmos#9398: a turn ends the watch, so a line in the box after it is never pressed', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  turned = true;   // the agent took its turn: the line went
+  const t = arm([box(MSG), box(MSG), EMPTY]);
+  scheduled[1].fn();
+  await flush();
+  assert.equal(t.enters(), 0);
+  turned = false;   // even if the record reads not-turned again later, the watch is gone
+  scheduled[2].fn();
+  await flush();
+  assert.equal(t.enters(), 0);
+}));
+
+test('kosmos#9398: other text in the box is never pressed, and the look says so', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  const t = arm([box(OTHER)]);
+  const lines = await logLines(async () => { scheduled[0].fn(); await flush(); });
+  assert.equal(t.enters(), 0, 'a person\'s words were pressed');
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /its input box holds other text, so it was left as it is \(kosmos#9398\)\n$/);
+  assert.ok(!lines[0].includes('person is typing'), 'no text of the box in the log');
+}));
+
+test('kosmos#9398 CONTROL: an agent that has taken a turn is not watched after a sent verdict', () => withAgent(async (roster) => {
+  turned = true;
+  const scheduled = sendWatched(roster);
+  assert.deepEqual(scheduled, [], 'a watch was set for an agent that has already worked');
+}));
+
+test('kosmos#9398: the next message finds the line that came back and presses it first (the earlier-line path)', () => withAgent(async (roster) => {
+  sendWatched(roster);
+  // The line is back in the box; the next message to the agent presses it, watches it go, then types its own.
+  const NEXT = 'a second message to the same agent';
+  const t = arm([box(MSG), box(MSG), EMPTY, EMPTY, box(NEXT), EMPTY]);
+  const v = chat.deliver('al', NEXT, roster);
+  assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
+  assert.equal(v.earlierSubmitted, true, 'the line that came back went first');
+  assert.equal(t.enters(), 2);
+}));
