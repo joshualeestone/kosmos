@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: connkey-8959
-diff_hash: 0b76843274eb85c017b2fbfdfab38f770b583e79611cb08a4355f8aa3579ea6c
+diff_hash: 0506e0e553333f1ff09a733165e87f173cc9ad8168fdf690667842bb46a47444
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-29T01:08:56Z
+timestamp: 2026-11-29T03:02:06Z
 iterations: 4
 converged: false
 ---
@@ -18,7 +18,8 @@ converged: false
 **Asked (awaiting user):** 0
 
 ### Validation
-- Full validation: passed on this Mac 19:08 CST 2026-11-28 (validate-requeue.sh, rc 0, audit rc 0, head 4b870211df, hash 0b76843274eb; 32,081 node tests, 0 failed), on main with D2b1. Only this proof file changed after it.
+- Full validation: passed on this Mac 21:01 CST 2026-11-28 (validate-requeue.sh, rc 0, audit rc 0, head f0040b6344, hash 0506e0e55333; 32,081 node tests, 0 failed), on main with D2b1. Only this proof file changed after it.
+- An earlier pass (19:08, 4b870211df, 0b76843274eb) was before `.claude/plans/connkey-8959.md` was added (the PR gate wants a plan of the branch's own name; it points to the notes in conn-8959.md), which changed the diff.
 - Logic: run-conn.sh 43/43 (`-Onone`; mutants dropping the step-up wording or reading false as saved each fail); all 20 iOS node test files 114/114; app and UI-test typecheck 0 errors.
 - subdir CLAUDE.md audit: passed.
 
