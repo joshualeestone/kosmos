@@ -5743,6 +5743,9 @@ function keepAgentReply(who, text, at, opts) {
   return kept;
 }
 
+/* kosmos#9422: how many posts a reply may answer besides the one it quotes. */
+const ALSO_ANSWERS_MAX = 19;
+
 /**
  * An agent's post into a project room: the project lookup, its member list and
  * the send, shared by /api/post and the outbox drain so the two cannot disagree
@@ -5751,9 +5754,6 @@ function keepAgentReply(who, text, at, opts) {
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
-/* kosmos#9422: how many posts a reply may answer besides the one it quotes. */
-const ALSO_ANSWERS_MAX = 19;
-
 function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
