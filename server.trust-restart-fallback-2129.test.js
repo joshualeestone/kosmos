@@ -10,7 +10,8 @@
  * two properties worth pinning by CONTENT (a source regex sees neither) are:
  *   1. the trust key it writes is the NATIVE realpath -- the same call the
  *      runner uses -- so the escape and the create-time write can never
- *      disagree about spelling (the exact #2382 divergence); and
+ *      disagree about spelling (the exact #2382 divergence; on Windows, Claude Code's key is that path with forward
+ *      slashes, #2281, and codex's is it single-quoted); and
  *   2. the trust write is BEST-EFFORT and NON-GATING: a failed write still
  *      restarts, because the restart is the half that unbricks the agent. A
  *      route that withheld the restart on a trust-write refusal would leave the
@@ -102,7 +103,7 @@ function born(name, { runner = 'claude', configDir = null } = {}) {
   /* Running, or restart answers on a refusal branch and the arm proves nothing. */
   fs.writeFileSync(PANES, fleet.line({ session: name + '-discord', title: 'working' }) + '\n');
   // kosmos#9262: on Windows a running agent is a process, which the restart finds through the table, not a pane
-  if (procs) procs.start(name, runner);
+  if (procs) { procs.reset(); procs.start(name, runner); }   // a fresh table per arm, so no arm reads another's agent
   const job = create.readJob(name);
   assert.ok(job && job.runner === runner,
     'the seeded agent is not readable as a ' + runner + ' job, so every assertion below would be right for the wrong reason: ' + JSON.stringify(job));
@@ -185,7 +186,7 @@ test('a Claude default-account agent: the trust key is the NATIVE realpath, and 
     'the folder was not marked trusted under the native key: ' + JSON.stringify(cfg.projects[nativeKey]));
 });
 
-test('a codex agent: a trusted [projects."…"] block is written, and it restarts', async () => {
+test('a codex agent: a trusted [projects.…] block is written (single-quoted on Windows), and it restarts', async () => {
   const name = 'tr-codex-default';
   const folder = born(name, { runner: 'codex' });
   const r = await trustAndRestart(name);
@@ -205,9 +206,10 @@ test('a codex agent: a trusted [projects."…"] block is written, and it restart
      as the arm's control that the agent was actually seeded. */
   assert.ok(folder, 'the codex agent was not seeded');
   const codexKey = fs.realpathSync.native(create.workerDir(name));
-  /* A backslash path is a TOML literal (single-quoted) key, verbatim, which is what codex on Windows reads (create.js
-     tomlProjectKeyString, measured against real codex); a POSIX path keeps the double-quoted one. */
-  const codexHeader = codexKey.includes('\\') ? `[projects.'${codexKey}']` : `[projects."${codexKey}"]`;
+  /* On Windows the key is a TOML literal (single-quoted) holding the backslash path verbatim, which is what codex there
+     reads (measured against real codex, engine/create.js tomlProjectKeyString's notes); elsewhere a double-quoted one.
+     Chosen by the platform, not by the path, so this does not reuse the product's own rule. */
+  const codexHeader = process.platform === 'win32' ? `[projects.'${codexKey}']` : `[projects."${codexKey}"]`;
   assert.ok(toml.includes(codexHeader),
     'no trusted project block for the agent folder as the runner canonicalizes it (' + codexKey + '): ' + toml);
   assert.match(toml, /trust_level = "trusted"/, 'the block does not mark the folder trusted: ' + toml);
