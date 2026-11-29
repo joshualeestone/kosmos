@@ -471,7 +471,8 @@ async function dayCursorPass(day, roots) {
            (kosmos#7229 measured 19 pairs in 2000 files) and a replacement read as the same file. The exact id (and
            volume serial) of the opened file is compared there; elsewhere these are the number stat's own. */
         fst = await require('./projects').exactOpenedStatAsync(fst, fh);
-        const ino = fst.inoExact !== undefined ? fst.inoExact : fst.ino;
+        // Review 1: an exact read that failed (its -1n mark) falls back to the number id rather than matching itself.
+        const ino = fst.inoExact !== undefined && fst.inoExact !== -1n ? fst.inoExact : fst.ino;
         const dev = fst.devExact !== undefined ? fst.devExact : fst.dev;
         if (!fresh && (s.ri !== ri || s.ino !== ino || s.dev !== dev || fst.size < s.offset)) throw new Rebuild();
         /* A file too big for one string is unreadable to the full read (its readFile fails). A known file that
