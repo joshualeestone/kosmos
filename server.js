@@ -5788,7 +5788,9 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
      (a room name may hold a comma) is one citation, as before, and "," cites nothing (the live route refuses it). */
   const pieces = typeof inReplyTo === 'string' && inReplyTo.includes(',') && !/^m\d+$/.test(messages.messageIdOf(inReplyTo))
     ? inReplyTo.split(',').map((x) => x.trim()).filter(Boolean).map((x) => messages.messageIdOf(x)) : null;   // a stray comma is no piece
-  const citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
+  let citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
+  // The outbox drain's sender has moved on: it keeps the pieces that are ids rather than post the whole as citing nothing.
+  if (pieces && !citedList && citationMustResolve !== true && pieces.some((x) => /^m\d+$/.test(x))) citedList = pieces.filter((x) => /^m\d+$/.test(x));
   // A list where only some pieces are ids ("m12, banana"): say the list was the problem, not "no such post".
   if (pieces && !citedList && pieces.some((x) => /^m\d+$/.test(x)) && citationMustResolve === true) {
     return { state: 'could_not', because: 'to answer several posts, give only their ids after --in-reply-to, like m12,m15, so nothing was posted' };
