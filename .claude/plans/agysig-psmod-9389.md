@@ -16,11 +16,19 @@ spelling (win32env.envDelete), as win32launch does for agents (#5385). win32upda
 module by full path.
 
 ## Scope decided
-Only this call site: a sweep of engine/ for the cmdlets that break (Get-AuthenticodeSignature, Get-Acl, Set-Acl,
-Get-FileHash, ExecutionPolicy, Cert:) found runners.js the one unprotected caller; taskguide.js names Get-FileHash in
-prose for a person, and tools/ scripts are run by people and CI, not the board. Rejected: deleting PSModulePath from the
-board's own process.env at start, which would cover every future caller but changes what every child inherits, for a
-class with one live member.
+Only this call site. The class, as measured, is a 5.1 child that runs a cmdlet which breaks under 7's module path
+(Get-AuthenticodeSignature, Get-Acl and Get-FileHash broke; ConvertTo-Json, Add-Type, Get-Item and Get-CimInstance did
+not). A case-insensitive sweep of engine/ for those cmdlets (and Set-Acl, ExecutionPolicy, Cert:) finds three callers
+that start 5.1: runners.js (this one, unprotected), win32update.js and win32recordacl.js (both already delete the
+variable). taskguide.js names Get-FileHash in prose for a person; tools/ scripts are run by people and CI, not the board.
+NOT measured, named so nobody reads this as complete (review 1): pdfpreview.js and win32agysignin.js start 5.1 with
+`-ExecutionPolicy Bypass -EncodedCommand` and the inherited module path. They run Add-Type, which worked; whether that
+execution-policy flag needs the Security module under 7's path was not measured. My first sweep for PSModulePath was
+case-sensitive and missed the two lowercase deletes, which is why this list was wrong before review.
+Rejected: deleting PSModulePath from the board's own process.env at start, which would cover every future caller but
+changes what every child inherits, for a class with one known live member.
+Deferred (review 1 nit): win32update also imports the Security module by its full $PSHOME path, which would cover a
+machine- or user-level PSModulePath that points at 7's modules. Not measured as a case; the delete covers the measured one.
 
 ## Test
 engine/runners.agysig.win32-9389.test.js: a pure arm (any spelling dropped, the rest kept, the input untouched) and a
