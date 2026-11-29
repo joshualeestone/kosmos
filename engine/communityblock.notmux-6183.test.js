@@ -4,7 +4,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#6183: every restart (sync and the account move's async one) writes the agent's Kosmos+ community section
  * through communityblock.tellAgent before it closes the session. That write read the file with instructions.read, whose
  * staleness asks tmux when the session began, synchronously: measured live on Linux (tools/test-linux-restart-async-live-6183.sh),
- * the only synchronous child process in an async restart. The write needs the text and its version, not the staleness,
+ * the only synchronous child process in an async restart, on both the running-agent and start-from-dead paths. The write needs the text and its version, not the staleness,
  * so it asks for none. The control shows the seam counts: a plain read does ask.
  *
  *   node --test engine/communityblock.notmux-6183.test.js

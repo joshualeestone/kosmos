@@ -8,7 +8,7 @@ remove.restart as the control.
 - 0.8.35, three runs each (runs 46284501335 and 46284597199; the second recorded each call's engine stack): restartAsync RESTARTED, new supervisor pid, longest gap 11-41 ms,
   and ONE synchronous call every time: `tmux list-sessions -F #{session_name}\t#{session_created}`, from
   communityblock.tellAgent -> instructions.read -> staleness -> status.sessionStartedAtFromTmux. The control: 5 sync
-  calls, thread held 83-108 ms.
+  calls, thread held 83-108 ms (start-from-dead path).
 - With the fix, three runs (run 46284935131): 0 synchronous calls, longest gap 11-14 ms; control unchanged.
 
 ## Change
@@ -24,7 +24,7 @@ remove.restart as the control.
 ## Decisions
 - Fix at the writer, not by making staleness async: staleness is synchronous by contract for its many readers (cards,
   routes); tellAgent never needed it.
-- 500 ms as the live ceiling: measured gaps are 11-41 ms, the sync control 100+ ms; the zero-sync-call assertion is the
+- 500 ms as the live ceiling: measured gaps are 11-41 ms, the sync control 83 ms or more; the zero-sync-call assertion is the
   sharp one, the ceiling catches a block that is not a child process (a large sync read).
 - Weakest premise: one mock-runner agent on an idle runner. A real agent's restart may take other branches (a running
   Claude pane, the startIfDead path not taken); the counter would name any new sync call there, but only where run.
@@ -56,3 +56,17 @@ remove.restart as the control.
 - The unchanged-bytes path of write passes opts through, now tested; remove.test.js's stale comment about a restart's
   tmux read is corrected.
 - Final script re-run live on the fixed 0.8.35 tree (run 46286396229): 3/3 PASS, 0 sync calls, 11 ms longest gap.
+
+## Review round 3, taken: the live check now measures the RUNNING-agent path
+- Round 3: the start-from-dead path was decided by timing (a race with the supervisor), the "every child process" and
+  "100+ ms" lines were false, and the probe never measured the stretch after its last tick. And it pointed at the cause
+  of #9405: remove.js on Linux uses AGENT_WORKFORCE_TMUX_BIN or /opt/homebrew/bin/tmux. Measured (run 46287289100):
+  unset, sync and async both fail to close the window; set, both restart. A real board has it set (install/kosmos,
+  engine/linuxboard.js), so #9405 was this harness and is closed.
+- So the script sets AGENT_WORKFORCE_TMUX_BIN as a real board does, waits for the supervisor's session (a running
+  agent), waits out the 2 s session cache, and restarts it the way each caller does: restartAsync(name, "account") with
+  no options, as accountmove.js calls it, and restart(name, ...) as the control. A restart is proven by a new pane pid.
+  The gap now includes the stretch after the last tick.
+- Run 46287852770: fixed tree 3/3 PASS, 0 sync calls, longest gap 12-13 ms, each async restart about 7.5 s. Unfixed
+  0.8.35 files 2/2 FAIL exit 11 (the one tmux list-sessions read, with its stack). The sync control on this path held
+  the thread about 7.5 s (7 to 8 sync calls): what a running agent's restart costs the board when it is not async.

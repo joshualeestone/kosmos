@@ -1,16 +1,18 @@
 #!/bin/bash
 # kosmos#6183: an account move's restart (remove.restartAsync) must not block the board on Linux, measured against real
-# systemd and tmux, not with a faked runner. One real agent (a mock runner under its real systemd user unit) is restarted
-# twice in one node process:
-#   1. restartAsync, the account move's restart: every child process it starts is counted as it is started (the synchronous
-#      calls in child_process are wrapped before any engine module loads), and a 10 ms timer records the longest gap
-#      between its ticks, which is how long the board's thread was held.
+# systemd and tmux, not with a faked runner. One real agent (a mock runner under its real systemd user unit, its tmux
+# session up, as a running agent's is) is restarted twice in one node process, each the way its caller does it:
+#   1. restartAsync(name, "account"), as engine/accountmove.js calls it: every SYNCHRONOUS child process it starts is
+#      counted as it is started (execFileSync, execSync and spawnSync are wrapped before any engine module loads; async
+#      execFile and spawn are not counted, as they do not hold the thread), and a 10 ms timer records the longest gap
+#      between its ticks, up to the moment the restart answers, which is how long the board's thread was held.
 #   2. the control, remove.restart (the synchronous restart other callers keep): the same counters must SEE it block,
 #      or the instrument could not have seen arm 1 block either.
-# Both must replace the agent's supervisor (a new MainPID, the unit active again).
-# Both run with startIfDead: the mock runner shows tmux no agent pane, so this takes the start-from-dead branch (stop,
-# start, confirm loaded). A move restarting a running Claude agent also closes its session (kill-session, has-session),
-# which this does not reach; those are async steps on Linux by the code, not by this measurement.
+# Each restart must give the agent a new session (its pane's pid changes): the close-the-window path, kill-session then
+# the supervisor's new session, which is what a move does to a running agent.
+# AGENT_WORKFORCE_TMUX_BIN is set to the tmux on PATH, as install/kosmos sets it for a real board (and engine/linuxboard.js
+# carries it into the board's unit): without it remove.js asks /opt/homebrew/bin/tmux, which a Linux box does not have,
+# and the close fails for sync and async alike (#9405, measured in run 46287289100).
 set -euo pipefail
 # It writes real units under ~/.config/systemd/user and uses sudo: CI only (the same rule as test-linux-systemd-live-4918).
 [ -n "${CI:-}" ] && [ -n "${GITHUB_ACTIONS:-}" ] || { echo "refusing: this test changes the real user systemd and uses sudo; it runs on GitHub Actions only (CI and GITHUB_ACTIONS set)" >&2; exit 2; }
@@ -41,6 +43,7 @@ ROOT="$(mktemp -d "${TMPDIR:-/tmp}/test-linux-restart-async-live-6183.XXXXXXXXXX
 export TMUX_TMPDIR="$ROOT/tmux"; mkdir -p "$TMUX_TMPDIR"; unset TMUX TMUX_PANE
 export AGENT_WORKFORCE_WORKERS="$ROOT/workers"
 export AGENT_WORKFORCE_DATA="$ROOT/data"
+export AGENT_WORKFORCE_TMUX_BIN="$TMUX_BIN"   # as a real board has it (see the header)
 NAME=liverestart6183
 cleanup() {
   systemctl --user stop "kosmos-agent-$NAME.service" >/dev/null 2>&1 || true
@@ -86,43 +89,53 @@ if node -e '
   if (!waitActive()) fail(4, "the created unit never became active: " + sh(["status", unit, "--no-pager"]));
 
   (async () => {
-    // Arm 1: the account move restart, at once: a wait lets the supervisor start the tmux session of the mock runner, and the
-    // restart then takes the close-the-window path, which fails here for sync and async alike (kosmos#6183 review 2,
-    // filed separately). NOT COVERED: a sync tmux session read during setup within 2 s could serve one inside this
-    // window from the session cache (status.js SESSION_CACHE) uncounted; the 0.8.35 runs show the cache was cold here.
-    const before = pid();
+    const tmux = process.argv[3];
+    let told = false;
+    const panePid = () => {
+      try { return String(cp.execFileSync(tmux, ["list-panes", "-s", "-t", "=" + name, "-F", "#{pane_pid}"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim().split("\n")[0]; }
+      catch (e) { if (!told) { told = true; console.log("  (no session yet: " + String((e && e.stderr) || (e && e.message) || "").trim().slice(0, 160) + ")"); } return ""; }
+    };
+    // Wait for the supervisor to have the session up (a running agent), then out the 2 s tmux session cache in status.js
+    // (SESSION_CACHE), so no setup read can answer one inside the counted window uncounted.
+    const waitSession = async (not) => { for (let i = 0; i < 40; i++) { const p = panePid(); if (p && p !== not) return p; await new Promise((r) => setTimeout(r, 500)); } return ""; };
+    const before = await waitSession("");
+    if (!before) fail(5, "the supervisor never started a tmux session for the agent");
+    await new Promise((r) => setTimeout(r, 2500));
+
+    // Arm 1: the account move restart.
     let last = Date.now(); let maxGap = 0; let ticks = 0;
     const probe = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; ticks++; }, 10);
     counts.calls = []; counts.on = true;
     const t0 = Date.now();
-    const r = await remove.restartAsync(name, "account", { platform: "linux", startIfDead: true });
+    const r = await remove.restartAsync(name, "account");
     const took = Date.now() - t0;
+    maxGap = Math.max(maxGap, Date.now() - last);   // the stretch after the last tick counts too
     counts.on = false;
     clearInterval(probe);
     const asyncCalls = counts.calls.slice();
     console.log("async restart: outcome=" + r.outcome + " took=" + took + "ms ticks=" + ticks + " longest-gap=" + maxGap + "ms sync-calls=" + asyncCalls.length);
     for (const l of asyncCalls) console.log("  sync call during the async restart: " + l);
-    if (r.outcome !== remove.OUTCOME.RESTARTED) fail(5, "restartAsync: " + JSON.stringify(r));
-    if (!waitActive()) fail(6, "after restartAsync the unit is not active");
-    const mid = pid();
-    if (mid === before) fail(7, "restartAsync said RESTARTED but the supervisor pid did not change (" + before + ")");
+    if (r.outcome !== remove.OUTCOME.RESTARTED) fail(6, "restartAsync: " + JSON.stringify(r));
+    const mid = await waitSession(before);
+    if (!mid) fail(7, "restartAsync said RESTARTED but the agent has no new session (pane pid still " + before + ")");
+    await new Promise((r) => setTimeout(r, 2500));
 
     // Arm 2, the control: the synchronous restart, which the same counters must see block.
     counts.calls = []; counts.on = true;
     const s0 = Date.now();
-    const s = remove.restart(name, "live check", { platform: "linux", startIfDead: true });
+    const s = remove.restart(name, "live check");
     const held = Date.now() - s0;   // the thread was held for the whole call: nothing else ran meanwhile
     counts.on = false;
     console.log("sync restart (control): outcome=" + s.outcome + " held the thread " + held + "ms sync-calls=" + counts.calls.length);
     if (s.outcome !== remove.OUTCOME.RESTARTED) fail(8, "restart: " + JSON.stringify(s));
-    if (!waitActive() || pid() === mid) fail(9, "the control restart did not replace the supervisor");
+    if (!(await waitSession(mid))) fail(9, "the control restart gave the agent no new session");
 
     // The instrument can see a block: the control made synchronous calls and held the thread longer than any async gap.
     if (counts.calls.length === 0) fail(10, "the control made no synchronous call, so the counter cannot see one");
     if (asyncCalls.length !== 0) fail(11, "restartAsync made " + asyncCalls.length + " synchronous child-process call(s) (listed above)");
     if (!(held > maxGap)) fail(12, "the control held the thread " + held + "ms, no longer than the async restart longest gap " + maxGap + "ms, so the probe cannot tell them apart");
     if (maxGap >= 500) fail(13, "the board thread was held " + maxGap + "ms at once during restartAsync");
-    console.log("PASS  restartAsync replaced the supervisor with no synchronous child process and the thread never held over " + maxGap + "ms; the sync control held it " + held + "ms");
+    console.log("PASS  restartAsync gave the running agent a new session with no synchronous child process and the thread never held over " + maxGap + "ms; the sync control held it " + held + "ms");
     remove.remove(name, { platform: "linux" });
   })().catch((e) => fail(20, "threw: " + (e && e.stack || e)));
 ' "$NAME" "$MOCK" "$TMUX_BIN"; then
