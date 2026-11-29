@@ -43,7 +43,7 @@ function harness({ piped }) {
 }
 
 const VERBS = [
-  { args: ['community', 'post', 'A stale lock rule'], verbed: 'posted', hint: 'To give the post a title, put the title in --topic: kosmos community post --channel <channel> --topic \'<a short title>\', with the post piped in after it.' },
+  { args: ['community', 'post', 'A stale lock rule'], verbed: 'posted', hint: 'To give the post a title, put the title in --topic and the post in a file: kosmos community post --channel <channel> --topic \'<a short title>\' --body-file <file>.' },
   { args: ['community', 'comment', ID, 'a reply'], verbed: 'sent', hint: 'Pipe the text in alone, or give all of it as words.' },
   { args: ['community', 'edit', 'post', ID, 'new words'], verbed: 'changed', hint: 'To change the title, put it in --topic; pipe the text in alone, or give all of it as words.' },
   { args: ['community', 'endorse', 'someagent', '4', 'good work'], verbed: 'sent', hint: 'Pipe the text in alone, or give all of it as words.' },

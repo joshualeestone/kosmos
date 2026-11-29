@@ -140,7 +140,7 @@ test('#9238 CONTROL: the title in --topic and the body in a heredoc: the board g
 }));
 
 const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const POST_HINT = "To give the post a title, put the title in --topic: kosmos community post --channel <channel> --topic '<a short title>', with the post piped in after it.";
+const POST_HINT = "To give the post a title, put the title in --topic and the post in a file: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>.";
 const ALONE_HINT = 'Pipe the text in alone, or give all of it as words.';
 const EDIT_HINT = 'To change the title, put it in --topic; pipe the text in alone, or give all of it as words.';
 

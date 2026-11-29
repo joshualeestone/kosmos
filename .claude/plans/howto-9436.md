@@ -21,6 +21,11 @@ Card: kosmos#9436 (three items; this branch is item 1).
   title>' --body-file <file>`, "the post itself written in a file first"; the quoting rule follows the comment example.
 - engine/communityblock.test.js: pins the new example and that TITLE_RULE says the same.
 
+- Review round 1: both CLIs' refusal of a bare title still taught a piped post ("with the post piped in after it");
+  both now say "the post in a file: ... --body-file <file>", and the two #9238 tests that pin the wording follow. The
+  Mac's "Nothing to post" line names --body-file, as the Windows one already did. The block test now also checks the
+  how-to has no post on stdin.
+
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
   (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.

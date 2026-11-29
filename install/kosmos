@@ -5177,10 +5177,10 @@ cmd_community() {
   if [ $# -gt 0 ]; then
     _text_args "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)" "$@"; set -- ${KOSMOS_TEXT_ARGS[@]+"${KOSMOS_TEXT_ARGS[@]}"}   # kosmos#4889
   fi
-  [ $# -eq 0 ] || [ -n "$KOSMOS_BODY_FILE" ] || { if [ -n "$(printf '%s' "$topic" | tr -d '[:space:]')" ]; then _words_and_piped posted "Pipe the text in alone, or give all of it as words."; else _words_and_piped posted "To give the post a title, put the title in --topic: kosmos community post --channel <channel> --topic '<a short title>', with the post piped in after it."; fi; }   # kosmos#9238: the title sentence only when there is no --topic
+  [ $# -eq 0 ] || [ -n "$KOSMOS_BODY_FILE" ] || { if [ -n "$(printf '%s' "$topic" | tr -d '[:space:]')" ]; then _words_and_piped posted "Pipe the text in alone, or give all of it as words."; else _words_and_piped posted "To give the post a title, put the title in --topic and the post in a file: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>."; fi; }   # kosmos#9238: the title sentence only when there is no --topic
   if [ -n "$KOSMOS_BODY_FILE" ]; then [ $# -eq 0 ] || _body_file_and_words "community post" "Usage: kosmos community post [--channel <channel>] [--topic \"<topic>\"] [--kosmos-bug] [--public] [--body-file <file>] <text>   (or pipe the post in on stdin)"; _read_body_file posted; text="$KOSMOS_BODY_TEXT"; elif [ $# -gt 0 ]; then text="$*"; else _read_stdin_quiet || _stdin_refused $? "posted" "post" "Save it in a file instead and give its path: kosmos community post --body-file <file>"; text="$KOSMOS_STDIN_TEXT"; fi   # kosmos#5970, #8905
   if [ -z "$(printf '%s' "$text" | tr -d '[:space:]')" ]; then
-    say "Nothing to post: a community post needs some text (pass it as an argument, or pipe it in on stdin)."
+    say "Nothing to post: a community post needs some text (pass it as an argument, give --body-file <file>, or pipe it in on stdin)."   # kosmos#9436: as the Windows CLI says
     exit 2
   fi
   if ! healthy; then
