@@ -1,0 +1,56 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9411: `node tools/windows-tests.js --help` on a Mac started the whole Windows file list (854 files) outside
+ * the machine queue, beside other agents' validations: main() read no arguments. Now an argument is refused with the
+ * usage, and off Windows the list runs only when WINDOWS_TESTS_HERE=1 asks. The CI form (no argument, on win32) is the
+ * control: it must still run. The decision is the pure refusal(); the one child run here is --help, which is refused
+ * on every platform before anything is selected, so this file never starts the list wherever it runs.
+ *
+ *   node --test tools.windows-tests-args-9411.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const cp = require('node:child_process');
+const path = require('node:path');
+const wt = require('./tools/windows-tests');
+
+test('#9411: an argument is refused with the usage, on every platform', () => {
+  for (const platform of ['darwin', 'linux', 'win32']) {
+    for (const argv of [['--help'], ['-h'], ['engine/foo.test.js']]) {
+      const r = wt.refusal(argv, { WINDOWS_TESTS_HERE: '1' }, platform);   // the opt-in never lets an argument through
+      assert.ok(r, platform + ' ' + argv.join(' ') + ' was not refused');
+      assert.equal(r.code, 2);
+      assert.ok(r.text.startsWith(wt.USAGE), 'the refusal does not lead with the usage: ' + r.text);
+    }
+  }
+});
+
+test('#9411: off Windows, no argument is refused unless WINDOWS_TESTS_HERE=1, and the refusal names the queue', () => {
+  for (const platform of ['darwin', 'linux']) {
+    const r = wt.refusal([], {}, platform);
+    assert.ok(r && r.code === 2, platform + ' ran the whole list with no opt-in');
+    assert.match(r.text, /queued-heavy\.sh/);
+    assert.match(r.text, /WINDOWS_TESTS_HERE=1/);
+    assert.equal(wt.refusal([], { WINDOWS_TESTS_HERE: '1' }, platform), null, platform + ' refused an explicit opt-in');
+    assert.ok(wt.refusal([], { WINDOWS_TESTS_HERE: 'yes' }, platform), 'only "1" opts in');
+  }
+});
+
+test('#9411 control: the CI form (no argument, on win32) is not refused, with or without the opt-in', () => {
+  assert.equal(wt.refusal([], {}, 'win32'), null);
+  assert.equal(wt.refusal([], { WINDOWS_TESTS_SHARD: '1/3' }, 'win32'), null);
+});
+
+test('#9411: main() asks refusal() with the real arguments: --help exits 2 at once with the usage, having run nothing', () => {
+  const started = Date.now();
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-tests.js'), '--help'], {
+    /* An invalid shard: if main() ever stopped asking refusal(), the run would stop at the shard check (exit 1) before
+       selecting a file, so this test can never start the Windows list itself. */
+    encoding: 'utf8', timeout: 30000, env: { ...process.env, WINDOWS_TESTS_SHARD: 'not-a-shard' },
+  });
+  assert.equal(r.status, 2, 'exit ' + r.status + ': ' + String(r.stdout).slice(0, 300));
+  assert.ok(String(r.stdout).startsWith(wt.USAGE), 'no usage: ' + String(r.stdout).slice(0, 300));
+  assert.doesNotMatch(String(r.stdout), /windows-tests: \d+ files/, 'it selected files before refusing');
+  assert.ok(Date.now() - started < 20000, 'it took ' + (Date.now() - started) + ' ms, as if it ran something');
+});

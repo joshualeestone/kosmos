@@ -574,7 +574,25 @@ function count(output, label) {
   return m ? Number(m[1]) : null;
 }
 
+/* kosmos#9411: why this run must not start, or null. It takes no arguments (WINDOWS_TESTS_SHARD is its only input), and
+   off Windows it runs only when WINDOWS_TESTS_HERE=1 asks: it is the Windows CI job's runner, it takes no turn in a
+   Mac's test queue, and two agents meaning only to read its usage each started its whole list on a shared Mac beside
+   queued validations (11-29). Pure: main() asks it with the real argv, env and platform. */
+const USAGE = 'usage: node tools/windows-tests.js (no arguments). It runs the Windows test files one after another for the '
+  + 'Windows CI job; WINDOWS_TESTS_SHARD=k/n runs one shard.';
+function refusal(argv, env, platform) {
+  if (Array.isArray(argv) && argv.length) return { code: 2, text: USAGE + ' It takes no arguments, so nothing was run.' };
+  if (platform !== 'win32' && !(env && env.WINDOWS_TESTS_HERE === '1')) {
+    return { code: 2, text: 'windows-tests: refusing to run the whole Windows file list on ' + platform + '. It takes no turn in '
+      + 'this computer\'s test queue, so it would run beside other agents\' validations. To run it here on purpose, take a queue '
+      + 'turn: WINDOWS_TESTS_HERE=1 tools/queued-heavy.sh "windows-tests" node tools/windows-tests.js. ' + USAGE };
+  }
+  return null;
+}
+
 function main() {
+  const stop = refusal(process.argv.slice(2), process.env, process.platform);
+  if (stop) { console.log(stop.text); return stop.code; }
   const root = path.join(__dirname, '..');
   const shard = parseShard(process.env.WINDOWS_TESTS_SHARD);
   if (shard && shard.error) { console.log('windows-tests: ' + shard.error + '; refusing to run'); return 1; }
@@ -643,6 +661,6 @@ function main() {
   return failed.length || blocking ? 1 : 0;
 }
 
-module.exports = { HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
+module.exports = { refusal, USAGE, HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
 
 if (require.main === module) process.exitCode = main();
