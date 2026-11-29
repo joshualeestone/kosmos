@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: wintests-9286
-diff_hash: 3e1cd1fcd27e47390ff03f26ba74330c713a4a2fcccba0b56e5c3f3b8bfea160
+diff_hash: d65ed93eedba9254f2008dd442a17e0aa68153aab213b547f9d237fc8c1ee1c9
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-29T00:32:02Z
+timestamp: 2026-11-29T02:44:24Z
 iterations: 8
 converged: true
 ---
@@ -17,7 +17,9 @@ converged: true
 **Total findings:** 33 (2 BLOCKERs, 19 WARNINGs, 2 CONVENTIONs, 10 NITs acted on or deferred)
 **Fixed:** 26 | **Deferred:** 7 | **Asked (awaiting user):** 0
 
-**Validation:** full suite run once at convergence (the operator's rule), on Agent1s at the final head, hash 3e1cd1fcd27e: 32,083 node tests, 0 failing, 0 cancelled; shell shards 1-4 all passed (84, 79, 81, 82). An earlier full run on Mortals passed at 598163d888 (before the #9342 rebase). A second Mortals run was withdrawn for the 0.8.33 cut.
+**Validation (current head f9ff2f8da, after rebasing onto #9353):** full suite on Mortals, hash d65ed93eedba: 32,069 node tests, 0 failing, 0 cancelled; shell shards 1-4 all passed. The only change from the head below is server.register-routes-6714 leaving ALL_SKIP_OK, its arms made to run by #9353.
+
+**Earlier validation:** full suite run once at convergence (the operator's rule), on Agent1s at the final head, hash 3e1cd1fcd27e: 32,083 node tests, 0 failing, 0 cancelled; shell shards 1-4 all passed (84, 79, 81, 82). An earlier full run on Mortals passed at 598163d888 (before the #9342 rebase). A second Mortals run was withdrawn for the 0.8.33 cut.
 
 **Measurements on GitHub's Windows runner** (branch wintests-9286-never-merge, never merged): run 46194298475 (every candidate, six shards), 46197221166 (the files #9336 added), 46197721943 (the selector's own test), 46201262704 (the files #9342 changed).
 
