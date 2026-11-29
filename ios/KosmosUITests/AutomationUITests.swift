@@ -79,13 +79,16 @@ final class AutomationUITests: XCTestCase {
         // kosmos#8959 slice D1d2b: the held posts under the kind of business: the sample's post waiting with Release, and
         // one stopped by the safety check, whose words show only when asked for. Nothing is pressed that changes it.
         let release = app.buttons["automation-held-release-p1"]
-        reveal(app, release, swipes: 4)
+        /* kosmos#8959: 8, not 4 and 3. The sections added under the held posts since D1d2b (where each agent stands, the
+           posts list) moved them, and a lazy List builds a row only near the screen, so 3 swipes stopped short and the
+           stopped row was "missing" (STILLRED on PR #9359, FLAKY on #9356). reveal stops as soon as the row is on screen. */
+        reveal(app, release, swipes: 8)
         XCTAssertTrue(release.waitForExistence(timeout: 5), "the held post's Release is missing")
         XCTAssertEqual(release.label, "Release “What we shipped this week”")
         // Control, while p1 is on screen: its words are found by the same kind of lookup the absence check below uses.
         XCTAssertTrue(app.staticTexts["automation-held-words-p1"].exists, "the held post's words are missing")
         let stopped = app.buttons["automation-held-discard-p2"]
-        reveal(app, stopped, swipes: 3)
+        reveal(app, stopped, swipes: 8)
         XCTAssertTrue(stopped.waitForExistence(timeout: 5), "the stopped post is missing")
         XCTAssertEqual(stopped.label, "Discard “A post by eli (row 2)”", "a stopped row is named by its place, never its words")
         XCTAssertFalse(app.staticTexts["automation-held-words-p2"].exists, "a stopped row's words show before they are asked for")
