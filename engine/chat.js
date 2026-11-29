@@ -1339,7 +1339,7 @@ async function pressRememberedNow(target, card, wide = false) {
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
     if (kept.sentWatch) noteSentWatch(kept, seesOurs(box.text, kept.wire) || isChipBox(box.text, kept.wire)
-      ? 'its input box shows part of it, or it folded, so it was left as it is'
+      ? 'its input box shows some of its words beside other text, or a folded paste, so it was left as it is'
       : 'its input box holds other text, so it was left as it is');
     return 'changed';
   }
@@ -1355,14 +1355,21 @@ async function pressRememberedNow(target, card, wide = false) {
     if (menuHeldVerdict(name, roster) || accountHeldVerdict(name, roster) || quotaHeldVerdict(name, roster)) return 'gate';
   } catch { return 'gate'; }
   const gate = typingGate(name, kept.wire, roster, '', '', new Date().toISOString());
-  if (!gate.ok) return 'gate';
+  if (!gate.ok) {
+    // review 3: not the gate's own reason, which can quote what is on the agent's screen
+    if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent; a delivery gate held it, so nothing was pressed');
+    return 'gate';
+  }
   if (paneTarget(gate.allowed.card) !== target) return 'pane';
   if (!composerReadable(gate.allowed.card)) return 'pane';   // only a Claude Code box is read this way
   card = gate.allowed.card;
   /* Read again right before the Enter: the gates took time, and the box must still be only our line. */
   const now = readComposer(target);
   if (!now.ok) return 'unread';
-  if (!now.text || !rememberedShows(now.text, kept, !wideAt(now), now.rows)) return 'changed';
+  if (!now.text || !rememberedShows(now.text, kept, !wideAt(now), now.rows)) {
+    if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent, but the box changed before the Enter, so nothing was pressed');   // review 3
+    return 'changed';
+  }
   if (!verifyAtSend(card).ok) return 'pane';
   /* The pane is busy while this runs (deliver refuses a pane in deliveryQueues, deliverAsync waits behind it), so no
      line is pasted while this one is being watched. */
@@ -2789,7 +2796,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       /* kosmos#9398 slice 2 review 1: a watched line whose agent has since taken a turn went; text like it in the box now
          is the person's (an up-arrow recall, a prompt Esc put back), never pressed. */
       if (kept && kept.sentWatch && !neverTurned(kept.name)) {
-        noteSentWatch(kept, 'the agent has taken a turn since, so text in its box now is not pressed for it');   // review 2
+        noteSentWatch(kept, (turnTaken(kept.name) === true ? 'the agent has taken a turn since' : 'its record can no longer say whether the agent took a turn')
+          + ', so text in its box now is not pressed for it');   // review 2, review 3
         forgetUnsent(target); kept = null;
       }
       const earlier = kept ? kept.wire : null;

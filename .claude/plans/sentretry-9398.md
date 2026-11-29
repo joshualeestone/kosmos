@@ -33,7 +33,7 @@ next message never presses text like it; a long line is never pressed on its scr
 ended presses nothing; a look at 95 s still presses (the 100 s life); a press that does not take keeps the watch's
 time; the next-message path logs. Mutations: no watch (4 red), an empty box forgetting it (1 red), no turn check (1 red), the
 earlier-line path without its turn check (1 red), or without the whole-line rule (1 red), the watch falling back to the 60 s light life (1 red), a failed
-press refreshing its time (1 red). All chat tests and guards: 586, 0 fail. All chat tests and the tree guards: 580, 0 fail.
+press refreshing its time (1 red). All chat tests and guards: 586, 0 fail. 
 
 ## Rejected
 - Retyping the message: doubles it if it did go.
