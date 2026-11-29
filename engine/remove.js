@@ -291,7 +291,8 @@ function run(file, args, opts) {
  *               restarts use it, so moving many agents does not freeze the board once per agent.
  *
  * Yields: { exec: [file, args, opts] } -> run()'s answer; { sleep: ms }; { unload: label } -> gone?;
- * { retry: true } (the #4006 wait); { roster: true } -> status.paneRoster().
+ * { retry: true } (the #4006 wait); { roster: true } -> status.paneRoster(); { call: { sync, async } } (kosmos#9403) ->
+ * sync() under driveSync, await async() under driveAsync: a read a module owns, kept on its own seams and limits.
  * A driver that throws answering a yield throws INTO the generator, so a try in the body sees it as before.
  */
 function answerSync(y) {

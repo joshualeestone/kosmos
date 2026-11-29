@@ -1,0 +1,75 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/**
+ * kosmos#9403: win32job's async reads (runAsync, presenceAsync, statusAsync) keep the rules of their sync twins:
+ * a test process (or a board a test spawns) never spawns schtasks, the memo keeps only a known answer, and an answer
+ * read across a forget is not stored after it. engine/create.win32-job-read.test.js pins the same for the sync side.
+ *
+ *   node --test engine/win32job.async-9403.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const cp = require('node:child_process');
+const path = require('node:path');
+const job = require('./win32job');
+
+test.afterEach(() => { job.setRunner(null); job.setPresenceTtl(null); });
+
+test('#9403: the async read never spawns schtasks from a test process that installed no runner', async () => {
+  job.setRunner(null);
+  let spawned = 0;
+  const realExec = cp.execFile;
+  cp.execFile = (...a) => { spawned += 1; const cb = a[a.length - 1]; if (typeof cb === 'function') setImmediate(() => cb(Object.assign(new Error('stubbed'), { code: 1 }), '', 'ERROR: stubbed')); return { on() {} }; };
+  try {
+    const p = await job.presenceAsync('guard-probe');
+    assert.equal(spawned, 0, 'a test process reached execFile for schtasks');
+    assert.equal(p.known, false, 'a refused look must not read as an answer');
+    assert.equal(p.because, job.REFUSED_IN_TEST);
+  } finally { cp.execFile = realExec; }
+});
+
+test('#9403: a board a test spawns never spawns schtasks through the async read either', () => {
+  const script = [
+    "const cp = require('node:child_process');",
+    'let spawned = 0;',
+    "cp.execFile = (...a) => { spawned += 1; const cb = a[a.length - 1]; if (typeof cb === 'function') setImmediate(() => cb(Object.assign(new Error('stubbed'), { code: 1 }), '', 'ERROR: stubbed')); return { on() {} }; };",
+    'const job = require(' + JSON.stringify(path.join(__dirname, 'win32job.js')) + ');',
+    "job.presenceAsync('guard-child').then((p) => process.stdout.write(JSON.stringify({ spawned, testFlag: process.execArgv.some((a) => a.startsWith('--test')), because: p.because })));",
+  ].join('\n');
+  const out = JSON.parse(cp.execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env: { ...process.env } }));
+  assert.equal(out.testFlag, false, 'control: the child must look like a spawned board, not a test process');
+  assert.equal(out.spawned, 0, 'a board spawned by a test reached execFile for schtasks');
+  assert.equal(out.because, job.REFUSED_IN_TEST);
+});
+
+test('#9403: the async memo keeps a known answer and asks again after an unknown one', async () => {
+  let asked = 0; let answer = { ok: false, out: 'ERROR: Access is denied.' };
+  job.setRunner((args) => { if (args[0] === '/Query') asked += 1; return answer; });
+  job.setPresenceTtl(60000);
+  const a1 = await job.presenceAsync('memo9403');
+  assert.equal(a1.known, false);
+  await job.presenceAsync('memo9403');
+  assert.equal(asked, 2, 'an unknown answer was kept: the second look did not ask');
+  answer = { ok: true, out: 'Status: Ready' };
+  const k1 = await job.presenceAsync('memo9403');
+  assert.equal(k1.registered, true);
+  const k2 = await job.presenceAsync('memo9403');
+  assert.equal(k2.registered, true);
+  assert.equal(asked, 3, 'a known answer was not served from the memo');
+  // The sync and async sides share one memo: the sync look is served the async answer too.
+  assert.equal(job.presence('memo9403').registered, true);
+  assert.equal(asked, 3);
+});
+
+test('#9403: an answer read across a forget is not stored after it', async () => {
+  let asked = 0;
+  job.setRunner(() => ({ ok: true, out: 'Status: Ready' }));
+  job.setPresenceTtl(60000);
+  // The /Query resolves on a later turn; a mutating command (here /End, which forgets) runs before it is stored.
+  const pending = job.presenceAsync('fly9403');
+  job.setRunner((args) => { if (args[0] === '/Query') asked += 1; return { ok: true, out: 'Status: Ready' }; });
+  job.end('fly9403');   // run(['/End', ...]): forgetReads()
+  await pending;
+  await job.presenceAsync('fly9403');
+  assert.equal(asked, 2, 'the answer read before the forget was stored after it and served');
+});

@@ -124,3 +124,12 @@ test('#8177 the premise: Kosmos builds a job only for a lowercase name (CONTROL)
      it from its own agent; this test fails first. */
   assert.match(create.installJob('Cai8177x', { platform: WIN }).because || '', /not a name this product can build a job from/);
 });
+
+test('#9403: the async restart\'s job lookup refuses a case variant too (jobForWin32Async shares win32JobFrom)', async () => {
+  folder('cai9403');
+  taskSchedulerWith('cai9403');
+  assert.equal(job.status('Cai9403').registered, true, 'CONTROL: the fake did not find cai9403\'s task for Cai9403');
+  const out = await remove.restartAsync('Cai9403', 'account', { platform: WIN });
+  assert.equal(out.outcome, remove.OUTCOME.REFUSED, JSON.stringify(out));
+  assert.equal(out.noJob, true, 'refused for another reason than a missing job: ' + out.because);
+});

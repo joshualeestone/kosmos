@@ -781,7 +781,10 @@ const PRESENCE_TTL_MS = 2000;
 const PRESENCE_MEMO = new Map();
 /* Forget what the reads remember: presence's answers and the folder listing (#8417). Every call that may change a task
    runs this before it spawns: run() for its own calls, and the step forms, which bypass run(). */
-function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; }
+/* kosmos#9403 review 1: READS_GENERATION moves on every forget, so a read that was in flight across a forget (an async
+   /Query, then a mutating run()) does not store its older answer after it. */
+let READS_GENERATION = 0;
+function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; READS_GENERATION += 1; }
 let presenceTtlOverride = null;
 function presenceTtl() {
   if (presenceTtlOverride !== null) return presenceTtlOverride;
@@ -1005,8 +1008,9 @@ async function presenceAsync(name, worldId) {
   const ttl = presenceTtl();
   const kept = ttl > 0 ? PRESENCE_MEMO.get(tn) : null;
   if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
+  const generation = READS_GENERATION;
   const answer = presenceFrom(await runAsync(['/Query', '/TN', tn, '/FO', 'LIST']));
-  if (ttl > 0 && answer.known) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  if (ttl > 0 && answer.known && generation === READS_GENERATION) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
   return answer;
 }
 async function statusAsync(name, worldId) {

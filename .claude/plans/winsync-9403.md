@@ -42,3 +42,16 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - The pane roster: paneRosterAsync calls the board's injected win32roster source synchronously; it serves a cache and
   reads `agents --json` synchronously only when the cache is colder than 30 s (unchanged here).
 - The real Windows measurement (above).
+
+## Review round 1
+- SHOULD-FIX taken: nothing tested the async test-process refusal or the async memo. engine/win32job.async-9403.test.js
+  now does, mirroring create.win32-job-read's sync tests: no spawn from a test process or from a board a test spawns,
+  an unknown answer asked again, a known one served (and shared with the sync side). Mutants (refusal removed, unknown
+  memoized) each fail.
+- NIT taken: an async /Query in flight across a forget stored its older answer after it. forgetReads now moves
+  READS_GENERATION and presenceAsync stores only if it has not moved; tested, and the mutant without it fails.
+- NIT taken: the driver doc lists { call }. And the async job lookup's #8177 capital-letter refusal is tested
+  (remove.win32-case-8177); the mutant that skips win32JobFrom there fails.
+- NIT left, stated: the two async reads (win32job.runAsync, win32roster.defaultRunAsync) have execFile's own timeout
+  but not execAsync's extra SIGKILL timer, so a read whose grandchild holds the pipes could leave the restart's hold
+  open. The sync reads they replace would have hung the whole board instead; not a regression.
