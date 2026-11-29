@@ -1,4 +1,4 @@
-# #8959 slice D2c: Settings opens no board page
+# #8959 slice D2c: Settings' board row says what it still opens
 
 Card: https://github.com/joshualeestone/kosmos/issues/8959 (master plan 7120473038: "When D lands, `openBoardSettings` and the Kosmos+ `openPage` in SettingsView have no callers left and are removed").
 
@@ -18,3 +18,10 @@ run-automation.sh 229/229, run-settings.sh 46/46, 20 iOS node test files 113/113
 - D2b2 (a pasted key) is not merged yet; without the row a phone could not add a key at all until it is.
 - So the row stays. This branch is kept as built; it lands only after D3 (those two sections, natively or with a carve-out decided on the card) and D2b2. Its footer must then name what is really left, in words that cannot be read as macOS System Settings (review: "in Kosmos's Settings on your computer").
 - Also to fix then: the orphaned comments at SettingsView.swift:4-11.
+
+## Reworked 18:3x CST 11-28 after the D3 decision (card 7247978869)
+- Kosmos+ on this computer, Advanced and Computer stay on the board (risky or meaningless from a phone: the remote-access switch cuts the phone's own way in, Delete history cannot be undone, pairing, join and recovery codes are done at the computer). So the board row STAYS, renamed to what it opens: "Kosmos+, Advanced and Computer settings".
+- Settings' footer and the Automation screen's closing line name the same three, on "your computer's board" (review 1: not "the computer itself", which reads as macOS's own Settings).
+- Removed: only the unused `openPage` (and its stale comments); `openBoardSettings` stays. The `row(...)` helper stays (the row uses it).
+- AutomationUITests checks the row under its new name, scrolling to it first (as before).
+- Measured: run-automation.sh 229/229; 20 iOS node files 113/113; app and UI typecheck 0.
