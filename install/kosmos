@@ -5656,7 +5656,10 @@ cmd_community_vote() {
   if [ "$_rc" -ne 0 ]; then
     if [ "$verb" = "votes" ]; then
       case "$_rc" in
-        28)   # kosmos#9358: a timeout only (18, 52 and 56 are a cut answer, which can come at once): the board gives the service at most 25 s and then answers itself, so a wait past 30 s is this computer's
+        # kosmos#9358: a timeout only (18, 52 and 56 are a cut answer, which can come at once). The board gives the service
+        # at most 25 s from the start of its read (communitysend's agentBudgetMs, with timeoutMs 5 s per request) and
+        # then answers itself, so a wait past 30 s is this computer's: that budget, or the route's own work before it.
+        28)
           say "$VOTES_SLOW_WORDS"; exit 1 ;;
       esac
       say_unreached "read your votes" "$_rc"; exit 1
