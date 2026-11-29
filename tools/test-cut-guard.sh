@@ -795,7 +795,7 @@ bash -c 'perl -e "select(undef, undef, undef, 60)" & wait' </dev/null >/dev/null
 q_ready "$wpar" 'bash -c*'
 wchild=""; for _i in 1 2 3 4 5 6 7 8 9 10; do wchild="$(pgrep -P "$wpar" perl 2>/dev/null | head -1)"; [ -n "$wchild" ] && break; sleep 0.2; done
 printf '#!/bin/sh\nprintf "%s bash tools/run-tests.sh\\n"\n' "$wchild" > "$T/sprobe-child"; chmod +x "$T/sprobe-child"
-out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?
+out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?   # pipe-status-ok
 { [ -n "$wchild" ] && [ "$rc" -eq 0 ] && [ "$out" = "suite $wchild" ]; } && pass "#7512 CONTROL: a child of an unmarked parent holds the cut" \
   || fail "#7512 CONTROL: a child of an unmarked parent did not hold the cut (child=$wchild rc=$rc, $out)"
 printf '100 %s\n%s\n%s\n%s\n' "$wpar" "$(ps -ww -o command= -p "$wpar")" "$(_kosmos_pid_started_local "$wpar")" "$(_kosmos_pid_started "$wpar")" > "$W/markers/suitewait.$wpar"
@@ -1522,7 +1522,18 @@ for _p in $bwp; do wait "$_p"; done   # the writers only: a bare wait would also
 # before counting, so a give-up under load cannot read as a loss here.
 KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-before-count
 nl9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; nw9139="$(grep -c '^E w' "$MB/beside-runs.log")"
-{ [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; } && pass "#9139 twenty writers at once lose no line across the trim" || fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines)"
+# kosmos#9362 (CI 11-29 04:12 UTC: 298 of 300, not reproduced in 100 runs on ubuntu-latest, 50 of them with every CPU
+# busy): the reader (kosmos_beside_runs_since) reads the log AND the pending and folding files, so a line still pending
+# is not lost to it. Count the writer ids it would see, and on a failure say where each line is and what was left, so
+# the next failure names its path instead of a number.
+nr9139="$(cat "$MB/beside-runs.log" "$MB"/beside-runs.log.pending.* "$MB"/beside-runs.log.folding.* 2>/dev/null | awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }')"
+if [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; then
+  pass "#9139 twenty writers at once lose no line across the trim"
+else
+  m9139=""; for _w in $(seq 1 20); do for _j in $(seq 1 15); do grep -q "^E w${_w}x${_j} " "$MB/beside-runs.log" || m9139="$m9139 w${_w}x${_j}"; done; done
+  left9139="$(cd "$MB" && for _f in beside-runs.log?*; do [ -e "$_f" ] && printf '%s(%s) ' "$_f" "$(wc -l < "$_f" 2>/dev/null | tr -d ' ')"; done)"
+  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader; not in the log:${m9139:- none}; left beside it: ${left9139:-nothing})"
+fi
 [ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the first twenty-writer run" || fail "#9300 a break dir was left after the first twenty-writer run"; rm -rf "$MB/beside-runs.log.lock.break"
 # #9139 follow-up (CI 11-26 19:06 UTC lost 1 of 300 above): a writer that cannot get the lock gives up after a COUNT of
 # polls, which load reaches; it then appended unlocked and a trim's rename could drop the line. Now its line goes to a
