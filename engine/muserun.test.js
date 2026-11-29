@@ -451,13 +451,15 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
   fakeMuse('echo $$ > "' + pidFile + '"\nperl -MPOSIX -e \'setsid(); sleep 5\' &\necho $! > "' + helperFile + '"\nexit 0');
   run.setForTests({ turnTimeoutMs: 500, hardCapMs: 20000 });
   gate.allowLiveExecution();
-  const realKill = process.kill; const groupSignals = [];
+  const realKill = process.kill; const groupSignals = []; const helpers = [];
   process.kill = function (pid, sig) { if (pid < 0 && sig) groupSignals.push(pid); return realKill.apply(process, arguments); };
   try {
     /* kosmos#9388: under load the stand-in launcher may not start (and write its pid) inside the 500 ms turn, and the
        control below then had nothing to measure. As turnThatStarted does for the other arms: try the turn again, a few
        times inside a deadline, until the launcher is seen to have run, each try from a clean slate. */
     let r; let waited = 0; let launcher = NaN;
+    // Review: every try's helper is kept, as a failed try's may start late, and all are stopped in finally.
+    helpers.length = 0;
     const deadline = Date.now() + 4000;
     for (let i = 0; i < 5 && Date.now() < deadline; i += 1) {
       fs.rmSync(pidFile, { force: true }); fs.rmSync(helperFile, { force: true });
@@ -466,8 +468,8 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
       r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
       waited = Date.now() - t0;
       launcher = readPid(pidFile);
+      helpers.push(readPid(helperFile));
       if (isRealPid(launcher)) break;
-      stopIfAlive(readPid(helperFile));   // this try's helper, if it started at all
     }
     assert.ok(isRealPid(launcher), 'CONTROL: the launcher ran (5 turns or 4 s)');
     assert.ok(waited < 3000, 'the turn waited on a helper outside the group');
@@ -475,7 +477,7 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
     assert.deepEqual(groupSignals.filter((g) => g === -launcher), [], 'the exited launcher\'s group number was signalled');
   } finally {
     process.kill = realKill;
-    stopIfAlive(readPid(helperFile));
+    for (const h of helpers.concat(readPid(helperFile))) stopIfAlive(h);
     gate.resetForTests(); run.resetForTests();
   }
 });

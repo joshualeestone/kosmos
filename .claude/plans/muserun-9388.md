@@ -18,3 +18,9 @@ That 5 tries in 4 s is enough on a loaded runner; it is the bound turnThatStarte
 
 ## Measured
 node --test engine/muserun.test.js 23/23.
+
+## Review (sonnet, 08:1x CST 11-29): no BLOCKER, no MAJOR, 3 MINOR.
+- M fixed: a failed try's helper could start late and be overwritten by the next try's, outliving the test: every try's helper is kept and all are stopped in finally (stopIfAlive ignores a non-pid and kills only a live process).
+- M kept: the 4 s deadline is checked before a try, as turnThatStarted's (bounded by the 8 s test timeout); the time, the TIMED_OUT and the group check run on the try where the launcher ran (the same trade-off as the file's other arms; a launcher that never runs still fails the control).
+- Loop ends here.
+- Measured: node --test engine/muserun.test.js 23/23.
