@@ -302,3 +302,27 @@ test('#9422 the outbox drain keeps the ids of a kept list with one bad piece, ra
   const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
   assert.deepEqual(messages.answeredIds(row), [a, b], JSON.stringify(row));
 });
+
+test('#9422 one id with a stray comma ("m12 ,", "m12,,") is one citation, not a refused list', async () => {
+  const pid = newRoom('Multicite 9422 n');
+  const [a] = await asks(pid, 1);
+  for (const v of [a + ' ,', a + ',,']) {
+    const r = await post({ project: pid, text: 'answer ' + v, from_pane: '', in_reply_to: v }, 'dana');
+    const id = r.json.delivery && r.json.delivery.id;
+    assert.match(String(id), /^m\d+$/, JSON.stringify(v) + ' was refused: ' + JSON.stringify(r.json));
+    assert.equal(rowOf(id).replyTo, a);
+  }
+});
+
+test('#9422 the outbox drain: a first id that is no post here does not take the others with it', async () => {
+  const { drainOutboxNow } = require('./server');
+  const outbox = require('./engine/outbox');
+  const pid = newRoom('Multicite 9422 o');
+  const [a, b] = await asks(pid, 2);
+  const n = postsIn(pid);
+  assert.equal(outbox.keep({ verb: 'post', body: { project: pid, text: 'kept, first id lost', from_pane: '', in_reply_to: 'm999999,' + a + ',' + b }, from: 'dana' }).ok, true);
+  drainOutboxNow();
+  for (let i = 0; i < 50 && postsIn(pid) === n; i++) await new Promise((r) => setTimeout(r, 100));
+  const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
+  assert.deepEqual(messages.answeredIds(row), [a, b], JSON.stringify(row));
+});

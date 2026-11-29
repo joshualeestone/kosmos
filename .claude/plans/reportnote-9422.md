@@ -55,6 +55,8 @@ The room then reads every cited post as answered ("you already answered [m15] in
   the room JSON's alsoAnswers is asserted.
 - Review round 6: on the outbox drain a kept list with one bad piece keeps the pieces that are ids (the live route
   still refuses it with the list sentence).
+- Review round 7: one id left after a stray comma ("m12 ,", "m12,,") is one citation; on the drain the first id that
+  is a post of this room leads, so a lost first id does not take the others with it.
 
 ## Weakest premise
 That agents will use the list form. The hint is the only place it is taught, and only after an uncited post; `kosmos
