@@ -839,13 +839,16 @@ function authenticodeOf(file) {
 /* kosmos#9390: why a signature check could not RUN, in words a person can read (a timeout, no PowerShell, or
    PowerShell's own first error line), so it is never told "not signed by Google" for an environment failure.
    execFile's message is "Command failed: <the command>" then stderr, so the reason is read from the lines after the
-   first; the same filter as win32update's powershellReason drops PowerShell's position and category lines. Pure. */
+   first; win32update's powershellReason filter drops PowerShell's position and category lines, and here CLIXML's own XML
+   lines too. Pure. */
 function signatureUnchecked(err) {
   const e = err || {};
   if (e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'Windows PowerShell answered with far more than a signature';
   if ((e.killed && e.signal === 'SIGTERM') || e.code === 'ETIMEDOUT') return 'Windows did not answer in time';
   if (e.signal) return `Windows PowerShell was stopped (${e.signal})`;
   if (e.code === 'ENOENT') return 'Windows PowerShell is not where Windows keeps it';
+  // Any other string code is a spawn refusal (EACCES, EPERM: policy or antivirus): PowerShell never started.
+  if (typeof e.code === 'string') return `Windows would not start PowerShell (${e.code})`;
   const line = String(e.message || '').split(/\r?\n/).slice(1).map((l) => l.trim())
     .find((l) => l && !/^(#< CLIXML|<|At line:|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l));   // `<`: CLIXML's own XML
   return line ? line.slice(0, 200) : `Windows PowerShell ended with code ${e.code}`;

@@ -61,6 +61,9 @@ const failed = (msg, extra) => Object.assign(new Error(msg), extra);
 
 const UNCHECKED = [
   ['a timeout', { err: failed('Command failed', { killed: true, signal: 'SIGTERM' }) }, 'Windows did not answer in time'],
+  ['a timeout reported as ETIMEDOUT', { err: failed('Command failed', { code: 'ETIMEDOUT' }) }, 'Windows did not answer in time'],
+  ['far too much output', { err: failed('stdout maxBuffer length exceeded', { code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' }) }, 'Windows PowerShell answered with far more than a signature'],
+  ['PowerShell refused a start', { err: failed('spawn powershell.exe EACCES', { code: 'EACCES' }) }, 'Windows would not start PowerShell (EACCES)'],
   ['no PowerShell', { err: failed('spawn powershell.exe ENOENT', { code: 'ENOENT' }) }, 'Windows PowerShell is not where Windows keeps it'],
   ['PowerShell stopped', { err: failed('Command failed', { signal: 'SIGKILL' }) }, 'Windows PowerShell was stopped (SIGKILL)'],
   ['PowerShell\'s own error', {

@@ -25,10 +25,9 @@ download is not signed by Google". That is a tampering sentence for an environme
 
 ## Test
 `engine/runners.agysig.unchecked-9390.test.js`: execFile replaced before runners.js loads, so the REAL authenticodeOf
-runs; six could-not-run arms (timeout, ENOENT, signal, PowerShell's error with position lines, exit with no reason,
-nothing printed) each give the new sentence with its reason, no prove call, nothing installed; two controls (another
+runs; could-not-run arms (see the file; eleven after round 2) each give the new sentence with its reason, no prove call, nothing installed; two controls (another
 signer still says "not signed by Google"; Google's signature installs, proving the fake reaches authenticodeOf).
-Against main's runners.js the six arms fail and the two controls pass.
+Against main's runners.js every could-not-run arm fails and the two controls pass.
 
 ## Review round 1
 - SHOULD-FIX taken: this script has no `$ErrorActionPreference = 'Stop'`, so the #9389 failure (Security module will
@@ -42,3 +41,10 @@ Against main's runners.js the six arms fail and the two controls pass.
   path; PowerShell 5.1 writes stderr in the console code page, so on a non-English Windows a reason may be garbled
   (win32update has both too). The reason is parsed from err.message, not the stderr argument, to stay off the callback
   line #9389 edits; it would break only if a newline entered the command line, which is a fixed string.
+
+## Review round 2 (NITs only)
+- Taken: a spawn refusal with a string code (EACCES, EPERM) says "Windows would not start PowerShell (<code>)", not
+  "ended with code"; arms added for ETIMEDOUT, maxBuffer and EACCES; the comment and this plan's test count corrected.
+- Left, stated: a file removed by antivirus between the checksum and the signature check reads "could not check" (still
+  discarded; the cause is outside Kosmos). A check that RAN and reports UnknownError still says "not signed by Google"
+  (pre-existing, the conservative reading).
