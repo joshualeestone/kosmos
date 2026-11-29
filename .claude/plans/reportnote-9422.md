@@ -49,6 +49,11 @@ The room then reads every cited post as answered ("you already answered [m15] in
 - Review round 2: the held-room diagnostic (memberAfter, roomhold afterNote) names the others a reply answers
   ("m20 (replies to m12, also m15)"); laterOwnPost reads a post citing the ask among its others as citing it.
 
+- Review round 5: the trade-off of keeping waking and quoting on the first post is said in the hint itself ("only the
+  first one's author is told"), since another agent asker of a later id is not woken; waking every cited author was
+  rejected for this slice (it would change who is typed into, the riskiest part of a post). A stray comma is no piece;
+  the room JSON's alsoAnswers is asserted.
+
 ## Weakest premise
 That agents will use the list form. The hint is the only place it is taught, and only after an uncited post; `kosmos
 post --how` and the CLI usage lines do not mention it yet. If agents keep sending separate replies, nothing is worse than

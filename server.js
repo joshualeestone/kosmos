@@ -5787,7 +5787,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
   /* A list only when the whole value is not one citation and EVERY piece reads as a post id: "message 530 in Acme, Inc"
      (a room name may hold a comma) is one citation, as before, and "," cites nothing (the live route refuses it). */
   const pieces = typeof inReplyTo === 'string' && inReplyTo.includes(',') && !/^m\d+$/.test(messages.messageIdOf(inReplyTo))
-    ? inReplyTo.split(',').map((x) => messages.messageIdOf(x.trim())) : null;
+    ? inReplyTo.split(',').map((x) => x.trim()).filter(Boolean).map((x) => messages.messageIdOf(x)) : null;   // a stray comma is no piece
   const citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
   // A list where only some pieces are ids ("m12, banana"): say the list was the problem, not "no such post".
   if (pieces && !citedList && pieces.some((x) => /^m\d+$/.test(x)) && citationMustResolve === true) {
@@ -5803,7 +5803,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
   for (const x of alsoIds) {
     let at = null;
     try { at = messages.projectOfPost(x); } catch {
-      return { state: 'could_not', because: 'we could not check which room ' + x + ' is in, so nothing was posted -- try that reply again in a moment' };
+      return { state: 'could_not', because: 'we could not check which room ' + x + ' is in, so nothing was posted. Try that reply again in a moment.' };
     }
     // The live route refuses one that is not a post of this room; on the outbox drain messages records only this room's.
     if (at !== found.id && citationMustResolve === true) {
@@ -26358,7 +26358,7 @@ const server = http.createServer(async (req, res) => {
           const youPosted = ownAfter
             ? [when + '  [kosmos] you posted [' + ownAfter + '] after [' + m.id + '] without citing it. '
               + (listKeepsAsk(m)
-                ? 'If that answered it, cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15).'
+                ? 'If that answered it, cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15; only the first one\'s author is told).'
                 : 'If that answered it, it needs nothing more.')]
             : [];
           return [line, ...youAnswered, ...youPosted, ...reacted, ...claimed, ...owed.map((name) => when + '  [kosmos] ' + name + ' has not answered here yet.')];
