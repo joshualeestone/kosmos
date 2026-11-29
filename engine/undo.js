@@ -189,12 +189,12 @@ const NONBLOCK = fs.constants.O_NONBLOCK;
    `cred` is the set worked out once by a caller that checks many paths (plan, apply). */
 /* #9435 (#7229's class): an NTFS file id is 64-bit and a number stat keeps 53 bits, so two different files can share a
    number st.ino on Windows, and an ordinary file was refused as a credential (CI run 46315910287). `x` is a bigint stat;
-   `st` is bigint from this module's callers. A number `st` from any other caller is compared exactly while its id fits
-   a number, and as before (a match refuses) when it does not: imprecise, but in the refusing direction. */
+   `st` is bigint from this module's callers. A number `st` (no caller passes one today) is compared exactly as before
+   this fix, number to number: imprecise, but a collision refuses rather than copies. A bigint stat reads an id with bit
+   63 set as NEGATIVE while a number stat reads it unsigned (test-support/colliding-ino.js), hence asUintN (review 1). */
 function sameFileId(st, x) {
   if (typeof st.ino === 'bigint') return st.dev === x.dev && st.ino === x.ino;
-  if (Number.isSafeInteger(st.ino) && Number.isSafeInteger(st.dev)) return BigInt(st.dev) === x.dev && BigInt(st.ino) === x.ino;
-  return Number(x.dev) === st.dev && Number(x.ino) === st.ino;
+  return Number(BigInt.asUintN(64, x.dev)) === st.dev && Number(BigInt.asUintN(64, x.ino)) === st.ino;
 }
 function credentialVerdict(abs, st, cred) {
   try {
@@ -257,7 +257,7 @@ function cachedSet() {
   let listFile = '';
   try { listFile = require('./sendertoken').tokenOnlyFile(); } catch { listFile = ''; }
   let key = listFile + '|absent';
-  try { const st = fs.statSync(listFile); key = listFile + '|' + st.size + ':' + st.mtimeMs + ':' + st.ino; } catch { /* absent */ }
+  try { const st = fs.statSync(listFile, { bigint: true }); key = listFile + '|' + st.size + ':' + st.mtimeNs + ':' + st.ino; } catch { /* absent */ }   // #9435: exact id
   if (setCache.set && setCache.key === key && now - setCache.at < SET_TTL_MS) return setCache.set;
   const set = credentialSet();
   setCache = set ? { at: now, key, set } : { at: 0, key: '', set: null };
@@ -297,7 +297,9 @@ function keep(file, { cwd = '', session = '', now = Date.now(), onlyFor = null }
     }
     try {
       if (fd !== null) st = fs.fstatSync(fd);
-      const verdict = credentialVerdict(abs, fd !== null ? fs.fstatSync(fd, { bigint: true }) : null);   // #9435: exact id
+      /* #9435: an exact id; a failed exact stat reads as could-not-check, as a failure inside the verdict does (review 1). */
+      let verdict;
+      try { verdict = credentialVerdict(abs, fd !== null ? fs.fstatSync(fd, { bigint: true }) : null); } catch { verdict = 'unknown'; }
       /* Review 6: a failure here stops every undo copy, so the log says when it starts and when it ends. */
       if ((verdict === 'unknown') !== cannotCheckNow) {
         cannotCheckNow = verdict === 'unknown';
