@@ -76,12 +76,34 @@ test('trustCodexFolder(agentDefaultAccount) writes into the agent home ~/.codex,
   assert.equal(fs.existsSync(path.join(engineCodex, 'config.toml')), false,
     'the codex trust must NOT be written to the engine CODEX_HOME -- that is the wedge');
 
-  // CONTROL: the SAME write WITHOUT the flag follows codexHomeDir() into the engine home.
+  // CONTROL: the SAME write WITHOUT the flag follows codexHomeDir() into the engine home (Windows, where the person's
+  // home is still written: create.js personCodexTrustNeeded). kosmos#9429: elsewhere that home is the person's too (a
+  // CODEX_HOME the board inherited), so nothing is written there either; the resolution itself is pinned by the
+  // defaultAgentCodexHome arms above.
   const folder2 = path.join(SANDBOX, 'w-openai-ctrl');
   create.trustCodexFolder(folder2, null);
-  assert.match(fs.readFileSync(path.join(engineCodex, 'config.toml'), 'utf8'),
-    projectHeader(folder2),
-    'CONTROL: without agentDefaultAccount the codex trust DOES follow the engine CODEX_HOME');
+  if (PERSON_TRUST) {
+    assert.match(fs.readFileSync(path.join(engineCodex, 'config.toml'), 'utf8'),
+      projectHeader(folder2),
+      'CONTROL: without agentDefaultAccount the codex trust DOES follow the engine CODEX_HOME');
+  } else {
+    assert.equal(fs.existsSync(path.join(engineCodex, 'config.toml')), false,
+      "kosmos#9429: the trust went into the board's CODEX_HOME, which is the person's own Codex home");
+  }
+});
+
+test('kosmos#9429: with CODEX_HOME set for the board, the default account named by that folder is not written off Windows; a Kosmos account home is', () => {
+  const personal = path.join(SANDBOX, 'person-codex-home');
+  fs.mkdirSync(personal, { recursive: true });
+  process.env.CODEX_HOME = personal;
+  const folder = path.join(SANDBOX, 'w-openai-9429');
+  create.trustCodexFolder(folder, personal, false);   // what a switch passes: the default account's folder, named
+  const named = path.join(SANDBOX, '.kosmos-openai-acct');   // a Kosmos-made account home, the control
+  create.trustCodexFolder(folder, named, false);
+  if (PERSON_TRUST) assert.match(fs.readFileSync(path.join(personal, 'config.toml'), 'utf8'), projectHeader(folder));
+  else assert.equal(fs.existsSync(path.join(personal, 'config.toml')), false, "the trust went into the person's CODEX_HOME");
+  assert.match(fs.readFileSync(path.join(named, 'config.toml'), 'utf8'), projectHeader(folder),
+    'CONTROL: a Kosmos account home is still written, so the guard is not "write nothing"');
 });
 
 test('forgetCodexFolder(agentDefaultAccount) removes from the same default-account home', () => {
