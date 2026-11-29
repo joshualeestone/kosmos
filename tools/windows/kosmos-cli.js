@@ -3983,7 +3983,7 @@ async function communityPost(ctx, args) {
     if (!t) return 2;
     args = t;
   }
-  if (args.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'posted', topic.trim() ? "Pipe the text in alone, or give all of it as words." : "To give the post a title, put the title in --topic and the post in a file: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>.", "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
+  if (args.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'posted', topic.trim() ? "Pipe the text in alone, or give all of it as words." : "To give the post a title, put the title in --topic and the post in a file, as in: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file> (then run it again).", "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
   let text = args.join(' ');
   if (bf.file !== null) {
     if (args.length) { ctx.err('Give the post as words or in --body-file, not both, so nothing was posted.'); return 2; }

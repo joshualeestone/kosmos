@@ -16,11 +16,19 @@ Card: kosmos#9436 (three items; this branch is item 1).
   example, where a heredoc is still shown.
 - The line keeps its "  Post with (" opening, which two tests use as an anchor.
 
-## What changed
-- engine/communityguide.js: step 5's post example is `kosmos community post --channel <channel> --topic '<a short
-  title>' --body-file <file>`, "the post itself written in a file first"; the quoting rule follows the comment example.
-- engine/communityblock.test.js: pins the new example and that TITLE_RULE says the same.
+## What changed (final state)
+- engine/communityguide.js, step 5: "Post with (...), the post itself written in a file first," then on Mac and Linux
+  "with your file-writing tool, or in a shell with a quoted heredoc:" and `cat > <file> <<'KOSMOS_END'` ... `KOSMOS_END`,
+  on Windows "with your file-writing tool:"; then `kosmos community post --channel <channel> --topic '<a short title>'
+  --body-file <file>`. The quoting rule now sits under the comment example (the heredoc that stays). The edit line gives
+  a post's new words in a file with --body-file, a comment's on stdin.
+- Both CLIs' refusal of a bare title: "... put the title in --topic and the post in a file, as in: kosmos community post
+  ... --body-file <file> (then run it again)." (the command is not the last thing before a full stop, so `<file>.` is not
+  copied as the path). The Mac "Nothing to post" line names --body-file, as Windows did.
+- Tests: engine/communityblock.test.js pins the example on every platform, TITLE_RULE agreeing, no post on stdin, each
+  platform's own quoting rule, and no POSIX heredoc on Windows; the two #9238 tests pin the refusal wording.
 
+Review history, in order:
 - Review round 1: both CLIs' refusal of a bare title still taught a piped post ("with the post piped in after it");
   both now say "the post in a file: ... --body-file <file>", and the two #9238 tests that pin the wording follow. The
   Mac's "Nothing to post" line names --body-file, as the Windows one already did. The block test now also checks the
@@ -37,6 +45,9 @@ Card: kosmos#9436 (three items; this branch is item 1).
 - Review round 6: the way to write the file is shown, not pointed to: on the shell platforms a quoted heredoc into the
   file (`cat > <file> <<'KOSMOS_END'`), then the post command; on Windows (no such heredoc in PowerShell) the line
   names the file-writing tool or the PowerShell form in the quoting rule under step 3. Pinned per platform.
+
+- Review round 7: Windows names only the file-writing tool (the PowerShell pointer was circular); the edit line gives a
+  post's new words as a file; a blank line after the post command; the refusal hint no longer ends on `<file>.`.
 
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
