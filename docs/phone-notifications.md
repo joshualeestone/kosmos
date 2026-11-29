@@ -50,6 +50,19 @@ update (within about a day). This repo's own `web/sw.js` matches it from the rel
 deliberate exception that keeps its body; the email keeps its own sentence (`<Agent> needs you on <Project>.`), since it is
 not a notification. `web.phone-notify-catalog-6487.test.js` reads this page: it fails when the kinds or the words in
 the Wording table, or the iPhone message rows below, stop matching what this repo's code shows (see Where the code lives).
+It also holds the Sent today table to the code (#6487, 2026-11-29): every switch named there is a Settings switch in
+`web/index.html` and every Settings switch is named there; its on or off is `engine/phonenotify.js` `KIND_DEFAULTS` and
+the button's first state; its title is the Wording title of the kind that switch sends; and its How often is that kind's
+own window in `phonenotify.js` (none, or at most once per agent or per room per N minutes), or for the stuck-messages row
+`deliverystreak.js`'s one-day gap and a window of its own.
+**Not held by any test:** the coordinator makes the words itself (kosmos-relay `push.rs` `notice_text`), and its own
+tests pin the same strings by hand, so a change on one side only is caught by neither repo. Change both together.
+Within Sent today the test holds only the switch, its on or off, the title and the How often of the rows the table has.
+It does not hold the Body or When it fires columns, "once per episode", "on demand", that the first four needs-you rows share one window, the
+stuck-messages row's 15-minute gap, its one retry, its "and N more" or that its gap is counted per agent, or
+whether the per-room window keys on the project id; and it cannot see an event the table has no row for. Known: the
+crash notice keys its window on the session's stored form (lowercase, some characters dropped), the report, stuck and
+helper notices on the session name itself, so for a name with a capital or a dot the shared window is two windows.
 
 ## Sent today
 
@@ -59,13 +72,20 @@ the Wording table, or the iPhone message rows below, stop matching what this rep
 | An agent needs you (keeps crashing) | 3 runs of an agent end on their own within 30 minutes, each lasting 2 minutes or less; restarts Kosmos makes itself do not count (told once per loop) | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
 | An agent needs you (stuck) | an agent's sign-in or key has stopped working for 15 minutes, or a usage limit has held it for 30 minutes | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
 | An agent needs you (a helper gave up) | one to two minutes after one of the agent's helpers gives up (a quota resume, an idle nudge, or the first-reply reminder); not while the agent already shows needs-you | `<Agent> needs you` | no body | When an agent needs me, on | once per episode, and at most once per agent per 5 minutes |
+| An agent needs you (its messages are stuck) | the agent's card shows a delivery stall: messages to it keep failing to land for 30 minutes, or, for a Claude agent on Windows, sit taken in and never started or wait behind a step that has shown no activity for over an hour (kosmos#7212, #8951, #7368); not for an agent in a crash loop (the crash notice speaks for it), and not while its idle-nudge give-up stands and was sent within the day; several agents at once are one notice, its agent `<Agent> and N more` | `<Agent> needs you` | no body | When an agent needs me, on | at most once per agent per day (one more try that day if a push may not have arrived), one such push every 15 minutes across all agents, in its own 5-minute window (see below) |
 | An agent answered you | an agent writes to the person in its direct chat (whether or not the person wrote first) | `<Agent> replied` | no body (a reply carries no project) | When an agent answers me, on | every reply |
 | An agent replied to your post, or named you | an agent's project post is a reply to one of the person's own posts (it carries the reply link), or names the person by @-name or in its own header (the first word or the whole About-you name, or `operator`; a word any agent on this computer answers to stays the agent's; not in a room shared with another computer; kosmos#8699), sent with the agent's own token | `<Agent> posted` | `in <Project>`, or no body | When an agent replies to me or names me in a room, on | at most once per agent per 5 minutes |
 | Any other agent post in a room (not a reply to the person's post, and not naming them) | an agent posts in any project room with its own token (the code does not check that the person is in it, though the switch's label says "I am on") | `<Agent> posted` | `in <Project>`, or no body | When anyone posts in a project room I am on, off | at most once per room per 10 minutes |
 | Work ready for you | an agent (not the person) marks a task built, when that changes the task | `<Agent> has work ready for you` | `in <Project>`, or no body | When work is ready for my check, on | at most once per agent per 5 minutes |
 | Test notice | someone running Kosmos+ sends a test from the coordinator (iPhone only; a tap opens nothing) | `Kosmos has something for you` | `in Kosmos` | none (operator only) | on demand |
 
-The four "needs you" rows share ONE 5-minute window per agent: a needs-you that lands inside the window of an earlier
+The first four "needs you" rows share ONE 5-minute window per agent. The stuck-messages row keeps its own, so it and a
+permission prompt never swallow each other; it is told at most once a day per agent (twice when the first push may not
+have arrived). A stall whose push went out within the
+day and still stands holds back a later idle-nudge give-up, and a give-up whose push went out within the day and still
+stands holds back the stall. The agents whose stalls are due at the
+same minute are one push, named for the first and how many more, and there is at most one such push every 15 minutes,
+so agents behind one signed-out account buzz once, or a few times when their stalls start minutes apart. The first four: a needs-you that lands inside the window of an earlier
 one from the same agent is not sent at all (it is dropped, not delayed), and a crash, stuck or helper notice dropped
 this way is not tried again for that episode.
 
