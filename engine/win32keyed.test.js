@@ -247,7 +247,13 @@ test('kosmos#8348: the grok turn env puts Kosmos\'s hook file, edit hook include
   assert.equal(fs.statSync(file).mtimeMs, 1000, 'an unchanged file is left alone');
   assert.equal(fs.readFileSync(file, 'utf8'), before);
   // A bridge we will not embed costs the hook, never the turn, and leaves the file as it was.
-  const env = keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: path.join(SANDBOX, 'a"b', 'x.js') });
+  const said = [];
+  const write = process.stderr.write;
+  process.stderr.write = (chunk, ...rest) => { said.push(String(chunk)); return true; };
+  let env;
+  try { env = keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: path.join(SANDBOX, 'a"b', 'x.js') }); }
+  finally { process.stderr.write = write; }
+  assert.equal(said.filter((l) => l.includes('Grok report and edit hooks were not set up: the bridge path contains characters')).length, 1, 'the refusal is said in the log: ' + JSON.stringify(said));
   assert.equal(env.GROK_HOME, acct);
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'a refused bridge does not rewrite the hook file');
 });
