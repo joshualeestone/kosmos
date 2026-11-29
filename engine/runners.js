@@ -827,11 +827,25 @@ function authenticodeOf(file) {
     execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', script],
       { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) },
       (err, stdout) => {
-        if (err) { resolve({ status: 'Unknown', subject: '' }); return; }
+        if (err) { resolve({ status: 'Unknown', subject: '', unchecked: signatureUnchecked(err) }); return; }
         try { const j = JSON.parse(String(stdout).trim()); resolve({ status: String(j.status || ''), subject: String(j.subject || '') }); }
-        catch { resolve({ status: 'Unknown', subject: '' }); }
+        catch { resolve({ status: 'Unknown', subject: '', unchecked: 'Windows PowerShell answered in a form Kosmos could not read' }); }
       });
   });
+}
+/* kosmos#9390: why a signature check could not RUN, in words a person can read (a timeout, no PowerShell, or
+   PowerShell's own first error line), so it is never told "not signed by Google" for an environment failure.
+   execFile's message is "Command failed: <the command>" then stderr, so the reason is read from the lines after the
+   first; the same filter as win32update's powershellReason drops PowerShell's position and category lines. Pure. */
+function signatureUnchecked(err) {
+  const e = err || {};
+  if (e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'Windows PowerShell answered with far more than a signature';
+  if ((e.killed && e.signal === 'SIGTERM') || e.code === 'ETIMEDOUT') return 'Windows did not answer in time';
+  if (e.signal) return `Windows PowerShell was stopped (${e.signal})`;
+  if (e.code === 'ENOENT') return 'Windows PowerShell is not where Windows keeps it';
+  const line = String(e.message || '').split(/\r?\n/).slice(1).map((l) => l.trim())
+    .find((l) => l && !/^(#< CLIXML|At line:|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l));
+  return line ? line.slice(0, 200) : `Windows PowerShell ended with code ${e.code}`;
 }
 /* kosmos#8593 (Windows): whether any process runs a program from inside `dir` (the managed runner folder): true, false,
    or null when Windows could not be asked (no answer, no sentinel), which callers treat as running. One CIM read of every
@@ -951,6 +965,10 @@ function installAntigravityWin32(opts) {
         return { ok: false, because: 'the Antigravity download did not match the checksum Google publishes for it, so it was discarded' };
       }
       const sig = await (o.signature || authenticodeOf)(staging);
+      // kosmos#9390: a check that could not run is said as that; the file is discarded either way (fail closed).
+      if (sig && sig.unchecked) {
+        return { ok: false, because: `Kosmos could not check the Antigravity download's signature on this computer (${sig.unchecked}), so it was discarded` };
+      }
       if (!agySignedByGoogle(sig)) {
         return { ok: false, because: 'the Antigravity download is not signed by Google, so it was discarded' };
       }
