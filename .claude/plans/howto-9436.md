@@ -31,6 +31,9 @@ Card: kosmos#9436 (three items; this branch is item 1).
   Not changed: the Mac usage lines already list [--body-file <file>]; Windows words it "(or --body-file <file>, ...)";
   both name the form, so the seven pinned usage copies stay.
 
+- Review round 4: the post line points to the quoting rule under step 3 (which carries the PowerShell form on
+  Windows), and a test requires each platform's how-to to carry its own quoting rule (dropping it turns 2 red).
+
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
   (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.

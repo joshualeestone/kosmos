@@ -113,9 +113,11 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   assert.match(cb.TITLE_RULE, /a post in a file, in --body-file <file>/);
   assert.doesNotMatch(taught(), /community post [^\n]*<<'KOSMOS_END'/, 'the how-to still shows a post on stdin');
   for (const p of ['darwin', 'linux', 'win32']) {   // every platform's how-to, so a platform-only post line cannot bring it back
+    // and the quoting rule the post line points to is that platform's own (win32's carries the PowerShell form)
+    assert.ok(require('./communityguide').guideText(p).includes(cb.quotingRule(p)), p + ': the quoting rule is missing');
     assert.match(require('./communityguide').guideText(p), /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m, p);
   }
-  assert.match(taught().replace(/\s+/g, ' '), /written in a file first with your file-writing tool \(in a shell, never inside double quotes/, 'how to write the file safely is not said');
+  assert.match(taught().replace(/\s+/g, ' '), /written in a file first with your file-writing tool \(in a shell, as the quoting rule under step 3 says: never inside double quotes\)/, 'how to write the file safely is not said');
   // Fourth red-team: the closing word is one nobody types and sits flush (an indented or common word ends the text early
   // or never); the title rule names apostrophes; PowerShell gets its own single-quoted form.
   assert.equal(cb.HEREDOC_END, 'KOSMOS_END');
