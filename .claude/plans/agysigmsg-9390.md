@@ -8,8 +8,8 @@ download is not signed by Google". That is a tampering sentence for an environme
 ## Change
 - `authenticodeOf` adds `unchecked: <reason>` to its failure answers; a successful read keeps its `{ status, subject }`
   shape (Baron's #9389 test pins that).
-- `signatureUnchecked(err)` (new, pure, not exported) turns execFile's error into words: the same cases and the same
-  stderr filter as `engine/win32update.js` `authenticodeOf`/`powershellReason`. stderr is read from the error message
+- `signatureUnchecked(err)` (new, pure, not exported) turns execFile's error into words: win32update's cases (`engine/win32update.js`
+  `authenticodeOf`) plus a spawn-refusal branch, and its `powershellReason` filter plus lines starting `<`. stderr is read from the error message
   (execFile writes "Command failed: <cmd>" then stderr), so the callback's `(err, stdout)` line is untouched.
 - `installAntigravityWin32`: `sig.unchecked` -> "Kosmos could not check the Antigravity download's signature on this
   computer (<reason>), so it was discarded". The file is discarded either way (fail closed, unchanged).
