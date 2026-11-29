@@ -709,6 +709,21 @@ function tmuxRepick() {
 /* The detail line for a look that failed. PURE, for the tests. #2955: the version wall gets a cause, said as likely
    rather than certain: tmuxSaidNoServer stats only the default socket path and reads an unreadable one as "could not
    check", so these words usually, not always, mean a different version owns a live server. */
+/**
+ * kosmos#9343: `bin` with the home folder said as ~ (or `bin` unchanged, or 'tmux' when there is none). The home folder
+ * ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too. On `platform` win32 the prefix is
+ * compared in any letter case and with / and \ alike (C:/Users/x/... is the same folder); only the prefix is folded,
+ * so the cut always lands at the home's own end. The backslash arm also applies elsewhere, where it hides the name in a
+ * file literally called x\foo: it errs toward hiding. Not covered: a short 8.3 spelling of the home (RUNNER~1).
+ * `platform` is a parameter so the tests drive the Windows arm on every host.
+ */
+function homeAsTilde(bin, home, platform) {
+  const sameFolder = (a, b) => (platform === 'win32'
+    ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b);
+  const under = Boolean(bin && home && bin.length > home.length && sameFolder(bin.slice(0, home.length), home)
+    && (bin[home.length] === '/' || bin[home.length] === '\\'));
+  return under ? '~' + bin.slice(home.length) : (bin || 'tmux');
+}
 function lookProblemFor(got, bin, searched) {
   if (!got || !got.ran) {
     return searched === 'found-nothing' ? 'we could not run tmux at all on this computer, and Kosmos found no other tmux here that it could use'
@@ -724,16 +739,7 @@ function lookProblemFor(got, bin, searched) {
           : '';
     // The path said with ~ for the home folder: a detail line reaches the screen, and a user name has no business there.
     const home = (() => { try { return require('node:os').homedir() || ''; } catch { return ''; } })();   // not $HOME: Windows has none (#1732)
-    // kosmos#9343: the home folder ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too.
-    // On Windows the prefix is compared in any letter case and with / and \ alike (C:/Users/x/... is the same folder);
-    // only the prefix is folded, so the cut below always lands at the home's own end. The backslash arm also applies off
-    // Windows, where it hides the name in a file literally called x\foo: deliberate, it errs toward hiding.
-    // Not covered: a short 8.3 spelling of the home (RUNNER~1).
-    const sameFolder = (a, b) => (process.platform === 'win32'
-      ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b);
-    const under = Boolean(bin && home && bin.length > home.length && sameFolder(bin.slice(0, home.length), home)
-      && (bin[home.length] === '/' || bin[home.length] === '\\'));
-    const said = under ? '~' + bin.slice(home.length) : (bin || 'tmux');
+    const said = homeAsTilde(bin, home, process.platform);
     return `a different version of tmux may be running the terminal sessions on this computer: the tmux Kosmos is using (${said}) cannot read them (it said: ${err})${after}.`;
   }
   return err || `tmux exited ${got.status} without saying why`;
@@ -11044,7 +11050,7 @@ module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */,
      which would report a different moment from the one that failed. */
   lastLookProblem,
   isAgentPane, isAgentSession, isFleetSession, parsePanes, onePanePerSession,
-  setPaneSource, setPaneCapture, stateIsRemembered, setCreatedSource, createdKeys, createdKeysStrict, tmuxSaidNoServer, lookProblemFor,
+  setPaneSource, setPaneCapture, stateIsRemembered, setCreatedSource, createdKeys, createdKeysStrict, tmuxSaidNoServer, lookProblemFor, homeAsTilde /* kosmos#9343, tests */,
   // #2955: the version-wall switch, and its test seams (excused by name in engine.reachable.test.js).
   _tmuxPanesStepsForTests: tmuxPanesSteps,   // #6190: lets a test interleave another look between two steps
   tmuxRepick, tmuxPanes, launcherTmux, readerTmux, attachTmux, ownTmux, setOwnTmux: (p) => { TMUX_OWN_SEAM = p; }, setTmuxCandidates: (c) => { TMUX_CANDIDATES_SEAM = c; TMUX_REPICK_MISSED_AT = 0; TMUX_LAST_SEARCH = 'none'; }, setLauncherTmux: (v) => { TMUX_LAUNCHER_SEAM = v; TMUX_SWITCHED_TO = null; TMUX_LAST_SEARCH = 'none'; TMUX_READ_BY = null; }, shDetail,

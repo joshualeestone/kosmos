@@ -176,7 +176,7 @@ test('a sibling of the checkout is not swapped', async () => {
      sibling must come back unchanged. */
   const home = os.homedir().toLowerCase();
   const mayRefuse = process.platform === 'win32' || [path.sep, '/'].some((sep) => CHECKOUT.toLowerCase().startsWith(home + sep));
-  if (r.status === 502 && mayRefuse) { await logged(/^LEAK \/sibling: (home|user):/m); return; }
+  if (r.status === 502 && mayRefuse) { await logged(/^LEAK \/sibling: .*\b(home|user):/m); return; }
   assert.equal(r.status, 200);   // first, so a guard hit reads as one rather than as a JSON error
   assert.equal(JSON.parse(r.body).text, CHECKOUT + '-other/x');
 });
