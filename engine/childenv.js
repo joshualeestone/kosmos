@@ -136,7 +136,9 @@ function readPersonEnvRegistry(src) {
     try {
       require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
-      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024, env: winOpenerEnv(src) }, (err, stdout) => {
+      /* Its own environment is inherited, not narrowed to the list: without PSModulePath PowerShell cannot load
+         ConvertTo-Json and every read failed on the Windows runner. It runs briefly and prints only registry rows. */
+      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
         if (err) return resolve(null);
         try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
       });
@@ -201,7 +203,9 @@ function winPersonEnv(src = process.env) {
 async function winPersonEnvAsync(src = process.env) {
   if (!personEnvReader && process.platform === 'win32' && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
     const reg = await readPersonEnvRegistry(src);
-    if (reg && typeof reg === 'object') personEnvCache = { at: Date.now(), reg };
+    /* A failed read is remembered too, for a minute, so a PowerShell that is blocked or slow costs one wait, not one
+       per open (winPersonEnv then gives the list). */
+    personEnvCache = reg && typeof reg === 'object' ? { at: Date.now(), reg } : { at: Date.now() - PERSON_ENV_TTL_MS + 60 * 1000, reg: null };
   }
   return winPersonEnv(src);
 }
