@@ -1256,3 +1256,169 @@ test('#9285: atomicOnly with a mixed plant raises ERR_KOSMOS_TEMP_SWAPPED, the f
   assert.equal(err.lastAttempt.cause && err.lastAttempt.cause.code, 'EEXIST', 'its EEXIST is kept as its cause');
   assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
 });
+
+/* kosmos#9308: a save that had a temp refused leaves ONE board log line naming each refused attempt's rule, the file's
+   base name (never its folder) and how the save ended, so a refusal on a mount nobody measured is seen. Each rule is
+   driven through the open (as the #9268 and #9307 tests do); CONTROL: an ordinary save logs nothing. */
+function capturing(t) {
+  const said = [];
+  const realErr = console.error;
+  console.error = (...a) => { said.push(a.join(' ')); };
+  t.after(() => { console.error = realErr; });
+  return { lines: () => said.filter((l) => l.startsWith('securewrite:')), stop: () => { console.error = realErr; } };
+}
+// `act(tmp)` runs after the real open of each temp, or before it for a plant; `times` attempts get it.
+function withTempAct(t, { before = null, after = null, times = 3 }) {
+  const realOpen = fs.openSync;
+  let n = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-') && n < times) {
+      n += 1;
+      if (before) before(String(p));
+      const fd = realOpen.call(fs, p, flags, ...rest);
+      if (after) after(String(p));
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; });
+  return () => { fs.openSync = realOpen; };
+}
+const lineFor = (file, whys, ended) => `securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${path.basename(file)} (${whys.join('; ')}), and ${ended} (kosmos#9308)`;
+
+test('kosmos#9308: an ordinary save logs nothing', (t) => {
+  const log = capturing(t);
+  securewrite.writeSecret(fresh('ordinary9308'), 'plain-9308', 0o600, { atomicOnly: true });
+  log.stop();
+  assert.deepEqual(log.lines(), []);
+});
+
+for (const [name, opts, why] of [
+  ['gone', { after: (tmp) => fs.unlinkSync(tmp) }, 'the temp name is gone'],
+  ['a link', { after: (tmp) => { fs.unlinkSync(tmp); fs.symlinkSync(fresh('elsewhere9308'), tmp); } }, 'the temp name is a link'],
+  ['not a file', { after: (tmp) => { fs.unlinkSync(tmp); fs.mkdirSync(tmp); } }, 'the temp name is not a regular file'],
+  ['two links', { after: (tmp) => fs.linkSync(tmp, tmp + '.second') }, 'the temp has more than one hard link'],
+  // The name freed first, then another file renamed in: Windows refuses a rename onto the name of a file still held
+  // open (measured on its runner, run 46265000582), and the older #9268 swap test frees it the same way.
+  ['another file', { after: (tmp) => { fs.writeFileSync(tmp + '.other', ''); fs.unlinkSync(tmp); fs.renameSync(tmp + '.other', tmp); } }, 'the temp name is another file than the one opened'],
+  ['planted', { before: (tmp) => fs.writeFileSync(tmp, '') }, 'a file was already at a fresh temp name'],
+]) {
+  test(`kosmos#9308: a save whose every temp is refused (${name}) logs one line naming that rule`, (t) => {
+    const dir = fresh('folder9308' + name.replace(/ /g, ''));
+    fs.mkdirSync(dir);
+    const base = `config9308-${name.replace(/ /g, '')}.json`;   // its own name, so each case's line is told apart
+    const file = path.join(dir, base);
+    fs.writeFileSync(file, 'old config');
+    t.after(() => { for (const f of fs.readdirSync(dir)) if (f !== base) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); });
+    const log = capturing(t);
+    const restore = withTempAct(t, opts);
+    let err = null;
+    try { securewrite.writeSecret(file, 'secret-9308', 0o600, { atomicOnly: true }); } catch (e) { err = e; }
+    restore(); log.stop();
+    assert.equal(err && err.code, 'ERR_KOSMOS_TEMP_SWAPPED', name + ': ' + (err && err.message));
+    assert.deepEqual(log.lines(), [lineFor(file, [why, why, why], 'the save was refused, the file left as it was')]);
+    assert.ok(!log.lines()[0].includes(path.basename(dir)), 'the folder name reached the log');
+  });
+}
+
+test('kosmos#9308: a refusal and then a save that goes through logs that it went through', (t) => {
+  const file = fresh('later9308');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  securewrite.writeSecret(file, 'secret-9308', 0o600, { atomicOnly: true });
+  restore(); log.stop();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9308');
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone'], 'a later attempt saved it')]);
+});
+
+test('kosmos#9308: one file logs at most once per ten minutes, and the next line counts what was held back', (t) => {
+  const file = fresh('often9308');
+  const realNow = Date.now;
+  let clock = realNow.call(Date);
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
+  const log = capturing(t);
+  const once = () => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
+  once(); clock += 60 * 1000; once(); clock += 60 * 1000; once();
+  assert.equal(log.lines().length, 1, 'three refusals in two minutes wrote more than one line: ' + JSON.stringify(log.lines()));
+  clock += 10 * 60 * 1000; once();
+  clock -= 60 * 1000; once();   // a clock stepped back: logged at once, not silenced until it catches up
+  log.stop(); Date.now = realNow;
+  const lines = log.lines();
+  assert.equal(lines.length, 3, JSON.stringify(lines));
+  assert.match(lines[1], /; 2 more such saves of this file since the last line \(kosmos#9308\)$/);
+});
+
+test('kosmos#9308 review 2: a line about a save that went through does not hide one about a save that failed', (t) => {
+  const file = fresh('mixed9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  let r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  securewrite.writeSecret(file, 'saved', 0o600, { atomicOnly: true }); r();
+  r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 3 });
+  assert.throws(() => securewrite.writeSecret(file, 'refused', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' }); r();
+  log.stop();
+  assert.deepEqual(log.lines().map((l) => /, and (a later attempt saved it|the save was refused)/.exec(l)[1]), ['a later attempt saved it', 'the save was refused']);
+});
+
+test('kosmos#9308 review 2: two files with one base name in two folders each get their own line', (t) => {
+  const a = fresh('twinA9308'); const b = fresh('twinB9308');
+  fs.mkdirSync(a); fs.mkdirSync(b);
+  const log = capturing(t);
+  for (const dir of [a, b]) {
+    const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+    securewrite.writeSecret(path.join(dir, 'twin9308.json'), 'x', 0o600, { atomicOnly: true }); r();
+  }
+  log.stop();
+  assert.equal(log.lines().length, 2, JSON.stringify(log.lines()));
+});
+
+test('kosmos#9308 review 2: a refusal and then a flush error logs the flush error', (t) => {
+  const file = fresh('flush9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  const realSync = fs.fsyncSync;
+  let syncs = 0;
+  fs.fsyncSync = function (fd) { syncs += 1; if (syncs === 1) throw Object.assign(new Error('planted'), { code: 'EIO' }); return realSync.call(fs, fd); };
+  t.after(() => { fs.fsyncSync = realSync; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'EIO' });
+  fs.fsyncSync = realSync; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone'], 'the save failed on a flush error (EIO)')]);
+});
+
+test('kosmos#9308 review 2: when the last attempt fails for its own reason, the line names it', (t) => {
+  const file = fresh('nospace9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 2 });
+  const realWrite = fs.writeSync;
+  let writes = 0;
+  fs.writeSync = function (...a) { writes += 1; if (writes === 1) throw Object.assign(new Error('planted'), { code: 'ENOSPC' }); return realWrite.apply(fs, a); };
+  t.after(() => { fs.writeSync = realWrite; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' });
+  fs.writeSync = realWrite; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone', 'the temp name is gone'], 'the save was refused, the file left as it was (the last attempt failed with ENOSPC)')]);
+});
+
+
+test('kosmos#9308: past 256 files, an entry three windows old is dropped even while it holds a count', (t) => {
+  const realNow = Date.now;
+  let clock = realNow.call(Date) + 365 * 24 * 3600 * 1000;   // a clock far from the other tests' entries
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
+  const realSync = fs.fsyncSync;
+  fs.fsyncSync = () => {};   // 260 saves: the prune is what is under test, not the disk's flush
+  t.after(() => { fs.fsyncSync = realSync; });
+  const log = capturing(t);
+  const refuseOnce = (file) => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
+  const old = fresh('old9308');
+  refuseOnce(old); refuseOnce(old);   // a line, then one held back
+  clock += 31 * 60 * 1000;   // three windows on
+  const dir = fresh('many9308'); fs.mkdirSync(dir);
+  for (let i = 0; i < 257; i += 1) refuseOnce(path.join(dir, `f${i}.json`));   // past 256: the prune runs
+  refuseOnce(old);
+  log.stop(); Date.now = realNow; fs.fsyncSync = realSync;
+  const last = log.lines().filter((l) => l.includes(path.basename(old))).pop();
+  assert.ok(last && !/more such save/.test(last), 'the old entry was not dropped (its held count was printed): ' + last);
+});
