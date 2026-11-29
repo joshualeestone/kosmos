@@ -420,4 +420,14 @@ test('kosmos#9373: ours ended while a child had already left (exit 1): both path
   steps.next();
   assert.equal(steps.next({ ok: false, code: 1, stdout, stderr }).value.ok, true, 'the async path refused a stop that happened');
 });
+test('kosmos#9373: a "not found" that names no pid, with no 128, is not read as ours gone (the under-claiming direction)', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process not found.' }));
+  const r = win32stop.end('pigeonpete');
+  assert.equal(r.ok, false);
+  assert.match(r.because, /^we could not close it \(ERROR: The process not found\.\)$/);
+});
 
