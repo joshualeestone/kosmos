@@ -284,6 +284,33 @@ test('#9278: each Mac process function hands over to its Windows twin first, and
   assert.ok(hand < own.indexOf('ps -A -ww'), 'rt_stop_own_node reads ps before it hands over');
 });
 
+/* kosmos#9349: the own-node stop's tree (rt_own_node_tree), pure, on crafted snapshot rows: runner 100 (in the
+   snapshot) and runner 300 (not in it). */
+const TREE_IN = [
+  '100 1 9 1000 C:\\node.exe --test a.test.js',
+  '101 100 9 1010 C:\\node.exe a.test.js',
+  '102 101 9 1020 C:\\node.exe server.js',
+  '103 100 9 900 C:\\node.exe older.js',
+  '104 300 9 1100 C:\\node.exe orphan-of-missing.js',
+  'abc 100 9 1030 C:\\node.exe junk.js',
+  '105 999 9 1040 C:\\node.exe unrelated.js',
+].join('\n') + '\n';
+function tree(input) {
+  const i = SRC.indexOf('\nrt_own_node_tree() {');
+  const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree "100 300"'], { input, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')[0]).sort();
+}
+
+test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
+  assert.deepEqual(tree(TREE_IN), ['101', '102'], 'not the reused pid (103), a missing runner\'s child (104), a malformed row or an unrelated process');
+});
+
+test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip: NO_BASH }, () => {
+  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ')), ['101', '102', '103']);
+});
+
 /* ---- Windows only: real processes left in a real root ---- */
 const SKIP_OFF_WIN = !WIN && 'real Windows processes; off Windows the Mac checks are tools/test-test-leak-guard-4273.sh and tools.run-tests-stubsweep-8890';
 const STUB = "require('node:http').createServer().listen(0); setInterval(() => {}, 1000);\n";
@@ -336,7 +363,7 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-own-'));
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
-  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_cmd'),
+  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_tree'), cut('rt_own_node_cmd'),
     // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
     // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
     'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); if (c ~ /^"/) { p = substr(c, 2); sub(/".*/, "", p) } else { p = c; sub(/ .*/, "", p) }; p = tolower(p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',

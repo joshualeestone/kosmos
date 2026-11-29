@@ -1,0 +1,26 @@
+# kosmos#9349 (branch ownnodetree-9349): the two follow-ups from #9278 step 3
+
+## Item 2, built here: a Mac-runnable test for the Windows own-node tree
+
+rt_stop_own_node_win (tools/run-tests.sh) builds the tree of this run's own node --test runners from a Windows
+snapshot with an inline awk. Only a Windows-only arm ran it, and that arm never feeds a reused-pid row. The awk moves,
+byte for byte (538 characters, compared), into a pure `rt_own_node_tree <runners>` that reads the snapshot on stdin;
+rt_stop_own_node_win calls it. Behaviour is unchanged.
+
+tools.run-tests-winleak-9278.test.js gains two arms that run everywhere: a runner's child and grandchild are taken, and
+not a process older than its recorded parent (a reused pid), a child of a runner the snapshot does not show, a
+malformed row, or an unrelated process; and a control where the reused-pid row is made younger and is then taken.
+Each rule was mutated out and its arm went red. Writing the arm also showed the new function's first comment claimed
+"nearest first", which the awk does not do (it takes rows in snapshot order per pass), so that claim was removed and
+the arms compare pid sets. The Windows-only own-node arm cuts rt_own_node_tree too, as it cuts its other functions.
+
+## Item 1, decided not to change: the run root `kt$$` shared by two runs
+
+Two LIVE runs cannot share a root: the root is `$TMPDIR/kt$$`, and pids are unique among live processes (msys pids
+within one Git installation, as Mac pids are). What can share it is a run that died and left orphans, and a later run
+that got the same pid. The later run then stops those orphans, which are real leftovers of a run that no longer
+exists, so stopping them is right; the only cost is that the later run goes red for the earlier run's leak (blame,
+not a wrong stop). The narrow case left is two separate MSYS installations (separate pid spaces) given the same TMPDIR.
+Rejected: renaming the root (pid plus start time, or mktemp) touches every reader of `kt$$` for a case whose worst
+outcome is a misattributed red. Weakest premise: that no one gives two installations one TMPDIR; would change my mind:
+a seen collision between two live runs.
