@@ -68,17 +68,17 @@ const DIALOG = [
   '  Enter to confirm · Esc to cancel',
 ].join('\n');
 
-/* kosmos#9262: on Windows the running agents, for the restart's stop and its did-it-come-up look (jobfix.win32Processes:
-   the live list, taskkill, and the supervisor's state file); null elsewhere. */
-const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
-
-/* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, taskkill on Windows,
-   whose Task Scheduler and taskkill steps go to jobfixture's stand-ins (jobfix.win32Step, null off Windows). */
+/* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, and on Windows the
+   table's taskkill (kosmos#9262: jobfix.win32Processes stands in for the running agents, for the restart's stop and its
+   did-it-come-up look; win32stop ends the process through the table's own seam, so the runner below never sees it). */
 let restarts = 0;
+const procs = process.platform === 'win32'
+  ? jobfix.win32Processes({ onCall: (c) => { if (/^taskkill/i.test(String(c))) restarts += 1; } })
+  : null;
+/* On Windows a restart's Task Scheduler steps go to jobfixture's stand-in (jobfix.win32Step, null off Windows). */
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
   if (Array.isArray(args) && args[0] === 'kill-session') restarts += 1;
-  if (/^taskkill(\.exe)?$/i.test(nodePath.win32.basename(String(file || '')))) restarts += 1;
   return jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
 };
 create.setRunner(fakeRun);
