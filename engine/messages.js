@@ -1536,10 +1536,11 @@ function memberAfter(projectId, ids, member, log) {
       if (want.has(r.id) && !(r.id in out)) { out[r.id] = { after: [], total: 0 }; open.push(r.id); continue; }
       if (r.from !== member || !open.length) continue;
       const cites = typeof r.replyTo === 'string' ? r.replyTo : null;
+      const also = answeredIds(r).filter((x) => x !== cites);   // kosmos#9422: the other posts it answers
       for (const id of open) {
         const o = out[id];
         o.total += 1;
-        if (o.after.length < AFTER_MAX) o.after.push({ id: String(r.id), cites });
+        if (o.after.length < AFTER_MAX) o.after.push({ id: String(r.id), cites, ...(also.length ? { also } : {}) });
       }
     }
   } catch { return {}; }   // a diagnostic: nothing is said rather than something false
@@ -1558,7 +1559,8 @@ function staleHeld(projectId, ids, log, now, member) {
     for (const r of rows) {
       if (!r || r.project !== projectId) continue;
       if (r.kind === 'valve' && r.stopped !== false) { const v = Date.parse(r.at); if (Number.isFinite(v) && v > stoppedAt) stoppedAt = v; }
-      if (member && r.kind === 'post' && r.from === member) for (const x of answeredIds(r)) answered.add(x);   // kosmos#9422: every post it answers
+      // kosmos#9422: every post it answers. N7's coverage below still keys on the post it quotes (firstReply), only.
+      if (member && r.kind === 'post' && r.from === member) for (const x of answeredIds(r)) answered.add(x);
     }
     /* N7 (10-13 19:31Z, a Meta seat): the member answered a whole round in ONE reply, to the round's newest post, and
        the round's other posts were told to it again as new. So a reply to another's post X also answers the posts
@@ -1637,6 +1639,7 @@ function laterOwnPost(rows, i, reader, toldAt) {
     const r = rows[j];
     if (!r || r.kind !== 'post' || r.operator === true || r.from !== reader) continue;
     if (heldThenTold && !(Date.parse(r.at) > toldAt)) { mine.add(r.id); continue; }   // made before it reached the reader
+    if (answeredIds(r).includes(ask.id)) return null;   // kosmos#9422: it cites this ask, first or among the others
     if (typeof r.replyTo !== 'string') return String(r.id);
     // A reply to the reader's own post carries on that thread, which may be about something older (as N7's x.from === member).
     if (order(r.replyTo) > order(ask.id) && !mine.has(r.replyTo)) return String(r.id);

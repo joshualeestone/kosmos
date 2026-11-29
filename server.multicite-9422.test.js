@@ -205,3 +205,28 @@ test('#9422 a repeated id, or the quoted one again, is recorded once', async () 
   assert.match(String(id), /^m\d+$/, JSON.stringify(r.json));
   assert.deepEqual(rowOf(id).alsoAnswers, [b]);
 });
+
+test('#9422 the held-room line names every post a reply answers; CONTROL: a plain reply reads as before', () => {
+  const roomhold = require('./engine/roomhold');
+  const chatD = require('./engine/chat').DELIVERY;
+  const line = (after) => roomhold.carriedLine('dana', 'p1', ['m1'], after, chatD.PLACED);
+  const both = line({ m1: { after: [{ id: 'm3', cites: 'm2', also: ['m1'] }], total: 1 } });
+  assert.ok(both.includes('m3 (replies to m2, also m1)'), both);
+  const plain = line({ m1: { after: [{ id: 'm3', cites: 'm2' }], total: 1 } });
+  assert.ok(plain.includes('m3 (replies to m2)'), 'CONTROL: ' + plain);
+  // memberAfter carries the others it answers, from the row
+  const log = [
+    { id: 'm1', kind: 'post', project: 'p1', from: 'mara', text: 'one', at: '2026-11-29T12:00:00.000Z' },
+    { id: 'm3', kind: 'post', project: 'p1', from: 'dana', text: 'both', at: '2026-11-29T12:00:02.000Z', replyTo: 'm2', alsoAnswers: ['m1'] },
+  ];
+  assert.deepEqual(messages.memberAfter('p1', ['m1'], 'dana', log).m1.after, [{ id: 'm3', cites: 'm2', also: ['m1'] }]);
+});
+
+test('#9422 laterOwnPost: a later post that cites the ask among its others is not an uncited answer; CONTROL: without it, it is', () => {
+  const ask = { id: 'm1', kind: 'post', project: 'p1', from: 'mara', text: '@dana?', at: '2026-11-29T12:00:00.000Z', outcomes: { dana: chat.DELIVERY.PLACED } };
+  const reply = { id: 'm4', kind: 'post', project: 'p1', from: 'dana', text: 'yes', at: '2026-11-29T12:00:03.000Z', replyTo: 'm3', alsoAnswers: ['m1'] };
+  const newer = { id: 'm3', kind: 'post', project: 'p1', from: 'mara', text: 'and this?', at: '2026-11-29T12:00:02.000Z' };
+  assert.equal(messages.laterOwnPost([ask, newer, reply], 0, 'dana'), null);
+  const plain = Object.assign({}, reply, { alsoAnswers: undefined });
+  assert.equal(messages.laterOwnPost([ask, newer, plain], 0, 'dana'), 'm4', 'CONTROL: a reply to a newer post is an uncited later post');
+});
