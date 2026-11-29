@@ -31146,7 +31146,8 @@ function start(port = PORT) {
          (resolveBin's `stale`) is replaced in the background, so a pin bump reaches computers that already have Codex,
          not only new installs (before this, nothing ever upgraded one: the user who asked for gpt-6-astra would have
          kept 0.149.1). An older Codex the person installed gets the pin installed beside it, only while the board
-         has a Codex agent of ours; Kosmos agents already running on their Codex keep it until they restart. Running agents are not restarted; a new launch gets the new version (on the Mac one already
+         has a Codex agent of ours; a Kosmos agent created on their Codex keeps it (its launch job names it) unless the
+         restart sweep below moves it. This sweep restarts no running agent; a new launch gets the new version (on the Mac one already
          running reads its side files from the new tree, see runners.install; on Windows the swap waits until none
          runs). Gated like the sweeps here: inert under `node --test` and before the live-execution opt-in; operator brake
          AGENT_WORKFORCE_RUNNER_UPGRADE_OFF=1. First look two minutes after start, then every 30 minutes; install() joins
@@ -31170,7 +31171,10 @@ function start(port = PORT) {
          point a managed Codex agent whose process predates the swap and has no code-mode host from before it
          (engine/runnerrestart.js says who and why; a restart starts the conversation over, so the safe case is left
          alone). Mac/Linux only (a Windows upgrade waits until no agent runs on the old tree; see
-         engine/runnerupgrade.js). Gated like the sweeps here; brake AGENT_WORKFORCE_RUNNER_RESTART_OFF=1. */
+         engine/runnerupgrade.js). kosmos#9374: the same tick moves an agent still on a person's older Codex onto the pinned
+         one, once that is in place and only when the agent's model is one the older Codex refuses: its launch job is
+         pointed at the pinned Codex (create.setRunnerBin), then it is restarted. Gated like the sweeps here; brake
+         AGENT_WORKFORCE_RUNNER_RESTART_OFF=1. */
       const runnerRestartTick = require('./engine/runnerrestart').makeTick({
         run: (cmd, args) => new Promise((resolve) => {
           require('node:child_process').execFile(cmd, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024 },
@@ -31178,6 +31182,10 @@ function start(port = PORT) {
         }),
         roster: () => safeRoster(),
         isIdle: (c) => require('./engine/agentnudge').nudgeableCard(c),
+        // kosmos#9374: the agent's job model, to tell an agent its older Codex refuses from one it serves.
+        modelOf: (session) => create.plannedModelOf(session),
+        // kosmos#9374: a launch job names its Codex, so the job is pointed at the pinned one before that restart.
+        setRunnerBin: (session, bin) => create.setRunnerBin(session, bin),
         runners,
         removal,
         allowed: () => liveExecution.liveExecutionAllowed() && process.env.AGENT_WORKFORCE_RUNNER_RESTART_OFF !== '1',
