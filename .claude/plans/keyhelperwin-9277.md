@@ -18,13 +18,18 @@ puts only Git\cmd on PATH (no cat.exe), so a person with Git installed is likely
 ## Change
 - engine/claudeaccounts.js: apiKeyHelperCommand(dir, {platform}) is `type "<keyfile>"` on win32 (cmd's own command;
   Windows never allows `"` in a name), and `cat '<keyfile>'` elsewhere as before. wireApiKeyHelper threads the seam.
-- rewireStaleHelper(settingsPath, dir, {platform}): on win32 only, rewrites exactly the old Kosmos `cat` string to the
-  Windows form; any other helper is the person's and stays; no settings file is never created.
-- server.js: at board start on Windows, rewireStaleHelper for every API-key account (accounts.list rows with apiKey),
-  so accounts made before this fix get a working helper. Never stops the board.
+- rewireStaleHelper(settingsPath, dir, {platform}): on win32 only, rewrites the old Kosmos `cat` of THIS account's key
+  file (the exact string, or the same file under another spelling: case, separator, an 8.3 name) to the Windows form.
+  Any other helper, a `cat` of another account's key file included, is the person's and stays. A missing settings
+  file is never created. The read, compare and write hold `<settings.json>.lock`, the lock trust.js's bypass-consent
+  write takes, so an agent launch at the same moment loses nothing; a held lock answers busy.
+- rewireAllStale(rows): that, over the API-key rows of accounts.list().
+- server.js: at board start on Windows, rewireAllStale; a busy account is tried again a minute later, up to 5 more
+  times (the wireDefaultHooksTry pattern beside it). Never stops the board.
 - Tests (engine/claudeaccounts.test.js, selected for the Windows job): the form per platform; the helper run through
   the default shell (cmd.exe on Windows, with Git's folders taken off PATH so the runner's cat.exe cannot hide the bug)
-  prints exactly the key from a folder with a space and an ampersand; the rewire cases.
+  prints exactly the key from a folder with a space and an ampersand, the old cat form gives no key under the same
+  PATH (a control), and `where cat` finds nothing there; the rewire cases (busy, another spelling, another account).
 
 ## Decided, not missed
 - Rejected the node form: it embeds the runtime's path, which an update can move, leaving a stale helper. `type` needs

@@ -183,8 +183,8 @@ function posixHelperCommand(dir) {
  * and reads single quotes as part of the name, so the POSIX form gave the account
  * no key unless some cat.exe happened to be on PATH. There the command is cmd's
  * own `type` with the path in double quotes, which Windows never allows in a
- * name. cmd still expands a `%NAME%` pair that names a set variable; a path with
- * one is not expected (the folder is under the home, named by a sanitized label).
+ * name. cmd still expands a `%NAME%` pair that names a set variable: the label is
+ * sanitized, but the home folder's path is the person's, so that stays possible (rare).
  * `opts.platform` is the test seam.
  */
 function apiKeyHelperCommand(dir, opts) {
@@ -193,13 +193,28 @@ function apiKeyHelperCommand(dir, opts) {
   return posixHelperCommand(dir);
 }
 
+/* kosmos#9277: the path a POSIX `cat '<path>'` helper reads, or null for any other helper. */
+function helperCatPath(got) {
+  const m = typeof got === 'string' ? /^cat '([^']*)'$/.exec(got) : null;
+  return m ? m[1] : null;
+}
+
+/* kosmos#9277: whether `a` and `b` name the same file on Windows: the same path once case and separators are folded,
+   or the same real file when both exist (which also folds a short 8.3 name). */
+function sameKeyFile(a, b) {
+  if (!a || !b) return false;
+  const fold = (p) => path.win32.resolve(p).toLowerCase();
+  if (fold(a) === fold(b)) return true;
+  try { return fold(fs.realpathSync.native(a)) === fold(fs.realpathSync.native(b)); } catch { return false; }
+}
+
 /**
  * kosmos#9277: an account Kosmos set up on Windows before that fix carries the POSIX
  * `cat` helper, which gives it no key there. Rewrite exactly that string (the one
  * Kosmos wrote) to the Windows form; any other helper is the person's own and stays.
- * A `cat` of a file with the key file's own name under another spelling of the folder
- * (drive-letter case, a short name) is Kosmos's too, and is rewritten when this
- * account's key file is there. The read, compare and write hold the settings file's
+ * A `cat` of THIS account's key file under another spelling of its path (drive-letter
+ * case, the other separator, a short 8.3 name) is Kosmos's too; a `cat` of any other
+ * file, another account's key file included, is left. The read, compare and write hold the settings file's
  * lock, the one an agent launch takes to write its bypass consent there
  * (engine/trust.js), so neither write loses the other's. Off Windows nothing changes.
  * Returns { rewired, busy? }: busy when the lock was held.
@@ -213,8 +228,7 @@ function rewireStaleHelper(settingsPath, dir, opts) {
     try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { rewired: false };
     const got = obj.apiKeyHelper;
-    const ours = got === posixHelperCommand(dir)
-      || (typeof got === 'string' && /^cat '[^']*[\\/]\.kosmos-claude-apikey'$/.test(got) && fs.existsSync(keyFile(dir)));
+    const ours = got === posixHelperCommand(dir) || sameKeyFile(helperCatPath(got), keyFile(dir));
     if (!ours) return { rewired: false };
     obj.apiKeyHelper = apiKeyHelperCommand(dir, { platform: plat });
     writeSettings(settingsPath, obj);
