@@ -296,11 +296,160 @@ function managedState(runners) {
   } catch { return null; }
 }
 
+/*
+ * kosmos#9374: the second route to a refused agent. A Mac whose own Codex (Homebrew or npm) is older than the pin gets
+ * Kosmos's pinned Codex installed BESIDE it (kosmos#8593), which writes no upgrade stamp, so passOnce above never fires.
+ * An agent started on the person's Codex before that install keeps running it, and when its model is one that Codex
+ * refuses (gpt-6-astra on 0.149.1, measured) every turn fails until it restarts. legacyPassOnce restarts exactly those,
+ * at their next idle point, onto the pinned Codex (resolveBin prefers it once it is in place).
+ *
+ * WHO, and only them, because a restart starts the conversation over:
+ *   1. a Codex card of ours whose pane runs a Codex that is NOT the managed one (otherCodexUnderPane);
+ *   2. the managed Codex is in place, not stale, not installing, and its version runs the agent's model;
+ *   3. the agent's model (its job's, create.plannedModelOf: what it runs and what it will start on) is one the running
+ *      Codex's version is KNOWN too old for (runners.codexCanRun). An unreadable version, an unlisted model or the
+ *      job with no model (Codex picks its own) answers "can run", so the agent is left alone: that is the control, gpt-5.6-sol on 0.149.1;
+ *   4. the same holds as passOnce: no shell job under it, not held by an account move, idle at this pass and the
+ *      previous one and on a fresh roster, the same process on a fresh process table, a try budget per agent per pin.
+ * NOT COVERED: a model that needs a newer Codex than the pin and is not in CODEX_MODEL_MIN is not seen; the table has to
+ * grow with the pin. Windows: the tick does not run there (no tmux).
+ */
+
+/* A JS launcher the npm Codex runs under: `node /opt/homebrew/bin/codex ...` (its shebang), which starts the vendored
+   native codex as its child. */
+const LAUNCHERS = new Set(['node', 'nodejs', 'bun']);
+/** The Codex program a command line runs, as written: `codex` itself, or a JS launcher running a file named codex or
+    codex.js. null for anything else. Split on whitespace, so a path with a space in it reads null (left alone). */
+function codexProgram(command) {
+  const words = String(command || '').trim().split(/\s+/);
+  const base = (w) => String(w || '').split(/[\\/]/).pop();
+  if (base(words[0]) === 'codex') return words[0];
+  if (LAUNCHERS.has(base(words[0])) && /^codex(\.js)?$/.test(base(words[1]))) return words[1];
+  return null;
+}
+
+/**
+ * The Codex under an agent's pane when it is NOT the managed one: { pid, bin, job }, the first found breadth-first (the
+ * npm launcher wins over the native codex it starts). null when the pane runs the managed Codex (passOnce's case) or
+ * no Codex. job: a shell runs directly under any Codex process in that tree (the native child runs the agent's tools).
+ */
+function otherCodexUnderPane(panePid, procs, kids, managedDir) {
+  if (!Number.isInteger(panePid) || !procs.has(panePid)) return null;
+  const tree = descendants(panePid, kids).filter((d) => procs.has(d));
+  if (tree.some((d) => isManagedCodex(procs.get(d).command, managedDir))) return null;
+  const pid = tree.find((d) => codexProgram(procs.get(d).command));
+  if (pid === undefined) return null;
+  const codexes = new Set(descendants(pid, kids).filter((d) => procs.has(d) && codexProgram(procs.get(d).command)));
+  const job = descendants(pid, kids).some((d) => d !== pid && procs.has(d) && codexes.has(procs.get(d).ppid) && isShell(procs.get(d).command));
+  return { pid, bin: codexProgram(procs.get(pid).command), job };
+}
+
+/*
+ * One pass. Never throws. Injected as passOnce's (roster, isIdle, seenIdle: a Set of its own, allowed, heldByMove,
+ * panes, procs, reread, restart, RESTARTED, tried, max), and:
+ *   pinned()            pinnedState() below: { dir, version }, or null to skip the pass
+ *   modelOf(session)    the agent's model id, or null (create.plannedModelOf's id)
+ *   versionOf(bin)      the version of the Codex at that path, or null (runners.legacyCodexVersion)
+ *   canRun(v, model)    runners.codexCanRun
+ * Returns [{ session, act }]: 'restarted' | 'refused' | 'not-idle' | 'has-job' | 'held-by-move' | 'no-other-codex' |
+ * 'unreadable' | 'runs-model' | 'pin-too-old' | 'changed' | 'tried'.
+ */
+async function legacyPassOnce(o) {
+  const out = [];
+  try {
+    let roster = null;
+    try { roster = o.roster(); } catch { roster = null; }
+    const seen = o.seenIdle instanceof Set ? new Set(o.seenIdle) : new Set();
+    if (!Array.isArray(roster) || !roster.length) { if (o.seenIdle instanceof Set) o.seenIdle.clear(); return out; }
+    const isIdle = (c) => { try { return o.isIdle(c) === true; } catch { return false; } };
+    const idleNow = new Set();
+    for (const c of roster) if (c && c.sessionName && isIdle(c)) idleNow.add(String(c.sessionName));
+    if (o.seenIdle instanceof Set) { o.seenIdle.clear(); for (const s of idleNow) o.seenIdle.add(s); }
+
+    let pin = null;
+    try { pin = o.pinned(); } catch { pin = null; }
+    if (!pin || !pin.dir || (Array.isArray(pin.dir) && !pin.dir.length) || !pin.version) return out;
+    const canRun = (v, model) => { try { return o.canRun(v, model) !== false; } catch { return true; } };
+
+    const codexCards = roster.filter((c) => c && c.sessionName && c.isNamedOurs === true && c.runner === 'codex');
+    if (!codexCards.length) return out;
+    let panes = null; let procs = null;
+    try { panes = o.panes(); } catch { panes = null; }
+    try { procs = o.procs(); } catch { procs = null; }
+    if (!(panes instanceof Map) || !(procs instanceof Map) || !procs.size) return out;
+    const kids = childrenOf(procs);
+    const tried = o.tried instanceof Map ? o.tried : new Map();
+    const paneOf = (p, card) => [card.target, card.session].map((k) => (k ? p.get(String(k)) : undefined)).find((v) => v !== undefined);
+    let used = 0;
+
+    for (const card of codexCards) {
+      const session = String(card.sessionName);
+      let model = null;
+      try { model = o.modelOf(session); } catch { model = null; }
+      // The pin must run it too, or a restart only moves the refusal (a model newer than the pin, listed later).
+      if (!canRun(pin.version, model)) { out.push({ session, act: 'pin-too-old' }); continue; }
+      const found = otherCodexUnderPane(paneOf(panes, card), procs, kids, pin.dir);
+      if (!found) { out.push({ session, act: 'no-other-codex' }); continue; }
+      let v = null;
+      try { v = o.versionOf(found.bin); } catch { v = null; }
+      // Unreadable is not "too old": said, so a launch shape this cannot read is told from a fleet with nobody stuck.
+      if (!v) { out.push({ session, act: 'unreadable' }); continue; }
+      if (canRun(v, model)) { out.push({ session, act: 'runs-model' }); continue; }
+      if (found.job) { out.push({ session, act: 'has-job' }); continue; }
+      let held = false;
+      if (typeof o.heldByMove === 'function') { try { held = o.heldByMove(session) === true; } catch { held = true; } }
+      if (held) { out.push({ session, act: 'held-by-move' }); continue; }
+      const key = `${pin.version}\t${session}`;
+      if ((tried.get(key) || 0) >= MAX_TRIES) { out.push({ session, act: 'tried' }); continue; }
+      if (!idleNow.has(session) || !seen.has(session)) { out.push({ session, act: 'not-idle' }); continue; }
+      if (used >= (Number.isInteger(o.max) ? o.max : MAX_PER_PASS)) break;
+      let ok = false;
+      try { ok = o.allowed() === true; } catch { ok = false; }
+      if (!ok) break;
+      let fresh = null;
+      try { fresh = o.roster(); } catch { fresh = null; }
+      const now2 = Array.isArray(fresh) ? fresh.find((c) => c && String(c.sessionName) === session) : null;
+      if (!now2 || !isIdle(now2)) { out.push({ session, act: 'not-idle' }); continue; }
+      if (typeof o.reread === 'function') {
+        let again = null;
+        try { again = await o.reread(); } catch { again = null; }
+        const ap = again && again.panes instanceof Map && again.procs instanceof Map ? again : null;
+        const f2 = ap ? otherCodexUnderPane(paneOf(ap.panes, card), ap.procs, childrenOf(ap.procs), pin.dir) : null;
+        if (!(f2 && f2.pid === found.pid && !f2.job)) { out.push({ session, act: 'changed' }); continue; }
+      }
+      tried.set(key, (tried.get(key) || 0) + 1);
+      used += 1;
+      let r = null;
+      try { r = await o.restart(session); } catch (err) { r = { outcome: 'partial', because: String((err && err.message) || err) }; }
+      const restarted = r && o.RESTARTED !== undefined && r.outcome === o.RESTARTED;
+      if (restarted) tried.set(key, MAX_TRIES);
+      out.push({ session, act: restarted ? 'restarted' : 'refused', because: (r && r.because) || null });
+    }
+  } catch { /* the next pass tries again */ }
+  return out;
+}
+
+/** The managed Codex as legacyPassOnce needs it: { dir, version } when it is in place, not stale and not installing
+    (a first install beside a person's Codex counts; no upgrade stamp is needed). null otherwise. Never throws. */
+function pinnedState(runners) {
+  try {
+    const r = runners.resolveBin('openai');
+    if (!r || r.managed !== true || r.present !== true || r.stale === true || runners.installing('openai')) return null;
+    const version = runners.installedVersion('openai');
+    if (!version) return null;
+    const named = path.join(runners.managedRoot(), 'openai');
+    let real = named;
+    try { real = require('node:fs').realpathSync(named); } catch { real = named; }
+    return { dir: real === named ? named : [named, real], version };
+  } catch { return null; }
+}
+
 /**
  * The board's once-a-minute tick (server.js calls makeTick once and runs what it returns). Everything it touches is
  * passed in, so it is tested without a board:
  *   run(cmd, args)  async; stdout, or null when the command failed
  *   roster()        safeRoster        isIdle(card)  agentnudge.nudgeableCard
+ *   modelOf(session)  create.plannedModelOf: { id, isDefault } or null (kosmos#9374)
  *   runners         engine/runners    removal       engine/remove (restartAsync, heldByMove, OUTCOME)
  *   allowed()       live execution and the brake, read at the start and again just before a restart
  *   platform        process.platform  tmuxBin       the tmux to run
@@ -309,6 +458,7 @@ function managedState(runners) {
  */
 function makeTick(d) {
   const seenIdle = new Set();
+  const seenLegacy = new Set();   // kosmos#9374: legacyPassOnce's own two-pass memory (passOnce refills seenIdle)
   const tried = new Map();
   const said = new Map();   // one key per agent per pin per act, for the board run
   const warned = { tmux: false, ps: false };   // review 7: one per source, so an early tmux miss cannot hide a ps one
@@ -323,9 +473,14 @@ function makeTick(d) {
       // No Codex card of ours, or no proved upgrade to a different version: nothing to read the process table for.
       let cards = null;
       try { cards = d.roster(); } catch { cards = null; }
-      if (!hasCodexAgent(cards)) { seenIdle.clear(); return []; }
+      if (!hasCodexAgent(cards)) { seenIdle.clear(); seenLegacy.clear(); return []; }
       const ms = managedState(d.runners);
-      if (!ms || ms.ready !== true) { seenIdle.clear(); return []; }
+      const msReady = Boolean(ms && ms.ready === true);
+      if (!msReady) seenIdle.clear();
+      // kosmos#9374: a managed Codex in place (no upgrade needed) is enough for the second pass.
+      const pin = d.runners && typeof d.runners.codexCanRun === 'function' ? pinnedState(d.runners) : null;
+      if (!pin) seenLegacy.clear();
+      if (!msReady && !pin) return [];
       const readTables = async () => {
         const now = Date.now();   // before ps, so a process's start time (now minus its age) is never read late
         const pt = await d.run(d.tmuxBin, ['list-panes', '-a', '-F', PANE_FORMAT]);
@@ -335,7 +490,7 @@ function makeTick(d) {
       const first = await readTables();
       if (first.pt === null && !warned.tmux) { warned.tmux = true; d.warn('[runner-restart] tmux list-panes failed, so no Codex agent can be checked'); }
       if (first.pt !== null && first.ps === null && !warned.ps) { warned.ps = true; d.warn('[runner-restart] ps failed, so no Codex agent can be checked'); }
-      const done = await passOnce({
+      const done = !msReady ? [] : await passOnce({
         roster: d.roster, isIdle: d.isIdle, seenIdle, tried,
         allowed: d.allowed,
         managed: () => managedState(d.runners),
@@ -346,17 +501,37 @@ function makeTick(d) {
         restart: (session) => d.removal.restartAsync(session, 'restart'),
         RESTARTED: d.removal.OUTCOME.RESTARTED,
       });
+      if (pin) {
+        // One restart per tick across both passes: the second still runs (its idle memory must be refilled) with none to spend.
+        const spent = done.some((a) => a.act === 'restarted' || a.act === 'refused');
+        const more = await legacyPassOnce({
+          roster: d.roster, isIdle: d.isIdle, seenIdle: seenLegacy, tried,
+          allowed: d.allowed,
+          pinned: () => pinnedState(d.runners),
+          // A pinned default counts: it is what the agent runs (Codex has none today, so a job without a model reads null).
+          modelOf: (session) => { const p = d.modelOf ? d.modelOf(session) : null; return p && typeof p.id === 'string' ? p.id : null; },
+          versionOf: (bin) => d.runners.legacyCodexVersion(bin),
+          canRun: (v, model) => d.runners.codexCanRun(v, model),
+          heldByMove: (session) => d.removal.heldByMove(session),
+          panes: () => first.panes, procs: () => first.procs,
+          reread: readTables,
+          restart: (session) => d.removal.restartAsync(session, 'restart'),
+          RESTARTED: d.removal.OUTCOME.RESTARTED,
+          max: spent ? 0 : MAX_PER_PASS,
+        });
+        for (const a of more) done.push(Object.assign({}, a, { sweep: 'old-codex' }));
+      }
       for (const a of done) {
         /* A restart or refusal is said each time. An agent held back by a running job, or a Codex card with no managed
            Codex under it, is said the first time and then once an hour while it lasts (60 passes), so a sweep that
            never acts is told from one with nobody to restart (reviews 3 and 5). */
-        if (a.act === 'has-job' || a.act === 'no-managed-codex') {
-          const key = `${ms.pin}\t${a.session}\t${a.act}`;
+        if (a.act === 'has-job' || a.act === 'no-managed-codex' || a.act === 'unreadable') {
+          const key = `${a.sweep || ''}\t${a.sweep ? pin.version : ms.pin}\t${a.session}\t${a.act}`;
           const n = (said.get(key) || 0) + 1;
           said.set(key, n);
           if (n % 60 !== 1) continue;
         } else if (a.act !== 'restarted' && a.act !== 'refused') continue;
-        d.write(`runner-restart: ${a.session} ${a.act}${a.because ? ' (' + a.because + ')' : ''}\n`);
+        d.write(`runner-restart: ${a.session} ${a.sweep ? a.sweep + ' ' : ''}${a.act}${a.because ? ' (' + a.because + ')' : ''}\n`);
       }
       return done;
     } catch (err) {
@@ -366,4 +541,4 @@ function makeTick(d) {
   };
 }
 
-module.exports = { makeTick, hasCodexAgent, PANE_FORMAT, PS_ARGS, managedState, passOnce, parsePanes, parseProcs, etimeSeconds, codexUnderPane, childrenOf, isManagedCodex, isCodeModeHost, isShell, MAX_PER_PASS, MAX_TRIES };
+module.exports = { makeTick, hasCodexAgent, legacyPassOnce, otherCodexUnderPane, codexProgram, pinnedState, PANE_FORMAT, PS_ARGS, managedState, passOnce, parsePanes, parseProcs, etimeSeconds, codexUnderPane, childrenOf, isManagedCodex, isCodeModeHost, isShell, MAX_PER_PASS, MAX_TRIES };

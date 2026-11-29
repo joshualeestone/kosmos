@@ -31170,7 +31170,9 @@ function start(port = PORT) {
          point a managed Codex agent whose process predates the swap and has no code-mode host from before it
          (engine/runnerrestart.js says who and why; a restart starts the conversation over, so the safe case is left
          alone). Mac/Linux only (a Windows upgrade waits until no agent runs on the old tree; see
-         engine/runnerupgrade.js). Gated like the sweeps here; brake AGENT_WORKFORCE_RUNNER_RESTART_OFF=1. */
+         engine/runnerupgrade.js). kosmos#9374: the same tick restarts an agent still on a person's older Codex once the
+         pinned one is in place, only when its model is one that older Codex refuses. Gated like the sweeps here; brake
+         AGENT_WORKFORCE_RUNNER_RESTART_OFF=1. */
       const runnerRestartTick = require('./engine/runnerrestart').makeTick({
         run: (cmd, args) => new Promise((resolve) => {
           require('node:child_process').execFile(cmd, args, { encoding: 'utf8', timeout: 5000, maxBuffer: 16 * 1024 * 1024 },
@@ -31178,6 +31180,8 @@ function start(port = PORT) {
         }),
         roster: () => safeRoster(),
         isIdle: (c) => require('./engine/agentnudge').nudgeableCard(c),
+        // kosmos#9374: the agent's job model, to tell an agent its older Codex refuses from one it serves.
+        modelOf: (session) => create.plannedModelOf(session),
         runners,
         removal,
         allowed: () => liveExecution.liveExecutionAllowed() && process.env.AGENT_WORKFORCE_RUNNER_RESTART_OFF !== '1',

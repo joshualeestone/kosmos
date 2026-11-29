@@ -508,6 +508,20 @@ function legacyCodexVersion(bin) {
   return null;
 }
 
+/* kosmos#9374: models an older Codex refuses, by id prefix, with the first Codex version measured to run them. Only
+   what was measured is listed: gpt-6-astra was refused by 0.149.1 ("requires a newer version of Codex") and answered on
+   0.169.0 (kosmos#8593, 2026-11-29). The true minimum lies somewhere between, so a Codex in that gap is called too old:
+   at worst one restart onto the pin, never a refused agent left alone. A model not listed is one any Codex runs, so an
+   agent on it is never restarted for this (a restart starts the conversation over). */
+const CODEX_MODEL_MIN = Object.freeze([Object.freeze({ prefix: 'gpt-6', min: '0.169.0' })]);
+/** False only when this Codex version is known too old for this model. An unreadable version or model is true. */
+function codexCanRun(version, model) {
+  const id = typeof model === 'string' ? model.trim().toLowerCase() : '';
+  if (!id || !version) return true;
+  const need = CODEX_MODEL_MIN.find((m) => id === m.prefix || id.startsWith(m.prefix + '-') || id.startsWith(m.prefix + '.'));
+  return !(need && olderVersion(version, need.min));
+}
+
 /* kosmos#8598: the record a proved upgrade leaves beside the tree (see install). */
 const UPGRADE_STAMP = 'upgraded.json';
 function writeUpgradeStamp(destDir, rec) {
@@ -2427,4 +2441,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
