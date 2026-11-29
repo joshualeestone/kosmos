@@ -524,7 +524,7 @@ function openSigninPageOnce(session) {
     }
     // kosmos#8369: the person's environment is read before the check below, so a sign-in that ended during that
     // read never opens its page (the opener then finds it cached).
-    await childenv.winPersonEnvAsync(process.env);
+    if (opener === openInDefaultBrowser) await childenv.winPersonEnvAsync(process.env);
     if (session.killed || session.closed) return;
     const link = signinLinkToOpen(printed, port);
     session.pageOpenedWith = link ? (port !== null ? 'localhost' : 'printed') : 'none';
