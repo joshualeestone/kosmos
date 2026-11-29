@@ -1146,6 +1146,16 @@ extension Board {
         return uploadHeaders(r, name: name, type: type)
     }
 
+    /* kosmos#9424: the words under a combined reply's first header, as the page's (web/index.html, msg-alsoans):
+       "Also answers:" when at least one of the others is loaded here (each then drawn as its own jump), "Also answers"
+       with no colon when none is, and the ones not loaded counted ("and 2 more not shown here", or "2 more ..." alone). */
+    static func alsoAnswersWords(loaded: Int, away: Int) -> (label: String, away: String?)? {
+        guard loaded + away > 0 else { return nil }
+        let label = loaded > 0 ? "Also answers:" : "Also answers"
+        let rest: String? = away > 0 ? (loaded > 0 ? "and " : "") + String(away) + " more not shown here" : nil
+        return (label, rest)
+    }
+
     /* kosmos#9424: the room JSON's alsoAnswers, as the page reads it: message ids (m + digits) only, each once, never the
        post the reply quotes (replyTo), in the board's order. Anything else in the list is dropped. */
     static func alsoAnswers(_ v: Any?, replyTo: String?) -> [String] {
