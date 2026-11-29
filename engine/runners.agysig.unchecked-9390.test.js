@@ -68,6 +68,9 @@ const UNCHECKED = [
       + "Get-AuthenticodeSignature : The 'Get-AuthenticodeSignature' command was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded.\n"
       + 'At line:1 char:6\n+ $s = Get-AuthenticodeSignature -LiteralPath $env:KOSMOS_SIGNED_FILE; ...', { code: 1 }),
   }, "Get-AuthenticodeSignature : The 'Get-AuthenticodeSignature' command was found in the module 'Microsoft.PowerShell.Security', but the module could not be loaded."],
+  // The shape #9389 really produced: the script does not stop on a cmdlet error, so it exits 0 and prints an empty status.
+  ['the Security module would not load (exit 0, empty status)', { stdout: '{"subject":"","status":""}' }, 'Windows PowerShell gave no signature status for the download'],
+  ['CLIXML only on stderr', { err: failed('Command failed: powershell.exe -NoProfile\n#< CLIXML\n<Objs Version="1.1.0.1"><S S="Error">x</S></Objs>', { code: 1 }) }, 'Windows PowerShell ended with code 1'],
   ['an exit with no reason', { err: failed('Command failed: powershell.exe -NoProfile', { code: 1 }) }, 'Windows PowerShell ended with code 1'],
   ['nothing printed', { stdout: '' }, 'Windows PowerShell answered in a form Kosmos could not read'],
 ];

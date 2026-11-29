@@ -29,3 +29,16 @@ runs; six could-not-run arms (timeout, ENOENT, signal, PowerShell's error with p
 nothing printed) each give the new sentence with its reason, no prove call, nothing installed; two controls (another
 signer still says "not signed by Google"; Google's signature installs, proving the fake reaches authenticodeOf).
 Against main's runners.js the six arms fail and the two controls pass.
+
+## Review round 1
+- SHOULD-FIX taken: this script has no `$ErrorActionPreference = 'Stop'`, so the #9389 failure (Security module will
+  not load) exits 0 and prints `{"status":"","subject":""}`; err is null and the old code still said "not signed by
+  Google". Now an empty status is `unchecked` ("Windows PowerShell gave no signature status for the download"), because
+  Get-AuthenticodeSignature always reports a status when it runs. Rejected adding `Stop` to the script: it would route
+  CLIXML noise and paths into the sentence, and the empty-status rule covers any non-stopping error. Test arm added in
+  that exact shape; reverting the line fails only that arm. The exit-1 arm is kept for a script that does stop.
+- NIT taken: lines starting `<` (CLIXML's XML) are dropped from the reason.
+- NITs left, stated: a "Cannot find path '<staging path>'" stderr line would show the person their own Kosmos folder
+  path; PowerShell 5.1 writes stderr in the console code page, so on a non-English Windows a reason may be garbled
+  (win32update has both too). The reason is parsed from err.message, not the stderr argument, to stay off the callback
+  line #9389 edits; it would break only if a newline entered the command line, which is a fixed string.

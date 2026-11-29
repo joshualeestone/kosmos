@@ -828,7 +828,10 @@ function authenticodeOf(file) {
       { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) },
       (err, stdout) => {
         if (err) { resolve({ status: 'Unknown', subject: '', unchecked: signatureUnchecked(err) }); return; }
-        try { const j = JSON.parse(String(stdout).trim()); resolve({ status: String(j.status || ''), subject: String(j.subject || '') }); }
+        // kosmos#9390: no status means Get-AuthenticodeSignature never answered (it always reports one when it runs). This
+        // script does not stop on a cmdlet error, so a Security module that will not load (#9389) still exits 0 and
+        // prints an empty status: that is a check that could not run, not a file that is not Google's.
+        try { const j = JSON.parse(String(stdout).trim()); const status = String(j.status || ''); resolve(status ? { status, subject: String(j.subject || '') } : { status: '', subject: '', unchecked: 'Windows PowerShell gave no signature status for the download' }); }
         catch { resolve({ status: 'Unknown', subject: '', unchecked: 'Windows PowerShell answered in a form Kosmos could not read' }); }
       });
   });
@@ -844,7 +847,7 @@ function signatureUnchecked(err) {
   if (e.signal) return `Windows PowerShell was stopped (${e.signal})`;
   if (e.code === 'ENOENT') return 'Windows PowerShell is not where Windows keeps it';
   const line = String(e.message || '').split(/\r?\n/).slice(1).map((l) => l.trim())
-    .find((l) => l && !/^(#< CLIXML|At line:|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l));
+    .find((l) => l && !/^(#< CLIXML|<|At line:|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l));   // `<`: CLIXML's own XML
   return line ? line.slice(0, 200) : `Windows PowerShell ended with code ${e.code}`;
 }
 /* kosmos#8593 (Windows): whether any process runs a program from inside `dir` (the managed runner folder): true, false,
