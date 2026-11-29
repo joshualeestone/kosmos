@@ -14,8 +14,9 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
 
 ## The call
 - A pid is never ended when it is this process or the one that started it (process.pid, process.ppid). The stop fails
-  with its reason instead of taking the board down. Only a DIRECT hit is refused: a stale pid naming an ancestor would
-  still reach this process through /T (an ancestor walk was not built; the note would show such a case).
+  with its reason instead of taking the board down. Only a DIRECT pid match is refused. taskkill /T follows recorded
+  parent pids without checking creation times, so a pid (stale or current) that is an ancestor, or that equals the
+  recorded parent of something above this process, can still reach it. No ancestor walk was built; the note shows it.
 - The callers in remove.js keep only whether the stop worked, so the person sees an ordinary "could not stop" and the
   reason goes to the board log. Threading the reason to the person is not done here; that half of the card's done-when
   ("a sentence the person can act on") stays open.

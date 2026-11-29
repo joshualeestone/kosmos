@@ -282,8 +282,9 @@ function finishKill(r, pid, sessionId) {
    its host conhost was gone, so it left (win32orphan). The pid ended here comes from the list of running agents, and
    taskkill /T ends a pid and everything recorded as its child; Windows reuses pids. So a pid is never ended when it is
    this process or the process that started it, and every real end is noted in the board log (win32-logs), so the next
-   loss names the pid that was ended just before it. Only a DIRECT hit is refused: a stale pid naming an ancestor of
-   this process would still take it down through /T, and the note is what would show that. The callers in remove.js
+   loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
+   parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
+   this process, or that equals the recorded parent of something above it, can still reach it; the note shows that. The callers in remove.js
    keep only whether the stop worked, so the reason reaches the board log, not the person. `ownPids` and `note` are
    seams; production reads the real ones, and writes a note only where a real taskkill may run (#1598's gate).
    Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
@@ -296,7 +297,7 @@ function setNote(fn) { noteFn = typeof fn === 'function' ? fn : null; }
 function note(text) {
   try {
     if (noteFn) { noteFn(text); return; }
-    if (process.platform === 'win32' && liveExec.liveExecutionAllowed()) require('./win32boardwatch').boardLogNote(text);
+    if (process.platform === 'win32' && liveExec.liveExecutionAllowed() && !liveExec.inTestRun()) require('./win32boardwatch').boardLogNote(text);
   } catch { /* the note is a courtesy: it never changes what the stop does */ }
 }
 function isOwn(pid) {
@@ -312,10 +313,14 @@ function refuseOwn(pid, sessionId) {
 }
 /* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
    stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
-function taskkillSaid(r) {
-  if (r && r.code === 128) return 'no such process';
-  if (/not found|no running instance/i.test((r && r.out) || '')) return 'no such process';
-  return r && r.ok ? 'ended it' : 'failed';
+function taskkillSaid(r, pid) {
+  /* Anchored to OUR pid: with /T a child that left during the kill prints its own "no running instance" line beside
+     the SUCCESS lines, and that must not read as the stale-pid sign. */
+  const out = String((r && r.out) || '');
+  if ((r && r.ok) || new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
+  if (r && r.code === 128 && !/SUCCESS/i.test(out)) return 'no such process';
+  return 'failed';
 }
 function noteEnd(pid, sessionId, result, dryRun, said) {
   if (dryRun) return result;   // nothing was ended, so there is nothing to note
@@ -328,7 +333,7 @@ function noteEnd(pid, sessionId, result, dryRun, said) {
 function killAndForget(pid, sessionId) {
   if (isOwn(pid)) return refuseOwn(pid, sessionId);
   const r = run(['/PID', String(pid), '/T', '/F']);
-  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun), taskkillSaid(r));
+  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun), taskkillSaid(r, pid));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The
@@ -342,7 +347,7 @@ function* endSteps(name, opts) {
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
   const said = require('./win32job').win32StepResult(r);
-  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(said));
+  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(said, found.pid));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
