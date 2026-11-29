@@ -53,9 +53,8 @@ const HOOK_EVENTS = Object.freeze([
    control). Anchored, so a tool whose name merely contains these does not start the bridge.
    kosmos#8348: on win32 too, in the same unquoted `<node> <bridge>` form the lifecycle hooks already run there (#4010,
    measured under Git Bash, powershell.exe and cmd). The bridge's Windows arm (keepRequestFor) resolves a Windows path and
-   refuses a UNC or device one. What was never measured is a REAL Windows grok's payload: the card names that one check.
-   If the payload differs, the bridge finds no file_path and sends nothing, and grok goes on with the edit (grok lets a
-   hook that prints nothing, or times out, through), so the cost of being wrong is today's state, no keep. */
+   refuses a UNC or device one. Not measured on a REAL Windows grok: its payload, and what it does with a tool hook that
+   fails to start. kosmos#8348 names that check. */
 const TOOL_EVENT = 'PreToolUse';
 const TOOL_MATCHER = '^(search_replace|write)$';
 /* The dedup key: any command containing this stem is "ours". Same doctrine as
