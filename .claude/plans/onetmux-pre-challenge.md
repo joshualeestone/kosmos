@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: onetmux
-diff_hash: a484705bc65e2bcae535c7ab68b41af1c7edd29cdde00a9c228362445c256837
-validation: full local validation of ddd05fbf73 through queued-heavy (node 32,316 tests 0 fail; shell shards 1-4 green); later commits add only plan files
+diff_hash: d6222361110d4ac6750a3683635b8a7a7c8646e99c6ba9d1954402174a70ff24
+validation: full local validation of ddd05fbf73 (node 32,316 tests 0 fail; shell shards 1-4 green). After it, one table entry in tools/windows-tests.js (ALL_SKIP_OK, the Windows runner required it): the 29 test files that name windows-tests ran, 632 tests 0 fail; CI runs the full suite
 subdir_audit: passed
 timestamp: 2026-11-29T22:38:24Z
 iterations: 1
@@ -24,3 +24,6 @@ converged: true
 
 #### Mutation
 - remove.js defaultTmux routed through create.binPaths (the change the card asked for): the post-switch test reds and the pre-switch test stays green, as it should (measured twice, before and after the review fixes).
+
+#### After validation
+- Windows shard 3 on PR #9434 reddened: a file whose every test skips on Windows must be listed in ALL_SKIP_OK with its skipOnWin32 reason. Added (d6206014b6); windows-tests-1777's reason check and the 29 files naming windows-tests are green.
