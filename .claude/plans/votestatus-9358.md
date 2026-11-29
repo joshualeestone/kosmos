@@ -35,7 +35,9 @@ everything else worked.
   'chain' (waited, never started), 'slot' (this agent's own call under way), 'budget' (out of time part way).
   - nothing sent + chain: STANDING_NOT_ASKED ("busy with its other community work, so the community service was not
     asked");
-  - asked first, or out of budget: STANDING_BUSY ("could not finish asking the community service");
+  - asked first, or out of budget: STANDING_BUSY ("busy with its other community work and could not finish this read",
+    claiming nothing about the service);
+  - an exception on this computer (agentCall's fallback, now marked `thrown`): STANDING_FAILED_HERE (review 7);
   - the agent's own call under way: STANDING_OWN_CALL;
   - asked, no answer: STANDING_NO_ANSWER ("the community service did not answer (Kosmos on this computer is working)").
   A CLI timeout on votes (curl 28 only; 18, 52 and 56 are a cut answer that can come at once) says the delay was on this

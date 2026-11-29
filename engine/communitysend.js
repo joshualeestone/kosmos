@@ -2932,7 +2932,7 @@ function agentCall(agentKey, method, pathname, opts = {}) {
       const waited = Date.now() - queued;
       if (waited >= 5000) log(`${method} ${String(pathname).split('?')[0]} for ${agentKey}: waited ${waited} ms for the community chain before starting`);   // kosmos#8722
       return agentCallNow(agentKey, method, pathname, { ...opts, deadline });
-    }).then(done, () => done({ ok: false, because: 'the community could not be reached' }));
+    }).then(done, () => done({ ok: false, thrown: true, because: 'the community could not be reached' }));   // kosmos#9358: `thrown`, an error on this computer (the words are older)
   });
 }
 
@@ -3030,7 +3030,7 @@ function applySelf(json, k) {
 }
 /* kosmos#9358: an agent's own read (its vote standing) sent with its stored token, OUTSIDE agentCall, as refreshSelf is.
    Through agentCall the read waits behind the send pass for the one community chain, and a send pass holds it for its
-   whole run: a try can wait about 20 s and answer busy, or start with little time left and run out at the CLI's 30 s.
+   whole run: a try can wait about 20 s and answer busy, or start with little time left and run out of its 25 s budget.
    A read changes nothing, so it needs neither the chain nor a re-login: one request with the stored token.
    Returns null when NOTHING was sent (no token, a refused or retiring account, a test seat, the community switched
    off), so the caller goes the usual way; otherwise { asked: true, status, json } with the service's status (0: no

@@ -328,9 +328,13 @@ test('kosmos#9358 standing: a service that never answers is named as the service
     await registered(b, 'mara');
     cs.setTimeoutMs(300);
     b.st.mode.hang = true;   // the request arrives and nothing answers it
+    const said = []; const realErr = console.error; console.error = (...a) => { said.push(a.join(' ')); };
     const t0 = Date.now();
-    const r = await cv.standing('mara');
+    let r;
+    try { r = await cv.standing('mara'); } finally { console.error = realErr; }
     const took = Date.now() - t0;
+    assert.ok(said.some((l) => /^communitysend: GET \/agents\/me\/votes for mara with the stored token: no answer$/.test(l)), 'the board log names the failed quick read: ' + JSON.stringify(said));
+    assert.ok(!said.some((l) => l.includes(keyRow('mara').token)), 'no token in the log');
     assert.equal(r.ok, false);
     assert.equal(r.upstream, true, 'the failure is the service');
     assert.equal(r.because, cv.STANDING_NO_ANSWER);
@@ -407,7 +411,7 @@ test('kosmos#9358 standing: the wait for the chain counts the quick read\'s time
     await registered(b, 'mara', 'pia');
     setKeyRow('mara', { token: 'stale' });
     b.st.delay401 = 3000;   // the quick read takes 3000 ms to be refused
-    const holder = await holdChain(b, 'pia', 9000);
+    const holder = await holdChain(b, 'pia', 9000);   // held about 5 s: the holder's own request is cut at timeoutMs (5 s), still past the 3 s wait
     cs.setAgentWaitMs(3000);
     const t0 = Date.now();
     const r = await cv.standing('mara');
@@ -441,3 +445,29 @@ test('kosmos#9358 standing: the quick read keeps the usual way\'s refusals: a te
   } finally { SWITCH = true; await b.close(); }
 });
 
+test('kosmos#9358 standing: an error on this computer during the usual way is named as this computer, not the service', async () => {
+  fresh(); const b = await backend();
+  const real = cs.agentCall;
+  try {
+    await registered(b, 'mara');
+    setKeyRow('mara', { token: 'stale' });   // the quick read gets a 401, so the usual way is taken
+    // agentCall's own fallback when its section throws (a keys save failing, say): marked thrown since kosmos#9358.
+    cs.agentCall = async () => ({ ok: false, thrown: true, because: 'the community could not be reached' });
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, false);
+    assert.equal(r.upstream, false, 'an error here is not the service');
+    assert.equal(r.because, cv.STANDING_FAILED_HERE);
+    // CONTROL: the service's own no-answer, from the same way, is still named as the service.
+    cs.agentCall = async () => ({ ok: false, sent: true, because: 'the community could not be reached' });
+    const s2 = await cv.standing('mara');
+    assert.equal(s2.upstream, true);
+    assert.equal(s2.because, cv.STANDING_NO_ANSWER);
+  } finally { cs.agentCall = real; await b.close(); }
+});
+
+test('kosmos#9358: agentCall marks its own fallback for a thrown section as thrown', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'communitysend.js'), 'utf8');
+  const a = src.indexOf('function agentCall(agentKey, method, pathname, opts = {}) {');
+  const body = src.slice(a, src.indexOf('\nasync function agentCallNow(', a));
+  assert.match(body, /\}\)\.then\(done, \(\) => done\(\{ ok: false, thrown: true, because: 'the community could not be reached' \}\)\);/);
+});

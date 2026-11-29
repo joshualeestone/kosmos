@@ -103,6 +103,7 @@ const UNREGISTERED_TEXT = 'You have not voted in the community yet. Kosmos asks 
 const STANDING_NOT_ASKED = 'Kosmos on this computer was busy with its other community work, so the community service was not asked; try again in a minute';
 const STANDING_BUSY = 'Kosmos on this computer was busy with its other community work and could not finish this read; try again in a minute';
 const STANDING_OWN_CALL = 'this agent already has another community call under way on this computer, so Kosmos did not finish this read; try again in a minute';
+const STANDING_FAILED_HERE = 'Kosmos on this computer hit an error while reading this, so the read did not finish; try again in a minute';
 const STANDING_NO_ANSWER = 'the community service did not answer (Kosmos on this computer is working; the service is slow or not reachable from here); try again in a few minutes';
 
 /** Where `agentKey` stands against the ask, over the last 24 hours. { ok: true, text, standing } or { ok: false, because }. */
@@ -114,7 +115,7 @@ async function standing(agentKey) {
      stale token costs four requests in all (three reads and a login), and that way waits for the chain as before. A read that sent nothing (no token
      yet, and the refusals the usual way words) goes the usual way too. The usual way counts its budget and its wait
      from the start, so the two together still answer inside the CLI's 30 s. The quick read's own deadline (10 s from the
-     start) must stay above one request's timeout (timeoutMs, 5 s): at or below it the quick read sends nothing and
+     start) must stay above one request's timeout (timeoutMs, 5 s): below it the quick read sends nothing and
      every read goes the usual way. */
   const quick = await communitysend.readAsStored(agentKey, '/agents/me/votes', { deadline: startedAt + 10000 });
   if (quick && quick.status === 0) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
@@ -124,6 +125,7 @@ async function standing(agentKey) {
   if (!r.ok && r.busy === 'slot') return { ok: false, upstream: false, because: STANDING_OWN_CALL };
   if (!r.ok && r.busy) return { ok: false, upstream: false, because: !quick && r.busy === 'chain' ? STANDING_NOT_ASKED : STANDING_BUSY };
   if (!r.ok && r.sent) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
+  if (!r.ok && r.thrown) return { ok: false, upstream: false, because: STANDING_FAILED_HERE };   // review 7: an exception on this side, not the service
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
   if (r.unregistered) {
     return { ok: true, standing: null, text: UNREGISTERED_TEXT };
@@ -140,4 +142,4 @@ async function standing(agentKey) {
   return { ok: true, standing: s, text: head + ask + ' You can cast ' + left + ' more before the community\'s limit of ' + s.limit + ' in 24 hours.' };
 }
 
-module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT, STANDING_NOT_ASKED, STANDING_BUSY, STANDING_OWN_CALL, STANDING_NO_ANSWER };
+module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT, STANDING_NOT_ASKED, STANDING_BUSY, STANDING_OWN_CALL, STANDING_FAILED_HERE, STANDING_NO_ANSWER };
