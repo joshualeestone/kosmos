@@ -35,7 +35,9 @@ delete process.env.CLAUDE_CONFIG_DIR;
 
 const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
-for (const b of [CLAUDE_BIN, TMUX_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+fs.writeFileSync(TMUX_BIN, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+// kosmos#9262: the Claude stand-in through runnerstub, so Windows can run it too (a .cmd beside it)
+require('./test-support/runnerstub').writeRunnerStub(BIN, 'claude');
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = CLAUDE_BIN;
 
 const PANES = nodePath.join(SANDBOX, 'panes.txt');
@@ -66,11 +68,18 @@ const DIALOG = [
   '  Enter to confirm · Esc to cancel',
 ].join('\n');
 
+/* kosmos#9262: on Windows the running agents, for the restart's stop and its did-it-come-up look (jobfix.win32Processes:
+   the live list, taskkill, and the supervisor's state file); null elsewhere. */
+const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
+
+/* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, taskkill on Windows,
+   whose Task Scheduler and taskkill steps go to jobfixture's stand-ins (jobfix.win32Step, null off Windows). */
 let restarts = 0;
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
   if (Array.isArray(args) && args[0] === 'kill-session') restarts += 1;
-  return systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
+  if (/^taskkill(\.exe)?$/i.test(nodePath.win32.basename(String(file || '')))) restarts += 1;
+  return jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
 };
 create.setRunner(fakeRun);
 require('./engine/remove').setRunner(fakeRun);
@@ -81,6 +90,8 @@ function born(name, configDir) {
   fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, CLAUDE_BIN, TMUX_BIN, null, configDir, 'claude'), 'utf8');
   store.writeProfile(name, { provider: 'anthropic' });
   fs.writeFileSync(PANES, fleet.line({ session: name + '-discord', title: 'working' }) + '\n');
+  // kosmos#9262: on Windows a running agent is a process, which the restart finds through the table, not a pane
+  if (procs) { procs.reset(); procs.start(name, 'claude'); }   // a fresh table per arm, so no arm reads another's agent
   return fs.realpathSync.native(create.workerDir(name)).split(nodePath.sep).join('/');
 }
 function account(label) {
@@ -98,6 +109,7 @@ test.after(() => {
   try { server.close(); } catch { /* the port is going away anyway */ }
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
+  if (procs) procs.stop();
   try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
