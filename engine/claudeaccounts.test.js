@@ -166,12 +166,12 @@ test('kosmos#9277: rewireAllStale rewrites the API-key rows of an accounts.list(
     { dir: sub, label: 'sub', apiKey: false },
     null,
   ];
-  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'linux' }), { rewired: [], busy: 0 }, 'off Windows nothing');
-  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'win32' }), { rewired: ['work'], busy: 0 });
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'linux' }), { rewired: [], busy: 0, failed: 0 }, 'off Windows nothing');
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'win32' }), { rewired: ['work'], busy: 0, failed: 0 });
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(stale, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(stale, { platform: 'win32' }));
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(theirs, 'settings.json'), 'utf8')).apiKeyHelper, 'my-vault get claude');
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(sub, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(sub, { platform: 'linux' }), 'a row that is not an API-key account is left');
-  assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0 });
+  assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0, failed: 0 });
 });
 
 test('kosmos#9277: rewireAtStart retries a busy account a minute later, with no wait, up to five more times, then says so', () => {
@@ -193,7 +193,7 @@ test('kosmos#9277: rewireAtStart retries a busy account a minute later, with no 
   // Still busy for every retry: five retries in all, then one line, and no sixth.
   for (let i = 0; i < 5; i += 1) queued.shift().fn();
   assert.equal(queued.length, 0, 'five retries and no more');
-  assert.deepEqual(lines, ['key helper: 1 API-key account(s) stayed busy; the next start tries again']);
+  assert.deepEqual(lines, ['key helper: 1 API-key account(s) could not be rewritten (busy or refused); the next start tries again']);
   // The lock goes: a new start rewrites the account at once.
   fs.rmdirSync(settings + '.lock');
   lines.length = 0;
@@ -201,6 +201,24 @@ test('kosmos#9277: rewireAtStart retries a busy account a minute later, with no 
   assert.deepEqual(lines, ['key helper: rewrote 1 API-key account(s) for Windows']);
   assert.equal(queued.length, 0);
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(dir, { platform: 'win32' }));
+});
+
+test('kosmos#9277: rewireAllStale counts an account whose rewrite threw as failed, and the rest still go', () => {
+  const bad = freshDir('fail9277a');
+  const good = freshDir('fail9277b');
+  for (const d of [bad, good]) fs.writeFileSync(nodePath.join(d, 'settings.json'), JSON.stringify({ apiKeyHelper: ca.apiKeyHelperCommand(d, { platform: 'linux' }) }));
+  // The save of the first account throws, as a disk that refuses the write would.
+  const sw = require('./securewrite');
+  const real = sw.writeSecret;
+  sw.writeSecret = (file, ...rest) => {
+    if (String(file).startsWith(bad)) throw Object.assign(new Error('refused'), { code: 'EPERM' });
+    return real.call(sw, file, ...rest);
+  };
+  try {
+    const r = ca.rewireAllStale([{ dir: bad, label: 'bad', apiKey: true }, { dir: good, label: 'good', apiKey: true }], { platform: 'win32' });
+    assert.deepEqual(r, { rewired: ['good'], busy: 0, failed: 1 });
+  } finally { sw.writeSecret = real; }
+  assert.equal(JSON.parse(fs.readFileSync(nodePath.join(bad, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(bad, { platform: 'linux' }), 'the refused account is left as it was');
 });
 
 test('kosmos#9277: server.js runs rewireAtStart at board start', () => {

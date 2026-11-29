@@ -241,16 +241,16 @@ function rewireStaleHelper(settingsPath, dir, opts) {
 
 /**
  * kosmos#9277: rewireStaleHelper over the API-key accounts of an accounts.list()
- * answer (rows with apiKey true). Returns { rewired: [label], busy }: the labels
- * rewritten, and how many were left because the lock was held. One account's
- * failure leaves the rest.
+ * answer (rows with apiKey true). Returns { rewired: [label], busy, failed }: the
+ * labels rewritten, how many were left because the lock was held, and how many
+ * threw (a save the disk refused). One account's failure leaves the rest.
  */
 function rewireAllStale(rows, opts) {
-  const out = { rewired: [], busy: 0 };
+  const out = { rewired: [], busy: 0, failed: 0 };
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || row.apiKey !== true || typeof row.dir !== 'string') continue;
     let r;
-    try { r = rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir, opts); } catch { continue; }
+    try { r = rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir, opts); } catch { out.failed += 1; continue; }
     if (r.rewired) out.rewired.push(row.label || path.basename(row.dir));
     if (r.busy) out.busy += 1;
   }
@@ -259,8 +259,8 @@ function rewireAllStale(rows, opts) {
 
 /**
  * kosmos#9277: rewireAllStale at board start, with a retry for accounts whose settings lock was held (an agent launch
- * writing its bypass consent). The first try waits 250 ms an account for the lock; a busy answer is tried again by
- * `schedule(fn, 60000)` with no wait, up to `tries` more times, and then `log` says how many stayed busy.
+ * writing its bypass consent). The first try waits 250 ms an account for the lock; a busy or refused account is tried
+ * again by `schedule(fn, 60000)` with no wait, up to `tries` more times, and then `log` says how many were left.
  * `opts`: { list, schedule, log, tries = 5, platform }. Off Windows nothing runs.
  */
 function rewireAtStart(opts) {
@@ -272,9 +272,10 @@ function rewireAtStart(opts) {
     let fixed;
     try { fixed = rewireAllStale(o.list(), { platform: plat, waitMs: retry ? 0 : 250 }); } catch { return; }
     if (fixed.rewired.length) log('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows');
-    if (!fixed.busy) return;
+    const left_ = fixed.busy + fixed.failed;
+    if (!left_) return;
     if (left > 0 && typeof o.schedule === 'function') o.schedule(() => attempt(left - 1, true), 60 * 1000);
-    else log('key helper: ' + fixed.busy + ' API-key account(s) stayed busy; the next start tries again');
+    else log('key helper: ' + left_ + ' API-key account(s) could not be rewritten (busy or refused); the next start tries again');
   };
   attempt(Number.isInteger(o.tries) ? o.tries : 5, false);
 }
