@@ -259,7 +259,7 @@ function finishKill(r, pid, sessionId) {
      close: the under-claiming direction. */
   const gone = r.ok || r.code === 128 || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    return { ok: false, because: 'we could not close it (' + String(r.out || '').trim().split('\n')[0] + ')' };
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')' };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
@@ -325,11 +325,27 @@ function refuseOwn(pid, sessionId) {
 }
 /* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
    stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
+/* kosmos#9373: the line worth quoting from a failed taskkill: the error naming OUR pid with its "Reason:" line, else
+   the first "could not be terminated" error with its reason, else the first line. With /T a child's line can come
+   first, and the cause is on the line after the error. */
+function reasonOf(text, pid) {
+  const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim());
+  const withReason = (i) => (lines[i + 1] && /^Reason:/i.test(lines[i + 1]) ? lines[i] + ' ' + lines[i + 1] : lines[i]);
+  const ours = lines.findIndex((l) => /^ERROR:/i.test(l) && new RegExp('(with PID |process ")' + Number(pid) + '\\b').test(l));
+  if (ours >= 0) return withReason(ours);
+  const any = lines.findIndex((l) => /could not be terminated/i.test(l));
+  if (any >= 0) return withReason(any);
+  return lines[0] || '';
+}
 function taskkillSaid(r, pid) {
   /* Anchored to OUR pid: with /T a child that left during the kill prints its own "no running instance" line beside
      the SUCCESS lines, and that must not read as the stale-pid sign. */
   const out = String((r && r.out) || '');
-  if ((r && r.ok) || new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  if (r && r.ok) return 'ended it';
+  /* Something in the tree could not be ended for a reason other than being gone already (access denied, say): /T did
+     not do its job, so this is a failure even when ours ended (review round 4 of kosmos#9373). */
+  if (/could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out)) return 'failed';
+  if (new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
   if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too

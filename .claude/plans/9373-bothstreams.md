@@ -14,12 +14,20 @@ is anchored to our pid, through the same taskkillSaid the note uses (review roun
 instance" (no pid; #6243 pins it as gone) is kept. A message of another shape now reads as "could not close", the
 under-claiming direction; the look-again still decides when it is read as gone.
 
+## Review round 4
+- A "could not be terminated" whose Reason is not "no running instance" (a child still alive, say access denied) is a
+  failure even when ours ended: /T did not do its job. Before this branch both paths also read that reply as a failure.
+- The reason quoted is our pid's ERROR line with its Reason line, else the first "could not be terminated" with its
+  reason, else the first line; lines split on CRLF too.
+
 ## Tests
 - failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.
 - The sync path with that output notes "no such process", as the async path does.
-- Ours ended while a child had left (exit 1): both paths read it as gone.
-- A child gone while ours was denied: not read as ours gone. With the look-again answering "alive", the old code also
-  failed the stop; what tells them apart is the reason it gives (ours, not "still running").
+- Ours ended while a child had left (exit 1): both paths read it as gone (the async half also passed before this
+  branch; the sync half is the one that tells them apart).
+- Ours ended but a child could not be (access denied): a failure on both paths, quoting the child's reason.
+- A child's line first: the reason quoted is ours with its Reason line.
+- A child gone while ours was denied: a failure, quoting ours.
 - A mutant keeping stdout only fails both.
 
 ## Not covered

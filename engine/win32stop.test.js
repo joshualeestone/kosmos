@@ -430,4 +430,28 @@ test('kosmos#9373: a "not found" that names no pid, with no 128, is not read as 
   assert.equal(r.ok, false);
   assert.match(r.because, /^we could not close it \(ERROR: The process not found\.\)$/);
 });
+test('kosmos#9373: ours ended but a child could not be (access denied): a failure, quoting the child\'s reason', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const stdout = 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.';
+  const stderr = 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: Access is denied.';
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput({ stdout, stderr }), code: 1 }));
+  const r = win32stop.end('pigeonpete');
+  assert.equal(r.ok, false, 'a tree kill that left a live child read as a clean stop');
+  assert.equal(r.because, 'we could not close it (ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated. Reason: Access is denied.)');
+  const steps = win32stop.endSteps('pigeonpete');
+  steps.next();
+  assert.equal(steps.next({ ok: false, code: 1, stdout, stderr }).value.ok, false, 'the async path read it as a clean stop');
+});
+test('kosmos#9373: the reason quoted is OUR pid\'s error with its Reason line, even when a child\'s line comes first', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => true);
+  const stderr = 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.\r\nERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: Access is denied.';
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput({ stderr }), code: 1 }));
+  assert.equal(win32stop.end('pigeonpete').because, 'we could not close it (ERROR: The process with PID 4242 (child process of PID 9) could not be terminated. Reason: Access is denied.)');
+});
 
