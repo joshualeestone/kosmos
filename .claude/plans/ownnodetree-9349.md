@@ -11,8 +11,8 @@ tools.run-tests-winleak-9278.test.js gains two arms that run everywhere: a runne
 not a process older than its recorded parent (a reused pid), a child of a runner the snapshot does not show, a
 malformed row, or an unrelated process; and a control where the reused-pid row is made younger and is then taken.
 Rules mutated out, each turning an arm red: the age rule (a parent newer than its child is no parent), its boundary
-(a child started at its parent's tick IS taken: <= not <), a runner missing from the snapshot, and the numeric pid and
-age fields. The numeric ticks check is guarded too: a runner whose own ticks are not a number would otherwise read as 0 and take
+(a child started at its parent's tick IS taken: <= not <), a runner missing from the snapshot, the numeric pid field,
+and the numeric age-in-seconds field (column 3, which may be negative: -1 is taken). The numeric ticks check is guarded too: a runner whose own ticks are not a number would otherwise read as 0 and take
 any older process holding a reused pid as its child (runner 400 in the fixture). The numeric parent check needs no arm:
 a non-numeric parent can never equal a runner or a taken pid, so removing it changes nothing (measured with mutants).
 The arms also check each row's columns (pid, start ticks, command line), which the caller's second look reads. Writing the arm also showed the new function's first comment claimed
