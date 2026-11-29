@@ -918,6 +918,15 @@ const MAC_STEPS = {
  * session name on a Mac, and on win32 the recorded name `win32roster` emits.
  * Neither arm reconstructs the other's identifier.
  */
+/* The tmux a removal or a restart runs when its caller names none: connect.tmuxBinPath, the one derivation sign-in
+   already uses. On the Mac and Windows that is AGENT_WORKFORCE_TMUX_BIN, else Homebrew's path, exactly as before. On
+   Linux it was the same Homebrew path, which no Linux box has: a board started without the variable (a dev
+   `node server.js`) answered every restart of a running agent with "could not close its window" (#9405's diag). On
+   Linux the variable is used when it is runnable, else create's Linux picker (PATH and the usual folders), else a bare
+   `tmux`. Required at call time: connect requires create, which requires this module. */
+function defaultTmux(platform) {
+  return require('./connect').tmuxBinPath(platform || process.platform);
+}
 function sessionOps(platform, tmuxBin) {
   if ((platform || process.platform) === 'win32') {
     return {
@@ -929,7 +938,7 @@ function sessionOps(platform, tmuxBin) {
       endSteps: function* (session) { const r = yield* win32stop.endSteps(session); return Boolean(r && r.ok); },
     };
   }
-  const tmux = tmuxBin || process.env.AGENT_WORKFORCE_TMUX_BIN || '/opt/homebrew/bin/tmux';
+  const tmux = tmuxBin || defaultTmux(platform);
   /* #6173: one body as steps (each tmux call yielded), driven synchronously for `end`. */
   function* endSteps(session) {
     // ⚠️ `=`-anchored, and the exit code carried: tmux answers 1 for a session
@@ -1706,7 +1715,7 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
    * split as everywhere else in this feature: act on `clean`, speak `shown`.
    */
   const shown = intent.label || intent.name;
-  const tmux = tmuxBin || process.env.AGENT_WORKFORCE_TMUX_BIN || '/opt/homebrew/bin/tmux';
+  const tmux = tmuxBin || defaultTmux(platform);
   const steps = [];
   /* ⚠️ THE PLATFORM IS INJECTED, NOT READ, for the reason create.js states at its
      own win32 branch: a hard read of `process.platform` cannot be asserted from
