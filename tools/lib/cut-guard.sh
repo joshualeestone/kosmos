@@ -1806,8 +1806,8 @@ _kosmos_old_qh_waiter_live() {
 # file is trimmed only past 500 lines, back to 400 plus the partners of the ids kept (at most two lines each; a log
 # whose tail is 400 different ids can stay past 500 for a few hundred appends, each a rewrite of milliseconds); a writer waits up to about 10 s;
 # a lock is broken only when its holder is gone, or past 300 s, or with no pid yet past 10 s (see _kosmos_beside_stale). A
-# writer that still has not got it writes a pending file instead (#9139 follow-up, below) and skips the trim; it falls
-# back to an unlocked append only if mktemp fails (a lost line costs less than a CI step that waits).
+# writer that still has not got it writes a pending file instead (#9139 follow-up, below) and skips the trim. Since
+# kosmos#9362 it never writes the log without the lock: an unlocked append could be dropped by a trim's rename.
 # Review 3: GNU stat first. GNU `stat -f` means "file system": it prints lines of text and THEN fails, so a BSD-first
 # fallback fed text into the arithmetic and bash dropped the whole call on Linux (as launchagent-leak-guard.sh:27
 # already orders it; BSD stat rejects -c at once). A stale lock is broken in place by one breaker at a time (the
@@ -1923,14 +1923,30 @@ kosmos_note_beside_run() {
   # half-made (it would remove it with the line still to come).
   # The name from mktemp, not $$.$RANDOM: $$ is the PARENT's pid in a ( ) & subshell, so twenty writer subshells shared
   # it, and two could choose the same name and the second mv overwrote the first's line (299 of 300, measured).
-  local out="$f"; [ "$got" = 1 ] || out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out="$f"
+  # kosmos#9362: and a writer WITHOUT the lock never writes the log. A mktemp that failed and returned (a full disk,
+  # too many open files) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
+  # line from the log with no pending copy anywhere: a true loss. A failed FORK for a $( ) does not return: bash retries
+  # it and then ends the shell (measured on bash 3.2 here and 5.3 on ubuntu-latest, run 46229357969, for a substitution;
+  # other forks not measured), so that writer's later lines are never written at all. The fallback name is made with no fork (BASHPID and
+  # RANDOM are the shell's own; bash 3.2 has no BASHPID, and then $$, the parent's pid in a ( ) & writer, so the two
+  # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met (a
+  # fold taking the file while the second append is open could still miss that one line: both mktemps failing and a
+  # name collision, together).
+  local out="$f"
+  if [ "$got" != 1 ]; then
+    out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out=""
+    [ -n "$out" ] || out="$f.pending-tmp.${BASHPID:-$$}-${RANDOM}-${RANDOM}"
+  fi
   # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
   if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$out"; } 2>/dev/null || true
   else { printf 'E %s %s\n' "$id" "$now" >> "$out"; } 2>/dev/null || true; fi
   # The pending name keeps mktemp's unique suffix, and mv -n never replaces another writer's file.
   # Review 3: every step || true: a fold that took this temp file first (it is past 60 s on a stalled writer) made mv
   # fail, and under the caller's errexit that ended the caller. The line is in the log already then.
-  [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; [ -e "$out" ] && { { cat "$out" >> "$f"; rm -f "$out"; } 2>/dev/null || true; }; true; }
+  # kosmos#9362: an mv that fails with the temp file still there (a name already taken, a full disk) leaves it where it
+  # is: the next lock holder folds a pending-tmp file past 60 s, and the reader reads pending-tmp files meanwhile. It
+  # used to append it to the log unlocked (the same loss as above).
+  [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; true; }
   if [ "$got" = 1 ]; then
     local pf
     # Each pending file is CLAIMED by a rename to a name of this fold's own before it is read, so if two folds ever run
@@ -1984,7 +2000,7 @@ kosmos_note_beside_run() {
 kosmos_beside_runs_since() {
   local f t0="${1:-0}" now omax what id st en sr er; f="$(_kosmos_marker_dir)/beside-runs.log"; now="$(date +%s)"
   # Review 1: pending lines count while the log does not exist yet too.
-  [ -r "$f" ] || ls "$f".pending.* >/dev/null 2>&1 || ls "$f".folding.* >/dev/null 2>&1 || return 0   # each alone: ls fails if ANY argument is missing
+  [ -r "$f" ] || ls "$f".pending.* >/dev/null 2>&1 || ls "$f".folding.* >/dev/null 2>&1 || ls "$f".pending-tmp.* >/dev/null 2>&1 || return 0   # each alone: ls fails if ANY argument is missing
   case "$t0" in ''|*[!0-9]*) t0=0 ;; esac
   omax="${KOSMOS_BESIDE_OPEN_MAX_S:-7200}"; case "$omax" in ''|*[!0-9]*) omax=7200 ;; esac
   # awk picks the overlapping runs (tab-separated: what, id, start, end or "-"); the times are formatted below, since
@@ -1999,7 +2015,11 @@ kosmos_beside_runs_since() {
   # largest end per id).
   # Review: three reads in turn, each glob expanded after the one before was read (one cat expanded both first, so a
   # claim between the expansion and the read hid the line).
-  { { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk -v t0="$t0" -v now="$now" -v omax="$omax" '
+  # kosmos#9362: and the pending-tmp files, first: a writer whose rename failed leaves its line there until a fold past
+  # 60 s. Each holds a writer's printf'd line (two, in the rare case two writers met on one fallback name); a short line
+  # is one write, so a read during it sees all of it or none (a short write on a full disk could cut an epoch short,
+  # which reads as an older time). A line read twice (folded meanwhile) is harmless to this order-independent awk.
+  { { cat "$f".pending-tmp.* 2>/dev/null || true; }; { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk -v t0="$t0" -v now="$now" -v omax="$omax" '
     # Review 3: ORDER-INDEPENDENT (folded lines arrive in any order): the newest start and the largest end per id; a run
     # has ended only if that end is at or after that start. Epochs more than a day ahead are malformed and skipped.
     ($1 == "S" || $1 == "E") && ($3 !~ /^[0-9]+$/ || $3 + 0 > now + 86400) { next }
