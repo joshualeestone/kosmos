@@ -46,12 +46,13 @@ function job(name, bin, model, runner = 'codex') {
    person's Codex version only for the path the fixture names, so a read under a wrong key throws instead of passing.
    `calls` counts every read, for the test that a Claude job asks nothing. */
 let calls = 0;
+const versionAsked = [];   // every path the version read was asked about
 function withCodex(answer, installing, fn, versions, realVersionRead) {
   const v = Object.assign({ theirs: '0.149.1', pin: '0.169.0' }, versions);
   const saved = { rb: runners.resolveBin, inst: runners.installing, lv: runners.legacyCodexVersion, iv: runners.installedVersion };
   runners.resolveBin = (p) => { calls += 1; if (p !== 'openai') throw new Error(`resolveBin asked for ${p}`); return answer; };
   runners.installing = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installing asked for ${p}`); return installing === true; };
-  if (!realVersionRead) runners.legacyCodexVersion = (bin) => { calls += 1; if (bin !== NPM) throw new Error(`version asked for ${bin}`); return v.theirs; };
+  if (!realVersionRead) runners.legacyCodexVersion = (bin) => { calls += 1; versionAsked.push(bin); if (bin !== NPM) throw new Error(`version asked for ${bin}`); return v.theirs; };
   runners.installedVersion = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installedVersion asked for ${p}`); return v.pin; };
   try { return fn(); } finally { runners.resolveBin = saved.rb; runners.installing = saved.inst; runners.legacyCodexVersion = saved.lv; runners.installedVersion = saved.iv; }
 }
@@ -102,6 +103,22 @@ test('CONTROLS: no managed Codex, a stale one, one still installing, an override
   runners.resolveBin = () => { throw new Error('boom'); };
   try { assert.equal(create.setModel(n, 'gpt-6-astra', { platform: PLAT }).outcome, 'created'); } finally { runners.resolveBin = rb; }
   assert.equal(create.readJob(n).claude, NPM);
+});
+
+test('the provider-switch route\'s state: a job just pointed at a STALE managed Codex keeps it, and a relative job is never read', { skip: WIN }, () => {
+  // server.js runs setProvider (binPaths -> resolveBin as it comes, a stale managed Codex included), then setModel.
+  const n = 'mp9421-provider-stale';
+  job(n, MANAGED, 'gpt-5.6-sol');
+  const stale = { bin: MANAGED, present: true, managed: true, stale: true, overridden: false };
+  assert.equal(withCodex(stale, false, () => create.setModel(n, 'gpt-6-astra', { platform: PLAT })).outcome, 'created');
+  assert.equal(create.readJob(n).claude, MANAGED);
+  // A job naming a bare `codex`: kept, and its version is never asked (the stub throws on any path but NPM).
+  const r = 'mp9421-relative-job';
+  job(r, 'codex', 'gpt-5.6-sol');
+  versionAsked.length = 0;
+  assert.equal(withCodex(PINNED, false, () => create.setModel(r, 'gpt-6-astra', { platform: PLAT })).outcome, 'created');
+  assert.equal(create.readJob(r).claude, 'codex');
+  assert.deepEqual(versionAsked, [], 'a relative path is never read for a version');
 });
 
 test('a Claude job\'s model switch never asks for or writes the Codex runner', { skip: WIN }, () => {

@@ -80,3 +80,12 @@ no managed, no absolute, no runner check.
   turn the sweep off. Measured: managedRoot returns the env value as given, so the managed bin would be relative,
   and pointing a job at it would run the wrong program from the agent's folder. Refusing it is right.
 - NITs taken: a long line wrapped; one clause on which platform each read uses; the override row renamed.
+
+## Review round 7 (opus)
+- WARNING, real: the version was read off a job's path even when relative (the sweep reads only absolute ones).
+  Now an absolute-path guard; a relative job keeps its path and its version is never asked (tested).
+- WARNING: the provider-switch route (setProvider writes resolveBin as it comes, then setModel) had no row. Added
+  its state: a job just pointed at a STALE managed Codex keeps it. setProvider itself needs account fixtures; the
+  row tests what it leaves behind.
+- NITs not taken: the lazy-require wording, the mixed null return of the exported helper, test placement, a wrapped
+  literal.

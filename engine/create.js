@@ -3474,6 +3474,9 @@ function codexRunnerForSwitch(job, platform) {
     // Required here, not at the top: only a Codex job's switch needs it. A failed require keeps the job's path.
     const pin = require('./runnerrestart').pinnedState(runners);
     if (!pin || job.claude === pin.bin) return job.claude;
+    // Only an absolute path is read for a version, as the sweep does: a bare name would resolve against the board's
+    // own folder. A relative job keeps its path.
+    if (typeof job.claude !== 'string' || !path.isAbsolute(job.claude)) return job.claude;
     const theirs = runners.legacyCodexVersion(job.claude);
     if (theirs && runners.olderVersion(theirs, pin.version)) return pin.bin;
   } catch { /* keep the job's own path */ }
