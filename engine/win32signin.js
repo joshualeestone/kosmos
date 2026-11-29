@@ -450,11 +450,15 @@ function browserOpenCommand(link, env) {
 
 /** Open a link in the default browser, outside this process tree. Never throws. */
 function openInDefaultBrowser(link) {
-  try {
-    const child = spawn(...browserOpenCommand(link));
-    child.on('error', () => { /* the page's own link is the fallback */ });
-    child.unref();
-  } catch { /* the page's own link is the fallback */ }
+  // kosmos#8369: the person's environment is read first, without blocking the board; browserOpenCommand then finds it
+  // cached (childenv.winPersonEnvAsync never rejects).
+  childenv.winPersonEnvAsync(process.env).then(() => {
+    try {
+      const child = spawn(...browserOpenCommand(link));
+      child.on('error', () => { /* the page's own link is the fallback */ });
+      child.unref();
+    } catch { /* the page's own link is the fallback */ }
+  });
 }
 
 /* Seams. With the spawn seam set and these not, nothing is opened and netstat is not run. */

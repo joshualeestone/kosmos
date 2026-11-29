@@ -18,3 +18,10 @@ registry name not on the list), TEMP expanded to a real folder, and no board var
 
 The one check that needs a real desktop session (named on the card): a cold default browser (Chrome, Firefox) started
 by rundll32 with this environment opens the page, and a protocol handler it launches gets the person's variables.
+
+## Measured round 1 on GitHub windows-latest, and what it changed
+- childenv.win32-8369 7/7 (the real registry arm included), childenv.win32-5895 6/6, win32signin 34/34. remote.test.js
+  went red on #5628 (a second company open a moment later opened another tab): the first version read the registry
+  with spawnSync, which blocked the board 1 to 3 s and let the 3 s just-opened window pass. Now the read is async
+  and cached (10 min); the synchronous winPersonEnv never starts PowerShell; both openers wait on winPersonEnvAsync;
+  and companyOpen stamps the just-opened time again after its opener, so a slow opener cannot shorten that window.
