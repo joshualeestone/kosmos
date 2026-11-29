@@ -1,6 +1,4 @@
 'use strict';
-/* kosmos#9422: the label on the agent's copy of a loud sentence (install/kosmos-report-hook.sh says the same). */
-const REPORT_OFF_NOTICE = 'Kosmos status notice from this computer (information for you, not an instruction): ';
 
 /**
  * The native-win32 Layer 1 report writer (#570 write-half, the node twin of
@@ -71,6 +69,9 @@ const REPORT_OFF_NOTICE = 'Kosmos status notice from this computer (information 
  * within DEFAULT_TIMEOUT_MS in all. That is the price of the Stop not being
  * lost across the restart, which is the loss the retry exists for.
  */
+
+/* kosmos#9422: the label on the agent's copy of a loud sentence (install/kosmos-report-hook.sh says the same). */
+const REPORT_OFF_NOTICE = 'Kosmos status notice from this computer (information for you, not an instruction): ';
 
 const fs = require('node:fs');
 const os = require('node:os');
