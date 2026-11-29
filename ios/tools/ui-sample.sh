@@ -297,7 +297,9 @@ show_new() {
   [ "$now" -gt "$shown" ] || return 0
   sed -n "$((shown + 1)),${now}p" "$log" | case_lines
   shown=$now
-  echo "$shown" > "$work/follow.at"   # the follower runs in its own process, so its progress is kept here
+  # The follower runs in its own process, so its progress is kept here; written whole (a temp file, then mv), so a kill
+  # mid-write never leaves the drain an empty count (review 1).
+  echo "$shown" > "$work/follow.at.new" && mv -f "$work/follow.at.new" "$work/follow.at"
 }
 follow() { while :; do show_new; sleep "${UI_SAMPLE_FOLLOW_SECS:-5}"; done; }
 follow &
@@ -315,10 +317,11 @@ fi
 rc=$?
 # kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
 kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null; follower=""
-# A kill between its print and its note can repeat a few lines; never lose one.
-shown="$(cat "$work/follow.at" 2>/dev/null || echo 0)"
+# A kill between its print and its note can repeat a few lines, or print them just after the drain's; never lose one.
+shown="$(cat "$work/follow.at" 2>/dev/null)"
+shown="${shown:-0}"
 show_new
-
+# kosmos#8993: where the tested app is, for the failure notes below (they read its bundle id): the shared products, or
 # the folder this run built into.
 if [ -n "$run_file" ]; then appdir="$(dirname "$run_file")"; else appdir="$work/dd/Build/Products"; fi
 # kosmos#7609: a failed test gets one more try, because this job runs on GitHub's slower runners and waits run out there. So a test
