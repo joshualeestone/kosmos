@@ -3472,7 +3472,6 @@ function codexRunnerForSwitch(job, platform) {
     // Required here, not at the top: only a Codex job's switch needs it. A failed require keeps the job's path.
     const pin = require('./runnerrestart').pinnedState(runners);
     if (!pin || job.claude === pin.bin) return job.claude;
-    // pin.version is the managed tree's version on disk; ready means it is not stale, so it is the pin's.
     const theirs = runners.legacyCodexVersion(job.claude);
     if (theirs && runners.olderVersion(theirs, pin.version)) return pin.bin;
   } catch { /* keep the job's own path */ }

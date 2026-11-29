@@ -5,7 +5,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * kosmos#9421: a MODEL switch rewrites a Codex agent's launch job, and the switch restarts it on the program that job
  * names. Once Kosmos's pinned Codex is installed (resolveBin answers the managed Codex, present, not stale, not
  * installing), the switch writes THAT program, but only for a job whose own Codex reads OLDER than the pin, so a switch
- * to a model that older Codex refuses lands on the pin. Every other case keeps the job's own path. Tested on a real launch job (test-support/jobfixture), read back with
+ * to a model that older Codex refuses lands on the pin. Every other case keeps the job's own path. Tested on a real
+ * launch job (test-support/jobfixture), read back with
  * create.readJob, which is what the supervisor runs.
  */
 

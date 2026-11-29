@@ -36,7 +36,8 @@ Removed in flight: an `overridden !== true` check that could never fire (every o
   equal and unreadable versions are controls.
 - WARNING: the comment claimed parity with binPaths, which takes resolveBin unconditionally. Rewritten: this rule is
   stricter, on purpose.
-- NITs taken: resolveBin gets the platform; one clause says why Windows is excluded; the Claude-job test counts calls
+- NITs taken: one clause says why Windows is excluded (the platform passed to resolveBin then was later dropped:
+  round 3's shared pinnedState reads the host's, and the win32 guard runs first); the Claude-job test counts calls
   (0); the Windows test now uses the path that moves off Windows, so only the Windows rule holds it (that mutant was
   green before).
 Mutants now red: keep job.claude, move regardless of version, unreadable moves, no stale, no installing, no win32,
@@ -66,3 +67,8 @@ no managed, no absolute, no runner check.
   a row in engine/runnerrestart-9374.test.js: relative bin -> null, absolute -> answered (control).
 - NITs taken: the long comment line wrapped; the lazy require is said to be deliberate; the "nopin" row renamed
   "no-installed-version" (it reaches pinnedState's null, not olderVersion).
+
+## Review round 5 (opus): NITs only (converged)
+- Taken: a comment of mine ("ready means not stale, so it is the pin's") was false (a newer managed tree also counts
+  as ready); deleted rather than reworded. The long test-header line rewrapped; the stale round-1 plan line fixed.
+  Re-reviewed (round 6) after these.
