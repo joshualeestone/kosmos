@@ -172,7 +172,8 @@ test('kosmos#7451: every end is noted with its pid and session, and whether it w
   assert.match(notes[0], /taskkill \/T ended it; afterwards gone$/);
   // A child's SUCCESS names our pid only as its parent: that is not ours ending.
   notes.length = 0;
-  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.' }));
+  // With both streams kept (kosmos#9373), our own failure is in the reply beside the child's SUCCESS.
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: win32stop.failedOutput({ stdout: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.', stderr: 'ERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: Access is denied.' }) }));
   win32stop.end('pigeonpete');
   assert.match(notes[0], /taskkill \/T failed; afterwards not gone, we could not close it/);
 });
@@ -425,6 +426,7 @@ test('kosmos#9373: a "not found" that names no pid, with no 128, is not read as 
   win32stop.setOwnPids(() => [1, 2]);
   win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
   win32stop.setAlive(() => false);
+  // A made-up reply (taskkill names the pid); it pins the rule: no pid and no 128 is not read as gone.
   win32stop.setRunner(() => ({ ok: false, code: 1, out: 'ERROR: The process not found.' }));
   const r = win32stop.end('pigeonpete');
   assert.equal(r.ok, false);
@@ -461,5 +463,24 @@ test('kosmos#9373: an exit 128 that also shows a child still alive is a failure,
   win32stop.setAlive(() => false);
   win32stop.setRunner(() => ({ ok: false, code: 128, out: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: Access is denied.' }));
   assert.equal(win32stop.end('pigeonpete').ok, false);
+});
+test('kosmos#9373: the reason quoted is the line that made it a failure, not a benign one before it', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => true);
+  const stderr = 'ERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: There is no running instance of the task.\r\nERROR: The process with PID 6161 (child process of PID 4242) could not be terminated.\r\nReason: Access is denied.';
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput({ stderr }), code: 1 }));
+  assert.equal(win32stop.end('pigeonpete').because, 'we could not close it (ERROR: The process with PID 6161 (child process of PID 4242) could not be terminated. Reason: Access is denied.)');
+});
+test('kosmos#9373: our SUCCESS cut off a long reply, with children of ours ended and nothing failed: the look-again decides', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const stdout = Array.from({ length: 30 }, (_, i) => 'SUCCESS: The process with PID ' + (7000 + i) + ' (child process of PID 4242) has been terminated.').join('\r\n').slice(0, 2000);
+  const steps = win32stop.endSteps('pigeonpete');
+  steps.next();
+  assert.equal(steps.next({ ok: false, code: 1, stdout, stderr: '' }).value.ok, true, 'a cut-off reply refused a stop that worked');
 });
 

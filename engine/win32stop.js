@@ -256,7 +256,8 @@ function finishKill(r, pid, sessionId) {
      builds: since kosmos#9373 only through taskkillSaid, which reads a line as ours only when it names OUR pid (or is
      the whole-command INFO answer). The output now carries stderr, and with /T a child that left mid-kill prints its
      own "no running instance", which says nothing about ours. A bare "not found" naming no pid reads as could not
-     close: the under-claiming direction. */
+     close: the fail-closed direction, chosen because it is closed, not because it is free (a false
+     failure makes a removal PARTIAL and refuses a restart that happened; see the header). */
   // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
   const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
@@ -330,7 +331,11 @@ function refuseOwn(pid, sessionId) {
 function reasonOf(text, pid) {
   const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim());
   const withReason = (i) => (lines[i + 1] && /^Reason:/i.test(lines[i + 1]) ? lines[i] + ' ' + lines[i + 1] : lines[i]);
-  const ours = lines.findIndex((l) => /^ERROR:/i.test(l) && new RegExp('(with PID |process ")' + Number(pid) + '\\b').test(l));
+  // First the line that made it a failure: something that could not be ended for a reason other than being gone.
+  const live = lines.findIndex((l, i) => /could not be terminated/i.test(l) && /^Reason:/i.test(lines[i + 1] || '')
+    && !/no running instance/i.test(lines[i + 1]));
+  if (live >= 0) return withReason(live);
+  const ours = lines.findIndex((l) => /^ERROR:/i.test(l) && new RegExp('(with PID |process ")' + Number(pid) + '\\b', 'i').test(l));
   if (ours >= 0) return withReason(ours);
   const any = lines.findIndex((l) => /could not be terminated/i.test(l));
   if (any >= 0) return withReason(any);
@@ -350,6 +355,9 @@ function taskkillSaid(r, pid) {
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
   if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
+  /* Our tree was being ended (a child of ours reported ended) and nothing failed: the async runner cuts each stream at
+     2000 characters and /T lists the children first, so our own SUCCESS line can be cut off. The look-again decides. */
+  if (new RegExp('SUCCESS:[^\\r\\n]*child process of PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   // Kept to match #6243's earlier reading (it pins this text as gone): it names no pid, so no child's line can be it.
   if (/^INFO: No running instance/im.test(out)) return 'no such process';
   return 'failed';

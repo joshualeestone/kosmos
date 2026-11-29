@@ -12,7 +12,8 @@ is anchored to our pid, through the same taskkillSaid the note uses (review roun
 (ours ended, or ours was not there) lets the look-again decide, on both paths, which read the same two streams
 (review round 2: an exit-1 reply with our SUCCESS was first read as a failure). taskkill's whole-command "INFO: No running
 instance" (no pid; #6243 pins it as gone) is kept. A message of another shape now reads as "could not close", the
-under-claiming direction; the look-again still decides when it is read as gone.
+fail-closed direction (chosen because it is closed, not because it is free: a false failure makes a removal PARTIAL
+and refuses a restart that happened); the look-again still decides when it is read as gone.
 
 ## Review round 4
 - A "could not be terminated" whose Reason is not "no running instance" (a child still alive, say access denied) is a
@@ -22,6 +23,10 @@ under-claiming direction; the look-again still decides when it is read as gone.
 
 - The 128 reading moved into taskkillSaid only (review round 5), after the live-child rule, so a 128 that also shows a
   child still alive is a failure too.
+
+- Review round 6: the reason quoted is the line that made it a failure first; and a reply with children of ours ended
+  and nothing failed reads as "ended it", because the async runner cuts each stream at 2000 characters and /T lists
+  the children first, so our own SUCCESS line can be cut off.
 
 ## Tests
 - failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.
