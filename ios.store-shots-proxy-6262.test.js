@@ -176,7 +176,11 @@ test('a sibling of the checkout is not swapped', async () => {
      leak guard refuses it (measured on windows-latest, run 46215199167: "LEAK /sibling: user"); where the guard does not
      see a name in it, it comes back unchanged. A swapped answer carries the made-up path and no name, so it would come
      back 200 with a different text and fail below. */
-  if (r.status === 502) { await logged(/^LEAK \/sibling: (home|user):/m); return; }
+  // A refusal is accepted only where it can happen (review iteration 3): on Windows, or with the checkout inside the home
+  // folder. Anywhere else (a Mac, by default) the sibling must come back unchanged, so a wrong refusal there still fails.
+  const home = os.homedir().toLowerCase();
+  const mayRefuse = process.platform === 'win32' || [path.sep, '/'].some((sep) => CHECKOUT.toLowerCase().startsWith(home + sep));
+  if (r.status === 502 && mayRefuse) { await logged(/^LEAK \/sibling: (home|user):/m); return; }
   assert.equal(r.status, 200);   // first, so a guard hit reads as one rather than as a JSON error
   assert.equal(JSON.parse(r.body).text, CHECKOUT + '-other/x');
 });
