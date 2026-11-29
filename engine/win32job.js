@@ -764,7 +764,7 @@ function presence(name, worldId) {
   if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
   const answer = presenceNow(tn);
   // Only an answer is kept: "we could not look" is asked again next time.
-  if (ttl > 0 && answer.known) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  if (ttl > 0 && answer.known) { const now = Date.now(); PRESENCE_MEMO.set(tn, { at: now, started: now, answer: Object.assign({}, answer) }); }
   return answer;
 }
 
@@ -1014,10 +1014,11 @@ async function presenceAsync(name, worldId) {
   const generation = READS_GENERATION;
   const started = Date.now();
   const answer = presenceFrom(await runAsync(['/Query', '/TN', tn, '/FO', 'LIST']));
-  // Not across a forget (generation), and never over a newer answer a sync look stored while this one was in flight.
+  // Not across a forget (generation), and never over an answer from a look that STARTED later (a sync look while this
+  // one was in flight, or a later async one that finished first); start is compared with start.
   const newer = PRESENCE_MEMO.get(tn);
-  if (ttl > 0 && answer.known && generation === READS_GENERATION && !(newer && newer.at >= started)) {
-    PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  if (ttl > 0 && answer.known && generation === READS_GENERATION && !(newer && (newer.started ?? newer.at) >= started)) {
+    PRESENCE_MEMO.set(tn, { at: Date.now(), started, answer: Object.assign({}, answer) });
   }
   return answer;
 }

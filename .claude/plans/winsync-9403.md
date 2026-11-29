@@ -83,3 +83,10 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - NIT taken: an async read never overwrites a newer answer a sync look stored while it was in flight (tested).
 - NIT left: the { call } yield gets no ctl, so a read in flight when a restart is abandoned at its cap runs to its own
   limit (20 s or 15 s); bounded, and the hold rule waits for commands to end anyway.
+
+## Review round 5 (NITs only), taken
+- The newer-answer guard compares start with start (memo entries carry `started`): comparing the other answer's store
+  time with this read's start dropped a later-started read when an earlier one answered first. Tested in both
+  orders with a runner that answers late; the old guard fails the second order.
+- setPresenceTtl moving the generation is tested (the mutant without it fails).
+- The last test's message says what the fake does.

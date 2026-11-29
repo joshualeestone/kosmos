@@ -103,5 +103,35 @@ test('#9403: an async read does not overwrite a newer answer a sync look stored 
   assert.equal(sync.enabled, true);
   const late = await pending;
   assert.equal(late.enabled, false, 'control: the async read did get the other answer');
-  assert.equal(job.presence('newer9403').enabled, true, 'the older-started async read overwrote the newer sync answer');
+  assert.equal(job.presence('newer9403').enabled, true, 'the async read (started before the sync look) overwrote the sync answer');
+});
+
+test('#9403: a read in flight across setPresenceTtl is not stored after it (the seam reset moves the generation)', async () => {
+  let asked = 0;
+  job.setRunner((args) => { if (args[0] === '/Query') asked += 1; return { ok: true, out: 'Status: Ready' }; });
+  job.setPresenceTtl(60000);
+  const pending = job.presenceAsync('ttl9403');
+  job.setPresenceTtl(60000);   // a seam reset while the /Query is in flight
+  await pending;
+  await job.presenceAsync('ttl9403');
+  assert.equal(asked, 2, 'the read across the reset was stored after it and served');
+});
+
+test('#9403: of two overlapping async reads, the one that started later is the one kept, whichever answers first', async () => {
+  /* The runner answers late, as a real schtasks does, so the reads overlap. Start is compared with start: a guard that
+     compared the other answer's STORE time with this read's start dropped the later read when the earlier one answered
+     first (the second order below). */
+  const later = (ms, out) => new Promise((r) => setTimeout(() => r({ ok: true, out }), ms));
+  for (const [aMs, bMs, name] of [[40, 5, 'twoA9403'], [5, 40, 'twoB9403']]) {
+    let n = 0;
+    job.setRunner(() => { n += 1; return n === 1 ? later(aMs, 'Status: Ready') : later(bMs, 'Status: Disabled'); });
+    job.setPresenceTtl(60000);
+    const a = job.presenceAsync(name);
+    await new Promise((r) => setTimeout(r, 2));   // B starts measurably later than A, while A is in flight
+    const b = job.presenceAsync(name);
+    assert.equal((await a).enabled, true, 'control: A got the first answer');
+    assert.equal((await b).enabled, false, 'control: B got the second answer');
+    assert.equal(n, 2, 'control: the two reads overlapped (each asked)');
+    assert.equal(job.presence(name).enabled, false, `A answering after ${aMs} ms and B after ${bMs} ms: the earlier-started read was kept`);
+  }
 });
