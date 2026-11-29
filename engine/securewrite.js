@@ -236,9 +236,12 @@ function refuseFollowedLink(tmp, fd) {
   const known = (st) => st && st.dev !== 0n && st.ino !== 0n;
   const sameFile = (st) => known(made) && known(st) && st.dev === made.dev && st.ino === made.ino;
   let refuse = gone;
+  let why = gone ? 'the temp name is gone' : '';   // kosmos#9308: which rule refused, for the board log line
   if (named) {
-    if (named.isSymbolicLink() || !named.isFile() || named.nlink > 1n) refuse = true;
-    else if (known(made) && known(named) && !sameFile(named)) refuse = true;
+    if (named.isSymbolicLink()) { refuse = true; why = 'the temp name is a link'; }
+    else if (!named.isFile()) { refuse = true; why = 'the temp name is not a regular file'; }
+    else if (named.nlink > 1n) { refuse = true; why = 'the temp has more than one hard link'; }
+    else if (known(made) && known(named) && !sameFile(named)) { refuse = true; why = 'the temp name is another file than the one opened'; }
   }
   if (!refuse) return null;
   /* The made file to remove, checked here while the fd still holds it open, so its inode cannot be freed and reused
@@ -251,7 +254,14 @@ function refuseFollowedLink(tmp, fd) {
       if (there.isFile() && sameFile(there) && there.size === 0n) target = at;
     } catch { target = null; }
   }
-  return { target, sameFile };
+  return { target, sameFile, why };
+}
+
+/* kosmos#9308: one line per refused attempt, so a refusal on a mount nobody measured (an SMB or NFS share, FUSE, a
+   OneDrive-style folder) is seen in the board log rather than guessed. The file's base name only (a home path is not
+   logged) and the rule that fired; never the data. Best effort: logging must not change the write. */
+function logRefusal(file, why) {
+  try { console.error(`securewrite: refused the temp for ${path.basename(String(file))}: ${why} (kosmos#9268)`); } catch { /* best effort */ }
 }
 
 /* kosmos#9268: after the fd is closed, remove the file a refused open made, checked once more just before the unlink,
@@ -551,6 +561,7 @@ function writeSecret(file, data, mode, opts) {
            the in-place fallback (on Windows, a race at the config itself). So it counts as a refusal, as a swapped name
            does. */
         if (e && e.code === 'EEXIST') {
+          logRefusal(file, 'a file was already at a fresh temp name');
           throw Object.assign(new Error('a file was already at a fresh temp name'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', planted: true, cause: e });
         }
         throw e;
@@ -562,6 +573,7 @@ function writeSecret(file, data, mode, opts) {
       if (verdict) {
         try { fs.closeSync(tfd); } catch { /* the refusal stands */ }   // the one close on a refusal
         removeMadeFile(verdict);
+        logRefusal(file, verdict.why);
         throw Object.assign(new Error('the temp name is not the file this write opened'), { code: 'ERR_KOSMOS_TEMP_SWAPPED' });
       }
       created = true;

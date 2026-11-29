@@ -1256,3 +1256,41 @@ test('#9285: atomicOnly with a mixed plant raises ERR_KOSMOS_TEMP_SWAPPED, the f
   assert.equal(err.lastAttempt.cause && err.lastAttempt.cause.code, 'EEXIST', 'its EEXIST is kept as its cause');
   assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
 });
+
+/* kosmos#9308: each refused attempt leaves one board log line naming its rule and the file's base name (never its
+   folder: a home path stays out of the log), so a refusal on a mount nobody measured is seen. CONTROL: an ordinary
+   save logs nothing. */
+test('kosmos#9308: a refusal logs its rule and the base name once per attempt; an ordinary save logs nothing', (t) => {
+  const said = [];
+  const realErr = console.error;
+  console.error = (...a) => { said.push(a.join(' ')); };
+  t.after(() => { console.error = realErr; });
+  const plain = fresh('ordinary9308');
+  securewrite.writeSecret(plain, 'plain-9308', 0o600, { atomicOnly: true });
+  assert.deepEqual(said.filter((l) => l.startsWith('securewrite:')), [], 'CONTROL: an ordinary save logged a refusal');
+  const file = fresh('linked9308');
+  fs.writeFileSync(file, 'old config');
+  const realOpen = fs.openSync;
+  const planted = [];
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      const elsewhere = fresh('attacker9308');
+      planted.push(String(p), elsewhere);
+      fs.symlinkSync(elsewhere, String(p));
+      return realOpen.call(fs, elsewhere, 'wx', ...rest);
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; for (const p of planted) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  let err = null;
+  try { securewrite.writeSecret(file, 'secret-9308', 0o600, { atomicOnly: true }); } catch (e) { err = e; }
+  fs.openSync = realOpen;
+  console.error = realErr;
+  assert.equal(err && err.code, 'ERR_KOSMOS_TEMP_SWAPPED');
+  const lines = said.filter((l) => l.startsWith('securewrite:'));
+  assert.equal(lines.length, 3, 'one line per refused attempt: ' + JSON.stringify(lines));
+  for (const l of lines) {
+    assert.equal(l, `securewrite: refused the temp for ${path.basename(file)}: the temp name is a link (kosmos#9268)`);
+    assert.ok(!l.includes(path.dirname(file)), 'the folder path reached the log');
+  }
+});
