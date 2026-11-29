@@ -24,8 +24,14 @@ The other three files on the card were fixed by #9336 and #9342.
   exists there (review iteration 1). Also rejected: moving the stand-in checkout outside the home (no such folder on a
   laptop).
 
+## 1c. Not measured, stated
+- The Windows-only arms (letter case, and / for \\) run only in the Windows CI job; no Mac run can turn them red.
+- On Windows the sibling arm proves the refusal, not the no-swap rule: the proxy's swap splits on checkout + '/', which a
+  JSON-escaped C:\\Users path never matches. The no-swap rule is proven on the Mac (a mutant that swaps fails there).
+
 ## 1b. Review iteration 1
-- lookProblemFor compares case-insensitively on Windows; a Windows-only arm checks it. A short 8.3 home is not covered.
+- lookProblemFor compares the home prefix case-insensitively and with / and \\ alike on Windows (iteration 4: only the
+  prefix is folded, so the cut never depends on it). A short 8.3 home is not covered.
 - A sibling of the home folder (/Users/x2) is not shortened; a mutant without the separator check fails that arm.
 
 ## tools/windows-tests.js

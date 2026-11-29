@@ -724,12 +724,15 @@ function lookProblemFor(got, bin, searched) {
           : '';
     // The path said with ~ for the home folder: a detail line reaches the screen, and a user name has no business there.
     const home = (() => { try { return require('node:os').homedir() || ''; } catch { return ''; } })();   // not $HOME: Windows has none (#1732)
-    // kosmos#9343: either separator, so a Windows path (C:\Users\x\...) loses its home folder too, and on Windows in any
-    // letter case (its folder names are case-insensitive). Not covered: a short 8.3 spelling of the home (RUNNER~1).
-    // Folded only when lowercasing keeps the length, so the cut below lands at the home's own end. The backslash arm also
-    // applies off Windows, where it hides the name in a file literally called x\foo: deliberate, it errs toward hiding.
-    const fold = (p) => (process.platform === 'win32' && p.toLowerCase().length === p.length ? p.toLowerCase() : p);
-    const under = bin && home && (fold(bin).startsWith(fold(home) + '/') || fold(bin).startsWith(fold(home) + '\\'));
+    // kosmos#9343: the home folder ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too.
+    // On Windows the prefix is compared in any letter case and with / and \ alike (C:/Users/x/... is the same folder);
+    // only the prefix is folded, so the cut below always lands at the home's own end. The backslash arm also applies off
+    // Windows, where it hides the name in a file literally called x\foo: deliberate, it errs toward hiding.
+    // Not covered: a short 8.3 spelling of the home (RUNNER~1).
+    const sameFolder = (a, b) => (process.platform === 'win32'
+      ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b);
+    const under = Boolean(bin && home && bin.length > home.length && sameFolder(bin.slice(0, home.length), home)
+      && (bin[home.length] === '/' || bin[home.length] === '\\'));
     const said = under ? '~' + bin.slice(home.length) : (bin || 'tmux');
     return `a different version of tmux may be running the terminal sessions on this computer: the tmux Kosmos is using (${said}) cannot read them (it said: ${err})${after}.`;
   }

@@ -235,8 +235,9 @@ const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-17
 const HOST_BRANCH_EXCLUDED = {
   // Empty since kosmos#9286: every file listed here before was run on the Windows runner (run 46194298475, and run
   // 46197221166 for the seven #9336 added). Those whose every test skips there are in ALL_SKIP_OK, the files with reds
-  // were in KNOWN_RED until kosmos#9343 fixed them, and the rest are selected and pass. Probe 4 (run 46201262704) re-measured the
-  // files #9342 changed after that: three left ALL_SKIP_OK (their arms run now) and accountcarry-8048 left KNOWN_RED.
+  // were in KNOWN_RED until kosmos#9343 fixed them, and the rest are selected and pass. Probe 4 (run 46201262704)
+  // re-measured the files #9342 changed after that: three left ALL_SKIP_OK (their arms run now) and accountcarry-8048
+  // left KNOWN_RED.
 };
 
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
