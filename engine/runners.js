@@ -1166,8 +1166,9 @@ function resolveBin(provider, opts) {
        installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
        Codex is never touched; install() reads `managed: false` and sets nothing aside, restores nothing and writes
        no upgrade stamp. So Connect's install, too, downloads the pin on such a computer rather than answering
-       "installed". Mac and Linux alike (both reach this loop). */
-    if (c !== managed && plat !== 'win32') {
+       "installed". In practice a Mac: Linux reaches this loop, but the path checked is Homebrew's Mac one. */
+    // Only where the pinned build can run: install() refuses another CPU's build, and theirs would then read stale forever.
+    if (c !== managed && plat !== 'win32' && (!mf.arch || mf.arch === ((opts && opts.arch) || process.arch))) {
       const v = legacyCodexVersion(c);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };
     }

@@ -178,6 +178,16 @@ test('kosmos#8593 CONTROLS: theirs at the pin, newer, of unknown version, or not
   }
 });
 
+test('kosmos#8593 CONTROL: where the pinned build cannot run (another CPU), theirs is not called stale', { skip: SKIP }, () => {
+  plantNpm('0.149.1');
+  const other = PIN.arch === 'arm64' ? 'x64' : 'arm64';
+  const r = runners.resolveBin('openai', { platform: 'darwin', arch: other, legacyBin: LEGACY });
+  assert.equal(r.bin, LEGACY);
+  assert.equal(r.present, true);
+  assert.ok(!r.stale, 'install() would refuse that build, so nothing is offered');
+  assert.equal(resolve().stale, true, 'and on the pinned CPU it is');
+});
+
 test('kosmos#8593 CONTROL: Windows never reads a Mac Codex as stale (its own rungs decide)', { skip: SKIP }, () => {
   plantNpm('0.149.1');
   const r = runners.resolveBin('openai', { platform: 'win32', arch: 'x64', legacyBin: LEGACY });

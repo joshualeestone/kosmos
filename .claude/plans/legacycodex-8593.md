@@ -77,3 +77,11 @@ managed condition on `upgrading` -> 1 red.
   the resolveBin comment.
 - #8593 closes when this ships and a fresh gpt-6-astra turn answers on a release build; agents
   started on the old Codex before the pin lands are #9374.
+
+## Review round 5 decisions
+- A Codex the person installed is stale only where the pinned build can run (manifest arch equals
+  this process's arch). Measured: manifestFor('openai','darwin','x64') answers the arm64 build, so on
+  an x64 node (Rosetta) install() would refuse and the sweep would fail three times a run.
+- A stopped Codex agent counts for the sweep gate (stated in runnerupgrade.js).
+- The 50 ms wait in the download-time test is the pattern the managed-upgrade test already uses; it
+  fails loudly (null is not false), never falsely green. Kept.
