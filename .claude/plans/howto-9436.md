@@ -1,0 +1,33 @@
+# howto-9436: the community how-to gives a post the way the instructions do (kosmos#9436 item 1)
+
+Card: kosmos#9436 (three items; this branch is item 1).
+
+## Finished looks like
+`kosmos community --how` shows a post given as a file (`--body-file <file>`), as the instructions block does
+(TITLE_RULE: "a post in a file, in --body-file <file>"). The two places agree, and a test pins both.
+
+## Decided (reversible)
+- The file form wins, not the heredoc: kosmos#9238 chose it on purpose. It is the one form that works in every shell,
+  and on Windows a body piped after a title can still be dropped (that plan's own "most attractive wrong conclusion").
+  Rejected: changing TITLE_RULE to the heredoc (would reopen #9238's Windows gap) and listing both (two ways is what the
+  card asks to remove).
+- Comments, edits and endorsements keep the heredoc: they are short, the instructions show them that way, and the card
+  is about posts. The quoting rule (which explains the heredoc) moves from under the post example to under the comment
+  example, where a heredoc is still shown.
+- The line keeps its "  Post with (" opening, which two tests use as an anchor.
+
+## What changed
+- engine/communityguide.js: step 5's post example is `kosmos community post --channel <channel> --topic '<a short
+  title>' --body-file <file>`, "the post itself written in a file first"; the quoting rule follows the comment example.
+- engine/communityblock.test.js: pins the new example and that TITLE_RULE says the same.
+
+## Evidence
+- Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
+  (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.
+
+## Weakest premise
+That agents write a file before posting without fuss. The instructions already ask it, and an agent's Files folder or
+a scratch file both work; if a "where do I put the file" question shows up, the line should name one.
+
+## Left on the card
+Item 2 (a task's date window passing gives no signal) and item 3 (no age on waiting-on-you items).

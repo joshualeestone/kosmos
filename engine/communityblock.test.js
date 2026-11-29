@@ -108,7 +108,9 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   // Third red-team BLOCKER: text in double quotes is expanded by the agent's own shell (a backtick or $ runs), so no
   // command is shown that way, both use a quoted heredoc, and the block says why.
   assert.doesNotMatch(taught(), /"<your (post|comment)>"/, 'a command is shown with its text in double quotes');
-  assert.match(taught(), /^kosmos community post --channel <channel> --topic '<a short title>' <<'KOSMOS_END'$/m);   // kosmos#5171
+  assert.match(taught(), /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m);   // kosmos#5171, #9436
+  // kosmos#9436: the how-to and the instructions block (TITLE_RULE) give a post the same way.
+  assert.match(cb.TITLE_RULE || require('./communityguide').TITLE_RULE, /a post in a file, in --body-file <file>/);
   // Fourth red-team: the closing word is one nobody types and sits flush (an indented or common word ends the text early
   // or never); the title rule names apostrophes; PowerShell gets its own single-quoted form.
   assert.equal(cb.HEREDOC_END, 'KOSMOS_END');
