@@ -20,3 +20,10 @@ retrying a wrong answer (that would hide a real defect).
 ## Weakest premise
 That the CI red was load or a one-off hang, not a pwsh start that sometimes never returns. If one does, the retry turns
 one red into a slower red with a truthful message, which is still better than today.
+
+## Review (sonnet, 14:2x CST 11-29): no BLOCKER, 1 MAJOR, 2 MINOR.
+- MAJOR a retry reused the killed run's lad folder and harness, and the harness changes node.exe's time or length before its last call, so a retry could start from a changed file and answer wrongly or pass falsely: each attempt now makes its own fresh lad, node.exe and harness.
+- M fixed: only ETIMEDOUT is retried (a crash or a signal from elsewhere has no timeout, and the old "status null + signal" clause would have retried it and then mislabelled it); a first kill prints a warning, so a rare real hang stays visible even when the second try answers.
+- M noted: the worst case is about 120 s per run(); the file sets no per-test timeout (node's default is none).
+- Loop ends here.
+- Measured: file 13/13; the 50 ms control fails with the timeout message, after the warning.

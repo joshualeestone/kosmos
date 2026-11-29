@@ -105,23 +105,34 @@ for ($i = 0; $i -lt [int] $args[3]; $i++) {
 
 let n = 0;
 function run(ps, mode, calls, laterPath) {
-  const lad = path.join(SB, 'lad' + (n += 1));
-  const app = path.join(lad, 'Programs', 'Kosmos', 'runtime', 'node.exe');
-  fs.mkdirSync(path.dirname(app), { recursive: true });
-  fs.writeFileSync(app, '');
-  const h = path.join(SB, 'h' + n + '.ps1');
-  fs.writeFileSync(h, HARNESS);
   const env = ps === 'pwsh' ? pwshEnv() : { ...process.env };
   if (ps === 'powershell.exe') for (const k of Object.keys(env)) if (/^psmodulepath$/i.test(k)) delete env[k];
   /* kosmos#9423: on a busy CI runner one harness run was killed at this 60 s limit (it takes about 1.3 s alone, about
      10 s with six copies at once on this Mac), and the failure read like a wrong answer. A run killed at the limit is
-     tried once more; two in a row fail and say so. A run that answers wrongly fails at once, as before. */
-  const argv = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', h, SCRIPT, lad, mode, String(calls), ...(laterPath ? [laterPath] : [])];
+     tried once more, from a fresh folder and harness of its own (review: the harness changes node.exe's time or length
+     before its last call, so a killed run can leave it changed); two kills in a row fail and say so. Only a kill at the
+     limit (ETIMEDOUT) is retried: a crash, a failed start or a wrong answer fails at once, as before. */
   const LIMIT_MS = 60000;
-  const once = () => { const t0 = Date.now(); const res = spawnSync(ps, argv, { env, encoding: 'utf8', timeout: LIMIT_MS }); res.ms = Date.now() - t0; return res; };
-  const killedAtLimit = (res) => (res.error && res.error.code === 'ETIMEDOUT') || (res.status === null && res.signal !== null);
+  const once = () => {
+    const lad = path.join(SB, 'lad' + (n += 1));
+    const app = path.join(lad, 'Programs', 'Kosmos', 'runtime', 'node.exe');
+    fs.mkdirSync(path.dirname(app), { recursive: true });
+    fs.writeFileSync(app, '');
+    const h = path.join(SB, 'h' + n + '.ps1');
+    fs.writeFileSync(h, HARNESS);
+    const argv = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', h, SCRIPT, lad, mode, String(calls), ...(laterPath ? [laterPath] : [])];
+    const t0 = Date.now();
+    const res = spawnSync(ps, argv, { env, encoding: 'utf8', timeout: LIMIT_MS });
+    res.ms = Date.now() - t0;
+    return res;
+  };
+  const killedAtLimit = (res) => !!(res.error && res.error.code === 'ETIMEDOUT');
   let r = once();
-  if (killedAtLimit(r)) r = once();
+  if (killedAtLimit(r)) {
+    // Kept visible even when the second try answers: a rare real hang would otherwise pass unseen (review).
+    console.warn('#9423: ' + ps + ' harness (' + mode + ') was killed at the ' + LIMIT_MS / 1000 + ' s limit; trying once more');
+    r = once();
+  }
   assert.ok(!killedAtLimit(r), ps + ' harness did not answer within ' + LIMIT_MS / 1000 + ' s, twice (last ' + r.ms + ' ms); what it had written: ' + r.stderr);
   assert.strictEqual(r.status, 0, ps + ' harness failed: ' + r.stderr);
   const out = r.stdout.trim().split(/\r?\n/);
