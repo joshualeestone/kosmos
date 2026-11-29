@@ -726,7 +726,9 @@ function lookProblemFor(got, bin, searched) {
     const home = (() => { try { return require('node:os').homedir() || ''; } catch { return ''; } })();   // not $HOME: Windows has none (#1732)
     // kosmos#9343: either separator, so a Windows path (C:\Users\x\...) loses its home folder too, and on Windows in any
     // letter case (its folder names are case-insensitive). Not covered: a short 8.3 spelling of the home (RUNNER~1).
-    const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    // Folded only when lowercasing keeps the length, so the cut below lands at the home's own end. The backslash arm also
+    // applies off Windows, where it hides the name in a file literally called x\foo: deliberate, it errs toward hiding.
+    const fold = (p) => (process.platform === 'win32' && p.toLowerCase().length === p.length ? p.toLowerCase() : p);
     const under = bin && home && (fold(bin).startsWith(fold(home) + '/') || fold(bin).startsWith(fold(home) + '\\'));
     const said = under ? '~' + bin.slice(home.length) : (bin || 'tmux');
     return `a different version of tmux may be running the terminal sessions on this computer: the tmux Kosmos is using (${said}) cannot read them (it said: ${err})${after}.`;

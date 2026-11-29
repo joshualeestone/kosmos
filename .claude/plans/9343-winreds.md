@@ -13,10 +13,13 @@ The other three files on the card were fixed by #9336 and #9342.
 ## 2. ios.store-shots-proxy-6262, "a sibling of the checkout is not swapped"
 - Windows keeps temp inside the user's home, so the stand-in checkout's sibling carries the user's name and the leak
   guard rightly answers 502 (measured, run 46215199167: "LEAK /sibling: user").
-- The arm now asserts what holds everywhere: the sibling is never swapped. Where the checkout is inside the home folder
-  it must be refused (502 and a LEAK /sibling line); elsewhere it comes back unchanged (200). It runs on Windows.
-- Control on the Mac: with TMPDIR inside the home folder the in-home branch runs and passes, and fails when its expected
-  status is broken (502 !== 599).
+- The arm now asserts what holds everywhere: the sibling is never swapped. It is either refused by the name guard (502
+  and "LEAK /sibling: home|user") or comes back unchanged (200, exactly CHECKOUT-other/x). It runs on Windows.
+- Accepted cost (review iteration 2): a WRONG refusal of the sibling on a Mac would no longer fail this arm. The arm is
+  about swapping; the guard's refusals have their own arms in this file.
+- Premise: the Windows refusal is the guard's USER-name check (its home check cannot read a JSON-escaped C:\\Users path).
+  Where that check is off (a name of 2 characters or fewer, or a word on the board page), the answer is 200 unchanged,
+  which the arm also accepts.
 - Rejected: a skipOnWin32. The helper allows that only for something Windows does not have, and the sibling rule
   exists there (review iteration 1). Also rejected: moving the stand-in checkout outside the home (no such folder on a
   laptop).

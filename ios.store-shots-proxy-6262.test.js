@@ -171,15 +171,12 @@ test('a home path that mixes encodings, or uses JSON\'s escaped slash, is refuse
 
 test('a sibling of the checkout is not swapped', async () => {
   const r = await get('/sibling');
-  /* kosmos#9343: where the stand-in checkout is inside the user's home (Windows keeps temp there), the sibling path
-     carries the user's name, so the leak guard must refuse it (measured on windows-latest, run 46215199167). Either
-     way it is never swapped: a swapped answer would carry the made-up path and no name, and pass the guard with 200. */
-  const inHome = CHECKOUT.toLowerCase().startsWith(os.homedir().toLowerCase());
-  if (inHome) {
-    assert.equal(r.status, 502, 'a sibling inside the home folder was passed on: ' + r.body);
-    await logged(/^LEAK \/sibling: /m);
-    return;
-  }
+  /* kosmos#9343: either answer is right, and both mean the sibling was not swapped. Where the stand-in checkout is
+     inside the user's home (Windows keeps temp there), the sibling path carries the home or the user's name and the
+     leak guard refuses it (measured on windows-latest, run 46215199167: "LEAK /sibling: user"); where the guard does not
+     see a name in it, it comes back unchanged. A swapped answer carries the made-up path and no name, so it would come
+     back 200 with a different text and fail below. */
+  if (r.status === 502) { await logged(/^LEAK \/sibling: (home|user):/m); return; }
   assert.equal(r.status, 200);   // first, so a guard hit reads as one rather than as a JSON error
   assert.equal(JSON.parse(r.body).text, CHECKOUT + '-other/x');
 });
