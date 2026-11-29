@@ -11,9 +11,10 @@ Card: kosmos#9421 (follow-up to #8593 and #9374).
 
 ## Change
 engine/create.js: `codexRunnerForSwitch(job, platform)`, used by setModel's rewrite. For a Codex job off Windows, it
-writes resolveBin('openai').bin when that is the managed Codex, present, not stale, an absolute path, and not
-installing. Otherwise it keeps job.claude (another runner, Windows, an override, which resolveBin answers as not
-managed, no managed Codex, or a read that throws).
+writes resolveBin('openai').bin only when the job's own Codex is not the managed one AND its version reads older
+than the installed pin, and resolveBin answers the managed Codex present, not stale, an absolute path, with nothing
+installing. Otherwise it keeps job.claude (another runner, Windows, an override, a person's Codex at or past the pin,
+an unreadable version, no managed Codex, or a read that throws).
 
 ## Rejected
 - Leaving it to #9374's sweep: that is a second restart, and the first turn after the switch is refused.
@@ -21,11 +22,22 @@ managed, no managed Codex, or a read that throws).
   #9374's sweep covers a refused model there.
 
 ## Weakest premise
-That a model switch should move the agent onto Kosmos's Codex even when the person's own Codex is newer than the
-pin. That is the same rule a new agent and a provider switch already follow (8593 round 3: once ours is installed,
-it runs).
+That the version read off the person's Codex (legacyCodexVersion: npm package.json or the Homebrew cask folder) is
+right. An unreadable one keeps the job where it is, so the failure is the old behaviour, never a wrong move.
 
 ## Tests
 engine/create.modelpin-9421.test.js (4), on a real launch job read back with create.readJob. Mutants, each red: keep
 job.claude, no stale check, no installing check, no win32 guard, no managed check, no absolute check, no runner check.
 Removed in flight: an `overridden !== true` check that could never fire (every override answer has managed: false).
+
+## Review round 1 (opus)
+- WARNING, real: as first written, a model switch moved a WORKING agent on a person's Codex newer than the pin onto
+  the older pin (the card's symptom in reverse). Now it moves only a job whose Codex reads older than the pin; newer,
+  equal and unreadable versions are controls.
+- WARNING: the comment claimed parity with binPaths, which takes resolveBin unconditionally. Rewritten: this rule is
+  stricter, on purpose.
+- NITs taken: resolveBin gets the platform; one clause says why Windows is excluded; the Claude-job test counts calls
+  (0); the Windows test now uses the path that moves off Windows, so only the Windows rule holds it (that mutant was
+  green before).
+Mutants now red: keep job.claude, move regardless of version, unreadable moves, no stale, no installing, no win32,
+no managed, no absolute, no runner check.

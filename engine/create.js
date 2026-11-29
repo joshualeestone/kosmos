@@ -3457,16 +3457,22 @@ function setModel(name, modelKey, opts) {
 /* kosmos#9421: the runner a model switch writes into a Codex agent's job. The switch restarts the agent, and the
    supervisor runs the program its job names, so a job left naming a person's older Codex came back on it after the pin
    was installed beside it (measured 2026-11-29: a switch to gpt-6-astra was refused, "requires a newer version of
-   Codex"). The managed Codex is written only when resolveBin answers it as present, not stale and not installing,
-   which is what a new agent or a provider switch gets; every other case keeps the job's own path (another runner,
-   Windows, an override (resolveBin answers it as not managed), no managed Codex, a read that fails). */
+   Codex"). It moves the job onto the managed Codex in that case only: the job's own Codex is not the managed one and its
+   version reads OLDER than the installed pin, and resolveBin answers the managed Codex present, not stale, an absolute
+   path, with nothing installing. Stricter than binPaths (a new agent), which takes resolveBin's answer as it comes: a
+   working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own (review 1).
+   Not on Windows, where Kosmos never installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
 function codexRunnerForSwitch(job, platform) {
   const plat = platform || process.platform;
   if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
   try {
-    const r = runners.resolveBin('openai');
-    if (r && r.managed === true && r.present === true && r.stale !== true
-      && typeof r.bin === 'string' && path.isAbsolute(r.bin) && !runners.installing('openai')) return r.bin;
+    const r = runners.resolveBin('openai', { platform: plat });
+    if (!(r && r.managed === true && r.present === true && r.stale !== true
+      && typeof r.bin === 'string' && path.isAbsolute(r.bin) && !runners.installing('openai'))) return job.claude;
+    if (job.claude === r.bin) return job.claude;
+    const theirs = runners.legacyCodexVersion(job.claude);
+    const pin = runners.installedVersion('openai', plat);
+    if (theirs && pin && runners.olderVersion(theirs, pin)) return r.bin;
   } catch { /* keep the job's own path */ }
   return job.claude;
 }

@@ -41,13 +41,18 @@ function job(name, bin, model, runner = 'codex') {
   fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, bin, TMUX_BIN, model, path.join(SANDBOX, 'home', '.codex-work'), runner), 'utf8');
 }
 
-/* resolveBin and installing stand in for the runner installer; they answer for 'openai' ONLY, so a read of another
-   runner's answer (a wrong key) throws instead of passing. */
-function withCodex(answer, installing, fn) {
-  const rb = runners.resolveBin; const inst = runners.installing;
-  runners.resolveBin = (p) => { if (p !== 'openai') throw new Error(`resolveBin asked for ${p}`); return answer; };
-  runners.installing = (p) => { if (p !== 'openai') throw new Error(`installing asked for ${p}`); return installing === true; };
-  try { return fn(); } finally { runners.resolveBin = rb; runners.installing = inst; }
+/* The runner installer, stood in: resolveBin, installing and installedVersion answer for 'openai' ONLY, and the
+   person's Codex version only for the path the fixture names, so a read under a wrong key throws instead of passing.
+   `calls` counts every read, for the test that a Claude job asks nothing. */
+let calls = 0;
+function withCodex(answer, installing, fn, versions) {
+  const v = Object.assign({ theirs: '0.149.1', pin: '0.169.0' }, versions);
+  const saved = { rb: runners.resolveBin, inst: runners.installing, lv: runners.legacyCodexVersion, iv: runners.installedVersion };
+  runners.resolveBin = (p) => { calls += 1; if (p !== 'openai') throw new Error(`resolveBin asked for ${p}`); return answer; };
+  runners.installing = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installing asked for ${p}`); return installing === true; };
+  runners.legacyCodexVersion = (bin) => { calls += 1; if (bin !== NPM) throw new Error(`version asked for ${bin}`); return v.theirs; };
+  runners.installedVersion = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installedVersion asked for ${p}`); return v.pin; };
+  try { return fn(); } finally { runners.resolveBin = saved.rb; runners.installing = saved.inst; runners.legacyCodexVersion = saved.lv; runners.installedVersion = saved.iv; }
 }
 const PINNED = { bin: MANAGED, present: true, managed: true, overridden: false };
 
@@ -83,6 +88,13 @@ test('CONTROLS: no managed Codex, a stale one, one still installing, an override
     assert.equal(create.readJob(n).claude, NPM, label);
     assert.equal(create.readJob(n).model, 'gpt-6-astra', `${label}: the model still changes`);
   }
+  // The person's Codex at or past the pin, or a version that cannot be read on either side: a working agent stays.
+  for (const [label, versions] of [['newer', { theirs: '0.170.0' }], ['same', { theirs: '0.169.0' }], ['unreadable', { theirs: null }], ['nopin', { pin: null }]]) {
+    const m = `mp9421-v-${label}`;
+    job(m, NPM, 'gpt-5.6-sol');
+    assert.equal(withCodex(PINNED, false, () => create.setModel(m, 'gpt-6-astra', { platform: PLAT }), versions).outcome, 'created', label);
+    assert.equal(create.readJob(m).claude, NPM, `version ${label}`);
+  }
   const n = 'mp9421-throws';
   job(n, NPM, 'gpt-5.6-sol');
   const rb = runners.resolveBin;
@@ -96,14 +108,17 @@ test('a Claude job\'s model switch never asks for or writes the Codex runner', {
   const CLAUDE = path.join(SANDBOX, 'claude-bin');
   job(n, CLAUDE, null, 'claude');
   const key = create.modelsFor('anthropic')[0].key;
+  calls = 0;
   const r = withCodex(PINNED, false, () => create.setModel(n, key, { platform: PLAT }));
   assert.equal(r.outcome, 'created', r.because);
   assert.equal(create.readJob(n).claude, CLAUDE);
+  assert.equal(calls, 0, 'nothing about the Codex runner was asked');
 });
 
 test('codexRunnerForSwitch: Windows and a missing job keep what the job names', () => {
   withCodex(PINNED, false, () => {
-    assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: 'C:\\x\\codex.exe' }, 'win32'), 'C:\\x\\codex.exe');
+    // The same job and answers that move it off Windows (the control below): only the Windows rule keeps it.
+    assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: NPM }, 'win32'), NPM);
     assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: NPM }, 'darwin'), MANAGED, 'CONTROL: the same job off Windows moves');
     assert.equal(create.codexRunnerForSwitch(null, 'darwin'), null);
   });
