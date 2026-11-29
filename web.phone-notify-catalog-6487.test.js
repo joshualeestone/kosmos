@@ -195,7 +195,12 @@ const sentToday = () => tableUnder('## Sent today');
 const STUCK = /\(its messages are stuck\)/;
 function stuckRow(row, iTitle, iOften, wording, label, sw) {
   const ds = require('./engine/deliverystreak');
-  const ev = ds.stallEvent({ sessionName: 'a', name: 'A', deliveryStall: { since: new Date(Date.now() - 1000).toISOString(), lastWhy: 'input' } });
+  // A real board card from test-support/fleet (fixture-discipline: never a hand-built one), carrying a stall, as
+  // engine/stallpush-7212.test.js builds it.
+  const fleet = require('./test-support/fleet');
+  const card = { ...fleet.install([fleet.agent('a')]).card('a'), name: 'A', deliveryStall: { since: new Date(Date.now() - 1000).toISOString(), count: 4, lastWhy: 'input' } };
+  let ev;
+  try { ev = ds.stallEvent(card); } finally { fleet.restore(); }
   assert.ok(ev && ev.stall === true, 'deliverystreak.stallEvent made no stall event');
   assert.equal(row[iTitle], wording.get(ev.kind), 'the stuck-messages row: its title is not the Wording title of ' + ev.kind);
   const stall = phonenotify.routeFor(ev); const plain = phonenotify.routeFor({ kind: ev.kind, agent: 'a' });
