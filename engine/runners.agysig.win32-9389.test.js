@@ -37,11 +37,11 @@ test('on Windows, a signed file reads as signed even when the board carries Powe
     const inherited = await new Promise((resolve) => execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', '(Get-AuthenticodeSignature -LiteralPath $env:KOSMOS_SIGNED_FILE).Status'],
       { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) }, (err, stdout, stderr) => resolve({ err, out: String(stdout).trim(), stderr: String(stderr) })));
     // It must fail for THIS reason (the text measured in run 46268443591), not for any reason: a missing
-    // powershell.exe or a timeout would also not read Valid, and would prove nothing about the module path.
-    assert.match(inherited.stderr + ' ' + (inherited.err ? inherited.err.message : ''), /Microsoft\.PowerShell\.Security/,
-      'the control did not fail on the Security module: ' + JSON.stringify(inherited));
-    assert.ok(inherited.err || inherited.out !== 'Valid', 'the control no longer reproduces: 5.1 read the signature with 7\'s module path left in, so '
-      + 'this box cannot show the #9389 failure and the arm below proves nothing here. Re-measure before changing the fix: ' + JSON.stringify(inherited));
+    // powershell.exe or a timeout would also not read Valid, and would prove nothing about the module path. Matched
+    // with whitespace removed, since 5.1 wraps its error text at the console width and can split the name.
+    const said = (inherited.stderr + ' ' + (inherited.err ? inherited.err.message : '')).replace(/\s+/g, '');
+    assert.match(said, /Microsoft\.PowerShell\.Security/, 'the control did not fail on the Security module, so this box cannot '
+      + 'show the #9389 failure and the arm below proves nothing here; re-measure before changing the fix: ' + JSON.stringify(inherited));
     const sig = await runners.authenticodeOf(file);
     assert.equal(sig.status, 'Valid', JSON.stringify(sig));
     assert.match(sig.subject, /Microsoft/);
