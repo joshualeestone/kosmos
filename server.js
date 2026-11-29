@@ -5751,6 +5751,9 @@ function keepAgentReply(who, text, at, opts) {
  * order the route has always answered in), or null for the pane path. Returns the
  * delivery verdict.
  */
+/* kosmos#9422: how many posts a reply may answer besides the one it quotes. */
+const ALSO_ANSWERS_MAX = 19;
+
 function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, replyExpected, inReplyTo, askWhichRoom, newPost, citationMustResolve, files }, roster, asynchronousDelivery) {
   let found = null;
   try { found = projects.get(String(project == null ? '' : project).trim(), roster); } catch { found = null; }
@@ -5778,7 +5781,27 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
      is treated as absent here; on the live route kosmos#8165 then refuses it (below), and on
      the outbox drain it still falls through. The person's room route refuses one too (#3745);
      a retention change must revisit both. A proactive post (no in_reply_to) is unchanged. */
-  const citedId = messages.messageIdOf(inReplyTo);   // #4631: '530' and 'message 530' name m530 too
+  /* kosmos#9422: --in-reply-to m12,m15 answers several posts in one reply. The first is the one it quotes, and every
+     check below is about it, as before; the others (alsoIds) must each be a post of this room, and only count it as
+     answered (messages.answeredIds). A single id is unchanged. */
+  const citedList = typeof inReplyTo === 'string' && inReplyTo.includes(',')
+    ? inReplyTo.split(',').map((x) => x.trim()).filter(Boolean) : null;
+  const citedId = messages.messageIdOf(citedList ? citedList[0] : inReplyTo);   // #4631: '530' and 'message 530' name m530 too
+  const alsoIds = citedList ? [...new Set(citedList.slice(1).map((x) => messages.messageIdOf(x)))].filter((x) => x !== citedId) : [];
+  if (alsoIds.length > ALSO_ANSWERS_MAX) {
+    return { state: 'could_not', because: 'a reply can answer up to ' + (ALSO_ANSWERS_MAX + 1) + ' posts at once, so nothing was posted' };
+  }
+  for (const x of alsoIds) {
+    if (!/^m\d+$/.test(x)) return { state: 'could_not', because: 'one of the ids after --in-reply-to is not a post id like m12, so nothing was posted' };
+    let at = null;
+    try { at = messages.projectOfPost(x); } catch {
+      return { state: 'could_not', because: 'we could not check which room ' + x + ' is in, so nothing was posted -- try that reply again in a moment' };
+    }
+    // The live route refuses one that is not a post of this room; the outbox drain drops it (messages records only this room's).
+    if (at !== found.id && citationMustResolve === true) {
+      return { state: 'could_not', because: x + ' is not one of this room\'s posts, so nothing was posted. Check the ids (kosmos room shows each as [m...]), or leave that one out.' };
+    }
+  }
   let answeredProject = null;   // outside the block: the which-room ask below keys on it (round 3)
   if (citedId) {
     try {
@@ -5865,6 +5888,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
     newPost: newPost === true && !citedId,
     // #3745: kept on the post, so the room shows what it answers. The engine re-checks it is a post in this room.
     replyTo: citedId && /^m\d+$/.test(citedId) ? citedId : null,
+    ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
   }, roster, members);
   const finish = (result) => {
     federateOut(found.id, result, false);
@@ -25942,6 +25966,7 @@ const server = http.createServer(async (req, res) => {
                 ...(Array.isArray(m.attachments) ? { attachments: m.attachments } : {}),
                 // #3745: the post this one answers (the page finds it in these rows, or says it is gone).
                 ...(typeof m.replyTo === 'string' ? { replyTo: m.replyTo } : {}),
+                ...(Array.isArray(m.alsoAnswers) && m.alsoAnswers.length ? { alsoAnswers: m.alsoAnswers } : {}),   // kosmos#9422
                 // #6925: this post went through a held room as its agent's one summary (#6920); the page labels it.
                 ...(m.closing === true ? { closing: true } : {}),
                 /* #4642: who this post really addressed, as recorded when it was sent (#185), so the page
@@ -26025,10 +26050,12 @@ const server = http.createServer(async (req, res) => {
         const answeredBy = new Map();
         if (readerName) {
           for (const m of roomRows) {
-            if (!m || m.kind !== 'post' || m.operator === true || m.from !== readerName || typeof m.replyTo !== 'string') continue;
-            const list = answeredBy.get(m.replyTo) || [];
-            list.push(String(m.id));
-            answeredBy.set(m.replyTo, list);
+            if (!m || m.kind !== 'post' || m.operator === true || m.from !== readerName) continue;
+            for (const x of messages.answeredIds(m)) {   // kosmos#9422: every post it answers, not only the one it quotes
+              const list = answeredBy.get(x) || [];
+              list.push(String(m.id));
+              answeredBy.set(x, list);
+            }
           }
         }
         /* Asked of the reader: it named the reader (an @name, or an agent's `Sender -> Name:` header; messages.namedIn,
@@ -26269,7 +26296,8 @@ const server = http.createServer(async (req, res) => {
           // #3745: "answering [mK]" when this post replies to another, so an agent reading the room
           // sees the thread too. The post's own tag stays first; this second bracket is a
           // reference to another post, not this one's id.
-          const answering = typeof m.replyTo === 'string' && /^m\d+$/.test(m.replyTo) ? ' (answering [' + m.replyTo + '])' : '';
+          const answering = typeof m.replyTo === 'string' && /^m\d+$/.test(m.replyTo)
+            ? ' (answering ' + messages.answeredIds(m).map((x) => '[' + x + ']').join(', ') + ')' : '';   // kosmos#9422: and the others it answers
           // #6925: a post that went through a held room as its agent's one summary says so, as the page labels it.
           const closingNote = m.closing === true ? ' (its one summary while the room was held)' : '';
           /* kosmos#7246 slice 2 (round 5): the members it reached or will reach (a held one is told later), not every member
@@ -26322,7 +26350,7 @@ const server = http.createServer(async (req, res) => {
           const youPosted = ownAfter
             ? [when + '  [kosmos] you posted [' + ownAfter + '] after [' + m.id + '] without citing it. '
               + (listKeepsAsk(m)
-                ? 'If that answered it, cite it with --in-reply-to to take it off your list.'
+                ? 'If that answered it, cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15).'
                 : 'If that answered it, it needs nothing more.')]
             : [];
           return [line, ...youAnswered, ...youPosted, ...reacted, ...claimed, ...owed.map((name) => when + '  [kosmos] ' + name + ' has not answered here yet.')];

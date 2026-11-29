@@ -209,7 +209,7 @@ test('review 6: the line says what clears an ask the list keeps, and that an ask
   own(pid);
   const lines = (await read(pid)).split('\n');
   const under = (id) => lines.find((l) => l.includes('after [' + id + '] without citing it.')) || '';
-  const KEEP = 'cite it with --in-reply-to to take it off your list.';
+  const KEEP = 'cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15).';   // kosmos#9422
   const DONE = 'it needs nothing more.';
   for (const id of [person, claimedByMe]) { assert.ok(under(id).endsWith(KEEP), id + ': ' + under(id)); }
   for (const id of [moved, claimedByOther]) { assert.ok(under(id).endsWith(DONE), id + ': ' + under(id)); }
