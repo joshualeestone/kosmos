@@ -27,7 +27,7 @@ const HAS_PS7 = WIN && fs.existsSync(PS7_MODULES);
 
 test('on Windows, a signed file reads as signed even when the board carries PowerShell 7\'s module path', { skip: HAS_PS7 ? false : 'needs Windows with PowerShell 7 installed (windows-latest has it)' }, async () => {
   const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const file = process.env.ComSpec;   // cmd.exe: signed by Microsoft
+  const file = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');   // signed by Microsoft
   const saved = process.env.PSModulePath;
   process.env.PSModulePath = [PS7_MODULES, saved].filter(Boolean).join(';');
   try {

@@ -841,7 +841,7 @@ function signatureEnv(base, file) {
 }
 
 /* Authenticode, asked of Windows itself: { status, subject }. The path rides in the environment, not
-   the command, so no quoting can change what is run. */
+   the command, so no quoting can change what is run. Exported for the Windows arm of the #9389 test. */
 function authenticodeOf(file) {
   return new Promise((resolve) => {
     const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
