@@ -2928,7 +2928,10 @@ test('#3745: a room post can reply to another post in the same room, and only th
     messages.resetForTests();
     let blind;
     try { blind = await post(`/api/project/${project.id}/room`, { text: 'while unreadable', reply_to: firstId }); }
-    finally { fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests(); }
+    finally {
+      fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests();
+      require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: resetForTests drops its Windows runner; nothing off Windows
+    }
     assert.equal(blind.status, 200, blind.body);
     assert.equal(JSON.parse(blind.body).delivery.state, 'could_not', blind.body);
     assert.match(JSON.parse(blind.body).delivery.because, /could not check/);
