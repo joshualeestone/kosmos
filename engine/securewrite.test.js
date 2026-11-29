@@ -1298,7 +1298,9 @@ for (const [name, opts, why] of [
   ['a link', { after: (tmp) => { fs.unlinkSync(tmp); fs.symlinkSync(fresh('elsewhere9308'), tmp); } }, 'the temp name is a link'],
   ['not a file', { after: (tmp) => { fs.unlinkSync(tmp); fs.mkdirSync(tmp); } }, 'the temp name is not a regular file'],
   ['two links', { after: (tmp) => fs.linkSync(tmp, tmp + '.second') }, 'the temp has more than one hard link'],
-  ['another file', { after: (tmp) => { fs.writeFileSync(tmp + '.other', ''); fs.renameSync(tmp + '.other', tmp); } }, 'the temp name is another file than the one opened'],
+  // The name freed first, then another file renamed in: Windows refuses a rename onto the name of a file still held
+  // open (measured on its runner, run 46265000582), and the older #9268 swap test frees it the same way.
+  ['another file', { after: (tmp) => { fs.writeFileSync(tmp + '.other', ''); fs.unlinkSync(tmp); fs.renameSync(tmp + '.other', tmp); } }, 'the temp name is another file than the one opened'],
   ['planted', { before: (tmp) => fs.writeFileSync(tmp, '') }, 'a file was already at a fresh temp name'],
 ]) {
   test(`kosmos#9308: a save whose every temp is refused (${name}) logs one line naming that rule`, (t) => {
