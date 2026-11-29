@@ -1,4 +1,4 @@
-// Browser-check-surface: pj-reply pj-post pj-post-go pj-room pj-room-msg pj-room-search rxns rxn-quick rxn-reply msg-replyto msg-flash
+// Browser-check-surface: pj-reply pj-post pj-post-go pj-room pj-room-msg pj-room-search rxns rxn-quick rxn-reply msg-replyto msg-flash msg-alsoans msg-also
 'use strict';
 /* #3745 replying to a room post, in the real page on a real (sandboxed) board.
  *
@@ -370,6 +370,25 @@ function chk(ok, label, extra) {
       const h = d.querySelector('.msg-replyto'); return h ? h.textContent.trim() : null;
     });
     chk(goneAdjacent === 'Original message unavailable', 'a reply right under a missing original still says it is gone (the header is left out only when the original is there to name)', String(goneAdjacent));
+    // kosmos#9424: a reply that answers several posts (kosmos#9422's alsoAnswers) names every one. One more loaded post
+    // is a jump of its own, one not loaded here is counted, and its own replyTo listed again is not repeated.
+    const also = await p.evaluate(() => {
+      const ids = [...PJ_ROOM_POSTS.keys()];
+      if (ids.length < 2) return { err: 'the sample room has ' + ids.length + ' posts' };
+      const row = (extra) => { const d = document.createElement('div'); d.innerHTML = pjRoomRow(Object.assign({ kind: 'post', id: 'm999985', from: 'you', operator: true, to: [], text: 'one answer for three', at: new Date().toISOString(), outcomes: {}, replyTo: ids[0] }, extra), pjById(PJ_CURRENT)); return d; };
+      const d = row({ alsoAnswers: [ids[1], 'm999984', ids[0]] });
+      const first = d.querySelector('.msg-replyto:not(.msg-also)');
+      return {
+        label: (d.querySelector('.msg-alsoans') || {}).textContent || null,
+        jumps: [...d.querySelectorAll('.msg-also')].map((b) => b.getAttribute('data-jump')), want: ids[1],
+        away: [...d.querySelectorAll('.msg-replyto.gone')].map((x) => x.textContent.trim()),
+        first: first ? first.getAttribute('data-jump') : null, firstWant: ids[0],
+        control: !!row({}).querySelector('.msg-alsoans'),
+      };
+    });
+    chk(also && !also.err && also.label === 'Also answers:' && also.jumps.length === 1 && also.jumps[0] === also.want
+      && also.away.includes('and 1 more not shown here') && also.first === also.firstWant && also.control === false,
+      'a reply that answers several posts names each one: the first as before, a loaded one as its own jump, one not loaded counted (and a plain reply has no such line)', JSON.stringify(also));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {
       const pr = pjById(PJ_CURRENT);
