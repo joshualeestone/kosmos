@@ -446,7 +446,11 @@ enum AppTabs {
         // box). Review 3: not 'absent', which answer() reads as a page without the door (.noDoor) and DOES fall back.
         // The board door's own guards, read here.
         let covered = Create(rawValue: name) == nil ? "" : "var t = document.getElementById('tabs'); if (!t || t.closest('[inert]') || document.querySelector('.rm-back:not([hidden]), .fr-back:not([hidden]), .frc-back:not([hidden])')) return 'covered'; "
-        return "(function () { if (typeof window.kosmosAppTab !== 'function') return 'absent'; try { if (window.kosmosAppTab('\(name)') === true) return 'opened'; \(covered)return 'refused'; } catch (e) { return 'refused'; } })()"
+        /* kosmos#8959 D2c review 3: a Settings section name (settings-plus) is new, and a phone can be newer than its Mac's
+           board. An older board refuses the name; it then gets plain Settings (Your Profile), as before the name existed,
+           rather than a press that ends with Settings not open. A box up refuses that too, so nothing moves under it. */
+        let fallback = name.hasPrefix("settings-") ? " || window.kosmosAppTab('settings') === true" : ""
+        return "(function () { if (typeof window.kosmosAppTab !== 'function') return 'absent'; try { if (window.kosmosAppTab('\(name)') === true\(fallback)) return 'opened'; \(covered)return 'refused'; } catch (e) { return 'refused'; } })()"
     }
 
     enum DoorAnswer: Equatable {

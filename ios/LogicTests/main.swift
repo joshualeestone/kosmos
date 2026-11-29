@@ -5869,6 +5869,10 @@ for sel in AppTabs.visible(tasksTab: true) {
 // MARK: - kosmos#7266: the + buttons ask the board's door for a create
 
 check(AppTabs.pressScript(door: "new-agent").contains("window.kosmosAppTab('new-agent')"), "#7266: the create name goes to the door")
+check(AppTabs.pressScript(door: "settings-plus").contains("if (window.kosmosAppTab('settings-plus') === true || window.kosmosAppTab('settings') === true) return 'opened';"),
+      "#8959 D2c review 3: a Settings section an older board does not know falls back to plain Settings")
+check(!AppTabs.pressScript(door: "settings").contains("|| window.kosmosAppTab") && !AppTabs.pressScript(door: "new-agent").contains("|| window.kosmosAppTab"),
+      "#8959 D2c review 3: only a settings-* name has the fallback")
 check(AppTabs.pressScript(.agents) == nil && AppTabs.pressScript(.projects) == AppTabs.pressScript(door: "projects"), "#7266: a section press is unchanged")
 check(AppTabs.pressScript(door: "new-agent").contains("return 'covered'; return 'refused'") && !AppTabs.pressScript(door: "projects").contains(".rm-back"), "#7266 review 2: only a create reads a covered board as covered; a section press is unchanged")
 // Review 3 (switcher): a + goes to the computer the switcher shows.
