@@ -66,3 +66,11 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - NITs left, stated: runAsync's real execFile branch is unreachable from a test (the in-test refusal), so its answer
   shape is reasoned from source; byNameAsync answers null where byName would throw on a broken join (both end as a
   failed close).
+
+## Review round 3
+- SHOULD-FIX taken: since round 2 setRunner moves READS_GENERATION, and the forget test swapped runners mid-flight, so
+  it passed without forgetReads' own increment (measured). It now installs one runner and never swaps it; the mutant
+  without forgetReads' increment fails. (Round 1's "the mutant without it fails" was true then, and is true again.)
+- NIT taken: runAsync uses the runner installed when it is called, as run() does, so a reset between the call and the
+  microtask cannot make it throw.
+- NIT left: on a spawn error runAsync's code is e.code where run() has e.status; nothing on the /Query path reads it.

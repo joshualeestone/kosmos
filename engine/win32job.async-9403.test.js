@@ -62,13 +62,14 @@ test('#9403: the async memo keeps a known answer and asks again after an unknown
 });
 
 test('#9403: an answer read across a forget is not stored after it', async () => {
+  /* ONE runner, installed before the read and never swapped: setRunner moves the generation too, so a swap mid-test
+     would protect the read by itself and the test could not see forgetReads (review 3). runAsync calls the runner on
+     a later microtask, so the /Query lands after job.end's forget below. */
   let asked = 0;
-  job.setRunner(() => ({ ok: true, out: 'Status: Ready' }));
-  job.setPresenceTtl(60000);
-  // The /Query resolves on a later turn; a mutating command (here /End, which forgets) runs before it is stored.
-  const pending = job.presenceAsync('fly9403');
   job.setRunner((args) => { if (args[0] === '/Query') asked += 1; return { ok: true, out: 'Status: Ready' }; });
-  job.end('fly9403');   // run(['/End', ...]): forgetReads()
+  job.setPresenceTtl(60000);
+  const pending = job.presenceAsync('fly9403');
+  job.end('fly9403');   // run(['/End', ...]): forgetReads(), while the /Query above is still in flight
   await pending;
   await job.presenceAsync('fly9403');
   assert.equal(asked, 2, 'the answer read before the forget was stored after it and served');

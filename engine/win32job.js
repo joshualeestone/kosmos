@@ -241,7 +241,7 @@ function run(args) {
    later microtask, never before this returns. Never rejects unless an injected runner throws, as run() would. */
 function runAsync(args) {
   if (!Array.isArray(args) || args[0] !== '/Query') forgetReads();
-  if (runFn) return Promise.resolve().then(() => runFn(args));
+  if (runFn) { const fn = runFn; return Promise.resolve().then(() => fn(args)); }   // the runner installed now, as run() uses
   if (!schtasksMayRunInThisProcess()) return Promise.resolve({ ok: false, out: REFUSED_IN_TEST });
   return new Promise((resolve) => {
     try {
