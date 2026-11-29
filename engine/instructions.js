@@ -544,8 +544,13 @@ function versionOf(exists, buf) {
  * about whether a file can be read. They did, and the card claimed an agent was
  * `current` while the panel said it could not read the file at all.
  */
-function read(agent, exactSession) {
+function read(agent, exactSession, opts) {
   const seen = inspect(agent);
+  /* kosmos#6183: a writer that wants only the text and its version (communityblock.tellAgent, run inside every restart)
+     passes { staleness: false }: staleness asks tmux when the session began, synchronously, which held the board's
+     thread during an account move's async restart on Linux (measured live, tools/test-linux-restart-async-live-6183.sh).
+     Its answer then carries staleness: null. Everyone else gets it as before. */
+  const stale = () => (opts && opts.staleness === false ? null : staleness(agent, seen, exactSession));
 
   if (!seen.ok) {
     return {
@@ -574,7 +579,7 @@ function read(agent, exactSession) {
       })(),
       text: '',
       because: seen.because,
-      staleness: staleness(agent, seen, exactSession),
+      staleness: stale(),
     };
   }
 
@@ -596,7 +601,7 @@ function read(agent, exactSession) {
     // `editedAt` is reported for display only. The changed-since-read guard
     // keys on `version` above, NOT on this: an mtime is not a version.
     editedAt: iso(seen.stat.mtime.getTime()),
-    staleness: staleness(agent, seen, exactSession),
+    staleness: stale(),
   };
 }
 
@@ -652,7 +657,7 @@ function readPrevious(agent) {
  * person made. Optional, and a no-op save records nothing: the file did not
  * move, so there is nothing to attribute.
  */
-function write(agent, text, expectedVersion, exactSession, by) {
+function write(agent, text, expectedVersion, exactSession, by, opts) {
   const file = fileFor(agent);
   if (!file) throw new Error('that is not a name we can look up');
 
@@ -695,7 +700,8 @@ function write(agent, text, expectedVersion, exactSession, by) {
   // of one question drift; one cannot.
   let before = null;
   try { before = fs.lstatSync(file); } catch { before = null; }
-  const shown = before ? read(agent) : null;
+  // kosmos#6183: this read decides only exists, version and text, so it never asks for staleness (a tmux read).
+  const shown = before ? read(agent, undefined, { staleness: false }) : null;
   if (before && !shown.exists) {
     throw new Error('there is already a file there that this editor cannot safely replace, open it by hand');
   }
@@ -748,7 +754,7 @@ function write(agent, text, expectedVersion, exactSession, by) {
   // backup becomes a copy of the current file. The undo is gone, burned by a
   // click that did nothing. Comparing the bytes is the whole fix.
   if (shown && shown.exists && shown.version === versionOf(true, Buffer.from(body, 'utf8'))) {
-    return { ...read(agent), keptPrevious: false, unchanged: true, hadIdentityText: String(shown.text).slice(0, 4000) };
+    return { ...read(agent, undefined, opts), keptPrevious: false, unchanged: true, hadIdentityText: String(shown.text).slice(0, 4000) };
   }
 
   let keptPrevious = false;
@@ -935,7 +941,8 @@ function write(agent, text, expectedVersion, exactSession, by) {
      because an existing-but-unreadable file makes this function throw
      before reaching either return. */
   recordWrite(agent, by);
-  return { ...read(agent, exactSession), keptPrevious, hadIdentityText: shown && shown.exists ? String(shown.text).slice(0, 4000) : null };
+  // kosmos#6183: the answer's staleness is the editor's; a caller that discards it passes { staleness: false }.
+  return { ...read(agent, exactSession, opts), keptPrevious, hadIdentityText: shown && shown.exists ? String(shown.text).slice(0, 4000) : null };
 }
 
 /* The record itself. Never throws: attribution failing must not fail the write
