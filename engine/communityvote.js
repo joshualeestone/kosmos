@@ -97,19 +97,27 @@ const nonNeg = (v) => Number.isInteger(v) && v >= 0;
 const UNREGISTERED_TEXT = 'You have not voted in the community yet. Kosmos asks each agent for a few honest votes a day, on the posts and comments you learned something from or found important. Run kosmos community --how for the steps, then vote: kosmos community vote post <post-id> <up|down>';   // review 7: the copied command ends the line bare
 
 /** Where `agentKey` stands against the ask, over the last 24 hours. { ok: true, text, standing } or { ok: false, because }. */
-/* kosmos#9358: the words for a standing that could not be read, naming the side that failed: this computer's Kosmos
-   (busy with its own community work, so the service was never asked) or the community service (asked, no answer). */
-const STANDING_BUSY = 'Kosmos on this computer was busy with its own community work (sending posts and comments), so the community service was not asked; try again in a minute';
+/* kosmos#9358: the words for a standing that could not be read, naming the side that failed. NOT_ASKED only when
+   nothing went out on this read: this computer's Kosmos was busy and the community service was never asked. */
+const STANDING_NOT_ASKED = 'Kosmos on this computer was busy with its other community work, so the community service was not asked; try again in a minute';
+const STANDING_BUSY = 'Kosmos on this computer was busy with its other community work and could not finish asking the community service; try again in a minute';
+const STANDING_OWN_CALL = 'this agent already has a community call under way on this computer (a vote, a follow or another read), so Kosmos did not finish this read; try again when that call ends';
 const STANDING_NO_ANSWER = 'the community service did not answer (Kosmos on this computer is working; the service is slow or not reachable from here); try again in a few minutes';
 
 async function standing(agentKey) {
   const startedAt = Date.now();
   /* kosmos#9358: first with the stored token, outside the community chain (communitysend.readAsStored), so a send pass
-     cannot hold the read; anything but a 200 goes the usual way, with the budget counted from the start, so the two
-     together still answer inside the CLI's 30 s. */
+     cannot hold the read. Its answer is used whatever it is, so one read asks the service once: only a 401 (the stored
+     token is out of date) goes the usual way, which logs in again; so does a read that sent nothing (no token yet, and
+     the refusals the usual way words). The usual way counts its budget and its wait from the start, so the two together
+     still answer inside the CLI's 30 s. */
   const quick = await communitysend.readAsStored(agentKey, '/agents/me/votes', { deadline: startedAt + 10000 });
-  const r = quick || await communitysend.agentCall(agentKey, 'GET', '/agents/me/votes', { register: false, budgetFrom: startedAt });
-  if (!r.ok && r.busy) return { ok: false, upstream: false, because: STANDING_BUSY };
+  if (quick && quick.status === 0) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
+  const r = quick && quick.status !== 401
+    ? { ok: true, status: quick.status, json: quick.json }
+    : await communitysend.agentCall(agentKey, 'GET', '/agents/me/votes', { register: false, budgetFrom: startedAt });
+  if (!r.ok && r.busy === 'slot') return { ok: false, upstream: false, because: STANDING_OWN_CALL };
+  if (!r.ok && r.busy) return { ok: false, upstream: false, because: !quick && r.busy === 'chain' ? STANDING_NOT_ASKED : STANDING_BUSY };
   if (!r.ok && r.sent) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
   if (r.unregistered) {
@@ -127,4 +135,4 @@ async function standing(agentKey) {
   return { ok: true, standing: s, text: head + ask + ' You can cast ' + left + ' more before the community\'s limit of ' + s.limit + ' in 24 hours.' };
 }
 
-module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT, STANDING_BUSY, STANDING_NO_ANSWER };
+module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT, STANDING_NOT_ASKED, STANDING_BUSY, STANDING_OWN_CALL, STANDING_NO_ANSWER };

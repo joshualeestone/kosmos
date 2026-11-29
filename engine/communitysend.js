@@ -2846,7 +2846,10 @@ let agentWaitMs = AGENT_WAIT_MS;
 const AGENT_BUDGET_MS = 25000;
 let agentBudgetMs = AGENT_BUDGET_MS;
 const agentsInCall = new Set();
-const busy = () => ({ ok: false, local: true, busy: true, because: 'Kosmos is busy talking to the community; try again in a minute' });   // kosmos#9358: `busy` names the cause for a caller with its own words
+/* kosmos#9358: `busy` names why, for a caller with its own words: 'chain' (waited for the community chain and never
+   started, so nothing was sent), 'slot' (this agent already has a call waiting or under way, nothing sent) or 'budget'
+   (out of time part way, when a request may have gone out already). */
+const busy = (why = 'chain') => ({ ok: false, local: true, busy: why, because: 'Kosmos is busy talking to the community; try again in a minute' });
 
 /**
  * #4774: one request to the community AS an agent, for the board's own agent-facing verbs (follow, unfollow, the
@@ -2898,7 +2901,7 @@ function agentCall(agentKey, method, pathname, opts = {}) {
   if (agentsInCall.has(agentKey)) {
     // kosmos#8722: as the timer's line below, not for a caller with its own short wait (the background assigner).
     if (!Number.isFinite(opts.waitMs)) log(`${method} ${String(pathname).split('?')[0]} for ${agentKey}: answered busy at once, as this agent already has a community call waiting or under way`);
-    return Promise.resolve(busy());
+    return Promise.resolve(busy('slot'));
   }
   agentsInCall.add(agentKey);
   // review 2 (W1): measured from queue time, or (#6705) from `budgetFrom`, when the caller spent part of it already
@@ -2935,7 +2938,7 @@ function agentCall(agentKey, method, pathname, opts = {}) {
 
 async function agentCallNow(agentKey, method, pathname, opts = {}) {
   try { return await agentCallSteps(agentKey, method, pathname, opts); } catch (e) {
-    if (e instanceof OverBudget) return busy();      // review 2 (W1): nothing was started past the budget
+    if (e instanceof OverBudget) return busy('budget');   // review 2 (W1): nothing was started past the budget
     throw e;
   }
 }
@@ -3026,12 +3029,12 @@ function applySelf(json, k) {
   return { id, name, changed: !had || (name === k.name ? k.currentName !== undefined : k.currentName !== name) };
 }
 /* kosmos#9358: an agent's own read (its vote standing) sent with its stored token, OUTSIDE agentCall, as refreshSelf is.
-   Through agentCall the read waits behind the send pass for the one community chain, and a send pass can hold it for
-   minutes (its install-group, owner-link and look passes alone are up to 30 s each): every try then waited about 20 s
-   and answered busy, or started with little time left and ran out at the CLI's 30 s. A read changes nothing, so it
-   needs neither the chain nor a re-login: one request with the stored token, and any answer but a 200 (no token, a
-   refused or retiring account, a test seat, a 401, no answer) returns null, so the caller goes the usual way and
-   says what that way says. `deadline` as refreshSelf's. Returns { ok: true, status: 200, json } or null. */
+   Through agentCall the read waits behind the send pass for the one community chain, and a send pass holds it for its
+   whole run: every try then waited about 20 s and answered busy, or started with little time left and ran out at the
+   CLI's 30 s. A read changes nothing, so it needs neither the chain nor a re-login: one request with the stored token.
+   Returns null when NOTHING was sent (no token, a refused or retiring account, a test seat, the community switched
+   off), so the caller goes the usual way; otherwise { asked: true, status, json } with the service's status (0: no
+   answer). It takes no place in the agent's one call slot, so a caller must not send it again on its own. */
 async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
   if (testSeat(agentKey) || retiring(agentKey)) return null;
   if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
@@ -3039,8 +3042,8 @@ async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
   const k = keys && keys[agentKey];
   if (!k || typeof k.token !== 'string' || !k.token || k.refused || !k.apiKey) return null;
   let r;
-  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }
-  return r.status === 200 ? { ok: true, status: 200, json: r.json } : null;
+  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }   // OverBudget: nothing sent
+  return { asked: true, status: r.status, json: r.json };
 }
 
 async function refreshSelf(agentKey, { deadline = null } = {}) {

@@ -20,14 +20,22 @@ everything else worked.
 ## Calls
 - **The standing read goes outside the chain first** (`communitysend.readAsStored`): one GET with the agent's stored
   token, no re-login, as `refreshSelf` (#6705) already does for /agents/me. A read changes nothing, so it needs neither
-  the chain nor the agent's one call slot. Anything but a 200 (no token, refused, retiring, test seat, a 401, no
-  answer) returns null and the read goes the usual way (agentCall), whose words then apply.
+  the chain nor the agent's one call slot. It returns null only when NOTHING was sent (no token, refused, retiring,
+  test seat, switched off), else `{ asked, status, json }`.
+- **One read asks the service once.** The quick answer is used whatever it is (review 1): no answer -> the service did
+  not answer; any other status -> the usual handling of that status. Only a 401 (an out-of-date stored token) goes the
+  usual way (agentCall), which logs in again, and so does a read that sent nothing.
 - **The usual way counts from the start** (`budgetFrom`), so the quick try's time comes out of the same 25 s budget and
   the same chain wait: the two together still answer inside the CLI's 30 s.
-- **The words name the side**: busy -> "Kosmos on this computer was busy with its own community work ... so the
-  community service was not asked"; asked with no answer -> "the community service did not answer (Kosmos on this
-  computer is working ...)". A CLI timeout on votes (curl 28 / TimeoutError) says the delay was on this computer, in
-  both CLIs, the same words.
+- **The words name the side, and say "not asked" only when nothing was sent** (review 1). `busy()` now carries why:
+  'chain' (waited, never started), 'slot' (this agent's own call under way), 'budget' (out of time part way).
+  - nothing sent + chain: STANDING_NOT_ASKED ("busy with its other community work, so the community service was not
+    asked");
+  - asked first, or out of budget: STANDING_BUSY ("could not finish asking the community service");
+  - the agent's own call under way: STANDING_OWN_CALL;
+  - asked, no answer: STANDING_NO_ANSWER ("the community service did not answer (Kosmos on this computer is working").
+  A CLI timeout on votes (curl 28 only; 18, 52 and 56 are a cut answer that can come at once) says the delay was on this
+  computer, in both CLIs (Windows: TimeoutError), the same words.
 
 ## Rejected
 - Serving the last standing the board holds (VOTE_STANDING) when the read fails: an old count read as current is
