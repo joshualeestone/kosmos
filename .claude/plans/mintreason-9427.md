@@ -1,0 +1,33 @@
+# mintreason-9427: the #1782 concurrency test says WHY a child's mint failed
+
+Card: kosmos#9427 (recurrence of #3686 on the hosted Windows runner).
+
+## What was seen
+PR #9425, Windows shard 2, run 46307468139: `engine/sendertoken.test.js` "#1782: N CONCURRENT PROCESSES minting
+the same agent lose NO token" -> "Error: child mint exited 1". The re-run passed. The branch touched no sender-token
+code.
+
+## What the test could not say
+A child exits 1 when mint returns not-ok for a reason other than ELOCKBUSY (a write error, which mint reports with
+its code; or the file lock's "could not get exclusive access"), or when it throws. stdio was ignored, so the red
+named none of these.
+
+## Change (test only)
+Each child prints what mint answered (`{ ok, because }`) or what it threw (`{ threw: <code>, message }`). The
+parent pipes stdout and stderr and puts them in the error, so the next red reads, for example,
+`child mint exited 1: {"ok":false,"because":"we could not keep the token for that agent (EPERM)"}`.
+Exit codes are unchanged (0 kept, 3 busy, anything else a failure).
+
+## Measured on this Mac
+- 61/61 pass.
+- Mutant: mint returns a non-busy failure -> the red reads the child's `because` (EPERM).
+- Mutant: mint throws with a code -> the red reads `{"threw":"EBUSY","message":...}`.
+
+## Not done here, and why (handed off)
+Deciding whether a Windows EPERM or EBUSY under twelve concurrent processes is contention (refuse, like ELOCKBUSY)
+or a real defect needs a Windows run, which the Mac fleet does not have. The next red now names it. The card says
+what to look for.
+
+## Weakest premise
+That the next Windows red will reproduce at all (it was one in two runs). If it does not, this change only costs a
+pipe.
