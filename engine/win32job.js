@@ -144,6 +144,7 @@ function setRunner(fn) {
   runFn = typeof fn === 'function' ? fn : null;
   TASK_SPEC_CACHE.clear();
   PRESENCE_MEMO.clear();
+  READS_GENERATION += 1;   // kosmos#9403: a read in flight across a seam reset is not stored after it
   FOLDER_MEMO.at = null;
   SWITCH_SEEN.clear();   // kosmos#8417: a stubbed task's switch must not outlive the stub either
   livenessFn = null; nowFn = null;
@@ -232,6 +233,25 @@ function run(args) {
     const said = (e && (e.stderr || e.stdout)) || '';
     return { ok: false, out: String(said || (e && e.message) || ''), code: (e && e.status) };
   }
+}
+
+/* kosmos#9403: run() without holding the board's thread, for the reads an account move's async restart makes (the
+   job lookup). The same seam (runFn), the same test-process refusal, the same forget rule and the same answer shape as
+   run() above, with execFile in place of execFileSync (and windowsHide; stdin is not read). The runner is called on a
+   later microtask, never before this returns. Never rejects unless an injected runner throws, as run() would. */
+function runAsync(args) {
+  if (!Array.isArray(args) || args[0] !== '/Query') forgetReads();
+  if (runFn) { const fn = runFn; return Promise.resolve().then(() => fn(args)); }   // the runner installed now, as run() uses
+  if (!schtasksMayRunInThisProcess()) return Promise.resolve({ ok: false, out: REFUSED_IN_TEST });
+  return new Promise((resolve) => {
+    try {
+      cp.execFile('schtasks.exe', args, { encoding: 'utf8', timeout: SCHTASKS_TIMEOUT_MS, windowsHide: true }, (e, stdout, stderr) => {
+        if (!e) { resolve({ ok: true, out: String(stdout || '') }); return; }
+        const said = stderr || stdout || '';   // stderr first, as run() reads it
+        resolve({ ok: false, out: String(said || (e && e.message) || ''), code: typeof (e && e.code) === 'number' ? e.code : null });
+      });
+    } catch (e) { resolve({ ok: false, out: String((e && e.message) || ''), code: null }); }
+  });
 }
 
 /* The anchor seam, alongside the command seam above and for the same reason.
@@ -744,7 +764,7 @@ function presence(name, worldId) {
   if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
   const answer = presenceNow(tn);
   // Only an answer is kept: "we could not look" is asked again next time.
-  if (ttl > 0 && answer.known) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  if (ttl > 0 && answer.known) { const now = Date.now(); PRESENCE_MEMO.set(tn, { at: now, started: now, answer: Object.assign({}, answer) }); }
   return answer;
 }
 
@@ -763,7 +783,10 @@ const PRESENCE_TTL_MS = 2000;
 const PRESENCE_MEMO = new Map();
 /* Forget what the reads remember: presence's answers and the folder listing (#8417). Every call that may change a task
    runs this before it spawns: run() for its own calls, and the step forms, which bypass run(). */
-function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; }
+/* kosmos#9403 review 1: READS_GENERATION moves on every forget, so a read that was in flight across a forget (an async
+   /Query, then a mutating run()) does not store its older answer after it. */
+let READS_GENERATION = 0;
+function forgetReads() { PRESENCE_MEMO.clear(); FOLDER_MEMO.at = null; READS_GENERATION += 1; }
 let presenceTtlOverride = null;
 function presenceTtl() {
   if (presenceTtlOverride !== null) return presenceTtlOverride;
@@ -773,11 +796,15 @@ function presenceTtl() {
 function setPresenceTtl(ms) {
   presenceTtlOverride = Number.isFinite(ms) ? ms : null;
   PRESENCE_MEMO.clear();
+  READS_GENERATION += 1;
   FOLDER_MEMO.at = null;
 }
 
 function presenceNow(tn) {
-  const r = run(['/Query', '/TN', tn, '/FO', 'LIST']);
+  return presenceFrom(run(['/Query', '/TN', tn, '/FO', 'LIST']));
+}
+/* kosmos#9403: what one /Query answer says, shared by presenceNow and presenceAsync so the two cannot read it two ways. */
+function presenceFrom(r) {
   if (r.ok) {
     /* schtasks prints a localized "Scheduled Task State" / "Status" line. Read
        the DISABLED token rather than a positive spelling: the disabled word is
@@ -975,6 +1002,28 @@ function switchedOffNames() {
  */
 function status(name, worldId) {
   const p = presence(name, worldId);
+  return p.registered ? { registered: true, enabled: p.enabled } : { registered: false };
+}
+/* kosmos#9403: presence and status without holding the board's thread (runAsync), with the same memo: an answer kept
+   within the TTL is served, and only a known answer is kept. */
+async function presenceAsync(name, worldId) {
+  const tn = taskName(name, worldId);
+  const ttl = presenceTtl();
+  const kept = ttl > 0 ? PRESENCE_MEMO.get(tn) : null;
+  if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
+  const generation = READS_GENERATION;
+  const started = Date.now();
+  const answer = presenceFrom(await runAsync(['/Query', '/TN', tn, '/FO', 'LIST']));
+  // Not across a forget (generation), and never over an answer from a look that STARTED later (a sync look while this
+  // one was in flight, or a later async one that finished first); start is compared with start.
+  const newer = PRESENCE_MEMO.get(tn);
+  if (ttl > 0 && answer.known && generation === READS_GENERATION && !(newer && (newer.started ?? newer.at) >= started)) {
+    PRESENCE_MEMO.set(tn, { at: Date.now(), started, answer: Object.assign({}, answer) });
+  }
+  return answer;
+}
+async function statusAsync(name, worldId) {
+  const p = await presenceAsync(name, worldId);
   return p.registered ? { registered: true, enabled: p.enabled } : { registered: false };
 }
 
@@ -1205,5 +1254,4 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS,
-};
+  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };

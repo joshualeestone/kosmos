@@ -160,7 +160,10 @@ function liveByName(opts) {
  * insists on keeping apart.
  */
 function resolve(name, opts) {
-  const map = liveByName(opts);
+  return resolveFrom(liveByName(opts), name);
+}
+/* kosmos#9403: what a live map says about one name, shared by resolve and endSteps' read. */
+function resolveFrom(map, name) {
   // A failed look is an UNKNOWN, never "nothing is running".
   if (!map) return { unknown: true, found: false };
   const hit = map.get(String(name));
@@ -387,7 +390,11 @@ function killAndForget(pid, sessionId) {
    remove.js's runAsync runs it off the board's thread. The look-again and the forget are the SAME finishKill the
    sync path uses. Mirrors end() decision-for-decision; returns the same shapes. */
 function* endSteps(name, opts) {
-  const found = resolve(name, opts);
+  /* kosmos#9403: the live read is yielded as a call, so the async driver answers it with win32live.byNameAsync (an
+     execFile of `claude agents --json`) and the board's thread is not held while it runs; the sync driver calls
+     byName as before. The test seam (setLive) still answers directly, as it does for end(). */
+  const found = liveFn ? resolve(name, opts)
+    : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
   if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
