@@ -89,3 +89,8 @@ no managed, no absolute, no runner check.
   row tests what it leaves behind.
 - NITs not taken: the lazy-require wording, the mixed null return of the exported helper, test placement, a wrapped
   literal.
+
+## Review round 8 (sonnet, whole branch): no new findings
+- Both WARNINGs repeat recorded decisions (round 2: moves on any switch; round 6: the relative-root measurement).
+- NIT taken: the "(review N)" tags left the code comments (they belong here). Comment-only.
+- Review stopped by the fleet's 8-round rule after iteration 8, no BLOCKER open.
