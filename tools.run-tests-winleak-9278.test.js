@@ -284,8 +284,8 @@ test('#9278: each Mac process function hands over to its Windows twin first, and
   assert.ok(hand < own.indexOf('ps -A -ww'), 'rt_stop_own_node reads ps before it hands over');
 });
 
-/* kosmos#9349: the own-node stop's tree (rt_own_node_tree), pure, on crafted snapshot rows: runner 100 (in the
-   snapshot) and runner 300 (not in it). */
+/* kosmos#9349: the own-node stop's tree (rt_own_node_tree), pure, on crafted snapshot rows: runners 100 and 200 (in
+   the snapshot) and runner 300 (not in it). */
 const TREE_IN = [
   '100 1 9 1000 C:\\node.exe --test a.test.js',
   '101 100 9 1010 C:\\node.exe a.test.js',
@@ -296,23 +296,25 @@ const TREE_IN = [
   '105 999 9 1040 C:\\node.exe unrelated.js',
   '106 100 x 1012 C:\\node.exe bad-age.js',
   '107 100 9 1000 C:\\node.exe same-tick.js',
+  '200 1 9 1050 C:\\node.exe --test b.test.js',
+  '201 200 9 1060 C:\\node.exe b.test.js',
 ].join('\n') + '\n';
 function tree(input) {
   const i = SRC.indexOf('\nrt_own_node_tree() {');
   const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
-  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree "100 300"'], { input, encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree "100 200 300"'], { input, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
 }
 
 test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
   const rows = tree(TREE_IN);
-  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107'], 'a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or age (106) is not a number, or an unrelated process');
+  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '201'], 'each runner\'s tree (201 is runner 200\'s); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or age (106) is not a number, or an unrelated process');
   assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
 });
 
 test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip: NO_BASH }, () => {
-  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ')).map((r) => r[0]), ['101', '102', '103', '107']);
+  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ')).map((r) => r[0]), ['101', '102', '103', '107', '201']);
 });
 
 /* ---- Windows only: real processes left in a real root ---- */
