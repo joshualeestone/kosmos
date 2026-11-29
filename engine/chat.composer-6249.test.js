@@ -229,6 +229,11 @@ test('kosmos#8333: the line measures how much of the box is ours, and the kind o
   // An emoji is one character: a run never ends halfway through one, even when ours holds an emoji of the same block.
   const withEmoji = 'the cut is done 🎉 and the holds are lifted';
   assert.match(chat.notPressedLine(withEmoji, 'the cut is done 🎊 and more', 'other', 5), /ours from its start 12 then a non-ascii symbol,/);
+  // And at the box's end: U+1F30D and U+1F70D share their second half, so a run counted from the end must stop before
+  // the emoji, never start inside it (20 is "theholdsareliftednow", squashed).
+  const [globe, other] = [String.fromCodePoint(0x1F30D), String.fromCodePoint(0x1F70D)];
+  assert.equal(globe.charCodeAt(1), other.charCodeAt(1), 'the two emoji no longer share their second half');
+  assert.match(chat.notPressedLine('x ' + other + ' the holds are lifted now', 'y ' + globe + ' the holds are lifted now', 'other', 5), /ours at its end 20;/);
   // A control character is said as one, never as a non-ascii symbol.
   assert.match(chat.notPressedLine(ours, ours.slice(0, 40) + '\x07' + ours.slice(40), 'other', 5), /then a control character,/);
   // A state made only of stripped characters is unread, never blank. ("no" before the paste: a direct call only; the
