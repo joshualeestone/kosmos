@@ -52,6 +52,10 @@ const FAKE_TMUX = nodePath.join(__dirname, 'test-support', 'fake-tmux.sh');
 const PANES = nodePath.join(SANDBOX, 'panes.txt');
 process.env.AGENT_WORKFORCE_TMUX_BIN = FAKE_TMUX;
 process.env.AGENT_WORKFORCE_FAKE_PANES = PANES;
+/* kosmos#9262: on Windows, fake-tmux.sh's reads AND chat's delivery calls served in process (the script cannot run
+   there); elsewhere both do nothing. After every env var above, since loading engine/chat reads them once. */
+require('./test-support/faketmux-win').serveOnWindows();
+require('./test-support/faketmux-win').serveChatOnWindows();
 
 const fleet = require('./test-support/fleet');
 const create = require('./engine/create');

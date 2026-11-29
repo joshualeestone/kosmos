@@ -66,6 +66,39 @@ function serveOnWindows(platform = process.platform) {
   return true;
 }
 
+/** What test-support/fake-tmux.sh answers for one call, as engine/chat's runner seam returns it ({ran, spawnFailed,
+    status, out, err}), so the script's answers can be served in process where the script cannot run. Same files and
+    defaults as the script: capture-pane is AGENT_WORKFORCE_FAKE_SCREEN or empty; display-message is fixture-discord for
+    a #{session_name} format and the three-field line (Claude Code's version, no claim, not in a mode) otherwise;
+    list-panes and list-sessions read their files; everything else (send-keys, set-buffer, paste-buffer, delete-buffer)
+    succeeds and prints its arguments, as the script's echo does. */
+function fakeTmuxCall(args) {
+  const a = Array.isArray(args) ? args.slice() : [];
+  if (a[0] === '-u') a.shift();
+  const all = a.join(' ');
+  const ok = (out) => ({ ran: true, spawnFailed: false, status: 0, out, err: '' });
+  switch (a[0]) {
+    case 'list-panes':
+      if (all.includes('pane_current_path')) return ok(readOr(process.env.AGENT_WORKFORCE_FAKE_PANE_FOLDERS, ''));
+      return ok(readOr(process.env.AGENT_WORKFORCE_FAKE_PANES, ''));
+    case 'list-sessions': return ok(readOr(process.env.AGENT_WORKFORCE_FAKE_SESSIONS, ''));
+    case 'capture-pane': return ok(readOr(process.env.AGENT_WORKFORCE_FAKE_SCREEN, ''));
+    case 'display-message': return ok(all.includes('#{session_name}') ? 'fixture-discord\n' : '2.1.212\t\t0\n');
+    default: return ok(a.join(' ') + '\n');
+  }
+}
+
+/** On Windows, also serve engine/chat's tmux calls (its window reads before a send, and the send itself) from
+    fakeTmuxCall, through chat.setRunner; elsewhere nothing, so the script stays what those tests run. Separate from
+    serveOnWindows because a runner takes chat out of dry-run: only a file that means to deliver should call it.
+    ⚠️ The same limit as serveOnWindows: the cards are Mac-shaped, so this delivers through chat's tmux path, NOT the
+    Windows supervisor pipe. A green says the route delivers on a Windows host, not that a Windows board does. */
+function serveChatOnWindows(platform = process.platform) {
+  if (platform !== 'win32') return false;
+  require('../engine/chat').setRunner(fakeTmuxCall);
+  return true;
+}
+
 /** For a board a test starts as a child process: on Windows, the node arguments that load the preload, which calls
     serveOnWindows() in that child before server.js runs; elsewhere none, so the child's argv is what it always was. */
 function childArgs(platform = process.platform) {
@@ -88,4 +121,4 @@ function installForChild(platform = process.platform) {
   return true;
 }
 
-module.exports = { serveOnWindows, current, reset, childArgs, installForChild };
+module.exports = { serveOnWindows, serveChatOnWindows, fakeTmuxCall, current, reset, childArgs, installForChild };
