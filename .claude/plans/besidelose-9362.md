@@ -35,7 +35,7 @@ fail (shell functions): both append to the log while another holds the lock. It 
 
 ## The fix
 - A writer without the lock never writes the log. A failed mktemp falls back to a pending-tmp name made with no fork
-  (`${BASHPID:-$$}${RANDOM}${RANDOM}`, appended with >>, so two that met keep both lines), renamed into place as usual.
+  (`${BASHPID:-$$}${RANDOM}${RANDOM}`, appended with >>, so one never replaces another's line if two met), renamed into place as usual.
 - A failed rename leaves the temp file where it is; the next lock holder folds a pending-tmp file past 60 s, and the
   reader now reads pending-tmp files too (review 2), so the line is seen meanwhile. Each holds one printf'd line, so a
   read during a write sees all of it or none. If no writer ever follows, it stays unfolded but still read.

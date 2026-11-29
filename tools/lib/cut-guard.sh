@@ -1929,7 +1929,9 @@ kosmos_note_beside_run() {
   # it and then ends the shell (measured on bash 3.2 here and 5.3 on ubuntu-latest, run 46229357969, for a substitution;
   # other forks not measured), so that writer's later lines are never written at all. The fallback name is made with no fork (BASHPID and
   # RANDOM are the shell's own; bash 3.2 has no BASHPID, and then $$, the parent's pid in a ( ) & writer, so the two
-  # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met.
+  # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met (a
+  # fold taking the file while the second append is open could still miss that one line: both mktemps failing and a
+  # name collision, together).
   local out="$f"
   if [ "$got" != 1 ]; then
     out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out=""

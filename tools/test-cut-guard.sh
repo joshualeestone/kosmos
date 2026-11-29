@@ -795,7 +795,8 @@ bash -c 'perl -e "select(undef, undef, undef, 60)" & wait' </dev/null >/dev/null
 q_ready "$wpar" 'bash -c*'
 wchild=""; for _i in 1 2 3 4 5 6 7 8 9 10; do wchild="$(pgrep -P "$wpar" perl 2>/dev/null | head -1)"; [ -n "$wchild" ] && break; sleep 0.2; done
 printf '#!/bin/sh\nprintf "%s bash tools/run-tests.sh\\n"\n' "$wchild" > "$T/sprobe-child"; chmod +x "$T/sprobe-child"
-# kosmos#9362: the pipe-status lint flags the pgrep pipe above; rc on the next line reads cutbusy's own status.
+# kosmos#9362: the pipe-status lint flagged this line for the pgrep pipe above (it is out of its range now); rc here
+# reads cutbusy's own status.
 out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?   # pipe-status-ok
 { [ -n "$wchild" ] && [ "$rc" -eq 0 ] && [ "$out" = "suite $wchild" ]; } && pass "#7512 CONTROL: a child of an unmarked parent holds the cut" \
   || fail "#7512 CONTROL: a child of an unmarked parent did not hold the cut (child=$wchild rc=$rc, $out)"
@@ -1529,7 +1530,8 @@ KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-before-count
 nl9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; nw9139="$(awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }' "$MB/beside-runs.log")"
 # kosmos#9362 (CI 11-29 04:12 UTC: 298 of 300, not reproduced in 100 runs on ubuntu-latest, 50 of them with every CPU
 # busy): the reader (kosmos_beside_runs_since) reads the log AND the pending-tmp, pending and folding files, so a line
-# still pending is not lost to it. Count the writer ids it would see, and on a failure say where each line is and what was left, so
+# still pending is not lost to it. Count the writer ids present in the files it reads (a copy of its file list, not
+# its output: it prints only runs with a start line), and on a failure say what was left, so
 # the next failure names what kind of red it is (lost, still pending, or a lock left standing) instead of a number.
 nr9139="$(cat "$MB/beside-runs.log" "$MB"/beside-runs.log.pending-tmp.* "$MB"/beside-runs.log.pending.* "$MB"/beside-runs.log.folding.* 2>/dev/null | awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ && $3 ~ /^[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }')"
 if [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; then
