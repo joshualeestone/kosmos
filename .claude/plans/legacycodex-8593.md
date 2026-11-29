@@ -1,0 +1,38 @@
+# legacycodex-8593: install the pinned Codex beside an older Codex the person installed
+
+Card: kosmos#8593 (reopened 2026-11-29 00:4x CST).
+
+## What was measured
+On this Mac's board (0.8.33; engine/runners.js identical to main), a throwaway OpenAI agent switched to
+gpt-6-astra ran /opt/homebrew/lib/node_modules/@openai/codex (v0.149.1) and every turn was refused
+("requires a newer version of Codex"). The same agent on gpt-5.6-sol answered. There is no managed
+Codex on this Mac (~/.local/share/kosmos/runners holds only playwright-mcp).
+
+## Cause
+resolveBin's openai arm (Mac/Linux): candidates are the managed tree, then /opt/homebrew/bin/codex.
+The stale check (which drives the #8606 upgrade sweep) only runs for the managed candidate, so a
+legacy Codex is never stale and the pin is never installed on a Mac that already had Codex.
+
+## Change
+1. legacyCodexVersion(bin): read, never run. npm package (package.json named @openai/codex, one or
+   two folders above the realpath) or Homebrew cask (/Caskroom/codex/<version>/). Anything else null.
+2. resolveBin: a non-managed candidate (not win32) older than the pin returns
+   { present: true, managed: false, stale: true, installedVersion }.
+3. install(): `upgrading` (the swap/restore/upgrade-stamp machinery) now requires managed === true.
+   A stale legacy is a first install beside it (`besideTheirs`), which still sets job.upgrade so
+   installing() reads false while it downloads (their Codex stays usable).
+
+## Rejected
+- Upgrading the person's Homebrew/npm Codex: not ours.
+- Hiding gpt-6-astra from the picker: hides a model the person asked for when installing fixes it.
+- Restarting agents running the legacy Codex (runnerrestart): their tree is untouched, so they keep
+  working on the models they run; they get the pin at their next start. An agent already switched
+  to gpt-6-astra on the legacy Codex is restarted by the switch itself.
+
+## Weakest premise
+That a first install beside a legacy Codex meets nothing the managed-only path never met. Tested:
+fresh install, download-time installing(), failed install leaves theirs, controls, Windows.
+
+## Tests
+engine/runners.legacy-codex-8593.test.js (7). Mutants: drop the resolveBin arm -> 5 red; drop the
+managed condition on `upgrading` -> 1 red.
