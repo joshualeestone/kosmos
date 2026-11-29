@@ -12,7 +12,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
-const SKIP_MAC_LAYOUT = require('./test-support/skip-on-win32').skipOnWin32('it checks the Mac installed layout (runtime/bin/node), which a Windows bundle does not have; the Windows layout is checked on every host by the kosmos#9280 test after it');   // kosmos#8378
+const SKIP_MAC_LAYOUT = require('./test-support/skip-on-win32').skipOnWin32('it checks the Mac installed layout (runtime/bin/node), which a Windows bundle does not have; the Windows look is checked on every host by the kosmos#9280 test after it');   // kosmos#8378
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -242,17 +242,18 @@ test('#4382: only a computer set to connect elsewhere, and only a person, may up
   }
 });
 
-/* The look, run in the installed layout as the app runs it: the board's update.js with BOTH install seams spying (the
-   Mac installer and the Windows updater), then decide(). `pre` is code run first, against `update`. Resolves to what
-   decide printed. */
+/* The look, run in the installed layout as the app runs it: the board's update.js with both of its install seams
+   spying, then decide(). installRunner is checked first in beginInstall on every platform, so any install the look
+   starts lands there; windowsInstaller would catch a route that reached the Windows updater without beginInstall.
+   Each spy writes its own seam's name. `pre` is code run first, against `update`. Resolves to what decide printed. */
 async function lookWithSpies(pre, began) {
   fs.rmSync(began, { force: true });
   const script = `
     const update = require(${JSON.stringify(path.join(HOME, 'app', 'engine', 'update.js'))});
     ${pre}
     const mark = (w) => { require('fs').appendFileSync(${JSON.stringify(began)}, w); return null; };
-    update.setInstallRunner(() => mark('mac'));
-    update.setWindowsInstaller(() => mark('win32'));
+    update.setInstallRunner(() => mark('installRunner'));
+    update.setWindowsInstaller(() => mark('windowsInstaller'));
     require(${JSON.stringify(path.join(HOME, 'app', 'engine', 'update-ifnewer.js'))}).decide()
       .then((d) => { process.stdout.write(d.line.join(' ')); setTimeout(() => {}, 300); });`;
   // kosmos#8378: a file URL built for the host (a Windows path needs file:///C:/...), not 'file://' + a path.

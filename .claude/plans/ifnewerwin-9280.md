@@ -12,8 +12,11 @@ Card: kosmos#9280 (follow-up to #8378). Claimed by Baron Draxum, 2026-11-28.
   setWindowsBundleRoot): with a full latest-win.json the look answers "newer 1.2.0 on ..." and no installer seam runs.
 
 ## Change (test only)
-- cli.update-ifnewer-4382.test.js: the look runs through one helper, lookWithSpies, that spies on BOTH install seams
-  (setInstallRunner for the Mac installer, setWindowsInstaller for the Windows updater).
+- cli.update-ifnewer-4382.test.js: the look runs through one helper, lookWithSpies, that spies on both of update.js's
+  install seams. installRunner is checked first in beginInstall on every platform, so it catches any install the
+  look starts, Windows included; windowsInstaller would catch a route that skipped beginInstall.
+- tools/windows-tests.js: the file leaves ALL_SKIP_OK, since one of its tests now runs on Windows (a stale entry
+  fails the Windows job).
 - The Mac arm is unchanged in what it checks, and still skips on Windows (it checks the Mac layout).
 - New: the Windows arm, on every host: platform pinned to win32, the bundle root named through setWindowsBundleRoot,
   a full latest-win.json published; it must report the newer build and start no installer.
