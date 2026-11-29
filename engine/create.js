@@ -1710,6 +1710,9 @@ function trustAgentFolder(name, opts) {
      under WORKERS and the trust writers always have a folder to key on. */
   const folder = workerDir(clean);
   if (job.runner === 'codex') {
+    /* kosmos#9419: a default-account agent off Windows has nothing written here: its trust goes into its private home
+       when the restart launches it (the supervisor), so the route says so rather than report a write that did not happen. */
+    if (personCodexHomeSkipped(job.configDir, !job.configDir)) return { wrote: false, runner: 'codex', because: 'its folder trust is written into its own Codex home when it starts' };
     try { trustCodexFolder(folder, job.configDir, !job.configDir); return { wrote: true, runner: 'codex' }; }
     catch (err) { return { wrote: false, runner: 'codex', because: String((err && err.message) || err) }; }
   }
@@ -3627,6 +3630,23 @@ function flushStaged(p) {
  * into the same CODEX_HOME codexsession.js reads. Shared by creation and
  * the provider switch, one definition.
  */
+/* kosmos#9419: where a default-account agent's folder trust must ALSO go into the person's own ~/.codex. Only Windows:
+   there each `codex exec` turn runs with CODEX_HOME set to the account home itself (win32codexsup.js, win32launch
+   childEnv), and a turn without autonomy may lean on the project's trust level. On a Mac and on Linux every Kosmos
+   Codex agent boots a private home (#4592, bin/agent-supervisor.sh), and the supervisor writes the trust entry THERE
+   at every launch, so a write into the person's file never helps the agent: it only added a line to their own Codex
+   setup for every agent ever made (#1414). Entries already written stay (removing lines from someone's config is its
+   own decision); forgetCodexFolder still takes back the ones Kosmos wrote. A function, so a test can ask it. */
+function personCodexTrustNeeded() { return process.platform === 'win32'; }
+/* kosmos#9419: true when a trust write for (home, agentDefaultAccount) would land in the person's own default Codex home
+   where it is not needed, so it is not made. One test for every caller, so a caller that reports what it wrote (the
+   trust route below) and the writer cannot disagree. */
+function personCodexHomeSkipped(home, agentDefaultAccount) {
+  if (personCodexTrustNeeded()) return false;
+  const codexHome = home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir());
+  return path.resolve(codexHome) === path.resolve(defaultAgentCodexHome());
+}
+
 function trustCodexFolder(dir, home, agentDefaultAccount) {
   // The account's own home when the agent runs on one (#540): codex reads
   // config.toml from CODEX_HOME, so the trust must be written where the
@@ -3634,6 +3654,10 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   // #2129: for a DEFAULT-account agent (no home), that is ~/.codex -- NOT the
   // engine's own CODEX_HOME, which codexHomeDir() would follow.
   const codexHome = home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir());
+  /* kosmos#9419: never the person's own default Codex home off Windows, however a caller names it (a default-account
+     create passes no home; a switch passes that account's folder, which is this same ~/.codex). The supervisor's write
+     into an agent's private home is a different path and is never stopped here. */
+  if (personCodexHomeSkipped(home, agentDefaultAccount)) return;
   const cfg = path.join(codexHome, 'config.toml');
   /* #5434 slice 8: the read and the append run under the lock forgetCodexFolder takes on the
      same file, so an append cannot land between a forget's read and its rename and be lost

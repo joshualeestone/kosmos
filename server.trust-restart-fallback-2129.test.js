@@ -192,11 +192,19 @@ test('a codex agent: a trusted [projects.…] block is written (single-quoted on
   const r = await trustAndRestart(name);
 
   assert.equal(r.status, 200, 'the route did not answer 200: ' + JSON.stringify(r.body));
-  assert.equal(r.body.trusted && r.body.trusted.wrote, true, JSON.stringify(r.body.trusted));
   assert.equal(r.body.trusted.runner, 'codex', JSON.stringify(r.body.trusted));
   assert.equal(r.body.outcome, 'restarted', JSON.stringify(r.body));
-
   const tomlPath = nodePath.join(HOME, '.codex', 'config.toml');
+  /* kosmos#9419: off Windows a default-account Codex agent's trust goes into its private home at the restart (the
+     supervisor), so the route writes nothing into the person's ~/.codex and says it wrote nothing; it still restarts. */
+  if (process.platform !== 'win32') {
+    assert.equal(r.body.trusted.wrote, false, JSON.stringify(r.body.trusted));
+    assert.match(String(r.body.trusted.because), /its own Codex home when it starts/, JSON.stringify(r.body.trusted));
+    assert.equal(fs.existsSync(tomlPath), false, "kosmos#9419: the route wrote into the person's own ~/.codex");
+    return;
+  }
+  assert.equal(r.body.trusted && r.body.trusted.wrote, true, JSON.stringify(r.body.trusted));
+
   assert.ok(fs.existsSync(tomlPath), 'the codex config.toml was not written');
   const toml = fs.readFileSync(tomlPath, 'utf8');
   /* codex looks the folder up under its own on-disk canonical spelling

@@ -5003,6 +5003,10 @@ test('an existing agent is backfilled on first write, and a restored profile is 
 /* #5500: the job's argument vector on either platform (jobArgv, at the top). */
 const plistArgs = jobArgv;
 
+/* kosmos#9419: only Windows still writes a default-account Codex agent's folder trust into the person's ~/.codex (here
+   the AGENT_WORKFORCE_CODEX_HOME sandbox stands in for it): create.js personCodexTrustNeeded. Elsewhere every agent boots a
+   private home whose trust the supervisor writes at each launch (#4592), so the person's file is left as it was. */
+const PERSON_CODEX_TRUST = process.platform === 'win32';
 test('#245: an OpenAI agent is created on the codex runner, recorded everywhere, with the right launch vector', WIN_CODEX_POSIX_KEY, () => {
   recorder();
   create.setDryRun(false);
@@ -5013,14 +5017,21 @@ test('#245: an OpenAI agent is created on the codex runner, recorded everywhere,
   delete process.env.AGENT_WORKFORCE_CODEX_HOME;
   assert.equal(out.outcome, create.OUTCOME.CREATED, out.because);
   /* The folder is trusted at creation, or the agent is born into codex's
-     blocking trust dialog (measured; the bypass flag does not skip it). */
-  const toml = fs.readFileSync(nodePath.join(codexHome, 'config.toml'), 'utf8');
-  // #2129/#5: the trust key is the ON-DISK canonical spelling the runner looks up
-  // (canonicalOnDisk), not the raw workerDir -- in this sandbox the tmpdir is under
-  // /var -> /private/var, and codex canonicalizes its cwd, so the trust must be
-  // keyed on the resolved+cased spelling or codex's lookup misses it.
-  assert.ok(toml.includes(`[projects."${require('./trust').canonicalOnDisk(create.workerDir(name))}"]`), 'the worker folder was not trusted');
-  assert.match(toml, /trust_level = "trusted"/);
+     blocking trust dialog (measured; the bypass flag does not skip it). kosmos#9419: on Windows that trust is the
+     person's home's; elsewhere the supervisor writes it into the agent's private home at launch, and the person's
+     ~/.codex is left untouched. */
+  if (PERSON_CODEX_TRUST) {
+    const toml = fs.readFileSync(nodePath.join(codexHome, 'config.toml'), 'utf8');
+    // #2129/#5: the trust key is the ON-DISK canonical spelling the runner looks up
+    // (canonicalOnDisk), not the raw workerDir -- in this sandbox the tmpdir is under
+    // /var -> /private/var, and codex canonicalizes its cwd, so the trust must be
+    // keyed on the resolved+cased spelling or codex's lookup misses it.
+    assert.ok(toml.includes(`[projects."${require('./trust').canonicalOnDisk(create.workerDir(name))}"]`), 'the worker folder was not trusted');
+    assert.match(toml, /trust_level = "trusted"/);
+  } else {
+    assert.equal(fs.existsSync(nodePath.join(codexHome, 'config.toml')), false,
+      "kosmos#9419: creating a default-account Codex agent wrote into the person's own ~/.codex");
+  }
   /* And the notify bridge is installed beside the supervisor by the same
      refresh, so the launch line's -c notify=[bridge] points at something. */
   const bridge = nodePath.join(process.env.AGENT_WORKFORCE_DATA, store.APP, 'bin', 'codex-report-bridge.js');
@@ -5810,9 +5821,15 @@ test('#246: the switch rewrites only the launch, both directions, and drops what
   // With its memory: same id, same profile, provider updated, folder trusted.
   assert.equal(store.readProfile(name).id, idBefore, 'the switch minted a new identity, which is the same-agent ruling broken');
   assert.equal(store.readProfile(name).provider, 'openai');
-  assert.match(fs.readFileSync(nodePath.join(codexHome, 'config.toml'), 'utf8'),
-    new RegExp(`\\[projects\\."${require('./trust').canonicalOnDisk(create.workerDir(name)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\]`),
-    'the switch must trust the folder or the agent restarts into a blocking dialog');
+  if (PERSON_CODEX_TRUST) {
+    assert.match(fs.readFileSync(nodePath.join(codexHome, 'config.toml'), 'utf8'),
+      new RegExp(`\\[projects\\."${require('./trust').canonicalOnDisk(create.workerDir(name)).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"\\]`),
+      'the switch must trust the folder or the agent restarts into a blocking dialog');
+  } else {
+    // kosmos#9419: the restart's trust goes into the agent's private home (the supervisor), never the person's file.
+    assert.equal(fs.existsSync(nodePath.join(codexHome, 'config.toml')), false,
+      "kosmos#9419: switching a default-account agent to Codex wrote into the person's own ~/.codex");
+  }
 
   /* AND THE OTHER DIRECTION: switching BACK must point at claude, or the
      assertion above is satisfied by "always codex" rather than by a choice. */

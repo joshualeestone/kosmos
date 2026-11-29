@@ -117,6 +117,10 @@ const BINS = { claudeBin: CLAUDE_BIN, codexBin: CODEX_BIN, tmuxBin: TMUX_BIN };
 
 /* One real OpenAI sign-in, so the switch has an account to land on. */
 const SIGNIN = nodePath.join(HOME, '.codex');
+/* kosmos#9419: only on Windows does the switch still add the folder trust to the person's own ~/.codex
+   (create.js personCodexTrustNeeded: there codex runs in the account home itself). Elsewhere the agent boots a private
+   home whose trust the supervisor writes, and the person's file is never touched. */
+const PERSON_TRUST = process.platform === 'win32';
 fs.mkdirSync(SIGNIN, { recursive: true });
 fs.writeFileSync(nodePath.join(SIGNIN, 'auth.json'),
   JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-proj-testtesttesttest2811' }), 'utf8');
@@ -189,7 +193,7 @@ test('#2811: the EXACT SET of paths setProvider writes, enumerated by measuremen
      EXACT set. A fifth write cannot slip past a reader here, because no reader is
      involved - a new path appears in `changed` and this assertion names it. */
   assert.deepEqual(changed, [
-    `CREATED ${rel(nodePath.join(SIGNIN, 'config.toml'))}`,
+    ...(PERSON_TRUST ? [`CREATED ${rel(nodePath.join(SIGNIN, 'config.toml'))}`] : []),
     `CREATED ${rel(nodePath.join(dir, 'AGENTS.md'))}`,
     `DELETED ${rel(nodePath.join(dir, 'CLAUDE.md'))}`,
     `MODIFIED ${rel(jobfix.jobPath(name))}`,
@@ -210,8 +214,13 @@ test('#2811: the EXACT SET of paths setProvider writes, enumerated by measuremen
   assert.equal(fs.existsSync(nodePath.join(dir, 'AGENTS.md')), true, 'the brief was renamed to AGENTS.md');
   assert.equal(fs.existsSync(nodePath.join(dir, 'CLAUDE.md')), false, 'the old CLAUDE.md is gone');
   assert.equal(store.readProfile(name).provider, 'openai', 'the profile provider was stamped');
-  assert.match(fs.readFileSync(nodePath.join(SIGNIN, 'config.toml'), 'utf8'), /trust_level\s*=\s*"trusted"/,
-    'the trust entry was written, so the OpenAI runner may work in the folder');
+  if (PERSON_TRUST) {
+    assert.match(fs.readFileSync(nodePath.join(SIGNIN, 'config.toml'), 'utf8'), /trust_level\s*=\s*"trusted"/,
+      'the trust entry was written, so the OpenAI runner may work in the folder');
+  } else {
+    assert.equal(fs.existsSync(nodePath.join(SIGNIN, 'config.toml')), false,
+      "kosmos#9419: the switch wrote into the person's own ~/.codex, which the agent never boots");
+  }
 
   /* ⇒ AND THE PROPERTY THE OLD FALSE PREMISE WAS STANDING IN FOR, stated so it is
      true. It is NOT "everything stays inside workerDir": THREE of the five paths
@@ -292,10 +301,19 @@ test('#2811: WHICH of the four writes can abort the switch, asserted rather than
   const before = snapshot(SANDBOX);
 
   fs.chmodSync(cfg, 0o400); // readable, NOT writable
+  const cfgBefore = fs.readFileSync(cfg);
   let sw;
   try { sw = create.setProvider(name, 'openai', { ...BINS, codexBin: CODEX_BIN }); }
   finally { fs.chmodSync(cfg, 0o600); }
 
+  /* kosmos#9419: off Windows the person's file is not written at all, so it cannot gate the switch: the switch goes
+     through and leaves the file byte-identical. The trust gate still exists where the write does (Windows, and any
+     account home other than the person's), which the Windows run of this arm asserts below. */
+  if (!PERSON_TRUST) {
+    assert.equal(sw.outcome, create.OUTCOME.CREATED, 'the person\'s read-only ~/.codex still blocked the switch: ' + sw.because);
+    assert.deepEqual(fs.readFileSync(cfg), cfgBefore, "the person's ~/.codex/config.toml changed");
+    return;
+  }
   assert.equal(sw.outcome, create.OUTCOME.REFUSED,
     'a failing TRUST write no longer aborts the switch: setProvider reported ' + sw.outcome);
   assert.match(String(sw.because), /work in its folder/,
@@ -361,7 +379,7 @@ test('#2811: the PLIST write is the second gate, and the trust write has already
      trust write had already landed when the plist gate fired, and nothing after
      the plist write ran at all. */
   assert.deepEqual(changesBetween(before, snapshot(SANDBOX), SANDBOX),
-    [`MODIFIED ${cfg.slice(SANDBOX.length)}`],
+    PERSON_TRUST ? [`MODIFIED ${cfg.slice(SANDBOX.length)}`] : [],   // kosmos#9419: off Windows nothing is written before it
     'the plist gate fired with a different set of writes already done');
   assert.equal(create.readJob(name).runner, 'claude', 'the launch job changed despite the refusal');
   assert.equal(fs.existsSync(nodePath.join(dir, 'CLAUDE.md')), true, 'the brief was renamed after the plist gate refused');
