@@ -218,6 +218,11 @@ test('kosmos#8333: the line measures how much of the box is ours, and the kind o
   const drawn = chat.notPressedLine(ours, ours.replace('·', '•'), 'other', 5, { emptyBefore: true, paneState: 'idle' });
   assert.match(drawn, /squashed box 100, ours from its start 26 then a non-ascii symbol, ours at its end 73;/);
   assert.equal(drawn.includes('•'), false, 'the breaking character itself reached the log');
+  // A box wholly inside ours (shorter than the message, all of it ours): the run covers it and nothing breaks it.
+  const inside = chat.notPressedLine(ours, ours.slice(10, 90), 'other', 5, { emptyBefore: null, paneState: null, stateRemembered: true });
+  assert.match(inside, /squashed box (\d+), ours from its start \1 then nothing, ours at its end \1; box empty before the paste unknown, agent remembered, not read now$/);
+  // An emoji breaking the run is one character of one kind, not half of one.
+  assert.match(chat.notPressedLine(ours, 'the cut is done 🎉 and more', 'other', 5), /ours from its start 12 then a non-ascii symbol,/);
   // Nothing to compare, and no state given: said, not guessed.
   assert.match(chat.notPressedLine(ours, '', 'other', 0), /ours from its start 0 then nothing, ours at its end 0; box empty before the paste unknown, agent unread$/);
 });

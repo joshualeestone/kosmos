@@ -1121,7 +1121,7 @@ function oursRuns(wire, seen) {
   };
   const head = longest((n) => t.slice(0, n));
   const tail = longest((n) => t.slice(t.length - n));
-  const c = head < t.length ? t[head] : '';
+  const c = head < t.length ? String.fromCodePoint(t.codePointAt(head)) : '';   // a whole code point: an emoji is one
   const kind = !c ? 'none' : /[A-Za-z]/.test(c) ? 'letter' : /[0-9]/.test(c) ? 'digit'
     : /[\x21-\x7e]/.test(c) ? 'punctuation' : /\p{L}/u.test(c) ? 'non-ascii letter' : 'non-ascii symbol';
   return { box: t.length, head, tail, kind };
@@ -1133,7 +1133,7 @@ function notPressedLine(wire, seen, later, looked, at = {}) {
     + ', starts "' + boxShape(text.slice(0, 40)) + '", ends "' + boxShape(text.slice(-40)) + '"; after ' + looked + ' more looks it read ' + later
     + '; squashed box ' + runs.box + ', ours from its start ' + runs.head + ' then ' + (runs.kind === 'none' ? 'nothing' : 'a ' + runs.kind) + ', ours at its end ' + runs.tail
     + '; box empty before the paste ' + (at.emptyBefore === true ? 'yes' : at.emptyBefore === false ? 'no' : 'unknown')
-    + ', agent ' + (at.paneState ? String(at.paneState).replace(/[^a-z_-]/gi, '') : 'unread');
+    + ', agent ' + (at.paneState ? String(at.paneState).replace(/[^a-z_-]/gi, '') : at.stateRemembered ? 'remembered, not read now' : 'unread');
 }
 const UNSENT_NOT_PRESSED_BECAUSE = 'it went into its input box, which by then held other text too, so Enter was not pressed; it is sitting there unsent';
 /**
@@ -2877,7 +2877,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
         if (!again.ok) { laterHolds = 'unread'; break; }
         laterHolds = composerHolds(again.text, wire, ourChip || chipTie);
       }
-      console.warn(notPressedLine(wire, box.text, laterHolds, looked, { emptyBefore, paneState }));
+      /* A box that held text before our paste is refused above and never pasted into, so here emptyBefore false means the
+         box was not read: said as unknown, never as "no". */
+      console.warn(notPressedLine(wire, box.text, laterHolds, looked, { emptyBefore: emptyBefore ? true : null, paneState, stateRemembered: 'stateRead' in allowed.card && allowed.card.stateRead === 'remembered' }));
       /* #6249 (Angel, 11-16): kept only when our end was seen in the box (measured 11-14: box 448 chars, ours 292,
          steady), as settle keeps an after-Enter 'other'. A box that never showed our words (a fold) is not kept. */
       const sawOurs = emptyBefore && seesOurs(box.text, wire);

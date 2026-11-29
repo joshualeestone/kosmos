@@ -13,7 +13,9 @@ Make the line able to name the cause, and build no fix on a guess. notPressedLin
 - the squashed box length, how much of it is a run of ours from its start and from its end;
 - the KIND of the first character that breaks the run from the start (letter, digit, punctuation, non-ascii letter,
   non-ascii symbol), never the character;
-- whether the box was empty before our paste, and the agent's state as read (idle, working, ...), or unread.
+- whether the box was empty before our paste (yes, or unknown when it was not read: a box with text in it before the
+  paste is refused and never pasted into, so "no" cannot happen here), and the agent's state as read (idle, working,
+  ...), remembered (not read now), or unread.
 A box of ours plus someone's words reads as a long run then a break; a redrawn character reads as a short run broken by
 punctuation or a non-ascii symbol and a long run at the end.
 
