@@ -169,3 +169,18 @@ test('kosmos#8593: a stale Codex the person installed is replaced only when the 
   assert.equal(m.calls.install, 1);
   await settle();
 });
+
+test('kosmos#8593: the board wires codexAgents to the restart sweep\'s own test, and that test reads a real roster shape', () => {
+  const fs = require('node:fs');
+  const nodePath = require('node:path');
+  const src = fs.readFileSync(nodePath.join(__dirname, '..', 'server.js'), 'utf8');
+  const tickAt = src.indexOf("require('./engine/runnerupgrade').makeTick({");
+  assert.ok(tickAt > 0, 'the runner-upgrade tick is made in server.js');
+  const block = src.slice(tickAt, src.indexOf('});', tickAt));
+  assert.match(block, /codexAgents: \(\) => require\('\.\/engine\/runnerrestart'\)\.hasCodexAgent\(safeRoster\(\)\)/);
+  const { hasCodexAgent } = require('./runnerrestart');
+  assert.equal(hasCodexAgent([{ runner: 'codex', isNamedOurs: true, sessionName: 'a' }]), true);
+  for (const [why, roster] of [['empty', []], ['not ours', [{ runner: 'codex', isNamedOurs: false }]], ['a Claude card', [{ runner: 'claude', isNamedOurs: true }]], ['no roster', null]]) {
+    assert.equal(hasCodexAgent(roster), false, why);
+  }
+});

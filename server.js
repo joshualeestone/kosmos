@@ -31142,7 +31142,8 @@ function start(port = PORT) {
          safeRoster(), NEVER paneRoster(): it needs the reconciled state + stateReportedBy
          the full snapshot cards carry. */
       /* kosmos#8593: the bundled Codex follows the pin. A managed Codex older than engine/runners.js's pin
-         (resolveBin's `stale`) is replaced in the background, so a pin bump reaches computers that already have Codex,
+         (resolveBin's `stale`) is replaced in the background (and an older Codex the person installed gets the pin
+         installed beside it, only while the board has a Codex agent of ours), so a pin bump reaches computers that already have Codex,
          not only new installs (before this, nothing ever upgraded one: the user who asked for gpt-6-astra would have
          kept 0.149.1). Running agents are not restarted; a new launch gets the new version (on the Mac one already
          running reads its side files from the new tree, see runners.install; on Windows the swap waits until none
@@ -31155,7 +31156,7 @@ function start(port = PORT) {
         allowed: () => liveExecution.liveExecutionAllowed(),   // inert under test / before opt-in
         braked: () => process.env.AGENT_WORKFORCE_RUNNER_UPGRADE_OFF === '1',   // operator brake
         // kosmos#8593: a Codex the person installed is replaced only when Kosmos runs Codex agents (the restart sweep's test).
-        codexAgents: () => { const r = safeRoster(); return Array.isArray(r) && r.some((c) => c && c.runner === 'codex' && c.isNamedOurs === true); },
+        codexAgents: () => require('./engine/runnerrestart').hasCodexAgent(safeRoster()),
         write: (line) => process.stdout.write(line),
         warn: (line) => console.warn(line),
       });

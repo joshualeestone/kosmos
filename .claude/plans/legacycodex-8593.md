@@ -30,14 +30,14 @@ legacy Codex is never stale and the pin is never installed on a Mac that already
   NOT COVERED (review 2): an agent switched to gpt-6-astra BEFORE the pin lands restarted onto the old
   Codex, and nothing restarts it once the pin is in, so its turns stay refused until a person restarts
   or switches it again. Left for a follow-up card because a restart costs the conversation, and only
-  agents on a model the old Codex refuses should get one.
+  agents on a model the old Codex refuses should get one. Filed as kosmos#9374.
 
 ## Weakest premise
 That a first install beside a legacy Codex meets nothing the managed-only path never met. Tested:
 fresh install, download-time installing(), failed install leaves theirs, controls, Windows.
 
 ## Tests
-engine/runners.legacy-codex-8593.test.js (7). Mutants: drop the resolveBin arm -> 5 red; drop the
+engine/runners.legacy-codex-8593.test.js, plus two in engine/runnerupgrade-8593.test.js. Mutants: drop the resolveBin arm -> 5 red; drop the
 managed condition on `upgrading` -> 1 red.
 
 ## Review round 1 decisions
@@ -55,7 +55,17 @@ managed condition on `upgrading` -> 1 red.
 - The sweep replaces a Codex the person installed only when the board has a Codex agent of ours
   (runnerupgrade d.codexAgents, server.js reads safeRoster with the restart sweep's test). A Mac that
   uses Codex only outside Kosmos gets no download. No hook, or an answer that throws, is no.
-- A Codex the person installed that is NEWER than ours runs instead of ours (they upgraded past our
-  pin). Both versions must read; otherwise ours answers. A stale managed tree still upgrades first.
+- A Codex the person installed that is NEWER than ours: added in round 2, REMOVED in round 3. Once
+  ours is installed it runs, as it always has on a Mac with a managed tree, even if they later
+  upgrade theirs past our pin. Preferring theirs would run versions Kosmos never proved and would
+  make resolveBin answer managed: false after a managed upgrade, which turns off the restart sweep
+  (runnerrestart managedState needs managed: true). Trade-off accepted: they run our pin until the
+  next pin bump.
 - Hot-path reads (realpath plus up to two package.json reads per resolveBin when theirs answers):
   kept uncached. The managed rung already reads its package.json per call the same way.
+
+## Review round 3 decisions
+- codexAgents shares one helper with the restart sweep (runnerrestart.hasCodexAgent); a source test
+  asserts server.js wires it, so a wrong field name cannot make the fix inert with every test green.
+- The prove window (the managed link is up while it proves, so a launch then gets the unproven copy)
+  is the same window every install has; not changed here.

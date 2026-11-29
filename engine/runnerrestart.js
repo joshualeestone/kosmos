@@ -36,6 +36,11 @@
 
 const path = require('node:path');
 
+/** Whether a roster has a Codex card of ours. One test for this sweep and the runner-upgrade sweep (kosmos#8593). */
+function hasCodexAgent(roster) {
+  return Array.isArray(roster) && roster.some((c) => c && c.runner === 'codex' && c.isNamedOurs === true);
+}
+
 const MAX_PER_PASS = 1;   // restarts are spread out: one per pass, a pass a minute
 const MAX_TRIES = 3;      // per agent per pin per board run, so a restart that keeps failing is not repeated forever
 
@@ -318,7 +323,7 @@ function makeTick(d) {
       // No Codex card of ours, or no proved upgrade to a different version: nothing to read the process table for.
       let cards = null;
       try { cards = d.roster(); } catch { cards = null; }
-      if (!Array.isArray(cards) || !cards.some((c) => c && c.runner === 'codex' && c.isNamedOurs === true)) { seenIdle.clear(); return []; }
+      if (!hasCodexAgent(cards)) { seenIdle.clear(); return []; }
       const ms = managedState(d.runners);
       if (!ms || ms.ready !== true) { seenIdle.clear(); return []; }
       const readTables = async () => {
@@ -361,4 +366,4 @@ function makeTick(d) {
   };
 }
 
-module.exports = { makeTick, PANE_FORMAT, PS_ARGS, managedState, passOnce, parsePanes, parseProcs, etimeSeconds, codexUnderPane, childrenOf, isManagedCodex, isCodeModeHost, isShell, MAX_PER_PASS, MAX_TRIES };
+module.exports = { makeTick, hasCodexAgent, PANE_FORMAT, PS_ARGS, managedState, passOnce, parsePanes, parseProcs, etimeSeconds, codexUnderPane, childrenOf, isManagedCodex, isCodeModeHost, isShell, MAX_PER_PASS, MAX_TRIES };

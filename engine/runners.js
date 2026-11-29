@@ -488,7 +488,7 @@ function installedVersion(provider, platform = process.platform) {
    Anything else answers null, so it is never called stale on a guess, as installedVersion's unreadable answer is not. */
 function legacyCodexVersion(bin) {
   const clean = (v) => {
-    // The same shape installedVersion accepts (a platform suffix or none); a prerelease reads null.
+    // The same shape installedVersion accepts (a platform suffix or none); a dotted prerelease (0.150.0-alpha.1) reads null.
     const m = typeof v === 'string' ? /^(\d+\.\d+\.\d+)(?:-[a-z0-9]+-[a-z0-9]+)?$/.exec(v.trim()) : null;
     return m ? m[1] : null;
   };
@@ -1158,13 +1158,6 @@ function resolveBin(provider, opts) {
     if (c === managed && plat !== 'win32') {
       const v = installedVersion('openai', plat);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: true, overridden: false, stale: true, installedVersion: v };
-      /* A Codex the person installed that is NEWER than ours runs instead (they upgraded it past our pin). Both
-         versions must read; otherwise ours answers, as before. */
-      const theirs = candidates[candidates.length - 1];
-      if (v && theirs !== c && isRunnable(theirs)) {
-        const tv = legacyCodexVersion(theirs);
-        if (tv && olderVersion(v, tv)) return { bin: theirs, present: true, managed: false, overridden: false };
-      }
     }
     /* kosmos#8593 (measured on a board 2026-11-29): with no managed tree, a Codex the person installed answers here,
        and before this it was never stale, so the pin was never installed on a Mac that already had Codex: an agent
