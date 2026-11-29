@@ -342,7 +342,7 @@ const KNOWN_RED = {
   // projects.test.js and reporthook.test.js reds it found were fixed by #9336 (probe 2, run 46197221166), and the
   // accountcarry-8048 one by #9342 (#9273; probe 4, run 46201262704). The last two were closed by #9343 itself:
   // status.test.js's #2955 arm (the home folder now becomes ~ with either separator) runs and passes, and
-  // ios.store-shots-proxy-6262's sibling arm skips there (Windows keeps temp inside the home folder).
+  // ios.store-shots-proxy-6262's sibling arm skips there (Windows keeps temp inside the home folder, so the path carries the user name).
 };
 
 // Tests whose result on the runner depends on the runner's own network or timing: they may pass

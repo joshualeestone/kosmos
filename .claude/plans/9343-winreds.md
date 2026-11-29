@@ -19,4 +19,4 @@ The other three files on the card were fixed by #9336 and #9342.
 - Both KNOWN_RED entries removed; the comments that said the reds were still listed are updated.
 
 ## Weakest premise
-That the 502 is the leak guard. Measured on windows-latest with a copy of the arm that prints the proxy's log.
+Measured, run 46215199167: status.test.js 228 pass 0 fail; the proxy file 13 pass 0 fail; a copy of the sibling arm with the proxy's log printed shows the checkout under C:\Users\runneradmin and "LEAK /sibling: user", so the 502 is the leak guard on the user name. Left: the product half (a backslash home path becomes ~) is tested with a built path, never seen on a real Windows wall, which rarely shows a tmux line at all.
