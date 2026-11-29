@@ -1405,6 +1405,9 @@ test('kosmos#9308: past 256 files, an entry three windows old is dropped even wh
   let clock = realNow.call(Date) + 365 * 24 * 3600 * 1000;   // a clock far from the other tests' entries
   Date.now = () => clock;
   t.after(() => { Date.now = realNow; });
+  const realSync = fs.fsyncSync;
+  fs.fsyncSync = () => {};   // 260 saves: the prune is what is under test, not the disk's flush
+  t.after(() => { fs.fsyncSync = realSync; });
   const log = capturing(t);
   const refuseOnce = (file) => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
   const kept = fresh('kept9308');
@@ -1413,7 +1416,7 @@ test('kosmos#9308: past 256 files, an entry three windows old is dropped even wh
   const dir = fresh('many9308'); fs.mkdirSync(dir);
   for (let i = 0; i < 257; i += 1) refuseOnce(path.join(dir, `f${i}.json`));   // past 256: the prune runs
   refuseOnce(kept);
-  log.stop(); Date.now = realNow;
+  log.stop(); Date.now = realNow; fs.fsyncSync = realSync;
   const last = log.lines().filter((l) => l.includes(path.basename(kept))).pop();
   assert.ok(last && !/more such save/.test(last), 'the old entry was kept, its count printed: ' + last);
 });
