@@ -333,6 +333,8 @@ function taskkillSaid(r, pid) {
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
   if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
+  // taskkill's whole-command answer names no pid and speaks for the whole command, never for a child (#6243 pins it).
+  if (/^INFO: No running instance/im.test(out)) return 'no such process';
   return 'failed';
 }
 function noteEnd(pid, sessionId, result, dryRun, said) {
