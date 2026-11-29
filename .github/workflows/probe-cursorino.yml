@@ -1,0 +1,40 @@
+# NEVER MERGE: kosmos#9397 probe. The fix's Windows arm on a Windows runner, then the same arm with the fix reverted
+# (it must fail there: a replacement with a colliding number id read as the same file).
+name: probe-cursorino
+on:
+  push:
+    branches: ["cursorino-9397-never-merge"]
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: with the fix
+        shell: bash
+        run: |
+          set +e
+          for i in 1 2 3; do
+            node --test --test-timeout=120000 engine/usage-cursor-5759.test.js engine/bigint-ino.win32-7229.test.js > fix.log 2>&1; echo "FIX RUN $i rc=$?"
+            grep -E "^ℹ (tests|pass|fail|skipped)|^✖|9397" fix.log | head -20
+          done
+          true
+      - name: with the fix reverted (the arm must fail)
+        shell: bash
+        run: |
+          set +e
+          git diff HEAD~2 HEAD~1 -- engine/usage.js | git apply -R && echo "REVERTED usage.js"
+          git diff --stat
+          node --test --test-timeout=120000 engine/usage-cursor-5759.test.js > rev.log 2>&1; echo "REVERTED RUN rc=$?"
+          grep -E "^ℹ (tests|pass|fail|skipped)|^✖|9397|AssertionError" rev.log | head -20
+          true
