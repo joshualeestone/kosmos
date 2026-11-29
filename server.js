@@ -5796,11 +5796,12 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
   if (pieces && !citedList && pieces.some((x) => /^m\d+$/.test(x)) && citationMustResolve === true) {
     return { state: 'could_not', because: 'to answer several posts, give only their ids after --in-reply-to, like m12,m15, so nothing was posted' };
   }
-  /* On the outbox drain, the first id that is a post of this room leads, so a lost or mistyped first id does not take
-     the others with it (with no quoted post found, messages keeps none of the others). */
+  /* On the outbox drain, when the first id is no post at all (lost or mistyped), the first that is a post of this room
+     leads, so it does not take the others with it (with no quoted post found, messages keeps none of the others). A first
+     id that IS a post of another room keeps its place and meets the #3224 misroute refusal below. */
   if (citedList && citedList.length > 1 && citationMustResolve !== true) {
     let lead = -1;
-    try { lead = citedList.findIndex((x) => messages.projectOfPost(x) === found.id); } catch { lead = -1; }
+    try { lead = messages.projectOfPost(citedList[0]) ? -1 : citedList.findIndex((x) => messages.projectOfPost(x) === found.id); } catch { lead = -1; }
     if (lead > 0) citedList = [citedList[lead], ...citedList.filter((_, i) => i !== lead)];
   }
   const citedId = messages.messageIdOf(citedList ? citedList[0] : inReplyTo);   // #4631: '530' and 'message 530' name m530 too
@@ -5816,6 +5817,7 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
       return { state: 'could_not', because: 'we could not check which room ' + x + ' is in, so nothing was posted. Try that reply again in a moment.' };
     }
     // The live route refuses one that is not a post of this room; on the outbox drain messages records only this room's.
+    // Asked before membership, as for the quoted id (the accepted, loopback-bounded residual above), now for each id.
     if (at !== found.id && citationMustResolve === true) {
       return { state: 'could_not', because: x + ' is not one of this room\'s posts, so nothing was posted. Check the ids (kosmos room shows each as [m...]), or leave that one out.' };
     }

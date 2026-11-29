@@ -326,3 +326,17 @@ test('#9422 the outbox drain: a first id that is no post here does not take the 
   const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
   assert.deepEqual(messages.answeredIds(row), [a, b], JSON.stringify(row));
 });
+
+test('#9422 the outbox drain: a first id of ANOTHER room is still a misroute, never re-led into this room', async () => {
+  const { drainOutboxNow } = require('./server');
+  const outbox = require('./engine/outbox');
+  const pid = newRoom('Multicite 9422 p');
+  const other = newRoom('Multicite 9422 q');
+  const [here] = await asks(pid, 1);
+  const [there] = await asks(other, 1);
+  const n = postsIn(pid);
+  assert.equal(outbox.keep({ verb: 'post', body: { project: pid, text: 'kept, meant for the other room', from_pane: '', in_reply_to: there + ',' + here }, from: 'dana' }).ok, true);
+  drainOutboxNow();
+  await new Promise((r) => setTimeout(r, 1500));
+  assert.equal(postsIn(pid), n, 'an answer to another room\'s post was posted into this one');
+});
