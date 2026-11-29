@@ -6,7 +6,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.project-rename-folder-7968.test.js
  */
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -57,7 +56,7 @@ const renamed = (starter, name) => {
 };
 const offered = (id) => projects.get(id).folderRenameTo;
 
-test('#7968 the person renames the folder: the work moves, the id and the old name stay out of it, the room is told', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#7968 the person renames the folder: the work moves, the id and the old name stay out of it, the room is told', async () => {
   const p = renamed('Starter One', 'Launch Plan');
   assert.equal(offered(p.id), 'Launch Plan', 'CONTROL: it is offered first');
   const r = await put(p.id, { renameFolder: true }, SCREEN);
@@ -84,7 +83,7 @@ test('#7968 only the person, and on its own', async () => {
   assert.equal(fs.existsSync(path.join(KEEP, 'Starter Two', 'work.txt')), true);
 });
 
-test('#7968 a folder outside the projects root is never offered, and asking anyway leaves it alone', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#7968 a folder outside the projects root is never offered, and asking anyway leaves it alone', async () => {
   const mine = path.join(HOME, 'My Own Work');
   fs.mkdirSync(mine, { recursive: true });
   const p = projects.create({ name: 'Elsewhere', folder: mine });
@@ -96,7 +95,7 @@ test('#7968 a folder outside the projects root is never offered, and asking anyw
   assert.equal(fs.existsSync(mine), true);
 });
 
-test('#7968 a folder already called that is refused, with both folders untouched', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#7968 a folder already called that is refused, with both folders untouched', async () => {
   const p = renamed('Starter Three', 'Taken Name');
   fs.mkdirSync(path.join(KEEP, 'Taken Name'), { recursive: true });
   fs.writeFileSync(path.join(KEEP, 'Taken Name', 'theirs.txt'), 'theirs');
@@ -258,7 +257,7 @@ test('#7968 a stopped agent living in the folder refuses it too, which the board
   assert.equal(stored(p.id).folder, path.join(KEEP, 'Stopped Home'));
 });
 
-test('#7968 a member waiting on a question refuses, a stopped one does not, and a running Gemini member refuses', { skip: SKIP_FAKE_TMUX }, async (t) => {
+test('#7968 a member waiting on a question refuses, a stopped one does not, and a running Gemini member refuses off Windows', async (t) => {
   const b = fleet.install([fleet.agent('quin', { state: 'needs_you' }), fleet.agent('sol', { state: 'stopped' }), fleet.agent('gem', { state: 'idle', runner: 'gemini' })]);
   t.after(() => b.restore());
   const asks = renamed('Asks Start', 'Asks Other');
@@ -270,8 +269,15 @@ test('#7968 a member waiting on a question refuses, a stopped one does not, and 
   const gem = renamed('Gem Start', 'Gem Other');
   projects.addAgent(gem.id, 'gem');
   const r3 = await put(gem.id, { renameFolder: true }, SCREEN);
-  assert.equal(r3.status, 409);
-  assert.match((await r3.json()).error, /gem runs on Gemini/);
+  if (process.platform === 'win32') {
+    /* kosmos#9262: on Windows a Gemini agent reads its folders at every turn (engine/geminidirs.js), so the board does not
+       hold the rename for it (server.js's stuckOnOldFolder is empty there). */
+    assert.equal(r3.status, 200, JSON.stringify(await r3.clone().json()));
+    assert.equal(stored(gem.id).folder, path.join(KEEP, 'Gem Other'), 'the folder did not move');
+  } else {
+    assert.equal(r3.status, 409);
+    assert.match((await r3.json()).error, /gem runs on Gemini/);
+  }
 
   const stopped = renamed('Stops Start', 'Stops Other');
   projects.addAgent(stopped.id, 'sol');
