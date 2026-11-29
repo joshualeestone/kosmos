@@ -36,6 +36,34 @@ test('kosmos#8369: the person environment layers system, per-logon and user valu
   assert.equal(env.BOARD_SECRET, undefined, 'never a board variable');
 });
 
+test('kosmos#8369 review 1: a value may name one listed after it, and a %PATH% in the person Path is the system Path, never the board PATH', () => {
+  childenv.setPersonEnvReaderForTests(() => ({
+    sys: [row('Path', 'C:\\Windows\\system32')],
+    vol: [],
+    user: [row('Path', '%PATH%;%JAVA_HOME%\\bin', 'ExpandString'), row('JAVA_HOME', 'C:\\jdk'), row('TOOLS', '%JAVA_HOME%\\tools', 'ExpandString')],
+  }));
+  const env = childenv.winPersonEnv(BOARD);
+  assert.equal(env.PATH, 'C:\\Windows\\system32;C:\\Windows\\system32;C:\\jdk\\bin', 'the person Path: %PATH% is the system one, and JAVA_HOME (listed after it) expanded');
+  assert.ok(!env.PATH.includes('kosmos'), 'the board PATH reached the browser through %PATH%');
+  assert.equal(env.TOOLS, 'C:\\jdk\\tools');
+});
+
+test('kosmos#8369 review 1: the per-logon values win over the person own (USERNAME, APPDATA), as Windows builds a logon', () => {
+  childenv.setPersonEnvReaderForTests(() => ({ sys: [], user: [row('USERNAME', 'set-by-hand')], vol: [row('USERNAME', 'ann')] }));
+  assert.equal(childenv.winPersonEnv(BOARD).USERNAME, 'ann');
+});
+
+test('kosmos#8369 review 1: a row spawn would refuse (a NUL, a name with =) is dropped and the rest still reach the browser', () => {
+  childenv.setPersonEnvReaderForTests(() => ({ sys: [row('Path', 'C:\\w')], user: [row('BAD', 'a\u0000b'), row('A=B', 'x'), row('GOOD', 'g')] }));
+  const env = childenv.winPersonEnv(BOARD);
+  assert.equal(env.BAD, undefined);
+  assert.equal(env['A=B'], undefined);
+  assert.equal(env.GOOD, 'g');
+  const cp = require('node:child_process');
+  const r = cp.spawnSync(process.execPath, ['-e', 'process.exit(0)'], { env });
+  assert.equal(r.error, undefined, 'the environment is one spawn accepts');
+});
+
 test('kosmos#8369: names are case-blind, one per name, the first spelling kept', () => {
   childenv.setPersonEnvReaderForTests(() => ({ sys: [row('TEMP', 'C:\\t1')], vol: [], user: [row('temp', 'C:\\t2'), row('Path', 'C:\\u')] }));
   const env = childenv.winPersonEnv({ SystemRoot: 'C:\\Windows', Temp: 'C:\\board', path: 'C:\\b' });

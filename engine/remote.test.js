@@ -5298,6 +5298,23 @@ test('kosmos#5889: every allowed key reaches the opener with its value, and noth
 
 /* kosmos#5889: the company opener's child gets only what a desktop needs, never the board's whole environment. The child
    here is node itself, writing the environment it was given. */
+test('kosmos#8369: on Windows the company sign-in opener hands its child the person environment (a stand-in registry), never a board token', async (t) => {
+  const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
+  const childenv = require('./childenv');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opener-8369-'));
+  t.after(() => { fs.rmSync(dir, { recursive: true, force: true }); childenv.setPersonEnvReaderForTests(null); remote.resetForTests(); });
+  const out = path.join(dir, 'env.json');
+  childenv.setPersonEnvReaderForTests(() => ({ sys: [{ n: 'Path', t: 'String', v: process.env.PATH || process.env.Path || '' }], user: [{ n: 'ONEDRIVE_8369', t: 'String', v: 'C:\\od' }] }));
+  remote.resetForTests();
+  assert.equal((await remote.companyStart('ann@acme.test')).ok, true);
+  remote.setCompanyOpenSourceForTests({ platform: 'win32', env: Object.assign({}, process.env, { KOSMOS_8369_SECRET: 'board-secret' }) });
+  remote.setCompanyOpenCommandForTests([process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(out)}, JSON.stringify(process.env))`]);
+  assert.deepEqual(await remote.companyOpen(), { ok: true, because: null });
+  const got = JSON.parse(fs.readFileSync(out, 'utf8'));
+  assert.equal(got.ONEDRIVE_8369, 'C:\\od', 'the opener did not get the person environment (it still gets the list)');
+  assert.equal(got.KOSMOS_8369_SECRET, undefined, 'a board variable reached the opener');
+});
+
 test('kosmos#5889: the company sign-in opener passes only the desktop allowlist; a board token never reaches the browser', async (t) => {
   const fs = require('node:fs'); const os = require('node:os'); const path = require('node:path');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'opener-5889-'));
