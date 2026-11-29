@@ -10,7 +10,11 @@ rt_stop_own_node_win calls it. Behaviour is unchanged.
 tools.run-tests-winleak-9278.test.js gains two arms that run everywhere: a runner's child and grandchild are taken, and
 not a process older than its recorded parent (a reused pid), a child of a runner the snapshot does not show, a
 malformed row, or an unrelated process; and a control where the reused-pid row is made younger and is then taken.
-Each rule was mutated out and its arm went red. Writing the arm also showed the new function's first comment claimed
+Rules mutated out, each turning an arm red: the age rule (a parent newer than its child is no parent), its boundary
+(a child started at its parent's tick IS taken: <= not <), a runner missing from the snapshot, and the numeric pid and
+age fields. The numeric parent and ticks checks are not separately guarded: a non-numeric parent is never taken, and
+non-numeric ticks read as 0 and fail the age rule, so a mutant removing either changes nothing (review 1, measured).
+The arms also check each row's columns (pid, start ticks, command line), which the caller's second look reads. Writing the arm also showed the new function's first comment claimed
 "nearest first", which the awk does not do (it takes rows in snapshot order per pass), so that claim was removed and
 the arms compare pid sets. The Windows-only own-node arm cuts rt_own_node_tree too, as it cuts its other functions.
 
