@@ -407,3 +407,17 @@ test('kosmos#9373: a child gone mid-kill is not read as ours gone; our own error
   assert.equal(r.ok, false);
   assert.match(r.because, /^we could not close it \(ERROR: The process with PID 4242/, 'a child\'s line was read as ours gone: ' + r.because);
 });
+test('kosmos#9373: ours ended while a child had already left (exit 1): both paths look again and read it as gone', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const stdout = 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.';
+  const stderr = 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.';
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput({ stdout, stderr, message: 'Command failed' }), code: 1 }));
+  assert.equal(win32stop.end('pigeonpete').ok, true, 'the sync path refused a stop that happened');
+  const steps = win32stop.endSteps('pigeonpete');
+  steps.next();
+  assert.equal(steps.next({ ok: false, code: 1, stdout, stderr }).value.ok, true, 'the async path refused a stop that happened');
+});
+

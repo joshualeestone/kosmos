@@ -257,7 +257,7 @@ function finishKill(r, pid, sessionId) {
      builds and the text is what it actually prints. */
   /* kosmos#9373: anchored to OUR pid (taskkillSaid), now that the output carries stderr too: with /T a child that left
      mid-kill prints its own "no running instance", which says nothing about ours. */
-  const gone = r.ok || r.code === 128 || taskkillSaid(r, pid) === 'no such process';
+  const gone = r.ok || r.code === 128 || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
     return { ok: false, because: 'we could not close it (' + String(r.out || '').trim().split('\n')[0] + ')' };
   }
@@ -333,7 +333,7 @@ function taskkillSaid(r, pid) {
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
   if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
-  // taskkill's whole-command answer names no pid and speaks for the whole command, never for a child (#6243 pins it).
+  // Kept to match #6243's earlier reading (it pins this text as gone): it names no pid, so no child's line can be it.
   if (/^INFO: No running instance/im.test(out)) return 'no such process';
   return 'failed';
 }
@@ -364,8 +364,8 @@ function* endSteps(name, opts) {
   const stepResult = require('./win32job').win32StepResult(r);
   /* What taskkill said is read from BOTH streams here: its SUCCESS lines go to stdout and its ERROR lines to stderr,
      and the normalised result keeps only one of them on a failure. */
-  const both = { ok: stepResult.ok, code: stepResult.code, out: [r && r.stdout, r && r.stderr].filter(Boolean).join('\n') };
-  return noteEnd(found.pid, found.sessionId, finishKill(stepResult, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
+  const both = { ok: stepResult.ok, code: stepResult.code, out: failedOutput(r) || stepResult.out };   // the same two streams the sync run() keeps
+  return noteEnd(found.pid, found.sessionId, finishKill(both, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */, failedOutput /* kosmos#9373, tests */ };
