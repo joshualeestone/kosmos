@@ -3672,8 +3672,11 @@ function personCodexTrustNeeded() { return process.platform === 'win32'; }
    trust route below) and the writer cannot disagree. */
 function personCodexHomeSkipped(home, agentDefaultAccount) {
   if (personCodexTrustNeeded()) return false;
-  const codexHome = home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir());
-  return path.resolve(codexHome) === path.resolve(defaultAgentCodexHome());
+  const codexHome = path.resolve(home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir()));
+  /* kosmos#9429: the person's Codex home has two spellings: ~/.codex (defaultAgentCodexHome), and, when the board's own
+     environment carries CODEX_HOME, that folder (codexHomeDir; openaiaccounts lists it as the default account's).
+     Kosmos never sets CODEX_HOME for the board, so a set one is the person's. A Kosmos-made account home is neither. */
+  return [defaultAgentCodexHome(), codexHomeDir()].some((h) => codexHome === path.resolve(h));
 }
 
 function trustCodexFolder(dir, home, agentDefaultAccount) {
