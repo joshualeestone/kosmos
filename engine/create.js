@@ -3448,10 +3448,39 @@ function setModel(name, modelKey, opts) {
     if (!allowed.ok) return { outcome: OUTCOME.REFUSED, because: allowed.because };
   }
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: job.claude, tmux: job.tmux, model: m.arg, configDir: job.configDir, runner: job.runner,
+    runnerBin: codexRunnerForSwitch(job, platform), tmux: job.tmux, model: m.arg, configDir: job.configDir,
+    runner: job.runner,
   }, platform);
   if (unwritten) return unwritten;
   return { outcome: OUTCOME.CREATED, because: null, model: m };
+}
+
+/* kosmos#9421: the runner a model switch writes into a Codex agent's job. The switch restarts the agent, and the
+   supervisor runs the program its job names, so a job left naming a person's older Codex came back on it after the pin
+   was installed beside it (measured 2026-11-29: a switch to gpt-6-astra was refused, "requires a newer version of
+   Codex"). It moves the job onto the managed Codex in that case only: the job's own Codex is not the managed one and its
+   version reads OLDER than the installed pin, and resolveBin answers the managed Codex present, not stale, an absolute
+   path, with nothing installing. Stricter than binPaths (a new agent), which takes resolveBin's answer as it comes: a
+   working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own.
+   It moves on ANY model switch, not only to a model that Codex refuses as the restart sweep's legacyPassOnce does: the
+   switch restarts the agent anyway, so the move costs nothing. Not on Windows, where Kosmos never
+   installs a Codex beside a person's own (the resolveBin rung is Mac and Linux): the guard reads `platform`, and the
+   pin is read for the host. */
+function codexRunnerForSwitch(job, platform) {
+  const plat = platform || process.platform;
+  if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
+  try {
+    // One test of "the pin is ready", shared with the restart sweep: present, not stale, nothing installing.
+    // Required here, not at the top: only a Codex job's switch needs it. A failed require keeps the job's path.
+    const pin = require('./runnerrestart').pinnedState(runners);
+    if (!pin || job.claude === pin.bin) return job.claude;
+    // Only an absolute path is read for a version, as the sweep does: a bare name would resolve against the board's
+    // own folder. A relative job keeps its path.
+    if (typeof job.claude !== 'string' || !path.isAbsolute(job.claude)) return job.claude;
+    const theirs = runners.legacyCodexVersion(job.claude);
+    if (theirs && runners.olderVersion(theirs, pin.version)) return pin.bin;
+  } catch { /* keep the job's own path */ }
+  return job.claude;
 }
 
 /**
@@ -8171,6 +8200,7 @@ function win32HeldTaskWords(name, shown, leftovers) {
 }
 
 module.exports = {
+  codexRunnerForSwitch,   // kosmos#9421: exported for its tests; setModel is the caller
   setRunnerBin,
   boardPort,            // #4918 review 29: linuxjob's unit reads the port from here (one derivation, as plistFor does)
   DEFAULT_BOARD_PORT,

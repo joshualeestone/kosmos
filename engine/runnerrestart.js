@@ -461,13 +461,15 @@ async function legacyPassOnce(o) {
   return out;
 }
 
-/** The managed Codex as legacyPassOnce needs it: { dir, version, bin } (bin: the program a launch job names) when it is in place, not stale and not installing
+/** The managed Codex as legacyPassOnce and create.setModel's switch (kosmos#9421) need it, the one test of "the pin
+    is ready": { dir, version, bin } (bin: the program a launch job names) when it is in place, not stale and not installing
     (a first install beside a person's Codex counts; no upgrade stamp is needed). null otherwise. Never throws. */
 function pinnedState(runners) {
   try {
     const r = runners.resolveBin('openai');
     if (!r || r.managed !== true || r.present !== true || r.stale === true || runners.installing('openai')) return null;
-    if (typeof r.bin !== 'string' || !r.bin) return null;
+    // An absolute path only (kosmos#9421): a job is pointed at it, and the supervisor runs it from the agent's folder.
+    if (typeof r.bin !== 'string' || !path.isAbsolute(r.bin)) return null;
     const version = runners.installedVersion('openai');
     if (!version) return null;
     const named = path.join(runners.managedRoot(), 'openai');

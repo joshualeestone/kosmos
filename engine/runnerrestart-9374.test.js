@@ -310,6 +310,11 @@ function fakeRunners(over = {}) {
     codexCanRun: runners.codexCanRun,
   }, over);
 }
+test('kosmos#9421: pinnedState answers only an absolute managed Codex, so the sweep never points a job at a relative one', () => {
+  assert.equal(rr.pinnedState(fakeRunners({ resolveBin: () => ({ bin: 'codex', present: true, managed: true, stale: false }) })), null);
+  const ok = rr.pinnedState(fakeRunners());
+  assert.ok(ok && path.isAbsolute(ok.bin) && ok.version === '0.169.0', 'CONTROL: an absolute managed Codex is answered');
+});
 function tickWith(model, launcher, over = {}) {
   const restarted = []; const lines = [];
   const managedCodex = path.join(SANDBOX, 'managed', 'openai', 'codex');
