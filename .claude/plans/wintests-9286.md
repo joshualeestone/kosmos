@@ -52,8 +52,11 @@ Probe 4, run 46201262704, after rebasing onto #9342 (Angel's #9262 slices): its 
 server.remove-2264, server.sourcechannel-2066 and server.sourcechannel-promote-2934 run their arms now and leave
 ALL_SKIP_OK; accountcarry-8048 is fixed (#9273) and leaves KNOWN_RED. kosmos#9343 keeps 2 files, 2 tests.
 
+After the 0.8.33 hold lifted, main gained #9353 (#9284: the register routes run on Windows) and ftw-9262c; rebased
+again, and server.register-routes-6714 left ALL_SKIP_OK (#9353 measured its arms green there).
+
 ## Result
-HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds 87 (the 4 it had, 85 from probe 1, tools.pinned-keys-read from probe 2, less 3 after probe 4); KNOWN_RED 2 files (#9343); ALSO and
+HOST_BRANCH_EXCLUDED is empty (an entry now needs a card); ALL_SKIP_OK holds 86 (the 4 it had, 85 from probe 1, tools.pinned-keys-read from probe 2, less 3 after probe 4 and register-routes after #9353); KNOWN_RED 2 files (#9343); ALSO and
 ALSO_ROOT carry the files with no signal (23, three of them added here). 848 files selected after the rebase (830 before it) (windows-tests-1777.test.js joins, since its
 fixtures carry the branch text; it is plain logic).
 
