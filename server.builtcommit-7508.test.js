@@ -41,13 +41,15 @@ const winCli = require('./tools/windows/kosmos-cli');
 
 let base;
 let projectId;
-const PORTS = [];   // kosmos#9379: the client port of every request this board answered
+let CONNECTIONS = 0;   // kosmos#9379: connections this board accepted
+let REQUESTS = 0;   // and requests it answered
 test.before(async () => {
   await start(0);
   /* kosmos#9379: every answer from this test board closes its connection, so no client here (this file's fetch, the
      Windows CLI's, the Mac CLI's) ever reuses a pooled socket the board may be closing (the reasoned cause of one
      "could not reach" on a Windows runner; 0 of 120 there could repeat it). */
-  server.prependListener('request', (req, res) => { PORTS.push(req.socket.remotePort); res.setHeader('connection', 'close'); });
+  server.prependListener('request', (req, res) => { REQUESTS += 1; res.setHeader('connection', 'close'); });
+  server.on('connection', () => { CONNECTIONS += 1; });
   base = `http://127.0.0.1:${server.address().port}`;
   const roster = fleet.install(['mona', 'zed'].map((a) => fleet.agent(a, { state: 'idle' }))).agents;
   const p = projects.create({ name: 'Alpha' });
@@ -456,14 +458,14 @@ test('kosmos#8555: a push seen by the Tasks view is saved on the task, written o
 });
 
 test('kosmos#9379: this board answers every request on a connection of its own, so no client reuses a closing one', async () => {
-  const from = PORTS.length;
+  const conns = CONNECTIONS;
+  const reqs = REQUESTS;
   for (let i = 0; i < 3; i++) {
     const res = await fetch(base + '/api/tasks?view=tasks', { headers: { origin: base } });
     assert.equal(res.headers.get('connection'), 'close');
     await res.text();
   }
-  const mine = PORTS.slice(from);
-  assert.equal(mine.length, 3);
-  assert.equal(new Set(mine).size, 3, 'a socket was reused: ' + mine.join(','));
-  assert.ok(PORTS.length > 3, 'PRECONDITION: the arms above went through this board');
+  assert.equal(REQUESTS - reqs, 3, 'PRECONDITION: three requests reached this board');
+  // Review 1: counted as connections the board accepted, not client ports (a port can come round again).
+  assert.equal(CONNECTIONS - conns, 3, 'a connection was reused');
 });
