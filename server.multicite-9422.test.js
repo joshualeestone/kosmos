@@ -131,9 +131,10 @@ test('#9422 an id from another room, or one that is not an id, posts nothing', a
   const r1 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: a + ',' + elsewhere }, 'dana');
   assert.equal(r1.json.delivery && r1.json.delivery.state, 'could_not', JSON.stringify(r1.json));
   assert.match(r1.json.delivery.because, new RegExp(elsewhere + ' is not one of this room'));
-  // Not every piece is an id, so it is one citation, as before a list was possible, and names no post: refused (#8165).
+  // Not every piece is an id: refused, and the sentence says the list was the problem.
   const r2 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: a + ',banana' }, 'dana');
   assert.equal(r2.json.delivery && r2.json.delivery.state, 'could_not', JSON.stringify(r2.json));
+  assert.match(r2.json.delivery.because, /give only their ids after --in-reply-to, like m12,m15/);
   const r3 = await post({ project: pid, text: 'answer', from_pane: '', in_reply_to: ' , ' }, 'dana');
   assert.equal(r3.json.delivery && r3.json.delivery.state, 'could_not', 'a list of nothing posted as citing nothing: ' + JSON.stringify(r3.json));
   assert.equal(postsIn(pid), before, 'a refused reply was posted anyway');
