@@ -47,7 +47,14 @@ removed; that needs the same reused parent pid.
 
 ## Not done
 - One helper for the guard on both paths: endSteps is a generator that yields its taskkill, so the two keep their own
-  few lines; the shared part is finishKill, and every entry point is tested.
+  few lines; the shared part is finishKill. Every entry point's refusal is tested; endSession's real-end note goes
+  through the same killAndForget as end's, which is tested.
+
+## Known limit of the notes (review round 8, left for a follow-up card)
+On the sync path, win32stop's run() keeps stdout, or the error message when stdout is empty, so a /T reply with a
+child's SUCCESS on stdout and our pid's ERROR on stderr is noted "failed" there, where the async path (which reads both
+streams) says "no such process". Only the note's words differ; the stop itself is unchanged. Not changed here: run()
+calls the real taskkill.exe, which no test reaches (tests use the runner seam), so the change would ship untested.
 
 ## Weakest premise
 That the board's host was the stale target. The guard is cheap and correct either way, but if the host died some other
