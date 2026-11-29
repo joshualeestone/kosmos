@@ -3042,7 +3042,7 @@ async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
   const k = keys && keys[agentKey];
   if (!k || typeof k.token !== 'string' || !k.token || k.refused || !k.apiKey) return null;
   let r;
-  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }   // OverBudget: nothing sent
+  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }   // request() throws only OverBudget, before anything is sent
   return { asked: true, status: r.status, json: r.json };
 }
 

@@ -22,9 +22,13 @@ everything else worked.
   token, no re-login, as `refreshSelf` (#6705) already does for /agents/me. A read changes nothing, so it needs neither
   the chain nor the agent's one call slot. It returns null only when NOTHING was sent (no token, refused, retiring,
   test seat, switched off), else `{ asked, status, json }`.
-- **One read asks the service once.** The quick answer is used whatever it is (review 1): no answer -> the service did
-  not answer; any other status -> the usual handling of that status. Only a 401 (an out-of-date stored token) goes the
-  usual way (agentCall), which logs in again, and so does a read that sent nothing.
+- **One read asks the service once, except after a 401.** The quick answer is used whatever it is (review 1): no
+  answer -> the service did not answer; any other status -> the usual handling of that status. Only a 401 (an
+  out-of-date stored token) goes the usual way (agentCall), which tries the stored token again and then logs in (up to
+  three requests then, as a stale token always cost that way; not re-plumbed, review 2), and so does a read that sent
+  nothing.
+- A standing read can now be out across a vote's own call; server.js's VOTE_GEN counter already keeps the older answer
+  from being kept as current (its comment updated, review 2).
 - **The usual way counts from the start** (`budgetFrom`), so the quick try's time comes out of the same 25 s budget and
   the same chain wait: the two together still answer inside the CLI's 30 s.
 - **The words name the side, and say "not asked" only when nothing was sent** (review 1). `busy()` now carries why:
