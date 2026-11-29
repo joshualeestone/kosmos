@@ -68,3 +68,12 @@ test('#6183: a read that asks for no staleness answers staleness: null, and the 
   assert.equal(quiet.text, plain.text);
   assert.equal(quiet.version, plain.version);
 });
+
+test('#6183: instructions.write still answers with its staleness by default (the editor save sends it to the browser)', () => {
+  agentFile('nt6183', '# nt6183\n\nmy own words\n');
+  const r = instructions.read('nt6183');
+  const w = instructions.write('nt6183', '# nt6183\n\nmy own words, edited by hand\n', r.version, undefined, { who: 'person' });
+  assert.ok(w.staleness && typeof w.staleness.state === 'string', 'a default write answered no staleness: ' + JSON.stringify(w.staleness));
+  const q = instructions.write('nt6183', '# nt6183\n\nmy own words, edited again\n', w.version, undefined, { who: 'person' }, { staleness: false });
+  assert.equal(q.staleness, null);
+});

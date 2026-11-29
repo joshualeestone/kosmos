@@ -2,12 +2,15 @@
 # kosmos#6183: an account move's restart (remove.restartAsync) must not block the board on Linux, measured against real
 # systemd and tmux, not with a faked runner. One real agent (a mock runner under its real systemd user unit) is restarted
 # twice in one node process:
-#   1. restartAsync, as an account move does: every child process it starts is counted as it is started (the synchronous
+#   1. restartAsync, the account move's restart: every child process it starts is counted as it is started (the synchronous
 #      calls in child_process are wrapped before any engine module loads), and a 10 ms timer records the longest gap
 #      between its ticks, which is how long the board's thread was held.
 #   2. the control, remove.restart (the synchronous restart other callers keep): the same counters must SEE it block,
 #      or the instrument could not have seen arm 1 block either.
 # Both must replace the agent's supervisor (a new MainPID, the unit active again).
+# Both run with startIfDead: the mock runner shows tmux no agent pane, so this takes the start-from-dead branch (stop,
+# start, confirm loaded). A move restarting a running Claude agent also closes its session (kill-session, has-session),
+# which this does not reach; those are async steps on Linux by the code, not by this measurement.
 set -euo pipefail
 # It writes real units under ~/.config/systemd/user and uses sudo: CI only (the same rule as test-linux-systemd-live-4918).
 [ -n "${CI:-}" ] && [ -n "${GITHUB_ACTIONS:-}" ] || { echo "refusing: this test changes the real user systemd and uses sudo; it runs on GitHub Actions only (CI and GITHUB_ACTIONS set)" >&2; exit 2; }
