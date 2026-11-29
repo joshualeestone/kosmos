@@ -45,3 +45,15 @@ Settings switch with no row.
 - NIT recorded in the doc, not fixed (pre-existing, server.js): the report's needs-you keys its window on the name as
   given, the crash and stuck notices on its stored form, so a name with a capital or a dot gets two windows.
 - Mutants, each failing: stall in the plain window, stall row deleted, "every 5 minutes" for a reply, a half-day gap.
+
+## Review round 2
+- SHOULD-FIX taken: the stuck-messages row now says what the code does: not for a crash-looping agent, not for one whose
+  idle-nudge give-up was sent that day (and the reverse), one push for several agents named `<Agent> and N more`, one such
+  push every 15 minutes across all agents, and one more try a day when a push may not have arrived (untold).
+- SHOULD-FIX taken: a Settings switch the reader cannot parse no longer drops out: the kinds read must equal every
+  data-kind in the section, and those must equal KIND_DEFAULTS' keys. The reviewer's mutant (a label div with a class)
+  now fails.
+- NITs taken: Windows scope of the two Windows-only stall kinds; the held-by-test sentence names the stall's one-day gap;
+  the fixture's lastWhy is a real value ('input').
+- NIT left, stated in the doc's not-held list: the test holds PUSH_GAP_MS as a constant and the stall's own window
+  class, not that pushDue keys it per agent.

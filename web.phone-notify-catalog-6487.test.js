@@ -195,19 +195,24 @@ const sentToday = () => tableUnder('## Sent today');
 const STUCK = /\(its messages are stuck\)/;
 function stuckRow(row, iTitle, iOften, wording) {
   const ds = require('./engine/deliverystreak');
-  const ev = ds.stallEvent({ sessionName: 'a', name: 'A', deliveryStall: { since: new Date(Date.now() - 1000).toISOString(), lastWhy: 'streak' } });
+  const ev = ds.stallEvent({ sessionName: 'a', name: 'A', deliveryStall: { since: new Date(Date.now() - 1000).toISOString(), lastWhy: 'input' } });
   assert.ok(ev && ev.stall === true, 'deliverystreak.stallEvent made no stall event');
   assert.equal(row[iTitle], wording.get(ev.kind), 'the stuck-messages row: its title is not the Wording title of ' + ev.kind);
   const stall = phonenotify.routeFor(ev); const plain = phonenotify.routeFor({ kind: ev.kind, agent: 'a' });
   assert.notEqual(stall.cls, plain.cls, 'routeFor gives a stall the plain needs-you window, the page says its own');
   assert.equal(ds.PUSH_GAP_MS, 24 * 60 * 60 * 1000, 'deliverystreak.PUSH_GAP_MS is not a day');
-  assert.match(row[iOften], /^at most once per agent per day, in its own window/, 'the stuck-messages row: "' + row[iOften] + '"');
+  assert.match(row[iOften], /^at most once per agent per day\b.*in its own window/, 'the stuck-messages row: "' + row[iOften] + '"');
 }
 const col = (t, name) => { const i = t.head.indexOf(name); assert.ok(i > -1, 'Sent today has no "' + name + '" column'); return i; };
 
 test('#6487: every Sent today switch is a Settings switch, with the default the code and the button start with', () => {
   const t = sentToday(); const sw = settingsSwitches();
-  assert.ok(sw.size >= 5, 'read only ' + sw.size + ' Settings switches from web/index.html');
+  // Every data-kind button in the section must have been read (a label in markup the reader cannot parse must fail, not
+  // drop out), and they must be exactly the kinds the code has defaults for.
+  const at = HTML.indexOf('id="phone-notify-kinds"'); const section = HTML.slice(at, HTML.indexOf('</section>', at));
+  const buttons = (section.match(/data-kind="[A-Za-z]+"/g) || []).map((x) => x.slice(11, -1)).sort();
+  assert.deepEqual([...sw.values()].map((v) => v.kind).sort(), buttons, 'web/index.html has a Settings switch this test could not read');
+  assert.deepEqual(buttons, Object.keys(phonenotify.KIND_DEFAULTS).sort(), 'the Settings switches are not exactly KIND_DEFAULTS\' kinds');
   const iSw = col(t, 'Settings switch, default');
   const named = new Set();
   for (const row of t.body) {
