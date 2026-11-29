@@ -6696,10 +6696,41 @@ test('#2955: a launcher pick that is gone is not vouched for, and the board look
 });
 test('#2955: the wall\'s detail line shows the home folder as ~ (no user name on screen)', () => {
   const status = require('./status');
-  const home = process.env.HOME;
-  const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + '/.local/share/kosmos/tmux/bin/tmux', 'found-nothing');
-  assert.match(said, /\(~\/\.local\/share\/kosmos\/tmux\/bin\/tmux\)/);
+  // kosmos#9343: the home folder as the product reads it (os.homedir: Windows has no HOME), in this platform's own spelling.
+  const home = require('node:os').homedir();
+  const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, require('node:path').join(home, '.local', 'share', 'kosmos', 'tmux', 'bin', 'tmux'), 'found-nothing');
+  assert.match(said, /\(~[\\/]\.local[\\/]share[\\/]kosmos[\\/]tmux[\\/]bin[\\/]tmux\)/);
   assert.ok(!said.includes(home), 'the home folder (and the user name in it) reached the detail line');
+});
+test('kosmos#9343: homeAsTilde, from any host: letter case on win32 and darwin, / for \\ on win32, a sibling never', () => {
+  const { homeAsTilde } = require('./status');
+  const home = 'C:\\Users\\Runner';
+  assert.equal(homeAsTilde(home + '\\tmux', home, 'win32'), '~\\tmux');
+  assert.equal(homeAsTilde('c:\\users\\runner\\tmux', home, 'win32'), '~\\tmux', 'another letter case kept the user name');
+  assert.equal(homeAsTilde('C:/Users/Runner/tmux', home, 'win32'), '~/tmux', 'a home spelled with / kept the user name');
+  assert.equal(homeAsTilde('C:\\Users\\Runner2\\tmux', home, 'win32'), 'C:\\Users\\Runner2\\tmux', 'a sibling of the home was shortened');
+  assert.equal(homeAsTilde('/users/runner/tmux', '/Users/Runner', 'darwin'), '~/tmux', 'a Mac home in another letter case kept the user name');
+  assert.equal(homeAsTilde('/home/Runner/tmux', '/home/runner', 'linux'), '/home/Runner/tmux', 'a Linux folder in another letter case is another folder');
+  assert.equal(homeAsTilde('', home, 'win32'), 'tmux');
+});
+test('kosmos#9343: a home folder spelled with either separator becomes ~, so a Windows path loses its user name too', () => {
+  const status = require('./status');
+  const home = require('node:os').homedir();
+  for (const sep of ['/', '\\']) {
+    const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + sep + 'tmux', 'found-nothing');
+    assert.ok(said.includes('(~' + sep + 'tmux)'), 'separator ' + sep + ': ' + said);
+    assert.ok(!said.includes(home), 'separator ' + sep + ': the home folder reached the detail line');
+    // A folder whose name only starts with the home's (/Users/x2 beside /Users/x) is not the home folder.
+    const sib = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + '2' + sep + 'tmux', 'found-nothing');
+    assert.ok(sib.includes('(' + home + '2' + sep + 'tmux)'), 'separator ' + sep + ': a sibling of the home folder was shortened: ' + sib);
+  }
+  // Windows folder names are case-insensitive and take / for \\, so a home spelled either way is still the home (Windows only).
+  if (process.platform === 'win32') {
+    const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home.toUpperCase() + '\\tmux', 'found-nothing');
+    assert.ok(said.includes('(~\\tmux)'), 'a home in another letter case kept the user name: ' + said);
+    const slashed = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home.replace(/\\/g, '/') + '/tmux', 'found-nothing');
+    assert.ok(slashed.includes('(~/tmux)'), 'a home spelled with / kept the user name: ' + slashed);
+  }
 });
 test('#2955: readerTmux vouches only for a launcher pick whose last look worked (never an explicit stub, never after a failed look)', { skip: SKIP_TMUX_WALL }, () => {
   const status = require('./status');

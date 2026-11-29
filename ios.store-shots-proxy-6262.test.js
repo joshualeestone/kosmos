@@ -171,6 +171,12 @@ test('a home path that mixes encodings, or uses JSON\'s escaped slash, is refuse
 
 test('a sibling of the checkout is not swapped', async () => {
   const r = await get('/sibling');
+  /* kosmos#9343: where the stand-in checkout is inside the user's home (Windows keeps temp there), the sibling path
+     carries the user's name and the leak guard refuses it (run 46215199167: "LEAK /sibling: user"). Elsewhere the
+     sibling must come back unchanged. */
+  const fold = (p) => p.replace(/\\/g, '/').toLowerCase();
+  const mayRefuse = fold(CHECKOUT).startsWith(fold(os.homedir()) + '/');
+  if (r.status === 502 && mayRefuse) { await logged(/^LEAK \/sibling: .*\b(home|user):/m); return; }
   assert.equal(r.status, 200);   // first, so a guard hit reads as one rather than as a JSON error
   assert.equal(JSON.parse(r.body).text, CHECKOUT + '-other/x');
 });
