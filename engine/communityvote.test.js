@@ -407,15 +407,15 @@ test('kosmos#9358 standing: the wait for the chain counts the quick read\'s time
     await registered(b, 'mara', 'pia');
     setKeyRow('mara', { token: 'stale' });
     b.st.delay401 = 3000;   // the quick read takes 3000 ms to be refused
-    const holder = await holdChain(b, 'pia', 6000);
-    cs.setAgentWaitMs(1000);
+    const holder = await holdChain(b, 'pia', 9000);
+    cs.setAgentWaitMs(3000);
     const t0 = Date.now();
     const r = await cv.standing('mara');
     const took = Date.now() - t0;
     assert.equal(r.because, cv.STANDING_BUSY, JSON.stringify(r));
-    // From the start: about 3000 ms (the quick read alone outlasts the wait, so the queue gives up at once). Counted from
-    // the queue instead it is about 4000 ms; the bound sits between the two with room for a loaded runner.
-    assert.ok(took >= 2900 && took < 3700, `answered after ${took} ms; the chain wait was 1000 ms counted from the start`);
+    // From the start: about 3000 ms (the quick read alone uses up the 3000 ms wait, so the queue gives up at once).
+    // Counted from the queue instead it is about 6000 ms; the bound sits between the two, 1800 ms from each.
+    assert.ok(took >= 2900 && took < 4800, `answered after ${took} ms; the chain wait was 3000 ms counted from the start`);
     b.st.delay401 = 0;
     await holder.done.catch(() => {});
   } finally { b.st.delay401 = 0; await b.close(); }
