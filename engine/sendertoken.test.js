@@ -1259,11 +1259,30 @@ test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async
      not the lost update #1782 fixed. Counting only exits made the two look alike:
      a refused child exited 0, so a loaded run read "12 minted, 7 stored" as a lost
      token. Exit 3 = refused busy; anything else non-zero is a real failure. */
-  const script = `const r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)});
-    process.exit(r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1));`;
+  /* kosmos#9427: each child also PRINTS what mint answered (its `because`) or what it threw, so a real failure says
+     why. On the Windows runner a child exited 1 under load, and the red named no reason, because stdio was ignored.
+     exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops.
+     An unref'd timer bounds the wait, should anything mint loads ever keep the event loop open. */
+  const script = `setTimeout(() => process.exit(process.exitCode), 2000).unref();
+    let r; let answer; let code;
+    try {
+      r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)});
+      answer = { ok: !!(r && r.ok), because: r && r.because ? String(r.because) : null };
+      code = r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1);
+    } catch (e) {
+      answer = { threw: String((e && e.code) || ''), message: String((e && e.message) || e), at: String((e && e.stack) || '').split('\\n')[1] || null };
+      code = 1;
+    }
+    process.stdout.write(JSON.stringify(answer));
+    process.exitCode = code;`;
   const codes = await Promise.all(Array.from({ length: N }, () => new Promise((resolve, reject) => {
-    const c = nodeCP.spawn(process.execPath, ['-e', script], { env, stdio: 'ignore' });
-    c.on('exit', (code) => (code === 0 || code === 3 ? resolve(code) : reject(new Error('child mint exited ' + code))));
+    const c = nodeCP.spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('close', (code, signal) => (code === 0 || code === 3 ? resolve(code)
+      : reject(new Error(`child mint exited ${code === null ? 'by signal ' + signal : code}: ${out.trim().slice(0, 400) || '(no answer printed)'}${err.trim() ? ' | stderr: ' + err.trim().slice(0, 400) : ''}`))));
     c.on('error', reject);
   })));
   const minted = codes.filter((c) => c === 0).length;
