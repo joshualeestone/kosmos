@@ -1558,7 +1558,7 @@ function staleHeld(projectId, ids, log, now, member) {
     for (const r of rows) {
       if (!r || r.project !== projectId) continue;
       if (r.kind === 'valve' && r.stopped !== false) { const v = Date.parse(r.at); if (Number.isFinite(v) && v > stoppedAt) stoppedAt = v; }
-      if (member && r.kind === 'post' && r.from === member && typeof r.replyTo === 'string') answered.add(r.replyTo);
+      if (member && r.kind === 'post' && r.from === member) for (const x of answeredIds(r)) answered.add(x);   // kosmos#9422: every post it answers
     }
     /* N7 (10-13 19:31Z, a Meta seat): the member answered a whole round in ONE reply, to the round's newest post, and
        the round's other posts were told to it again as new. So a reply to another's post X also answers the posts
@@ -2744,7 +2744,7 @@ function personNote(word) {
   return 'This post names ' + w + ', the person who runs this computer, who sees every post here; it woke no agent.';
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -2918,16 +2918,25 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      (--new, reply_expected) are NOT: a retry re-sends the same command, so a copy that differs only in a flag is
      the same post again, and the first one's flags stand. */
   const answeredId = answered ? answered.id : null;
+  /* kosmos#9422: the other posts this one answers (`--in-reply-to m12,m15`), each one of THIS room's posts (recorded or
+     still being delivered), in the order given, without the one it quotes or a repeat. Only the answered bookkeeping
+     reads them (answeredIds): waking, quoting and holds keep to the one post it quotes. The routes refuse an id that is
+     not here; a stray one simply records nothing, as replyTo does. */
+  const alsoIds = answered && Array.isArray(alsoAnswers)
+    ? [...new Set(alsoAnswers.filter((x) => typeof x === 'string' && /^m\d+$/.test(x) && x !== answeredId))]
+      .filter((x) => log.some((r) => r && r.kind === 'post' && r.id === x && r.project === projectId)
+        || ((p) => Boolean(p && p.projectId === projectId))(pendingPost(x)))
+    : [];
   /* kosmos#9242: and the attached file, by its name and size (a copy has a new id every time, and no content hash is
      kept): the same file again is the same post, a corrected file is a new one. Residual, stated: a different file
      with the same name and exactly the same size, within the fold's window, still folds. */
   const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
   const fileKey = fileOf(attachment, attachments);
-  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + '\u0000' + fileKey, stored);
+  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + alsoIds.join(',') : '') + '\u0000' + fileKey, stored);
   if (operator !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
-    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId
+    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? r.alsoAnswers.join(',') : '') === alsoIds.join(',')
       && fileOf(r.attachment, r.attachments) === fileKey);   // kosmos#9242
     // An outside party's reply in a federated room is an 'external' row: it breaks the quiet like any post.
     if (samePost && quietSince(log, samePost, (r) => (r.kind === 'post' || r.kind === 'external') && r.project === projectId)) {
@@ -3783,6 +3792,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       ...(newPost === true && operator !== true ? { newPost: true } : {}),
       /* #3745: stored only when this post answers another, so an ordinary post's row is unchanged. */
       ...(answered ? { replyTo: answered.id } : {}),
+      ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
       ...(attachment && typeof attachment === 'object' && typeof attachment.id === 'string' ? { attachment } : {}),
       ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) });
     PENDING_POSTS.delete(id);   // kosmos#8165: recorded now; an unrecorded one stays pending (it was delivered)
@@ -4440,6 +4450,15 @@ function freeClaim({ project, of, by, members }) {
    not checked here: each caller still checks the id is in the room it expects. Anything that is not one of these
    shapes comes back trimmed and otherwise unchanged, so the caller's own refusal still names what was wrong.
    "530 in <anything>" is m530 whatever the words say: the room is checked by the caller, not here. */
+/* kosmos#9422: every post a row answers: the one it quotes (replyTo) and the others it cited with it (alsoAnswers), as
+   message ids. For the readers that decide whether a post was answered; who is woken and what is quoted keep to replyTo. */
+function answeredIds(row) {
+  if (!row) return [];
+  const out = typeof row.replyTo === 'string' && /^m\d+$/.test(row.replyTo) ? [row.replyTo] : [];
+  if (Array.isArray(row.alsoAnswers)) for (const x of row.alsoAnswers) if (typeof x === 'string' && /^m\d+$/.test(x) && !out.includes(x)) out.push(x);
+  return out;
+}
+
 function messageIdOf(value) {
   const s = String(value == null ? '' : value).trim();
   /* No '#': '#4631' is how a card is written, and a card number must not quietly name a message. */
@@ -5301,6 +5320,7 @@ module.exports = {
   deletePostAsync,   // kosmos#7614
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
+  answeredIds, // kosmos#9422
   operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay,
   START, END, blockBody,
   LOG,
