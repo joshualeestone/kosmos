@@ -7,7 +7,9 @@ on stdout, ERROR lines on stderr) our own pid's ERROR line was lost behind a chi
 ## The call
 The failed-output step is a pure function, failedOutput(e): stderr first, then stdout, else the message. run() calls it.
 Stderr first so the first line, which finishKill quotes as the reason, is the error rather than a child's SUCCESS.
-finishKill now also sees a child's "no running instance"; its look-again (is our pid still there?) still decides.
+With stderr kept, finishKill's "already gone" check would have matched a child's "no running instance" too, so it
+is anchored to our pid, through the same taskkillSaid the note uses (review round 1). A message of another shape now
+reads as "could not close", the under-claiming direction; the look-again still decides when it is read as gone.
 
 ## Tests
 - failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.

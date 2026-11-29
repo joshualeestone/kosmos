@@ -255,7 +255,9 @@ function finishKill(r, pid, sessionId) {
      the same "already in the end state" reading as launchd's exit 3. The message
      is matched too, because taskkill's exit codes are not uniform across Windows
      builds and the text is what it actually prints. */
-  const gone = r.ok || r.code === 128 || /not found|no running instance/i.test(r.out || '');
+  /* kosmos#9373: anchored to OUR pid (taskkillSaid), now that the output carries stderr too: with /T a child that left
+     mid-kill prints its own "no running instance", which says nothing about ours. */
+  const gone = r.ok || r.code === 128 || taskkillSaid(r, pid) === 'no such process';
   if (!gone) {
     return { ok: false, because: 'we could not close it (' + String(r.out || '').trim().split('\n')[0] + ')' };
   }

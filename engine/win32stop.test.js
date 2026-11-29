@@ -395,3 +395,15 @@ test('kosmos#9373: the sync path then notes our stale pid the way the async path
   assert.equal(r.ok, true);
   assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
 });
+test('kosmos#9373: a child gone mid-kill is not read as ours gone; our own error is the reason given', () => {
+  win32stop.setNote(() => {});
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => true);
+  const e = { status: 1, message: 'Command failed', stdout: '',
+    stderr: 'ERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: Access is denied.\r\nERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.' };
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput(e), code: e.status }));
+  const r = win32stop.end('pigeonpete');
+  assert.equal(r.ok, false);
+  assert.match(r.because, /^we could not close it \(ERROR: The process with PID 4242/, 'a child\'s line was read as ours gone: ' + r.because);
+});
