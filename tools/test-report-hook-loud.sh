@@ -130,6 +130,10 @@ printf 'é%.0s' $(seq 1 200) >&2
 exit 1
 STUB
 chmod +x "$T/wide"
+# These two arms prove something only where a UTF-8 locale really takes effect (macOS's tools are the ones that stop
+# at a bad byte). Where en_US.UTF-8 is not installed the C library falls back to C silently, so say so instead.
+UTF8_OK=""; [ "$(LC_ALL=en_US.UTF-8 locale charmap 2>/dev/null)" = "UTF-8" ] && UTF8_OK=1
+[ -n "$UTF8_OK" ] || echo "SKIP  the two UTF-8 arms below test nothing here: en_US.UTF-8 does not take effect on this computer"
 out="$(LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 fire "$T/wide")"
 jsonok "$out" "undeliverable with a cut inside a two-byte character"
 case "$out" in
@@ -163,5 +167,5 @@ case "$out" in
 esac
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (4 arms + control)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (every arm, and the control)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"

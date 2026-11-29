@@ -22,7 +22,7 @@ When a session's first report fails, the AGENT is told, in its own context, the 
 - Tests: report-hook-away-8548 and engine/awaydigest-8548 now check the digest's own words are absent (they checked the
   key `hookSpecificOutput`, which the off sentence now uses) and that the agent's sentence equals the person's;
   engine/kosmos-report-hook.test.js the same for the Windows refusal.
-- Mutation: both hooks back to systemMessage only turns 3 tests red.
+- Mutation: both hooks back to systemMessage only turns the off-path tests red (measured at the first commit).
 
 - Review round 1: the Mac hook built its JSON by hand and only one caller escaped its text (a CLI path with a quote, or a
   cut that split an escape, gave an invalid object, so neither the person nor the agent got the sentence). say_loudly
@@ -56,3 +56,5 @@ When a session's first report fails, the AGENT is told, in its own context, the 
 The measurement was one `claude -p` run on this Mac's Claude Code. An interactive session or another version could treat
 systemMessage differently; if it ever does reach the model, the agent reads the sentence twice, which is harmless.
 The Windows hook is proven by its unit tests only, not by a run on a real Windows Claude Code.
+Bytes 0x80 to 0xFF pass through the Mac hook as they are, so a Latin-1 byte or a half character reaches Claude Code as
+invalid UTF-8; that it accepts this rests on one measurement of this Mac's version (review 4).

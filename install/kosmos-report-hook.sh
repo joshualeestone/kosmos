@@ -91,7 +91,7 @@
 #   override   KOSMOS_REPORT_CLI, for tests.
 #
 # 🛑 FAIL LOUDLY, ONCE, AT THE RIGHT MOMENT. On SessionStart -- the one
-# event whose stdout carries a systemMessage to the person (and, kosmos#9422, the same sentence to the agent), and the one
+# event whose stdout carries a systemMessage to the person (and, kosmos#9422, a labelled copy of it to the agent), and the one
 # moment that fires exactly once per session -- a CLI that is missing or
 # does not speak `report` produces a VISIBLE sentence in the session, not a
 # silent exit. Every other event stays quiet on failure because its stdout
