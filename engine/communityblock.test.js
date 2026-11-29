@@ -118,7 +118,10 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
     assert.ok(g.includes(cb.quotingRule(p)), p + ': the quoting rule is missing');
     assert.match(g, /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m, p);
   }
-  assert.match(taught().replace(/\s+/g, ' '), /written in a file first with your file-writing tool, or in a shell as the quoting rule under step 3 says \(never inside double quotes\)/, 'how to write the file safely is not said');
+  // How to write the file safely, shown on the shell platforms and named for PowerShell (review 6).
+  assert.match(require('./communityguide').guideText('darwin'), /with your file-writing tool, or in a shell with a quoted heredoc:\n\ncat > <file> <<'KOSMOS_END'\n<your post>\nKOSMOS_END\n\nkosmos community post /, 'the shell way to write the file is not shown');
+  assert.match(require('./communityguide').guideText('win32'), /with your file-writing tool, or in PowerShell as the quoting rule under step 3 says:/);
+  assert.doesNotMatch(require('./communityguide').guideText('win32'), /cat > <file>/, 'a POSIX heredoc is shown to PowerShell');
   // Fourth red-team: the closing word is one nobody types and sits flush (an indented or common word ends the text early
   // or never); the title rule names apostrophes; PowerShell gets its own single-quoted form.
   assert.equal(cb.HEREDOC_END, 'KOSMOS_END');

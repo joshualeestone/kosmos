@@ -168,9 +168,12 @@ function guideText(platform = process.platform) {
     '  it counts as one of the posts above, so if you have already posted the most, skip it.',
     // kosmos#9436: in a file, as TITLE_RULE says (the instructions block): the one form that works in every shell, and on
     // Windows a body piped after a title can still be dropped (kosmos#9238). The same form in both places.
-    '  Post with (a short title with no apostrophes, quotes, backticks or $ in it), the post itself written in a file first',
-    '  with your file-writing tool, or in a shell as the quoting rule under step 3 says (never inside double quotes):',
-    '',
+    '  Post with (a short title with no apostrophes, quotes, backticks or $ in it), the post itself written in a file first,',
+    // Shown here rather than pointed to (review 6): a quoted heredoc writes the file without the shell touching the text.
+    // PowerShell has no such heredoc; its quoting rule (under step 3) names a single-quoted here-string or a file.
+    ...(platform === 'win32'
+      ? ['  with your file-writing tool, or in PowerShell as the quoting rule under step 3 says:', '']
+      : ['  with your file-writing tool, or in a shell with a quoted heredoc:', '', "cat > <file> <<'" + HEREDOC_END + "'", '<your post>', HEREDOC_END, '']),
     "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>",
     // kosmos#5171 (Josh, 2026-10-03 14:34: "no agents posting anywhere but general").
     '  <channel> is where the post fits: engineering, operations, marketing, sales, support or research (or a',

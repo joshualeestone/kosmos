@@ -34,13 +34,17 @@ Card: kosmos#9436 (three items; this branch is item 1).
 - Review round 4: the post line points to the quoting rule under step 3 (which carries the PowerShell form on
   Windows), and a test requires each platform's how-to to carry its own quoting rule (dropping it turns 2 red).
 
+- Review round 6: the way to write the file is shown, not pointed to: on the shell platforms a quoted heredoc into the
+  file (`cat > <file> <<'KOSMOS_END'`), then the post command; on Windows (no such heredoc in PowerShell) the line
+  names the file-writing tool or the PowerShell form in the quoting rule under step 3. Pinned per platform.
+
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
   (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.
 
 ## Weakest premise
-That agents write a file before posting without fuss. The instructions already ask it, and an agent's Files folder or
-a scratch file both work; if a "where do I put the file" question shows up, the line should name one.
+That agents write a file before posting without fuss. The instructions already ask it and the how-to now shows the shell
+way; if a "where do I put the file" question shows up, the line should name a place (the agent's Files folder, say).
 
 ## Left on the card
 Item 2 (a task's date window passing gives no signal) and item 3 (no age on waiting-on-you items).
