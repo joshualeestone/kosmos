@@ -86,7 +86,9 @@ if node -e '
   if (!waitActive()) fail(4, "the created unit never became active: " + sh(["status", unit, "--no-pager"]));
 
   (async () => {
-    // Arm 1: the account move restart.
+    // Arm 1: the account move restart. First wait out the 2 s tmux session cache in status.js (SESSION_CACHE), so a
+    // synchronous tmux read made during the setup above cannot answer one inside the counted window uncounted.
+    await new Promise((r) => setTimeout(r, 2500));
     const before = pid();
     let last = Date.now(); let maxGap = 0; let ticks = 0;
     const probe = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; ticks++; }, 10);

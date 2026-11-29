@@ -77,3 +77,13 @@ test('#6183: instructions.write still answers with its staleness by default (the
   const q = instructions.write('nt6183', '# nt6183\n\nmy own words, edited again\n', w.version, undefined, { who: 'person' }, { staleness: false });
   assert.equal(q.staleness, null);
 });
+
+test('#6183: a write of unchanged bytes asked for no staleness does not ask tmux either', () => {
+  agentFile('nt6183', '# nt6183\n\nmy own words\n');
+  const r = instructions.read('nt6183');
+  asked = 0;
+  const w = instructions.write('nt6183', r.text, r.version, undefined, { who: 'person' }, { staleness: false });
+  assert.equal(w.unchanged, true, 'not the unchanged path: ' + JSON.stringify(Object.keys(w)));
+  assert.equal(asked, 0);
+  assert.equal(w.staleness, null);
+});

@@ -8,7 +8,7 @@ remove.restart as the control.
 - 0.8.35, three runs each (runs 46284501335 and 46284597199; the second recorded each call's engine stack): restartAsync RESTARTED, new supervisor pid, longest gap 11-41 ms,
   and ONE synchronous call every time: `tmux list-sessions -F #{session_name}\t#{session_created}`, from
   communityblock.tellAgent -> instructions.read -> staleness -> status.sessionStartedAtFromTmux. The control: 5 sync
-  calls, thread held 102-108 ms.
+  calls, thread held 83-108 ms.
 - With the fix, three runs (run 46284935131): 0 synchronous calls, longest gap 11-14 ms; control unchanged.
 
 ## Change
@@ -45,3 +45,10 @@ remove.restart as the control.
   runner shows no session), not "as an account move does"; the modules restartSteps runs synchronously
   (communityswitch, communitystore, orgpolicy, disruption, projects) join the workflow's path filter; a test pins that
   instructions.write still returns staleness by default (the editor's save sends it to the browser).
+
+## Review round 2 (NITs only), taken
+- The live script waits 2.5 s before arm 1, past status.js's 2 s session cache, so an earlier sync tmux read cannot
+  serve one inside the counted window. Re-run live on the fixed 0.8.35 tree after this change (see the proof).
+- The control's range across both 0.8.35 runs is 83-108 ms (it said 102-108).
+- The unchanged-bytes path of write passes opts through, now tested; remove.test.js's stale comment about a restart's
+  tmux read is corrected.
