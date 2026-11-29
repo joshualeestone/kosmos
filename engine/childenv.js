@@ -95,6 +95,81 @@ function winOpenerEnv(env = process.env) {
   return out;
 }
 
+/* kosmos#8369: the PERSON's environment for the Windows opener, as Explorer would give a program they start, rather
+   than an allowlisted copy of the board's. A browser started cold keeps its environment for life and hands it to what
+   it launches (protocol handlers, a downloaded file, an installer), so with only winOpenerEnv's list those lost the
+   person's own variables (OneDrive, JAVA_HOME, their tools'). Built the way Windows builds a logon environment: the
+   system variables (HKLM ...\Session Manager\Environment), then the per-logon ones (HKCU\Volatile Environment: the
+   profile folders, the user and domain), then the person's own (HKCU\Environment), each later one winning, a
+   REG_EXPAND_SZ value expanded against what is set so far (an unknown %NAME% left as written, as Windows does), and
+   PATH the system's followed by the person's. Over winOpenerEnv(src) as the base, for the names Windows computes and
+   keeps in no key (SystemRoot, ProgramFiles and the like), so nothing the list gave is lost.
+   Read through PowerShell as UTF-8 JSON, raw (DoNotExpandEnvironmentNames): reg.exe prints in the console code page,
+   which would garble a non-ASCII profile folder. Nothing on the board's side reaches it: Kosmos writes no registry
+   environment (checked by grep, 11-29), and a board variable is in no key, so none of the board's tokens can.
+   If the read fails, times out or gives a shape it does not expect, the answer is winOpenerEnv(src), as before.
+   Not measurable on a runner: whether a cold default browser (Chrome, Firefox) started with this environment opens,
+   and hands it on to a handler; that needs a desktop session (kosmos#8369). */
+const PERSON_ENV_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  'function rows($k) {',
+  '  $key = Get-Item -LiteralPath $k',
+  '  foreach ($n in $key.GetValueNames()) {',
+  "    if ($n -eq '') { continue }",
+  '    $kind = $key.GetValueKind($n).ToString()',
+  "    if ($kind -ne 'String' -and $kind -ne 'ExpandString') { continue }",
+  "    [pscustomobject]@{ n = $n; t = $kind; v = [string]$key.GetValue($n, $null, 'DoNotExpandEnvironmentNames') }",
+  '  }',
+  '}',
+  "$vol = @(); try { $vol = @(rows 'HKCU:\\Volatile Environment') } catch { }",
+  "[ordered]@{ sys = @(rows 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'); vol = $vol; user = @(rows 'HKCU:\\Environment') } | ConvertTo-Json -Depth 4 -Compress",
+].join('\n');
+
+function readPersonEnvRegistry(src) {
+  const rootKey = Object.keys(src || {}).find((k) => k.toLowerCase() === 'systemroot');
+  const root = (rootKey && src[rootKey]) || 'C:\\Windows';
+  const ps = require('node:path').win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const r = require('node:child_process').spawnSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+    '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
+    { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+  if (r.error || r.status !== 0) return null;
+  try { return JSON.parse(String(r.stdout || '').trim()); } catch { return null; }
+}
+let personEnvReader = null;   // a test's stand-in for the registry read (setPersonEnvReaderForTests)
+
+function expandWinVars(value, lookup) {
+  return String(value).replace(/%([^%]+)%/g, (whole, name) => { const v = lookup(name); return v == null ? whole : v; });
+}
+
+function winPersonEnv(src = process.env) {
+  const base = winOpenerEnv(src);
+  let reg = null;
+  try { reg = personEnvReader ? personEnvReader(src) : (process.platform === 'win32' ? readPersonEnvRegistry(src) : null); } catch { reg = null; }
+  const rowsOf = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);   // ConvertTo-Json gives one row as an object
+  const ok = (x) => x && typeof x.n === 'string' && x.n && typeof x.v === 'string' && (x.t === 'String' || x.t === 'ExpandString');
+  if (!reg || typeof reg !== 'object' || !Array.isArray(rowsOf(reg.sys)) || !rowsOf(reg.sys).every(ok)
+    || !rowsOf(reg.user).every(ok) || !rowsOf(reg.vol).every(ok)) return base;
+  const got = new Map();   // lower-case name -> [name as first spelled, value]
+  for (const [k, v] of Object.entries(base)) got.set(k.toLowerCase(), [k, v]);
+  const lookup = (name) => { const e = got.get(String(name).toLowerCase()); return e ? e[1] : null; };
+  const set = (name, value) => { const low = name.toLowerCase(); const had = got.get(low); got.set(low, [had ? had[0] : name, value]); };
+  const paths = { sys: null, user: null };
+  for (const layer of ['sys', 'vol', 'user']) {
+    for (const row of rowsOf(reg[layer])) {
+      const value = row.t === 'ExpandString' ? expandWinVars(row.v, lookup) : row.v;
+      if (row.n.toLowerCase() === 'path') { if (layer !== 'vol') paths[layer] = value; continue; }
+      set(row.n, value);
+    }
+  }
+  const merged = [paths.sys, paths.user].filter((p) => typeof p === 'string' && p).join(';');
+  if (merged) set('Path', merged);
+  const out = {};
+  for (const [, [k, v]] of got) if (typeof v === 'string' && v) out[k] = v;
+  return out;
+}
+function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; }
+
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
    runCompanyOpener and win32signin.js browserOpenCommand): [command, args]. rundll32 by its absolute System32 path,
    never a bare name found through PATH (a rundll32.cmd earlier on PATH would run instead). SystemRoot is looked up
@@ -109,4 +184,4 @@ function hasDesktop(env = process.env) {
   return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME || (env.BROWSER && env.VSCODE_IPC_HOOK_CLI));
 }
 
-module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winUrlOpener, hasDesktop };
+module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };

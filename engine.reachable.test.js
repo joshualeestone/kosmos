@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  setPersonEnvReaderForTests: 'test seam (kosmos#8369): engine/childenv.js winPersonEnv reads the person environment from the Windows registry through PowerShell; engine/childenv.win32-8369.test.js and childenv.win32-5895.test.js stand a registry in for it, or make the read fail to show the fallback to the opener list',
   setCredReaderForTests: 'test seam (kosmos#9097): engine/claudeloginlive.js reads a Claude login file through this off macOS, so engine/loginexpiry-file-9097.test.js can show the account row reads its own folder in a throwaway home. Production leaves it null and reads the real file only outside node --test.',
   _resetForTests: 'test seam, named so it does not pass by luck (kosmos#9107 review 3): engine/loginexpiry.js forgets which refusal lines it has said, so each case in engine/loginexpiry-why-9107.test.js starts clean. Other modules export the same name for their own tests.',
   _setRefusalLogForTests: 'test seam (kosmos#9107): engine/loginexpiry.js says why no login warning shows through this log, which is silent under node --test, so engine/loginexpiry-why-9107.test.js can read the lines it writes. Production writes them to the board log.',
