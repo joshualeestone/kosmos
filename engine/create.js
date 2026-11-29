@@ -3462,12 +3462,14 @@ function setModel(name, modelKey, opts) {
    path, with nothing installing. Stricter than binPaths (a new agent), which takes resolveBin's answer as it comes: a
    working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own (review 1).
    It moves on ANY model switch, not only to a model that Codex refuses as the restart sweep's legacyPassOnce does: the
-   switch restarts the agent anyway, so the move costs nothing (review 2). Not on Windows, where Kosmos never installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
+   switch restarts the agent anyway, so the move costs nothing (review 2). Not on Windows, where Kosmos never
+   installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
 function codexRunnerForSwitch(job, platform) {
   const plat = platform || process.platform;
   if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
   try {
     // One test of "the pin is ready", shared with the restart sweep (review 3): present, not stale, nothing installing.
+    // Required here, not at the top: only a Codex job's switch needs it. A failed require keeps the job's path.
     const pin = require('./runnerrestart').pinnedState(runners);
     if (!pin || job.claude === pin.bin) return job.claude;
     // pin.version is the managed tree's version on disk; ready means it is not stale, so it is the pin's.

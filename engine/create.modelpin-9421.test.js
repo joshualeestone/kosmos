@@ -89,7 +89,7 @@ test('CONTROLS: no managed Codex, a stale one, one still installing, an override
     assert.equal(create.readJob(n).model, 'gpt-6-astra', `${label}: the model still changes`);
   }
   // The person's Codex at or past the pin, or a version that cannot be read on either side: a working agent stays.
-  for (const [label, versions] of [['newer', { theirs: '0.170.0' }], ['same', { theirs: '0.169.0' }], ['unreadable', { theirs: null }], ['nopin', { pin: null }]]) {
+  for (const [label, versions] of [['newer', { theirs: '0.170.0' }], ['same', { theirs: '0.169.0' }], ['unreadable', { theirs: null }], ['no-installed-version', { pin: null }]]) {
     const m = `mp9421-v-${label}`;
     job(m, NPM, 'gpt-5.6-sol');
     assert.equal(withCodex(PINNED, false, () => create.setModel(m, 'gpt-6-astra', { platform: PLAT }), versions).outcome, 'created', label);

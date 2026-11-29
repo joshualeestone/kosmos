@@ -60,3 +60,9 @@ no managed, no absolute, no runner check.
   this moves on any switch while legacyPassOnce moves only refused models.
 - Deferred: a row for a job naming the managed Codex by another spelling; the real read was measured null there, and
   the unreadable-version control already holds that case.
+
+## Review round 4 (sonnet)
+- WARNING (coverage): the absolute-path rule now in pinnedState changes the sweep, and no sweep test pinned it. Added
+  a row in engine/runnerrestart-9374.test.js: relative bin -> null, absolute -> answered (control).
+- NITs taken: the long comment line wrapped; the lazy require is said to be deliberate; the "nopin" row renamed
+  "no-installed-version" (it reaches pinnedState's null, not olderVersion).
