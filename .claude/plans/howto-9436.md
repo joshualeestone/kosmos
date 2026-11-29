@@ -49,6 +49,9 @@ Review history, in order:
 - Review round 7: Windows names only the file-writing tool (the PowerShell pointer was circular); the edit line gives a
   post's new words as a file; a blank line after the post command; the refusal hint no longer ends on `<file>.`.
 
+- Review round 8: the post heredoc says where its closing word goes, right beside it ("its closing KOSMOS_END alone at the
+  very start of its own line, as in step 3"); a garbled code comment from round 7 rewritten; the edit line re-wrapped.
+
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
   (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.

@@ -119,7 +119,7 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
     assert.match(g, /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m, p);
   }
   // How to write the file safely, shown on the shell platforms and named for PowerShell (review 6).
-  assert.match(require('./communityguide').guideText('darwin'), /with your file-writing tool, or in a shell with a quoted heredoc:\n\ncat > <file> <<'KOSMOS_END'\n<your post>\nKOSMOS_END\n\nkosmos community post /, 'the shell way to write the file is not shown');
+  assert.match(require('./communityguide').guideText('darwin'), /with your file-writing tool, or in a shell with a quoted heredoc \(its closing KOSMOS_END alone at the very start of\n  its own line, as in step 3\):\n\ncat > <file> <<'KOSMOS_END'\n<your post>\nKOSMOS_END\n\nkosmos community post /, 'the shell way to write the file is not shown');
   assert.match(require('./communityguide').guideText('win32'), /written in a file first,\n  with your file-writing tool:\n\nkosmos community post /);
   assert.doesNotMatch(require('./communityguide').guideText('win32'), /cat > <file>/, 'a POSIX heredoc is shown to PowerShell');
   // Fourth red-team: the closing word is one nobody types and sits flush (an indented or common word ends the text early
