@@ -21,3 +21,10 @@ look reads the whole log once (about 0.1 s on tens of MB, measured in #9355's re
 ios.ui-sample-follow-9346.test.js: a new case ends the run while the follower is mid-print, on purpose, with a slowed
 grep on the test's PATH, four times; each line must come out exactly once. Main's kill-based follower, run at the
 test's speed, fails exactly that case (and only it); the fix passes all 6.
+
+## Challenge loop ledger
+### Round 1 (sonnet, 23:2x CST 11-28): no BLOCKER, no MAJOR, 3 MINOR. Checked: no duplicate or lost line (the drain reads the count only after the follower ends its look), a dead follower makes wait return at once, rc=$? still reads xcodebuild, an exit trap during the wait still kills the follower, the PATH shim only reaches the lifted blocks.
+- M fixed: a flag that cannot be written (a full disk) would leave the drain waiting to the job's limit: it falls back to a kill.
+- M fixed: the test only probably ended the run mid-print; the slow grep now leaves a mark and the run ends only once it is there (main's follower still fails exactly that case).
+- M kept: a time-limit cancel kills the follower from cleanup and can orphan a grep for under a second (the job is ending; as before).
+- Loop ends here: round 1 found nothing at BLOCKER or MAJOR.

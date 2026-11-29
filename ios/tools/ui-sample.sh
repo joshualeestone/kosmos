@@ -330,7 +330,9 @@ fi
 rc=$?
 # kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
 # kosmos#9366: a flag, not a kill: the follower ends its current look before it stops, so its count is true.
-touch "$work/follow.stop"; wait "$follower" 2>/dev/null; follower=""
+# Review 1: if the flag cannot be written (a full disk), a kill, rather than waiting for the job's limit.
+touch "$work/follow.stop" 2>/dev/null || kill "$follower" 2>/dev/null
+wait "$follower" 2>/dev/null; follower=""
 shown="$(cat "$work/follow.at" 2>/dev/null)"
 shown="${shown:-0}"
 show_new
