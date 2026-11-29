@@ -73,17 +73,7 @@ function parts() {
   return found;
 }
 /** How many of this process's descriptors are open on `file` (by device and inode, so a rename cannot hide one). */
-// kosmos#9276: the board's descriptors on a file are counted through /dev/fd, which Windows does not have; there the
-// counts (and the controls that show they can see one) are not checked, and the rest of each test still runs.
-const FD_COUNTS = fs.existsSync('/dev/fd');
-function fdsOn(file) {
-  const st = fs.statSync(file);
-  let n = 0;
-  for (const name of fs.readdirSync('/dev/fd')) {
-    try { const f = fs.fstatSync(Number(name)); if (f.dev === st.dev && f.ino === st.ino) n += 1; } catch { /* closed meanwhile */ }
-  }
-  return n;
-}
+const { fdsOn } = require('./test-support/fds-on');   // kosmos#9276: counts descriptors on every host, Windows included
 /** A stored attachment of `size` bytes, written a megabyte at a time so the test never holds it whole. */
 function storedOf(size, name = 'big.bin') {
   const block = crypto.randomBytes(MB);
@@ -150,7 +140,7 @@ test('#6734: a streamed download of a multi-MB file is byte-identical, with its 
   assert.equal(head.status, 200);
   assert.equal(head.headers.get('content-length'), String(bytes.length));
   assert.equal((await head.arrayBuffer()).byteLength, 0);
-  if (FD_COUNTS) assert.equal(fdsOn(rec.file), 0, 'a whole download or a HEAD left the file open');
+  assert.equal(fdsOn(rec.file), 0, 'a whole download or a HEAD left the file open');
 });
 
 /* kosmos#7302: readings over a SETTLED baseline. One forced collection is not enough: measured (review 1), a dropped
@@ -220,7 +210,7 @@ test('#6734: a download does not read the file into memory: a 64 MB file held by
     peak = await pausedPeak({ host: '127.0.0.1', port: port(), path: '/api/attachment/' + rec.id }, before);
   } finally { fs.readFileSync = realRead; }
   assert.equal(readWhole.length, 0, 'the download read the whole file with readFileSync');
-  if (FD_COUNTS) assert.ok(await until(() => fdsOn(rec.file) === 0), 'the paused-then-dropped download left the file open');
+  assert.ok(await until(() => fdsOn(rec.file) === 0), 'the paused-then-dropped download left the file open');
   /* CONTROL 2: a server in this same process that DOES buffer the same file, measured the same way just after, holds
      most of it. So the instrument can see a buffered download on this run, and the board's figure is compared with it. */
   const buffering = http.createServer((req, res) => { res.end(fs.readFileSync(rec.file)); });
@@ -243,15 +233,15 @@ test('#6734: a download the client abandons part way releases its descriptor, an
   await new Promise((resolve, reject) => {
     const req = http.get({ host: '127.0.0.1', port: port(), path: '/api/attachment/' + rec.id }, (res) => {
       res.once('data', () => {
-        openMid = (FD_COUNTS ? fdsOn(rec.file) : -1);   // CONTROL: mid-download the board holds the file open, so the count can see one
+        openMid = fdsOn(rec.file);   // CONTROL: mid-download the board holds the file open, so the count can see one
         req.destroy();
         resolve();
       });
     });
     req.on('error', (e) => { if (!/socket hang up|aborted|ECONNRESET/.test(String(e && e.message))) reject(e); });
   });
-  if (FD_COUNTS) assert.ok(openMid >= 1, 'CONTROL: no descriptor on the file was seen mid-download');
-  if (FD_COUNTS) assert.ok(await until(() => fdsOn(rec.file) === 0), 'the abandoned download still holds ' + fdsOn(rec.file) + ' descriptor(s) on the file');
+  assert.ok(openMid >= 1, 'CONTROL: no descriptor on the file was seen mid-download');
+  assert.ok(await until(() => fdsOn(rec.file) === 0), 'the abandoned download still holds ' + fdsOn(rec.file) + ' descriptor(s) on the file');
   const again = await fetch(`http://127.0.0.1:${port()}/api/attachment/${rec.id}`, { method: 'HEAD' });
   assert.equal(again.status, 200, 'the board stopped serving after an abandoned download');
 });
@@ -279,7 +269,7 @@ test('#6734: a read that fails mid-file ends the download short, releases the de
     });
   } finally { fs.createReadStream = realCreate; }
   assert.ok(got < 8 * MB, 'the whole file arrived although the read failed (' + got + ' bytes, ended ' + ended + ')');
-  if (FD_COUNTS) assert.ok(await until(() => fdsOn(rec.file) === 0), 'the failed read left the file open');
+  assert.ok(await until(() => fdsOn(rec.file) === 0), 'the failed read left the file open');
   const again = await fetch(`http://127.0.0.1:${port()}/api/attachment/${rec.id}`);
   assert.equal(again.status, 200, 'the board stopped serving after a failed read');
   assert.equal((await again.arrayBuffer()).byteLength, 8 * MB);
@@ -396,7 +386,7 @@ test('#6734: a text file\'s snippet is read from its first bytes, not the whole 
   try { field = attachments.rowField(rec); } finally { fs.readFileSync = realRead; }
   assert.equal(readWhole.length, 0, 'the snippet read the whole file');
   assert.equal(field.preview, bytes.toString('utf8').slice(0, 2000));
-  if (FD_COUNTS) assert.equal(fdsOn(rec.file), 0);
+  assert.equal(fdsOn(rec.file), 0);
 });
 
 test('#6734: the page, the agent\'s instructions and the CLI name the route\'s own cap', () => {
@@ -781,7 +771,7 @@ test('#6734: saveStream refuses a request that already went away instead of wait
   assert.equal((await kept).size, 2);
 });
 
-test('#6734: a download whose client stops reading is ended after the stall time, releasing its descriptor', { skip: process.platform === 'win32' && 'kosmos#9276: every check here is the descriptor count (and its control), through /dev/fd, which Windows does not have' }, async () => {
+test('#6734: a download whose client stops reading is ended after the stall time, releasing its descriptor', async () => {
   /* Measured on the board's side: a paused client never reads the board's close (the FIN sits unread), so the client
      cannot report it. What matters is that the board lets go of the file while that client is still connected. */
   const srv = require('./server');
@@ -793,13 +783,13 @@ test('#6734: a download whose client stops reading is ended after the stall time
     await new Promise((resolve, reject) => {
       req = http.get({ host: '127.0.0.1', port: port(), path: '/api/attachment/' + rec.id }, (res) => {
         res.pause();   // connected, reading nothing
-        openWhilePaused = (FD_COUNTS ? fdsOn(rec.file) : -1);
+        openWhilePaused = fdsOn(rec.file);
         resolve();
       });
       req.on('error', (e) => { if (!/socket hang up|aborted|ECONNRESET/.test(String(e && e.message))) reject(e); });
     });
-    if (FD_COUNTS) assert.ok(openWhilePaused >= 1, 'CONTROL: no descriptor on the file was seen once the download started');
-    if (FD_COUNTS) assert.ok(await until(() => fdsOn(rec.file) === 0, 4000), 'the stalled download still holds the file open with its client connected');
+    assert.ok(openWhilePaused >= 1, 'CONTROL: no descriptor on the file was seen once the download started');
+    assert.ok(await until(() => fdsOn(rec.file) === 0, 4000), 'the stalled download still holds the file open with its client connected');
   } finally {
     srv._setDownloadStallForTest(null);
     if (req) req.destroy();
