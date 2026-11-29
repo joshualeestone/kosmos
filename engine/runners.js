@@ -481,6 +481,32 @@ function installedVersion(provider, platform = process.platform) {
   } catch { return null; }
 }
 
+/* kosmos#8593 (a Codex the person installed): the version of a Codex Kosmos did not install, read off its files, never
+   run (resolveBin is on hot paths). Two shapes are known on a Mac: the npm package (`npm i -g @openai/codex`, which
+   is also what Homebrew's node puts at /opt/homebrew/bin/codex -> ../lib/node_modules/@openai/codex/bin/codex.js),
+   whose package.json names it, and Homebrew's cask (/opt/homebrew/Caskroom/codex/<version>/...), whose folder does.
+   Anything else answers null, so it is never called stale on a guess, as installedVersion's unreadable answer is not. */
+function legacyCodexVersion(bin) {
+  const clean = (v) => {
+    const m = typeof v === 'string' ? /^(\d+\.\d+\.\d+)(?:-[a-z0-9.]+)?$/.exec(v.trim()) : null;
+    return m ? m[1] : null;
+  };
+  let real;
+  try { real = fs.realpathSync(bin); } catch { return null; }
+  const cask = /\/Caskroom\/codex\/([^/]+)\//.exec(real);
+  if (cask) return clean(cask[1]);
+  // The npm launcher is <pkg>/bin/codex.js, so its package.json is one folder up; two looks, then stop.
+  let dir = path.dirname(real);
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (pj && pj.name === '@openai/codex') return clean(pj.version);
+    } catch { /* not here */ }
+    dir = path.dirname(dir);
+  }
+  return null;
+}
+
 /* kosmos#8598: the record a proved upgrade leaves beside the tree (see install). */
 const UPGRADE_STAMP = 'upgraded.json';
 function writeUpgradeStamp(destDir, rec) {
@@ -1132,6 +1158,16 @@ function resolveBin(provider, opts) {
       const v = installedVersion('openai', plat);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: true, overridden: false, stale: true, installedVersion: v };
     }
+    /* kosmos#8593 (measured on a board 2026-11-29): with no managed tree, a Codex the person installed answers here,
+       and before this it was never stale, so the pin was never installed on a Mac that already had Codex: an agent
+       switched to gpt-6-astra ran Homebrew's 0.149.1 and every turn was refused ("requires a newer version of
+       Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
+       installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
+       Codex is never touched; install() reads `managed: false` and does a first install, not a swap. */
+    if (c !== managed && plat !== 'win32') {
+      const v = legacyCodexVersion(c);
+      if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };
+    }
     return { bin: c, present: true, managed: c === managed, overridden: false };
   }
   return { bin: managed, present: false, managed: true, overridden: false };
@@ -1682,7 +1718,11 @@ function install(provider, opts) {
   /* kosmos#8593: replacing a stale managed runner (Windows too, only while none of its agents runs, below). Kept off
      the API's job shape (non-enumerable), read by installing() and by the swap below, which keeps the previous tree
      until the new one proves itself. */
-  const upgrading = existing.stale === true;
+  /* A stale Codex the person installed (managed: false, see resolveBin) is not swapped: nothing of theirs is moved, and
+     the pinned copy is a first install beside it. It still counts as an upgrade for installing(), since their Codex
+     stays usable until the new one is in place. */
+  const upgrading = existing.stale === true && existing.managed === true;
+  const besideTheirs = existing.stale === true && existing.managed === false;
   /* kosmos#8593 (Windows): Windows lets the tree's folder be renamed while a codex.exe in it runs (measured on the
      Windows box 2026-11-17), so a swap would leave a running older Codex starting its code-mode host from the NEW tree,
      the #8598 failure, and the restart sweep that answers it on the Mac reads tmux, which Windows does not have. So a
@@ -1695,7 +1735,7 @@ function install(provider, opts) {
   if (upgrading && plat === 'win32') { try { previousStamp = fs.readFileSync(verifiedMarker(plat, provider), 'utf8').trim(); } catch { previousStamp = null; } }
   // What that marker said, should it vanish before it is read: resolveBin read the version off it a moment ago.
   if (upgrading && plat === 'win32' && !previousStamp && existing.installedVersion) previousStamp = `${existing.installedVersion} ${binInPackage}`;
-  Object.defineProperty(job, 'upgrade', { value: upgrading, enumerable: false });
+  Object.defineProperty(job, 'upgrade', { value: upgrading || besideTheirs, enumerable: false });
   jobs[provider] = job;
 
   const destDir = path.join(managedRoot(), provider);
