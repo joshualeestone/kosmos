@@ -14,7 +14,7 @@ const bf = require('./backupformat');
 const { hpkeKeyPair } = require('./hpke');
 const br = require('./backuprestore');
 const snap = require('./backupsnapshot');
-const NO_MAC_NAMES = require('../test-support/skip-on-win32').skipOnWin32('it makes files whose names Windows cannot hold as written (a backslash, a control character, a colon, a trailing space, a reserved device name); what it checks exists on Windows (the name judgement) and needs a check that does not create the file (kosmos#9265)');   // kosmos#8378
+const NO_MAC_NAMES = require('../test-support/skip-on-win32').skipOnWin32('it makes files whose names Windows cannot hold as written (a backslash, a control character, a colon, a trailing space, a reserved device name); the name judgement itself runs on every host in the kosmos#9265 arm, from an in-memory folder');   // kosmos#8378
 const NO_FIFO = require('../test-support/skip-on-win32').skipOnWin32('it makes a named pipe (mkfifo), which Windows does not have');   // kosmos#8378
 
 const NOW = Date.parse('2026-10-08T12:00:00Z');
@@ -1223,6 +1223,60 @@ test('a backslash and an invisible character together still read as the denied p
     assert.ok(!m.files.some((x) => x.path === '.ssh\u200b\\id_rsa'));
     for (const [name, key] of Object.entries(m.objects)) assert.ok(!bf.openVerifiedChunk(k.member.sk, k.nk, name, st.objects.get(key)).includes('PRIVATE-KEY-BYTES'));
   } finally { fs.rmSync(w.base, { recursive: true, force: true }); }
+});
+
+/* kosmos#9265: the name judgement in the four arms above, on every host. Those arms make real files whose names
+   Windows cannot hold, so they skip there; a Windows board still judges a Mac's names (a manifest a Mac took, a share,
+   a synced folder). listFiles takes the file system as a seam, so here the same names come from an in-memory folder
+   and nothing is written. The verdicts are the ones the four arms assert. */
+function memoryFs(root, tree) {   // tree: '/'-separated Mac paths -> 'dir' or 'file'; folders are implied by their files
+  const nodes = new Map([[path.join(root), { kind: 'dir', names: new Set() }]]);
+  let ino = 10n;
+  for (const [rel, kind] of Object.entries(tree)) {
+    const segs = rel.split('/');
+    for (let i = 1; i <= segs.length; i++) {
+      const at = path.join(root, ...segs.slice(0, i));
+      const parent = nodes.get(path.join(root, ...segs.slice(0, i - 1)));
+      parent.names.add(segs[i - 1]);
+      if (!nodes.has(at)) nodes.set(at, { kind: i === segs.length ? kind : 'dir', names: new Set(), ino: ino++ });
+    }
+  }
+  const at = (p) => { const n = nodes.get(path.join(p)); if (!n) throw Object.assign(new Error('ENOENT: ' + p), { code: 'ENOENT' }); return n; };
+  return {
+    readdirSync: (p) => { const n = at(p); if (n.kind !== 'dir') throw Object.assign(new Error('ENOTDIR'), { code: 'ENOTDIR' }); return [...n.names].sort(); },
+    lstatSync: (p) => { const n = at(p); return { dev: 1n, ino: n.ino || 1n, nlink: 1n, size: 1n, isSymbolicLink: () => false,
+      isDirectory: () => n.kind === 'dir', isFile: () => n.kind === 'file' }; },
+  };
+}
+
+test('kosmos#9265: the names the four arms above make are judged the same on every host, from an in-memory folder', async () => {
+  const root = path.join(os.tmpdir(), 'mem-9265-never-written');
+  // Arm 1: names restore cannot write, and two names restore treats as one.
+  const one = await snap.listFiles(root, memoryFs(root, { 'agents/a/aux.c': 'file', 'agents/a/a:b.txt': 'file',
+    'agents/a/trailing.txt ': 'file', 'agents/a/Icon\r': 'file', 'q/r.txt': 'file', 'q\\r.txt': 'file', 'agents/a/ok.txt': 'file' }));
+  const why1 = Object.fromEntries(one.skipped.map((x) => [x.path, x.why]));
+  for (const n of ['aux.c', 'a:b.txt', 'trailing.txt ', 'Icon\r']) assert.match(why1[`agents/a/${n}`] || '', /restore cannot write it/, JSON.stringify(n));
+  const qs = ['q/r.txt', 'q\\r.txt'];
+  assert.equal(qs.filter((p) => one.files.some((x) => x.path === p)).length, 1, 'exactly one of two colliding names is kept');
+  assert.ok(qs.some((p) => /restore would refuse it beside/.test(why1[p] || '')), 'the other is named');
+  assert.ok(one.files.some((x) => x.path === 'agents/a/ok.txt'), 'CONTROL: an ordinary name is kept, so the folder really was walked');
+  // Arm 2: a file whose name is another entry's folder, to restore.
+  const two = await snap.listFiles(root, memoryFs(root, { q: 'file', 'q\\s.txt': 'file', 'q​/r.txt': 'file' }));
+  assert.deepEqual(two.files.map((x) => x.path).filter((p) => p.startsWith('q')), ['q'], 'the first in sorted order is kept, the two under it skipped');
+  const why2 = Object.fromEntries(two.skipped.map((x) => [x.path, x.why]));
+  for (const n of ['q\\s.txt', 'q\u200b/r.txt']) assert.match(why2[n] || '', /restore would refuse it beside/, `${JSON.stringify(n)} was seen and judged colliding, not missed`);
+  // Arms 3 and 4: a Mac name with a backslash is judged as the path restore will write, invisible character or not.
+  // (On Windows the deny list splits on its own separator too, so there these two show the verdict, and only the Mac
+  // can show that asRestored is what reaches it.)
+  const creds = ['.ssh\\id_rsa', 'secrets\\db.txt', 'x\\.npmrc', '.ssh​\\id_rsa'];
+  const three = await snap.listFiles(root, memoryFs(root, Object.fromEntries(creds.concat(['plain.txt']).map((n) => [n, 'file']))));
+  for (const n of creds) {
+    assert.ok(!three.files.some((x) => x.path === n), `${JSON.stringify(n)} was kept`);
+    const hit = three.skipped.find((x) => x.path === n);
+    assert.ok(hit, `${JSON.stringify(n)} is named as skipped`);
+    assert.doesNotMatch(hit.why, /could not be read|not a regular file/, `${JSON.stringify(n)} was skipped as a credential, not as unreadable: ${hit.why}`);
+  }
+  assert.ok(three.files.some((x) => x.path === 'plain.txt'), 'CONTROL: an ordinary name beside them is kept');
 });
 
 test('a clock past year 9999 is refused (the coordinator labels such periods differently)', async () => {
