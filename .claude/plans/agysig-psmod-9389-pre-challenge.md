@@ -2,20 +2,20 @@
 pre_challenge: true
 method: challenge-loop
 branch: agysig-psmod-9389
-diff_hash: e4c9cee5b63cd5e4ae7eddd6b6b0812e999130c4d16dd9c864c7ad1df07a7860
+diff_hash: 8b32f4b23b55f04121d8d603a58770fcb244be562ce197124d8cbc54bc72ca88
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-29T16:45:47Z
-iterations: 3
+timestamp: 2026-11-29T18:42:24Z
+iterations: 6
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3
-**Converged:** Yes (iteration 3's one WARNING is the same concern as iteration 2's, already deferred)
-**Total findings:** 13 (0 BLOCKERs, 3 WARNINGs, 1 CONVENTION, 9 NITs)
-**Fixed:** 8 | **Deferred:** 3 | **Asked (awaiting user):** 0
+**Iterations:** 6 (3 before the rebase onto #9390's merge, 3 after it)
+**Converged:** Yes, twice: at iteration 3, and again at iteration 6 on the rebased diff (its one WARNING was answered by an earlier measurement)
+**Total findings:** 25 (0 BLOCKERs, 6 WARNINGs, 2 CONVENTIONs, 17 NITs)
+**Fixed:** 14 | **Deferred:** 7 | **Asked (awaiting user):** 0
 
 Validation: the first full run (at a91b4e75be) failed one guard, test-support.tmpscope-first-9104 (the new test file
 did not require tmpscope first); fixed in a25c4a5439. The final run at a25c4a5439: 32171 tests, 31573 pass, 0 fail,
@@ -52,6 +52,33 @@ did not require tmpscope first); fixed in a25c4a5439. The final run at a25c4a543
 - [NIT] test header did not name the PowerShell 7 precondition --> FIXED (a91b4e75be)
 - [NIT] registry-level PSModulePath --> same as iteration 1's deferral
 
+#### Iteration 4 (after rebasing onto main, where #9390 / PR #9394 had merged; one conflict, module.exports only)
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING (one more deduplicated against iteration 2's deferral), 0 CONVENTIONs, 3 NITs
+**Self-generated:** 1 of the above (the control written in iteration 2)
+- [WARNING] engine/runners.agysig.win32-9389.test.js:35 - the control accepted any failure (a missing powershell.exe, a timeout) as the bug reproducing --> FIXED (6ed1b55b9c: it must name Microsoft.PowerShell.Security)
+- [NIT] engine/runners.js:853 - #9390's comment cited a cause this function no longer produces --> FIXED (6ed1b55b9c)
+- [NIT] plan status stale --> FIXED (6ed1b55b9c)
+- [NIT] pure arm positive control --> DEFERRED: the spellings are present by construction
+
+#### Iteration 5
+**Reviewer model:** opus
+**New findings:** 0 BLOCKERs, 1 WARNING, 0 CONVENTIONs, 4 NITs
+**Self-generated:** 1 of the above
+- [WARNING] engine/runners.agysig.win32-9389.test.js:40 - 5.1 wraps its error text at the console width, so the module name can be split and the match can false-red --> FIXED (15c5d2b5bb: matched with whitespace removed)
+- [NIT] a second assert after the match could not fail independently --> FIXED (15c5d2b5bb: removed)
+- [NIT] engine/runners.js:856 - long line --> FIXED (15c5d2b5bb)
+- [NIT] no host-independent test of the wiring --> DEFERRED: the Windows arm pins it, and it ran on Windows CI (2 tests, 0 skipped)
+- [NIT] what the delete costs --> DEFERRED: win32launch documents it
+
+#### Iteration 6
+**Reviewer model:** sonnet
+**New findings:** 0 BLOCKERs, 1 WARNING, 1 CONVENTION, 2 NITs
+**Self-generated:** 0 of the above
+**Converged** - the WARNING (cmd.exe is catalog-signed; does it read Valid?) was already measured in run 46268443591 (Valid with PSModulePath deleted); recorded in the plan (7e656b61e7). Windows CI on 7e656b61e7 then ran the arm: engine/runners.agysig.win32-9389.test.js 2 tests, 0 skipped, PASS.
+
+Validation after the rebase, at 7e656b61e7: 32259 tests, 31659 pass, 0 fail, 0 cancelled, audit rc 0, tree clean.
+
 ### Final Ledger
 
 | # | Iter | Category | File:Line | Origin | Description | Status | Resolution |
@@ -64,6 +91,9 @@ did not require tmpscope first); fixed in a25c4a5439. The final run at a25c4a543
 | 6 | 3 | NIT | engine/runners.js:963 | BRANCH | could-not-check reads as not-signed | DEFERRED | #9390 |
 | 7 | 3 | NIT | test header | BRANCH | precondition unnamed | FIXED | a91b4e75be |
 | 8 | val | BLOCKER-guard | test-support.tmpscope-first-9104 | BRANCH | new test lacks tmpscope | FIXED | a25c4a5439 |
+| 9 | 4 | WARNING | engine/runners.agysig.win32-9389.test.js:35 | SELF | control accepted any failure | FIXED | 6ed1b55b9c |
+| 10 | 5 | WARNING | engine/runners.agysig.win32-9389.test.js:40 | SELF | wrap could split the matched name | FIXED | 15c5d2b5bb |
+| 11 | 6 | WARNING | engine/runners.agysig.win32-9389.test.js:43 | BRANCH | catalog-signed cmd.exe | DEFERRED | measured Valid, run 46268443591 |
 
 ### Outstanding questions (ASKED, still unresolved when the run ended)
 None.
