@@ -99,10 +99,10 @@ function winOpenerEnv(env = process.env) {
    than an allowlisted copy of the board's. A browser started cold keeps its environment for life and hands it to what
    it launches (protocol handlers, a downloaded file, an installer), so with only winOpenerEnv's list those lost the
    person's own variables (OneDrive, JAVA_HOME, their tools'). Built the way Windows builds a logon environment: the
-   system variables (HKLM ...\Session Manager\Environment), then the per-logon ones (HKCU\Volatile Environment: the
-   profile folders, the user and domain), then the person's own (HKCU\Environment), each later one winning, a
-   REG_EXPAND_SZ value expanded against what is set so far (an unknown %NAME% left as written, as Windows does), and
-   PATH the system's followed by the person's. Over winOpenerEnv(src) as the base, for the names Windows computes and
+   system variables (HKLM ...\Session Manager\Environment), then the person's own (HKCU\Environment), then the
+   per-logon ones (HKCU\Volatile Environment: the profile folders, the user and domain), each later one winning,
+   REG_EXPAND_SZ values expanded once everything is set (an unknown %NAME% left as written, as Windows does), and PATH
+   the system's followed by the person's. Over winOpenerEnv(src) as the base, for the names Windows computes and
    keeps in no key (SystemRoot, ProgramFiles and the like), so nothing the list gave is lost.
    Read through PowerShell as UTF-8 JSON, raw (DoNotExpandEnvironmentNames): reg.exe prints in the console code page,
    which would garble a non-ASCII profile folder. Nothing on the board's side reaches it: Kosmos writes no registry
@@ -136,7 +136,7 @@ function readPersonEnvRegistry(src) {
     try {
       require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
-      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024, env: winOpenerEnv(src) }, (err, stdout) => {
         if (err) return resolve(null);
         try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
       });
@@ -168,15 +168,29 @@ function winPersonEnv(src = process.env) {
   for (const [k, v] of Object.entries(base)) got.set(k.toLowerCase(), [k, v]);
   const lookup = (name) => { const e = got.get(String(name).toLowerCase()); return e ? e[1] : null; };
   const set = (name, value) => { const low = name.toLowerCase(); const had = got.get(low); got.set(low, [had ? had[0] : name, value]); };
+  /* A value spawn would refuse (a NUL, or a name holding '=') would fail every open, so such a row is dropped. */
+  const usable = (r) => !r.n.includes('=') && !r.n.includes('\0') && !r.v.includes('\0');
+  /* Layer order as Windows builds a logon environment: the system's, then the person's own, then the per-logon ones
+     (USERNAME, APPDATA, the profile folders), each later one winning. Every value is set first and the REG_EXPAND_SZ
+     ones expanded after, so a value may name one listed after it (a user Path of %JAVA_HOME%\bin). PATH last: the
+     system's, then the person's, a %PATH% in the person's meaning the system's (never the board's). */
   const paths = { sys: null, user: null };
-  for (const layer of ['sys', 'vol', 'user']) {
-    for (const row of rowsOf(reg[layer])) {
-      const value = row.t === 'ExpandString' ? expandWinVars(row.v, lookup) : row.v;
-      if (row.n.toLowerCase() === 'path') { if (layer !== 'vol') paths[layer] = value; continue; }
-      set(row.n, value);
+  const expand = [];
+  for (const layer of ['sys', 'user', 'vol']) {
+    for (const row of rowsOf(reg[layer]).filter(usable)) {
+      if (row.n.toLowerCase() === 'path') { if (layer !== 'vol') paths[layer] = row; continue; }
+      set(row.n, row.v);
+      if (row.t === 'ExpandString') expand.push(row);
     }
   }
-  const merged = [paths.sys, paths.user].filter((p) => typeof p === 'string' && p).join(';');
+  for (let pass = 0; pass < 2; pass += 1) {   // two passes: one value naming another that is itself expanded
+    for (const row of expand) { const cur = got.get(row.n.toLowerCase()); if (cur && cur[1].includes('%')) set(row.n, expandWinVars(cur[1], lookup)); }
+  }
+  const pathOf = (row, prior) => (!row ? null : row.t === 'ExpandString'
+    ? expandWinVars(row.v, (n) => (String(n).toLowerCase() === 'path' ? prior : lookup(n))) : row.v);
+  const sysPath = pathOf(paths.sys, '');
+  const userPath = pathOf(paths.user, sysPath || '');
+  const merged = [sysPath, userPath].filter((p) => typeof p === 'string' && p).join(';');
   if (merged) set('Path', merged);
   const out = {};
   for (const [, [k, v]] of got) if (typeof v === 'string' && v) out[k] = v;

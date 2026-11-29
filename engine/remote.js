@@ -2077,17 +2077,21 @@ function runCompanyOpener(url) {
   }));
 }
 let companyOpenedAt = 0;
+let companyOpenInFlight = false;   // kosmos#8369
 async function companyOpen() {
   const c = companySetup;
   // Review 2: the setup's own expiry rule (the grace before approval), as status uses.
   if (!c || !c.url || companyExpired(c)) return { ok: false, because: 'that company sign-in has expired; start again' };
   // Review 2: a page cannot open a tab a second at a time; the link is there for another.
   if (Date.now() - companyOpenedAt < 3000) return { ok: false, because: 'your company\'s sign-in was just opened; use the link below' };
+  // kosmos#8369: an open still running (reading the Windows environment can take seconds) refuses a second one too.
+  if (companyOpenInFlight) return { ok: false, because: 'your company\'s sign-in was just opened; use the link below' };
   companyOpenedAt = Date.now();
-  const opened = await runCompanyOpener(c.url);
-  // kosmos#8369: stamped again once the opener is done, so an opener that took a while (reading the Windows
-  // environment) cannot shorten the window in which a second open is refused.
-  companyOpenedAt = Date.now();
+  companyOpenInFlight = true;
+  let opened = false;
+  try { opened = await runCompanyOpener(c.url); } finally { companyOpenInFlight = false; }
+  // Stamped again once a page opened, so a slow opener cannot shorten the window in which a second open is refused.
+  if (opened) companyOpenedAt = Date.now();
   return opened ? { ok: true, because: null }
     : { ok: false, because: 'Kosmos could not open your browser; use the link below' };
 }
@@ -4546,7 +4550,7 @@ module.exports = {
   standingQuietForTests: () => !standingRefreshInFlight && !flipPending,   // kosmos#4743: tests wait on it
   standingOutForTests: () => standingRefreshInFlight,   // kosmos#4743: a test waits out a refresh another left
   bumpSelfEpochForTests: () => { selfEpoch += 1; },
-  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
+  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
   vouchTickForTests: () => vouchTick(),
   vouchSecretForTests: () => (vouchState ? vouchState.secret : null),
   vouchOpenedUrlForTests: () => vouchOpenedUrl,

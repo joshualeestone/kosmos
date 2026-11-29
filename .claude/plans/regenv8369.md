@@ -25,3 +25,10 @@ by rundll32 with this environment opens the page, and a protocol handler it laun
   with spawnSync, which blocked the board 1 to 3 s and let the 3 s just-opened window pass. Now the read is async
   and cached (10 min); the synchronous winPersonEnv never starts PowerShell; both openers wait on winPersonEnvAsync;
   and companyOpen stamps the just-opened time again after its opener, so a slow opener cannot shorten that window.
+
+## Review 1 (no security BLOCKER; fixed)
+- PATH: values are all set first and the REG_EXPAND_SZ ones expanded after (a user Path of %JAVA_HOME%\bin with JAVA_HOME
+  listed later); a %PATH% in the person Path is the system Path, never the board's. Layer order: system, user, then
+  per-logon (volatile wins). A row spawn would refuse (NUL, a name with =) is dropped. PowerShell runs with the list,
+  not the board env. The sign-in opener reads before its killed/closed check; companyOpen refuses while an open is in
+  flight and restamps only on success. Wiring guarded: a remote.test arm (reds with the opener on the list, measured).

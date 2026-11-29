@@ -522,6 +522,9 @@ function openSigninPageOnce(session) {
       if (ports.length === 1) port = ports[0];
       else if (i < PORT_TRIES - 1) await new Promise((r) => setTimeout(r, PORT_RETRY_MS));
     }
+    // kosmos#8369: the person's environment is read before the check below, so a sign-in that ended during that
+    // read never opens its page (the opener then finds it cached).
+    await childenv.winPersonEnvAsync(process.env);
     if (session.killed || session.closed) return;
     const link = signinLinkToOpen(printed, port);
     session.pageOpenedWith = link ? (port !== null ? 'localhost' : 'printed') : 'none';
