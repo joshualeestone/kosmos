@@ -1,4 +1,5 @@
-# NEVER MERGE: kosmos#9379 and kosmos#9397 probe. Loops each flaky file on a Windows runner and counts failures.
+# NEVER MERGE: kosmos#9379 probe (round 2). Loops server.builtcommit-7508.test.js on a Windows runner, three copies at
+# once each time, and counts failures. #9397's file was measured in round 1 (0 of 25, ids past 2^53 seen).
 name: probe-winflakes
 on:
   push:
@@ -9,10 +10,6 @@ jobs:
   win:
     runs-on: windows-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        file: ["server.builtcommit-7508.test.js", "engine/usage-cursor-5759.test.js"]
     steps:
       - name: keep LF line endings
         shell: bash
@@ -21,13 +18,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
-      - name: loop the file 25 times
+      - name: loop the file 40 times, 3 at once
         shell: bash
         run: |
-          fails=0
-          for i in $(seq 1 25); do
-            node --test --test-timeout=120000 "${{ matrix.file }}" > run.log 2>&1; rc=$?
-            if [ "$rc" -ne 0 ]; then fails=$((fails+1)); echo "RUN $i FAILED rc=$rc"; grep -E "^✖|PROBE|AssertionError|Error \[|cause" run.log | head -30; else echo "RUN $i ok"; fi
-            grep -E "PROBE9397" run.log | head -2
+          set +e
+          fails=0; runs=0
+          for i in $(seq 1 40); do
+            for k in 1 2 3; do node --test --test-timeout=120000 server.builtcommit-7508.test.js > "run$k.log" 2>&1 & done
+            wait
+            for k in 1 2 3; do
+              runs=$((runs+1))
+              if grep -qE "^ℹ fail [1-9]" "run$k.log" || ! grep -qE "^ℹ fail 0" "run$k.log"; then
+                fails=$((fails+1)); echo "ITER $i COPY $k FAILED"; grep -E "^✖|PROBE|AssertionError|could not reach" "run$k.log" | head -20
+              fi
+            done
           done
-          echo "FAILURES $fails of 25 for ${{ matrix.file }}"
+          echo "FAILURES $fails of $runs"
+          true
