@@ -9,6 +9,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *     there cannot make the preload silently stop applying in a board child.
  *   - test-support/jobfixture.js childArgs names its own preload (jobfixture-preload.js, kosmos#9262) on Windows only;
  *     that the preload's text calls useJobStore is checked, not that it runs.
+ *   - kosmos#9262: fakeTmuxCall answers each of engine/chat's tmux calls as fake-tmux.sh does (compared against the
+ *     script itself, so this one skips on Windows, which cannot run it), and serveChatOnWindows installs chat's runner
+ *     only on Windows.
  *   - test-support/jobfixture.js jobPathAt sets AGENT_WORKFORCE_LAUNCH (and clears AGENT_WORKFORCE_SYSTEMD_DIR) for one
  *     call and puts both back.
  *
