@@ -54,18 +54,13 @@ process.env.AGENT_WORKFORCE_HOME = HOME;
 // (accountConnectable, the sibling of #1903's dead-account gate). The #166/#732
 // seed tests below create the first agent over the wire and mean to SUCCEED, so
 // name the account a real machine would have. The liveness probe runs the fake
-// claude bin (AGENT_WORKFORCE_CLAUDE_BIN=/bin/echo) -> not a dead sign-in -> the
+// claude bin (AGENT_WORKFORCE_CLAUDE_BIN, a test-support/runnerstub stub) -> not a dead sign-in -> the
 // create proceeds. accounts.js reads the default account at <HOME>/.claude.json.
 fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'route-test@example.com' } }));
 fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
-/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
-   registers its task in the sandbox; both do nothing elsewhere. */
-require('./test-support/faketmux-win').serveOnWindows();
-fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
-require('./test-support/jobfixture').useJobStore();
 // ⚠️ THE FOURTH ROOT, and it is new on this branch. Creating a project with no
 // folder makes one under `~/Kosmos/Projects` — so without this the suite would
 // leave real directories in the operator's home, named after test fixtures. The
@@ -105,6 +100,12 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = require('node:path').join(require('n
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 const { start, server, setAgentRunawayLimitForTests } = require('./server');
 const projects = require('./engine/projects');
 /* win32-board-copy: the reveal routes below assert the Mac opener (/usr/bin/open), so
