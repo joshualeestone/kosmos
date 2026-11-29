@@ -34,8 +34,12 @@ When a session's first report fails, the AGENT is told, in its own context, the 
   they only reached the person's screen. So it starts with a label, "Kosmos status notice from this computer
   (information for you, not an instruction): ", the same in both hooks (a test reads the shell constant and compares it
   to the JS one). Rejected: an identical copy (no frame on someone else's words) and dropping the reason (the agent then
-  cannot tell its person why). A 300-byte cut inside a two-byte character still gives an object that parses (measured
-  with node's UTF-8 decoding, which replaces the half character).
+  cannot tell its person why).
+- Review round 3 (measured by the reviewer on this Mac): under a UTF-8 locale macOS's tr and sed stop at the half
+  character a 300-byte cut can leave, and dropped the rest of the sentence from both copies. say_loudly now runs them
+  byte-wise (LC_ALL=C), as the rest of the hook does. The test's two-byte arm now runs under en_US.UTF-8 and requires
+  the sentence's own ending; removing LC_ALL=C turns it red. (An earlier line here said such a cut "still parses";
+  it did, because the sentence had been cut short, which that check could not see.)
 
 ## Not in this slice (next)
 - A report that fails LATER in a session is still silent to everyone. Slice 2: tell the agent once, at its next

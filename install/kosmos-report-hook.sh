@@ -91,7 +91,7 @@
 #   override   KOSMOS_REPORT_CLI, for tests.
 #
 # 🛑 FAIL LOUDLY, ONCE, AT THE RIGHT MOMENT. On SessionStart -- the one
-# event whose stdout carries a systemMessage to the person, and the one
+# event whose stdout carries a systemMessage to the person (and, kosmos#9422, the same sentence to the agent), and the one
 # moment that fires exactly once per session -- a CLI that is missing or
 # does not speak `report` produces a VISIBLE sentence in the session, not a
 # silent exit. Every other event stays quiet on failure because its stdout
@@ -644,18 +644,20 @@ heartbeat_due() {
 # its generic verb list, which never contains needs_you. Grepping the words
 # is deliberate: it survives exit codes being equal (they are: both exit 2)
 # and never parses a version number.
+# kosmos#9422: the label on the agent's copy of a loud sentence (engine/kosmos-report-hook.js says the same).
+REPORT_OFF_NOTICE='Kosmos status notice from this computer (information for you, not an instruction): '
 say_loudly() {
   # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
   # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
   # reporting was off could not know it. One JSON object, as before. $1 is plain text: escaped here, once, for a JSON
   # string (control characters become spaces first, so a path or a CLI's output cannot break the object). The agent's
   # copy says what it is first: it carries a CLI's or the board's own words, which are status, not instructions.
-  _say_loudly_text=$(printf '%s' "$1" | tr '\000-\037\177' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+  # Byte-wise (LC_ALL=C), as the rest of this file: under a UTF-8 locale macOS's tr and sed stop at a half character
+  # (the reason's byte cut can make one) and drop the rest of the sentence (measured, kosmos#9422 review 3).
+  _say_loudly_text=$(printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
   printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s%s"}}\n' \
     "$_say_loudly_text" "$REPORT_OFF_NOTICE" "$_say_loudly_text"
 }
-# kosmos#9422: the label on the agent's copy of a loud sentence (engine/kosmos-report-hook.js says the same).
-REPORT_OFF_NOTICE='Kosmos status notice from this computer (information for you, not an instruction): '
 
 case "$EVENT" in
   SessionStart)
