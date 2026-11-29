@@ -37,3 +37,13 @@ main's gate (4 red), no zombie skip (1), no re-read (1), never count unreadable 
   killed explicitly, cleared after, and killed by the EXIT trap if the run stops early.
 - NITs taken: the scan's block comment names _gate_gone and the re-read; the stub's scan-telling comment; a row label
   that claimed more than it measured.
+
+## Review round 2 (sonnet)
+- WARNING: the first scan's zombie skip had no row (a revert to bare kill -0 stayed green). Added a pair: a zombie on
+  this gate's own state dir -> PASS, a live one -> CANNOT TELL "(its state dir is this gate's)". Mutant now red (1).
+  Row count 71 -> 73.
+- `sleep 0.1` falls back to `sleep 1` where fractions are refused (busybox), quietly.
+- Row label says "ps reports as a zombie": the row simulates one with a stubbed ps; the zombie behaviour itself was
+  measured with a real zombie on this Mac (python fork, kill, no wait).
+- Deferred: "pid" before a list of pids (cosmetic; the matched text is unchanged); the once-asked check is weak under
+  concurrency but cannot make the PASS row pass without a real re-read.

@@ -242,8 +242,13 @@ printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) echo '"$ZPID"' ;; *) exit
 printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "Z " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/zps/ps"
 printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "S " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/sps/ps"
 chmod +x "$W/zpg/pgrep" "$W/zps/ps" "$W/sps/ps"
-PATH="$W/zps:$W/zpg:$PATH" run "a connector that is a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+PATH="$W/zps:$W/zpg:$PATH" run "a connector ps reports as a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
 PATH="$W/sps:$W/zpg:$PATH" run "CONTROL: the same unreadable pid that is not a zombie still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"
+# The same for the FIRST scan (this gate's own state dir): a pgrep stub that names the pid for that scan only.
+mkdir -p "$W/zpg1"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) exit 1 ;; *) echo '"$ZPID"' ;; esac' > "$W/zpg1/pgrep"; chmod +x "$W/zpg1/pgrep"
+PATH="$W/zps:$W/zpg1:$PATH" run "a zombie on this gate's own state dir holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+PATH="$W/sps:$W/zpg1:$PATH" run "CONTROL: a live pid on this gate's own state dir holds -> CANNOT TELL" 2 "(its state dir is this gate's)" "up" "up"
 { kill "$ZPID"; wait "$ZPID"; } 2>/dev/null; ZPID=""   # cleared, so the EXIT trap never signals a reused pid
 # kosmos#9385: a command line ps cannot answer once (a read under load) is read again: the stand-in under another temp
 # root then reads with its state dir and does not hold. The control: one that never reads still holds.
@@ -370,6 +375,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 71 = every row above (57, plus nine kosmos#9149 rows, plus five kosmos#9385 rows); equal to the count so a dropped
+# 73 = every row above (57, plus nine kosmos#9149 rows, plus seven kosmos#9385 rows); equal to the count so a dropped
 # row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 71 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 73 ]

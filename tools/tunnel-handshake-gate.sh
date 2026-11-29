@@ -275,7 +275,7 @@ for p in $GATE_PIDS; do
     [ -n "$d" ] && break
     _gate_gone "$p" && break
     i=$((i + 1)); [ "$i" -ge 3 ] && break
-    sleep 0.1
+    sleep 0.1 2>/dev/null || sleep 1    # a sleep without fractions (busybox) still spaces the reads
   done
   [ -z "$d" ] && _gate_gone "$p" && continue
   a=""; [ -n "$d" ] && a="$( { tr -d ' \n' < "$d/address"; } 2>/dev/null)"
