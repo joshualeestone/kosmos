@@ -320,6 +320,7 @@ const SEAMS_5548 = {
   // kosmos#7451: win32stop's own-pid and board-log-note seams; production reads the real pids and writes the board log.
   setOwnPids: 'engine/win32stop.js',
   setNote: 'engine/win32stop.js',
+  failedOutput: 'engine/win32stop.js',   // kosmos#9373: run()'s failed-taskkill output, tested without taskkill.exe
   // kosmos#9343: lookProblemFor's home-as-~ rule, exported so its tests can drive the win32 arm from any host.
   homeAsTilde: 'engine/status.js',
   // kosmos#8122 xlsxprev-8122: the reader's pure helpers (cell refs, dates, number formats, the XML clean) and its test clock,
