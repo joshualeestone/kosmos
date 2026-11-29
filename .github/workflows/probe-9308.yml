@@ -1,0 +1,22 @@
+# NEVER MERGE: kosmos#9308 probe. engine/securewrite.test.js on a Windows runner, as the windows job would run it.
+name: probe-9308
+on:
+  push:
+    branches: ["swmounts-9308-never-merge"]
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: securewrite tests on Windows
+        shell: bash
+        run: node --test --test-timeout=60000 engine/securewrite.test.js 2>&1 | grep -E "^ℹ (tests|pass|fail|skipped)|^✖|kosmos#9308" | head -60
