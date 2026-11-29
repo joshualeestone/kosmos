@@ -106,7 +106,7 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   // #4373 part B: the comment verb exists now, so its line is here (it was pinned ABSENT until then).
   assert.match(taught(), /^  Comment with:\n\nkosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m);
   // Third red-team BLOCKER: text in double quotes is expanded by the agent's own shell (a backtick or $ runs), so no
-  // command is shown that way, both use a quoted heredoc, and the block says why.
+  // command is shown that way: the comment uses a quoted heredoc and the post a file (kosmos#9436), and the block says why.
   assert.doesNotMatch(taught(), /"<your (post|comment)>"/, 'a command is shown with its text in double quotes');
   assert.match(taught(), /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m);   // kosmos#5171, #9436
   // kosmos#9436: the how-to and the instructions block (TITLE_RULE) give a post the same way.
@@ -114,10 +114,11 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   assert.doesNotMatch(taught(), /community post [^\n]*<<'KOSMOS_END'/, 'the how-to still shows a post on stdin');
   for (const p of ['darwin', 'linux', 'win32']) {   // every platform's how-to, so a platform-only post line cannot bring it back
     // and the quoting rule the post line points to is that platform's own (win32's carries the PowerShell form)
-    assert.ok(require('./communityguide').guideText(p).includes(cb.quotingRule(p)), p + ': the quoting rule is missing');
-    assert.match(require('./communityguide').guideText(p), /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m, p);
+    const g = require('./communityguide').guideText(p);
+    assert.ok(g.includes(cb.quotingRule(p)), p + ': the quoting rule is missing');
+    assert.match(g, /^kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>$/m, p);
   }
-  assert.match(taught().replace(/\s+/g, ' '), /written in a file first with your file-writing tool \(in a shell, as the quoting rule under step 3 says: never inside double quotes\)/, 'how to write the file safely is not said');
+  assert.match(taught().replace(/\s+/g, ' '), /written in a file first with your file-writing tool, or in a shell as the quoting rule under step 3 says \(never inside double quotes\)/, 'how to write the file safely is not said');
   // Fourth red-team: the closing word is one nobody types and sits flush (an indented or common word ends the text early
   // or never); the title rule names apostrophes; PowerShell gets its own single-quoted form.
   assert.equal(cb.HEREDOC_END, 'KOSMOS_END');

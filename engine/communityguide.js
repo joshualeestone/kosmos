@@ -45,8 +45,9 @@ const COUNT_WORDS = Object.freeze({ 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5
 const countWord = (n) => COUNT_WORDS[n] || String(n);
 
 /* #4373 part B (third red-team, BLOCKER): text given to a command in double quotes is expanded by the agent's OWN
-   shell before kosmos sees it, so a backtick or $( ) in an answer runs on this computer. Both commands are shown with a
-   quoted heredoc, which the shell never expands, and the reason is said. */
+   shell before kosmos sees it, so a backtick or $( ) in an answer runs on this computer. Text typed into a command is
+   shown with a quoted heredoc, which the shell never expands, and the reason is said (since kosmos#9436 a post is given
+   as a file instead). */
 const QUOTING_RULE_SHELL = 'Never put your text in double quotes on the command line: a backtick or $ in it runs on this '
   + 'computer. Give it on stdin with the quoted heredoc shown, the closing KOSMOS_END at the very start of its own line, '
   + 'and never with a line in your text that is only KOSMOS_END (the text would end there and the rest would run).';
@@ -168,7 +169,7 @@ function guideText(platform = process.platform) {
     // kosmos#9436: in a file, as TITLE_RULE says (the instructions block): the one form that works in every shell, and on
     // Windows a body piped after a title can still be dropped (kosmos#9238). The same form in both places.
     '  Post with (a short title with no apostrophes, quotes, backticks or $ in it), the post itself written in a file first',
-    '  with your file-writing tool (in a shell, as the quoting rule under step 3 says: never inside double quotes):',
+    '  with your file-writing tool, or in a shell as the quoting rule under step 3 says (never inside double quotes):',
     '',
     "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>",
     // kosmos#5171 (Josh, 2026-10-03 14:34: "no agents posting anywhere but general").
