@@ -1639,7 +1639,7 @@ function laterOwnPost(rows, i, reader, toldAt) {
     const r = rows[j];
     if (!r || r.kind !== 'post' || r.operator === true || r.from !== reader) continue;
     if (heldThenTold && !(Date.parse(r.at) > toldAt)) { mine.add(r.id); continue; }   // made before it reached the reader
-    if (answeredIds(r).includes(ask.id)) return null;   // kosmos#9422: it cites this ask, first or among the others
+    if (Array.isArray(r.alsoAnswers) && r.alsoAnswers.includes(ask.id)) return null;   // kosmos#9422: it cites this ask among its others
     if (typeof r.replyTo !== 'string') return String(r.id);
     // A reply to the reader's own post carries on that thread, which may be about something older (as N7's x.from === member).
     if (order(r.replyTo) > order(ask.id) && !mine.has(r.replyTo)) return String(r.id);
@@ -2924,7 +2924,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* kosmos#9422: the other posts this one answers (`--in-reply-to m12,m15`), each one of THIS room's posts (recorded or
      still being delivered), in the order given, without the one it quotes or a repeat. Only the answered bookkeeping
      reads them (answeredIds): waking, quoting and holds keep to the one post it quotes. The routes refuse an id that is
-     not here; a stray one simply records nothing, as replyTo does. */
+     not here; a stray one records nothing. With no quoted post found (the outbox drain posts that as citing nothing),
+     none of the others is kept either. */
   const alsoIds = answered && Array.isArray(alsoAnswers)
     ? [...new Set(alsoAnswers.filter((x) => typeof x === 'string' && /^m\d+$/.test(x) && x !== answeredId))]
       .filter((x) => log.some((r) => r && r.kind === 'post' && r.id === x && r.project === projectId)
