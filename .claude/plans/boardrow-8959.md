@@ -26,3 +26,10 @@ run-automation.sh 229/229, run-settings.sh 46/46, 20 iOS node test files 113/113
 - AutomationUITests checks the row under its new name, scrolling to it first (as before).
 - Measured: run-automation.sh 229/229; 20 iOS node files 113/113; app and UI typecheck 0.
 - Review 2 (sonnet): the row opened the board's Settings on Your Profile (native), not on what its label names. A board door `settings-plus` (kosmosAppTab: the same Profile press, then settingsOpen('plus')) lands it on Kosmos+; an older board refuses the name and nothing moves. web.app-tab-6846 checks the door, its menu-open case, a missing Profile item, and unknown settings-* names. The row has a VoiceOver hint that it opens the board.
+
+## Challenge loop ledger
+- Round 1 (opus): the slice as first built removed the row though Advanced and Kosmos+ were in no plan (parked; the D3 decision on the card keeps the row for them).
+- Round 2 (sonnet), on the rework: MAJOR the row landed on Your Profile, not on what it names: the settings-plus door. M: a VoiceOver hint; a stale plan line.
+- Round 3 (opus): MAJOR on an older board settings-plus is refused, and the row opened the board without Settings (a regression): pressScript gives a settings-* name a fallback to plain Settings (Your Profile, as before), checked in ios/LogicTests/main.swift. M fixed: the dead `typeof settingsOpen` guard. M kept: the Profile press paints Your Profile for a moment before Kosmos+ (harmless, replaceState both times); the door test uses stubs, so a future async userpopSettingsGo would need its own check.
+- Loop ends here: round 3's one MAJOR is fixed and the reviewer would ship it.
+- Measured: run.sh 2797/2797; run-automation.sh 229/229; web.app-tab-6846 16/16; 20 iOS node files; app and UI typecheck 0.

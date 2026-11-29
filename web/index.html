@@ -41133,7 +41133,6 @@ if (typeof window !== 'undefined') window.kosmosAppTab = (name) => {
   const press = (name === 'settings' || settingsAt) ? document.getElementById('userpop-go-you')
     : ['agents', 'projects', 'tasks'].includes(name) && tabs.querySelector('.tab[data-tab="' + name + '"]');
   if (!press) return false;
-  if (settingsAt && typeof settingsOpen !== 'function') return false;
   /* pnavClose(true) gives focus back to what opened the menu (the two lines, or the app header's control). */
   const menu = document.getElementById('pnav');
   if (menu && !menu.hidden) pnavClose(true);
