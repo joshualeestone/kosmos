@@ -303,7 +303,8 @@ const TREE_IN = [
 function tree(input) {
   const i = SRC.indexOf('\nrt_own_node_tree() {');
   const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
-  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'   // the leading space is the caller's own shape ($ok)], { input, encoding: 'utf8' });
+  // The runners carry a leading space: that is the caller's own shape ($ok).
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'], { input, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
 }
