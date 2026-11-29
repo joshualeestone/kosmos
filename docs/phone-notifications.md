@@ -50,6 +50,12 @@ update (within about a day). This repo's own `web/sw.js` matches it from the rel
 deliberate exception that keeps its body; the email keeps its own sentence (`<Agent> needs you on <Project>.`), since it is
 not a notification. `web.phone-notify-catalog-6487.test.js` reads this page: it fails when the kinds or the words in
 the Wording table, or the iPhone message rows below, stop matching what this repo's code shows (see Where the code lives).
+It also holds the Sent today table to the code (#6487, 2026-11-29): every switch named there is a Settings switch in
+`web/index.html` and every Settings switch is named there; its on or off is `engine/phonenotify.js` `KIND_DEFAULTS` and
+the button's first state; its title is the Wording title of the kind that switch sends; and its How often is that kind's
+own window in `phonenotify.js` (none, or at most once per agent or per room per N minutes).
+**Not held by any test:** the coordinator makes the words itself (kosmos-relay `push.rs` `notice_text`), and its own
+tests pin the same strings by hand, so a change on one side only is caught by neither repo. Change both together.
 
 ## Sent today
 

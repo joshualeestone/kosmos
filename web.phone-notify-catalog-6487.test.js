@@ -159,3 +159,79 @@ test('#6487: a permission request puts the tool and up to 200 characters of the 
   assert.match(hook, /const cmd = field\(evt, 'tool_input\.command'\)\.slice\(0, 200\);/, 'the command cap moved; update the page');
   assert.match(hook, /text: 'asking permission to use ' \+ tool \+ \(cmd \? ': ' \+ cmd : ''\)/, 'the permission text changed; update the page');
 });
+
+/* #6487 (Splinter, 2026-11-29): the Sent today table also holds what a person can switch and how often a phone buzzes,
+   and those used to be prose nobody checked. Each row's switch must be a Settings switch (web/index.html, label then its
+   data-kind button), its "on"/"off" the code's default (engine/phonenotify.js KIND_DEFAULTS, and the button's first
+   state), its title the Wording title of the kind that switch sends, and its "How often" the code's own rule for that
+   kind (routeFor: no window, or per agent or per room, and how many minutes). Every Settings switch is in the table. */
+const phonenotify = require('./engine/phonenotify');
+const HTML = read('web/index.html');
+/** Settings switch label -> { kind, pressed }, read from the phone-notify-kinds section of web/index.html. */
+function settingsSwitches() {
+  const at = HTML.indexOf('id="phone-notify-kinds"');
+  assert.ok(at > -1, 'web/index.html has no phone-notify-kinds section');
+  const section = HTML.slice(at, HTML.indexOf('</section>', at));
+  const out = new Map();
+  const re = /<div>([^<]+?)\s*(?:<p[^>]*>[^<]*<\/p>)?\s*<\/div>\s*<button[^>]*data-kind="([A-Za-z]+)"[^>]*aria-pressed="(true|false)"/g;
+  for (let m; (m = re.exec(section));) out.set(m[1].trim(), { kind: m[2], pressed: m[3] === 'true' });
+  return out;
+}
+/** The event shapes that reach each switch, as routeFor sees them. */
+function routesBySwitch() {
+  const events = [{ kind: 'needs_you', agent: 'a' }, { kind: 'replied', agent: 'a' }, { kind: 'ready', agent: 'a' },
+    { kind: 'posted', agent: 'a', namesPerson: true }, { kind: 'posted', agent: 'a', project: 'p', projectId: 'p1' }];
+  const out = new Map();
+  for (const e of events) {
+    const r = phonenotify.routeFor(e);
+    assert.ok(r, 'routeFor gave no rule for ' + JSON.stringify(e));
+    out.set(r.sw, { kind: e.kind, route: r, perRoom: r.cls !== null && r.key === 'p1' });
+  }
+  return out;
+}
+const sentToday = () => tableUnder('## Sent today');
+const col = (t, name) => { const i = t.head.indexOf(name); assert.ok(i > -1, 'Sent today has no "' + name + '" column'); return i; };
+
+test('#6487: every Sent today switch is a Settings switch, with the default the code and the button start with', () => {
+  const t = sentToday(); const sw = settingsSwitches();
+  assert.ok(sw.size >= 5, 'read only ' + sw.size + ' Settings switches from web/index.html');
+  const iSw = col(t, 'Settings switch, default');
+  const named = new Set();
+  for (const row of t.body) {
+    const cell = row[iSw];
+    if (/^none\b/.test(cell)) continue;   // the operator's test notice has no switch
+    const m = /^(.+), (on|off)$/.exec(cell);
+    assert.ok(m, 'Sent today row "' + row[0] + '": switch cell "' + cell + '" is not "<label>, on|off"');
+    const s = sw.get(m[1]);
+    assert.ok(s, 'Sent today row "' + row[0] + '" names "' + m[1] + '", which is no Settings switch (' + [...sw.keys()].join(' / ') + ')');
+    assert.equal(phonenotify.KIND_DEFAULTS[s.kind], m[2] === 'on', '"' + m[1] + '": the page says ' + m[2] + ', KIND_DEFAULTS.' + s.kind + ' says otherwise');
+    assert.equal(s.pressed, m[2] === 'on', '"' + m[1] + '": the Settings button starts ' + (s.pressed ? 'on' : 'off') + ', the page says ' + m[2]);
+    named.add(m[1]);
+  }
+  for (const label of sw.keys()) assert.ok(named.has(label), 'Settings switch "' + label + '" is in no Sent today row');
+});
+
+test('#6487: each Sent today row has its kind\'s Wording title and the code\'s own "How often"', () => {
+  const t = sentToday(); const sw = settingsSwitches(); const routes = routesBySwitch();
+  const wording = new Map(tableUnder('## Wording').body.map((r) => [r[0], r[1]]));
+  const iSw = col(t, 'Settings switch, default'); const iTitle = col(t, 'Title'); const iOften = col(t, 'How often');
+  let checked = 0;
+  for (const row of t.body) {
+    const m = /^(.+), (on|off)$/.exec(row[iSw]);
+    if (!m) continue;
+    const r = routes.get(sw.get(m[1]).kind);
+    assert.ok(r, '"' + m[1] + '" (' + sw.get(m[1]).kind + ') is a switch no event reaches in routeFor');
+    assert.equal(row[iTitle], wording.get(r.kind), 'Sent today row "' + row[0] + '": its title is not the Wording title of ' + r.kind);
+    const often = row[iOften];
+    if (r.route.cls === null) {
+      assert.match(often, /^every /, 'Sent today row "' + row[0] + '": routeFor has no window for ' + r.kind + ', the page says "' + often + '"');
+    } else {
+      const w = /at most once per (agent|room) per (\d+) minutes/.exec(often);
+      assert.ok(w, 'Sent today row "' + row[0] + '": "' + often + '" names no "at most once per agent|room per N minutes"');
+      assert.equal(w[1], r.perRoom ? 'room' : 'agent', 'Sent today row "' + row[0] + '": the window is per ' + (r.perRoom ? 'room' : 'agent') + ' in routeFor');
+      assert.equal(Number(w[2]) * 60 * 1000, r.route.ms, 'Sent today row "' + row[0] + '": routeFor\'s window is ' + r.route.ms / 60000 + ' minutes');
+    }
+    checked++;
+  }
+  assert.ok(checked >= 8, 'checked only ' + checked + ' Sent today rows');
+});
