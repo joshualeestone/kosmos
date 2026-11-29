@@ -1,0 +1,110 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9421: a MODEL switch rewrites a Codex agent's launch job, and the switch restarts it on the program that job
+ * names. Once Kosmos's pinned Codex is installed (resolveBin answers the managed Codex, present, not stale, not
+ * installing), the switch writes THAT program, so a switch to a model a person's older Codex refuses lands on the pin.
+ * Every other case keeps the job's own path. Tested on a real launch job (test-support/jobfixture), read back with
+ * create.readJob, which is what the supervisor runs.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-modelpin-9421-'));
+for (const d of ['home', 'workers', 'launch', 'data', 'runners']) fs.mkdirSync(path.join(SANDBOX, d), { recursive: true });
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'launch', 'systemd', 'user');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
+const test = require('node:test');
+test.after(() => { require('../test-support/remove-tree').removeTree(SANDBOX); });
+const assert = require('node:assert/strict');
+const create = require('./create');
+const runners = require('./runners');
+const jobfix = require('../test-support/jobfixture');
+
+const NPM = '/opt/homebrew/bin/codex';
+const MANAGED = path.join(SANDBOX, 'runners', 'openai', 'codex');
+const TMUX_BIN = path.join(SANDBOX, 'tmux');
+fs.writeFileSync(TMUX_BIN, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+const PLAT = process.platform;
+const WIN = PLAT === 'win32';
+
+function job(name, bin, model, runner = 'codex') {
+  fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
+  fs.mkdirSync(create.workerDir(name), { recursive: true });
+  fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, bin, TMUX_BIN, model, path.join(SANDBOX, 'home', '.codex-work'), runner), 'utf8');
+}
+
+/* resolveBin and installing stand in for the runner installer; they answer for 'openai' ONLY, so a read of another
+   runner's answer (a wrong key) throws instead of passing. */
+function withCodex(answer, installing, fn) {
+  const rb = runners.resolveBin; const inst = runners.installing;
+  runners.resolveBin = (p) => { if (p !== 'openai') throw new Error(`resolveBin asked for ${p}`); return answer; };
+  runners.installing = (p) => { if (p !== 'openai') throw new Error(`installing asked for ${p}`); return installing === true; };
+  try { return fn(); } finally { runners.resolveBin = rb; runners.installing = inst; }
+}
+const PINNED = { bin: MANAGED, present: true, managed: true, overridden: false };
+
+test('a model switch on a Codex job writes the pinned Codex once it is installed, and keeps the model and account', { skip: WIN }, () => {
+  const n = 'mp9421-move';
+  job(n, NPM, 'gpt-5.6-sol');
+  const before = create.readJob(n);
+  assert.equal(before.claude, NPM, 'CONTROL: the fixture names the person\'s Codex');
+  const r = withCodex(PINNED, false, () => create.setModel(n, 'gpt-6-astra', { platform: PLAT }));
+  assert.equal(r.outcome, 'created', r.because);
+  const after = create.readJob(n);
+  assert.equal(after.claude, MANAGED);
+  assert.equal(after.model, 'gpt-6-astra');
+  assert.equal(after.configDir, before.configDir);
+  assert.equal(after.tmux, before.tmux);
+  assert.equal(after.runner, 'codex');
+});
+
+test('CONTROLS: no managed Codex, a stale one, one still installing, an override, or a resolveBin that throws keeps the job\'s path', { skip: WIN }, () => {
+  const cases = [
+    ['absent', { bin: MANAGED, present: false, managed: true, overridden: false }, false],
+    ['stale', { bin: MANAGED, present: true, managed: true, stale: true, overridden: false }, false],
+    ['installing', PINNED, true],
+    ['theirs', { bin: NPM, present: true, managed: false, overridden: false }, false],
+    ['override', { bin: '/x/codex', present: true, managed: false, overridden: true }, false],
+    ['relative', { bin: 'codex', present: true, managed: true, overridden: false }, false],
+  ];
+  for (const [label, answer, installing] of cases) {
+    const n = `mp9421-${label}`;
+    job(n, NPM, 'gpt-5.6-sol');
+    const r = withCodex(answer, installing, () => create.setModel(n, 'gpt-6-astra', { platform: PLAT }));
+    assert.equal(r.outcome, 'created', `${label}: ${r.because}`);
+    assert.equal(create.readJob(n).claude, NPM, label);
+    assert.equal(create.readJob(n).model, 'gpt-6-astra', `${label}: the model still changes`);
+  }
+  const n = 'mp9421-throws';
+  job(n, NPM, 'gpt-5.6-sol');
+  const rb = runners.resolveBin;
+  runners.resolveBin = () => { throw new Error('boom'); };
+  try { assert.equal(create.setModel(n, 'gpt-6-astra', { platform: PLAT }).outcome, 'created'); } finally { runners.resolveBin = rb; }
+  assert.equal(create.readJob(n).claude, NPM);
+});
+
+test('a Claude job\'s model switch never asks for or writes the Codex runner', { skip: WIN }, () => {
+  const n = 'mp9421-claude';
+  const CLAUDE = path.join(SANDBOX, 'claude-bin');
+  job(n, CLAUDE, null, 'claude');
+  const key = create.modelsFor('anthropic')[0].key;
+  const r = withCodex(PINNED, false, () => create.setModel(n, key, { platform: PLAT }));
+  assert.equal(r.outcome, 'created', r.because);
+  assert.equal(create.readJob(n).claude, CLAUDE);
+});
+
+test('codexRunnerForSwitch: Windows and a missing job keep what the job names', () => {
+  withCodex(PINNED, false, () => {
+    assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: 'C:\\x\\codex.exe' }, 'win32'), 'C:\\x\\codex.exe');
+    assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: NPM }, 'darwin'), MANAGED, 'CONTROL: the same job off Windows moves');
+    assert.equal(create.codexRunnerForSwitch(null, 'darwin'), null);
+  });
+});

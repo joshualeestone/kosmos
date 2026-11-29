@@ -3448,10 +3448,27 @@ function setModel(name, modelKey, opts) {
     if (!allowed.ok) return { outcome: OUTCOME.REFUSED, because: allowed.because };
   }
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: job.claude, tmux: job.tmux, model: m.arg, configDir: job.configDir, runner: job.runner,
+    runnerBin: codexRunnerForSwitch(job, platform), tmux: job.tmux, model: m.arg, configDir: job.configDir, runner: job.runner,
   }, platform);
   if (unwritten) return unwritten;
   return { outcome: OUTCOME.CREATED, because: null, model: m };
+}
+
+/* kosmos#9421: the runner a model switch writes into a Codex agent's job. The switch restarts the agent, and the
+   supervisor runs the program its job names, so a job left naming a person's older Codex came back on it after the pin
+   was installed beside it (measured 2026-11-29: a switch to gpt-6-astra was refused, "requires a newer version of
+   Codex"). The managed Codex is written only when resolveBin answers it as present, not stale and not installing,
+   which is what a new agent or a provider switch gets; every other case keeps the job's own path (another runner,
+   Windows, an override (resolveBin answers it as not managed), no managed Codex, a read that fails). */
+function codexRunnerForSwitch(job, platform) {
+  const plat = platform || process.platform;
+  if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
+  try {
+    const r = runners.resolveBin('openai');
+    if (r && r.managed === true && r.present === true && r.stale !== true
+      && typeof r.bin === 'string' && path.isAbsolute(r.bin) && !runners.installing('openai')) return r.bin;
+  } catch { /* keep the job's own path */ }
+  return job.claude;
 }
 
 /**
@@ -8171,6 +8188,7 @@ function win32HeldTaskWords(name, shown, leftovers) {
 }
 
 module.exports = {
+  codexRunnerForSwitch,
   setRunnerBin,
   boardPort,            // #4918 review 29: linuxjob's unit reads the port from here (one derivation, as plistFor does)
   DEFAULT_BOARD_PORT,
