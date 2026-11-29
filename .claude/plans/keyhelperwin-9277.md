@@ -19,7 +19,8 @@ puts only Git\cmd on PATH (no cat.exe), so a person with Git installed is likely
 - engine/claudeaccounts.js: apiKeyHelperCommand(dir, {platform}) is `type "<keyfile>"` on win32 (cmd's own command;
   Windows never allows `"` in a name), and `cat '<keyfile>'` elsewhere as before. wireApiKeyHelper threads the seam.
 - rewireStaleHelper(settingsPath, dir, {platform}): on win32 only, rewrites the old Kosmos `cat` of THIS account's key
-  file (the exact string, or the same file under another spelling: case, separator, an 8.3 name) to the Windows form.
+  file (the exact string, or the same file under another spelling: case and separator; an 8.3 name through realpath,
+  reasoned, not measured on Windows) to the Windows form.
   Any other helper, a `cat` of another account's key file included, is the person's and stays. A missing settings
   file is never created. The read, compare and write hold `<settings.json>.lock`, the lock trust.js's bypass-consent
   write takes, so an agent launch at the same moment loses nothing; a held lock answers busy.
