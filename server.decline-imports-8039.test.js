@@ -71,13 +71,14 @@ const DIALOG = [
    list and the supervisor's state file); null elsewhere. */
 const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 /* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, and on Windows the
-   task's /End (measured on a GitHub Windows runner, run 46282830511: the restart's steps are schtasks /End then /Run,
-   and no taskkill; a stop sends /End too, and no route here stops an agent), which goes to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null off Windows). */
+   task's /Run, which a stop never sends (measured on a GitHub Windows runner, run 46282830511: the restart's steps are
+   schtasks /End then /Run, and no taskkill). Both go to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null
+   off Windows). */
 let restarts = 0;
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
   if (Array.isArray(args) && args[0] === 'kill-session') restarts += 1;
-  if (/^schtasks(\.exe)?$/i.test(nodePath.win32.basename(String(file || ''))) && Array.isArray(args) && args[0] === '/End') restarts += 1;
+  if (/^schtasks(\.exe)?$/i.test(nodePath.win32.basename(String(file || ''))) && Array.isArray(args) && args[0] === '/Run') restarts += 1;
   return jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
 };
 create.setRunner(fakeRun);
@@ -109,6 +110,7 @@ test.after(() => {
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
   if (procs) procs.stop();
+  require('./engine/chat').setRunner(null);   // serveChatOnWindows's runner off again (a no-op off Windows)
   try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ }
 });
 
