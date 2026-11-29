@@ -4,7 +4,7 @@
 
 rt_stop_own_node_win (tools/run-tests.sh) builds the tree of this run's own node --test runners from a Windows
 snapshot with an inline awk. Only a Windows-only arm ran it, and that arm never feeds a reused-pid row. The awk moves,
-byte for byte (538 characters, compared), into a pure `rt_own_node_tree <runners>` that reads the snapshot on stdin;
+byte for byte (compared against main), into a pure `rt_own_node_tree <runners>` that reads the snapshot on stdin;
 rt_stop_own_node_win calls it. Behaviour is unchanged.
 
 tools.run-tests-winleak-9278.test.js gains two arms that run everywhere: a runner's child and grandchild are taken, and
@@ -13,7 +13,7 @@ malformed row, or an unrelated process; and a control where the reused-pid row i
 Rules mutated out, each turning an arm red: the age rule (a parent newer than its child is no parent), its boundary
 (a child started at its parent's tick IS taken: <= not <), a runner missing from the snapshot, and the numeric pid and
 age fields. The numeric parent and ticks checks are not separately guarded: a non-numeric parent is never taken, and
-non-numeric ticks read as 0 and fail the age rule, so a mutant removing either changes nothing (review 1, measured).
+non-numeric ticks read as 0 and fail the age rule, so a mutant removing either changes nothing (measured with mutants).
 The arms also check each row's columns (pid, start ticks, command line), which the caller's second look reads. Writing the arm also showed the new function's first comment claimed
 "nearest first", which the awk does not do (it takes rows in snapshot order per pass), so that claim was removed and
 the arms compare pid sets. The Windows-only own-node arm cuts rt_own_node_tree too, as it cuts its other functions.

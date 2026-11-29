@@ -304,7 +304,7 @@ function tree(input) {
   const i = SRC.indexOf('\nrt_own_node_tree() {');
   const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
   // The runners carry a leading space: that is the caller's own shape ($ok).
-  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'], { input, encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'], { input, encoding: 'utf8', timeout: 10000 });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
 }
@@ -313,6 +313,13 @@ test('#9349: the own-node tree takes a runner\'s children and grandchildren, and
   const rows = tree(TREE_IN);
   assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '201'], 'each runner\'s tree (201 is runner 200\'s); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or age (106) is not a number, or an unrelated process');
   assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
+});
+
+test('#9349: rt_stop_own_node_win builds its tree with rt_own_node_tree, from its snapshot and its kept runners', () => {
+  const i = SRC.indexOf('\nrt_stop_own_node_win() {');
+  const body = SRC.slice(i, SRC.indexOf('\n}\n', i));
+  assert.ok(body.includes('tree="$(printf \'%s\\n\' "$snap" | rt_own_node_tree "$ok")"'), 'the stop no longer feeds its snapshot and kept runners to rt_own_node_tree');
+  assert.ok(!body.includes('awk -v roots'), 'a second copy of the tree awk is back inside the stop');
 });
 
 test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip: NO_BASH }, () => {
