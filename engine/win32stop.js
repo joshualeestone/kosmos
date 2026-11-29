@@ -47,6 +47,10 @@
  * failure. That is the SAFE direction (we under-claim), it needs a pid to be
  * recycled inside a few milliseconds, and the Mac carries the same class of race
  * with a session name. It is not worth a second mechanism.
+ *
+ * ⚠️ REUSE BEFORE THE KILL IS THE OTHER DIRECTION, AND IT IS NOT SAFE (kosmos#7451): the pid comes from the list of
+ * running agents, which can be stale mid-restart, and taskkill /T then ends whatever holds that pid now, with its
+ * tree. This process and the one that started it are never ended (isOwn, below); anything else is noted.
  */
 const cp = require('node:child_process');
 
@@ -274,9 +278,66 @@ function finishKill(r, pid, sessionId) {
   return { ok: true };
 }
 
+/* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended (Homer, 10-28, run 107):
+   its host conhost was gone, so it left (win32orphan). The pid ended here comes from the list of running agents, and
+   taskkill /T ends a pid and everything recorded as its child; Windows reuses pids. So a pid is never ended when it is
+   this process or the process that started it, and every real end is noted in the board log (win32-logs), so the next
+   loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
+   parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
+   this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
+   The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   The guard protects the process that CALLS a stop: today that is always the board (remove.js, create's rollback),
+   where process.ppid is the host conhost win32orphan watches. Another caller would protect itself, not the board.
+   `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
+   run (#1598's gate), never in a test run.
+   Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
+   that agent's stops are refused until this process restarts. A task-started board leaves when its parent goes
+   (win32orphan), so this needs a board started some other way; checking the parent is alive cannot tell a reused pid. */
+let ownPidsFn = null;
+function setOwnPids(fn) { ownPidsFn = typeof fn === 'function' ? fn : null; }
+let noteFn = null;
+function setNote(fn) { noteFn = typeof fn === 'function' ? fn : null; }
+function note(text) {
+  try {
+    if (noteFn) { noteFn(text); return; }
+    if (process.platform === 'win32' && liveExec.liveExecutionAllowed() && !liveExec.inTestRun()) require('./win32boardwatch').boardLogNote(text);
+  } catch { /* the note is a courtesy: it never changes what the stop does */ }
+}
+function isOwn(pid) {
+  let own;
+  try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
+  return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
+}
+/* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
+const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
+function refuseOwn(pid, sessionId) {
+  note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
+  return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
+}
+/* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
+   stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
+function taskkillSaid(r, pid) {
+  /* Anchored to OUR pid: with /T a child that left during the kill prints its own "no running instance" line beside
+     the SUCCESS lines, and that must not read as the stale-pid sign. */
+  const out = String((r && r.out) || '');
+  if ((r && r.ok) || new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
+  if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
+  if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
+  return 'failed';
+}
+function noteEnd(pid, sessionId, result, dryRun, said) {
+  if (dryRun) return result;   // nothing was ended, so there is nothing to note
+  note('stop: pid ' + pid + ' (session ' + (sessionId || 'unknown') + '), taskkill /T ' + said + '; afterwards '
+    + (result.ok ? 'gone' : 'not gone, ' + result.because));
+  return result;
+}
+
 /** The kill, the look-again, and the record -- shared by both entry points. */
 function killAndForget(pid, sessionId) {
-  return finishKill(run(['/PID', String(pid), '/T', '/F']), pid, sessionId);
+  if (isOwn(pid)) return refuseOwn(pid, sessionId);
+  const r = run(['/PID', String(pid), '/T', '/F']);
+  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun), taskkillSaid(r, pid));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The
@@ -287,8 +348,13 @@ function* endSteps(name, opts) {
   const found = resolve(name, opts);
   if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
   if (!found.found) return { ok: true, already: true };
+  if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  return finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId);
+  const stepResult = require('./win32job').win32StepResult(r);
+  /* What taskkill said is read from BOTH streams here: its SUCCESS lines go to stdout and its ERROR lines to stderr,
+     and the normalised result keeps only one of them on a failure. */
+  const both = { ok: stepResult.ok, code: stepResult.code, out: [r && r.stdout, r && r.stderr].filter(Boolean).join('\n') };
+  return noteEnd(found.pid, found.sessionId, finishKill(stepResult, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
-module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark };
+module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
