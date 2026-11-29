@@ -14,7 +14,6 @@ require('./test-support/tmpscope');   // #4273: this file's temp dirs are remove
  *
  *   node --test server.dupname-5957.test.js
  */
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -22,6 +21,7 @@ const path = require('node:path');
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dupname-5957-')));
 const mk = (n) => { const d = path.join(SANDBOX, n); fs.mkdirSync(d, { recursive: true }); return d; };
 process.env.HOME = mk('home');
+process.env.USERPROFILE = process.env.HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_WORKFORCE_HOME = process.env.HOME;
 process.env.AGENT_WORKFORCE_DATA = mk('data');
 process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
@@ -30,7 +30,13 @@ process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';   // nothing here may start a real claude
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // a stub that does nothing, runnable on Windows too (kosmos#9262)
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler (a create there
+   registers and starts its task in the sandbox, which writes the ownership row the Windows name check reads); both do
+   nothing elsewhere. After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN
+   once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+require('./test-support/jobfixture').useJobStore();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -125,7 +131,7 @@ test('#5957: creating an agent under a name another agent has is refused at the 
   assert.doesNotMatch(String(free.because || ''), /already an agent called/);
 });
 
-test('#5957: a created agent that is not running still holds its name; a REMOVED one does not', { skip: SKIP_FAKE_TMUX }, async (t) => {
+test('#5957: a created agent that is not running still holds its name; a REMOVED one does not', async (t) => {
   /* createdKeys() is the board's list of agents Kosmos created, running or not, and it includes removed ones (for
      Restore). Stub it with one stopped agent and one removed agent, as the plist source would report them. */
   const status = require('./engine/status');
@@ -135,6 +141,11 @@ test('#5957: a created agent that is not running still holds its name; a REMOVED
   }
   fs.writeFileSync(removedFile(), JSON.stringify([{ name: 'gone', removedAt: '2026-10-12T00:00:00.000Z' }]));
   status.setCreatedSource(() => ['sleepy', 'gone']);
+  /* On Windows the name check reads stopped agents from Kosmos's session ownership record (engine/win32sessions), not
+     the created source; the same two agents go there too, and are read only on Windows. */
+  const win32sessions = require('./engine/win32sessions');
+  for (const key of ['sleepy', 'gone']) win32sessions.record('test-5957-' + key, { name: key, runner: 'claude' });
+  t.after(() => { for (const key of ['sleepy', 'gone']) win32sessions.forget('test-5957-' + key); });
   t.after(() => { status.setCreatedSource(null); fs.rmSync(removedFile(), { force: true }); });
 
   const res = await send('PUT', '/api/agent/other/profile', { displayName: 'SLEEPY' });
@@ -171,7 +182,7 @@ test('#5957: connecting a folder under a name another agent has is refused, on b
   assert.doesNotMatch(String(r3.because || ''), /already an agent called/);
 });
 
-test('#5957: an agent that already shares its name (made before this check) can still save other things', { skip: SKIP_FAKE_TMUX }, async (t) => {
+test('#5957: an agent that already shares its name (made before this check) can still save other things', async (t) => {
   /* Josh's two Geminis exist today. Make gemini and other share a name the way they would have, by the record. */
   const before = shownOf('gemini');
   const shared = shownOf('other');
