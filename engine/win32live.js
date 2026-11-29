@@ -58,12 +58,31 @@ const win32codexlive = require('./win32codexlive');
  */
 function byName(opts) {
   const run = opts && typeof opts.run === 'function' ? opts.run : win32roster.defaultRun;
+  return joinLive(run(), opts);
+}
+
+/* kosmos#9403: byName without holding the board's thread, for an account move's async restart (win32stop.endSteps).
+   The read is win32roster.defaultRunAsync (the same command, limits and parse as defaultRun); an injected sync
+   `opts.run` (tests) is used as it is, and `opts.runAsync(cb)` replaces the async read. The join is the same function,
+   so the two answers cannot differ. Resolves the map or null; never rejects. */
+function byNameAsync(opts) {
+  return new Promise((resolve) => {
+    const done = (agents) => { try { resolve(joinLive(agents, opts)); } catch { resolve(null); } };
+    try {
+      if (opts && typeof opts.run === 'function') { done(opts.run()); return; }
+      const runAsync = opts && typeof opts.runAsync === 'function' ? opts.runAsync : win32roster.defaultRunAsync;
+      runAsync((agents) => done(agents));
+    } catch { resolve(null); }
+  });
+}
+
+/* The live answer joined to the ownership record (see byName). */
+function joinLive(agents, opts) {
   const record = opts && opts.record ? opts.record : win32sessions;
   /* #3380: the codex live source, injectable for tests. Its default reads the
      ownership record and the codex supervisors' presence, never `agents --json`. */
   const codexLive = opts && typeof opts.codexLive === 'function' ? opts.codexLive : win32codexlive.liveSessions;
 
-  const agents = run();
   const claudeOk = Array.isArray(agents);
   /* #3380: the codex live source is INDEPENDENT of `claude agents --json` (it reads
      the ownership record + each supervisor's presence, never claude), so it is asked
@@ -133,4 +152,4 @@ function byName(opts) {
   return out;
 }
 
-module.exports = { byName };
+module.exports = { byName, byNameAsync };

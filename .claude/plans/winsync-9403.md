@@ -1,0 +1,44 @@
+# kosmos#9403: an account move's async restart on Windows makes its two reads off the board's thread
+
+## What
+Found in review of #6183. Outside its async steps, `remove.restartAsync` on Windows still read synchronously:
+1. the job lookup: `restartSteps` -> `jobFor` -> `win32job.status` -> `schtasks /Query` (execFileSync, 20 s limit); its
+   2 s memo is cleared by every step-driven stop and start, so each agent after the first in a move met a cold read;
+   and a failed restart's `startableGone` asked it again;
+2. the session close's live read: `win32stop.endSteps` -> `resolve` -> `win32live.byName` -> `win32roster.defaultRun`
+   -> `claude agents --json` (execFileSync, 15 s limit), uncached, before every taskkill.
+
+## Change
+- `remove.js`'s drivers answer a new yield, `{ call: { sync, async } }`: driveSync calls `sync()`, driveAsync awaits
+  `async()`. A module's read keeps its own seams, limits and refusals this way (remove.js's `run()` would have
+  changed them: it answers every command as a dry run in tests and dry runs, and its async exec has a 1 MB buffer).
+- `restartSteps`: on Windows the job lookup and the failure path's `startableGone` yield a call; sync = `jobFor` /
+  `ops.startableGone` as before, async = `jobForWin32Async` / `win32job.statusAsync`. jobFor's win32 answer is one
+  function (`win32JobFrom`) shared by both.
+- `win32job`: `runAsync` (run()'s seam, test-process refusal, forget rule and answer shape, with execFile),
+  `presenceAsync`/`statusAsync` (presence's memo; one parser `presenceFrom` shared with `presenceNow`).
+- `win32live.byNameAsync`: `win32roster.defaultRunAsync` (the same command, limits and parse as defaultRun), joined by
+  the same `joinLive` as `byName`.
+- `win32stop.endSteps` yields the live read as a call (sync byName, async byNameAsync); the `setLive` test seam still
+  answers directly. `resolveFrom` shares the map reading with `resolve`.
+
+## Decisions
+- A call yield, not routing these reads through remove.js's `{ exec }`: that would change their seams and their
+  dry-run and test-process answers (win32job.run refuses schtasks in a test process; remove.js's run answers it as a
+  dry-run success), so the sync and async restarts would have read the job differently.
+- The sync restart is unchanged: the same functions are called, just through the yield.
+- Weakest premise: measured only with faked process runners on a Mac. The Windows CI job runs the same tests with the
+  same fakes. A real move with an event-loop probe needs the Windows PC with a second Claude account.
+
+## Tests
+engine/remove.win32-restart-3431.test.js, three new arms with the REAL win32live and win32job readers (only the process
+runners faked: win32job's runner and win32roster.defaultRunAsync), counting the sync readers (win32job.status,
+win32live.byName): an async restart calls neither; a failed async restart (startableGone) calls neither; the sync
+restart (control) calls both. Mutants, each failing on its own assertion: endSteps back to resolve(); the job lookup
+back to sync; startableGone back to sync. Related files: 93 win32/remove/accountmove test files, 1781 pass, 0 fail (the
+rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, tools.every-test-runs pass.
+
+## Not covered
+- The pane roster: paneRosterAsync calls the board's injected win32roster source synchronously; it serves a cache and
+  reads `agents --json` synchronously only when the cache is colder than 30 s (unchanged here).
+- The real Windows measurement (above).

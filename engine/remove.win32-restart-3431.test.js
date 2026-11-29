@@ -402,3 +402,103 @@ test('#6243 win32stop.endSteps: a taskkill whose TEXT says "no running instance"
     stop.setLive(null); stop.setAlive(null);
   }
 });
+
+/* kosmos#9403: the two READS an async win32 restart made on the board's thread, outside its steps: the job lookup
+   (jobFor -> win32job.status -> schtasks /Query, and again on a failed restart's startableGone) and the session close's
+   live read (win32stop.endSteps -> win32live.byName -> `claude agents --json`, execFileSync). The tests above fake the
+   live read (stop.setLive) and serve /Query through win32job's sync runner, so neither could see them. Here the REAL
+   win32live and win32job readers run; only what starts a process is faked: win32job's runner (schtasks) and
+   win32roster.defaultRunAsync (`claude agents --json`). The sync readers are counted: an async restart must call
+   neither, and the sync restart (the control) must call both, or the counters could not have seen them. */
+function countSyncReads() {
+  const live = require('./win32live');
+  const roster = require('./win32roster');
+  const counts = { status: 0, byName: 0, asyncLive: 0 };
+  const real = { status: job.status, byName: live.byName, runAsync: roster.defaultRunAsync, run: roster.defaultRun };
+  job.status = (...a) => { counts.status++; return real.status(...a); };
+  live.byName = (...a) => { counts.byName++; return real.byName(...a); };
+  return { counts, real, live, roster, restore() { job.status = real.status; live.byName = real.byName; roster.defaultRunAsync = real.runAsync; roster.defaultRun = real.run; } };
+}
+function liveSession(name, roster) {
+  const sid = require('node:crypto').randomUUID();
+  const rec = require('./win32sessions').record(sid, { name });
+  assert.equal(rec && rec.ok !== false, true, 'control: the ownership record was not written: ' + JSON.stringify(rec));
+  const agents = [{ sessionId: sid, pid: 4242, status: 'busy', name }];
+  roster.defaultRunAsync = (cb) => setImmediate(() => cb(agents, null));   // the `claude agents --json` process, faked
+  roster.defaultRun = () => agents;                                         // its sync twin, for the control
+  return sid;
+}
+
+test('#9403: an async win32 restart makes neither the schtasks lookup nor the agents read on the board thread', async () => {
+  const name = 'winreads';
+  const spy = countSyncReads();
+  remove.setRunner(() => ({ ok: false, code: 99 }));   // the blocking command runner: never asked (the #6183 test above)
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  job.setRunner((args) => (args.includes('/Query') ? { ok: true, out: 'Status: Ready' } : { ok: true, out: '' }));
+  boardShowsLive(name);
+  stop.setAlive(() => false);
+  liveSession(name, spy.roster);
+  writeBaseline(name, 100, 'old');
+  job.setLiveness(() => ({ pid: process.pid, sessionId: 'new' }));
+  fastDeadlineClock();
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'account', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.RESTARTED, out.because);
+    assert.ok(out.steps.some((s) => /closed its window/.test(s.label) && s.ok), 'the real live read did not find the session to close: ' + JSON.stringify(out.steps));
+    assert.equal(spy.counts.status, 0, 'the async restart asked schtasks for the job on the board thread (win32job.status)');
+    assert.equal(spy.counts.byName, 0, 'the async restart read `claude agents --json` on the board thread (win32live.byName)');
+  } finally {
+    spy.restore();
+    reset(name);
+  }
+});
+
+test('#9403 control: the sync win32 restart still makes both reads synchronously (the counters can see them)', () => {
+  const name = 'winreadsync';
+  const spy = countSyncReads();
+  remove.setRunner(() => ({ ok: true, stdout: '' }));
+  job.setRunner((args) => (args.includes('/Query') ? { ok: true, out: 'Status: Ready' } : { ok: true, out: '' }));
+  boardShowsLive(name);
+  stop.setAlive(() => false);
+  liveSession(name, spy.roster);
+  writeBaseline(name, 100, 'old');
+  job.setLiveness(() => ({ pid: process.pid, sessionId: 'new' }));
+  fastDeadlineClock();
+  remove.setDryRun(false);
+  try {
+    const out = remove.restart(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.RESTARTED, out.because);
+    assert.ok(spy.counts.status > 0, 'the sync restart never called win32job.status, so the async zero above proves nothing');
+    assert.ok(spy.counts.byName > 0, 'the sync restart never called win32live.byName, so the async zero above proves nothing');
+  } finally {
+    spy.restore();
+    reset(name);
+  }
+});
+
+test('#9403: an async win32 restart that does not come back asks for the task (startableGone) off the board thread too', async () => {
+  const name = 'winreadfail';
+  const spy = countSyncReads();
+  remove.setRunner(() => ({ ok: false, code: 99 }));
+  remove.setAsyncRunner(async () => ({ ok: true, stdout: '' }));
+  let queries = 0;
+  job.setRunner((args) => { if (args.includes('/Query')) { queries++; return { ok: true, out: 'Status: Ready' }; } return { ok: true, out: '' }; });
+  boardShowsLive(name);
+  stop.setAlive(() => false);
+  liveSession(name, spy.roster);
+  writeBaseline(name, 100, 'old');
+  job.setLiveness(() => ({ pid: 100, sessionId: 'old' }));   // the old identity stays: the supervisor never comes up
+  fastDeadlineClock();
+  remove.setDryRun(false);
+  try {
+    const out = await remove.restartAsync(name, 'account', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
+    assert.ok(queries >= 2, 'the failed restart did not ask for the task again (startableGone): ' + queries + ' /Query');
+    assert.equal(spy.counts.status, 0, 'the failed async restart asked schtasks on the board thread (startableGone)');
+    assert.equal(spy.counts.byName, 0);
+  } finally {
+    spy.restore();
+    reset(name);
+  }
+});

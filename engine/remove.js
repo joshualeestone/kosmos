@@ -300,6 +300,7 @@ function answerSync(y) {
   if (y.unload !== undefined) return waitUnloaded(y.unload);
   if (y.retry) return retryWait();
   if (y.roster) return status.paneRoster();
+  if (y.call) return y.call.sync();   // kosmos#9403: a read a module owns, answered by its own sync function
   throw new Error('a restart step yielded something no driver answers');
 }
 async function answerAsync(y, ctl) {
@@ -308,6 +309,7 @@ async function answerAsync(y, ctl) {
   if (y.unload !== undefined) return waitUnloadedAsync(y.unload, ctl);
   if (y.retry) { const ms = relaunchRetryMs(); return new Promise((r) => setTimeout(r, ms)); }
   if (y.roster) return status.paneRosterAsync();
+  if (y.call) return y.call.async();   // kosmos#9403: ... and by its own non-blocking one here
   throw new Error('a restart step yielded something no driver answers');
 }
 function driveSync(gen) {
@@ -965,16 +967,30 @@ function jobFor(name, platform, worldId) {
     // win32job (disable/end/enable), which would otherwise re-derive the task from currentWorldId()
     // and hit the booted world's task -- wrong whenever the caller names a non-current world (#2935).
     const wid = worldId === undefined ? launchidentity.currentWorldId() : worldId;
-    const st = win32job.status(clean, wid);
-    /* kosmos#8177: Task Scheduler ignores letter case, so `Cai` finds `cai`'s task, and counting it made plan('Cai') ok
-       and a removal answer "removed" while `cai` kept running (the false success #8112 fixes on the Mac). Every task
-       Kosmos registers is named from a machine name, and a machine name is lowercase (create.NAME_RE, enforced by
-       installJob since agents were first built), so a name with a capital letter has no task of its own: whatever
-       schtasks found for it is another agent's. Decided by the name alone, so it holds whatever the folder is called
-       (renamed `cai` to `Cai` in Explorer), wherever it is recorded, in every world, and however schtasks prints it. */
-    if (st.registered && clean !== clean.toLowerCase()) return null;
-    return st.registered ? { label: win32job.taskName(clean, wid), plist: null, ours: true, worldId: wid } : null;
+    return win32JobFrom(clean, wid, win32job.status(clean, wid));
   }
+  return jobForOther(clean, platform, worldId);
+}
+/* kosmos#9403: jobFor's win32 answer without holding the board's thread: the same lookup through win32job.statusAsync
+   (its own seam, test refusal and memo), joined by the same win32JobFrom. */
+async function jobForWin32Async(name, worldId) {
+  const clean = create.cleanName(name);
+  const wid = worldId === undefined ? launchidentity.currentWorldId() : worldId;
+  return win32JobFrom(clean, wid, await win32job.statusAsync(clean, wid));
+}
+/* What a win32 task lookup says about this name's job (jobFor's win32 arm, shared with jobForWin32Async). */
+function win32JobFrom(clean, wid, st) {
+  /* kosmos#8177: Task Scheduler ignores letter case, so `Cai` finds `cai`'s task, and counting it made plan('Cai') ok
+     and a removal answer "removed" while `cai` kept running (the false success #8112 fixes on the Mac). Every task
+     Kosmos registers is named from a machine name, and a machine name is lowercase (create.NAME_RE, enforced by
+     installJob since agents were first built), so a name with a capital letter has no task of its own: whatever
+     schtasks found for it is another agent's. Decided by the name alone, so it holds whatever the folder is called
+     (renamed `cai` to `Cai` in Explorer), wherever it is recorded, in every world, and however schtasks prints it. */
+  if (st.registered && clean !== clean.toLowerCase()) return null;
+  return st.registered ? { label: win32job.taskName(clean, wid), plist: null, ours: true, worldId: wid } : null;
+}
+/* jobFor for every platform but win32. */
+function jobForOther(clean, platform, worldId) {
   if ((platform || process.platform) === 'linux') {
     const wid = worldId === undefined ? launchidentity.currentWorldId() : worldId;
     const lj = require('./linuxjob');
@@ -2465,7 +2481,11 @@ function* restartSteps(name, cause, platform, startIfDead) {
 
   const shown = status.readIdentity(clean).displayName || clean;
   const ops = jobOps(platform);
-  const job = jobFor(clean, platform);
+  /* kosmos#9403: on Windows the lookup is a schtasks /Query: yielded as a call, so the async driver does not hold the
+     board's thread on it. The sync driver calls jobFor as before. */
+  const job = ops.win32
+    ? yield { call: { sync: () => jobFor(clean, platform), async: () => jobForWin32Async(clean) } }
+    : jobFor(clean, platform);
   if (!job) {
     return {
       outcome: OUTCOME.REFUSED,
@@ -2694,7 +2714,10 @@ function* restartSteps(name, cause, platform, startIfDead) {
        happened, and the card keeps its ordinary "not running". */
     /* And a launch file that is gone: restarting cannot help, so "restart it" would be wrong; the route says it has
        to be created again. */
-    const cannotRestart = ops.startableGone(clean, job);
+    // kosmos#9403: on Windows startableGone is the same schtasks /Query, yielded as a call for the same reason.
+    const cannotRestart = ops.win32
+      ? yield { call: { sync: () => ops.startableGone(clean, job), async: async () => (await win32job.statusAsync(clean, job && job.worldId)).registered !== true } }
+      : ops.startableGone(clean, job);
     if (!(DRY_RUN && !runner)) {
       if (ops.win32 || cannotRestart || (fromDead && !wasFailed)) disruption.clear(clean);
       else disruption.fail(clean, diagnostics);

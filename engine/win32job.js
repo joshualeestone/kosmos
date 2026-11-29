@@ -234,6 +234,24 @@ function run(args) {
   }
 }
 
+/* kosmos#9403: run() without holding the board's thread, for the reads an account move's async restart makes (the
+   job lookup). The same seam (runFn), the same test-process refusal, the same forget rule and the same answer shape as
+   run() above; only execFile in place of execFileSync. Never rejects unless an injected runner throws, as run() would. */
+function runAsync(args) {
+  if (!Array.isArray(args) || args[0] !== '/Query') forgetReads();
+  if (runFn) return Promise.resolve().then(() => runFn(args));
+  if (!schtasksMayRunInThisProcess()) return Promise.resolve({ ok: false, out: REFUSED_IN_TEST });
+  return new Promise((resolve) => {
+    try {
+      cp.execFile('schtasks.exe', args, { encoding: 'utf8', timeout: SCHTASKS_TIMEOUT_MS, windowsHide: true }, (e, stdout, stderr) => {
+        if (!e) { resolve({ ok: true, out: String(stdout || '') }); return; }
+        const said = stderr || stdout || '';   // stderr first, as run() reads it
+        resolve({ ok: false, out: String(said || (e && e.message) || ''), code: typeof (e && e.code) === 'number' ? e.code : null });
+      });
+    } catch (e) { resolve({ ok: false, out: String((e && e.message) || ''), code: null }); }
+  });
+}
+
 /* The anchor seam, alongside the command seam above and for the same reason.
    Tests replace it so a suite never copies a 92 MB interpreter, and never asks a
    Mac to write a Windows path -- both of which happen the moment `installJob` is
@@ -777,7 +795,10 @@ function setPresenceTtl(ms) {
 }
 
 function presenceNow(tn) {
-  const r = run(['/Query', '/TN', tn, '/FO', 'LIST']);
+  return presenceFrom(run(['/Query', '/TN', tn, '/FO', 'LIST']));
+}
+/* kosmos#9403: what one /Query answer says, shared by presenceNow and presenceAsync so the two cannot read it two ways. */
+function presenceFrom(r) {
   if (r.ok) {
     /* schtasks prints a localized "Scheduled Task State" / "Status" line. Read
        the DISABLED token rather than a positive spelling: the disabled word is
@@ -975,6 +996,21 @@ function switchedOffNames() {
  */
 function status(name, worldId) {
   const p = presence(name, worldId);
+  return p.registered ? { registered: true, enabled: p.enabled } : { registered: false };
+}
+/* kosmos#9403: presence and status without holding the board's thread (runAsync), with the same memo: an answer kept
+   within the TTL is served, and only a known answer is kept. */
+async function presenceAsync(name, worldId) {
+  const tn = taskName(name, worldId);
+  const ttl = presenceTtl();
+  const kept = ttl > 0 ? PRESENCE_MEMO.get(tn) : null;
+  if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
+  const answer = presenceFrom(await runAsync(['/Query', '/TN', tn, '/FO', 'LIST']));
+  if (ttl > 0 && answer.known) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  return answer;
+}
+async function statusAsync(name, worldId) {
+  const p = await presenceAsync(name, worldId);
   return p.registered ? { registered: true, enabled: p.enabled } : { registered: false };
 }
 
@@ -1205,5 +1241,4 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS,
-};
+  setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };
