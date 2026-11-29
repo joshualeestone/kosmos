@@ -23,8 +23,6 @@
    leak check then saw aw-projects-*. The exit sweep runs after every in-process timer; a child process that outlives
    this file is not covered (#6362), and none here does (stubbed reveal, fake tmux, DRY_RUN). */
 require('./test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
-const SKIP_STATUS_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it asks /api/status whether the board still answers, and with the server loaded as a module (not started as the board) /api/status reads the roster through tmux, which this file stands in with test-support/fake-tmux.sh, a shell script Windows cannot run; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -56,7 +54,7 @@ process.env.AGENT_WORKFORCE_HOME = HOME;
 // (accountConnectable, the sibling of #1903's dead-account gate). The #166/#732
 // seed tests below create the first agent over the wire and mean to SUCCEED, so
 // name the account a real machine would have. The liveness probe runs the fake
-// claude bin (AGENT_WORKFORCE_CLAUDE_BIN=/bin/echo) -> not a dead sign-in -> the
+// claude bin (AGENT_WORKFORCE_CLAUDE_BIN, a test-support/runnerstub stub) -> not a dead sign-in -> the
 // create proceeds. accounts.js reads the default account at <HOME>/.claude.json.
 fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'route-test@example.com' } }));
 fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
@@ -68,7 +66,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 // leave real directories in the operator's home, named after test fixtures. The
 // rule is every root the code writes to, and the code grew one.
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
 
 /* ⚠️ A FAKE TMUX, NOT /bin/echo (#332). echo stubbed the writes and printed
    its arguments to the reads, which the parser refused, so every read fell
@@ -102,6 +100,12 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = require('node:path').join(require('n
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 const { start, server, setAgentRunawayLimitForTests } = require('./server');
 const projects = require('./engine/projects');
 /* win32-board-copy: the reveal routes below assert the Mac opener (/usr/bin/open), so
@@ -777,7 +781,7 @@ async function withCorruptStore(fn) {
   }
 }
 
-test('a corrupt store does not kill the board, on any projects route', { skip: SKIP_STATUS_TMUX }, async () => {
+test('a corrupt store does not kill the board, on any projects route', async () => {
   // ⚠️ MEASURED before the fix: the list route answered its honest 500 and the
   // very next request for ONE project took the whole process down (exit 9).
   // The app that watches the fleet dying on a plain read is worse than every
@@ -2924,7 +2928,10 @@ test('#3745: a room post can reply to another post in the same room, and only th
     messages.resetForTests();
     let blind;
     try { blind = await post(`/api/project/${project.id}/room`, { text: 'while unreadable', reply_to: firstId }); }
-    finally { fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests(); }
+    finally {
+      fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests();
+      require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: resetForTests drops its Windows runner; nothing off Windows
+    }
     assert.equal(blind.status, 200, blind.body);
     assert.equal(JSON.parse(blind.body).delivery.state, 'could_not', blind.body);
     assert.match(JSON.parse(blind.body).delivery.because, /could not check/);
@@ -3495,7 +3502,7 @@ test('a project records who asked for it, and a process runaway is paused while 
   assert.equal(stored.made.via, 'process');
 });
 
-test('the first agent brings its own home, once, and never regrows a removed one (#166)', { skip: SKIP_FAKE_TMUX }, async () => {
+test('the first agent brings its own home, once, and never regrows a removed one (#166)', async () => {
   reset();
   const projectsEngine = require('./engine/projects');
   const fsx = require('node:fs');
@@ -3553,7 +3560,7 @@ test('the first agent brings its own home, once, and never regrows a removed one
     'the removed seed came back');
 });
 
-test('#732: the first agent is not born stale: its home exists before it does and rides into the creation, so the block is composed at birth', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#732: the first agent is not born stale: its home exists before it does and rides into the creation, so the block is composed at birth', async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');
@@ -3589,7 +3596,7 @@ test('#732: the first agent is not born stale: its home exists before it does an
   assert.ok(src.slice(callAt, callAt + 1600).includes('projects: projectsToJoin,'), 'the creation is not handed the list the seed pushed into');
 });
 
-test('#2279: first-run completion seeds the welcome home even with no agent created through Kosmos', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#2279: first-run completion seeds the welcome home even with no agent created through Kosmos', async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');
@@ -3638,7 +3645,7 @@ test('#2279: first-run completion seeds the welcome home even with no agent crea
   assert.notEqual(homeRow.seeded, true, 'the response claimed seeded on an adopt, not a creation');
 });
 
-test('#2279: first-run completion does not seed a second welcome home over one the agent path already made', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#2279: first-run completion does not seed a second welcome home over one the agent path already made', async () => {
   reset();
   const fsx = require('node:fs');
   const projectsEngine = require('./engine/projects');

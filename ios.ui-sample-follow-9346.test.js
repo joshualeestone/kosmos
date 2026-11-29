@@ -26,17 +26,31 @@ const DRAIN = block('# kosmos#9346: the run ended, so stop following', 'show_new
 const started = (c, t) => "Test Case '-[KosmosUITests." + c + ' ' + t + "]' started.";
 const passed = (c, t) => "Test Case '-[KosmosUITests." + c + ' ' + t + "]' passed (12.3 seconds).";
 
-function run(steps) {
+function run(steps, { slowGrep = 0 } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uif-'));
+  // kosmos#9366: a slow print path, on purpose: a grep that waits before it runs, so the run can end mid-print.
+  let env = process.env;
+  if (slowGrep) {
+    const bin = path.join(dir, 'bin');
+    fs.mkdirSync(bin);
+    // Review 1: it leaves a mark as it starts, so the run can end exactly mid-print (not merely around it).
+    fs.writeFileSync(path.join(bin, 'grep'), '#!/bin/bash\ntouch ' + JSON.stringify(path.join(dir, 'grep.started')) + '\nsleep ' + slowGrep + '\nexec /usr/bin/grep "$@"\n', { mode: 0o755 });
+    env = Object.assign({}, process.env, { PATH: bin + ':' + process.env.PATH });
+  }
   const log = path.join(dir, 'xcodebuild.log');
   // The script's own block, then a writer that grows the log like xcodebuild would, then the script's own drain.
   // A step of null prints MID-RUN to the job's output itself, so a test can see what was printed while the run went on.
-  const writer = steps.map(([text, wait]) => (text === null ? 'echo MID-RUN' : "printf '%b' " + JSON.stringify(text).replace(/\$/g, '\\$') + ' >> "$log"') + '; sleep ' + wait).join('\n');
+  // A step of 'mid-print' waits (up to 5 s) until the slow grep has started, so the run ends while it prints.
+  const mark = JSON.stringify(path.join(dir, 'grep.started'));
+  const step = (text) => text === null ? 'echo MID-RUN'
+    : text === 'mid-print' ? 'n=0; while [ ! -f ' + mark + ' ] && [ "$n" -lt 100 ]; do sleep 0.05; n=$((n + 1)); done'
+    : "printf '%b' " + JSON.stringify(text).replace(/\$/g, '\\$') + ' >> "$log"';
+  const writer = steps.map(([text, wait]) => step(text) + '; sleep ' + wait).join('\n');
   const sh = [
-    'set -u', 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'UI_SAMPLE_FOLLOW_SECS=0.1',
+    'set -u', 'work=' + JSON.stringify(dir), 'log=' + JSON.stringify(log), 'UI_SAMPLE_FOLLOW_STEP=0.05', 'UI_SAMPLE_FOLLOW_TICKS=2',
     FOLLOW, writer, 'rc=0', DRAIN,
   ].join('\n');
-  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000 });
+  const r = spawnSync('/bin/bash', ['-c', sh], { encoding: 'utf8', timeout: 30000, env });
   return { out: r.stdout.split('\n').filter(Boolean), status: r.status, err: r.stderr };
 }
 
@@ -67,6 +81,18 @@ test('#9346: half a line is never printed; it is printed once it is whole', () =
   const line = started('HalfUITests', 'testHalf');
   const r = run([[line.slice(0, 20), 0.4], [line.slice(20) + '\n', 0.3]]);
   assert.deepEqual(r.out, ['ui-sample: ' + line]);
+});
+
+test('#9366: the run ending while the follower is mid-print still prints each line once (it is stopped, not killed)', () => {
+  // The line is written, the follower starts a look (its grep takes 0.4 s), and the run ends once that grep has begun, mid-print. A
+  // follower killed there would leave its count unsaved, and the drain would print the line again (#9366, seen once
+  // under load). Several times, as the timing is the point.
+  for (let i = 0; i < 4; i++) {
+    const line = started('SlowUITests', 'testSlow' + i);
+    const r = run([[line + '\n', 0], ['mid-print', 0.05]], { slowGrep: 0.4 });
+    assert.equal(r.status, 0, r.err);
+    assert.deepEqual(r.out, ['ui-sample: ' + line], 'round ' + i + ': not printed exactly once');
+  }
 });
 
 test('#9346: a run that wrote no case at all prints nothing (and the drain does not fail)', () => {

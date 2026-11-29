@@ -41,7 +41,7 @@ function recordingKill(reply) {
   return calls;
 }
 
-function reset() { win32stop.setRunner(null); win32stop.setAlive(null); win32stop.setLive(null); win32stop.setPark(null); }
+function reset() { win32stop.setRunner(null); win32stop.setAlive(null); win32stop.setLive(null); win32stop.setPark(null); win32stop.setOwnPids(null); win32stop.setNote(null); }
 test.afterEach(reset);
 test.after(reset);
 
@@ -56,6 +56,126 @@ test('#570 it kills the TREE by pid, and confirms the process is gone', () => {
     '/T because killing a parent on Windows leaves its children running -- ending a pane does not');
 });
 
+/* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended: its host was gone. The pid
+   comes from the list of running agents, Windows reuses pids, and /T ends the tree, so a stale entry must never end
+   this board or the process hosting it. */
+for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b) => [77, b]]]) {
+  test('kosmos#7451: a stale entry naming ' + who + ' is refused, with no taskkill, on every way in', () => {
+    const notes = [];
+    win32stop.setNote((t) => notes.push(t));
+    win32stop.setOwnPids(() => own(4242));
+    win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+    const kills = recordingKill();
+    win32stop.setAlive(() => false);
+    const ended = win32stop.end('pigeonpete');
+    assert.equal(ended.ok, false);
+    assert.equal(ended.ownPid, true);
+    assert.match(ended.because, /this program or the one that started it, so it was not ended; if this keeps happening, restart the board$/);
+    const session = win32stop.endSession(SID, { waitMs: 0 });
+    assert.equal(session.ownPid, true);
+    const steps = win32stop.endSteps('pigeonpete');
+    const first = steps.next();
+    assert.equal(first.done, true, 'a taskkill was yielded for the board\'s own pid');
+    assert.equal(first.value.ownPid, true);
+    assert.deepEqual(kills, [], 'taskkill ran against the board or its host');
+    assert.equal(notes.length, 3);
+    for (const n of notes) assert.match(n, /^stop refused: pid 4242 \(session aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\) is this process or the one that started it/);
+  });
+}
+test('kosmos#7451: by default the pids refused are this process and the one that started it', () => {
+  win32stop.setNote(() => {});
+  for (const pid of [process.pid, process.ppid]) {
+    win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid, status: 'busy' } }));
+    const kills = recordingKill();
+    win32stop.setAlive(() => false);
+    assert.equal(win32stop.end('pigeonpete').ownPid, true, 'pid ' + pid + ' was not refused');
+    assert.deepEqual(kills, []);
+  }
+});
+test('kosmos#7451: the async stop notes a real end, and not a dry run', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const real = win32stop.endSteps('pigeonpete');
+  const step = real.next();
+  assert.deepEqual(step.value.exec.slice(0, 2), ['taskkill.exe', ['/PID', '4242', '/T', '/F']]);
+  assert.equal(real.next({ ok: true, stdout: '' }).value.ok, true);
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone']);
+  notes.length = 0;
+  win32stop.setAlive(() => true);
+  const dry = win32stop.endSteps('pigeonpete');
+  dry.next();
+  dry.next({ ok: true, stdout: '', dryRun: true });
+  assert.deepEqual(notes, [], 'a dry run was noted as an end');
+  // The async path's words: "not found" for our pid in the error text, and a failure that is not that.
+  win32stop.setAlive(() => false);
+  const gone = win32stop.endSteps('pigeonpete');
+  gone.next();
+  gone.next({ ok: false, code: 1, stdout: '', stderr: 'ERROR: The process "4242" not found.' });
+  win32stop.setAlive(() => true);
+  const failed = win32stop.endSteps('pigeonpete');
+  failed.next();
+  failed.next({ ok: false, code: 1, stdout: '', stderr: 'ERROR: Access is denied.' });
+  assert.deepEqual(notes, [
+    'stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone',
+    'stop: pid 4242 (session ' + SID + '), taskkill /T failed; afterwards not gone, we could not close it (ERROR: Access is denied.)',
+  ]);
+  // The same /T kill as the sync path's: ours ended (stdout), a child already gone (stderr). Both streams are read.
+  notes.length = 0;
+  win32stop.setAlive(() => false);
+  const mixed = win32stop.endSteps('pigeonpete');
+  mixed.next();
+  mixed.next({ ok: false, code: 128, stdout: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.', stderr: 'ERROR: The process with PID 5151 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.' });
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone']);
+});
+test('kosmos#7451: a dry run ends nothing, so it notes nothing', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setRunner(() => ({ ok: true, out: '', dryRun: true }));
+  win32stop.setAlive(() => true);
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, []);
+});
+test('kosmos#7451: every end is noted with its pid and session, and whether it went', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  recordingKill();
+  win32stop.setAlive(() => false);
+  assert.equal(win32stop.end('pigeonpete').ok, true);
+  win32stop.setAlive(() => true);
+  assert.equal(win32stop.end('pigeonpete').ok, false);
+  assert.deepEqual(notes, [
+    'stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards gone',
+    'stop: pid 4242 (session ' + SID + '), taskkill /T ended it; afterwards not gone, it is still running after we asked it to close',
+  ]);
+  // A pid that no longer exists (the stale-pid sign) is said as such, never as "ended it".
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'ERROR: The process "4242" not found.' }));
+  win32stop.setAlive(() => false);
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
+  // The other stale-pid shape taskkill prints for our own pid, behind execFileSync's own "Command failed" prefix.
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'Command failed: taskkill.exe /PID 4242 /T /F\nERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: There is no running instance of the task.' }));
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
+  // A real end whose /T found a child already gone: SUCCESS for ours, so "ended it", never the stale-pid sign.
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 128, out: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.' }));   // execFileSync keeps stdout
+  win32stop.end('pigeonpete');
+  assert.match(notes[0], /taskkill \/T ended it; afterwards gone$/);
+  // A child's SUCCESS names our pid only as its parent: that is not ours ending.
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.' }));
+  win32stop.end('pigeonpete');
+  assert.match(notes[0], /taskkill \/T failed; afterwards not gone, we could not close it/);
+});
 test('#570 THE LOOK-AGAIN: taskkill said ok, the process is still there, so this is NOT a success', () => {
   win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
   recordingKill({ ok: true, out: 'SUCCESS: Sent termination signal' });
@@ -175,6 +295,7 @@ test('#570 the default look-again, exercised for real on whatever platform this 
      far above any real one is not. */
   win32stop.setLive(() => new Map([['self', { sessionId: SID, pid: process.pid, status: 'busy' }]]));
   recordingKill();
+  win32stop.setOwnPids(() => []);   // kosmos#7451: this process stands in for a live agent here, not for the board
   const r = win32stop.end('self');
   assert.equal(r.ok, false, 'we are running, so the look-again must not call us gone');
   assert.match(r.because, /still running/);

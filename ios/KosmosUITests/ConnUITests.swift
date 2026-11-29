@@ -25,9 +25,30 @@ final class ConnUITests: XCTestCase {
                       "Cloudflare, Not connected", "Brave Search, Saved on your computer"] {
             XCTAssertTrue(rows.matching(NSPredicate(format: "label == %@", label)).firstMatch.exists, "no row reads: " + label)
         }
-        XCTAssertTrue(app.staticTexts["Connect, check or remove a service in Settings on your computer."].waitForExistence(timeout: 5),
+        XCTAssertTrue(app.staticTexts["Sign in to a service, check one, or remove one in Settings on your computer."].waitForExistence(timeout: 5),
                       "the footer that sends changes to the computer")
         shot(app, "connections-list")
+
+        // kosmos#8959 D2b2: a token service's key, pasted natively. The sample never sends it anywhere.
+        let open = app.buttons.matching(identifier: "conn-key-open").firstMatch
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "no Add or Replace a key on the search door")
+        XCTAssertEqual(open.label, "Replace the key for Brave Search", "the sample's search door already has a key saved, and the button names it")
+        XCTAssertEqual(app.buttons.matching(identifier: "conn-key-open").count, 1, "only the token door served at /api/svc/ takes a key")
+        open.tap()
+        let field = app.secureTextFields["conn-key-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "no secure key field")
+        let save = app.buttons["conn-key-save"]
+        XCTAssertFalse(save.isEnabled, "Save waits for a key")
+        field.tap()
+        field.typeText("sample-key-not-real-0001")
+        XCTAssertTrue(save.isEnabled, "Save is ready once a key is typed")
+        shot(app, "connections-key")
+        save.tap()
+        let said = app.staticTexts["conn-key-said"]
+        XCTAssertTrue(said.waitForExistence(timeout: 5), "the save says nothing")
+        XCTAssertEqual(said.label, "Saved on your computer.")
+        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "the field closes after a save")
     }
 
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8) {

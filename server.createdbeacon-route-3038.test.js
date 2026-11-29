@@ -17,7 +17,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * blocks a real send when no sender is injected), and we inject the sender only
  * inside each test body, so the capture holds only that test's created pings.
  */
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,12 +25,13 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-createdbeacon-3038-'))
 const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(os.tmpdir(), 'aw-cb3038-claude-' + process.pid + '.json');
@@ -43,6 +43,12 @@ fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 const { start, server } = require('./server');
 const create = require('./engine/create');
 const createdbeacon = require('./engine/createdbeacon');
@@ -74,7 +80,7 @@ function captureBeacons() {
   return calls;
 }
 
-test('#3038: a create fires exactly one agent-created beacon with a real (>=1) count', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#3038: a create fires exactly one agent-created beacon with a real (>=1) count', async () => {
   const calls = captureBeacons();
   create.setClaudeProbe(async () => ({ exitCode: 0, out: 'ok' }));
   try {
@@ -93,7 +99,7 @@ test('#3038: a create fires exactly one agent-created beacon with a real (>=1) c
   } finally { create.setClaudeProbe(null); createdbeacon.setSender(null); }
 });
 
-test('#3038: notifyCreated:false suppresses the agent-created beacon', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#3038: notifyCreated:false suppresses the agent-created beacon', async () => {
   const calls = captureBeacons();
   create.setClaudeProbe(async () => ({ exitCode: 0, out: 'ok' }));
   try {

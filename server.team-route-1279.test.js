@@ -18,7 +18,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * no fake -- an empty sandbox simply has no OpenAI sign-in, which is a real dead
  * account by construction.
  */
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,15 +26,16 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-team-route-1279-'));
 const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
 // A codex runner bin the create path treats as runnable under DRY_RUN, so a
 // LABELLED OpenAI member can actually be created (the model-validation test).
-process.env.AGENT_WORKFORCE_CODEX_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CODEX_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'codex');   // kosmos#9262: runnable on Windows too
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(os.tmpdir(), 'aw-team1279-claude-' + process.pid + '.json');
@@ -58,6 +58,12 @@ fs.writeFileSync(path.join(OPENAI_DIR, 'auth.json'), JSON.stringify({ auth_mode:
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 const { start, server } = require('./server');
 const create = require('./engine/create');
 const openai = require('./engine/openaiaccounts');
@@ -85,7 +91,7 @@ function birthOf(name) {
   return create.createdLog().filter((e) => e && e.name === name).pop() || null;
 }
 
-test('happy path: a team of live-account members is CREATED, and every member records creator + purpose', { skip: SKIP_FAKE_TMUX }, async () => {
+test('happy path: a team of live-account members is CREATED, and every member records creator + purpose', async () => {
   create.setClaudeProbe(LIVE);
   try {
     const r = await postTeam({
@@ -107,7 +113,7 @@ test('happy path: a team of live-account members is CREATED, and every member re
   } finally { create.setClaudeProbe(null); }
 });
 
-test('provenance cannot be forged by a member: the TEAM is the authority on creator + purpose', { skip: SKIP_FAKE_TMUX }, async () => {
+test('provenance cannot be forged by a member: the TEAM is the authority on creator + purpose', async () => {
   create.setClaudeProbe(LIVE);
   try {
     const r = await postTeam({
@@ -123,7 +129,7 @@ test('provenance cannot be forged by a member: the TEAM is the authority on crea
   } finally { create.setClaudeProbe(null); }
 });
 
-test('#1903 rail: a member on a dead account is refused BEFORE any write; live members still created (PARTIAL)', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#1903 rail: a member on a dead account is refused BEFORE any write; live members still created (PARTIAL)', async () => {
   create.setClaudeProbe(LIVE); // the Claude member is live; the OpenAI member is dead by empty-sandbox construction
   try {
     const r = await postTeam({
@@ -309,7 +315,7 @@ test('a non-object member entry is refused by shape, not created', async () => {
   } finally { create.setClaudeProbe(null); }
 });
 
-test('#2140 parity: an OpenAI member whose account cannot run the chosen model is refused (born-broken); a runnable one is created', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#2140 parity: an OpenAI member whose account cannot run the chosen model is refused (born-broken); a runnable one is created', async () => {
   create.setClaudeProbe(LIVE);
   // The labelled OpenAI account can run gpt-4o only. A member asking for it is
   // created; one asking for a model the account cannot run is refused BEFORE any
@@ -334,7 +340,7 @@ test('#2140 parity: an OpenAI member whose account cannot run the chosen model i
   } finally { create.setClaudeProbe(null); openai.setFetcher(null); }
 });
 
-test('merge arithmetic under BOTH a createTeam per-member refusal AND a liveness refusal: X of Y counts the original total', { skip: SKIP_FAKE_TMUX }, async () => {
+test('merge arithmetic under BOTH a createTeam per-member refusal AND a liveness refusal: X of Y counts the original total', async () => {
   create.setClaudeProbe(LIVE);
   try {
     // One live Claude member (created), one bad-name member (createTeam/createAgent
@@ -411,7 +417,7 @@ test('#2972 a NUMERIC-STRING body.cap is accepted (a UI form value arrives as a 
   assert.match(r.json.because || '', /cap is 15/, 'the refusal must name the string-supplied cap 15');
 });
 
-test('#2972 positive path: with body.cap:15 the operator can CREATE a team larger than the default 12', { skip: SKIP_FAKE_TMUX }, async () => {
+test('#2972 positive path: with body.cap:15 the operator can CREATE a team larger than the default 12', async () => {
   // The direct end-to-end proof of the card's goal: 13 live members (over the
   // default cap 12) with cap:15 are all CREATED, where without the raise the same
   // request would refuse for the cap. Complements the refusal-boundary tests above.

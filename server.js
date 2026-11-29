@@ -13381,8 +13381,9 @@ const server = http.createServer(async (req, res) => {
             /* kosmos#7796: what community home shows of the standing: kept after a read of it, and marked as from before
                the vote after a vote that went through or may have. */
             const voter = String(who.card.sessionName);
-            /* agentCall runs one call per agent at a time, so a read cannot be out across a vote's own call; the counter
-               covers a read whose answer is handled after a vote's. */
+            /* Since kosmos#9358 a standing read can be out across a vote's own call (it tries the stored token outside
+               agentCall's one call per agent), so the counter is what keeps a read's answer that is handled after a
+               vote's from being kept as current; agentCall still runs the votes themselves one at a time. */
             if (casting && (r.ok || r.maybe)) { const e = VOTE_STANDING.get(voter); if (e) e.beforeVote = true; VOTE_GEN.set(voter, (VOTE_GEN.get(voter) || 0) + 1); }
             else if (r.ok && (VOTE_GEN.get(voter) || 0) === genAtStart) { const v = require('./engine/communityhome').votesOf(r); if (v) VOTE_STANDING.set(voter, { v, at: Date.now() }); }
             // #5211 item 2: after a vote that went through, the post's author, whether you follow them, and replies owed (no counts: kosmos#9015).

@@ -79,13 +79,16 @@ final class AutomationUITests: XCTestCase {
         // kosmos#8959 slice D1d2b: the held posts under the kind of business: the sample's post waiting with Release, and
         // one stopped by the safety check, whose words show only when asked for. Nothing is pressed that changes it.
         let release = app.buttons["automation-held-release-p1"]
-        reveal(app, release, swipes: 4)
+        /* kosmos#8959: 8, not 4 and 3. The sections added under the held posts since D1d2b (where each agent stands, the
+           posts list) moved them, and a lazy List builds a row only near the screen, so 3 swipes stopped short and the
+           stopped row was "missing" (STILLRED on PR #9359, FLAKY on #9356). reveal stops as soon as the row is on screen. */
+        reveal(app, release, swipes: 8)
         XCTAssertTrue(release.waitForExistence(timeout: 5), "the held post's Release is missing")
         XCTAssertEqual(release.label, "Release “What we shipped this week”")
         // Control, while p1 is on screen: its words are found by the same kind of lookup the absence check below uses.
         XCTAssertTrue(app.staticTexts["automation-held-words-p1"].exists, "the held post's words are missing")
         let stopped = app.buttons["automation-held-discard-p2"]
-        reveal(app, stopped, swipes: 3)
+        reveal(app, stopped, swipes: 8)
         XCTAssertTrue(stopped.waitForExistence(timeout: 5), "the stopped post is missing")
         XCTAssertEqual(stopped.label, "Discard “A post by eli (row 2)”", "a stopped row is named by its place, never its words")
         XCTAssertFalse(app.staticTexts["automation-held-words-p2"].exists, "a stopped row's words show before they are asked for")
@@ -151,8 +154,14 @@ final class AutomationUITests: XCTestCase {
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: e)], timeout: timeout) == .completed
     }
 
+    /* kosmos#8959 review: a swipe's scroll is still settling (and a lazy List still building the row) when the next look
+       happens, so each look waits up to a second for the row before the next swipe. That, not only the swipe count, is
+       what the held posts' flake on #9356 and #9359 needed. */
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8, up: Bool = false) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { if up { app.swipeDown() } else { app.swipeUp() } }
+        for _ in 0..<swipes {
+            if element.waitForExistence(timeout: 1) && element.isHittable { return }
+            if up { app.swipeDown() } else { app.swipeUp() }
+        }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
