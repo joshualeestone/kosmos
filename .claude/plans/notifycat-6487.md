@@ -57,3 +57,15 @@ Settings switch with no row.
   the fixture's lastWhy is a real value ('input').
 - NIT left, stated in the doc's not-held list: the test holds PUSH_GAP_MS as a constant and the stall's own window
   class, not that pushDue keys it per agent.
+
+## Review round 3
+- SHOULD-FIX taken: a stall with no window passed (null !== 'needs_you'). Now its class must be a string of its own and
+  its minutes must equal the doc's "own 5-minute window".
+- SHOULD-FIX taken: the How often patterns were unanchored ("every message, or at most once ..." passed). Both are now
+  anchored: the plain rows allow only the "once per episode, and" prefix; the stuck row must read exactly.
+- SHOULD-FIX taken: the idle-nudge sentences overstated. Stall is held back only while the give-up stands and was sent
+  within the day; a give-up is held back only while the stall stands.
+- NITs taken: "one signed-out account is one buzz" now says a few buzzes when stalls start minutes apart; the Windows
+  stall cases are Claude agents only. Left (not in the row, optional): a stall needs the card to read idle or working, and
+  a failure streak needs 3 tries with the newest within 2 hours.
+- Mutants, each failing: stall with no window; a prefixed How often cell; text in the middle of the stuck cell.

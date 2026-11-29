@@ -199,9 +199,11 @@ function stuckRow(row, iTitle, iOften, wording) {
   assert.ok(ev && ev.stall === true, 'deliverystreak.stallEvent made no stall event');
   assert.equal(row[iTitle], wording.get(ev.kind), 'the stuck-messages row: its title is not the Wording title of ' + ev.kind);
   const stall = phonenotify.routeFor(ev); const plain = phonenotify.routeFor({ kind: ev.kind, agent: 'a' });
-  assert.notEqual(stall.cls, plain.cls, 'routeFor gives a stall the plain needs-you window, the page says its own');
+  assert.ok(typeof stall.cls === 'string' && stall.cls && stall.cls !== plain.cls, 'routeFor gives a stall no window, or the plain needs-you one; the page says its own');
   assert.equal(ds.PUSH_GAP_MS, 24 * 60 * 60 * 1000, 'deliverystreak.PUSH_GAP_MS is not a day');
-  assert.match(row[iOften], /^at most once per agent per day\b.*in its own window/, 'the stuck-messages row: "' + row[iOften] + '"');
+  const w = /^at most once per agent per day \(one more try that day if a push may not have arrived\), one such push every \d+ minutes across all agents, in its own (\d+)-minute window \(see below\)$/.exec(row[iOften]);
+  assert.ok(w, 'the stuck-messages row: "' + row[iOften] + '"');
+  assert.equal(Number(w[1]) * 60 * 1000, stall.ms, 'the stuck-messages row: routeFor\'s stall window is ' + stall.ms / 60000 + ' minutes');
 }
 const col = (t, name) => { const i = t.head.indexOf(name); assert.ok(i > -1, 'Sent today has no "' + name + '" column'); return i; };
 
@@ -245,7 +247,7 @@ test('#6487: each Sent today row has its kind\'s Wording title and the code\'s o
     if (r.route.cls === null) {
       assert.match(often, /^every reply$/, 'Sent today row "' + row[0] + '": routeFor has no window for ' + r.kind + ', the page says "' + often + '"');
     } else {
-      const w = /at most once per (agent|room) per (\d+) minutes/.exec(often);
+      const w = /^(?:once per episode, and )?at most once per (agent|room) per (\d+) minutes$/.exec(often);
       assert.ok(w, 'Sent today row "' + row[0] + '": "' + often + '" names no "at most once per agent|room per N minutes"');
       assert.equal(w[1], r.perRoom ? 'room' : 'agent', 'Sent today row "' + row[0] + '": the window is per ' + (r.perRoom ? 'room' : 'agent') + ' in routeFor');
       assert.equal(Number(w[2]) * 60 * 1000, r.route.ms, 'Sent today row "' + row[0] + '": routeFor\'s window is ' + r.route.ms / 60000 + ' minutes');
