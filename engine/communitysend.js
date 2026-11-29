@@ -2277,7 +2277,7 @@ const LOOK_CURSOR_RE = /^[A-Za-z0-9_=.-]{1,200}$/;
    to (endpointAllowed), and the record is not marked as one this board cannot look for (lookSkip, which also carries
    out of tries, as 'unreachable'), not stopped (lookStopped: past its week), and not one with no sending account
    (canLook false; null, unknown because keys.json could not be read, still counts). The lookFirstAt and lookFails
-   tests below only matter for a raw record, which commentRecords does not pass them in. The board's row and the
+   tests below matter only for a raw record: commentRecords does not pass those two fields through. The board's row and the
    take-back, edit and removal refusals promise a look only then. Every caller passes commentRecords()'s record. */
 function commentStillLooked(r) {
   if (!r) return false;
