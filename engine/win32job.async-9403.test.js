@@ -73,3 +73,13 @@ test('#9403: an answer read across a forget is not stored after it', async () =>
   await job.presenceAsync('fly9403');
   assert.equal(asked, 2, 'the answer read before the forget was stored after it and served');
 });
+
+test('#9403: presenceAsync never calls the runner before it returns (it is off the board thread from the first look)', async () => {
+  let asked = 0;
+  job.setRunner(() => { asked += 1; return { ok: true, out: 'Status: Ready' }; });
+  const pending = job.presenceAsync('sync9403');
+  assert.equal(asked, 0, 'presenceAsync ran the /Query before returning: a synchronous read');
+  const p = await pending;
+  assert.equal(asked, 1);
+  assert.equal(p.registered, true);
+});

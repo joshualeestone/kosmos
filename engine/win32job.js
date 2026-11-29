@@ -144,6 +144,7 @@ function setRunner(fn) {
   runFn = typeof fn === 'function' ? fn : null;
   TASK_SPEC_CACHE.clear();
   PRESENCE_MEMO.clear();
+  READS_GENERATION += 1;   // kosmos#9403: a read in flight across a seam reset is not stored after it
   FOLDER_MEMO.at = null;
   SWITCH_SEEN.clear();   // kosmos#8417: a stubbed task's switch must not outlive the stub either
   livenessFn = null; nowFn = null;
@@ -236,7 +237,8 @@ function run(args) {
 
 /* kosmos#9403: run() without holding the board's thread, for the reads an account move's async restart makes (the
    job lookup). The same seam (runFn), the same test-process refusal, the same forget rule and the same answer shape as
-   run() above; only execFile in place of execFileSync. Never rejects unless an injected runner throws, as run() would. */
+   run() above, with execFile in place of execFileSync (and windowsHide; stdin is not read). The runner is called on a
+   later microtask, never before this returns. Never rejects unless an injected runner throws, as run() would. */
 function runAsync(args) {
   if (!Array.isArray(args) || args[0] !== '/Query') forgetReads();
   if (runFn) return Promise.resolve().then(() => runFn(args));
@@ -794,6 +796,7 @@ function presenceTtl() {
 function setPresenceTtl(ms) {
   presenceTtlOverride = Number.isFinite(ms) ? ms : null;
   PRESENCE_MEMO.clear();
+  READS_GENERATION += 1;
   FOLDER_MEMO.at = null;
 }
 

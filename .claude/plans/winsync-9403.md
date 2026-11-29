@@ -32,7 +32,8 @@ Found in review of #6183. Outside its async steps, `remove.restartAsync` on Wind
 
 ## Tests
 engine/remove.win32-restart-3431.test.js, three new arms with the REAL win32live and win32job readers (only the process
-runners faked: win32job's runner and win32roster.defaultRunAsync), counting the sync readers (win32job.status,
+runners faked: win32job's runner and win32roster.defaultRunAsync; in the async arms the sync win32roster.defaultRun
+throws and is counted, so a fallback to it cannot pass), counting the sync readers (win32job.status,
 win32live.byName): an async restart calls neither; a failed async restart (startableGone) calls neither; the sync
 restart (control) calls both. Mutants, each failing on its own assertion: endSteps back to resolve(); the job lookup
 back to sync; startableGone back to sync. Related files: 93 win32/remove/accountmove test files, 1781 pass, 0 fail (the
@@ -55,3 +56,13 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - NIT left, stated: the two async reads (win32job.runAsync, win32roster.defaultRunAsync) have execFile's own timeout
   but not execAsync's extra SIGKILL timer, so a read whose grandchild holds the pipes could leave the restart's hold
   open. The sync reads they replace would have hung the whole board instead; not a regression.
+
+## Review round 2
+- SHOULD-FIX taken: the async arms stubbed the sync agents read to the same answer, so byNameAsync falling back to it,
+  or presenceAsync reading through sync run(), passed (measured by the reviewer). Now the sync read throws and is
+  counted in the async arms, and presenceAsync is shown not to call the runner before it returns. Both mutants fail.
+- NITs taken: runAsync's comment says what differs (windowsHide, stdin, a later microtask); setRunner and
+  setPresenceTtl move READS_GENERATION too, so a read across a seam reset is not stored after it.
+- NITs left, stated: runAsync's real execFile branch is unreachable from a test (the in-test refusal), so its answer
+  shape is reasoned from source; byNameAsync answers null where byName would throw on a broken join (both end as a
+  failed close).
