@@ -1570,10 +1570,18 @@ nw9139="$(grep -c '^E g' "$MB/beside-runs.log")"
   && pass "#9362 a writer whose mktemp fails writes its own pending file, never the log" \
   || fail "#9362 a mktemp failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
 rm -f "$MB"/beside-runs.log.pending* 2>/dev/null
-( mv() { return 1; }; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end nomv )
-{ [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending-tmp.* 2>/dev/null | grep -q '^E nomv '; } \
+( mv() { return 1; }; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run start nomv "left in pending-tmp" )
+{ [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending-tmp.* 2>/dev/null | grep -q '^S nomv '; } \
   && pass "#9362 a writer whose rename fails leaves its temp file for the fold, never the log" \
   || fail "#9362 a rename failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
+# Review 2: the reader sees that line meanwhile, and a writer that holds the lock folds it once it is past 60 s.
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
+  && pass "#9362 the reader sees a line left in a pending-tmp file" || fail "#9362 the reader missed a pending-tmp line"
+for _f in "$MB"/beside-runs.log.pending-tmp.*; do [ -e "$_f" ] && touch -t 202001010000 "$_f"; done   # past 60 s
+rm -rf "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end after-nomv
+{ grep -q '^S nomv ' "$MB/beside-runs.log" && ! ls "$MB" | grep -q '^beside-runs\.log\.pending-tmp\.'; } \
+  && pass "#9362 the next writer with the lock folds a pending-tmp line left past 60 s" \
+  || fail "#9362 a pending-tmp line past 60 s was not folded (log: $(grep -c . "$MB/beside-runs.log"); files: $(ls "$MB" | tr '\n' ' '))"
 rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"
 rm -rf "$MB/beside-runs.log.lock.break"
 # Review 6 (besidefix): a lock just taken names a LIVE holder, the one the release checks, and does not read as stale.
@@ -1665,7 +1673,7 @@ rm -rf "$MB/rel.lock"
 # Review 1 (besidefix): the reader's first stage cannot fail (cat of an unmatched pending glob exits 1, which under the
 # caller's errexit and pipefail ended the caller). Pinned in the SOURCE, not run: this file may not turn pipefail on
 # (the #8195 ratchet would then count every pipeline in it as new).
-awk '/^kosmos_beside_runs_since\(\)/{p=1} p{print} p&&/^}/{exit}' "$HERE/lib/cut-guard.sh" | grep -qF '{ { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk' \
+awk '/^kosmos_beside_runs_since\(\)/{p=1} p{print} p&&/^}/{exit}' "$HERE/lib/cut-guard.sh" | grep -qF '{ { cat "$f".pending-tmp.* 2>/dev/null || true; }; { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk' \
   && pass "#9139 the reader's cat stage cannot fail its pipeline (source pin)" || fail "#9139 the reader's cat stage is no longer guarded with || true"
 # Review 1 (besidefix): an older end folded after a newer start of the same id does not end the newer run. The marker
 # dir is made here: an earlier arm removes it, and these two write their lines by hand (not through the writer).

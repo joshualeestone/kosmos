@@ -21,8 +21,11 @@ to fail (shell functions in a subshell): both append to the log while another ho
 ## The fix
 - A writer without the lock never writes the log. A failed mktemp falls back to a pending-tmp name made with no fork
   (`${BASHPID:-$$}${RANDOM}${RANDOM}`, appended with >>, so two that met keep both lines), renamed into place as usual.
-- A failed rename leaves the temp file where it is; the next lock holder folds a pending-tmp file past 60 s. Until
-  then the reader does not see that one line (it reads pending and folding files, not pending-tmp).
+- A failed rename leaves the temp file where it is; the next lock holder folds a pending-tmp file past 60 s, and the
+  reader now reads pending-tmp files too (review 2), so the line is seen meanwhile. Each holds one printf'd line, so a
+  read during a write sees all of it or none. If no writer ever follows, it stays unfolded but still read.
+- Arms: the reader sees a pending-tmp line (main's reader misses it, measured); a backdated pending-tmp line is folded
+  by the next locked write.
 - Two arms: mktemp failing, and mv failing, each with the lock held by a live pid: the log stays empty and the line is
   in a pending file (mktemp) or a pending-tmp file (mv). Both fail against main's lib.
 
