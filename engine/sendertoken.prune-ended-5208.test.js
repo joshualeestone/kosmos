@@ -33,7 +33,7 @@ function reset() {
 }
 const line = (name, ms) => JSON.stringify({ name, at: iso(ms) });
 function writeLive(lines) { fs.writeFileSync(LIVE(), '\n' + lines.join('\n') + '\n'); }
-const ino = () => fs.statSync(LIVE()).ino;
+const ino = () => fs.statSync(LIVE(), { bigint: true }).ino;   // #9437: exact (an NTFS id past 2^53 rounds as a number, #7229)
 
 // How a build from before kosmos#5208 answers: the live file only, refusing (null) on a line it cannot read.
 function oldEndedSince(name, sinceIso, inclusive) {
