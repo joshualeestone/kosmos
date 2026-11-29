@@ -12,7 +12,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  */
 const test = require('node:test');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
-const SKIP_MAC_LAYOUT = require('./test-support/skip-on-win32').skipOnWin32('what it checks exists on Windows, but its fixture builds the Mac installed layout (runtime/bin/node) and Windows reads the portable zip layout (runtime\\node.exe), so there the look answers source; its Windows arm is owed on kosmos#9280');   // kosmos#8378
+const SKIP_MAC_LAYOUT = require('./test-support/skip-on-win32').skipOnWin32('it checks the Mac installed layout (runtime/bin/node), which a Windows bundle does not have; the Windows layout is checked on every host by the kosmos#9280 test after it');   // kosmos#8378
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -79,7 +79,7 @@ function publishSigned(version, setupName, { setupSha } = {}) {
 
 function reset({ prod, staging, consent, stamp } = {}) {
   for (const f of [RAN, path.join(HOME, 'logs', 'install.status'), path.join(HOME, 'logs', 'install.started'),
-    path.join(DIST, 'latest.json'), path.join(DIST, 'latest-staging.json'), path.join(DATA, 'Kosmos', 'autoupdate.json'),
+    path.join(DIST, 'latest.json'), path.join(DIST, 'latest-staging.json'), path.join(DIST, 'latest-win.json'), path.join(DATA, 'Kosmos', 'autoupdate.json'),
     path.join(DATA, 'Kosmos', 'source-channel')]) fs.rmSync(f, { force: true });
   for (const f of fs.readdirSync(DIST)) if (/\.manifest\.json(\.sig)?$/.test(f)) fs.rmSync(path.join(DIST, f), { force: true });
   if (prod !== undefined) fs.writeFileSync(path.join(DIST, 'latest.json'), JSON.stringify({ version: prod }));
@@ -242,28 +242,50 @@ test('#4382: only a computer set to connect elsewhere, and only a person, may up
   }
 });
 
-test('#4382: the look never starts the board\'s own install, even with Updates on', { skip: SKIP_MAC_LAYOUT }, async () => {
-  reset({ prod: '1.2.0' });   // no Updates file: consent on
-  const BEGAN = path.join(T, 'began.txt');
-  fs.rmSync(BEGAN, { force: true });
-  // In the installed layout: the board's update.js with its install seam spying, then the look itself.
+/* The look, run in the installed layout as the app runs it: the board's update.js with BOTH install seams spying (the
+   Mac installer and the Windows updater), then decide(). `pre` is code run first, against `update`. Resolves to what
+   decide printed. */
+async function lookWithSpies(pre, began) {
+  fs.rmSync(began, { force: true });
   const script = `
     const update = require(${JSON.stringify(path.join(HOME, 'app', 'engine', 'update.js'))});
-    update.setInstallRunner(() => { require('fs').writeFileSync(${JSON.stringify(BEGAN)}, 'began'); return null; });
+    ${pre}
+    const mark = (w) => { require('fs').appendFileSync(${JSON.stringify(began)}, w); return null; };
+    update.setInstallRunner(() => mark('mac'));
+    update.setWindowsInstaller(() => mark('win32'));
     require(${JSON.stringify(path.join(HOME, 'app', 'engine', 'update-ifnewer.js'))}).decide()
       .then((d) => { process.stdout.write(d.line.join(' ')); setTimeout(() => {}, 300); });`;
   // kosmos#8378: a file URL built for the host (a Windows path needs file:///C:/...), not 'file://' + a path.
   const env = { ...process.env, KOSMOS_HOME: HOME, AGENT_WORKFORCE_DATA: DATA, KOSMOS_RELEASE_BASE: require('node:url').pathToFileURL(DIST).href };
   for (const k of ['AGENT_WORKFORCE_RELEASE_BASE', 'AGENT_WORKFORCE_UPDATE_CHANNEL', 'KOSMOS_UPDATE_CHANNEL', 'KOSMOS_SOURCE_CHANNEL']) delete env[k];
-  const out = await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     // exit code not read (#3628): any failure, a non-zero exit included, rejects with the error and stderr.
     // kosmos#8378: this node itself, not the runtime's symlink to it (a symlink needs a privilege on Windows).
     execFile(process.execPath, ['-e', script], { env, timeout: 30000 }, (err, stdout, stderr) => {
       if (err) reject(new Error(String(err) + stderr)); else resolve(stdout);
     });
   });
+}
+
+test('#4382: the look never starts the board\'s own install, even with Updates on (the Mac layout)', { skip: SKIP_MAC_LAYOUT }, async () => {
+  reset({ prod: '1.2.0' });   // no Updates file: consent on
+  const BEGAN = path.join(T, 'began.txt');
+  const out = await lookWithSpies('', BEGAN);
   assert.match(out, /^newer 1\.2\.0 on /, out);
-  assert.equal(fs.existsSync(BEGAN), false, 'checkNow() reached beginInstall: the board\'s auto-install ran inside the look');
+  assert.equal(fs.existsSync(BEGAN), false, 'checkNow() reached an installer: the board\'s auto-install ran inside the look');
+});
+
+/* kosmos#9280: the same on Windows, where the look reads the Windows pointer (latest-win.json) and the bundle root is
+   the portable zip's layout. Run on every host: the platform is pinned to win32 and the bundle root named through
+   update.js's own seams (setPlatform, setWindowsBundleRoot), so a Mac and a Windows runner check the same thing. */
+test('kosmos#9280: the look never starts the board\'s own install on Windows either, even with Updates on', async () => {
+  reset({ prod: '1.2.0' });
+  fs.writeFileSync(path.join(DIST, 'latest-win.json'),
+    JSON.stringify({ version: '1.2.0', sha256: 'a'.repeat(64), versioned: 'kosmos-1.2.0-win-x64.zip' }));
+  const BEGAN = path.join(T, 'began-win.txt');
+  const out = await lookWithSpies(`update.setPlatform('win32', 'x64'); update.setWindowsBundleRoot(() => ${JSON.stringify(HOME)});`, BEGAN);
+  assert.match(out, /^newer 1\.2\.0 on /, 'the Windows look reports the newer build: ' + out);
+  assert.equal(fs.existsSync(BEGAN), false, 'checkNow() reached an installer on Windows: ' + (fs.existsSync(BEGAN) ? fs.readFileSync(BEGAN, 'utf8') : ''));
 });
 
 test('#4382: an install already under way here (a fresh logs/install.started) is not raced; an interrupted one is not in the way', { skip: SKIP_POSIX_SHELL }, async () => {
