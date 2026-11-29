@@ -293,9 +293,10 @@ const TREE_IN = [
   '101 100 9 1010 C:\\node.exe a.test.js',
   '103 100 9 900 C:\\node.exe older.js',
   '104 300 9 1100 C:\\node.exe orphan-of-missing.js',
-  'abc 100 9 1030 C:\\node.exe junk.js',
+  // The bad fields hold digits too (1a2, 9x, 12ab), so only an ANCHORED number check refuses them.
+  '1a2 100 9 1030 C:\\node.exe junk.js',
   '105 999 9 1040 C:\\node.exe unrelated.js',
-  '106 100 x 1012 C:\\node.exe bad-seconds-column.js',
+  '106 100 9x 1012 C:\\node.exe bad-seconds-column.js',
   // An age in seconds below 0 (a clock that moved back) is still a number: this child IS taken.
   '108 100 -1 1030 C:\\node.exe negative-seconds.js',
   '107 100 9 1000 C:\\node.exe same-tick.js',
@@ -303,7 +304,7 @@ const TREE_IN = [
   '201 200 9 1060 C:\\node.exe b.test.js',
   // Runner 400's own ticks are not a number, so it has no start to check a child against: neither it nor its older
   // "child" (a reused pid) may be taken.
-  '400 1 9 abc C:\\node.exe --test c.test.js',
+  '400 1 9 12ab C:\\node.exe --test c.test.js',
   '401 400 9 900 C:\\node.exe c.test.js',
 ].join('\n') + '\n';
 function tree(input) {
@@ -317,7 +318,7 @@ function tree(input) {
 
 test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
   const rows = tree(TREE_IN);
-  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '108', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or seconds column (106) is not a number (a negative one, 108, is taken), or an unrelated process');
+  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '108', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (1a2) or seconds column (106) is not a number (a negative one, 108, is taken), or an unrelated process');
   assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
 });
 
