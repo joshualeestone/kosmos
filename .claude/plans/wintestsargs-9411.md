@@ -24,7 +24,8 @@ queue, beside other agents' validations (Angel and Mona Lisa, 11-29): main() rea
 tools.windows-tests-args-9411.test.js: an argument refused on darwin, linux and win32 (even with the opt-in); no
 argument off Windows refused unless "1"; the CI form not refused (control); three child runs hold how main() asks it:
 --help exits 2 with the usage; no argument off Windows exits 2 naming the queue (the platform); with the opt-in, no
-argument reaches the shard check on every platform (the env). The unwired-main mutant fails that last arm safely (exit 1 at the shard check).
+argument reaches the shard check on every platform (the env). The unwired-main mutant fails the first two child arms, and each of its runs ends safely at the shard check
+(exit 1); the platform mutant fails the no-argument arm, the empty-env one the opt-in arm, an argv-[] one the --help arm.
 engine/windows-tests-1777, tools.windows-tests-schtasks-7247, the run-tests win tests and tools.every-test-runs pass.
 
 ## Review round 1
@@ -40,3 +41,9 @@ engine/windows-tests-1777, tools.windows-tests-schtasks-7247, the run-tests win 
   invalid shard) must reach the shard check on every platform; the empty-env mutant is refused and fails it.
 - SHOULD-FIX taken: the test header and plan said one child run; they now say three, and why each is safe.
 - NIT taken: the header's new lines no longer split a sentence.
+
+## Review round 3
+- SHOULD-FIX taken: the plan said the unwired-main mutant fails the last arm; it fails the first two (the reviewer ran
+  all four wiring mutants, each caught by its own arm).
+- NIT taken: the 20 s timing assertion is gone (a flake risk on a loaded box; the exit code and usage hold the claim).
+- NIT left: the refusal prints to stdout, as the script's other output does.

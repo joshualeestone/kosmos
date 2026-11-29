@@ -44,7 +44,6 @@ test('#9411 control: the CI form (no argument, on win32) is not refused, with or
 });
 
 test('#9411: main() asks refusal() with the real arguments: --help exits 2 at once with the usage, having run nothing', () => {
-  const started = Date.now();
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-tests.js'), '--help'], {
     /* An invalid shard: if main() ever stopped asking refusal(), the run would stop at the shard check (exit 1) before
        selecting a file, so this test can never start the Windows list itself. */
@@ -53,7 +52,6 @@ test('#9411: main() asks refusal() with the real arguments: --help exits 2 at on
   assert.equal(r.status, 2, 'exit ' + r.status + ': ' + String(r.stdout).slice(0, 300));
   assert.ok(String(r.stdout).startsWith(wt.USAGE), 'no usage: ' + String(r.stdout).slice(0, 300));
   assert.doesNotMatch(String(r.stdout), /windows-tests: \d+ files/, 'it selected files before refusing');
-  assert.ok(Date.now() - started < 20000, 'it took ' + (Date.now() - started) + ' ms, as if it ran something');
 });
 
 test('#9411: main() hands refusal() the real platform and env: no argument off Windows exits 2 naming the queue', () => {
