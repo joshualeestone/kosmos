@@ -32,3 +32,16 @@ Settings switch with no row.
 - The words as a lock screen shows them, on iPhone (TestFlight), Android and a browser: the card asks for screenshots.
 - The iPhone message rows (agent picture, subtitle, shortened text) are made on the phone by KosmosNotice.
 - Sound (iPhone default, from apns.rs) and no grouping: measured in the payload, not heard.
+
+## Review round 1
+- SHOULD-FIX taken: the table had no row for the delivery-stall needs-you (deliverystreak.stallEvent, kosmos#7212), which
+  has its own window and at most one push per agent per day. Row added; "the four needs-you rows share one window" now
+  says the first four, and why the stall keeps its own. Tested: a stall row must exist, carry the needs_you title, get a
+  window class of its own from routeFor, and say once a day; PUSH_GAP_MS must be a day.
+- SHOULD-FIX taken: the doc listed only the coordinator as unheld. It now says the test holds four columns of the rows
+  present, and lists what it does not hold (Body, When it fires, once per episode, on demand, shared windows, the
+  per-room key, a missing row).
+- NIT taken: a window-less kind must say exactly "every reply".
+- NIT recorded in the doc, not fixed (pre-existing, server.js): the report's needs-you keys its window on the name as
+  given, the crash and stuck notices on its stored form, so a name with a capital or a dot gets two windows.
+- Mutants, each failing: stall in the plain window, stall row deleted, "every 5 minutes" for a reply, a half-day gap.

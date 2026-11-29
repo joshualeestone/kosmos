@@ -190,6 +190,19 @@ function routesBySwitch() {
   return out;
 }
 const sentToday = () => tableUnder('## Sent today');
+/* kosmos#7212: a delivery stall is a needs_you too (deliverystreak.stallEvent, stall: true), with its own window class in
+   routeFor and, on top, at most one push per agent per deliverystreak.PUSH_GAP_MS. */
+const STUCK = /\(its messages are stuck\)/;
+function stuckRow(row, iTitle, iOften, wording) {
+  const ds = require('./engine/deliverystreak');
+  const ev = ds.stallEvent({ sessionName: 'a', name: 'A', deliveryStall: { since: new Date(Date.now() - 1000).toISOString(), lastWhy: 'streak' } });
+  assert.ok(ev && ev.stall === true, 'deliverystreak.stallEvent made no stall event');
+  assert.equal(row[iTitle], wording.get(ev.kind), 'the stuck-messages row: its title is not the Wording title of ' + ev.kind);
+  const stall = phonenotify.routeFor(ev); const plain = phonenotify.routeFor({ kind: ev.kind, agent: 'a' });
+  assert.notEqual(stall.cls, plain.cls, 'routeFor gives a stall the plain needs-you window, the page says its own');
+  assert.equal(ds.PUSH_GAP_MS, 24 * 60 * 60 * 1000, 'deliverystreak.PUSH_GAP_MS is not a day');
+  assert.match(row[iOften], /^at most once per agent per day, in its own window/, 'the stuck-messages row: "' + row[iOften] + '"');
+}
 const col = (t, name) => { const i = t.head.indexOf(name); assert.ok(i > -1, 'Sent today has no "' + name + '" column'); return i; };
 
 test('#6487: every Sent today switch is a Settings switch, with the default the code and the button start with', () => {
@@ -219,12 +232,13 @@ test('#6487: each Sent today row has its kind\'s Wording title and the code\'s o
   for (const row of t.body) {
     const m = /^(.+), (on|off)$/.exec(row[iSw]);
     if (!m) continue;
+    if (STUCK.test(row[0])) { stuckRow(row, iTitle, iOften, wording); checked++; continue; }
     const r = routes.get(sw.get(m[1]).kind);
     assert.ok(r, '"' + m[1] + '" (' + sw.get(m[1]).kind + ') is a switch no event reaches in routeFor');
     assert.equal(row[iTitle], wording.get(r.kind), 'Sent today row "' + row[0] + '": its title is not the Wording title of ' + r.kind);
     const often = row[iOften];
     if (r.route.cls === null) {
-      assert.match(often, /^every /, 'Sent today row "' + row[0] + '": routeFor has no window for ' + r.kind + ', the page says "' + often + '"');
+      assert.match(often, /^every reply$/, 'Sent today row "' + row[0] + '": routeFor has no window for ' + r.kind + ', the page says "' + often + '"');
     } else {
       const w = /at most once per (agent|room) per (\d+) minutes/.exec(often);
       assert.ok(w, 'Sent today row "' + row[0] + '": "' + often + '" names no "at most once per agent|room per N minutes"');
@@ -233,5 +247,6 @@ test('#6487: each Sent today row has its kind\'s Wording title and the code\'s o
     }
     checked++;
   }
-  assert.ok(checked >= 8, 'checked only ' + checked + ' Sent today rows');
+  assert.ok(checked >= 9, 'checked only ' + checked + ' Sent today rows');
+  assert.ok(t.body.some((r) => STUCK.test(r[0])), 'Sent today has no row for a delivery stall (deliverystreak.stallEvent sends one)');
 });
