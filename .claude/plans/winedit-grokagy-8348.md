@@ -25,6 +25,14 @@ so it needs the lifecycle hooks first and its own measurement.
   nothing, and grok runs the edit (grok lets an empty answer and a timeout through), so the cost of being wrong is
   today's state. Weakest premise: that grok 1.0.41 for Windows treats a hook's empty stdout and exit 0 as allow, as the
   Mac build does; the shells test proves exit 0 and empty stdout, not grok's reading of them.
+- The default account's grok home is the person's own ~/.grok, so the per-turn write lands there, as the birth write
+  and the Mac supervisor's before-every-launch write (#7976) already do. Consequences, accepted as the Mac accepts them:
+  a file the person deleted comes back at the next Kosmos turn, and the edit hook also runs for the person's own grok
+  sessions in that home (the bridge then posts to the default board port; with no agent token the board decides, as it
+  already does for those sessions' lifecycle reports). Named here so nobody reads it as new.
+- grokBridgePath was not exported from create.js (review 2): the default bridge threw, the catch returned null, and the
+  heal was dead code that every injected test hid. Now exported, and a test reaches the production default
+  (defaultGrokBridge with inTestRun false) and reds without the export.
 - Heal per turn rather than only at birth. Rejected: a one-time migration at board start (a second call site, and it
   would miss a home wiped later).
 

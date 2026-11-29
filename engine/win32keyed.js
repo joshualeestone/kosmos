@@ -304,10 +304,10 @@ function defaultBridge() {
 
 /* The report bridge a grok agent's hooks run: create.js's own path, the one its birth write names (grokBridgePath, the
    STABLE supportDir copy). Null inside a test run, and when it cannot be named: the turn then runs on whatever hook file
-   is already there. */
-function defaultGrokBridge() {
+   is already there. `inTestRun` is a seam, so a test can reach the production default. */
+function defaultGrokBridge(inTestRun) {
   try {
-    if (require('./live-execution').inTestRun()) return null;
+    if ((typeof inTestRun === 'function' ? inTestRun : require('./live-execution').inTestRun)()) return null;
     return require('./create').grokBridgePath();
   } catch { return null; }
 }
@@ -430,5 +430,5 @@ function turnEnv(runner, base, configDir, deps) {
 module.exports = {
   CANON_READS,
   KEYED_RUNNERS, DEFAULT_MODEL, KEY_VAR, GROK_COMPAT_OFF, isKeyedRunner,
-  turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn,
+  turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn, defaultGrokBridge,
 };

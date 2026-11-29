@@ -247,6 +247,15 @@ test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, bac
   assert.equal(fs.readFileSync(file, 'utf8'), before, 'a refused bridge does not rewrite the hook file');
 });
 
+test('kosmos#8348: outside a test run the grok turn names the bridge create.js births the hook with', () => {
+  // A swallowed TypeError here (a missing export) would make the per-turn heal dead code that every injected test hides.
+  const want = require('./create').grokBridgePath();
+  assert.equal(typeof want, 'string');
+  assert.equal(keyed.defaultGrokBridge(() => false), want);
+  assert.ok(want.endsWith(path.join('bin', 'grok-report-bridge.js')), want);
+  assert.equal(keyed.defaultGrokBridge(() => true), null, 'inside a test run it names none');
+});
+
 test('childEnv lets a gemini or grok agent load the kosmos.ps1 shim, as it does codex', () => {
   for (const r of ['gemini', 'grok']) {
     assert.equal(win32launch.childEnv({}, 't', null, null, r).PSExecutionPolicyPreference, 'Bypass', r);
