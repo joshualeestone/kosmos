@@ -3364,6 +3364,7 @@ function setRunnerBin(name, bin, opts) {
   const want = (opts && opts.runner) || 'codex';
   if (job.runner !== want) return { outcome: OUTCOME.REFUSED, because: `${spoken} does not run on ${want}, so its runner was not changed` };
   if (typeof bin !== 'string' || !path.isAbsolute(bin)) return { outcome: OUTCOME.REFUSED, because: 'the runner path is not absolute, so nothing was changed' };
+  // Already there (a retry after a refused restart): nothing to write, and the caller may go on.
   if (job.claude === bin) return { outcome: OUTCOME.CREATED, because: null, unchanged: true };
   const unwritten = rewriteAgentJob(clean, spoken, {
     runnerBin: bin, tmux: job.tmux, model: job.model, configDir: job.configDir, runner: job.runner,

@@ -79,3 +79,9 @@ check (1), no absolute-path check (1).
 - A model chosen outside the job (config.toml, /model in the pane) and a flagged launcher: named in NOT COVERED.
 - The hourly log for the new acts is tested; the test name that claimed more than it proved is renamed; the stale
   tick comment and the server.js "Running agents are not restarted" sentence are corrected.
+
+## Review round 4 decisions (sonnet)
+- A refusal after the job was pointed at the pin now says so in the board line (tested).
+- A Codex started inside the agent's tree mistaken for its own: DEFERRED. The search is breadth-first from the pane
+  (the supervisor's shell), so the agent's own Codex is met before anything it starts, which sits deeper.
+- CODEX_MODEL_MIN coverage: the named weakest premise, unchanged.

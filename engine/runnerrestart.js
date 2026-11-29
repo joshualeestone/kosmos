@@ -441,7 +441,10 @@ async function legacyPassOnce(o) {
       // A restart that never ran beforeSteps could only have brought back the old Codex.
       const restarted = Boolean(r && o.RESTARTED !== undefined && r.outcome === o.RESTARTED && pointed && pointed.ok === true);
       if (restarted) tried.set(key, MAX_TRIES);
-      out.push({ session, act: restarted ? 'restarted' : 'refused', because: (r && r.because) || null });
+      let because = (r && r.because) || null;
+      // Said, so a reader of the board log knows the job was changed although the agent was not restarted.
+      if (!restarted && pointed && pointed.ok === true) because = `${because ? because + '; ' : ''}its launch job now names the pinned Codex`;
+      out.push({ session, act: restarted ? 'restarted' : 'refused', because });
     }
   } catch { /* the next pass tries again */ }
   return out;

@@ -207,6 +207,9 @@ test('a refused restart is tried again up to MAX_TRIES, then left', async () => 
   for (let i = 0; i < rr.MAX_TRIES; i += 1) assert.equal((await rr.legacyPassOnce(o))[0].act, 'refused');
   assert.equal((await rr.legacyPassOnce(o))[0].act, 'tried');
   assert.equal(restarted.length, rr.MAX_TRIES);
+  const { o: o2 } = opts({ restart: async (s, ro) => { ro.beforeSteps(); return { outcome: 'partial', because: 'nope' }; } });
+  await rr.legacyPassOnce(o2);
+  assert.equal((await rr.legacyPassOnce(o2))[0].because, 'nope; its launch job now names the pinned Codex');
 });
 
 test('every model CODEX_MODEL_MIN lists runs on the pinned Codex (a pin moved below a minimum would strand its agents)', () => {
