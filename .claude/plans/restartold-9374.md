@@ -17,7 +17,7 @@ the managed Codex after an upgrade stamp, and a first install beside theirs writ
 3. engine/create.js setRunnerBin(name, bin): rewrites the launch job's runner program through rewriteAgentJob (model,
    account, tmux, runner kept). The sweep calls it before the restart and does not restart if it is refused.
 4. makeTick runs both passes; one restart per tick across both; logs `old-codex restarted|refused`, hourly `unreadable`.
-5. server.js passes modelOf and setRunnerBin = create.plannedModelOf.
+5. server.js passes modelOf = create.plannedModelOf and setRunnerBin = create.setRunnerBin.
 
 ## Decisions
 - Key on the JOB's model, not the card's: it is what the agent runs and what it will start on after the restart.
@@ -67,3 +67,15 @@ check (1), no absolute-path check (1).
 - Table upkeep: a test now asserts every CODEX_MODEL_MIN entry runs on every platform's pin, with a control. It cannot
   remind anyone to ADD a model; that stays the weakest premise.
 - The original sweep's hourly-log key is restored to its old shape.
+
+## Review round 3 decisions (opus)
+- WARNING, real: the repoint ran before remove.restartAsync's own checks (deleting, already restarting), so an agent
+  being deleted could be given a rewritten job. Fixed: restartAsync takes restart()'s beforeSteps (kosmos#8724) and runs
+  it synchronously right after its checks; the sweep repoints there. setModel and the account move are synchronous, so
+  nothing interleaves between the checks and the write. A restart that never ran beforeSteps is not counted as moving
+  the agent. Tested on the real restartAsync (refusal answered, control, busy agent never rewritten).
+- Pre-filtering on the job's runner path: DEFERRED. The job is not the process: after a refused restart the job names
+  the pin while the pane still runs the old Codex, and a job filter would skip exactly those retries.
+- A model chosen outside the job (config.toml, /model in the pane) and a flagged launcher: named in NOT COVERED.
+- The hourly log for the new acts is tested; the test name that claimed more than it proved is renamed; the stale
+  tick comment and the server.js "Running agents are not restarted" sentence are corrected.

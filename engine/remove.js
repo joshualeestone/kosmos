@@ -2834,6 +2834,13 @@ async function restartAsync(name, cause, opts) {
   const busy = busyRefusal(name, { held: false })   // the move that holds it is the one restarting it
     || deletingRefusal(name, 'what is left of this agent is being deleted now, so it was not started');   // kosmos#7835
   if (busy) return busy;
+  /* kosmos#9374: restart's beforeSteps (kosmos#8724) here too, run synchronously right after the checks above, so nothing
+     can run between them and it: the restart sweep points the agent's launch job at the pinned Codex here, and a
+     refusal above never leaves a rewritten job behind. A return other than null/undefined is the answer. */
+  if (opts && typeof opts.beforeSteps === 'function') {
+    const stop = opts.beforeSteps();
+    if (stop) return stop;
+  }
   const clean = create.cleanName(name);
   const cap = asyncRestartCapMs();
   const ctl = { abandoned: false };

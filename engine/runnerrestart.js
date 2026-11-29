@@ -314,7 +314,9 @@ function managedState(runners) {
  *   4. the same holds as passOnce: no shell job under it, not held by an account move, idle at this pass and the
  *      previous one and on a fresh roster, the same process on a fresh process table, a try budget per agent per pin.
  * NOT COVERED: a model that needs a newer Codex than the pin and is not in CODEX_MODEL_MIN is not seen; the table has to
- * grow with the pin. Windows: the tick does not run there (no tmux).
+ * grow with the pin. A model chosen outside the job (the agent's own config.toml, or /model in its pane) is not read,
+ * so such an agent stays refused. A launcher run with a flag before the Codex path (`node --x .../codex`) reads as the
+ * native child, whose version reads null, so it is left alone. Windows: the tick does not run there (no tmux).
  */
 
 /* A JS launcher the npm Codex runs under: `node /opt/homebrew/bin/codex ...` (its shebang), which starts the vendored
@@ -351,6 +353,7 @@ function otherCodexUnderPane(panePid, procs, kids, managedDir) {
  * panes, procs, reread, restart, RESTARTED, tried, max), and:
  *   pinned()            pinnedState() below: { dir, version, bin }, or null to skip the pass
  *   repoint(s, bin)     { ok, because }: points the agent's launch job at bin (create.setRunnerBin); no restart unless ok
+ *   restart(s, opts)    remove.restartAsync, given { beforeSteps }, which runs repoint after the restart's own checks
  *   modelOf(session)    the agent's model id, or null (create.plannedModelOf's id)
  *   versionOf(bin)      the version of the Codex at that path, or null (runners.legacyCodexVersion)
  *   canRun(v, model)    runners.codexCanRun
@@ -424,16 +427,19 @@ async function legacyPassOnce(o) {
       }
       tried.set(key, (tried.get(key) || 0) + 1);
       used += 1;
-      // The job first: without it the restart brings the agent back on the same Codex (see the header).
+      /* The job first: without it the restart brings the agent back on the same Codex (see the header). Run by the
+         restart itself (remove.restartAsync beforeSteps), after its own checks, so an agent being deleted or held is
+         never given a rewritten job. */
       let pointed = null;
-      try { pointed = typeof o.repoint === 'function' ? o.repoint(session, pin.bin) : null; } catch (err) { pointed = { ok: false, because: String((err && err.message) || err) }; }
-      if (!pointed || pointed.ok !== true) {
-        out.push({ session, act: 'refused', because: (pointed && pointed.because) || 'its launch job could not be pointed at the pinned Codex' });
-        continue;
-      }
+      const beforeSteps = () => {
+        try { pointed = typeof o.repoint === 'function' ? o.repoint(session, pin.bin) : null; } catch (err) { pointed = { ok: false, because: String((err && err.message) || err) }; }
+        if (pointed && pointed.ok === true) return null;
+        return { outcome: 'refused', steps: [], because: (pointed && pointed.because) || 'its launch job could not be pointed at the pinned Codex' };
+      };
       let r = null;
-      try { r = await o.restart(session); } catch (err) { r = { outcome: 'partial', because: String((err && err.message) || err) }; }
-      const restarted = r && o.RESTARTED !== undefined && r.outcome === o.RESTARTED;
+      try { r = await o.restart(session, { beforeSteps }); } catch (err) { r = { outcome: 'partial', because: String((err && err.message) || err) }; }
+      // A restart that never ran beforeSteps could only have brought back the old Codex.
+      const restarted = Boolean(r && o.RESTARTED !== undefined && r.outcome === o.RESTARTED && pointed && pointed.ok === true);
       if (restarted) tried.set(key, MAX_TRIES);
       out.push({ session, act: restarted ? 'restarted' : 'refused', because: (r && r.because) || null });
     }
@@ -484,7 +490,7 @@ function makeTick(d) {
     if (!ok) return [];
     running = true;
     try {
-      // No Codex card of ours, or no proved upgrade to a different version: nothing to read the process table for.
+      // No Codex card of ours, or neither a proved upgrade nor a managed Codex in place: nothing to read the tables for.
       let cards = null;
       try { cards = d.roster(); } catch { cards = null; }
       if (!hasCodexAgent(cards)) { seenIdle.clear(); seenLegacy.clear(); return []; }
@@ -533,7 +539,7 @@ function makeTick(d) {
             const w = typeof d.setRunnerBin === 'function' ? d.setRunnerBin(session, bin) : null;
             return { ok: Boolean(w && w.outcome === 'created'), because: (w && w.because) || null };
           },
-          restart: (session) => d.removal.restartAsync(session, 'restart'),
+          restart: (session, ro) => d.removal.restartAsync(session, 'restart', ro),
           RESTARTED: d.removal.OUTCOME.RESTARTED,
           max: spent ? 0 : MAX_PER_PASS,
         });

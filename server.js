@@ -31147,7 +31147,7 @@ function start(port = PORT) {
          not only new installs (before this, nothing ever upgraded one: the user who asked for gpt-6-astra would have
          kept 0.149.1). An older Codex the person installed gets the pin installed beside it, only while the board
          has a Codex agent of ours; a Kosmos agent created on their Codex keeps it (its launch job names it) unless the
-         restart sweep below moves it. Running agents are not restarted; a new launch gets the new version (on the Mac one already
+         restart sweep below moves it. This sweep restarts no running agent; a new launch gets the new version (on the Mac one already
          running reads its side files from the new tree, see runners.install; on Windows the swap waits until none
          runs). Gated like the sweeps here: inert under `node --test` and before the live-execution opt-in; operator brake
          AGENT_WORKFORCE_RUNNER_UPGRADE_OFF=1. First look two minutes after start, then every 30 minutes; install() joins

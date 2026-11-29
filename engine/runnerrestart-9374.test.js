@@ -85,7 +85,8 @@ function opts(over = {}) {
     panes: () => w.panes,
     procs: () => w.procs,
     reread: async () => ({ panes: w.panes, procs: w.procs }),
-    restart: async (s) => { restarted.push(s); return { outcome: 'restarted' }; },
+    // As remove.restartAsync: beforeSteps runs after its checks, and a refusal from it is the answer.
+    restart: async (s, ro) => { const stop = ro && ro.beforeSteps ? ro.beforeSteps() : null; if (stop) return stop; restarted.push(s); return { outcome: 'restarted' }; },
     RESTARTED: 'restarted',
   }, over);
   return { o, restarted, repointed };
@@ -178,6 +179,12 @@ test('a card gone busy on the fresh read, live execution off, a move holding it,
   assert.deepEqual(changed.restarted, []);
 });
 
+test('a restart that never ran beforeSteps is not counted as moving the agent', async () => {
+  const { o, restarted } = opts({ restart: async (s) => { restarted.push(s); return { outcome: 'restarted' }; } });
+  const acts = await twice(o);
+  assert.equal(acts[0].act, 'refused');
+});
+
 test('a launch job that cannot be pointed at the pin is not restarted (the restart would bring back the same Codex)', async () => {
   for (const repoint of [() => ({ ok: false, because: 'no job' }), () => { throw new Error('boom'); }, undefined]) {
     const { o, restarted } = opts({ repoint });
@@ -188,14 +195,14 @@ test('a launch job that cannot be pointed at the pin is not restarted (the resta
   }
 });
 
-test('the two sweeps keep their own tries: a spent old-Codex budget does not stop the upgrade pass', async () => {
+test('the two sweeps keep their own tries: this pass records its tries under its own key', async () => {
   const { o } = opts();
   await twice(o);
   assert.ok([...o.tried.keys()].every((k) => k.startsWith('old-codex\t')), [...o.tried.keys()].join(','));
 });
 
 test('a refused restart is tried again up to MAX_TRIES, then left', async () => {
-  const { o, restarted } = opts({ restart: async (s) => { restarted.push(s); return { outcome: 'partial', because: 'nope' }; } });
+  const { o, restarted } = opts({ restart: async (s, ro) => { ro.beforeSteps(); restarted.push(s); return { outcome: 'partial', because: 'nope' }; } });
   await rr.legacyPassOnce(o);
   for (let i = 0; i < rr.MAX_TRIES; i += 1) assert.equal((await rr.legacyPassOnce(o))[0].act, 'refused');
   assert.equal((await rr.legacyPassOnce(o))[0].act, 'tried');
@@ -272,7 +279,7 @@ function tickWith(model, launcher, over = {}) {
     isIdle: idle,
     modelOf: () => (model ? { id: model, isDefault: false } : null),   // create.plannedModelOf: a Codex job with no model is null
     runners: fakeRunners(),
-    removal: { restartAsync: async (s) => { restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+    removal: { restartAsync: async (s, cause, ro) => { const stop = ro && ro.beforeSteps ? ro.beforeSteps() : null; if (stop) return stop; restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
     setRunnerBin: () => ({ outcome: 'created', because: null }),
     allowed: () => true,
     platform: 'darwin',
@@ -322,7 +329,7 @@ test('the tick spends ONE restart across both passes: an upgrade-sweep restart l
     isIdle: idle,
     modelOf: () => ({ id: 'gpt-6-astra', isDefault: false }),
     runners: fakeRunners({ upgradeStamp: () => ({ from: '0.149.1', to: '0.169.0', at: Date.now() - 10 * 60 * 1000 }) }),
-    removal: { restartAsync: async (s) => { restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+    removal: { restartAsync: async (s, cause, ro) => { const stop = ro && ro.beforeSteps ? ro.beforeSteps() : null; if (stop) return stop; restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
     setRunnerBin: () => ({ outcome: 'created', because: null }),
     allowed: () => true, platform: 'darwin', tmuxBin: 'tmux', write: () => {}, warn: () => {},
   });
@@ -378,9 +385,50 @@ test('the tick end to end: the restarted agent\'s launch job names the pinned Co
   codexJob(name, NPM, 'gpt-6-astra');
   const t = tickWith('gpt-6-astra', npmTree('0.149.1'), {
     setRunnerBin: (s, bin) => create.setRunnerBin(s, bin, { platform: process.platform }),
-    removal: { restartAsync: async (s) => { t.restarted.push([s, create.readJob(s).claude]); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+    removal: { restartAsync: async (s, cause, ro) => { const stop = ro.beforeSteps(); if (stop) return stop; t.restarted.push([s, create.readJob(s).claude]); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
   });
   await t.tick(); await t.tick();
   const pinned = path.join(SANDBOX, 'managed', 'openai', 'codex');
   assert.deepEqual(t.restarted, [[name, pinned]], 'at the restart, the job already names the pinned Codex');
+});
+
+/* remove.restartAsync's beforeSteps: run once the restart is allowed, never for an agent it refuses. Dry run, and the
+   async command seam answers nothing real. */
+const remove = require('./remove');
+test('remove.restartAsync runs beforeSteps after its checks, and a refusal from it is the answer', async () => {
+  remove.setDryRun(true);
+  try {
+    let ran = 0;
+    const stop = { outcome: 'refused', steps: [], because: 'stopped by beforeSteps' };
+    const r = await remove.restartAsync('rr9374-bs', 'restart', { beforeSteps: () => { ran += 1; return stop; } });
+    assert.equal(ran, 1);
+    assert.equal(r, stop);
+    // CONTROL: a null answer lets the restart go on (dry run), and it is not the stop.
+    let ran2 = 0;
+    const r2 = await remove.restartAsync('rr9374-bs', 'restart', { beforeSteps: () => { ran2 += 1; return null; } });
+    assert.equal(ran2, 1);
+    assert.notEqual(r2, stop);
+    // An agent already restarting is refused BEFORE beforeSteps: nothing is rewritten for it.
+    let release;
+    remove.setAsyncRunner(() => new Promise((res) => { release = () => res({ ok: true, stdout: '' }); }));
+    const first = remove.restartAsync('rr9374-busy', 'restart');
+    let ran3 = 0;
+    const busy = await remove.restartAsync('rr9374-busy', 'restart', { beforeSteps: () => { ran3 += 1; return null; } });
+    assert.equal(busy.outcome, 'refused', JSON.stringify(busy));
+    assert.equal(ran3, 0);
+    if (release) release();
+    remove.setAsyncRunner(null);
+    await Promise.race([first, new Promise((res) => setTimeout(res, 2000))]);
+  } finally { remove.setAsyncRunner(null); }   // dry run stays on: this file is its own process
+});
+
+test('the tick logs a stuck agent it cannot help once an hour, not every minute', async () => {
+  const t = tickWith('gpt-6-astra', npmTree('0.149.1'), { runners: fakeRunners({ legacyCodexVersion: () => null }) });
+  for (let i = 0; i < 3; i += 1) await t.tick();
+  const said = t.lines.filter((l) => l.includes('old-codex unreadable'));
+  assert.equal(said.length, 1, t.lines.join(''));
+  assert.deepEqual(t.restarted, []);
+  const p = tickWith('gpt-6-astra', npmTree('0.149.1'), { runners: fakeRunners({ installedVersion: () => '0.150.0' }) });
+  for (let i = 0; i < 3; i += 1) await p.tick();
+  assert.equal(p.lines.filter((l) => l.includes('old-codex pin-too-old')).length, 1, p.lines.join(''));
 });
