@@ -26,9 +26,9 @@ nlink 1, and an empty-file swap seen everywhere.
   most one line per file and outcome per 10 minutes, the next line counting what was held back; entries past their
   window are dropped once the map passes 256; a clock stepped back logs at once. refuseFollowedLink returns which rule
   fired (`why`), and each refusal error carries it; the planted (#9307) refusal too.
-- Tests: each rule (gone, not a file, two links, another file, planted), a refusal then a success, the throttle, a saved
-  line then a failure, two same-named files, a flush error, a last attempt failing ENOSPC. Measured: mutating a reason,
-  the throttle, the success line, the flush line, the last-attempt reason, or the key (no outcome, base name only) each
+- Tests: each of the six rules (gone, a link, not a file, two links, another file, planted), a refusal then a success, the throttle, a saved
+  line then a failure, two same-named files, a flush error, a last attempt failing ENOSPC, a clock stepped back. Measured: mutating a reason (the link one included),
+  the throttle, the success line, the flush line, the last-attempt reason, the clock-back branch, or the key (no outcome, base name only) each
   turns a test red. Reasoned, not measured: that the board's stderr reaches board.log and its diagnostics ring.
 - Base names (review 2): review 1 read the callers' file names (fixed names, hashes, date-and-install names); none
   carries a secret. A future caller naming a file after a secret would put it in this line; the doc says base name.

@@ -1295,6 +1295,7 @@ test('kosmos#9308: an ordinary save logs nothing', (t) => {
 
 for (const [name, opts, why] of [
   ['gone', { after: (tmp) => fs.unlinkSync(tmp) }, 'the temp name is gone'],
+  ['a link', { after: (tmp) => { fs.unlinkSync(tmp); fs.symlinkSync(fresh('elsewhere9308'), tmp); } }, 'the temp name is a link'],
   ['not a file', { after: (tmp) => { fs.unlinkSync(tmp); fs.mkdirSync(tmp); } }, 'the temp name is not a regular file'],
   ['two links', { after: (tmp) => fs.linkSync(tmp, tmp + '.second') }, 'the temp has more than one hard link'],
   ['another file', { after: (tmp) => { fs.writeFileSync(tmp + '.other', ''); fs.renameSync(tmp + '.other', tmp); } }, 'the temp name is another file than the one opened'],
@@ -1303,7 +1304,7 @@ for (const [name, opts, why] of [
   test(`kosmos#9308: a save whose every temp is refused (${name}) logs one line naming that rule`, (t) => {
     const dir = fresh('folder9308' + name.replace(/ /g, ''));
     fs.mkdirSync(dir);
-    const base = `config9308-${name.replace(/ /g, '')}.json`;   // its own name: the throttle is per base name
+    const base = `config9308-${name.replace(/ /g, '')}.json`;   // its own name, so each case's line is told apart
     const file = path.join(dir, base);
     fs.writeFileSync(file, 'old config');
     t.after(() => { for (const f of fs.readdirSync(dir)) if (f !== base) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); });
@@ -1339,9 +1340,10 @@ test('kosmos#9308: one file logs at most once per ten minutes, and the next line
   once(); clock += 60 * 1000; once(); clock += 60 * 1000; once();
   assert.equal(log.lines().length, 1, 'three refusals in two minutes wrote more than one line: ' + JSON.stringify(log.lines()));
   clock += 10 * 60 * 1000; once();
+  clock -= 60 * 1000; once();   // a clock stepped back: logged at once, not silenced until it catches up
   log.stop(); Date.now = realNow;
   const lines = log.lines();
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 3, JSON.stringify(lines));
   assert.match(lines[1], /; 2 more such saves of this file since the last line \(kosmos#9308\)$/);
 });
 

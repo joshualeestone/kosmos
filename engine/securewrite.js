@@ -279,8 +279,10 @@ function logRefusals(file, whys, ended, failed) {
     if (seen && now >= seen.at && now - seen.at < REFUSAL_LOG_EVERY_MS) { seen.held += 1; return; }   // a clock stepped back: log
     const held = seen && seen.held ? `; ${seen.held} more such save${seen.held === 1 ? '' : 's'} of this file since the last line` : '';
     refusalLogged.set(key, { at: now, held: 0 });
-    if (refusalLogged.size > 256) {   // a long-running board: drop entries past their window
-      for (const [k, v] of refusalLogged) if (!(now >= v.at && now - v.at < REFUSAL_LOG_EVERY_MS) && k !== key) refusalLogged.delete(k);
+    /* A long-running board: past 256 entries, drop those past their window that hold back nothing (one still holding a
+       count keeps it for that file's next line). The map stays bounded by the files refused within one window. */
+    if (refusalLogged.size > 256) {
+      for (const [k, v] of refusalLogged) if (!(now >= v.at && now - v.at < REFUSAL_LOG_EVERY_MS) && !v.held && k !== key) refusalLogged.delete(k);
     }
     console.error(`securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${base} (${whys.join('; ')}), and ${ended}${held} (kosmos#9308)`);
   } catch { /* best effort */ }
