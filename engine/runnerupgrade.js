@@ -4,7 +4,7 @@
  * engine/runners.js's pin (resolveBin's `stale`) is replaced in the background, so a pin bump reaches computers that
  * already have Codex, not only new installs. server.js runs one tick two minutes after start, then every 30 minutes.
  * A Codex the person installed themselves (Homebrew or npm) that is older than the pin is stale too. Only when the
- * board has a Codex agent of ours (d.codexAgents; a stopped one counts) does this tick download Kosmos's own pinned copy beside it, without
+ * board has a Codex agent of ours (d.codexAgents) does this tick download Kosmos's own pinned copy beside it, without
  * asking, as it does for an upgrade; theirs is left alone (runners.resolveBin and install say how).
  *
  * RULES, each tested in engine/runnerupgrade-8593.test.js:

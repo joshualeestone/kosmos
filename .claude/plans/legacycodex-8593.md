@@ -82,6 +82,14 @@ managed condition on `upgrading` -> 1 red.
 - A Codex the person installed is stale only where the pinned build can run (manifest arch equals
   this process's arch). Measured: manifestFor('openai','darwin','x64') answers the arm64 build, so on
   an x64 node (Rosetta) install() would refuse and the sweep would fail three times a run.
-- A stopped Codex agent counts for the sweep gate (stated in runnerupgrade.js).
 - The 50 ms wait in the download-time test is the pattern the managed-upgrade test already uses; it
   fails loudly (null is not false), never falsely green. Kept.
+
+## Review round 6 decisions
+- Round 5 wrote that a stopped Codex agent counts for the sweep gate. False: safeRoster() is the
+  live snapshot, which lists no stopped agents, and a paneless card has runner null. Claim deleted
+  (header and plan). Behaviour kept: a Mac whose Codex agents are all stopped gets the pin at the
+  first tick after one runs.
+- On a fresh Mac the gate makes "agent first, pin later" the normal order (the first Codex agent
+  starts on their old Codex; the pin lands within 30 minutes). Added to kosmos#9374, whose restart
+  closes both this and the switched-before-install case.

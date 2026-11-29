@@ -350,7 +350,7 @@ const GROK_LINUX = Object.freeze(Object.assign(Object.create(null), {
  *
  * On win32 the openai entry is the darwin one with the Windows build's url,
  * integrity, binary path and size laid over it (the name is shared; the version is the
- * Windows entry's own, 0.149.1, since the Mac and Linux pin moved to 0.169.0 in kosmos#8593). A Windows CPU with no published build (ia32) gets the
+ * Windows entry's own). A Windows CPU with no published build (ia32) gets the
  * x64 entry, so install()'s arch guard refuses it BY NAME before a byte moves,
  * exactly as an Intel Mac is refused against the arm64 pin.
  * `platform`/`arch` default to this process; they are parameters so the win32
@@ -1164,8 +1164,8 @@ function resolveBin(provider, opts) {
        switched to gpt-6-astra ran Homebrew's 0.149.1 and every turn was refused ("requires a newer version of
        Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
        installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
-       Codex is never touched; install() reads `managed: false` and sets nothing aside, restores nothing and writes
-       no upgrade stamp. So Connect's install, too, downloads the pin on such a computer rather than answering
+       Codex is never touched; install() reads `managed: false`, so nothing of theirs is set aside or restored, and
+       it writes no upgrade stamp. So Connect's install, too, downloads the pin on such a computer rather than answering
        "installed". In practice a Mac: Linux reaches this loop, but the path checked is Homebrew's Mac one. */
     // Only where the pinned build can run: install() refuses another CPU's build, and theirs would then read stale forever.
     if (c !== managed && plat !== 'win32' && (!mf.arch || mf.arch === ((opts && opts.arch) || process.arch))) {
