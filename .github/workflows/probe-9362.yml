@@ -1,4 +1,4 @@
-# NEVER MERGE: kosmos#9362 probe. Runs the #9139 twenty-writer arm in a loop on Linux, idle and under CPU load.
+# NEVER MERGE: kosmos#9362 probe 2. What bash 5 on Linux does when a fork fails.
 name: probe-9362
 on:
   push:
@@ -6,18 +6,15 @@ on:
 permissions:
   contents: read
 jobs:
-  repro:
+  forkfail:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - name: idle, 50 runs
-        run: bash tools/repro-9362.sh "$PWD/tools/lib/cut-guard.sh" 50 "$RUNNER_TEMP/idle" | grep -E "missing=\[[^]]|LOST|left=\[[^]]" || true
-      - name: loaded, 50 runs (two busy loops per CPU)
+      - name: bash version
+        run: bash --version | head -1
+      - name: a failed fork in a substitution, an external command and a subshell
         run: |
-          nproc; pids=""; for i in $(seq 1 $(( $(nproc) * 2 ))); do yes > /dev/null & pids="$pids $!"; done
-          bash tools/repro-9362.sh "$PWD/tools/lib/cut-guard.sh" 50 "$RUNNER_TEMP/load" | grep -E "missing=\[[^]]|LOST|left=\[[^]]" || true
-          for p in $pids; do kill "$p"; done
-      - name: keep a lost run's files
-        if: always()
-        run: for d in "$RUNNER_TEMP"/idle/run* "$RUNNER_TEMP"/load/run*; do n=$(grep -c '^E w' "$d/beside-runs.log"); [ "$n" = 300 ] || { echo "== $d ($n)"; ls -la "$d"; tail -40 "$d/beside-runs.log"; }; done
+          bash -c 'ulimit -u 1 || { echo "cannot set"; exit 0; }; x="$(echo hi)" || echo "subst failed, caught"; echo "after subst"; /bin/echo ext || echo "ext failed, caught"; echo "end"' ; echo "script rc=$?"
+      - name: a writer subshell that hits a failed fork, as wait sees it
+        run: |
+          bash -c '( ulimit -u 1; for i in 1 2 3; do echo "line $i"; x="$(echo $i)"; done; echo "writer finished" ) & p=$!; wait "$p"; echo "wait rc=$?"; echo "parent goes on"'
