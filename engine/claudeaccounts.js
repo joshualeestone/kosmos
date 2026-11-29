@@ -134,7 +134,7 @@ async function checkLive(dir) {
 /**
  * Write the raw key to the account's mode-600 file. Atomic (temp + rename, through
  * securewrite.writeSecret, which flushes before the rename and sets 0600 before the
- * bytes land) and WITHOUT a trailing newline, so `apiKeyHelper` (which cats it) hands
+ * bytes land) and WITHOUT a trailing newline, so `apiKeyHelper` (which prints it) hands
  * Claude Code exactly the key.
  */
 function storeKey(dir, key) {
@@ -195,16 +195,49 @@ function apiKeyHelperCommand(dir, opts) {
  * kosmos#9277: an account Kosmos set up on Windows before that fix carries the POSIX
  * `cat` helper, which gives it no key there. Rewrite exactly that string (the one
  * Kosmos wrote) to the Windows form; any other helper is the person's own and stays.
- * Off Windows nothing changes. Returns { rewired }.
+ * The read, compare and write hold the settings file's lock, the one an agent launch
+ * takes to write its bypass consent there (engine/trust.js), so neither write loses
+ * the other's. Off Windows nothing changes. Returns { rewired, busy?, lookalike? }:
+ * busy when the lock was held, lookalike when the helper reads like Kosmos's cat of
+ * a key file but names another spelling of the folder, so it was left alone.
  */
 function rewireStaleHelper(settingsPath, dir, opts) {
   const plat = (opts && opts.platform) || process.platform;
   if (plat !== 'win32') return { rewired: false };
-  let obj;
-  try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.apiKeyHelper !== posixHelperCommand(dir)) return { rewired: false };
-  wireApiKeyHelper(settingsPath, dir, { platform: plat });
-  return { rewired: true };
+  if (!fs.existsSync(settingsPath)) return { rewired: false };
+  const r = require('./filelock').withFileLock(settingsPath, () => {
+    let obj;
+    try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { rewired: false };
+    const got = obj.apiKeyHelper;
+    if (got !== posixHelperCommand(dir)) {
+      const lookalike = typeof got === 'string' && got.startsWith("cat '") && got.endsWith(KEY_BASENAME + "'");
+      return lookalike ? { rewired: false, lookalike: true } : { rewired: false };
+    }
+    obj.apiKeyHelper = apiKeyHelperCommand(dir, { platform: plat });
+    writeSettings(settingsPath, obj);
+    return { rewired: true };
+  }, { waitMs: (opts && Number.isFinite(opts.waitMs)) ? opts.waitMs : undefined });
+  return r.ok ? r.value : { rewired: false, busy: true };
+}
+
+/**
+ * kosmos#9277: rewireStaleHelper over the API-key accounts of an accounts.list()
+ * answer (rows with apiKey true). Returns { rewired: [label], busy, lookalike }:
+ * the labels rewritten, and how many were left because the lock was held or the
+ * helper only looked like Kosmos's. One account's failure leaves the rest.
+ */
+function rewireAllStale(rows, opts) {
+  const out = { rewired: [], busy: 0, lookalike: 0 };
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || row.apiKey !== true || typeof row.dir !== 'string') continue;
+    let r;
+    try { r = rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir, opts); } catch { continue; }
+    if (r.rewired) out.rewired.push(row.label || path.basename(row.dir));
+    if (r.busy) out.busy += 1;
+    if (r.lookalike) out.lookalike += 1;
+  }
+  return out;
 }
 
 /* #5434: save settings.json through the shared writer, so it is flushed to disk before the rename
@@ -262,5 +295,5 @@ function unwireApiKeyHelper(settingsPath) {
 
 module.exports = {
   STATE, KEY_BASENAME, keyFile, keyProblem, setFetcher, askModels, validateLive,
-  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper,
+  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper, rewireAllStale,
 };

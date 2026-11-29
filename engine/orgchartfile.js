@@ -590,7 +590,7 @@ function claudeArgs(keyHelper) {
     '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(SCHEMA)];
 }
 
-/* #7741: the key helper of the account in `dir`, only when it is the exact command Kosmos wrote there (it cats the
+/* #7741: the key helper of the account in `dir`, only when it is the exact command Kosmos wrote there (it prints the
    account's own key file). Anything else in that field is a command the person put in their settings, and this run
    loads none of those: such an account fails the read as it always has, rather than running that command here. */
 function keyHelperFor(dir) {

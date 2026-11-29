@@ -58,7 +58,7 @@ test('storeKey writes mode 0600 without a trailing newline, and readKey round-tr
   ca.storeKey(dir, '  sk-ant-secret-123  ');
   const mode = fs.statSync(ca.keyFile(dir)).mode & 0o777;
   assert.equal(mode, 0o600, 'the key file must be owner-only (0600)');
-  assert.equal(fs.readFileSync(ca.keyFile(dir), 'utf8'), 'sk-ant-secret-123', 'stored trimmed, no trailing newline, so apiKeyHelper cats exactly the key');
+  assert.equal(fs.readFileSync(ca.keyFile(dir), 'utf8'), 'sk-ant-secret-123', 'stored trimmed, no trailing newline, so apiKeyHelper prints exactly the key');
 });
 
 test('apiKeyHelperCommand is shell-safe against a home path with metacharacters, and resolves to exactly the key', { skip: NO_QUOTE_IN_NAME }, () => {
@@ -81,7 +81,7 @@ test('kosmos#9277: the helper is cat in single quotes off Windows and cmd type i
   assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'darwin' }), "cat '" + file + "'");
   assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'linux' }), "cat '" + file + "'");
   assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'win32' }), 'type "' + file + '"');
-  assert.equal(ca.apiKeyHelperCommand(dir), ca.apiKeyHelperCommand(dir, { platform: process.platform }), 'CONTROL: the default is this platform');
+  assert.equal(ca.apiKeyHelperCommand(dir), process.platform === 'win32' ? 'type "' + file + '"' : "cat '" + file + "'", 'the default is this platform\'s form');
 });
 
 test('kosmos#9277: on this platform the helper, run through the default shell, prints exactly the key from a folder with a space and an ampersand', () => {
@@ -94,6 +94,9 @@ test('kosmos#9277: on this platform the helper, run through the default shell, p
   if (process.platform === 'win32') {
     const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
     env[key] = String(env[key] || '').split(';').filter((p) => !/[\\/]git[\\/]/i.test(p)).join(';');
+    // If some other cat.exe is still on PATH (msys64, Cygwin), the old cat form would pass here: say so rather than pass.
+    const where = require('node:child_process').spawnSync('where', ['cat'], { env, encoding: 'utf8' });
+    assert.notEqual(where.status, 0, 'a cat.exe is still on PATH, so this arm cannot tell the forms apart: ' + String(where.stdout).trim());
   }
   const out = require('node:child_process').execSync(ca.apiKeyHelperCommand(dir), { encoding: 'utf8', cwd: SANDBOX, env });
   assert.equal(out, 'sk-ant-9277-key');
@@ -115,10 +118,42 @@ test('kosmos#9277: rewireStaleHelper turns only the old Kosmos cat helper into t
   fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: 'my-vault get claude' }));
   assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, 'my-vault get claude');
+  // The old cat of a key file under ANOTHER spelling of the folder is left alone, and said to look like Kosmos's.
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: "cat '" + nodePath.join(dir.toUpperCase(), '.kosmos-claude-apikey') + "'" }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false, lookalike: true });
+  // A held lock (an agent launch writing its bypass consent) is answered busy, and the file is not written.
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: posix }));
+  fs.mkdirSync(settings + '.lock');
+  try {
+    assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32', waitMs: 0 }), { rewired: false, busy: true });
+    assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, posix);
+  } finally { fs.rmdirSync(settings + '.lock'); }
   // No settings file: nothing to rewrite, and none is made.
   const bare = freshDir('rewire9277b');
   assert.deepEqual(ca.rewireStaleHelper(nodePath.join(bare, 'settings.json'), bare, { platform: 'win32' }), { rewired: false });
   assert.equal(fs.existsSync(nodePath.join(bare, 'settings.json')), false);
+});
+
+test('kosmos#9277: rewireAllStale rewrites the API-key rows of an accounts.list() answer and counts what it left', () => {
+  const stale = freshDir('all9277a');
+  const theirs = freshDir('all9277b');
+  const sub = freshDir('all9277c');
+  const put = (d, helper) => fs.writeFileSync(nodePath.join(d, 'settings.json'), JSON.stringify({ apiKeyHelper: helper }));
+  put(stale, ca.apiKeyHelperCommand(stale, { platform: 'linux' }));
+  put(theirs, 'my-vault get claude');
+  put(sub, ca.apiKeyHelperCommand(sub, { platform: 'linux' }));   // a subscription row: not an API-key account
+  const rows = [
+    { dir: stale, label: 'work', apiKey: true },
+    { dir: theirs, label: 'own', apiKey: true },
+    { dir: sub, label: 'sub', apiKey: false },
+    null,
+  ];
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'linux' }), { rewired: [], busy: 0, lookalike: 0 }, 'off Windows nothing');
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'win32' }), { rewired: ['work'], busy: 0, lookalike: 0 });
+  assert.equal(JSON.parse(fs.readFileSync(nodePath.join(stale, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(stale, { platform: 'win32' }));
+  assert.equal(JSON.parse(fs.readFileSync(nodePath.join(theirs, 'settings.json'), 'utf8')).apiKeyHelper, 'my-vault get claude');
+  assert.equal(JSON.parse(fs.readFileSync(nodePath.join(sub, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(sub, { platform: 'linux' }), 'a row that is not an API-key account is left');
+  assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0, lookalike: 0 });
 });
 
 test('wireApiKeyHelper on a non-object settings.json replaces it with a fresh one carrying only the pointer', () => {
@@ -132,7 +167,7 @@ test('wireApiKeyHelper on a non-object settings.json replaces it with a fresh on
   assert.equal(obj.apiKeyHelper, ca.apiKeyHelperCommand(dir), 'the fresh object carries the pointer');
 });
 
-test('the raw key is NEVER written into settings.json: wireApiKeyHelper stores only the cat-the-file POINTER', () => {
+test('the raw key is NEVER written into settings.json: wireApiKeyHelper stores only the print-the-file POINTER', () => {
   const dir = freshDir('wire1');
   const settings = nodePath.join(dir, 'settings.json');
   fs.writeFileSync(settings, JSON.stringify({ hooks: { SessionStart: [] } }, null, 2));

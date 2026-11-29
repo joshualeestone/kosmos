@@ -32361,17 +32361,13 @@ if (require.main === module) {
   wireDefaultHooksTry(5);
   /* kosmos#9277: a Claude API-key account Kosmos set up on Windows before the fix carries the POSIX `cat` key helper,
      which cmd.exe cannot run, so its agents get no key. Rewrite exactly that helper to the Windows form, once per
-     start; a helper the person wrote stays. Never stops the board. */
+     start (engine/claudeaccounts.js rewireAllStale); a helper the person wrote stays. Never stops the board. */
   if (process.platform === 'win32') {
     try {
-      for (const row of accounts.list()) {
-        if (row.apiKey !== true) continue;
-        try {
-          if (claudeAccounts.rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir).rewired) {
-            process.stdout.write('key helper: rewrote ' + (row.label || 'an account') + ' for Windows\n');
-          }
-        } catch { /* one account's failure leaves the rest */ }
-      }
+      const fixed = claudeAccounts.rewireAllStale(accounts.list());
+      if (fixed.rewired.length) process.stdout.write('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows\n');
+      if (fixed.busy) process.stdout.write('key helper: ' + fixed.busy + ' API-key account(s) were busy; the next start tries again\n');
+      if (fixed.lookalike) process.stdout.write('key helper: ' + fixed.lookalike + ' API-key account(s) have a cat key helper for another folder spelling; left as they are\n');
     } catch { /* never stops the board */ }
   }
   try { require('./engine/undo').sweep(); } catch { /* #5153 slice 4: copies past their days go; never stops the board */ }
