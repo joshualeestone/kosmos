@@ -7722,6 +7722,8 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
 .pj-replying-x { font: inherit; font-size: 1rem; line-height: 1; border: 0; background: none; color: var(--k-ink-2); cursor: pointer; padding: 0; min-width: 24px; min-height: 24px; border-radius: 4px; }
 .msg-replyto { display: block; max-width: 100%; margin: 0 0 4px; padding: 2px 8px; border: 0; border-left: 2px solid currentColor; background: none; font: inherit; font-size: .75rem; text-align: left; color: inherit; cursor: pointer; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msg-replyto.gone { cursor: default; font-style: italic; }
+/* kosmos#9424: the other posts a combined reply answers, under the first one's header, quieter than it. */
+.msg-alsoans { display: block; margin: 2px 0 2px; font-size: 0.85em; opacity: 0.75; }
 .msg-flash .msg-bd { outline: 2px solid var(--gold-deep); outline-offset: 2px; transition: outline-color .3s; }
 @media (prefers-reduced-motion: reduce) { .msg-flash .msg-bd { transition: none; } }
 .rxn-more { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
@@ -84971,6 +84973,20 @@ function pjRoomRow(m, p, hideHeader) {
         && !(typeof PJ_ARCH !== 'undefined' && pjArchShowing())
       ? '<span class="msg-replyto gone">Original message may be in the archive</span>'
       : '<span class="msg-replyto gone">Original message unavailable</span>';
+  }
+  /* kosmos#9424: a reply that answers several posts at once (kosmos#9422, `alsoAnswers`: the OTHER ids, never replyTo)
+     names each of them too, so a question answered second or third does not look unanswered. Each one is the same
+     jump as the first; one that is not among the rows drawn here is counted, never a dead link. */
+  const alsoIds = Array.isArray(m.alsoAnswers)
+    ? [...new Set(m.alsoAnswers.filter((x) => typeof x === 'string' && /^m\d+$/.test(x) && x !== m.replyTo))] : [];
+  if (alsoIds.length) {
+    const here = alsoIds.map((id) => [id, origOf(id)]).filter(([, o]) => o);
+    const away = alsoIds.length - here.length;
+    replyEl += '<span class="msg-alsoans">Also answers' + (here.length ? ':' : '') + '</span>'
+      + here.map(([id, o]) => '<button type="button" class="msg-replyto msg-also" data-jump="' + esc(id) + '" aria-label="'
+        + esc(pjReplyWho(p, o) + ': ' + pjReplyGist(o, pjReplyWho(p, o)) + ', also answered here. Go to it') + '">'
+        + '<b>' + esc(pjReplyWho(p, o)) + ':</b> ' + esc(pjReplyGist(o, pjReplyWho(p, o))) + '</button>').join('')
+      + (away ? '<span class="msg-replyto gone">' + (here.length ? 'and ' : '') + away + ' more not shown here</span>' : '');
   }
   // kosmos#7365 slice 3: a row from the archive (a search's whole-room read marks them) says so beside its time.
   // Not inside the archive view, where every row is archived and the header already says so (review 2).
