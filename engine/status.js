@@ -708,16 +708,14 @@ function tmuxRepick() {
 }
 /**
  * kosmos#9343: `bin` with the home folder said as ~ (or `bin` unchanged, or 'tmux' when there is none). The home folder
- * ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too. On `platform` win32 the prefix is
- * compared in any letter case and with / and \ alike (C:/Users/x/... is the same folder); only the prefix is folded,
- * so the cut always lands at the home's own end. The backslash arm also applies elsewhere, where it hides the name in a
- * file literally called x\foo: it errs toward hiding. Not covered: a short 8.3 spelling of the home (RUNNER~1).
- * `platform` is a parameter so the tests drive the Windows arm on every host.
+ * ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too. The prefix is compared in any
+ * letter case on win32 and darwin, whose folders usually ignore it, and with / and \ alike on win32; only the prefix is
+ * folded, so the cut always lands at the home's own end. Not covered: a short 8.3 spelling of the home (RUNNER~1).
+ * `platform` is a parameter so the tests drive each platform's arm on every host.
  */
 function homeAsTilde(bin, home, platform) {
-  const sameFolder = (a, b) => (platform === 'win32'
-    ? a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase() : a === b);
-  const under = Boolean(bin && home && bin.length > home.length && sameFolder(bin.slice(0, home.length), home)
+  const fold = (p) => (platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : platform === 'darwin' ? p.toLowerCase() : p);
+  const under = Boolean(bin && home && bin.length > home.length && fold(bin.slice(0, home.length)) === fold(home)
     && (bin[home.length] === '/' || bin[home.length] === '\\'));
   return under ? '~' + bin.slice(home.length) : (bin || 'tmux');
 }

@@ -6702,15 +6702,15 @@ test('#2955: the wall\'s detail line shows the home folder as ~ (no user name on
   assert.match(said, /\(~[\\/]\.local[\\/]share[\\/]kosmos[\\/]tmux[\\/]bin[\\/]tmux\)/);
   assert.ok(!said.includes(home), 'the home folder (and the user name in it) reached the detail line');
 });
-test('kosmos#9343: homeAsTilde on win32, from any host: any letter case and / for \\ are the same home, a sibling is not', () => {
+test('kosmos#9343: homeAsTilde, from any host: letter case on win32 and darwin, / for \\ on win32, a sibling never', () => {
   const { homeAsTilde } = require('./status');
   const home = 'C:\\Users\\Runner';
   assert.equal(homeAsTilde(home + '\\tmux', home, 'win32'), '~\\tmux');
   assert.equal(homeAsTilde('c:\\users\\runner\\tmux', home, 'win32'), '~\\tmux', 'another letter case kept the user name');
   assert.equal(homeAsTilde('C:/Users/Runner/tmux', home, 'win32'), '~/tmux', 'a home spelled with / kept the user name');
   assert.equal(homeAsTilde('C:\\Users\\Runner2\\tmux', home, 'win32'), 'C:\\Users\\Runner2\\tmux', 'a sibling of the home was shortened');
-  // Off Windows the letter case counts: another spelling is another folder there.
-  assert.equal(homeAsTilde('/users/runner/tmux', '/Users/Runner', 'darwin'), '/users/runner/tmux');
+  assert.equal(homeAsTilde('/users/runner/tmux', '/Users/Runner', 'darwin'), '~/tmux', 'a Mac home in another letter case kept the user name');
+  assert.equal(homeAsTilde('/home/Runner/tmux', '/home/runner', 'linux'), '/home/Runner/tmux', 'a Linux folder in another letter case is another folder');
   assert.equal(homeAsTilde('', home, 'win32'), 'tmux');
 });
 test('kosmos#9343: a home folder spelled with either separator becomes ~, so a Windows path loses its user name too', () => {

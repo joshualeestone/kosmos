@@ -16,7 +16,8 @@ The other three files on the card were fixed by #9336 and #9342.
 - A sibling of the home folder (/Users/x2) is not shortened; a mutant without the separator check fails that arm.
 
 ## 1c. Not measured, stated
-- The rule is a pure helper, homeAsTilde(bin, home, platform), so its win32 arm (letter case, / for \\, a sibling) is
+- The rule is a pure helper, homeAsTilde(bin, home, platform) (letter case ignored on win32 and darwin, / and \\ alike
+  on win32, exact on linux), so its win32 arm (letter case, / for \\, a sibling) is
   tested on every host; a mutant without the fold fails on the Mac. Only the live process.platform arms need Windows CI.
 - On Windows the sibling arm proves the refusal, not the no-swap rule: the proxy's swap splits on checkout + '/', which a
   JSON-escaped C:\\Users path never matches. The no-swap rule is proven on the Mac (a mutant that swaps fails there).
