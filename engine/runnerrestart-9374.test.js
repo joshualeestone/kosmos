@@ -141,6 +141,15 @@ test('a bare `codex` on the command line is never read for a version (it would r
   assert.deepEqual(restarted, []);
 });
 
+test('an agent that cannot be stuck is never read for a version, and a new-enough Codex never reads pin-too-old', async () => {
+  const asked = [];
+  const a = opts({ models: { [ALPHA.sessionName]: 'gpt-5.6-sol' }, versionOf: (b) => { asked.push(b); return null; } });
+  assert.deepEqual(await twice(a.o), [{ session: ALPHA.sessionName, act: 'runs-model' }]);
+  assert.deepEqual(asked, [], 'an unlisted model needs no version');
+  const b = opts({ versionOf: () => '0.170.0', pinned: () => ({ dir: DIR, version: '0.150.0', bin: MANAGED }) });
+  assert.deepEqual(await twice(b.o), [{ session: ALPHA.sessionName, act: 'runs-model' }]);
+});
+
 test('a Codex whose version cannot be read is left alone, and said', async () => {
   const { o, restarted } = opts({ versionOf: () => null });
   assert.deepEqual(await twice(o), [{ session: ALPHA.sessionName, act: 'unreadable' }]);

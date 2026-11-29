@@ -82,8 +82,10 @@ check (1), no absolute-path check (1).
 
 ## Review round 4 decisions (sonnet)
 - A refusal after the job was pointed at the pin now says so in the board line (tested).
-- A Codex started inside the agent's tree mistaken for its own: DEFERRED. The search is breadth-first from the pane
-  (the supervisor's shell), so the agent's own Codex is met before anything it starts, which sits deeper.
+- A Codex started inside the agent's tree mistaken for its own: DEFERRED. The search is breadth-first from the pane's
+  process, which is the Codex itself (or `node <codex>` for npm; the supervisor hands the runner to tmux new-session),
+  so the agent's own Codex is the root of the walk and anything it starts sits deeper. (Round 7 corrected the reason
+  first written here, "the supervisor's shell".)
 - CODEX_MODEL_MIN coverage: the named weakest premise, unchanged.
 
 ## Review round 5 decisions (opus)
@@ -100,3 +102,10 @@ check (1), no absolute-path check (1).
 - Caskroom native binary name: DEFERRED. The supervisor runs the job's path (/opt/homebrew/bin/codex), so the process
   shows as codex.
 - The retry's `unchanged` shortcut: tested at create.setRunnerBin; the tick treats 'created' as ok.
+
+## Review round 7 decisions (opus): no BLOCKER, WARNING or CONVENTION
+- NITs taken: a model no version is too old for answers runs-model before any version read (no unreadable noise for
+  agents that cannot be stuck); the pin check runs only once the running version is known too old; the hourly-log
+  comment now describes its condition; the round-4 reason above is corrected.
+- For the PR body: the tick now reads tmux list-panes and ps every minute whenever a managed Codex is in place and the
+  board has a Codex card (before, only after a proved upgrade).

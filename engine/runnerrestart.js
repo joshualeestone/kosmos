@@ -395,14 +395,16 @@ async function legacyPassOnce(o) {
       if (!found) { out.push({ session, act: 'no-other-codex' }); continue; }
       let model = null;
       try { model = o.modelOf(session); } catch { model = null; }
-      // The pin must run it too, or a restart only moves the refusal (a model newer than the pin, listed later).
-      if (!canRun(pin.version, model)) { out.push({ session, act: 'pin-too-old' }); continue; }
+      // A model no Codex version is too old for (unlisted, or none on the job) needs no version read at all.
+      if (canRun('0.0.0', model)) { out.push({ session, act: 'runs-model' }); continue; }
       let v = null;
       // Only an absolute path is read: a bare `codex` would resolve against the board's own folder, not the agent's PATH.
       try { v = path.isAbsolute(found.bin) ? o.versionOf(found.bin) : null; } catch { v = null; }
       // Unreadable is not "too old": said, so a launch shape this cannot read is told from a fleet with nobody stuck.
       if (!v) { out.push({ session, act: 'unreadable' }); continue; }
       if (canRun(v, model)) { out.push({ session, act: 'runs-model' }); continue; }
+      // The pin must run it too, or a restart only moves the refusal (a model newer than the pin, listed later).
+      if (!canRun(pin.version, model)) { out.push({ session, act: 'pin-too-old' }); continue; }
       if (found.job) { out.push({ session, act: 'has-job' }); continue; }
       let held = false;
       if (typeof o.heldByMove === 'function') { try { held = o.heldByMove(session) === true; } catch { held = true; } }
@@ -555,9 +557,9 @@ function makeTick(d) {
         for (const a of more) done.push(Object.assign({}, a, { sweep: 'old-codex' }));
       }
       for (const a of done) {
-        /* A restart or refusal is said each time. An agent held back by a running job, or a Codex card with no managed
-           Codex under it, is said the first time and then once an hour while it lasts (60 passes), so a sweep that
-           never acts is told from one with nobody to restart (reviews 3 and 5). */
+        /* A restart or refusal is said each time. The acts in the condition below are said the first time and then once
+           an hour while they last (60 passes), so a sweep that never acts is told from one with nobody to restart
+           (reviews 3 and 5); an old-Codex act (kosmos#9374) is keyed by its sweep too. */
         if (a.act === 'has-job' || a.act === 'no-managed-codex' || a.act === 'unreadable' || a.act === 'pin-too-old') {
           // An 'old-codex' act only comes from the pass that ran because pin was set.
           const key = a.sweep ? `${a.sweep}\t${pin.version}\t${a.session}\t${a.act}` : `${ms.pin}\t${a.session}\t${a.act}`;
