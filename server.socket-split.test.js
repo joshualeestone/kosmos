@@ -88,7 +88,7 @@ function readBoardIn(sb, launchctlListStdout, systemdActiveUnits) {
 
   fs.writeFileSync(nodePath.join(profiles, 'ghost.json'),
     JSON.stringify({ role: 'Researcher', displayName: 'Ghost' }));
-  fs.writeFileSync(jobfix.jobPathIn(launch, 'ghost'),
+  fs.writeFileSync(jobfix.jobPathAt(launch, 'ghost'),
     jobfix.jobFor('ghost', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
 
   const bin = nodePath.join(sb, 'bin');
@@ -133,7 +133,9 @@ function readBoardIn(sb, launchctlListStdout, systemdActiveUnits) {
       });
     });
   `;
-  const out = execFileSync(process.execPath, ['-e', script], {
+  // jobfix.childArgs: on Windows the board's job questions ask jobfixture's stand-in scheduler, which reads the task
+  // written above; without it they reach the runner's real Task Scheduler and pass with no job at all (kosmos#9262)
+  const out = execFileSync(process.execPath, [...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -145,7 +147,7 @@ function readBoardIn(sb, launchctlListStdout, systemdActiveUnits) {
       AGENT_WORKFORCE_DATA: nodePath.join(sb, 'data'),
       AGENT_WORKFORCE_WORKERS: nodePath.join(sb, 'workers'),
       AGENT_WORKFORCE_LAUNCH: launch,
-      // #5500: the unit folder jobPathIn wrote to; a sandbox without one refuses every systemd call.
+      // #5500: the unit folder jobPathAt wrote to; a sandbox without one refuses every systemd call.
       AGENT_WORKFORCE_SYSTEMD_DIR: nodePath.join(launch, 'systemd', 'user'),
       AGENT_WORKFORCE_PROJECTS: nodePath.join(sb, 'projects'), // sandboxed whole (#634)
     },
