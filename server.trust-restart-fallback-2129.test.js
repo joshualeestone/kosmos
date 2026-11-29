@@ -77,6 +77,9 @@ const PANES = nodePath.join(SANDBOX, 'panes.txt');
 process.env.AGENT_WORKFORCE_TMUX_BIN = FAKE_TMUX;
 process.env.AGENT_WORKFORCE_FAKE_PANES = PANES;
 
+/* kosmos#9262: on Windows the roster reads fake tmux's panes in process (faketmux-win, nothing elsewhere), so the restart
+   finds this agent as the board's own; after every variable above, which it reads when it is asked. */
+require('./test-support/faketmux-win').serveOnWindows();
 const fleet = require('./test-support/fleet');
 const create = require('./engine/create');
 const trust = require('./engine/trust');
