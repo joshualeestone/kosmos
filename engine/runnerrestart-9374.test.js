@@ -203,6 +203,14 @@ test('a restart that never ran beforeSteps is not counted as moving the agent', 
   assert.ok([...o.tried.values()].every((n) => n < rr.MAX_TRIES), 'tried again later');
 });
 
+test('a restart refused before beforeSteps ran (busy, being deleted) spends no try', async () => {
+  const { o, restarted } = opts({ restart: async () => ({ outcome: 'refused', because: 'busy' }) });
+  await rr.legacyPassOnce(o);
+  for (let i = 0; i < rr.MAX_TRIES + 2; i += 1) assert.equal((await rr.legacyPassOnce(o))[0].act, 'refused');
+  assert.deepEqual([...o.tried.values()], [0]);
+  assert.deepEqual(restarted, []);
+});
+
 test('a move that starts holding the agent during the reread stops the rewrite and the restart', async () => {
   let asks = 0;
   const { o, restarted, repointed } = opts({ heldByMove: () => { asks += 1; return asks > 2; } });   // free at both passes' checks, held at the write

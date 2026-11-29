@@ -34,6 +34,7 @@
  * Everything it reads or does is injected (passOnce), so it is tested without a board, a process table or tmux.
  */
 
+const fs = require('node:fs');
 const path = require('node:path');
 
 /** Whether a roster has a Codex card of ours. One test for this sweep and the runner-upgrade sweep (kosmos#8593). */
@@ -448,6 +449,8 @@ async function legacyPassOnce(o) {
       try { r = await o.restart(session, { beforeSteps }); } catch (err) { r = { outcome: 'partial', because: String((err && err.message) || err) }; }
       // A restart that never ran beforeSteps could only have brought back the old Codex.
       const restarted = Boolean(r && o.RESTARTED !== undefined && r.outcome === o.RESTARTED && pointed && pointed.ok === true);
+      // Refused before beforeSteps ran (busy, being deleted): nothing was tried, so no try is spent.
+      if (pointed === null && !restarted) tried.set(key, Math.max(0, (tried.get(key) || 1) - 1));
       if (restarted) tried.set(key, MAX_TRIES);
       let because = (r && r.because) || null;
       // Said, so a reader of the board log knows the job was changed although the agent was not restarted.
@@ -469,7 +472,7 @@ function pinnedState(runners) {
     if (!version) return null;
     const named = path.join(runners.managedRoot(), 'openai');
     let real = named;
-    try { real = require('node:fs').realpathSync(named); } catch { real = named; }
+    try { real = fs.realpathSync(named); } catch { real = named; }
     return { dir: real === named ? named : [named, real], version, bin: r.bin };
   } catch { return null; }
 }

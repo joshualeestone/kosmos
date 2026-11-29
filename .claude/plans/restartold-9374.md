@@ -109,3 +109,11 @@ check (1), no absolute-path check (1).
   comment now describes its condition; the round-4 reason above is corrected.
 - For the PR body: the tick now reads tmux list-panes and ps every minute whenever a managed Codex is in place and the
   board has a Codex card (before, only after a proved upgrade).
+
+## Review round 8 decisions (sonnet, whole branch): no BLOCKER
+- A restart refused before beforeSteps ran (busy, being deleted) no longer spends a try (tested; mutant red).
+- Deferred to its own card if it shows up: resolveBin('openai') reading a person's Codex version off disk (8593's code).
+  It is a realpath plus at most two small file reads beside the existence checks resolveBin already makes, and it ends
+  once the pin is installed. Not measured as slow.
+- Deferred NITs: a Codex path with a space reads null (fails safe); the Linux wording in runners.js.
+- Review stopped by the fleet 8-round rule after iteration 8, with no BLOCKER open.
