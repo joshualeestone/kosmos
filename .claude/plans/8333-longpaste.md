@@ -10,14 +10,18 @@ character differently from what we typed, or someone's words really were there.
 
 ## The call
 Make the line able to name the cause, and build no fix on a guess. notPressedLine adds, as numbers and kinds only:
-- the squashed box length, how much of it is a run of ours from its start and from its end;
-- the KIND of the first character that breaks the run from the start (letter, digit, punctuation, non-ascii letter,
-  non-ascii symbol), never the character;
+- how much of the box, squashed, is a run of ours from its start and from its end, told only from 8 characters (a
+  shorter run matches anyone's text by chance; it is said as "under 8");
+- after a run of 8 or more, the KIND of the first character that breaks it (a letter, a digit, a punctuation mark, a
+  control character, a non-ascii letter or symbol), never the character; an emoji is never cut in half;
 - whether the box was empty before our paste (yes, or unknown when it was not read: a box with text in it before the
-  paste is refused and never pasted into, so "no" cannot happen here), and the agent's state as read (idle, working,
+  paste is refused and never pasted into, so "no" cannot happen there), and the agent's state as read (idle, working,
   ...), remembered (not read now), or unread.
-A box of ours plus someone's words reads as a long run then a break; a redrawn character reads as a short run broken by
+The squashed length of the box is not said: beside the box's own length it would count its spaces, roughly its words.
+A box of ours plus someone's words reads as a long run then a break; a redrawn character reads as a run broken by
 punctuation or a non-ascii symbol and a long run at the end.
+
+The card's earlier plan, `longpaste-8333.md`, is the first half (the five more looks); this file is the second.
 
 ## Rejected
 - Pressing Enter on a box that is mostly ours: that is the unsafe direction (#6249 keeps a mixed box unsent) and nothing
@@ -28,7 +32,8 @@ punctuation or a non-ascii symbol and a long run at the end.
 - deliver passes emptyBefore and the pane state: asserted on the line (control: dropping them fails it).
 - The measurements: ours plus words, ours with one character redrawn (the breaking character never logged), and an
   empty box with no state.
-- All 22 engine/chat*.test.js files: 500 pass.
+- Mutant controls: dropping the state at the call, a floor of 1, and no surrogate step-back each turn a test red.
+- engine/chat*.test.js: counts are given with the commit they ran on, in the commit messages.
 
 ## Weakest premise
 That the next event will be on this board, with this build, soon enough to matter. The card stays open after this

@@ -1102,38 +1102,48 @@ const NOT_OURS_BECAUSE = 'its input box already holds text that was not sent, so
 /* kosmos#8333: what the delivery log may say about a box that was not pressed. Everything but the marks a fold is made of
    is masked, spaces too: its length and any chips, never the words or their lengths. */
 const boxShape = (x) => String(x || '').replace(/[^\[\]#+]/gu, 'x');
-/* kosmos#8333 (the second half): how much of the box, squashed, is ours from its start and from its end, as numbers, and
-   the KIND of the first character that breaks the run from the start, never the character. A box that is ours plus
-   someone's words reads as a long run then a break; a box Claude Code drew differently from what we typed reads as a
-   run broken by a punctuation or non-ASCII character. Runs are longest prefixes (and suffixes) of the box that occur
-   anywhere in ours, found by halving: a prefix of a run of ours is a run of ours too. */
+/* kosmos#8333 (the second half): how much of the box, squashed, is a run of ours from its start and from its end, and
+   the KIND (never the character) of what breaks the run from the start. Ours plus someone's words reads as a long run
+   then a break; a box drawn differently from what we typed, as a run broken by punctuation or a non-ASCII character.
+   A run is the longest prefix (or suffix) of the box found anywhere in ours, by halving: a prefix of a run of ours is
+   one too. Only a run of at least RUN_FLOOR characters is told: a shorter one matches anyone's text by chance, so it
+   would say something about a person's own words and nothing about ours. The squashed length of the box is not told:
+   beside the box's own length it would count its spaces, roughly its words. */
+const RUN_FLOOR = 8;
 function oursRuns(wire, seen) {
   const w = squash(wire);
   const t = squash(seen);
-  const longest = (piece) => {
+  const whole = (n, fromEnd) => {   // never cut a surrogate pair: an emoji is one character, whole or not at all
+    const at = fromEnd ? t.length - n : n;
+    return at > 0 && at < t.length && /[\uDC00-\uDFFF]/.test(t[at]) ? n - 1 : n;
+  };
+  const longest = (piece, fromEnd) => {
     let lo = 0;
     let hi = t.length;
     while (lo < hi) {
       const mid = Math.ceil((lo + hi) / 2);
       if (w.includes(piece(mid))) lo = mid; else hi = mid - 1;
     }
-    return lo;
+    return whole(lo, fromEnd);
   };
-  const head = longest((n) => t.slice(0, n));
-  const tail = longest((n) => t.slice(t.length - n));
-  const c = head < t.length ? String.fromCodePoint(t.codePointAt(head)) : '';   // a whole code point: an emoji is one
-  const kind = !c ? 'none' : /[A-Za-z]/.test(c) ? 'letter' : /[0-9]/.test(c) ? 'digit'
-    : /[\x21-\x7e]/.test(c) ? 'punctuation' : /\p{L}/u.test(c) ? 'non-ascii letter' : 'non-ascii symbol';
-  return { box: t.length, head, tail, kind };
+  const head = longest((n) => t.slice(0, n), false);
+  const tail = longest((n) => t.slice(t.length - n), true);
+  const c = head < t.length ? String.fromCodePoint(t.codePointAt(head)) : '';
+  const kind = !c ? 'nothing' : /[A-Za-z]/.test(c) ? 'a letter' : /[0-9]/.test(c) ? 'a digit'
+    : /[\x21-\x7e]/.test(c) ? 'a punctuation mark' : /[\x00-\x20\x7f-\x9f]/.test(c) ? 'a control character'
+      : /\p{L}/u.test(c) ? 'a non-ascii letter' : 'a non-ascii symbol';
+  return { head, tail, kind };
 }
+const runSaid = (n) => (n >= RUN_FLOOR ? String(n) : 'under ' + RUN_FLOOR);
 function notPressedLine(wire, seen, later, looked, at = {}) {
   const text = String(seen || '');
   const runs = oursRuns(wire, text);
+  const state = at.paneState ? String(at.paneState).replace(/[^a-z_-]/gi, '') : '';
   return '[delivery] not pressed, box read as other: wire ' + String(wire || '').length + ' chars, box ' + text.length
     + ', starts "' + boxShape(text.slice(0, 40)) + '", ends "' + boxShape(text.slice(-40)) + '"; after ' + looked + ' more looks it read ' + later
-    + '; squashed box ' + runs.box + ', ours from its start ' + runs.head + ' then ' + (runs.kind === 'none' ? 'nothing' : 'a ' + runs.kind) + ', ours at its end ' + runs.tail
+    + '; ours from its start ' + runSaid(runs.head) + (runs.head >= RUN_FLOOR ? ' then ' + runs.kind : '') + ', ours at its end ' + runSaid(runs.tail)
     + '; box empty before the paste ' + (at.emptyBefore === true ? 'yes' : at.emptyBefore === false ? 'no' : 'unknown')
-    + ', agent ' + (at.paneState ? String(at.paneState).replace(/[^a-z_-]/gi, '') : at.stateRemembered ? 'remembered, not read now' : 'unread');
+    + ', agent ' + (state || (at.stateRemembered ? 'remembered, not read now' : 'unread'));
 }
 const UNSENT_NOT_PRESSED_BECAUSE = 'it went into its input box, which by then held other text too, so Enter was not pressed; it is sitting there unsent';
 /**

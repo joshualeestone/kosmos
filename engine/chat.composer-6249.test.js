@@ -212,19 +212,28 @@ test('kosmos#8333: a box that stays other says so after every look', () => withA
 test('kosmos#8333: the line measures how much of the box is ours, and the kind of what breaks it, never the character', () => {
   const ours = '[message from your colleague x · m1] Baron -> all: the cut is done and the holds are lifted now [This room has been talking]';
   // Ours with a person's words after it: a long run of ours from the start, then a letter that is not ours.
-  const added = chat.notPressedLine(ours, ours + ' and something of mine', 'other', 5, { emptyBefore: false, paneState: 'working' });
-  assert.match(added, /ours from its start 100 then a letter, ours at its end \d+; box empty before the paste no, agent working$/);
+  const added = chat.notPressedLine(ours, ours + ' and something of mine', 'other', 5, { emptyBefore: true, paneState: 'working' });
+  assert.match(added, /; ours from its start 100 then a letter, ours at its end under 8; box empty before the paste yes, agent working$/);
   // Ours drawn with one character changed: the run breaks at that character, said as its kind, and resumes after it.
   const drawn = chat.notPressedLine(ours, ours.replace('·', '•'), 'other', 5, { emptyBefore: true, paneState: 'idle' });
-  assert.match(drawn, /squashed box 100, ours from its start 26 then a non-ascii symbol, ours at its end 73;/);
+  assert.match(drawn, /; ours from its start 26 then a non-ascii symbol, ours at its end 73;/);
   assert.equal(drawn.includes('•'), false, 'the breaking character itself reached the log');
-  // A box wholly inside ours (shorter than the message, all of it ours): the run covers it and nothing breaks it.
+  // The squashed length is never said: beside the box's own length it would count the box's spaces.
+  assert.equal(/squashed/.test(drawn), false);
+  // A person's own words that share a few letters with ours by chance: no run, and no kind of what follows it.
+  const theirs = chat.notPressedLine(ours, 'the password is hunter2', 'other', 5);
+  assert.match(theirs, /; ours from its start under 8, ours at its end under 8;/);
+  // A box wholly inside ours: the run covers it and nothing breaks it.
   const inside = chat.notPressedLine(ours, ours.slice(10, 90), 'other', 5, { emptyBefore: null, paneState: null, stateRemembered: true });
-  assert.match(inside, /squashed box (\d+), ours from its start \1 then nothing, ours at its end \1; box empty before the paste unknown, agent remembered, not read now$/);
-  // An emoji breaking the run is one character of one kind, not half of one.
-  assert.match(chat.notPressedLine(ours, 'the cut is done 🎉 and more', 'other', 5), /ours from its start 12 then a non-ascii symbol,/);
-  // Nothing to compare, and no state given: said, not guessed.
-  assert.match(chat.notPressedLine(ours, '', 'other', 0), /ours from its start 0 then nothing, ours at its end 0; box empty before the paste unknown, agent unread$/);
+  assert.match(inside, /; ours from its start (\d+) then nothing, ours at its end \1; box empty before the paste unknown, agent remembered, not read now$/);
+  // An emoji is one character: a run never ends halfway through one, even when ours holds an emoji of the same block.
+  const withEmoji = 'the cut is done 🎉 and the holds are lifted';
+  assert.match(chat.notPressedLine(withEmoji, 'the cut is done 🎊 and more', 'other', 5), /ours from its start 12 then a non-ascii symbol,/);
+  // A control character is said as one, never as a non-ascii symbol.
+  assert.match(chat.notPressedLine(ours, ours.slice(0, 40) + '\x07' + ours.slice(40), 'other', 5), /then a control character,/);
+  // A state made only of stripped characters is unread, never blank. ("no" before the paste: a direct call only; the
+  // delivery refuses a box that held text before it ever pastes.)
+  assert.match(chat.notPressedLine(ours, '', 'other', 0, { emptyBefore: false, paneState: '!!' }), /ours from its start under 8, ours at its end under 8; box empty before the paste no, agent unread$/);
 });
 test('kosmos#8333: the async path never presses either', async () => {
   const board = fleet.install([fleet.agent('al', { state: 'idle' })]);
