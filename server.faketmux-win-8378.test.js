@@ -9,6 +9,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *     there cannot make the preload silently stop applying in a board child.
  *   - test-support/jobfixture.js childArgs names its own preload (jobfixture-preload.js, kosmos#9262) on Windows only;
  *     that the preload's text calls useJobStore is checked, not that it runs.
+ *   - test-support/jobfixture.js jobPathAt sets AGENT_WORKFORCE_LAUNCH (and clears AGENT_WORKFORCE_SYSTEMD_DIR) for one
+ *     call and puts both back.
  *
  *   node --test server.faketmux-win-8378.test.js
  */
