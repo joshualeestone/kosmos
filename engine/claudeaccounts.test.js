@@ -174,6 +174,40 @@ test('kosmos#9277: rewireAllStale rewrites the API-key rows of an accounts.list(
   assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0 });
 });
 
+test('kosmos#9277: rewireAtStart retries a busy account a minute later, with no wait, up to five more times, then says so', () => {
+  const dir = freshDir('start9277');
+  const settings = nodePath.join(dir, 'settings.json');
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: ca.apiKeyHelperCommand(dir, { platform: 'linux' }) }));
+  const rows = () => [{ dir, label: 'work', apiKey: true }];
+  const queued = [];
+  const lines = [];
+  const schedule = (fn, ms) => queued.push({ fn, ms });
+  // Off Windows nothing runs.
+  ca.rewireAtStart({ list: rows, schedule, log: (l) => lines.push(l), platform: 'linux' });
+  assert.equal(queued.length + lines.length, 0);
+  // Held lock: the first try is busy and schedules one retry a minute later.
+  fs.mkdirSync(settings + '.lock');
+  ca.rewireAtStart({ list: rows, schedule, log: (l) => lines.push(l), platform: 'win32' });
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].ms, 60 * 1000);
+  // Still busy for every retry: five retries in all, then one line, and no sixth.
+  for (let i = 0; i < 5; i += 1) queued.shift().fn();
+  assert.equal(queued.length, 0, 'five retries and no more');
+  assert.deepEqual(lines, ['key helper: 1 API-key account(s) stayed busy; the next start tries again']);
+  // The lock goes: a new start rewrites the account at once.
+  fs.rmdirSync(settings + '.lock');
+  lines.length = 0;
+  ca.rewireAtStart({ list: rows, schedule, log: (l) => lines.push(l), platform: 'win32' });
+  assert.deepEqual(lines, ['key helper: rewrote 1 API-key account(s) for Windows']);
+  assert.equal(queued.length, 0);
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(dir, { platform: 'win32' }));
+});
+
+test('kosmos#9277: server.js runs rewireAtStart at board start', () => {
+  const src = fs.readFileSync(nodePath.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /claudeAccounts\.rewireAtStart\(\{/);
+});
+
 test('wireApiKeyHelper on a non-object settings.json replaces it with a fresh one carrying only the pointer', () => {
   const dir = freshDir('nonobj1');
   const settings = nodePath.join(dir, 'settings.json');

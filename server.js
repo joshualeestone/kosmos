@@ -32360,23 +32360,16 @@ if (require.main === module) {
   };
   wireDefaultHooksTry(5);
   /* kosmos#9277: a Claude API-key account Kosmos set up on Windows before the fix carries the POSIX `cat` key helper,
-     which cmd.exe cannot run, so its agents get no key. Rewrite exactly that helper to the Windows form
-     (engine/claudeaccounts.js rewireAllStale); a helper the person wrote stays. The first try, before the board
-     listens, waits for a held lock as wireDefaultHooksTry's does (up to 2 s an account); an account still busy is tried
-     again a minute later, up to 5 more times, with no wait. Never stops the board. */
-  const rewireKeyHelpersTry = (left, retry) => {
-    try {
-      const fixed = claudeAccounts.rewireAllStale(accounts.list(), retry ? { waitMs: 0 } : undefined);
-      if (fixed.rewired.length) process.stdout.write('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows\n');
-      if (fixed.busy && left > 0) {
-        const again = setTimeout(() => rewireKeyHelpersTry(left - 1, true), 60 * 1000);
-        if (again && typeof again.unref === 'function') again.unref();
-      } else if (fixed.busy) {
-        process.stdout.write('key helper: ' + fixed.busy + ' API-key account(s) stayed busy; the next start tries again\n');
-      }
-    } catch { /* never stops the board */ }
-  };
-  if (process.platform === 'win32') rewireKeyHelpersTry(5);
+     which cmd.exe cannot run, so its agents get no key. engine/claudeaccounts.js rewireAtStart rewrites that helper to
+     the Windows form (a helper the person wrote stays) and tries a busy account again a minute later. Never stops
+     the board. */
+  try {
+    claudeAccounts.rewireAtStart({
+      list: () => accounts.list(),
+      schedule: (fn, ms) => { const t = setTimeout(fn, ms); if (t && typeof t.unref === 'function') t.unref(); },
+      log: (line) => process.stdout.write(line + '\n'),
+    });
+  } catch { /* never stops the board */ }
   try { require('./engine/undo').sweep(); } catch { /* #5153 slice 4: copies past their days go; never stops the board */ }
   if (platformGate.isSupported()) {
     require('./engine/live-execution').allowLiveExecution();

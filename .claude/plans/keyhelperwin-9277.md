@@ -24,8 +24,9 @@ puts only Git\cmd on PATH (no cat.exe), so a person with Git installed is likely
   file is never created. The read, compare and write hold `<settings.json>.lock`, the lock trust.js's bypass-consent
   write takes, so an agent launch at the same moment loses nothing; a held lock answers busy.
 - rewireAllStale(rows): that, over the API-key rows of accounts.list().
-- server.js: at board start on Windows, rewireAllStale; a busy account is tried again a minute later, up to 5 more
-  times (the wireDefaultHooksTry pattern beside it). Never stops the board.
+- rewireAtStart({list, schedule, log}): at board start on Windows, rewireAllStale with a 250 ms lock wait an account;
+  a busy account is tried again a minute later with no wait, up to 5 more times (the wireDefaultHooksTry pattern),
+  then one log line. server.js only calls it. Never stops the board.
 - Tests (engine/claudeaccounts.test.js, selected for the Windows job): the form per platform; the helper run through
   the default shell (cmd.exe on Windows, with Git's folders taken off PATH so the runner's cat.exe cannot hide the bug)
   prints exactly the key from a folder with a space and an ampersand, the old cat form gives no key under the same

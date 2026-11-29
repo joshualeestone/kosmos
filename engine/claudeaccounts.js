@@ -193,14 +193,16 @@ function apiKeyHelperCommand(dir, opts) {
   return posixHelperCommand(dir);
 }
 
-/* kosmos#9277: the path a POSIX `cat '<path>'` helper reads, or null for any other helper. */
+/* kosmos#9277: the path a POSIX `cat '<path>'` helper reads, or null for any other helper. A path holding a quote is
+   written as '\'' and is not matched here; the exact-string arm in rewireStaleHelper covers it. */
 function helperCatPath(got) {
   const m = typeof got === 'string' ? /^cat '([^']*)'$/.exec(got) : null;
   return m ? m[1] : null;
 }
 
-/* kosmos#9277: whether `a` and `b` name the same file on Windows: the same path once case and separators are folded,
-   or the same real file when both exist (which also folds a short 8.3 name). */
+/* kosmos#9277: whether `a` and `b` name the same file on Windows: the same path once case and separators are folded
+   (the case arm is tested), or, failing that, the same real path when both exist (meant for a short 8.3 name; not
+   measured on Windows). Any doubt answers false, which leaves the helper as it was. */
 function sameKeyFile(a, b) {
   if (!a || !b) return false;
   const fold = (p) => path.win32.resolve(p).toLowerCase();
@@ -253,6 +255,28 @@ function rewireAllStale(rows, opts) {
     if (r.busy) out.busy += 1;
   }
   return out;
+}
+
+/**
+ * kosmos#9277: rewireAllStale at board start, with a retry for accounts whose settings lock was held (an agent launch
+ * writing its bypass consent). The first try waits 250 ms an account for the lock; a busy answer is tried again by
+ * `schedule(fn, 60000)` with no wait, up to `tries` more times, and then `log` says how many stayed busy.
+ * `opts`: { list, schedule, log, tries = 5, platform }. Off Windows nothing runs.
+ */
+function rewireAtStart(opts) {
+  const o = opts || {};
+  const plat = o.platform || process.platform;
+  if (plat !== 'win32') return;
+  const log = typeof o.log === 'function' ? o.log : () => {};
+  const attempt = (left, retry) => {
+    let fixed;
+    try { fixed = rewireAllStale(o.list(), { platform: plat, waitMs: retry ? 0 : 250 }); } catch { return; }
+    if (fixed.rewired.length) log('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows');
+    if (!fixed.busy) return;
+    if (left > 0 && typeof o.schedule === 'function') o.schedule(() => attempt(left - 1, true), 60 * 1000);
+    else log('key helper: ' + fixed.busy + ' API-key account(s) stayed busy; the next start tries again');
+  };
+  attempt(Number.isInteger(o.tries) ? o.tries : 5, false);
 }
 
 /* #5434: save settings.json through the shared writer, so it is flushed to disk before the rename
@@ -310,5 +334,5 @@ function unwireApiKeyHelper(settingsPath) {
 
 module.exports = {
   STATE, KEY_BASENAME, keyFile, keyProblem, setFetcher, askModels, validateLive,
-  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper, rewireAllStale,
+  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper, rewireAllStale, rewireAtStart,
 };
