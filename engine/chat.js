@@ -1102,10 +1102,38 @@ const NOT_OURS_BECAUSE = 'its input box already holds text that was not sent, so
 /* kosmos#8333: what the delivery log may say about a box that was not pressed. Everything but the marks a fold is made of
    is masked, spaces too: its length and any chips, never the words or their lengths. */
 const boxShape = (x) => String(x || '').replace(/[^\[\]#+]/gu, 'x');
-function notPressedLine(wire, seen, later, looked) {
+/* kosmos#8333 (the second half): how much of the box, squashed, is ours from its start and from its end, as numbers, and
+   the KIND of the first character that breaks the run from the start, never the character. A box that is ours plus
+   someone's words reads as a long run then a break; a box Claude Code drew differently from what we typed reads as a
+   run broken by a punctuation or non-ASCII character. Runs are longest prefixes (and suffixes) of the box that occur
+   anywhere in ours, found by halving: a prefix of a run of ours is a run of ours too. */
+function oursRuns(wire, seen) {
+  const w = squash(wire);
+  const t = squash(seen);
+  const longest = (piece) => {
+    let lo = 0;
+    let hi = t.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (w.includes(piece(mid))) lo = mid; else hi = mid - 1;
+    }
+    return lo;
+  };
+  const head = longest((n) => t.slice(0, n));
+  const tail = longest((n) => t.slice(t.length - n));
+  const c = head < t.length ? t[head] : '';
+  const kind = !c ? 'none' : /[A-Za-z]/.test(c) ? 'letter' : /[0-9]/.test(c) ? 'digit'
+    : /[\x21-\x7e]/.test(c) ? 'punctuation' : /\p{L}/u.test(c) ? 'non-ascii letter' : 'non-ascii symbol';
+  return { box: t.length, head, tail, kind };
+}
+function notPressedLine(wire, seen, later, looked, at = {}) {
   const text = String(seen || '');
+  const runs = oursRuns(wire, text);
   return '[delivery] not pressed, box read as other: wire ' + String(wire || '').length + ' chars, box ' + text.length
-    + ', starts "' + boxShape(text.slice(0, 40)) + '", ends "' + boxShape(text.slice(-40)) + '"; after ' + looked + ' more looks it read ' + later;
+    + ', starts "' + boxShape(text.slice(0, 40)) + '", ends "' + boxShape(text.slice(-40)) + '"; after ' + looked + ' more looks it read ' + later
+    + '; squashed box ' + runs.box + ', ours from its start ' + runs.head + ' then ' + (runs.kind === 'none' ? 'nothing' : 'a ' + runs.kind) + ', ours at its end ' + runs.tail
+    + '; box empty before the paste ' + (at.emptyBefore === true ? 'yes' : at.emptyBefore === false ? 'no' : 'unknown')
+    + ', agent ' + (at.paneState ? String(at.paneState).replace(/[^a-z_-]/gi, '') : 'unread');
 }
 const UNSENT_NOT_PRESSED_BECAUSE = 'it went into its input box, which by then held other text too, so Enter was not pressed; it is sitting there unsent';
 /**
@@ -2849,7 +2877,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
         if (!again.ok) { laterHolds = 'unread'; break; }
         laterHolds = composerHolds(again.text, wire, ourChip || chipTie);
       }
-      console.warn(notPressedLine(wire, box.text, laterHolds, looked));
+      console.warn(notPressedLine(wire, box.text, laterHolds, looked, { emptyBefore, paneState }));
       /* #6249 (Angel, 11-16): kept only when our end was seen in the box (measured 11-14: box 448 chars, ours 292,
          steady), as settle keeps an after-Enter 'other'. A box that never showed our words (a fold) is not kept. */
       const sawOurs = emptyBefore && seesOurs(box.text, wire);
