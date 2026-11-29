@@ -2271,14 +2271,15 @@ const LOOK_PAGES = 5;
 const LOOK_PAGE = 20;   // the service pages a thread at most 20
 const LOOK_CAP = 1024 * 1024;
 const LOOK_CURSOR_RE = /^[A-Za-z0-9_=.-]{1,200}$/;
-/* Review 9: whether an unconfirmed comment will still be looked for, from its record AS commentRecords GIVES IT (not the
-   raw stored record: on a raw one the no-sending-account case is missing, since the sweep skips such a record without
-   marking it, so a raw record could promise a look that never comes; kosmos#8903): the address is one the sweep sends
-   to (endpointAllowed), and the record is not marked as one this board cannot look for (lookSkip, which also carries
-   out of tries, as 'unreachable'), not stopped (lookStopped: past its week), and not one with no sending account
-   (canLook false; null, unknown because keys.json could not be read, still counts). The lookFirstAt and lookFails
-   tests below matter only for a raw record: commentRecords does not pass those two fields through. The board's row and the
-   take-back, edit and removal refusals promise a look only then. Every caller passes commentRecords()'s record. */
+/* Review 9: whether an unconfirmed comment will still be looked for, from its record AS commentRecords GIVES IT (not
+   the raw stored record: on a raw one the no-sending-account case is missing, since the sweep skips such a record
+   without marking it, so a raw record could promise a look that never comes; kosmos#8903): the address is one the
+   sweep sends to (endpointAllowed), and the record is not marked as one this board cannot look for (lookSkip, which
+   also carries out of tries, as 'unreachable'), not stopped (lookStopped: past its week), and not one with no sending
+   account (canLook false; null, unknown because keys.json could not be read, still counts). The lookFirstAt and
+   lookFails tests below matter only for a raw record: commentRecords does not pass those two fields through. The
+   board's row and the take-back, edit and removal refusals promise a look only then. Every caller passes
+   commentRecords()'s record. */
 function commentStillLooked(r) {
   if (!r) return false;
   if (!endpointAllowed()) return false;   // review 11: the sweep never looks while the address is one it does not send to
