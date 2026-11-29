@@ -302,6 +302,16 @@ function defaultBridge() {
   try { return require('./create').geminiBridgePath(); } catch { return null; }
 }
 
+/* The report bridge a grok agent's hooks run: create.js's own path, the one its birth write names (grokBridgePath, the
+   STABLE supportDir copy). Null inside a test run, and when it cannot be named: the turn then runs on whatever hook file
+   is already there. */
+function defaultGrokBridge() {
+  try {
+    if (require('./live-execution').inTestRun()) return null;
+    return require('./create').grokBridgePath();
+  } catch { return null; }
+}
+
 /* Make <home>/.gemini/settings.json choose the key. Only ever a home Kosmos owns. True when it
    is in place. Never throws.
    🛑 #4012: AND WIRE THE REPORT HOOKS THERE. create.js writes the five report hooks into the
@@ -333,7 +343,8 @@ function pinKeyAuth(home, bridge) {
  * @param {object} base        the childEnv result
  * @param {string|null} configDir  the account dir (null: the default account)
  * @param {object} [deps]      seams: { geminiAccounts, grokAccounts, doorDir, homeDir, keyHome,
- *                             bridge (the gemini report bridge path; null: no hooks) }
+ *                             bridge (the gemini report bridge path; null: no hooks),
+ *                             grokBridge (the grok report bridge path; null: the hook file is left as it is) }
  */
 function turnEnv(runner, base, configDir, deps) {
   const d = deps || {};
@@ -393,6 +404,15 @@ function turnEnv(runner, base, configDir, deps) {
     /* The Mac exports the default account's dir as GROK_HOME too, so the dir judged here is
        the dir grok reads. */
     envSet(env, 'GROK_HOME', String(dir));
+    /* kosmos#8348: put Kosmos's own hook file back in that home before every turn, the Windows half of what the Mac
+       supervisor does before every launch (#7976). create.js writes it once, at birth, so a grok agent born before the
+       edit hook existed on Windows never got it, and a wiped home lost every report. ensurePrepared owns that one file
+       and is idempotent by content, so an unchanged file is not rewritten. Best effort: a hook that cannot be written
+       costs a report, never the turn. Inside a test run the default writes nothing (the bridge seam is null). */
+    const grokBridge = d.grokBridge !== undefined ? d.grokBridge : defaultGrokBridge();
+    if (grokBridge) {
+      try { require('./groksettings').ensurePrepared(path.join(String(dir), 'hooks', 'kosmos-report-bridge.json'), grokBridge); } catch { /* a missed hook costs a report */ }
+    }
     /* Run only its own hooks and AGENTS.md, not the person's Claude Code or Cursor setup (#4426,
        #4446, agent-supervisor.sh). */
     for (const [k, v] of Object.entries(GROK_COMPAT_OFF)) envSet(env, k, v);

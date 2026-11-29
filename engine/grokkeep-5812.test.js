@@ -133,10 +133,10 @@ test('the hook file Kosmos owns wires PreToolUse to the bridge with the anchored
   const re = new RegExp(settings.TOOL_MATCHER);
   assert.ok(re.test('search_replace') && re.test('write'));
   assert.ok(!re.test('todo_write') && !re.test('read_file') && !re.test('write_file'));
-  // Review 1: the Windows form carries no tool hook (a Windows grok's payload was never measured).
-  const win = settings.desiredContent('C:/s/bin/grok-report-bridge.js', { platform: 'win32', node: 'C:/k/node.exe' });
-  assert.equal(win.hooks.PreToolUse, undefined);
-  for (const e of settings.HOOK_EVENTS) assert.ok(win.hooks[e], e);
+  // kosmos#8348: the Windows form carries the tool hook too, in the lifecycle hooks' unquoted win32 form.
+  const win = settings.desiredContent('C:\\s\\bin\\grok-report-bridge.js', { platform: 'win32', node: 'C:\\k\\node.exe' });
+  assert.deepEqual(win.hooks.PreToolUse, [{ matcher: '^(search_replace|write)$', hooks: [{ type: 'command', command: 'C:/k/node.exe C:/s/bin/grok-report-bridge.js' }] }]);
+  for (const e of settings.HOOK_EVENTS) assert.equal(win.hooks[e][0].hooks[0].command, win.hooks.PreToolUse[0].hooks[0].command, e);
 });
 
 test('ensurePrepared brings an older file of ours up to date with the tool hook, and leaves a file not ours alone', () => {
