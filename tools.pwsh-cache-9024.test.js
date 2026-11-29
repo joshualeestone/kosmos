@@ -32,6 +32,7 @@ const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"\\])\/\
 const count = (s, re) => (s.match(re) || []).length;
 const NO_PWSH_OFF_WINDOWS = {
   'engine/allowance.win32-6213.test.js': 'its pwsh arm runs only on Windows',
+  'engine/grokhook.win32-8348.test.js': 'its only test skips off Windows',
   'tools.win-publish-node-runtime-8285.test.js': 'RUNTIMES is empty off Windows',
   'tools.win-setup-ps1.test.js': 'hasPwsh() is false off Windows',
   'test-support.tool-guard-4326.test.js': 'pwsh is text inside a guarded fixture, never started',

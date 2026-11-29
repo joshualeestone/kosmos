@@ -14,7 +14,8 @@ so it needs the lifecycle hooks first and its own measurement.
    wiped home gets its report hooks back (the #7976 residual the create.js comment names for Windows). Seam
    deps.grokBridge; default create.grokBridgePath(), null inside a test run.
 3. Tests: grokkeep-5812 (the win32 form now carries the tool hook, same command as the lifecycle hooks),
-   win32keyed.test.js (turnEnv writes, heals a wiped file, leaves an unchanged one alone, never fails the turn),
+   win32keyed.test.js (turnEnv writes, heals a wiped file, leaves an unchanged one alone, and a refused bridge leaves
+   the file as it was and the turn's env built),
    new engine/grokhook.win32-8348.test.js (Windows CI only: the written command under cmd, powershell.exe, Git Bash and
    pwsh where present, with grok's PreToolUse payload on stdin, as far as the keep call on a stub board, with a
    read_file control that must produce no keep).
@@ -22,9 +23,14 @@ so it needs the lifecycle hooks first and its own measurement.
 ## Decided
 - Write the tool hook on Windows before a real Windows grok payload is measured. Rejected: waiting for a signed-in
   Windows grok (needs-device). Why: if the payload differs, the bridge finds no file_path, sends nothing and prints
-  nothing, and grok runs the edit (grok lets an empty answer and a timeout through), so the cost of being wrong is
-  today's state. Weakest premise: that grok 1.0.41 for Windows treats a hook's empty stdout and exit 0 as allow, as the
-  Mac build does; the shells test proves exit 0 and empty stdout, not grok's reading of them.
+  nothing, and grok runs the edit (on the Mac build an empty answer and a timeout let the edit through), so the cost
+  of a wrong payload is today's state. Weakest premises, both unmeasured on a Windows grok (review 3): (a) that it
+  treats empty stdout and exit 0 as allow, as the Mac build does; the shells test proves exit 0 and empty stdout, not
+  grok's reading of them; (b) what it does when the hook command itself fails (a missing bridge, a refused or stale
+  node, a shell that will not start: a non-zero exit). If it reads that as a refusal, Grok edits on Windows would be
+  blocked, not merely unrecorded. Mitigation: the per-turn heal rewrites the command before every turn from the running
+  node and the supportDir bridge, and the lifecycle hooks in the same file already run the same command on every turn
+  (a failure there would already show as missing reports). The real-device check below includes (b).
 - The default account's grok home is the person's own ~/.grok, so the per-turn write lands there, as the birth write
   and the Mac supervisor's before-every-launch write (#7976) already do. Consequences, accepted as the Mac accepts them:
   a file the person deleted comes back at the next Kosmos turn, and the edit hook also runs for the person's own grok
@@ -39,6 +45,8 @@ so it needs the lifecycle hooks first and its own measurement.
 ## The one check that needs a real signed-in Windows grok
 On Windows, a Grok agent (key or subscription) asked to edit a file in its folder: the card says "changed by <agent>"
 and the undo copy exists. That proves the payload shape (tool_name, tool_input.file_path, cwd) on the Windows build.
+Then the same agent with the hook command broken on purpose (rename the bridge in supportDir\bin for one turn): the
+edit must still happen. That proves a failing hook does not block Grok's edits on Windows.
 
 ## Status
 - [x] code and tests, local green (54 tests, 3 files), mutant (win32 exclusion restored) reds grokkeep
