@@ -250,7 +250,9 @@ if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/n
 fi
 work="$(mktemp -d)"
 udid=""
+follower=""
 cleanup() {
+  [ -n "$follower" ] && kill "$follower" 2>/dev/null
   [ -n "$udid" ] && { xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; }
   if [ "$keep" = 1 ]; then echo "kept: $work"; else rm -rf "${work:?}"; fi
 }
@@ -282,6 +284,24 @@ log="$work/xcodebuild.log"
 # (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
 allow=""
 if [ "$uikit" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
+# kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
+# limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
+# the output as it happens, every few seconds: a hang's last "started" line is the stuck test. Whole lines only (wc -l
+# counts finished lines), so a half-written line is never printed.
+case_lines() { grep -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)" | sed 's/^/ui-sample: /'; }
+shown=0
+show_new() {
+  local now
+  [ -f "$log" ] || return 0
+  now="$(wc -l < "$log" | tr -d ' ')"
+  [ "$now" -gt "$shown" ] || return 0
+  sed -n "$((shown + 1)),${now}p" "$log" | case_lines
+  shown=$now
+  echo "$shown" > "$work/follow.at"   # the follower runs in its own process, so its progress is kept here
+}
+follow() { while :; do show_new; sleep "${UI_SAMPLE_FOLLOW_SECS:-5}"; done; }
+follow &
+follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 # kosmos#8993: the same test arguments either way; only how the app is had differs (built here, or the shared products).
 if [ -n "$run_file" ]; then
@@ -293,7 +313,12 @@ else
       -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
 fi
 rc=$?
-# kosmos#8993: where the tested app is, for the failure notes below (they read its bundle id): the shared products, or
+# kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
+kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null; follower=""
+# A kill between its print and its note can repeat a few lines; never lose one.
+shown="$(cat "$work/follow.at" 2>/dev/null || echo 0)"
+show_new
+
 # the folder this run built into.
 if [ -n "$run_file" ]; then appdir="$(dirname "$run_file")"; else appdir="$work/dd/Build/Products"; fi
 # kosmos#7609: a failed test gets one more try, because this job runs on GitHub's slower runners and waits run out there. So a test
