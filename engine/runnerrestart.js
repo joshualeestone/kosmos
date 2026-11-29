@@ -545,7 +545,7 @@ function makeTick(d) {
            never acts is told from one with nobody to restart (reviews 3 and 5). */
         if (a.act === 'has-job' || a.act === 'no-managed-codex' || a.act === 'unreadable' || a.act === 'pin-too-old') {
           // An 'old-codex' act only comes from the pass that ran because pin was set.
-          const key = a.sweep ? `${a.sweep}\t${pin.version}\t${a.session}\t${a.act}` : `\t${ms.pin}\t${a.session}\t${a.act}`;
+          const key = a.sweep ? `${a.sweep}\t${pin.version}\t${a.session}\t${a.act}` : `${ms.pin}\t${a.session}\t${a.act}`;
           const n = (said.get(key) || 0) + 1;
           said.set(key, n);
           if (n % 60 !== 1) continue;

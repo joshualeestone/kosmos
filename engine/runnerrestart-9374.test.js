@@ -202,6 +202,15 @@ test('a refused restart is tried again up to MAX_TRIES, then left', async () => 
   assert.equal(restarted.length, rr.MAX_TRIES);
 });
 
+test('every model CODEX_MODEL_MIN lists runs on the pinned Codex (a pin moved below a minimum would strand its agents)', () => {
+  for (const plat of ['darwin', 'linux', 'win32']) {
+    const pin = runners.manifestFor('openai', plat, 'arm64') || runners.manifestFor('openai', plat, 'x64');
+    assert.ok(pin && pin.version, `no pin for ${plat}`);
+    for (const m of runners.CODEX_MODEL_MIN) assert.equal(runners.codexCanRun(pin.version, m.prefix), true, `${plat} pin ${pin.version} vs ${m.prefix} >= ${m.min}`);
+  }
+  assert.equal(runners.codexCanRun('0.149.1', runners.CODEX_MODEL_MIN[0].prefix), false, 'CONTROL: the check can fail');
+});
+
 test('codexProgram reads codex itself and a JS launcher running codex, nothing else', () => {
   assert.equal(rr.codexProgram(`node ${NPM} --x`), NPM);
   assert.equal(rr.codexProgram('/usr/local/bin/node /usr/local/lib/node_modules/@openai/codex/bin/codex.js'), '/usr/local/lib/node_modules/@openai/codex/bin/codex.js');

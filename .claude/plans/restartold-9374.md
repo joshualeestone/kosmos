@@ -36,7 +36,7 @@ That the true minimum for gpt-6 is 0.169.0. Only 0.149.1 (refused) and 0.169.0 (
 between them is called too old, which costs at most one restart onto the pin.
 
 ## Tests
-engine/runnerrestart-9374.test.js (16). Mutants, each red: drop runs-model (4), drop pin-too-old (1), drop has-job (1),
+engine/runnerrestart-9374.test.js (see the file; counts here go stale). Mutants, each red: drop runs-model (4), drop pin-too-old (1), drop has-job (1),
 drop shared budget (1), drop managed exclusion (1), idle once only (6), drop reread (1), canRun ignores version (10).
 Survives: counting a shell under a non-Codex child as a job (widens the hold only, the safe direction).
 
@@ -56,3 +56,14 @@ Survives: counting a shell under a non-Codex child as a job (widens the hold onl
 
 Mutants round 1: skip repoint check (1), never repoint (3), shared key (1), drop model on rewrite (1), no runner
 check (1), no absolute-path check (1).
+
+## Review round 2 decisions (sonnet)
+- Cross-tick overlap of the two passes: DEFERRED. passOnce needs a managed Codex under the pane and legacyPassOnce
+  needs one that is not managed, so no agent qualifies for both (the reviewer could not construct one either).
+- A job pointed at the pin whose restart is then refused keeps naming the pin: DEFERRED, intended. The pane still runs
+  the old Codex, so the sweep retries up to MAX_TRIES, and any later restart lands on the pin. A "refused" line does
+  not say the job was already changed; that is the cost.
+- A relative launcher path (`node codex`) reads unreadable and is left alone, logged hourly: DEFERRED (fails safe).
+- Table upkeep: a test now asserts every CODEX_MODEL_MIN entry runs on every platform's pin, with a control. It cannot
+  remind anyone to ADD a model; that stays the weakest premise.
+- The original sweep's hourly-log key is restored to its old shape.
