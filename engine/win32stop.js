@@ -47,6 +47,10 @@
  * failure. That is the SAFE direction (we under-claim), it needs a pid to be
  * recycled inside a few milliseconds, and the Mac carries the same class of race
  * with a session name. It is not worth a second mechanism.
+ *
+ * ⚠️ REUSE BEFORE THE KILL IS THE OTHER DIRECTION, AND IT IS NOT SAFE (kosmos#7451): the pid comes from the list of
+ * running agents, which can be stale mid-restart, and taskkill /T then ends whatever holds that pid now, with its
+ * tree. This process and the one that started it are never ended (isOwn, below); anything else is noted.
  */
 const cp = require('node:child_process');
 
@@ -277,8 +281,11 @@ function finishKill(r, pid, sessionId) {
 /* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended (Homer, 10-28, run 107):
    its host conhost was gone, so it left (win32orphan). The pid ended here comes from the list of running agents, and
    taskkill /T ends a pid and everything recorded as its child; Windows reuses pids. So a pid is never ended when it is
-   this process or the process hosting it, and every end is noted in the board log (win32-logs), so the next loss
-   names the pid that was ended just before it. `ownPids` and `note` are seams; production reads the real ones. */
+   this process or the process that started it, and every real end is noted in the board log (win32-logs), so the next
+   loss names the pid that was ended just before it. Only a DIRECT hit is refused: a stale pid naming an ancestor of
+   this process would still take it down through /T, and the note is what would show that. The callers in remove.js
+   keep only whether the stop worked, so the reason reaches the board log, not the person. `ownPids` and `note` are
+   seams; production reads the real ones, and writes a note only where a real taskkill may run (#1598's gate). */
 let ownPidsFn = null;
 function setOwnPids(fn) { ownPidsFn = typeof fn === 'function' ? fn : null; }
 let noteFn = null;
@@ -286,7 +293,7 @@ function setNote(fn) { noteFn = typeof fn === 'function' ? fn : null; }
 function note(text) {
   try {
     if (noteFn) { noteFn(text); return; }
-    if (process.platform === 'win32') require('./win32boardwatch').boardLogNote(text);
+    if (process.platform === 'win32' && liveExec.liveExecutionAllowed()) require('./win32boardwatch').boardLogNote(text);
   } catch { /* the note is a courtesy: it never changes what the stop does */ }
 }
 function isOwn(pid) {
@@ -294,12 +301,13 @@ function isOwn(pid) {
   try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
   return (own || []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
-const OWN_PID_BECAUSE = 'the process the list of running agents named for it is this board\'s own, so it was not ended (the list was out of date); try again in a moment';
+const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
 function refuseOwn(pid, sessionId) {
-  note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this board or its host (kosmos#7451)');
+  note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
   return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
 }
-function noteEnd(pid, sessionId, result) {
+function noteEnd(pid, sessionId, result, dryRun) {
+  if (dryRun) return result;   // nothing was ended, so there is nothing to note
   note('stop: ended pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') with its tree: ' + (result.ok ? 'gone' : 'not gone, ' + result.because));
   return result;
 }
@@ -307,7 +315,8 @@ function noteEnd(pid, sessionId, result) {
 /** The kill, the look-again, and the record -- shared by both entry points. */
 function killAndForget(pid, sessionId) {
   if (isOwn(pid)) return refuseOwn(pid, sessionId);
-  return noteEnd(pid, sessionId, finishKill(run(['/PID', String(pid), '/T', '/F']), pid, sessionId));
+  const r = run(['/PID', String(pid), '/T', '/F']);
+  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The

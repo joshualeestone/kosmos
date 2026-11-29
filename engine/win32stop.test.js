@@ -70,7 +70,7 @@ for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b)
     const ended = win32stop.end('pigeonpete');
     assert.equal(ended.ok, false);
     assert.equal(ended.ownPid, true);
-    assert.match(ended.because, /this board's own/);
+    assert.match(ended.because, /this program or the one that started it, so it was not ended; if this keeps happening, restart the board$/);
     const session = win32stop.endSession(SID, { waitMs: 0 });
     assert.equal(session.ownPid, true);
     const steps = win32stop.endSteps('pigeonpete');
@@ -79,9 +79,29 @@ for (const [who, own] of [['the board itself', (b) => [b, 77]], ['its host', (b)
     assert.equal(first.value.ownPid, true);
     assert.deepEqual(kills, [], 'taskkill ran against the board or its host');
     assert.equal(notes.length, 3);
-    for (const n of notes) assert.match(n, /^stop refused: pid 4242 \(session aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\) is this board or its host/);
+    for (const n of notes) assert.match(n, /^stop refused: pid 4242 \(session aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\) is this process or the one that started it/);
   });
 }
+test('kosmos#7451: by default the pids refused are this process and the one that started it', () => {
+  win32stop.setNote(() => {});
+  for (const pid of [process.pid, process.ppid]) {
+    win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid, status: 'busy' } }));
+    const kills = recordingKill();
+    win32stop.setAlive(() => false);
+    assert.equal(win32stop.end('pigeonpete').ownPid, true, 'pid ' + pid + ' was not refused');
+    assert.deepEqual(kills, []);
+  }
+});
+test('kosmos#7451: a dry run ends nothing, so it notes nothing', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setRunner(() => ({ ok: true, out: '', dryRun: true }));
+  win32stop.setAlive(() => true);
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, []);
+});
 test('kosmos#7451: every end is noted with its pid and session, and whether it went', () => {
   const notes = [];
   win32stop.setNote((t) => notes.push(t));

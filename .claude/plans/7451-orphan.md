@@ -13,10 +13,14 @@ fresh board's host conhost is a recently made process, so a stale agent pid land
 board leaves: the run-107 shape, and only with a fresh board, as measured.
 
 ## The call
-- A pid is never ended when it is this process or its host (process.pid, process.ppid). The stop answers a sentence a
-  person can act on ("the list was out of date; try again in a moment") instead of taking the board down. This is the
-  card's own done-when: "a remove sent mid-restart either completes or answers a sentence the person can act on".
-- Every end writes a note in the board log (win32-logs): the pid, the session, and whether it went; a refusal says so.
+- A pid is never ended when it is this process or the one that started it (process.pid, process.ppid). The stop fails
+  with its reason instead of taking the board down. Only a DIRECT hit is refused: a stale pid naming an ancestor would
+  still reach this process through /T (an ancestor walk was not built; the note would show such a case).
+- The callers in remove.js keep only whether the stop worked, so the person sees an ordinary "could not stop" and the
+  reason goes to the board log. Threading the reason to the person is not done here; that half of the card's done-when
+  ("a sentence the person can act on") stays open.
+- Every real end writes a note in the board log (win32-logs): the pid, the session, and whether it went; a refusal
+  says so. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run.
   The next loss then names the pid that was ended just before it.
 
 ## Rejected
