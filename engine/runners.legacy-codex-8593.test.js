@@ -85,6 +85,10 @@ test('kosmos#8593: a Codex the person installed with npm, older than the pin, is
   assert.equal(r.managed, false, 'not ours');
   assert.equal(r.stale, true, 'older than the pin');
   assert.equal(r.installedVersion, '0.149.1');
+  // A platform suffix reads as its version, the shape installedVersion accepts.
+  plantNpm('0.149.1-darwin-arm64');
+  assert.equal(resolve().installedVersion, '0.149.1');
+  assert.equal(resolve().stale, true);
 });
 
 test('kosmos#8593: Homebrew\'s cask Codex, older than the pin, is stale too (its version is the Caskroom folder)', { skip: SKIP }, () => {
@@ -158,6 +162,7 @@ test('kosmos#8593 CONTROLS: theirs at the pin, newer, of unknown version, or not
     ['npm newer', () => plantNpm(`${ma}.${mi + 1}.${pa}`)],
     ['npm with no package.json', () => plantNpm(null)],
     ['some other package', () => plantNpm('0.149.1', 'not-codex')],
+    ['a prerelease (not read)', () => plantNpm('0.149.1-alpha.1')],
     ['cask at the pin', () => plantCask(PIN.version)],
   ];
   for (const [why, plant] of cases) {

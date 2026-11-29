@@ -488,7 +488,8 @@ function installedVersion(provider, platform = process.platform) {
    Anything else answers null, so it is never called stale on a guess, as installedVersion's unreadable answer is not. */
 function legacyCodexVersion(bin) {
   const clean = (v) => {
-    const m = typeof v === 'string' ? /^(\d+\.\d+\.\d+)(?:-[a-z0-9.]+)?$/.exec(v.trim()) : null;
+    // The same shape installedVersion accepts (a platform suffix or none); a prerelease reads null.
+    const m = typeof v === 'string' ? /^(\d+\.\d+\.\d+)(?:-[a-z0-9]+-[a-z0-9]+)?$/.exec(v.trim()) : null;
     return m ? m[1] : null;
   };
   let real;
@@ -1163,7 +1164,8 @@ function resolveBin(provider, opts) {
        switched to gpt-6-astra ran Homebrew's 0.149.1 and every turn was refused ("requires a newer version of
        Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
        installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
-       Codex is never touched; install() reads `managed: false` and does a first install, not a swap. */
+       Codex is never touched; install() reads `managed: false` and does a first install, not a swap. Mac and Linux
+       alike (both reach this loop). */
     if (c !== managed && plat !== 'win32') {
       const v = legacyCodexVersion(c);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };
@@ -1735,6 +1737,7 @@ function install(provider, opts) {
   if (upgrading && plat === 'win32') { try { previousStamp = fs.readFileSync(verifiedMarker(plat, provider), 'utf8').trim(); } catch { previousStamp = null; } }
   // What that marker said, should it vanish before it is read: resolveBin read the version off it a moment ago.
   if (upgrading && plat === 'win32' && !previousStamp && existing.installedVersion) previousStamp = `${existing.installedVersion} ${binInPackage}`;
+  // `upgrade` here means "a runner that works stays in place until this swap starts", which both cases share.
   Object.defineProperty(job, 'upgrade', { value: upgrading || besideTheirs, enumerable: false });
   jobs[provider] = job;
 

@@ -3,6 +3,9 @@
  * kosmos#8593: the board's runner-upgrade sweep. The bundled Codex follows the pin: a managed Codex older than
  * engine/runners.js's pin (resolveBin's `stale`) is replaced in the background, so a pin bump reaches computers that
  * already have Codex, not only new installs. server.js runs one tick two minutes after start, then every 30 minutes.
+ * A Codex the person installed themselves (Homebrew or npm) that is older than the pin is stale too, so on such a
+ * computer this tick downloads Kosmos's own pinned copy beside it without asking, as it does for an upgrade; theirs
+ * is left alone (runners.resolveBin and install say how).
  *
  * RULES, each tested in engine/runnerupgrade-8593.test.js:
  *   - nothing happens unless live execution is allowed and the operator brake (AGENT_WORKFORCE_RUNNER_UPGRADE_OFF=1)

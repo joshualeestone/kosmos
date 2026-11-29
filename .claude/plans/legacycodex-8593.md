@@ -36,3 +36,14 @@ fresh install, download-time installing(), failed install leaves theirs, control
 ## Tests
 engine/runners.legacy-codex-8593.test.js (7). Mutants: drop the resolveBin arm -> 5 red; drop the
 managed condition on `upgrading` -> 1 red.
+
+## Review round 1 decisions
+- The sweep now downloads the pin without a confirm on a Mac whose own Codex is older. Decided: yes,
+  the same as the managed upgrade (#8606, Josh wanted it invisible), gated by live execution and the
+  AGENT_WORKFORCE_RUNNER_UPGRADE_OFF brake. Said in runnerupgrade.js's header.
+- Homebrew formula layout (Cellar/codex): not added. Measured `brew info --json=v2 codex`: formulae
+  is empty, only the cask exists, and the cask installs under Caskroom/codex/<version>/.
+- Agents already on gpt-6-astra with the old Codex: a model or provider switch restarts the agent
+  (measured tonight on the board: "closed its window", "asked it to start again"), so the next
+  start picks up the managed pin. Agents not switched keep their old Codex, which still runs their model.
+- Version shape aligned with installedVersion (a platform suffix or none; a prerelease reads null).
