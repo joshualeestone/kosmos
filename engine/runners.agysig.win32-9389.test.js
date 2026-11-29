@@ -6,6 +6,7 @@
    run 46268443591). The pure arm runs on any host; the other asks Windows itself, so it runs only on Windows with
    PowerShell 7 installed (windows-latest has it). */
 
+require('../test-support/tmpscope'); // kosmos#4273: this file's temp dirs, removed when it exits
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
