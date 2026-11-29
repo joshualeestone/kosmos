@@ -233,8 +233,9 @@ run "an earlier gate's connector under another temp root does not hold -> PASS" 
 # gate's pgrep and its ps is a ZOMBIE: kill -0 still answers, and ps shows "<defunct>" with stat Z (measured on macOS),
 # which the scan read as a command line it could not read. A ps that says so for a live pid plays it; pgrep names that
 # pid for the second scan only. The control: the same pid with a stat that is not Z still counts.
-# 300 s, killed below: it must outlive both rows (each a full gate run) on a loaded machine.
-sleep 300 & ZPID=$!
+# 300 s, killed below: it must outlive the rows (each a full gate run) on a loaded machine. A perl bounded wait, not
+# `sleep 300`: a stray `pkill -f sleep` from another suite would end it mid-row (kosmos#6730, the guard of #6710).
+perl -e 'select(undef, undef, undef, 300)' & ZPID=$!
 # The stub tells the scans apart by "tunnel-gate" in the pattern: only the second scan's has it (the first scan's is
 # $W/state, under tunnelgate-test.*, with no hyphen).
 mkdir -p "$W/zpg" "$W/zps" "$W/sps"

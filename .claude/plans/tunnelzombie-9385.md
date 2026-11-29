@@ -53,3 +53,8 @@ main's gate (4 red), no zombie skip (1), no re-read (1), never count unreadable 
   counts the pid). The in-loop `_gate_gone && break` only ends the re-reads early; deleting it costs 0.2 s, not
   correctness, so no row pins it.
 - NITs: comments name EPERM (another user's pid reads gone, as before) and Linux procps Zl; plan summary updated.
+
+## After convergence: the full validation's shell shard 1 (09:42)
+- tools/test-sleep-control-guard-6710.sh refused `sleep 300 & ZPID=$!`: a stray `pkill -f sleep` from another suite
+  would end that control mid-row, the same class of race as this card. Now `perl -e 'select(undef, undef, undef, 300)'`
+  (the repo's form). Guard passes, gate test 74/74. Re-reviewed (round 5) before re-queueing.
