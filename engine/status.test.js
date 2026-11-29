@@ -6696,10 +6696,20 @@ test('#2955: a launcher pick that is gone is not vouched for, and the board look
 });
 test('#2955: the wall\'s detail line shows the home folder as ~ (no user name on screen)', () => {
   const status = require('./status');
-  const home = process.env.HOME;
-  const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + '/.local/share/kosmos/tmux/bin/tmux', 'found-nothing');
-  assert.match(said, /\(~\/\.local\/share\/kosmos\/tmux\/bin\/tmux\)/);
+  // kosmos#9343: the home folder as the product reads it (os.homedir: Windows has no HOME), in this platform's own spelling.
+  const home = require('node:os').homedir();
+  const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, require('node:path').join(home, '.local', 'share', 'kosmos', 'tmux', 'bin', 'tmux'), 'found-nothing');
+  assert.match(said, /\(~[\\/]\.local[\\/]share[\\/]kosmos[\\/]tmux[\\/]bin[\\/]tmux\)/);
   assert.ok(!said.includes(home), 'the home folder (and the user name in it) reached the detail line');
+});
+test('kosmos#9343: a home folder spelled with either separator becomes ~, so a Windows path loses its user name too', () => {
+  const status = require('./status');
+  const home = require('node:os').homedir();
+  for (const sep of ['/', '\\']) {
+    const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + sep + 'tmux', 'found-nothing');
+    assert.ok(said.includes('(~' + sep + 'tmux)'), 'separator ' + sep + ': ' + said);
+    assert.ok(!said.includes(home), 'separator ' + sep + ': the home folder reached the detail line');
+  }
 });
 test('#2955: readerTmux vouches only for a launcher pick whose last look worked (never an explicit stub, never after a failed look)', { skip: SKIP_TMUX_WALL }, () => {
   const status = require('./status');
