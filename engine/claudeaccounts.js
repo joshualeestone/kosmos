@@ -183,7 +183,9 @@ function posixHelperCommand(dir) {
  * and reads single quotes as part of the name, so the POSIX form gave the account
  * no key unless some cat.exe happened to be on PATH. There the command is cmd's
  * own `type` with the path in double quotes, which Windows never allows in a
- * name. `opts.platform` is the test seam.
+ * name. cmd still expands a `%NAME%` pair that names a set variable; a path with
+ * one is not expected (the folder is under the home, named by a sanitized label).
+ * `opts.platform` is the test seam.
  */
 function apiKeyHelperCommand(dir, opts) {
   const plat = (opts && opts.platform) || process.platform;
@@ -195,11 +197,12 @@ function apiKeyHelperCommand(dir, opts) {
  * kosmos#9277: an account Kosmos set up on Windows before that fix carries the POSIX
  * `cat` helper, which gives it no key there. Rewrite exactly that string (the one
  * Kosmos wrote) to the Windows form; any other helper is the person's own and stays.
- * The read, compare and write hold the settings file's lock, the one an agent launch
- * takes to write its bypass consent there (engine/trust.js), so neither write loses
- * the other's. Off Windows nothing changes. Returns { rewired, busy?, lookalike? }:
- * busy when the lock was held, lookalike when the helper reads like Kosmos's cat of
- * a key file but names another spelling of the folder, so it was left alone.
+ * A `cat` of a file with the key file's own name under another spelling of the folder
+ * (drive-letter case, a short name) is Kosmos's too, and is rewritten when this
+ * account's key file is there. The read, compare and write hold the settings file's
+ * lock, the one an agent launch takes to write its bypass consent there
+ * (engine/trust.js), so neither write loses the other's. Off Windows nothing changes.
+ * Returns { rewired, busy? }: busy when the lock was held.
  */
 function rewireStaleHelper(settingsPath, dir, opts) {
   const plat = (opts && opts.platform) || process.platform;
@@ -210,10 +213,9 @@ function rewireStaleHelper(settingsPath, dir, opts) {
     try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
     if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { rewired: false };
     const got = obj.apiKeyHelper;
-    if (got !== posixHelperCommand(dir)) {
-      const lookalike = typeof got === 'string' && got.startsWith("cat '") && got.endsWith(KEY_BASENAME + "'");
-      return lookalike ? { rewired: false, lookalike: true } : { rewired: false };
-    }
+    const ours = got === posixHelperCommand(dir)
+      || (typeof got === 'string' && /^cat '[^']*[\\/]\.kosmos-claude-apikey'$/.test(got) && fs.existsSync(keyFile(dir)));
+    if (!ours) return { rewired: false };
     obj.apiKeyHelper = apiKeyHelperCommand(dir, { platform: plat });
     writeSettings(settingsPath, obj);
     return { rewired: true };
@@ -223,19 +225,18 @@ function rewireStaleHelper(settingsPath, dir, opts) {
 
 /**
  * kosmos#9277: rewireStaleHelper over the API-key accounts of an accounts.list()
- * answer (rows with apiKey true). Returns { rewired: [label], busy, lookalike }:
- * the labels rewritten, and how many were left because the lock was held or the
- * helper only looked like Kosmos's. One account's failure leaves the rest.
+ * answer (rows with apiKey true). Returns { rewired: [label], busy }: the labels
+ * rewritten, and how many were left because the lock was held. One account's
+ * failure leaves the rest.
  */
 function rewireAllStale(rows, opts) {
-  const out = { rewired: [], busy: 0, lookalike: 0 };
+  const out = { rewired: [], busy: 0 };
   for (const row of Array.isArray(rows) ? rows : []) {
     if (!row || row.apiKey !== true || typeof row.dir !== 'string') continue;
     let r;
     try { r = rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir, opts); } catch { continue; }
     if (r.rewired) out.rewired.push(row.label || path.basename(row.dir));
     if (r.busy) out.busy += 1;
-    if (r.lookalike) out.lookalike += 1;
   }
   return out;
 }
