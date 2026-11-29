@@ -1012,8 +1012,13 @@ async function presenceAsync(name, worldId) {
   const kept = ttl > 0 ? PRESENCE_MEMO.get(tn) : null;
   if (kept && Date.now() - kept.at < ttl) return Object.assign({}, kept.answer);
   const generation = READS_GENERATION;
+  const started = Date.now();
   const answer = presenceFrom(await runAsync(['/Query', '/TN', tn, '/FO', 'LIST']));
-  if (ttl > 0 && answer.known && generation === READS_GENERATION) PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  // Not across a forget (generation), and never over a newer answer a sync look stored while this one was in flight.
+  const newer = PRESENCE_MEMO.get(tn);
+  if (ttl > 0 && answer.known && generation === READS_GENERATION && !(newer && newer.at >= started)) {
+    PRESENCE_MEMO.set(tn, { at: Date.now(), answer: Object.assign({}, answer) });
+  }
   return answer;
 }
 async function statusAsync(name, worldId) {

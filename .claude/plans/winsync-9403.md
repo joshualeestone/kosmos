@@ -35,8 +35,9 @@ engine/remove.win32-restart-3431.test.js, three new arms with the REAL win32live
 runners faked: win32job's runner and win32roster.defaultRunAsync; in the async arms the sync win32roster.defaultRun
 throws and is counted, so a fallback to it cannot pass), counting the sync readers (win32job.status,
 win32live.byName): an async restart calls neither; a failed async restart (startableGone) calls neither; the sync
-restart (control) calls both. Mutants, each failing on its own assertion: endSteps back to resolve(); the job lookup
-back to sync; startableGone back to sync. Related files: 93 win32/remove/accountmove test files, 1781 pass, 0 fail (the
+restart (control) calls both. Mutants, each failing: endSteps back to resolve() (since round 2 the close itself fails, as
+the sync read throws in the async arms); the job lookup back to sync and startableGone back to sync (each on its own
+assertion). Related files: 93 win32/remove/accountmove test files, 1781 pass, 0 fail (the
 rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, tools.every-test-runs pass.
 
 ## Not covered
@@ -74,3 +75,11 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - NIT taken: runAsync uses the runner installed when it is called, as run() does, so a reset between the call and the
   microtask cannot make it throw.
 - NIT left: on a spawn error runAsync's code is e.code where run() has e.status; nothing on the /Query path reads it.
+
+## Review round 4
+- SHOULD-FIX taken: statusAsync reading through sync presence() passed every test (the spy wraps only the exported
+  status). A statusAsync twin of the before-return test now fails that mutant.
+- SHOULD-FIX taken: the plan's mutant sentence now says how the endSteps mutant fails.
+- NIT taken: an async read never overwrites a newer answer a sync look stored while it was in flight (tested).
+- NIT left: the { call } yield gets no ctl, so a read in flight when a restart is abandoned at its cap runs to its own
+  limit (20 s or 15 s); bounded, and the hold rule waits for commands to end anyway.

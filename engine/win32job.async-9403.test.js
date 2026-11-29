@@ -84,3 +84,24 @@ test('#9403: presenceAsync never calls the runner before it returns (it is off t
   assert.equal(asked, 1);
   assert.equal(p.registered, true);
 });
+
+test('#9403: statusAsync never calls the runner before it returns either (the lookup the async restart awaits)', async () => {
+  let asked = 0;
+  job.setRunner(() => { asked += 1; return { ok: true, out: 'Status: Ready' }; });
+  const pending = job.statusAsync('stat9403');
+  assert.equal(asked, 0, 'statusAsync ran the /Query before returning: a synchronous read');
+  assert.deepEqual(await pending, { registered: true, enabled: true });
+  assert.equal(asked, 1);
+});
+
+test('#9403: an async read does not overwrite a newer answer a sync look stored while it was in flight', async () => {
+  let n = 0;
+  job.setRunner(() => { n += 1; return n === 1 ? { ok: true, out: 'Status: Ready' } : { ok: true, out: 'Status: Disabled' }; });
+  job.setPresenceTtl(60000);
+  const pending = job.presenceAsync('newer9403');   // its /Query runs on a later microtask: the second answer
+  const sync = job.presence('newer9403');          // runs now: the first answer, stored first
+  assert.equal(sync.enabled, true);
+  const late = await pending;
+  assert.equal(late.enabled, false, 'control: the async read did get the other answer');
+  assert.equal(job.presence('newer9403').enabled, true, 'the older-started async read overwrote the newer sync answer');
+});
