@@ -502,6 +502,9 @@ test('#9403: an async win32 restart that does not come back asks for the task (s
     const out = await remove.restartAsync(name, 'account', { platform: 'win32', startIfDead: true });
     assert.equal(out.outcome, remove.OUTCOME.PARTIAL, out.because);
     assert.ok(queries >= 2, 'the failed restart did not ask for the task again (startableGone): ' + queries + ' /Query');
+    // The task is still there, so the async startableGone must answer "not gone" (review 6: a flipped check passed).
+    assert.notEqual(out.cannotStart, true, 'the failed async restart said its task is gone: ' + out.because);
+    assert.match(out.because, /supervisor never came up/);
     assert.equal(spy.counts.status, 0, 'the failed async restart asked schtasks on the board thread (startableGone)');
     assert.equal(forbid.count, 0, 'the async restart read `claude agents --json` synchronously (win32roster.defaultRun)');
     assert.equal(spy.counts.byName, 0);

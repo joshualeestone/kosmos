@@ -135,3 +135,15 @@ test('#9403: of two overlapping async reads, the one that started later is the o
     assert.equal(job.presence(name).enabled, false, `A answering after ${aMs} ms and B after ${bMs} ms: the earlier-started read was kept`);
   }
 });
+
+test('#9403: a read in flight across setRunner is not stored after it (that seam reset moves the generation too)', async () => {
+  let asked = 0;
+  const runner = (args) => { if (args[0] === '/Query') asked += 1; return { ok: true, out: 'Status: Ready' }; };
+  job.setRunner(runner);
+  job.setPresenceTtl(60000);
+  const pending = job.presenceAsync('runr9403');   // runAsync took the runner of its call
+  job.setRunner(runner);                           // the same runner again (the TTL override stays): the generation moves
+  await pending;
+  await job.presenceAsync('runr9403');
+  assert.equal(asked, 2);
+});

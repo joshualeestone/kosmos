@@ -11,7 +11,8 @@ Found in review of #6183. Outside its async steps, `remove.restartAsync` on Wind
 ## Change
 - `remove.js`'s drivers answer a new yield, `{ call: { sync, async } }`: driveSync calls `sync()`, driveAsync awaits
   `async()`. A module's read keeps its own seams, limits and refusals this way (remove.js's `run()` would have
-  changed them: it answers every command as a dry run in tests and dry runs, and its async exec has a 1 MB buffer).
+  changed them: it answers through remove.js's own runner when one is injected, as a dry run under DRY_RUN, and throws
+  LIVE_EXECUTION_REFUSED in a test with neither; and its async exec has a 1 MB buffer).
 - `restartSteps`: on Windows the job lookup and the failure path's `startableGone` yield a call; sync = `jobFor` /
   `ops.startableGone` as before, async = `jobForWin32Async` / `win32job.statusAsync`. jobFor's win32 answer is one
   function (`win32JobFrom`) shared by both.
@@ -24,8 +25,8 @@ Found in review of #6183. Outside its async steps, `remove.restartAsync` on Wind
 
 ## Decisions
 - A call yield, not routing these reads through remove.js's `{ exec }`: that would change their seams and their
-  dry-run and test-process answers (win32job.run refuses schtasks in a test process; remove.js's run answers it as a
-  dry-run success), so the sync and async restarts would have read the job differently.
+  dry-run and test-process answers (win32job.run refuses schtasks in a test process; remove.js's run answers through its own
+  runner, a dry run, or a refusal), so the sync and async restarts would have read the job differently.
 - The sync restart is unchanged: the same functions are called, just through the yield.
 - Weakest premise: measured only with faked process runners on a Mac. The Windows CI job runs the same tests with the
   same fakes. A real move with an event-loop probe needs the Windows PC with a second Claude account.
@@ -90,3 +91,9 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
   orders with a runner that answers late; the old guard fails the second order.
 - setPresenceTtl moving the generation is tested (the mutant without it fails).
 - The last test's message says what the fake does.
+
+## Review round 6
+- SHOULD-FIX taken (wording): how remove.js's run() answers in tests is stated as the code does it.
+- NITs taken: the failed async restart asserts the task is still there (no cannotStart, the supervisor sentence), so a
+  flipped async startableGone fails; setRunner moving the generation is tested.
+- NIT left: the sync presence writing `started` is redundant (the guard falls back to `at`); kept for symmetry.
