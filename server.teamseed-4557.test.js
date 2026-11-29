@@ -14,7 +14,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * discipline as server.team-route-1279.test.js. The catalogue is a fixture in the shape agreed with
  * #4555 on the card, injected through teamseed.setCatalogue, so this does not depend on the seed.
  */
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,8 +26,13 @@ process.env.AGENT_WORKFORCE_HOME = HOME;
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox; both do nothing elsewhere. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(os.tmpdir(), 'aw-teamseed4557-claude-' + process.pid + '.json');
@@ -180,7 +184,7 @@ test('check: true refuses a name whose agent folder already exists here; without
   assert.equal(unchecked.status, 200);
 });
 
-test('the specs, made in order through the real POST /api/agents, give a team: reports to the lead, all on the project', { skip: SKIP_FAKE_TMUX }, async () => {
+test('the specs, made in order through the real POST /api/agents, give a team: reports to the lead, all on the project', async () => {
   teamseed.setCatalogue(CATALOGUE);
   const p = await call('POST', '/api/projects', { name: 'Marketing 4557' });
   assert.ok(p.status === 200 || p.status === 201, 'project made: ' + p.status + ' ' + JSON.stringify(p.json));
