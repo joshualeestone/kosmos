@@ -48,7 +48,6 @@ process.env.AGENT_WORKFORCE_FAKE_SCREEN = SCREEN;
 /* kosmos#9262: on Windows, fake-tmux.sh's reads AND chat's delivery calls served in process (the script cannot run
    there); elsewhere both do nothing. After every env var above, since loading engine/chat reads them once. */
 require('./test-support/faketmux-win').serveOnWindows();
-require('./test-support/faketmux-win').serveChatOnWindows();
 
 const fleet = require('./test-support/fleet');
 const create = require('./engine/create');
