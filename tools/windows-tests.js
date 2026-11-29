@@ -330,7 +330,6 @@ const ALL_SKIP_OK = {
   'tools.prove-it-fails-restore-7619.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs tools/prove-it-fails.sh through /bin/bash, and reads /bin/ps, by an absolute POSIX path, which Windows cannot run',
   'tools.run-tests-stubsweep-8890.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on every arm: it stops a hung file or the runner itself with POSIX signals to a process group (a perl setpgrp parent, kill to the group, pgrep), which Windows does not have; whether the watchdog works there is owed on kosmos#9278',
   'tools.run-tests-term-9159.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on every arm, where it sends SIGTERM to tools/run-tests.sh and its process group and checks what is left running, which needs POSIX signals and process groups; whether that works on Windows is owed on kosmos#9278',
-  'tools.site-deploy-kick-6266.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), on every arm: it runs tools/site-deploy-kick.sh by /bin/bash, an absolute POSIX path, and the script is the launchd backstop on the Mortals Mac, with no Windows use',
 };
 
 // A failing file listed here does not fail the job, as long as exactly the named tests fail

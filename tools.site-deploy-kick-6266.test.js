@@ -226,6 +226,34 @@ test('#6266: a gh that is not there says so', { skip: SKIP_MAC_KICK || (systemGh
   assert.match(none.out, /could not read the site-deploy hold on owner\/site \(gh: perl or gh could not be run \(.*no-gh-here: not found or not executable\?\)\); treated as held/);
 });
 
+/* kosmos#9406: the fake writes its pid with `echo $$ > file`, which creates the file empty and writes the pid after, so a
+   wait for the file to EXIST can read it between the two and see no pid (seen once under load). Wait until every file
+   holds a pid instead. Returns the pids, or 0 for one that never came. */
+function pidIn(file) {
+  /* Review 1: only a whole line (`echo` ends it with a newline), so a read part way through a write is never a pid. */
+  try { const m = /^(\d+)\n$/.exec(fs.readFileSync(file, 'utf8')); const n = m ? Number(m[1]) : 0; return n > 1 ? n : 0; } catch { return 0; }
+}
+async function waitForPids(files, tries = 50, ms = 100) {
+  const wait = (t) => new Promise((r) => setTimeout(r, t));
+  for (let i = 0; i < tries && files.some((f) => pidIn(f) === 0); i += 1) await wait(ms);
+  return files.map(pidIn);
+}
+
+test('#9406 CONTROL: a pid file that exists before its pid is written is waited for, where the old wait read no pid', async () => {
+  const pf = path.join(SANDBOX, 'gh-pid-late-' + Math.random().toString(36).slice(2));
+  fs.writeFileSync(pf, '');   // created empty, as `echo $$ > file` leaves it for a moment
+  const writer = setTimeout(() => fs.writeFileSync(pf, '4242\n'), 300);
+  try {
+    assert.ok(fs.existsSync(pf), 'PRECONDITION: the file exists before its pid');
+    assert.equal(Number(fs.readFileSync(pf, 'utf8').trim()) > 1, false, 'the old wait (exists, then read) sees no pid here');
+    assert.deepEqual(await waitForPids([pf]), [4242], 'the new wait gets the pid once it is written');
+  } finally { clearTimeout(writer); }
+  assert.deepEqual(await waitForPids([path.join(SANDBOX, 'never-' + Math.random().toString(36).slice(2))], 2, 10), [0], 'a pid that never comes is 0, not a throw');
+  const half = path.join(SANDBOX, 'gh-pid-half-' + Math.random().toString(36).slice(2));
+  fs.writeFileSync(half, '42');   // review 2: a write caught part way (no newline yet) is no pid
+  assert.equal(pidIn(half), 0);
+});
+
 test('#6266: a hard kill of the tick\'s process group (launchd\'s cleanup of a stopped job) takes gh with it', { skip: SKIP_MAC_KICK }, async () => {
   const { spawn } = require('node:child_process');
   const pf = path.join(SANDBOX, 'gh-pid-' + Math.random().toString(36).slice(2));
@@ -238,8 +266,7 @@ test('#6266: a hard kill of the tick\'s process group (launchd\'s cleanup of a s
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   let gh = 0;
   try {
-    for (let i = 0; i < 50 && !fs.existsSync(pf); i += 1) await wait(100);
-    gh = Number(fs.readFileSync(pf, 'utf8').trim());
+    [gh] = await waitForPids([pf]);   // kosmos#9406: until it holds a pid, not only until it exists
     assert.ok(gh > 1, 'PRECONDITION: the fake gh started');
     process.kill(-child.pid, 'SIGKILL');   // no handler can run: only gh's place in the group can save it from orphaning
     for (let i = 0; i < 30 && alive(gh); i += 1) await wait(100);
@@ -263,9 +290,8 @@ test('#6266: a TERM to the perl wrapper alone is passed on to gh', { skip: SKIP_
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   let gh = 0;
   try {
-    for (let i = 0; i < 50 && !(fs.existsSync(pf) && fs.existsSync(ppf)); i += 1) await wait(100);
-    gh = Number(fs.readFileSync(pf, 'utf8').trim());
-    const perl = Number(fs.readFileSync(ppf, 'utf8').trim());
+    let perl = 0;
+    [gh, perl] = await waitForPids([pf, ppf]);   // kosmos#9406: until both hold a pid, not only until they exist
     assert.ok(gh > 1 && perl > 1 && perl !== child.pid, 'PRECONDITION: the fake gh and its perl wrapper started');
     process.kill(perl, 'SIGTERM');   // only the wrapper: without its handler gh would be left running
     for (let i = 0; i < 50 && alive(gh); i += 1) await wait(100);
