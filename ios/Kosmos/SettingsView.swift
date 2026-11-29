@@ -386,6 +386,7 @@ struct SettingsView: View {
             .accessibilityIdentifier("settings-connections")
             // kosmos#8959 D2c: the row says what it still opens (the D3 decision: these stay on the board).
             Button(action: openBoardSettings) { row("Kosmos+, Advanced and Computer settings", detail: nil) }
+                .accessibilityHint("Opens on your computer's board")   // review 2: it leaves the native screens
         } footer: {
             Text("These are on your computer's board: Kosmos+ on this computer (remote access, backup, a company or family), Advanced, and the Computer section.")
                 .font(.footnote).foregroundColor(Palette.secondary)
