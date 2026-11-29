@@ -25,6 +25,14 @@ test('#9435: a hard link to a protected file is still refused by identity (exact
   assert.equal(undo.credentialVerdict(other, exact(other), setOf([guarded])), 'protected');
 });
 
+test('#9435 review 1: a number stat (no caller passes one today) still refuses a hard link, as before the fix', () => {
+  const d = path.join(SANDBOX, 'link-number'); fs.mkdirSync(d);
+  const guarded = path.join(d, 'secret.json'); fs.writeFileSync(guarded, 'x');
+  const other = path.join(d, 'another-name.txt');
+  try { fs.linkSync(guarded, other); } catch (e) { return assert.fail('could not make the hard link this arm needs: ' + e.code); }
+  assert.equal(undo.credentialVerdict(other, fs.lstatSync(other), setOf([guarded])), 'protected');
+});
+
 test('#9435: an ordinary file beside a protected one is not refused (exact ids)', () => {
   const d = path.join(SANDBOX, 'plain'); fs.mkdirSync(d);
   const guarded = path.join(d, 'secret.json'); fs.writeFileSync(guarded, 'x');
