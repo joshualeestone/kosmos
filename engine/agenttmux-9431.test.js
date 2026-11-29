@@ -5,7 +5,10 @@ require('../test-support/tmpscope');
    - create bakes the launcher's pick into a NEW agent (its supervisor makes the same switch at start), and
    - restart and remove close the window through the tmux that can read this computer's server (the switched one).
    Sending the kill through the launcher's pick after a switch is the failure the switch exists to avoid ("server exited
-   unexpectedly" across tmux versions), so "one resolver for all three" would be a regression. This pins both halves. */
+   unexpectedly" across tmux versions), so "one resolver for all three" would be a regression. This pins both halves.
+   Scope, so nobody reads it wider: the agreement is for a launcher pick that runs (a pick that exists but cannot run is
+   #4920's gap: create bakes it, remove skips it on Linux), and the difference is for the version-wall switch only (when
+   the pick is GONE and the board switches to its own tmux, launcherTmux is null and all three agree on that one). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -34,8 +37,8 @@ test.after(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-test('#9431: before any runtime switch, create, restart and remove name the same tmux (Mac and Linux)', { skip: POSIX_ONLY }, () => {
-  status.setLauncherTmux(pick); status.setTmuxCandidates([reader]); status.setOwnTmux(null);
+test('#9431: before any runtime switch, create, restart and remove name the same tmux (Mac and Linux, a runnable pick)', { skip: POSIX_ONLY }, () => {
+  status.setLauncherTmux(pick); status.setTmuxCandidates([reader]); status.setOwnTmux(path.join(dir, 'no-own-tmux'));
   process.env.AGENT_WORKFORCE_TMUX_BIN = pick;
   for (const platform of ['darwin', 'linux']) {
     assert.equal(created(platform), pick, `${platform}: create bakes the launcher's pick`);
@@ -43,8 +46,8 @@ test('#9431: before any runtime switch, create, restart and remove name the same
   }
 });
 
-test('#9431: after the board switches tmux, restart and remove close through the switched tmux; create still bakes the pick (#2955)', { skip: POSIX_ONLY }, () => {
-  status.setLauncherTmux(pick); status.setTmuxCandidates([reader]); status.setOwnTmux(null);
+test('#9431: after the board switches tmux, restart and remove close through the switched tmux; create still bakes the pick (#2955, the version-wall switch)', { skip: POSIX_ONLY }, () => {
+  status.setLauncherTmux(pick); status.setTmuxCandidates([reader]); status.setOwnTmux(path.join(dir, 'no-own-tmux'));
   process.env.AGENT_WORKFORCE_TMUX_BIN = pick;
   assert.equal(status.tmuxRepick(), true, 'the stand-in reader can list a server, so the board switches to it');
   assert.equal(process.env.AGENT_WORKFORCE_TMUX_BIN, reader);
