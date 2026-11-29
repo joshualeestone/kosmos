@@ -277,6 +277,8 @@ test('#7968 a member waiting on a question refuses, a stopped one does not, and 
        hold the rename for it (server.js's stuckOnOldFolder is empty there). */
     assert.equal(r3.status, 200, JSON.stringify(await r3.clone().json()));
     assert.equal(stored(gem.id).folder, path.join(KEEP, 'Gem Other'), 'the folder did not move');
+    assert.equal(fs.readFileSync(path.join(KEEP, 'Gem Other', 'work.txt'), 'utf8'), 'mine');
+    assert.equal(fs.existsSync(path.join(KEEP, 'Gem Start')), false, 'the old folder is still there');
   } else {
     assert.equal(r3.status, 409);
     assert.match((await r3.json()).error, /gem runs on Gemini/);
