@@ -2,6 +2,7 @@
 /* #9405 follow-up: on Linux, a removal or restart that names no tmux must not fall back to Homebrew's path, which no
    Linux box has. Ice Cream Kitty's diag (runs 46286228935 / 46287289100) showed the board answering "could not close
    its window" for every restart of a running agent when AGENT_WORKFORCE_TMUX_BIN was unset. */
+require('../test-support/tmpscope');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
