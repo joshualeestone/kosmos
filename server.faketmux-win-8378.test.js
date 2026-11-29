@@ -189,7 +189,7 @@ test('fleet.restore() returns to the stand-in once it is installed, and to none 
 /* kosmos#9262: fakeTmuxCall is fake-tmux.sh's answers in process, for chat's runner seam on Windows. Pinned against the
    SCRIPT itself (run here, where it can run), so the two cannot drift apart: each call chat makes before and during a
    send, with the fixture files present and absent. */
-test('fakeTmuxCall answers each of chat\'s calls as fake-tmux.sh does, from the same files and defaults', () => {
+test('fakeTmuxCall answers each of chat\'s calls as fake-tmux.sh does, from the same files and defaults', { skip: require('./test-support/skip-on-win32').skipOnWin32('it runs test-support/fake-tmux.sh by its shebang line to compare against, which Windows cannot do; the comparison holds wherever the script runs') }, () => {
   const { execFileSync } = require('node:child_process');
   const script = path.join(__dirname, 'test-support', 'fake-tmux.sh');
   const calls = [
@@ -244,7 +244,7 @@ test('serveChatOnWindows installs chat\'s runner only on Windows, and it is fake
     assert.deepEqual(chat.tmuxCall(['capture-pane', '-p', '-t', '%1']), win.fakeTmuxCall(['capture-pane', '-p', '-t', '%1']));
     assert.equal(chat.tmuxCall(['capture-pane', '-p', '-t', '%1']).out, 'a screen for chat\n');
   } finally {
-    chat.setRunner(null);
+    chat.setRunner(null);   // re-arms chat's dry-run for the rest of this process, so a test added below cannot send
     process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
     if (before === undefined) delete process.env.AGENT_WORKFORCE_FAKE_SCREEN; else process.env.AGENT_WORKFORCE_FAKE_SCREEN = before;
   }

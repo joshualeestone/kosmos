@@ -45,7 +45,7 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = nodePath.join(__dirname, 'test-support', 
 process.env.AGENT_WORKFORCE_FAKE_PANES = PANES;
 process.env.AGENT_WORKFORCE_FAKE_SCREEN = SCREEN;
 /* kosmos#9262: on Windows, fake-tmux.sh's reads AND chat's delivery calls served in process (the script cannot run
-   there); elsewhere both do nothing. After every env var above, since loading engine/chat reads them once. */
+   there); elsewhere both do nothing. After every env var above, since loading engine/chat (and the store it requires) reads some of them once. */
 require('./test-support/faketmux-win').serveOnWindows();
 require('./test-support/faketmux-win').serveChatOnWindows();
 
@@ -72,7 +72,7 @@ const DIALOG = [
 const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 /* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, and on Windows the
    task's /End (measured on a GitHub Windows runner, run 46282830511: the restart's steps are schtasks /End then /Run,
-   and no taskkill), which goes to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null off Windows). */
+   and no taskkill; a stop sends /End too, and no route here stops an agent), which goes to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null off Windows). */
 let restarts = 0;
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {

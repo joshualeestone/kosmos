@@ -75,7 +75,8 @@ function serveOnWindows(platform = process.platform) {
     defaults as the script: capture-pane is AGENT_WORKFORCE_FAKE_SCREEN or empty; display-message is fixture-discord for
     a #{session_name} format and the three-field line (Claude Code's version, no claim, not in a mode) otherwise;
     list-panes and list-sessions read their files; everything else (send-keys, set-buffer, paste-buffer, delete-buffer)
-    succeeds and prints its arguments, as the script's echo does. */
+    succeeds and prints its arguments joined by spaces. The script's echo may also expand backslash escapes in them; this
+    does not, so a test asserting a write's printed text with a backslash in it would see the two differ. */
 function fakeTmuxCall(args) {
   const a = Array.isArray(args) ? args.slice() : [];
   if (a[0] === '-u') a.shift();
