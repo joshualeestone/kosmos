@@ -647,8 +647,10 @@ heartbeat_due() {
 say_loudly() {
   # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
   # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
-  # reporting was off could not know it. One JSON object, as before. $1 arrives already escaped for a JSON string.
-  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$1" "$1"
+  # reporting was off could not know it. One JSON object, as before. $1 is plain text: escaped here, once, for a JSON
+  # string (control characters become spaces first, so a path or a CLI's output cannot break the object).
+  _sl=$(printf '%s' "$1" | tr '\000-\037\177' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$_sl" "$_sl"
 }
 
 case "$EVENT" in
@@ -736,7 +738,8 @@ case "$EVENT" in
     STARTED_OUT=$("$KOSMOS" report started --auto 2>&1); STARTED_RC=$?
     if [ "$STARTED_RC" -ne 0 ]; then
       # Reporting being off matters more, and the hook prints one JSON object: the digest is dropped.
-      REASON=$(printf '%s' "$STARTED_OUT" | tr '\n\t\r' '   ' | tr -s ' ' | sed 's/^ *//; s/\\/\\\\/g; s/"/\\"/g' | head -c 300)
+      # Cut before say_loudly escapes it, so the cut never splits an escape (kosmos#9422 review 1).
+      REASON=$(printf '%s' "$STARTED_OUT" | tr '\n\t\r' '   ' | tr -s ' ' | sed 's/^ *//' | head -c 300)
       say_loudly "Kosmos reporting is OFF for this session: the report could not be recorded. ${REASON:-The CLI did not say why.} The board is falling back to reading the screen."
     else
       case "$AWAY_OUT" in

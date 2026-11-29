@@ -60,6 +60,14 @@ fire() { # $1 = CLI path -> echoes the hook's stdout
     bash "$HOOK" <<< '{"hook_event_name":"SessionStart","source":"startup"}' 2>/dev/null
 }
 
+# kosmos#9422: every loud output is ONE valid JSON object whose agent copy (additionalContext, what reaches the model)
+# is the person's sentence (systemMessage) exactly.
+jsonok() { # $1 = the hook's stdout, $2 = arm name
+  if printf '%s' "$1" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8"));const h=o.hookSpecificOutput||{};process.exit(typeof o.systemMessage==="string"&&o.systemMessage&&h.hookEventName==="SessionStart"&&h.additionalContext===o.systemMessage?0:1)' 2>/dev/null
+  then ok "$2: one valid JSON object, the agent told the same sentence"
+  else bad "$2: not one valid JSON object carrying the sentence for both: $1"; fi
+}
+
 # ---- arm 1: no CLI at all ------------------------------------------------
 out="$(fire "$T/does-not-exist")"
 case "$out" in
@@ -93,6 +101,25 @@ case "$out" in
     ok "undeliverable: surfaces the CLI's own sentence" ;;
   *)  bad "undeliverable: swallowed the real reason, leaving a generic message: $out" ;;
 esac
+jsonok "$out" "undeliverable"
+jsonok "$(fire "$T/does-not-exist")" "no CLI"
+jsonok "$(fire "$T/old")" "stale CLI"
+
+# ---- kosmos#9422: text that would break a hand-built JSON string -----------
+# A CLI path with a quote and a backslash in it (arm 1 names the path it looked at).
+QB="$T/q\"b\\c"
+mkdir -p "$QB"
+jsonok "$(fire "$QB/kosmos")" "no CLI at a path with a quote and a backslash"
+# A CLI whose reason carries quotes, backslashes and an escape character, and is long enough to be cut at 300.
+cat > "$T/nastyreason" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+pad=$(printf 'x%.0s' $(seq 1 280))
+printf 'refused "%s" \\ \033[31mred\033[0m \\\\\\\\"""' "$pad" >&2
+exit 1
+STUB
+chmod +x "$T/nastyreason"
+jsonok "$(fire "$T/nastyreason")" "undeliverable with quotes, backslashes, an escape character and a cut"
 
 # ---- arm 4: THE CONTROL, and the file is worthless without it -------------
 # A guard that shouts on every path is not a guard, it is noise. This proves

@@ -24,6 +24,12 @@ When a session's first report fails, the AGENT is told, in its own context, the 
   engine/kosmos-report-hook.test.js the same for the Windows refusal.
 - Mutation: both hooks back to systemMessage only turns 3 tests red.
 
+- Review round 1: the Mac hook built its JSON by hand and only one caller escaped its text (a CLI path with a quote, or a
+  cut that split an escape, gave an invalid object, so neither the person nor the agent got the sentence). say_loudly
+  now escapes its own argument once, control characters first; the reason is cut before that. tools/test-report-hook-
+  loud.sh (run by npm test:shell) parses every loud output and adds two hostile arms (a path with a quote and a
+  backslash; a reason with quotes, backslashes, ESC and a cut); dropping the escaping turns both red.
+
 ## Not in this slice (next)
 - A report that fails LATER in a session is still silent to everyone. Slice 2: tell the agent once, at its next
   UserPromptSubmit, as additionalContext.
@@ -33,3 +39,4 @@ When a session's first report fails, the AGENT is told, in its own context, the 
 ## Weakest premise
 The measurement was one `claude -p` run on this Mac's Claude Code. An interactive session or another version could treat
 systemMessage differently; if it ever does reach the model, the agent reads the sentence twice, which is harmless.
+The Windows hook is proven by its unit tests only, not by a run on a real Windows Claude Code.
