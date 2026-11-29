@@ -208,7 +208,9 @@ async function win(argv, cwd, gitSeam) {
     git: gitSeam || ((args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })),
     fetch: async (url, init) => {
       const u = new URL(url);
-      const res = await fetch(base + u.pathname + u.search, { method: init.method, headers: init.headers, body: init.body });
+      let res;
+      try { res = await fetch(base + u.pathname + u.search, { method: init.method, headers: init.headers, body: init.body }); }
+      catch (e) { process.stderr.write('PROBE9379 fetch threw: ' + (e && e.name) + ' ' + (e && e.message) + ' cause=' + (e && e.cause && (e.cause.code || e.cause.name)) + ' ' + (e && e.cause && e.cause.message) + '\n'); throw e; }
       return { status: res.status, text: async () => res.text() };
     },
   });

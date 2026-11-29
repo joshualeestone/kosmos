@@ -264,7 +264,9 @@ test('#5759: with the mtime put back, the size and the inode still catch a shrin
   fs.writeFileSync(other, cwdLine('/w/z') + row('b1', 20) + tailRow, 'utf8');   // same size, same last bytes
   assert.equal(fs.statSync(other).size, fs.statSync(g).size, 'precondition: the same size');
   fs.utimesSync(other, m2, m2);
+  const inoBefore = fs.statSync(g, { bigint: true }).ino, inoOther = fs.statSync(other, { bigint: true }).ino;
   fs.renameSync(other, g);
+  process.stderr.write('PROBE9397 ino g=' + inoBefore + ' other=' + inoOther + ' after=' + fs.statSync(g, { bigint: true }).ino + ' numAfter=' + fs.statSync(g).ino + '\n');
   await same('replaced by another file, same size, seam and mtime: the inode check', { rebuilt: true });
 });
 
