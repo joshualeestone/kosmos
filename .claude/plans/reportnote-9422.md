@@ -53,6 +53,8 @@ The room then reads every cited post as answered ("you already answered [m15] in
   first one's author is told"), since another agent asker of a later id is not woken; waking every cited author was
   rejected for this slice (it would change who is typed into, the riskiest part of a post). A stray comma is no piece;
   the room JSON's alsoAnswers is asserted.
+- Review round 6: on the outbox drain a kept list with one bad piece keeps the pieces that are ids (the live route
+  still refuses it with the list sentence).
 
 ## Weakest premise
 That agents will use the list form. The hint is the only place it is taught, and only after an uncited post; `kosmos

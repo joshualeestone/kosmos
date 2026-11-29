@@ -289,3 +289,16 @@ test('#9422 the outbox drain posts a kept list: another room\'s id is left out, 
   assert.equal(row.alsoAnswers.length, 18, 'the limit after another room\'s id took one of the 19 places: ' + JSON.stringify(row.alsoAnswers));
   assert.ok(row.alsoAnswers.every((x) => ids.includes(x)));
 });
+
+test('#9422 the outbox drain keeps the ids of a kept list with one bad piece, rather than citing nothing', async () => {
+  const { drainOutboxNow } = require('./server');
+  const outbox = require('./engine/outbox');
+  const pid = newRoom('Multicite 9422 m');
+  const [a, b] = await asks(pid, 2);
+  const n = postsIn(pid);
+  assert.equal(outbox.keep({ verb: 'post', body: { project: pid, text: 'kept, with a typo', from_pane: '', in_reply_to: a + ',banana,' + b }, from: 'dana' }).ok, true);
+  drainOutboxNow();
+  for (let i = 0; i < 50 && postsIn(pid) === n; i++) await new Promise((r) => setTimeout(r, 100));
+  const row = messages.readLog().filter((r) => r && r.kind === 'post' && r.project === pid).pop();
+  assert.deepEqual(messages.answeredIds(row), [a, b], JSON.stringify(row));
+});
