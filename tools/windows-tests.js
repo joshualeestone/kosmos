@@ -249,6 +249,8 @@ const ALL_SKIP_OK = {
   'engine/win32agysignin.e2e.test.js': 'needs Antigravity installed; the runner has none',
   'engine/win32codexreply.e2e.test.js': 'needs a signed-in Codex; the runner has none',
   'engine/win32codexsup.integration.test.js': 'needs a real Codex binary; the runner has none',
+  // kosmos#8593: every test skips on the Windows runner (run 46244103737).
+  'engine/runners.legacy-codex-8593.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it plants a Mac Codex (a #!/bin/sh program behind a symlink) and installs through the POSIX pipeline (/usr/bin/tar); a Windows board never resolves a Codex the person installed this way',
   // kosmos#9286: every test skips on the Windows runner (run 46194298475); each says why, as its exclusion did.
   // kosmos#9286 probe 2 (run 46197221166): excluded on main by #9336, measured after the rebase.
   'tools.pinned-keys-read.test.js': 'its only win32 branch is skipOnWin32 (kosmos#8378), which skips the arms that need it: it runs a line of tools/build-kosmos-bundle.sh, the Mac bundle build, through /bin/bash by an absolute POSIX path; bundles are built on the release Mac, never on Windows',

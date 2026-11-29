@@ -384,3 +384,12 @@ test('a host started through the resolved path of a symlinked managed folder is 
   assert.equal(rr.isCodeModeHost(host, [DIR, real]), true);
   assert.equal(rr.isManagedCodex(`${LINK} --x`, [DIR, real]), true, 'the leader as launched still matches');
 });
+
+test('kosmos#8593: hasCodexAgent, shared with the runner-upgrade sweep, is true only for a Codex card of ours', () => {
+  const { hasCodexAgent } = require('./runnerrestart');
+  assert.equal(hasCodexAgent(cards([codex('alpha', 'idle')])), true, 'a Codex card of ours');
+  assert.equal(hasCodexAgent(cards([fleet.agent('claudia', { state: 'idle' })])), false, 'a Claude card');
+  assert.equal(hasCodexAgent(cards([codex('other', 'unknown', { ours: false })])), false, 'a Codex pane not ours');
+  assert.equal(hasCodexAgent([]), false, 'empty');
+  assert.equal(hasCodexAgent(null), false, 'no roster');
+});
