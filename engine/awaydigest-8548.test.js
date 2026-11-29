@@ -175,7 +175,7 @@ test('main: a failed started report prints only the reporting-off message; a con
   // (additionalContext), and no digest.
   const o = JSON.parse(bad.out.trim());
   assert.match(o.systemMessage, /reporting is OFF|could not confirm/);
-  assert.equal(o.hookSpecificOutput.additionalContext, o.systemMessage, 'the agent got something other than the off sentence');
+  assert.equal(o.hookSpecificOutput.additionalContext, require('./kosmos-report-hook').REPORT_OFF_NOTICE + o.systemMessage, 'the agent got something other than the labelled off sentence');
   const cont = await runMain({ source: 'compact' });
   assert.equal(cont.calls.includes('/api/away'), false);
   assert.equal(cont.out, '');

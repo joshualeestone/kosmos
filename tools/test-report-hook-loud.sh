@@ -63,7 +63,7 @@ fire() { # $1 = CLI path -> echoes the hook's stdout
 # kosmos#9422: every loud output is ONE valid JSON object whose agent copy (additionalContext, what reaches the model)
 # is the person's sentence (systemMessage) exactly.
 jsonok() { # $1 = the hook's stdout, $2 = arm name
-  if printf '%s' "$1" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8"));const h=o.hookSpecificOutput||{};process.exit(typeof o.systemMessage==="string"&&o.systemMessage&&h.hookEventName==="SessionStart"&&h.additionalContext===o.systemMessage?0:1)' 2>/dev/null
+  if printf '%s' "$1" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8"));const h=o.hookSpecificOutput||{};const n=require(process.argv[1]).REPORT_OFF_NOTICE;process.exit(typeof o.systemMessage==="string"&&o.systemMessage&&h.hookEventName==="SessionStart"&&h.additionalContext===n+o.systemMessage?0:1)' "$(cd "$(dirname "$0")/.." && pwd)/engine/kosmos-report-hook.js" 2>/dev/null
   then ok "$2: one valid JSON object, the agent told the same sentence"
   else bad "$2: not one valid JSON object carrying the sentence for both: $1"; fi
 }
@@ -120,6 +120,17 @@ exit 1
 STUB
 chmod +x "$T/nastyreason"
 jsonok "$(fire "$T/nastyreason")" "undeliverable with quotes, backslashes, an escape character and a cut"
+# A reason of two-byte characters, so the 300-byte cut lands inside one: the object must still parse (a reader decoding
+# UTF-8 replaces the half character rather than refusing the line).
+cat > "$T/wide" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+printf 'x%.0s' 1 >&2
+printf 'é%.0s' $(seq 1 200) >&2
+exit 1
+STUB
+chmod +x "$T/wide"
+jsonok "$(fire "$T/wide")" "undeliverable with a cut inside a two-byte character"
 
 # ---- arm 4: THE CONTROL, and the file is worthless without it -------------
 # A guard that shouts on every path is not a guard, it is noise. This proves
