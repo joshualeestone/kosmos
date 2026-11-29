@@ -47,8 +47,12 @@ remove.restart as the control.
   instructions.write still returns staleness by default (the editor's save sends it to the browser).
 
 ## Review round 2 (NITs only), taken
-- The live script waits 2.5 s before arm 1, past status.js's 2 s session cache, so an earlier sync tmux read cannot
-  serve one inside the counted window. Re-run live on the fixed 0.8.35 tree after this change (see the proof).
+- Tried, then reverted: waiting 2.5 s before arm 1 (past the 2 s session cache). The wait let the supervisor start
+  the mock runner's session, and the restart then took the close-the-window path, which answered "could not close its
+  window" for the SYNC restart and the async one alike (diagnostic run 46286228935). So it is not an async defect, and
+  it is filed as its own card. The cache gap is stated in the script instead: a setup read within 2 s could serve one
+  inside the window uncounted; the 0.8.35 runs counted the tellAgent read, so the cache was cold there.
 - The control's range across both 0.8.35 runs is 83-108 ms (it said 102-108).
 - The unchanged-bytes path of write passes opts through, now tested; remove.test.js's stale comment about a restart's
   tmux read is corrected.
+- Final script re-run live on the fixed 0.8.35 tree (run 46286396229): 3/3 PASS, 0 sync calls, 11 ms longest gap.

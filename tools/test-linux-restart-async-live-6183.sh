@@ -86,9 +86,10 @@ if node -e '
   if (!waitActive()) fail(4, "the created unit never became active: " + sh(["status", unit, "--no-pager"]));
 
   (async () => {
-    // Arm 1: the account move restart. First wait out the 2 s tmux session cache in status.js (SESSION_CACHE), so a
-    // synchronous tmux read made during the setup above cannot answer one inside the counted window uncounted.
-    await new Promise((r) => setTimeout(r, 2500));
+    // Arm 1: the account move restart, at once: a wait lets the supervisor start the tmux session of the mock runner, and the
+    // restart then takes the close-the-window path, which fails here for sync and async alike (kosmos#6183 review 2,
+    // filed separately). NOT COVERED: a sync tmux session read during setup within 2 s could serve one inside this
+    // window from the session cache (status.js SESSION_CACHE) uncounted; the 0.8.35 runs show the cache was cold here.
     const before = pid();
     let last = Date.now(); let maxGap = 0; let ticks = 0;
     const probe = setInterval(() => { const now = Date.now(); maxGap = Math.max(maxGap, now - last); last = now; ticks++; }, 10);
