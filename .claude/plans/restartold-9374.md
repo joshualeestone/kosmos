@@ -14,8 +14,10 @@ the managed Codex after an upgrade stamp, and a first install beside theirs writ
    whose pane runs a non-managed Codex whose version (read off its files) cannot run the job's model, when the managed
    Codex is in place, not stale, not installing, and can run it. Same holds as passOnce (idle twice + fresh roster,
    fresh process table, no shell job, not held by a move, try budget, live execution).
-3. makeTick runs both passes; one restart per tick across both; logs `old-codex restarted|refused`, hourly `unreadable`.
-4. server.js passes modelOf = create.plannedModelOf.
+3. engine/create.js setRunnerBin(name, bin): rewrites the launch job's runner program through rewriteAgentJob (model,
+   account, tmux, runner kept). The sweep calls it before the restart and does not restart if it is refused.
+4. makeTick runs both passes; one restart per tick across both; logs `old-codex restarted|refused`, hourly `unreadable`.
+5. server.js passes modelOf and setRunnerBin = create.plannedModelOf.
 
 ## Decisions
 - Key on the JOB's model, not the card's: it is what the agent runs and what it will start on after the restart.
@@ -37,3 +39,20 @@ between them is called too old, which costs at most one restart onto the pin.
 engine/runnerrestart-9374.test.js (16). Mutants, each red: drop runs-model (4), drop pin-too-old (1), drop has-job (1),
 drop shared budget (1), drop managed exclusion (1), idle once only (6), drop reread (1), canRun ignores version (10).
 Survives: counting a shell under a non-Codex child as a job (widens the hold only, the safe direction).
+
+## Review round 1 decisions (opus)
+- BLOCKER, real: a restart alone would not move the agent. The supervisor runs its job's third argument (the runner
+  path written at create time), and remove.restart reloads that same job. Fixed: create.setRunnerBin rewrites the
+  job first; refused means no restart (the try is still spent). The tick test now asserts the real job names the pinned
+  Codex at the moment of the restart.
+- server.js comments corrected, including legacycodex-8593's "keep it until they restart" (a plain restart keeps it).
+- The tries key is prefixed `old-codex`, so the two sweeps no longer share a budget (tested).
+- The process check runs before the model read. Deferred: the per-minute tmux+ps read whenever a managed Codex and a
+  Codex card exist. It is the same read #8598 makes while ready, and one list-panes plus one ps a minute is cheap
+  next to the board's own pane polling.
+- pin-too-old is now logged once an hour.
+- Deferred NITs: a Homebrew formula (Cellar) Codex reads unreadable (no formula exists, measured in 8593 round 1);
+  a provider-qualified model id is not matched (job model ids are bare ids today), which fails safe.
+
+Mutants round 1: skip repoint check (1), never repoint (3), shared key (1), drop model on rewrite (1), no runner
+check (1), no absolute-path check (1).

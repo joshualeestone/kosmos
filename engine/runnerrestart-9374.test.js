@@ -16,6 +16,13 @@ const path = require('node:path');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-runnerrestart-9374-'));
 process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
 process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
+// create.setRunnerBin is exercised against a real launch job, so its roots are sandboxed too (create.compat-7206's set).
+process.env.AGENT_WORKFORCE_HOME = path.join(SANDBOX, 'home');
+process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
+process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
+process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(SANDBOX, 'launch', 'systemd', 'user');
+process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
+for (const d of ['home', 'workers', 'launch', 'data']) fs.mkdirSync(path.join(SANDBOX, d), { recursive: true });
 const test = require('node:test');
 test.after(() => { require('../test-support/remove-tree').removeTree(SANDBOX); });
 const assert = require('node:assert/strict');
@@ -61,7 +68,7 @@ function world(agents, base = 2000) {
 }
 
 function opts(over = {}) {
-  const restarted = [];
+  const restarted = []; const repointed = [];
   const models = over.models || { [ALPHA.sessionName]: 'gpt-6-astra' };
   const w = world(over.agents || [{ card: ALPHA }]);
   const o = Object.assign({
@@ -70,7 +77,8 @@ function opts(over = {}) {
     seenIdle: new Set(),
     tried: new Map(),
     allowed: () => true,
-    pinned: () => ({ dir: DIR, version: '0.169.0' }),
+    pinned: () => ({ dir: DIR, version: '0.169.0', bin: MANAGED }),
+    repoint: (s, bin) => { repointed.push([s, bin, restarted.length]); return { ok: true }; },
     modelOf: (s) => (Object.prototype.hasOwnProperty.call(models, s) ? models[s] : null),
     versionOf: (bin) => (bin === NPM ? '0.149.1' : null),
     canRun: runners.codexCanRun,
@@ -80,16 +88,17 @@ function opts(over = {}) {
     restart: async (s) => { restarted.push(s); return { outcome: 'restarted' }; },
     RESTARTED: 'restarted',
   }, over);
-  return { o, restarted };
+  return { o, restarted, repointed };
 }
 async function twice(o) { await rr.legacyPassOnce(o); return rr.legacyPassOnce(o); }
 
-test('an agent on gpt-6-astra running a person\'s Codex 0.149.1 is restarted at its second idle pass, once', async () => {
-  const { o, restarted } = opts();
+test('an agent on gpt-6-astra running a person\'s Codex 0.149.1 is pointed at the pinned Codex, then restarted at its second idle pass, once', async () => {
+  const { o, restarted, repointed } = opts();
   assert.deepEqual(await rr.legacyPassOnce(o), [{ session: ALPHA.sessionName, act: 'not-idle' }]);
   assert.deepEqual(restarted, []);
   assert.deepEqual(await rr.legacyPassOnce(o), [{ session: ALPHA.sessionName, act: 'restarted', because: null }]);
   assert.deepEqual(restarted, [ALPHA.sessionName]);
+  assert.deepEqual(repointed, [[ALPHA.sessionName, MANAGED, 0]], 'the job is pointed at the pin BEFORE the restart');
   assert.deepEqual(await rr.legacyPassOnce(o), [{ session: ALPHA.sessionName, act: 'tried' }]);
   assert.equal(restarted.length, 1);
 });
@@ -130,13 +139,13 @@ test('a Codex whose version cannot be read is left alone, and said', async () =>
 });
 
 test('a pin that cannot run the model either restarts nobody', async () => {
-  const { o, restarted } = opts({ pinned: () => ({ dir: DIR, version: '0.150.0' }) });
+  const { o, restarted } = opts({ pinned: () => ({ dir: DIR, version: '0.150.0', bin: MANAGED }) });
   assert.deepEqual(await twice(o), [{ session: ALPHA.sessionName, act: 'pin-too-old' }]);
   assert.deepEqual(restarted, []);
 });
 
 test('no pinned Codex in place: the pass does nothing', async () => {
-  for (const pinned of [() => null, () => ({ dir: DIR, version: null }), () => ({ dir: [], version: '0.169.0' }), () => { throw new Error('x'); }]) {
+  for (const pinned of [() => null, () => ({ dir: DIR, version: null, bin: MANAGED }), () => ({ dir: [], version: '0.169.0', bin: MANAGED }), () => ({ dir: DIR, version: '0.169.0', bin: '' }), () => { throw new Error('x'); }]) {
     const { o, restarted } = opts({ pinned });
     assert.deepEqual(await twice(o), []);
     assert.deepEqual(restarted, []);
@@ -167,6 +176,22 @@ test('a card gone busy on the fresh read, live execution off, a move holding it,
   const changed = opts({ reread: async () => ({ panes: other.panes, procs: other.procs }) });
   assert.deepEqual(await twice(changed.o), [{ session: ALPHA.sessionName, act: 'changed' }]);
   assert.deepEqual(changed.restarted, []);
+});
+
+test('a launch job that cannot be pointed at the pin is not restarted (the restart would bring back the same Codex)', async () => {
+  for (const repoint of [() => ({ ok: false, because: 'no job' }), () => { throw new Error('boom'); }, undefined]) {
+    const { o, restarted } = opts({ repoint });
+    const acts = await twice(o);
+    assert.equal(acts[0].act, 'refused');
+    assert.ok(acts[0].because, 'the refusal says why');
+    assert.deepEqual(restarted, []);
+  }
+});
+
+test('the two sweeps keep their own tries: a spent old-Codex budget does not stop the upgrade pass', async () => {
+  const { o } = opts();
+  await twice(o);
+  assert.ok([...o.tried.keys()].every((k) => k.startsWith('old-codex\t')), [...o.tried.keys()].join(','));
 });
 
 test('a refused restart is tried again up to MAX_TRIES, then left', async () => {
@@ -239,6 +264,7 @@ function tickWith(model, launcher, over = {}) {
     modelOf: () => (model ? { id: model, isDefault: false } : null),   // create.plannedModelOf: a Codex job with no model is null
     runners: fakeRunners(),
     removal: { restartAsync: async (s) => { restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+    setRunnerBin: () => ({ outcome: 'created', because: null }),
     allowed: () => true,
     platform: 'darwin',
     tmuxBin: 'tmux',
@@ -288,6 +314,7 @@ test('the tick spends ONE restart across both passes: an upgrade-sweep restart l
     modelOf: () => ({ id: 'gpt-6-astra', isDefault: false }),
     runners: fakeRunners({ upgradeStamp: () => ({ from: '0.149.1', to: '0.169.0', at: Date.now() - 10 * 60 * 1000 }) }),
     removal: { restartAsync: async (s) => { restarted.push(s); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+    setRunnerBin: () => ({ outcome: 'created', because: null }),
     allowed: () => true, platform: 'darwin', tmuxBin: 'tmux', write: () => {}, warn: () => {},
   });
   await tick();
@@ -295,4 +322,56 @@ test('the tick spends ONE restart across both passes: an upgrade-sweep restart l
   assert.deepEqual(restarted, [BETA.sessionName]);
   await tick();
   assert.deepEqual(restarted, [BETA.sessionName, ALPHA.sessionName]);
+});
+
+/* What the restarted agent RUNS: the board's job, written by the real create.setRunnerBin. A restart reloads that job,
+   and bin/agent-supervisor.sh runs the program it names, so this is the program the agent comes back on. */
+const create = require('./create');
+const jobfix = require('../test-support/jobfixture');
+const TMUX_BIN = path.join(SANDBOX, 'tmux');
+fs.writeFileSync(TMUX_BIN, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+function codexJob(name, bin, model, runner = 'codex') {
+  fs.mkdirSync(create.AGENTS_DIR, { recursive: true });
+  fs.mkdirSync(create.workerDir(name), { recursive: true });
+  fs.writeFileSync(jobfix.jobPath(name), jobfix.jobFor(name, bin, TMUX_BIN, model, path.join(SANDBOX, 'home', '.codex-work'), runner), 'utf8');
+}
+
+test('create.setRunnerBin points a Codex job at another program and keeps its model and account', { skip: process.platform === 'win32' }, () => {
+  const n = 'rr9374-move';
+  codexJob(n, NPM, 'gpt-6-astra');
+  const before = create.readJob(n);
+  assert.equal(before.claude, NPM, 'CONTROL: the fixture names the person\'s Codex');
+  const r = create.setRunnerBin(n, MANAGED, { platform: process.platform });
+  assert.equal(r.outcome, 'created', r.because);
+  const after = create.readJob(n);
+  assert.equal(after.claude, MANAGED);
+  assert.equal(after.model, before.model);
+  assert.equal(after.configDir, before.configDir);
+  assert.equal(after.runner, 'codex');
+  assert.equal(after.tmux, before.tmux);
+  assert.equal(create.setRunnerBin(n, MANAGED, { platform: process.platform }).unchanged, true);
+});
+
+test('create.setRunnerBin refuses a relative path and a job that does not run Codex, writing nothing', { skip: process.platform === 'win32' }, () => {
+  const n = 'rr9374-rel';
+  codexJob(n, NPM, 'gpt-6-astra');
+  assert.equal(create.setRunnerBin(n, 'codex', { platform: process.platform }).outcome, 'refused');
+  assert.equal(create.readJob(n).claude, NPM);
+  const c = 'rr9374-claude';
+  codexJob(c, NPM, null, 'claude');
+  assert.equal(create.setRunnerBin(c, MANAGED, { platform: process.platform }).outcome, 'refused');
+  assert.equal(create.readJob(c).claude, NPM);
+  assert.equal(create.setRunnerBin('rr9374-nobody', MANAGED, { platform: process.platform }).outcome, 'refused');
+});
+
+test('the tick end to end: the restarted agent\'s launch job names the pinned Codex', { skip: process.platform === 'win32' }, async () => {
+  const name = String(ALPHA.sessionName);
+  codexJob(name, NPM, 'gpt-6-astra');
+  const t = tickWith('gpt-6-astra', npmTree('0.149.1'), {
+    setRunnerBin: (s, bin) => create.setRunnerBin(s, bin, { platform: process.platform }),
+    removal: { restartAsync: async (s) => { t.restarted.push([s, create.readJob(s).claude]); return { outcome: 'restarted' }; }, heldByMove: () => false, OUTCOME: { RESTARTED: 'restarted' } },
+  });
+  await t.tick(); await t.tick();
+  const pinned = path.join(SANDBOX, 'managed', 'openai', 'codex');
+  assert.deepEqual(t.restarted, [[name, pinned]], 'at the restart, the job already names the pinned Codex');
 });

@@ -3351,6 +3351,27 @@ function modelTarget(name, platform) {
   return { clean, spoken, job, agentProvider };
 }
 
+/* kosmos#9374: point an agent's launch job at another runner program, every other field kept (read through readJob
+   and written by rewriteAgentJob, as setModel does). The supervisor runs the program its job names, and a restart
+   reloads the job as written, so this is what moves an agent off a person's older Codex onto the pinned one. Refused,
+   with nothing written, for an agent setModel refuses (not started by Kosmos, Qwen, a vendor account, Muse), for a
+   job whose runner is not `runner`, and for a path that is not absolute. { outcome, because, unchanged? }. */
+function setRunnerBin(name, bin, opts) {
+  const platform = opts && opts.platform;
+  const t = modelTarget(name, platform);
+  if (t.refused) return t.refused;
+  const { clean, spoken, job } = t;
+  const want = (opts && opts.runner) || 'codex';
+  if (job.runner !== want) return { outcome: OUTCOME.REFUSED, because: `${spoken} does not run on ${want}, so its runner was not changed` };
+  if (typeof bin !== 'string' || !path.isAbsolute(bin)) return { outcome: OUTCOME.REFUSED, because: 'the runner path is not absolute, so nothing was changed' };
+  if (job.claude === bin) return { outcome: OUTCOME.CREATED, because: null, unchanged: true };
+  const unwritten = rewriteAgentJob(clean, spoken, {
+    runnerBin: bin, tmux: job.tmux, model: job.model, configDir: job.configDir, runner: job.runner,
+  }, platform);
+  if (unwritten) return unwritten;
+  return { outcome: OUTCOME.CREATED, because: null };
+}
+
 /* kosmos#8666: what `kosmos agent model "<name>"` lists. { ok: false, because } when no model can be chosen (setModel's
    own refusal). Otherwise { ok: true, provider, set, kind, models?, vendorLabel?, accountDir? }: `set` is the model its
    job starts it on ('' for the runner's own default); kind 'menu' is Claude's list, less any model the company policy
@@ -8149,6 +8170,7 @@ function win32HeldTaskWords(name, shown, leftovers) {
 }
 
 module.exports = {
+  setRunnerBin,
   boardPort,            // #4918 review 29: linuxjob's unit reads the port from here (one derivation, as plistFor does)
   DEFAULT_BOARD_PORT,
   linuxRun,   // #4918 review 10: worldstarts' Linux arm runs through create's seam too
