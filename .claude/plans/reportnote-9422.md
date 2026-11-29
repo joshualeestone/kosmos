@@ -20,7 +20,7 @@ The room then reads every cited post as answered ("you already answered [m15] in
 - Each other id must be a post of THIS room, or nothing is posted (live route); on the outbox drain, whose sender has
   moved on, an id of another room is not recorded and more than the limit are cut to it, never refused (a refused
   drain post retries for a week, silently). Up to 20 ids in all. A repeat, or the quoted id again, is recorded once;
-  the fold of a retried post compares the ids in any order.
+  the fold of a retried post compares the ids after the first in any order (the first is the quoted post).
 - Both CLIs already pass the flag's value through as a string, so no CLI change; the room's own hint teaches the form
   where it is needed ("one reply can cite several: --in-reply-to m12,m15").
 
@@ -43,7 +43,7 @@ The room then reads every cited post as answered ("you already answered [m15] in
   a mutation dropping the ids from the fold key turns it red); the live route refuses 21 ids and posts 20; the outbox
   drain posts a kept list, leaves another room's id out, and cuts past the limit (the cut is applied before the engine
   drops another room's id, so such an id takes a place).
-- Mac: server.multicite-9422 (13), server.roomread-uncited-4926, roomhold-n7diag/stale-4926, fixture-discipline and
+- Mac: server.multicite-9422 (now 18), server.roomread-uncited-4926, roomhold-n7diag/stale-4926, fixture-discipline and
   engine.reachable pass (89).
 
 - Review round 2: the held-room diagnostic (memberAfter, roomhold afterNote) names the others a reply answers
@@ -57,6 +57,8 @@ The room then reads every cited post as answered ("you already answered [m15] in
   still refuses it with the list sentence).
 - Review round 7: one id left after a stray comma ("m12 ,", "m12,,") is one citation; on the drain the first id that
   is a post of this room leads, so a lost first id does not take the others with it.
+- Review round 9: that lead applies only when the first id is no post at all; a first id of another room keeps its
+  place and meets the #3224 misroute refusal on the drain as well.
 
 ## Weakest premise
 That agents will use the list form. The hint is the only place it is taught, and only after an uncited post; `kosmos
