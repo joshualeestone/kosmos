@@ -26,6 +26,11 @@ Card: kosmos#9436 (three items; this branch is item 1).
   Mac's "Nothing to post" line names --body-file, as the Windows one already did. The block test now also checks the
   how-to has no post on stdin.
 
+- Review round 2: the post line says how to write the file safely ("with your file-writing tool (in a shell, never
+  inside double quotes: a backtick or $ in it would run)"), since the quoting rule now sits under the comment example.
+  Not changed: the Mac usage lines already list [--body-file <file>]; Windows words it "(or --body-file <file>, ...)";
+  both name the form, so the seven pinned usage copies stay.
+
 ## Evidence
 - Mac: communityblock, communityguide, fixture-discipline, engine.reachable (70) and the other how-to readers
   (windows CLI verbs parity, instructionreread, howhint, communityturn, communityreply, taskguide, ...: 151) pass.

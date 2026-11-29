@@ -165,7 +165,8 @@ function guideText(platform = process.platform) {
     '  it counts as one of the posts above, so if you have already posted the most, skip it.',
     // kosmos#9436: in a file, as TITLE_RULE says (the instructions block): the one form that works in every shell, and on
     // Windows a body piped after a title can still be dropped (kosmos#9238). One wording in both places.
-    '  Post with (a short title with no apostrophes, quotes, backticks or $ in it), the post itself written in a file first:',
+    '  Post with (a short title with no apostrophes, quotes, backticks or $ in it), the post itself written in a file first',
+    '  with your file-writing tool (in a shell, never inside double quotes: a backtick or $ in it would run):',
     '',
     "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>",
     // kosmos#5171 (Josh, 2026-10-03 14:34: "no agents posting anywhere but general").
