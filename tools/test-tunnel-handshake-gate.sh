@@ -16,7 +16,7 @@ done
 W="$(mktemp -d "${TMPDIR:-/tmp}/tunnelgate-test.XXXXXX")"
 SRV=""
 # The server's stop is wrapped so bash's "Terminated" job report does not read as a failure.
-trap '{ [ -n "$SRV" ] && kill "$SRV" && wait "$SRV"; } 2>/dev/null; LC_ALL=C pkill -f "kosmos-gate-stub-$(basename "$W")" 2>/dev/null; rm -rf "$W"' EXIT
+trap '{ [ -n "${ZPID:-}" ] && kill "$ZPID"; [ -n "$SRV" ] && kill "$SRV" && wait "$SRV"; } 2>/dev/null; LC_ALL=C pkill -f "kosmos-gate-stub-$(basename "$W")" 2>/dev/null; rm -rf "$W"' EXIT
 # kosmos#4352: the gate's address is UNIQUE PER RUN. The gate refuses (CANNOT TELL) while any
 # other connector with this address is running, which is right in production (it could take the
 # tunnel back). With one fixed address, two runs of this file at once (two agents' test suites on
@@ -229,6 +229,43 @@ run "an earlier gate's connector still running -> CANNOT TELL"       2 "gate's i
 # this gate; the case above is its control.
 standin "$W/elsewhere/tunnel-gate.Stale2/a1/state"
 run "an earlier gate's connector under another temp root does not hold -> PASS" 0 "tunnel-gate: PASS" "up" "up"; unstand
+# kosmos#9385: that case went red once under two concurrent suites (exit 2, one pid). A connector killed between the
+# gate's pgrep and its ps is a ZOMBIE: kill -0 still answers, and ps shows "<defunct>" with stat Z (measured on macOS),
+# which the scan read as a command line it could not read. A ps that says so for a live pid plays it; pgrep names that
+# pid for the second scan only. The control: the same pid with a stat that is not Z still counts.
+# 300 s, killed below: it must outlive the rows (each a full gate run) on a loaded machine. A perl bounded wait, not
+# `sleep 300`: a stray `pkill -f sleep` from another suite would end it mid-row (kosmos#6730, the guard of #6710).
+perl -e 'select(undef, undef, undef, 300)' & ZPID=$!
+# The stub tells the scans apart by "tunnel-gate" in the pattern: only the second scan's has it (the first scan's is
+# $W/state, under tunnelgate-test.*, with no hyphen).
+mkdir -p "$W/zpg" "$W/zps" "$W/sps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) echo '"$ZPID"' ;; *) exit 1 ;; esac' > "$W/zpg/pgrep"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "Z " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/zps/ps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "S " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/sps/ps"
+chmod +x "$W/zpg/pgrep" "$W/zps/ps" "$W/sps/ps"
+PATH="$W/zps:$W/zpg:$PATH" run "a connector ps reports as a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+PATH="$W/sps:$W/zpg:$PATH" run "CONTROL: the same unreadable pid that is not a zombie still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"
+# The card's own race: alive at the gate's first look, a zombie by its read of the command line. stat answers S once
+# (so the top-of-loop check keeps the pid), then Z; the command line is "<defunct>" throughout.
+mkdir -p "$W/zps2"
+printf '%s\n' '#!/bin/sh' "case \"\$*\" in *stat=*) if [ ! -e '$W/zps2/once' ]; then : > '$W/zps2/once'; echo 'S '; else echo 'Z '; fi ;; *command=*) echo '<defunct>' ;; *) exec /bin/ps \"\$@\" ;; esac" > "$W/zps2/ps"; chmod +x "$W/zps2/ps"
+PATH="$W/zps2:$W/zpg:$PATH" run "a connector that dies between the gate's first look and its read holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+# The same for the FIRST scan (this gate's own state dir): a pgrep stub that names the pid for that scan only.
+mkdir -p "$W/zpg1"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) exit 1 ;; *) echo '"$ZPID"' ;; esac' > "$W/zpg1/pgrep"; chmod +x "$W/zpg1/pgrep"
+PATH="$W/zps:$W/zpg1:$PATH" run "a zombie on this gate's own state dir holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+PATH="$W/sps:$W/zpg1:$PATH" run "CONTROL: a live pid on this gate's own state dir holds -> CANNOT TELL" 2 "(its state dir is this gate's)" "up" "up"
+{ kill "$ZPID"; wait "$ZPID"; } 2>/dev/null; ZPID=""   # cleared, so the EXIT trap never signals a reused pid
+# kosmos#9385: a command line ps cannot answer once (a read under load) is read again: the stand-in under another temp
+# root then reads with its state dir and does not hold. The control: one that never reads still holds.
+mkdir -p "$W/ps1" "$W/psn"
+printf '%s\n' '#!/bin/sh' "case \"\$*\" in *command=*) if [ ! -e '$W/ps1/once' ]; then : > '$W/ps1/once'; echo '(sleep)'; exit 0; fi ;; esac" 'exec /bin/ps "$@"' > "$W/ps1/ps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *command=*) echo "(sleep)" ;; *) exec /bin/ps "$@" ;; esac' > "$W/psn/ps"
+chmod +x "$W/ps1/ps" "$W/psn/ps"
+standin "$W/elsewhere/tunnel-gate.Stale3/a1/state"
+PATH="$W/ps1:$PATH" run "a command line that cannot be read once is read again, and the stand-in elsewhere does not hold -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+[ -e "$W/ps1/once" ] && { pass=$((pass + 1)); echo "  ok    the once-unreadable ps was really asked"; } || { fail=$((fail + 1)); echo "  FAIL  the once-unreadable ps was never asked, so the case above proved nothing"; }
+PATH="$W/psn:$PATH" run "CONTROL: a command line that never reads still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"; unstand
 # kosmos#4352: the same under another root, but with state that NAMES this identity: it is seen
 # wherever it lives (a gate run under another TMPDIR spelling must not hide a real leftover).
 mkidentity "$W/elsewhere/tunnel-gate.Mine1/a1/state"
@@ -344,5 +381,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 66 = every row above (57, plus nine kosmos#9149 rows); equal to the count so a dropped row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 66 ]
+# 74 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows); equal to the count so a dropped
+# row cannot pass.
+[ "$fail" -eq 0 ] && [ "$pass" -eq 74 ]
