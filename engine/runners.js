@@ -485,7 +485,7 @@ function installedVersion(provider, platform = process.platform) {
    run (resolveBin is on hot paths). Two shapes are known on a Mac: the npm package (`npm i -g @openai/codex`, which
    is also what Homebrew's node puts at /opt/homebrew/bin/codex -> ../lib/node_modules/@openai/codex/bin/codex.js),
    whose package.json names it, and Homebrew's cask (/opt/homebrew/Caskroom/codex/<version>/...), whose folder does.
-   Anything else answers null, so it is never called stale on a guess, as installedVersion's unreadable answer is not. */
+   Anything else answers null: an unreadable version is never called stale, the same rule installedVersion follows. */
 function legacyCodexVersion(bin) {
   const clean = (v) => {
     // The same shape installedVersion accepts (a platform suffix or none); a dotted prerelease (0.150.0-alpha.1) reads null.

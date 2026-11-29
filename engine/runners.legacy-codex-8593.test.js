@@ -166,6 +166,7 @@ test('kosmos#8593 CONTROLS: theirs at the pin, newer, of unknown version, or not
     ['cask at the pin', () => plantCask(PIN.version)],
   ];
   for (const [why, plant] of cases) {
+    runners.resetForTests();   // no earlier receipt can answer this case
     plant();
     const r = resolve();
     assert.equal(r.present, true, why);

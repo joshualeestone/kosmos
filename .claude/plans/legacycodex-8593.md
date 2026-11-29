@@ -75,8 +75,9 @@ managed condition on `upgrading` -> 1 red.
   answering "installed" at once. Intended (it is the fix), and the same as a stale managed runner,
   whose screen reads present while it downloads (runners.stale-codex-8593 review 3 test). Said at
   the resolveBin comment.
-- #8593 closes when this ships and a fresh gpt-6-astra turn answers on a release build; agents
-  started on the old Codex before the pin lands are #9374.
+- #8593 closes when this ships and, on a release build, a gpt-6-astra agent started AFTER the pin
+  lands answers. The order that reproduced the bug (agent first on the old Codex, then the pin)
+  is NOT fixed here: that agent stays refused until restarted, which is kosmos#9374.
 
 ## Review round 5 decisions
 - A Codex the person installed is stale only where the pinned build can run (manifest arch equals
@@ -93,3 +94,10 @@ managed condition on `upgrading` -> 1 red.
 - On a fresh Mac the gate makes "agent first, pin later" the normal order (the first Codex agent
   starts on their old Codex; the pin lands within 30 minutes). Added to kosmos#9374, whose restart
   closes both this and the switched-before-install case.
+
+## Review round 8 decisions (last round: the fleet's 8-round rule)
+- From the swap until the managed link is up, installing() is true, so a key paste or sign-in in
+  those seconds is told to install a runner although their Codex works. Kept: it is the same window
+  a managed upgrade has, a few seconds, and it clears itself.
+- The controls loop resets the install jobs per case (runners.resetForTests), so no case can be
+  answered by an earlier test's receipt.
