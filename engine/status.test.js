@@ -6709,6 +6709,14 @@ test('kosmos#9343: a home folder spelled with either separator becomes ~, so a W
     const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + sep + 'tmux', 'found-nothing');
     assert.ok(said.includes('(~' + sep + 'tmux)'), 'separator ' + sep + ': ' + said);
     assert.ok(!said.includes(home), 'separator ' + sep + ': the home folder reached the detail line');
+    // A folder whose name only starts with the home's (/Users/x2 beside /Users/x) is not the home folder.
+    const sib = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home + '2' + sep + 'tmux', 'found-nothing');
+    assert.ok(sib.includes('(' + home + '2' + sep + 'tmux)'), 'separator ' + sep + ': a sibling of the home folder was shortened: ' + sib);
+  }
+  // Windows folder names are case-insensitive, so a home spelled in another case is still the home (runs on Windows).
+  if (process.platform === 'win32') {
+    const said = status.lookProblemFor({ ran: true, status: 1, err: 'server exited unexpectedly' }, home.toUpperCase() + '\\tmux', 'found-nothing');
+    assert.ok(said.includes('(~\\tmux)'), 'a home in another letter case kept the user name: ' + said);
   }
 });
 test('#2955: readerTmux vouches only for a launcher pick whose last look worked (never an explicit stub, never after a failed look)', { skip: SKIP_TMUX_WALL }, () => {

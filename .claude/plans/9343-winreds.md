@@ -11,9 +11,19 @@ The other three files on the card were fixed by #9336 and #9342.
 - Rejected: a test-only fix, which would leave the #2955 promise broken for a Windows path.
 
 ## 2. ios.store-shots-proxy-6262, "a sibling of the checkout is not swapped"
-- Windows keeps temp inside the user's home, so the stand-in checkout's sibling carries the home folder and the leak
-  guard rightly answers 502. The arm skips on Windows with that reason; the store shots are taken only on a Mac.
-- Rejected: moving the stand-in checkout out of the home folder on Windows (no such folder on a laptop).
+- Windows keeps temp inside the user's home, so the stand-in checkout's sibling carries the user's name and the leak
+  guard rightly answers 502 (measured, run 46215199167: "LEAK /sibling: user").
+- The arm now asserts what holds everywhere: the sibling is never swapped. Where the checkout is inside the home folder
+  it must be refused (502 and a LEAK /sibling line); elsewhere it comes back unchanged (200). It runs on Windows.
+- Control on the Mac: with TMPDIR inside the home folder the in-home branch runs and passes, and fails when its expected
+  status is broken (502 !== 599).
+- Rejected: a skipOnWin32. The helper allows that only for something Windows does not have, and the sibling rule
+  exists there (review iteration 1). Also rejected: moving the stand-in checkout outside the home (no such folder on a
+  laptop).
+
+## 1b. Review iteration 1
+- lookProblemFor compares case-insensitively on Windows; a Windows-only arm checks it. A short 8.3 home is not covered.
+- A sibling of the home folder (/Users/x2) is not shortened; a mutant without the separator check fails that arm.
 
 ## tools/windows-tests.js
 - Both KNOWN_RED entries removed; the comments that said the reds were still listed are updated.

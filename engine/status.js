@@ -724,8 +724,11 @@ function lookProblemFor(got, bin, searched) {
           : '';
     // The path said with ~ for the home folder: a detail line reaches the screen, and a user name has no business there.
     const home = (() => { try { return require('node:os').homedir() || ''; } catch { return ''; } })();   // not $HOME: Windows has none (#1732)
-    // kosmos#9343: either separator, so a Windows path (C:\Users\x\...) loses its home folder too.
-    const said = bin && home && (bin.startsWith(home + '/') || bin.startsWith(home + '\\')) ? '~' + bin.slice(home.length) : (bin || 'tmux');
+    // kosmos#9343: either separator, so a Windows path (C:\Users\x\...) loses its home folder too, and on Windows in any
+    // letter case (its folder names are case-insensitive). Not covered: a short 8.3 spelling of the home (RUNNER~1).
+    const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    const under = bin && home && (fold(bin).startsWith(fold(home) + '/') || fold(bin).startsWith(fold(home) + '\\'));
+    const said = under ? '~' + bin.slice(home.length) : (bin || 'tmux');
     return `a different version of tmux may be running the terminal sessions on this computer: the tmux Kosmos is using (${said}) cannot read them (it said: ${err})${after}.`;
   }
   return err || `tmux exited ${got.status} without saying why`;

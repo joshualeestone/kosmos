@@ -169,12 +169,17 @@ test('a home path that mixes encodings, or uses JSON\'s escaped slash, is refuse
   }
 });
 
-/* kosmos#9343: on Windows the temp folder is inside the user's home, so the stand-in checkout's sibling path carries the
-   user's name, and the proxy's leak guard refuses it (502), as it must: measured on windows-latest (run 46215199167,
-   "LEAK /sibling: user: a value (11 chars)"). The store pictures are taken only on a Mac. */
-const SIBLING_IN_HOME = require('./test-support/skip-on-win32').skipOnWin32('Windows keeps its temp folder inside the user\'s home, so the sibling path this arm sends carries the user\'s name and the leak guard rightly refuses it; the App Store screenshots are taken only on a Mac (kosmos#9343)');
-test('a sibling of the checkout is not swapped', { skip: SIBLING_IN_HOME }, async () => {
+test('a sibling of the checkout is not swapped', async () => {
   const r = await get('/sibling');
+  /* kosmos#9343: where the stand-in checkout is inside the user's home (Windows keeps temp there), the sibling path
+     carries the user's name, so the leak guard must refuse it (measured on windows-latest, run 46215199167). Either
+     way it is never swapped: a swapped answer would carry the made-up path and no name, and pass the guard with 200. */
+  const inHome = CHECKOUT.toLowerCase().startsWith(os.homedir().toLowerCase());
+  if (inHome) {
+    assert.equal(r.status, 502, 'a sibling inside the home folder was passed on: ' + r.body);
+    await logged(/^LEAK \/sibling: /m);
+    return;
+  }
   assert.equal(r.status, 200);   // first, so a guard hit reads as one rather than as a JSON error
   assert.equal(JSON.parse(r.body).text, CHECKOUT + '-other/x');
 });
