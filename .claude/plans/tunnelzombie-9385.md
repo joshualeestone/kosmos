@@ -31,3 +31,9 @@ That pid 78210 was a zombie or a failed read. The log has only the pid. The new 
 
 ## Mutants (each red)
 main's gate (4 red), no zombie skip (1), no re-read (1), never count unreadable (3).
+
+## Review round 1 (opus)
+- WARNING: the zombie stand-in (sleep 30) could exit before its two rows end on a loaded machine. Now sleep 300,
+  killed explicitly, cleared after, and killed by the EXIT trap if the run stops early.
+- NITs taken: the scan's block comment names _gate_gone and the re-read; the stub's scan-telling comment; a row label
+  that claimed more than it measured.

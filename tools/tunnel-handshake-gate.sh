@@ -259,8 +259,8 @@ done
 # whose state cannot be read could be ours, and counts too, but only under THIS gate's temp root
 # (${TMPDIR:-/tmp}, trailing slashes tolerated): that is where a SIGKILLed earlier gate of this user
 # leaves its copy, and it is what keeps one test run's deliberate stand-in from holding another
-# run's gate (kosmos#4352, measured with concurrent runs). A pid is skipped only when kill -0 says
-# it is GONE; a live one whose command line cannot be read counts as unreadable.
+# run's gate (kosmos#4352, measured with concurrent runs). A pid is skipped only when _gate_gone says it
+# is gone (exited, or a zombie); a live one whose command line still cannot be read after three reads counts.
 tmproot="${TMPDIR:-/tmp}"; while [ "${tmproot%/}" != "$tmproot" ]; do tmproot="${tmproot%/}"; done
 tmproot_re="$(printf '%s' "$tmproot" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
 _gate_pgrep "kosmos-tunnel run .*--state-dir[= ][^ ]*/tunnel-gate\\.[A-Za-z0-9]+/"

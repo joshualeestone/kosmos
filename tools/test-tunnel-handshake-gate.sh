@@ -16,7 +16,7 @@ done
 W="$(mktemp -d "${TMPDIR:-/tmp}/tunnelgate-test.XXXXXX")"
 SRV=""
 # The server's stop is wrapped so bash's "Terminated" job report does not read as a failure.
-trap '{ [ -n "$SRV" ] && kill "$SRV" && wait "$SRV"; } 2>/dev/null; LC_ALL=C pkill -f "kosmos-gate-stub-$(basename "$W")" 2>/dev/null; rm -rf "$W"' EXIT
+trap '{ [ -n "${ZPID:-}" ] && kill "$ZPID"; [ -n "$SRV" ] && kill "$SRV" && wait "$SRV"; } 2>/dev/null; LC_ALL=C pkill -f "kosmos-gate-stub-$(basename "$W")" 2>/dev/null; rm -rf "$W"' EXIT
 # kosmos#4352: the gate's address is UNIQUE PER RUN. The gate refuses (CANNOT TELL) while any
 # other connector with this address is running, which is right in production (it could take the
 # tunnel back). With one fixed address, two runs of this file at once (two agents' test suites on
@@ -233,7 +233,10 @@ run "an earlier gate's connector under another temp root does not hold -> PASS" 
 # gate's pgrep and its ps is a ZOMBIE: kill -0 still answers, and ps shows "<defunct>" with stat Z (measured on macOS),
 # which the scan read as a command line it could not read. A ps that says so for a live pid plays it; pgrep names that
 # pid for the second scan only. The control: the same pid with a stat that is not Z still counts.
-sleep 30 & ZPID=$!
+# 300 s, killed below: it must outlive both rows (each a full gate run) on a loaded machine.
+sleep 300 & ZPID=$!
+# The stub tells the scans apart by "tunnel-gate" in the pattern: only the second scan's has it (the first scan's is
+# $W/state, under tunnelgate-test.*, with no hyphen).
 mkdir -p "$W/zpg" "$W/zps" "$W/sps"
 printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) echo '"$ZPID"' ;; *) exit 1 ;; esac' > "$W/zpg/pgrep"
 printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "Z " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/zps/ps"
@@ -241,7 +244,7 @@ printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "S " ;; *command=*) echo "
 chmod +x "$W/zpg/pgrep" "$W/zps/ps" "$W/sps/ps"
 PATH="$W/zps:$W/zpg:$PATH" run "a connector that is a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
 PATH="$W/sps:$W/zpg:$PATH" run "CONTROL: the same unreadable pid that is not a zombie still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"
-{ kill "$ZPID"; wait "$ZPID"; } 2>/dev/null
+{ kill "$ZPID"; wait "$ZPID"; } 2>/dev/null; ZPID=""   # cleared, so the EXIT trap never signals a reused pid
 # kosmos#9385: a command line ps cannot answer once (a read under load) is read again: the stand-in under another temp
 # root then reads with its state dir and does not hold. The control: one that never reads still holds.
 mkdir -p "$W/ps1" "$W/psn"
@@ -250,7 +253,7 @@ printf '%s\n' '#!/bin/sh' 'case "$*" in *command=*) echo "(sleep)" ;; *) exec /b
 chmod +x "$W/ps1/ps" "$W/psn/ps"
 standin "$W/elsewhere/tunnel-gate.Stale3/a1/state"
 PATH="$W/ps1:$PATH" run "a command line that cannot be read once is read again, and the stand-in elsewhere does not hold -> PASS" 0 "tunnel-gate: PASS" "up" "up"
-[ -e "$W/ps1/once" ] && { pass=$((pass + 1)); echo "  ok    the once-unreadable ps was really asked (its first answer was the unreadable one)"; } || { fail=$((fail + 1)); echo "  FAIL  the once-unreadable ps was never asked, so the case above proved nothing"; }
+[ -e "$W/ps1/once" ] && { pass=$((pass + 1)); echo "  ok    the once-unreadable ps was really asked"; } || { fail=$((fail + 1)); echo "  FAIL  the once-unreadable ps was never asked, so the case above proved nothing"; }
 PATH="$W/psn:$PATH" run "CONTROL: a command line that never reads still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"; unstand
 # kosmos#4352: the same under another root, but with state that NAMES this identity: it is seen
 # wherever it lives (a gate run under another TMPDIR spelling must not hide a real leftover).
