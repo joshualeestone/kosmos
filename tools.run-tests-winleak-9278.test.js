@@ -299,19 +299,23 @@ const TREE_IN = [
   '107 100 9 1000 C:\\node.exe same-tick.js',
   '200 1 9 1050 C:\\node.exe --test b.test.js',
   '201 200 9 1060 C:\\node.exe b.test.js',
+  // Runner 400's own ticks are not a number, so it has no start to check a child against: neither it nor its older
+  // "child" (a reused pid) may be taken.
+  '400 1 9 abc C:\\node.exe --test c.test.js',
+  '401 400 9 900 C:\\node.exe c.test.js',
 ].join('\n') + '\n';
 function tree(input) {
   const i = SRC.indexOf('\nrt_own_node_tree() {');
   const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
   // The runners carry a leading space: that is the caller's own shape ($ok).
-  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'], { input, encoding: 'utf8', timeout: 10000 });
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300 400"'], { input, encoding: 'utf8', timeout: 10000 });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
 }
 
 test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
   const rows = tree(TREE_IN);
-  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '201'], 'each runner\'s tree (201 is runner 200\'s); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or age (106) is not a number, or an unrelated process');
+  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not the reused pid (103), a missing runner\'s child (104), a row whose pid (abc) or age (106) is not a number, or an unrelated process');
   assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
 });
 
