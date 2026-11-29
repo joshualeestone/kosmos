@@ -201,7 +201,10 @@ const TEMP_RE = /\.kosmos-(\d+)-(?:t(\d+)-)?(\d+)-\d+\.tmp$/;
  *     any reason, so a sync client or antivirus that moved one fresh temp, with two renames failing EPERM (the usual
  *     reason Windows reaches the fallback), now fails that save rather than rewrite in place. And on a mount whose
  *     fstat and lstat answers disagree every time (another device or inode, or a link count above one), every attempt
- *     is refused, so every such save there fails, every time; that is unmeasured and carded as kosmos#9308. Three
+ *     is refused, so every such save there fails, every time. kosmos#9308 measured ordinary saves on APFS, HFS+, FAT32,
+ *     exFAT and an iCloud Drive folder (local APFS underneath): none refused. Not measured: SMB, NFS, AFP and WebDAV
+ *     shares, FUSE, File Provider folders, Linux file systems and container or VM shares, WSL's drvfs, Windows shares;
+ *     each refused save now leaves one board log line (logRefusals) so a refusal there is seen. Three
  *     failures with no such refusal fall back as before.
  *   - (kosmos#9307) anything already at a fresh temp name (a plain file, a directory, a dangling link on POSIX) counts
  *     as such a refusal too: the create fails EEXIST.
@@ -257,11 +260,23 @@ function refuseFollowedLink(tmp, fd) {
   return { target, sameFile, why };
 }
 
-/* kosmos#9308: one line per refused attempt, so a refusal on a mount nobody measured (an SMB or NFS share, FUSE, a
-   OneDrive-style folder) is seen in the board log rather than guessed. The file's base name only (a home path is not
-   logged) and the rule that fired; never the data. Best effort: logging must not change the write. */
-function logRefusal(file, why) {
-  try { console.error(`securewrite: refused the temp for ${path.basename(String(file))}: ${why} (kosmos#9268)`); } catch { /* best effort */ }
+/* kosmos#9308: a save that had a temp refused leaves ONE board log line, so a refusal on a mount nobody measured (an
+   SMB or NFS share, FUSE, a OneDrive-style folder) is seen rather than guessed: the file's base name only (a home path
+   is not logged), each refused attempt's rule, and how the save ended; never the data. A mount that refuses every save
+   would write that line on every save of a file the board saves often, so one file logs at most once per
+   REFUSAL_LOG_EVERY_MS and the next line counts what was held back. Best effort: logging must not change the write. */
+const REFUSAL_LOG_EVERY_MS = 10 * 60 * 1000;
+const refusalLogged = new Map();   // base name -> { at, held }
+function logRefusals(file, whys, ended) {
+  try {
+    const base = path.basename(String(file));
+    const now = Date.now();
+    const seen = refusalLogged.get(base);
+    if (seen && now - seen.at < REFUSAL_LOG_EVERY_MS) { seen.held += 1; return; }
+    const held = seen && seen.held ? `; ${seen.held} more such save${seen.held === 1 ? '' : 's'} of this file since the last line` : '';
+    refusalLogged.set(base, { at: now, held: 0 });
+    console.error(`securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${base} (${whys.join('; ')}), and ${ended}${held} (kosmos#9308)`);
+  } catch { /* best effort */ }
 }
 
 /* kosmos#9268: after the fd is closed, remove the file a refused open made, checked once more just before the unlink,
@@ -533,6 +548,7 @@ function writeSecret(file, data, mode, opts) {
      (#9285; refuseFollowedLink's doc). */
   let lastAtomicError = null;
   let swappedAttempts = 0;   // kosmos#9285: attempts refused because the temp name was not the opened file
+  const refusalWhys = [];   // kosmos#9308: each refused attempt's rule, for the one log line (logRefusals)
   let firstSwap = null;      // the first of them, kept as the refusal's cause (the last error may be another kind)
   let plantedAttempts = 0;   // kosmos#9307: those of them that found a file already at the temp name
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -561,8 +577,7 @@ function writeSecret(file, data, mode, opts) {
            the in-place fallback (on Windows, a race at the config itself). So it counts as a refusal, as a swapped name
            does. */
         if (e && e.code === 'EEXIST') {
-          logRefusal(file, 'a file was already at a fresh temp name');
-          throw Object.assign(new Error('a file was already at a fresh temp name'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', planted: true, cause: e });
+          throw Object.assign(new Error('a file was already at a fresh temp name'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', planted: true, why: 'a file was already at a fresh temp name', cause: e });
         }
         throw e;
       }
@@ -573,8 +588,7 @@ function writeSecret(file, data, mode, opts) {
       if (verdict) {
         try { fs.closeSync(tfd); } catch { /* the refusal stands */ }   // the one close on a refusal
         removeMadeFile(verdict);
-        logRefusal(file, verdict.why);
-        throw Object.assign(new Error('the temp name is not the file this write opened'), { code: 'ERR_KOSMOS_TEMP_SWAPPED' });
+        throw Object.assign(new Error('the temp name is not the file this write opened'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', why: verdict.why });
       }
       created = true;
       try {
@@ -613,6 +627,7 @@ function writeSecret(file, data, mode, opts) {
          following it. */
       fs.renameSync(tmp, file);
       syncDir(path.dirname(file));   // #5434: the rename itself, made durable where the platform allows
+      if (refusalWhys.length) logRefusals(file, refusalWhys, 'a later attempt saved it');
       return;
     } catch (err) {
       /* Keep WHY the atomic path was abandoned, so it is not lost behind the
@@ -626,7 +641,7 @@ function writeSecret(file, data, mode, opts) {
          a writer-shaped one. Not done here. */
       const earlierAtomicError = lastAtomicError;   // #5434: an earlier attempt's, for the early exit below
       lastAtomicError = err;
-      if (err && err.code === 'ERR_KOSMOS_TEMP_SWAPPED') { swappedAttempts += 1; firstSwap = firstSwap || err; if (err.planted) plantedAttempts += 1; }
+      if (err && err.code === 'ERR_KOSMOS_TEMP_SWAPPED') { swappedAttempts += 1; firstSwap = firstSwap || err; if (err.planted) plantedAttempts += 1; refusalWhys.push(err.why || 'refused'); }
       /* ⚠️ ONLY REMOVE A TEMP WE CREATED. `wx` means a pre-existing file makes
          the write throw, and unlinking then would delete somebody else's file.
          `created` is the FACT, and it is set the instant the open returns and the
@@ -638,6 +653,7 @@ function writeSecret(file, data, mode, opts) {
       if (created) { try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ } }
       // #5434: the disk refused the flush; keep the old file (see flushOrThrow).
       if (flushError) {   // the same condition the close above used, so the two cannot disagree
+        if (refusalWhys.length) logRefusals(file, refusalWhys, 'the save failed on a flush error');
         if (earlierAtomicError && typeof flushError === 'object' && !flushError.cause) { try { flushError.cause = earlierAtomicError; } catch { /* frozen */ } }
         throw flushError;
       }
@@ -647,6 +663,7 @@ function writeSecret(file, data, mode, opts) {
   // kosmos#9285: any attempt refused for a swapped temp name, or (kosmos#9307) one that found a file already at its
   // fresh name, means somebody is planting; never fall back then.
   if (swappedAttempts > 0) {   // one shape every time: the first swap as the cause, the last attempt's error beside it
+    logRefusals(file, refusalWhys, 'the save was refused, the file left as it was');
     throw Object.assign(new Error('the temp names were refused: one was not the file this write opened, or already held a file'),
       { code: 'ERR_KOSMOS_TEMP_SWAPPED', cause: firstSwap, lastAttempt: lastAtomicError, planted: plantedAttempts > 0 });
   }
