@@ -1515,7 +1515,8 @@ KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end ci-a
   && pass "#9139 the beside log is trimmed back to its last 400 lines past 500 (and ci-a's kept start), the newest last" || fail "#9139 the beside log trim is wrong ($(wc -l < "$MB/beside-runs.log") lines, last: $(tail -1 "$MB/beside-runs.log"))"
 # Review 1: many writers at once lose no line (the append and the trim share a lock). 20 writers x 15 lines, from 490,
 # so the 300 lines cross the trim (past 500, back to 400) twice or more. A writer that gives up the lock (100 polls,
-# which load reaches) writes a pending file, which the last locked write below folds in.
+# which load reaches) writes a pending file, which the last locked write below folds in (a pending-tmp file left by a
+# failed rename is folded only past 60 s, so it would read as "seen but not in the log" in the failure line).
 : > "$MB/beside-runs.log"; for _i in $(seq 1 490); do echo "E pad$_i 1" >> "$MB/beside-runs.log"; done
 bwp=""; for _w in $(seq 1 20); do ( for _j in $(seq 1 15); do KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end "w${_w}x${_j}"; done ) & bwp="$bwp $!"; done
 # kosmos#9362: each writer's exit, so a failure can tell a writer that DIED (a failed fork ends a bash shell: its later
@@ -1565,8 +1566,8 @@ nw9139="$(grep -c '^E g' "$MB/beside-runs.log")"
 # #9300: and no break dir outlives them. A taker that backed off used to leave it empty, which held off every break for
 # 60 s and failed the dead-holder, 400 s and pid-0 checks below together; this names that state where it starts.
 [ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the second twenty-writer run" || fail "#9300 a break dir was left after the second twenty-writer run ($(ls -a "$MB/beside-runs.log.lock.break" 2>/dev/null | tr '\n' ' '))"
-# kosmos#9362: a writer without the lock never writes the log, even when its mktemp fails (a fork failing under load)
-# or its rename into place fails. Both used to append to the log unlocked, which a trim's rename could drop.
+# kosmos#9362: a writer without the lock never writes the log, even when its mktemp fails and returns (a full disk, too
+# many open files) or its rename into place fails. Both used to append to the log unlocked, which a trim's rename could drop.
 : > "$MB/beside-runs.log"; rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"; mkdir "$MB/beside-runs.log.lock"; echo $$ > "$MB/beside-runs.log.lock/pid"
 ( mktemp() { return 1; }; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end nomktemp )
 { [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending.* 2>/dev/null | grep -q '^E nomktemp '; } \
@@ -1578,7 +1579,7 @@ rm -f "$MB"/beside-runs.log.pending* 2>/dev/null
   && pass "#9362 a writer whose rename fails leaves its temp file for the fold, never the log" \
   || fail "#9362 a rename failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
 # Review 2: the reader sees that line meanwhile, and a writer that holds the lock folds it once it is past 60 s.
-KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
+[ ! -s "$MB/beside-runs.log" ] && KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
   && pass "#9362 the reader sees a line left in a pending-tmp file" || fail "#9362 the reader missed a pending-tmp line"
 for _f in "$MB"/beside-runs.log.pending-tmp.*; do [ -e "$_f" ] && touch -t 202001010000 "$_f"; done   # past 60 s
 rm -rf "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end after-nomv

@@ -6,23 +6,28 @@ so it can be explained from the log rather than reproduced.
 
 ## Measured
 - The failing run (PR #9344, job 141223017198, 04:12 UTC 11-29) tested the same tools/lib/cut-guard.sh and
-  tools/test-cut-guard.sh as main (`git diff a9218989af 7003026d9e` on both files: empty), so it is current code.
+  tools/test-cut-guard.sh as main (`git diff a9218989af 7887ef783e` on both files, the job's own head_sha: empty), so it is current code.
 - Not reproduced: the arm's scenario 100 times on ubuntu-latest (probe branch besidelose-9362-never-merge, run
-  46224517427): 50 idle, 50 with two busy loops per CPU. 0 lines lost in either. Also 3 runs on this Mac: 0 lost.
+  46224517427, which reads "cancelled" because it ended at its 40-minute limit after both steps had printed): 50
+  idle, 50 with two busy loops per CPU, through tools/repro-9362.sh (the arm's scenario on main's lib). 0 lines lost. Also 3 runs on this Mac: 0 lost.
 
 ## Cause: NOT found. What was ruled out, and how
 - Not current-code drift: the failing run tested main's cut-guard files exactly.
 - Not CPU load: 100 runs on ubuntu-latest, half with two busy loops per CPU, lost nothing.
 - Not a failed fork: bash prints "fork: retry ... Resource temporarily unavailable" when one fails, and the failing
   job's log has no such line. And a failed fork does not return to the fallbacks at all: measured on bash 3.2 (this
-  Mac) and 5.3 (ubuntu-latest, probe run on besidelose-9362-never-merge), bash retries for about 15 s and then ENDS the
-  shell, so a writer that hit one would die with its later lines unwritten (no "caught", no line after it ran).
+  Mac) and 5.3 (ubuntu-latest, run 46229357969), a failed fork for a $( ) is retried for about 15 s and then ENDS the
+  shell (exit 254 there; no "caught", no line after it ran). Other forks (an external command) were not measured;
+  that run died on the first case.
 - Not #9310: it can only stop a break, never cause a wrong one.
 
 ## What was a real loss path, and is closed here (review 1)
 A writer that gave up the lock wrote to the LOG itself, unlocked, when its mktemp failed and returned, or when its
 `mv -n` into a pending name failed with the temp file still there (`cat "$out" >> "$f"`). A full disk or too many open
-files does that (not a fork failure, see above). Such an append can land between a holder's trim reading the log and
+files does that (not a fork failure, see above). Which half buys what: the RENAME half truly closes a path (a refused
+  `mv -n` now keeps its temp file, read by the reader and folded later). The mktemp half mostly turns "dropped by a
+  trim's rename" into "not written", since a full disk or no free descriptors fails the fallback's own append too; it
+  is no worse, and it never writes the log unlocked. Such an append can land between a holder's trim reading the log and
 its `mv -f "$tf" "$f"`, and the line is then in no file at all. Measured against main's lib with mktemp and mv made to
 fail (shell functions): both append to the log while another holds the lock. It is not shown to be what happened on CI.
 
@@ -46,8 +51,8 @@ lines without any lock fault), and every file left beside it (a dir with its pid
 ## Still possible, not changed (review 1)
 - A clock step forward of more than 300 s while a holder holds the lock makes the lock stale by its age ceiling, whatever
   the pid; a second holder can then race a trim. The lib names this as its stated limit.
-- A holder whose pid write fails (`sh -c` cannot fork) holds a lock with no pid that nobody may break for 300 s, and its
-  release removes nothing: later writers, the final fold included, go pending. Not a loss (the reader sees them), but
+- A holder whose pid write fails (`sh -c` cannot fork; by the measurement above that most likely ends the holder's
+  shell) dies holding a lock with no pid that nobody may break for 300 s: later writers, the final fold included, go pending. Not a loss (the reader sees them), but
   the arm still goes red (its pass counts the log); its failure line now names the lock dir left behind, so that red
   reads as this case.
 - #9310 can only stop a break, never cause a wrong one (every break needs a dead holder or the 300 s ceiling, judged

@@ -1925,9 +1925,9 @@ kosmos_note_beside_run() {
   # it, and two could choose the same name and the second mv overwrote the first's line (299 of 300, measured).
   # kosmos#9362: and a writer WITHOUT the lock never writes the log. A mktemp that failed and returned (a full disk,
   # too many open files) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
-  # line from the log with no pending copy anywhere: a true loss. A failed FORK does not return: bash retries it and
-  # then ends the writer's shell (measured on bash 3.2 here and 5.3 on ubuntu-latest, run 46229357969), so that writer's
-  # later lines are never written at all. The fallback name is made with no fork (BASHPID and
+  # line from the log with no pending copy anywhere: a true loss. A failed FORK for a $( ) does not return: bash retries
+  # it and then ends the shell (measured on bash 3.2 here and 5.3 on ubuntu-latest, run 46229357969, for a substitution;
+  # other forks not measured), so that writer's later lines are never written at all. The fallback name is made with no fork (BASHPID and
   # RANDOM are the shell's own; bash 3.2 has no BASHPID, and then $$, the parent's pid in a ( ) & writer, so the two
   # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met.
   local out="$f"
