@@ -3,7 +3,8 @@
 /* kosmos#9389: the Windows PowerShell 5.1 that checks an Antigravity download's signature gets no PSModulePath. A
    board started from a PowerShell 7 window carries 7's module path; with it, 5.1 cannot load
    Microsoft.PowerShell.Security, and Google's genuine download was refused as unsigned (measured on windows-latest,
-   run 46268443591). The pure arm runs on any host; the other asks Windows itself, so it runs on Windows only. */
+   run 46268443591). The pure arm runs on any host; the other asks Windows itself, so it runs only on Windows with
+   PowerShell 7 installed (windows-latest has it). */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
