@@ -120,8 +120,8 @@ exit 1
 STUB
 chmod +x "$T/nastyreason"
 jsonok "$(fire "$T/nastyreason")" "undeliverable with quotes, backslashes, an escape character and a cut"
-# A reason of two-byte characters, so the 300-byte cut lands inside one: the object must still parse (a reader decoding
-# UTF-8 replaces the half character rather than refusing the line).
+# A reason of two-byte characters, so the 300-byte cut lands inside one, under a UTF-8 locale (macOS's tr and sed stop
+# at a half character there unless they run byte-wise): the object parses AND the sentence still ends as it should.
 cat > "$T/wide" <<'STUB'
 #!/bin/bash
 [ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
@@ -130,7 +130,12 @@ printf 'é%.0s' $(seq 1 200) >&2
 exit 1
 STUB
 chmod +x "$T/wide"
-jsonok "$(fire "$T/wide")" "undeliverable with a cut inside a two-byte character"
+out="$(LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 fire "$T/wide")"
+jsonok "$out" "undeliverable with a cut inside a two-byte character"
+case "$out" in
+  *'The board is falling back to reading the screen."'*) ok "undeliverable with a cut inside a two-byte character: the sentence is whole" ;;
+  *) bad "undeliverable with a cut inside a two-byte character: the sentence was cut short: $out" ;;
+esac
 
 # ---- arm 4: THE CONTROL, and the file is worthless without it -------------
 # A guard that shouts on every path is not a guard, it is noise. This proves
