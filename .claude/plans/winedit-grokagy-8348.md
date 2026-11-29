@@ -1,0 +1,39 @@
+# winedit-grokagy-8348: the Grok edit hook on Windows (kosmos#8348, Grok slice)
+
+## Goal
+A Grok agent's file edits on Windows record their writer and keep an undo copy, as they do on a Mac (#5812 item 3).
+Codex was done in #8367. Antigravity is a separate slice: Windows writes no agy hooks at all today (engine/win32agy.js),
+so it needs the lifecycle hooks first and its own measurement.
+
+## Changes
+1. engine/groksettings.js: desiredContent writes the PreToolUse hook (matcher ^(search_replace|write)$) on win32 too,
+   in commandFor's existing win32 form (`<node> <bridge>`, unquoted forward slashes, allowlisted paths), the form the
+   lifecycle hooks already run there (#4010, measured under Git Bash, powershell.exe and cmd).
+2. engine/win32keyed.js turnEnv (grok arm): ensurePrepared on <GROK_HOME>/hooks/kosmos-report-bridge.json before every
+   turn, so a Windows grok agent born before this (create.js writes the file only at birth) gets the edit hook, and a
+   wiped home gets its report hooks back (the #7976 residual the create.js comment names for Windows). Seam
+   deps.grokBridge; default create.grokBridgePath(), null inside a test run.
+3. Tests: grokkeep-5812 (the win32 form now carries the tool hook, same command as the lifecycle hooks),
+   win32keyed.test.js (turnEnv writes, heals a wiped file, leaves an unchanged one alone, never fails the turn),
+   new engine/grokhook.win32-8348.test.js (Windows CI only: the written command under cmd, powershell.exe, Git Bash and
+   pwsh where present, with grok's PreToolUse payload on stdin, as far as the keep call on a stub board, with a
+   read_file control that must produce no keep).
+
+## Decided
+- Write the tool hook on Windows before a real Windows grok payload is measured. Rejected: waiting for a signed-in
+  Windows grok (needs-device). Why: if the payload differs, the bridge finds no file_path, sends nothing and prints
+  nothing, and grok runs the edit (grok lets an empty answer and a timeout through), so the cost of being wrong is
+  today's state. Weakest premise: that grok 1.0.41 for Windows treats a hook's empty stdout and exit 0 as allow, as the
+  Mac build does; the shells test proves exit 0 and empty stdout, not grok's reading of them.
+- Heal per turn rather than only at birth. Rejected: a one-time migration at board start (a second call site, and it
+  would miss a home wiped later).
+
+## The one check that needs a real signed-in Windows grok
+On Windows, a Grok agent (key or subscription) asked to edit a file in its folder: the card says "changed by <agent>"
+and the undo copy exists. That proves the payload shape (tool_name, tool_input.file_path, cwd) on the Windows build.
+
+## Status
+- [x] code and tests, local green (54 tests, 3 files), mutant (win32 exclusion restored) reds grokkeep
+- [ ] challenge loop
+- [ ] full validation
+- [ ] PR, Windows CI runs grokhook.win32-8348

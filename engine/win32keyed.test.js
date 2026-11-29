@@ -216,6 +216,34 @@ test('turnEnv grok: GROK_HOME always named, claude hooks off, a key account gets
   assert.equal(d.GROK_HOME, path.join(root, 'default'), 'the default account is exported as GROK_HOME, as on the Mac');
 });
 
+test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, back in the home it runs on', () => {
+  const root = path.join(SANDBOX, 'xhook');
+  const acct = path.join(root, 'acct1');
+  fs.mkdirSync(acct, { recursive: true });
+  const mod = fakeAccounts(root, { [acct]: 'apikey' });
+  const bridge = path.join(SANDBOX, 'bin', 'grok-report-bridge.js');
+  const file = path.join(acct, 'hooks', 'kosmos-report-bridge.json');
+  // The control: in a test run the default bridge is null, so a turn writes nothing.
+  keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null });
+  assert.equal(fs.existsSync(file), false, 'a test run must not write a hook file by default');
+  keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bridge });
+  const got = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(got.hooks.PreToolUse[0].matcher, '^(search_replace|write)$');
+  assert.ok(got.hooks.PreToolUse[0].hooks[0].command.includes('grok-report-bridge'), 'the edit hook runs the bridge');
+  assert.ok(got.hooks.Stop, 'the lifecycle hooks are there too');
+  // A wiped file comes back on the next turn; an unchanged one is not rewritten.
+  fs.rmSync(file);
+  keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bridge });
+  const before = fs.readFileSync(file, 'utf8');
+  fs.utimesSync(file, new Date(1000), new Date(1000));
+  keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bridge });
+  assert.equal(fs.statSync(file).mtimeMs, 1000, 'an unchanged file is left alone');
+  assert.equal(fs.readFileSync(file, 'utf8'), before);
+  // A bridge we will not embed costs the hook, never the turn.
+  const env = keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: path.join(SANDBOX, 'a"b', 'x.js') });
+  assert.equal(env.GROK_HOME, acct);
+});
+
 test('childEnv lets a gemini or grok agent load the kosmos.ps1 shim, as it does codex', () => {
   for (const r of ['gemini', 'grok']) {
     assert.equal(win32launch.childEnv({}, 't', null, null, r).PSExecutionPolicyPreference, 'Bypass', r);
