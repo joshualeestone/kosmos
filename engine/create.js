@@ -3448,7 +3448,8 @@ function setModel(name, modelKey, opts) {
     if (!allowed.ok) return { outcome: OUTCOME.REFUSED, because: allowed.because };
   }
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: codexRunnerForSwitch(job, platform), tmux: job.tmux, model: m.arg, configDir: job.configDir, runner: job.runner,
+    runnerBin: codexRunnerForSwitch(job, platform), tmux: job.tmux, model: m.arg, configDir: job.configDir,
+    runner: job.runner,
   }, platform);
   if (unwritten) return unwritten;
   return { outcome: OUTCOME.CREATED, because: null, model: m };
@@ -3463,7 +3464,8 @@ function setModel(name, modelKey, opts) {
    working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own (review 1).
    It moves on ANY model switch, not only to a model that Codex refuses as the restart sweep's legacyPassOnce does: the
    switch restarts the agent anyway, so the move costs nothing (review 2). Not on Windows, where Kosmos never
-   installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
+   installs a Codex beside a person's own (the resolveBin rung is Mac and Linux): the guard reads `platform`, and the
+   pin is read for the host. */
 function codexRunnerForSwitch(job, platform) {
   const plat = platform || process.platform;
   if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;

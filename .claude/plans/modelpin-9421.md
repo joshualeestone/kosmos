@@ -72,3 +72,11 @@ no managed, no absolute, no runner check.
 - Taken: a comment of mine ("ready means not stale, so it is the pin's") was false (a newer managed tree also counts
   as ready); deleted rather than reworded. The long test-header line rewrapped; the stale round-1 plan line fixed.
   Re-reviewed (round 6) after these.
+
+## Review round 6 (sonnet)
+- WARNING, DEFERRED: a pin present but broken in a way pinnedState cannot see. Accepted residual: a new agent takes
+  the same pin, and the install proves itself before the swap (#8593).
+- WARNING, DEFERRED after measuring: the absolute rule makes a relative AGENT_WORKFORCE_RUNNERS_DIR (a test seam)
+  turn the sweep off. Measured: managedRoot returns the env value as given, so the managed bin would be relative,
+  and pointing a job at it would run the wrong program from the agent's folder. Refusing it is right.
+- NITs taken: a long line wrapped; one clause on which platform each read uses; the override row renamed.

@@ -78,7 +78,7 @@ test('CONTROLS: no managed Codex, a stale one, one still installing, an override
     ['stale', { bin: MANAGED, present: true, managed: true, stale: true, overridden: false }, false],
     ['installing', PINNED, true],
     ['theirs', { bin: NPM, present: true, managed: false, overridden: false }, false],
-    ['override', { bin: '/x/codex', present: true, managed: false, overridden: true }, false],
+    ['override-not-managed', { bin: '/x/codex', present: true, managed: false, overridden: true }, false],
     ['relative', { bin: 'codex', present: true, managed: true, overridden: false }, false],
   ];
   for (const [label, answer, installing] of cases) {
