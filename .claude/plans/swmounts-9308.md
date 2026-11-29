@@ -4,16 +4,17 @@
 The rules are measured on every kind of mount this Mac can offer, the call on each rule is made from that, the cases
 nobody can measure here are named, and a refusal on one of those leaves a line in the board log.
 
-## Measured (06:2x CST 11-29, main 1af109a22a; on the card, comment 7255859652). FAT32 and exFAT stand-in inodes for empty
-files were distinct within one run; whether they are ever reused was not measured (a hole in swap detection there if
-so, not a false refusal).
+## Measured (06:2x CST 11-29, main 1af109a22a; on the card, comment 7255859652)
 The ordinary-save control (writeSecret, atomicOnly) and the raw rule inputs (fstat of a fresh `wx` temp against lstat
 of its name), on: APFS home (control) 50 saves; iCloud Drive, signed in and syncing, 200 saves in a burst and 30 spaced
-2 s apart while it uploaded; HFS+, FAT32 and exFAT disk images, 50 saves each. Review 1: iCloud Drive keeps its files
-on the local APFS volume, so its stat answers are APFS answers; it shows the rules agree there under a live sync client,
-not that a sync race was tested (none was set up, and 230 saves are unlikely to hit the open-to-lstat window). 0 refusals anywhere; same dev and ino,
-nlink 1, and an empty-file swap seen everywhere. FAT32 and exFAT give an empty file a stand-in inode (negative), each
-distinct, so the check stays armed (`known()` excludes only 0).
+2 s apart while it uploaded; HFS+, FAT32 and exFAT disk images, 50 saves each. 0 refusals anywhere; same dev and ino,
+nlink 1, and an empty-file swap seen everywhere.
+- iCloud Drive (review 1): its files live on the local APFS volume, so its stat answers are APFS answers. It shows the
+  rules agree there under a live sync client, not that a sync race was tested (none was set up, and 230 saves are
+  unlikely to hit the open-to-lstat window).
+- FAT32 and exFAT give a fresh empty file a stand-in inode (negative). Within one run each was distinct and a swap of
+  one empty file onto another was seen. Whether those values are ever reused was not measured; if they were, the swap
+  check would miss a swap there (a gap in detection, not a false refusal).
 
 ## Calls
 - Keep the rules. Nothing measured trips them on an ordinary save.
