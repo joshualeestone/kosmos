@@ -3675,7 +3675,9 @@ function personCodexHomeSkipped(home, agentDefaultAccount) {
   const codexHome = path.resolve(home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir()));
   /* kosmos#9429: the person's Codex home has two spellings: ~/.codex (defaultAgentCodexHome), and, when the board's own
      environment carries CODEX_HOME, that folder (codexHomeDir; openaiaccounts lists it as the default account's).
-     Kosmos never sets CODEX_HOME for the board, so a set one is the person's. A Kosmos-made account home is neither. */
+     A set one is usually the person's (it comes from the launch environment); a board started from an agent's own pane
+     would carry that agent's private home instead (review 1), and skipping that write is harmless, since the
+     supervisor writes each private home's trust itself. A Kosmos-made account home is skipped only if it is that folder. */
   return [defaultAgentCodexHome(), codexHomeDir()].some((h) => codexHome === path.resolve(h));
 }
 

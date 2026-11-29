@@ -10,12 +10,15 @@ That change skips the person's default Codex home by path, but only one spelling
 codexupdate.defaultHome(), which honours CODEX_HOME, so a switch passes $CODEX_HOME and it was still written.
 
 ## Change (engine/create.js)
-personCodexHomeSkipped compares against both spellings: defaultAgentCodexHome() and codexHomeDir(). Kosmos never sets
-CODEX_HOME for the board (it comes from the launch environment on a used machine), so a set one is the person's.
+personCodexHomeSkipped compares against both spellings: defaultAgentCodexHome() and codexHomeDir(). A board's
+CODEX_HOME usually comes from the launch environment, so it is the person's (review 1: a board started from an agent's
+own pane would carry a private home instead; skipping that write is harmless).
 
 ## Tests (engine/create.codex-wedge-2129b.test.js)
 - The CONTROL that wrote into the engine CODEX_HOME on purpose keeps that assertion on Windows; elsewhere it now
   asserts nothing is written there. The home resolution itself stays pinned by the defaultAgentCodexHome arms.
+- Review 1: off Windows the reworked CONTROL no longer tells "follows the flag" from "writes nothing"; the new arm's
+  control (a Kosmos account home IS written) is what rules out "writes nothing".
 - New arm: CODEX_HOME set, the default account's folder passed as a switch passes it: not written off Windows; a
   Kosmos account home (the control) is written, so the guard is not "write nothing".
 - 19 trust-related test files: 844 tests, 0 failing. Mutation: dropping the codexHomeDir() spelling turns 2 red.
