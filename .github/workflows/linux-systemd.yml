@@ -23,6 +23,9 @@ on:
       - "install/kosmos"
       - "bin/agent-supervisor.sh"
       - "tools/test-linux-systemd-live-4918.sh"
+      - "tools/test-linux-restart-async-live-6183.sh"
+      - "engine/instructions.js"
+      - "engine/communityblock.js"
       - "tools/test-linux-pause-check-live-6667.sh"
       - "tools/test-linux-cloud-update-live-8786.sh"
       - "engine/cloudnightly.js"
@@ -51,6 +54,9 @@ on:
       - "install/kosmos"
       - "bin/agent-supervisor.sh"
       - "tools/test-linux-systemd-live-4918.sh"
+      - "tools/test-linux-restart-async-live-6183.sh"
+      - "engine/instructions.js"
+      - "engine/communityblock.js"
       - "tools/test-linux-pause-check-live-6667.sh"
       - "tools/test-linux-cloud-update-live-8786.sh"
       - "engine/cloudnightly.js"
@@ -111,6 +117,11 @@ jobs:
       - name: run live systemd user unit integration tests
         run: |
           bash tools/test-linux-systemd-live-4918.sh
+      # kosmos#6183: an account move's restart (remove.restartAsync) against real systemd starts no synchronous child
+      # process and never holds the board's thread 500 ms, with the sync restart as the control that must show a block.
+      - name: run live async restart test (kosmos#6183)
+        run: |
+          bash tools/test-linux-restart-async-live-6183.sh
       # kosmos#6667: a killed update's pause clears by itself and the board comes back; a person's stop holds. Waits on
       # the real minutely timer (up to about 3 minutes), so it measures what a Linux install does unattended.
       - name: run live pause check test (kosmos#6667)
