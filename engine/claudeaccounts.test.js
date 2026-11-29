@@ -8,7 +8,7 @@ const nodePath = require('node:path');
 
 const ca = require('./claudeaccounts');
 const NO_POSIX_MODES = require('../test-support/skip-on-win32').skipOnWin32('it checks POSIX file modes, which Windows does not keep');   // kosmos#8378
-const NO_QUOTE_IN_NAME = require('../test-support/skip-on-win32').skipOnWin32('it runs the helper command through the default shell (cmd.exe on Windows, which has no cat and no single quotes) from a folder whose name holds a double quote, which Windows does not allow; what it checks exists on Windows, and whether the command runs there is open (kosmos#9277)');   // kosmos#8378
+const NO_QUOTE_IN_NAME = require('../test-support/skip-on-win32').skipOnWin32('it makes a folder whose name holds a double quote, which Windows does not allow; the Windows helper form is run through cmd.exe by the kosmos#9277 test below');   // kosmos#8378
 
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-claude-apikey-2420-'));
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
@@ -71,6 +71,54 @@ test('apiKeyHelperCommand is shell-safe against a home path with metacharacters,
   const out = require('node:child_process').execSync(cmd, { encoding: 'utf8', cwd: SANDBOX });
   assert.equal(out, 'sk-ant-metachar-key', 'the helper resolves to exactly the key despite metacharacters in the path');
   assert.equal(fs.existsSync(nodePath.join(SANDBOX, 'PWNED')), false, 'no command substitution executed: the path never breaks out of the single quotes');
+});
+
+/* kosmos#9277: on Windows, Claude Code runs the helper through cmd.exe (measured on windows-latest with Git Bash
+   installed and without it), which has no cat and does not read single quotes. */
+test('kosmos#9277: the helper is cat in single quotes off Windows and cmd type in double quotes on Windows', () => {
+  const dir = freshDir('form9277');
+  const file = nodePath.join(dir, '.kosmos-claude-apikey');
+  assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'darwin' }), "cat '" + file + "'");
+  assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'linux' }), "cat '" + file + "'");
+  assert.equal(ca.apiKeyHelperCommand(dir, { platform: 'win32' }), 'type "' + file + '"');
+  assert.equal(ca.apiKeyHelperCommand(dir), ca.apiKeyHelperCommand(dir, { platform: process.platform }), 'CONTROL: the default is this platform');
+});
+
+test('kosmos#9277: on this platform the helper, run through the default shell, prints exactly the key from a folder with a space and an ampersand', () => {
+  // execSync's default shell is cmd.exe on Windows and /bin/sh elsewhere, as Claude Code's is on each. On Windows,
+  // Git's folders leave PATH, as on a computer without Git: a CI runner's PATH has Git's cat.exe, which would let the
+  // old cat form pass here while it fails for a person.
+  const dir = freshDir(nodePath.join('a b&c', 'acct9277'));
+  ca.storeKey(dir, 'sk-ant-9277-key');
+  const env = { ...process.env };
+  if (process.platform === 'win32') {
+    const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') || 'PATH';
+    env[key] = String(env[key] || '').split(';').filter((p) => !/[\\/]git[\\/]/i.test(p)).join(';');
+  }
+  const out = require('node:child_process').execSync(ca.apiKeyHelperCommand(dir), { encoding: 'utf8', cwd: SANDBOX, env });
+  assert.equal(out, 'sk-ant-9277-key');
+});
+
+test('kosmos#9277: rewireStaleHelper turns only the old Kosmos cat helper into the Windows form, and only on Windows', () => {
+  const dir = freshDir('rewire9277');
+  const settings = nodePath.join(dir, 'settings.json');
+  const posix = ca.apiKeyHelperCommand(dir, { platform: 'linux' });
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: posix, hooks: { Stop: [] } }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'linux' }), { rewired: false }, 'off Windows nothing changes');
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, posix);
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: true });
+  const obj = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  assert.equal(obj.apiKeyHelper, ca.apiKeyHelperCommand(dir, { platform: 'win32' }));
+  assert.deepEqual(obj.hooks, { Stop: [] }, 'the other settings stay');
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false }, 'a second run changes nothing');
+  // A helper the person wrote is theirs: never rewritten.
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: 'my-vault get claude' }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, 'my-vault get claude');
+  // No settings file: nothing to rewrite, and none is made.
+  const bare = freshDir('rewire9277b');
+  assert.deepEqual(ca.rewireStaleHelper(nodePath.join(bare, 'settings.json'), bare, { platform: 'win32' }), { rewired: false });
+  assert.equal(fs.existsSync(nodePath.join(bare, 'settings.json')), false);
 });
 
 test('wireApiKeyHelper on a non-object settings.json replaces it with a fresh one carrying only the pointer', () => {

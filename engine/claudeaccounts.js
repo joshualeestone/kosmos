@@ -169,14 +169,42 @@ function shSingleQuote(s) {
   return "'" + String(s == null ? '' : s).replace(/'/g, "'\\''") + "'";
 }
 
-/**
- * The apiKeyHelper command string for an account's settings.json. It cats the
- * mode-600 key file, so settings.json carries this POINTER and never the key.
- * Single-quoted so no character in the path can be reinterpreted by the shell
- * that runs it.
- */
-function apiKeyHelperCommand(dir) {
+/* The POSIX form: cat the key file, single-quoted so no character in the path can be reinterpreted by the shell. */
+function posixHelperCommand(dir) {
   return 'cat ' + shSingleQuote(keyFile(dir));
+}
+
+/**
+ * The apiKeyHelper command string for an account's settings.json. It prints the
+ * mode-600 key file, so settings.json carries this POINTER and never the key.
+ *
+ * kosmos#9277: on Windows, Claude Code (2.1.332, measured on windows-latest) runs
+ * the helper through cmd.exe, with Git Bash installed or not. cmd has no `cat`
+ * and reads single quotes as part of the name, so the POSIX form gave the account
+ * no key unless some cat.exe happened to be on PATH. There the command is cmd's
+ * own `type` with the path in double quotes, which Windows never allows in a
+ * name. `opts.platform` is the test seam.
+ */
+function apiKeyHelperCommand(dir, opts) {
+  const plat = (opts && opts.platform) || process.platform;
+  if (plat === 'win32') return 'type "' + keyFile(dir) + '"';
+  return posixHelperCommand(dir);
+}
+
+/**
+ * kosmos#9277: an account Kosmos set up on Windows before that fix carries the POSIX
+ * `cat` helper, which gives it no key there. Rewrite exactly that string (the one
+ * Kosmos wrote) to the Windows form; any other helper is the person's own and stays.
+ * Off Windows nothing changes. Returns { rewired }.
+ */
+function rewireStaleHelper(settingsPath, dir, opts) {
+  const plat = (opts && opts.platform) || process.platform;
+  if (plat !== 'win32') return { rewired: false };
+  let obj;
+  try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || obj.apiKeyHelper !== posixHelperCommand(dir)) return { rewired: false };
+  wireApiKeyHelper(settingsPath, dir, { platform: plat });
+  return { rewired: true };
 }
 
 /* #5434: save settings.json through the shared writer, so it is flushed to disk before the rename
@@ -206,13 +234,13 @@ function writeSettings(settingsPath, obj) {
  * A settings.json that is not a JSON object is replaced with a fresh one carrying
  * only apiKeyHelper -- the file was unusable to Claude Code anyway.
  */
-function wireApiKeyHelper(settingsPath, dir) {
+function wireApiKeyHelper(settingsPath, dir, opts) {
   let obj = {};
   try {
     const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) obj = parsed;
   } catch { /* absent or unusable: start from {} */ }
-  obj.apiKeyHelper = apiKeyHelperCommand(dir);
+  obj.apiKeyHelper = apiKeyHelperCommand(dir, opts);
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
   writeSettings(settingsPath, obj);
   return { wired: true };
@@ -234,5 +262,5 @@ function unwireApiKeyHelper(settingsPath) {
 
 module.exports = {
   STATE, KEY_BASENAME, keyFile, keyProblem, setFetcher, askModels, validateLive,
-  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper,
+  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper,
 };
