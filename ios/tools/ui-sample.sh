@@ -301,7 +301,20 @@ show_new() {
   # mid-write never leaves the drain an empty count (review 1).
   echo "$shown" > "$work/follow.at.new" && mv -f "$work/follow.at.new" "$work/follow.at"
 }
-follow() { while :; do show_new; sleep "${UI_SAMPLE_FOLLOW_SECS:-5}"; done; }
+# kosmos#9366: the follower is never killed mid-look. Stopping it with a flag lets it finish the look it is in (print,
+# then its saved count), so the drain below starts from a count that matches what was printed: no line twice. It
+# checks the flag every step (half a second), so stopping waits at most about one look plus a step.
+follow() {
+  local waited
+  while [ ! -f "$work/follow.stop" ]; do
+    show_new
+    waited=0
+    # A look every TICKS x STEP seconds (10 x 0.5 = 5 s here; the follower test runs it faster).
+    while [ ! -f "$work/follow.stop" ] && [ "$waited" -lt "${UI_SAMPLE_FOLLOW_TICKS:-10}" ]; do
+      sleep "${UI_SAMPLE_FOLLOW_STEP:-0.5}"; waited=$((waited + 1))
+    done
+  done
+}
 follow &
 follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
@@ -316,8 +329,8 @@ else
 fi
 rc=$?
 # kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
-kill "$follower" 2>/dev/null; wait "$follower" 2>/dev/null; follower=""
-# A kill between its print and its note can repeat a few lines, or print them just after the drain's; never lose one.
+# kosmos#9366: a flag, not a kill: the follower ends its current look before it stops, so its count is true.
+touch "$work/follow.stop"; wait "$follower" 2>/dev/null; follower=""
 shown="$(cat "$work/follow.at" 2>/dev/null)"
 shown="${shown:-0}"
 show_new
