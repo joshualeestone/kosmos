@@ -86,6 +86,9 @@ const trust = require('./engine/trust');
 const store = require('./engine/store');
 const { KEY } = require('./engine/trust');
 
+/* kosmos#9262: on Windows the running agents, for the restart's stop and its did-it-come-up look (jobfix.win32Processes:
+   the live list, taskkill, and the supervisor's state file); null elsewhere. */
+const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 /* Make an agent Kosmos would recognise: a folder, a launch job for the given
    runner/account, a profile, and a running pane. Returns the worker folder,
    which is what the trust write is keyed on. */
@@ -125,9 +128,6 @@ const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session'
   ? { ok: false, code: 1 }
   : { ok: true, stdout: '' });
-/* kosmos#9262: on Windows the running agents, for the restart's stop and its did-it-come-up look (jobfix.win32Processes:
-   the live list, taskkill, and the supervisor's state file); null elsewhere. */
-const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 create.setRunner(fakeRun);
 /* remove.js keeps its OWN runner: the restart lives there, so intercepting only
    create leaves the window-close shelling out for real. */
@@ -144,6 +144,7 @@ test.after(() => {
   try { server.close(); } catch { /* the port is going away anyway */ }
   create.setRunner(null);
   require('./engine/remove').setRunner(null);
+  if (procs) procs.stop();   // kosmos#9262: win32stop's seams back, and the table's rows and state files gone
 });
 
 async function trustAndRestart(name) {
@@ -212,7 +213,7 @@ test('a codex agent: a trusted [projects."…"] block is written, and it restart
   assert.match(toml, /trust_level = "trusted"/, 'the block does not mark the folder trusted: ' + toml);
 });
 
-test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', async () => {
+test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', async (t) => {
   /* Force a soft trust-write REFUSAL without touching any real file: a
      non-default claude account whose .claude.json is a SYMLINK. trustFolder
      refuses a symlinked config (it will not replace somebody's arrangement) and
@@ -222,7 +223,11 @@ test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', 
   const name = 'tr-claude-symlink';
   const acct = nodePath.join(SANDBOX, 'acct-symlink');
   fs.mkdirSync(acct, { recursive: true });
-  fs.symlinkSync(nodePath.join(SANDBOX, 'elsewhere.json'), nodePath.join(acct, '.claude.json'));
+  try { fs.symlinkSync(nodePath.join(SANDBOX, 'elsewhere.json'), nodePath.join(acct, '.claude.json')); } catch (e) {
+    // kosmos#9262: Windows makes a file symlink only for an administrator or with Developer Mode on (GitHub's runner is one)
+    if (process.platform === 'win32' && e && e.code === 'EPERM') { t.skip('this Windows account may not make a file symlink (it needs administrator rights or Developer Mode)'); return; }
+    throw e;
+  }
   born(name, { configDir: acct });
 
   const r = await trustAndRestart(name);
