@@ -1184,6 +1184,9 @@ struct RoomView: View {
                 RoomBubble(row: row, first: first, last: last, name: displayName(row), picture: store.picture(row.from),
                            // A post or an outside message, never a Kosmos line (a reply answers a post; review 1).
                            replied: row.replyTo.flatMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
+                           alsoReplied: row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
+                           alsoAway: row.alsoAnswers.filter { id in !rows.contains { $0.id == id && $0.kind != .kosmos } }.count,
+                           jumpAlso: { id in jumpTo = id },
                            // Only once the whole room is loaded can an original be said to be gone; before that it may
                            // simply be on an older page.
                            roomComplete: (archiveShown.map { $0.older.cursor } ?? store.older[project.id]?.cursor) == nil,
@@ -1708,6 +1711,10 @@ struct RoomBubble: View {
     let name: String
     let picture: UIImage?
     let replied: Board.RoomRow?
+    // kosmos#9424: the other posts a combined reply answers that are loaded here, how many are not, and a jump to each.
+    var alsoReplied: [Board.RoomRow] = []
+    var alsoAway = 0
+    var jumpAlso: (String) -> Void = { _ in }
     let roomComplete: Bool
     var mayBeArchived = false   // kosmos#7365 slice 3c review 1: the original may be in the archive
     let nameOf: (Board.RoomRow) -> String
@@ -1834,6 +1841,24 @@ struct RoomBubble: View {
                 .accessibilityRepresentation { Text(Board.replyJumpLabel(who: nameOf(replied), gist: gist)) }
             } else if row.replyTo != nil && roomComplete {
                 Text(mayBeArchived ? Board.Archive.originalMayBe : "Original message unavailable").font(.footnote).foregroundColor(Palette.tertiary)
+            }
+            // kosmos#9424: the page's "Also answers" line, then each loaded one as the same kind of jump, and the rest counted.
+            if let also = Board.alsoAnswersWords(loaded: alsoReplied.count, away: alsoAway) {
+                Text(also.label).font(.caption).foregroundColor(Palette.tertiary)
+                ForEach(alsoReplied, id: \.id) { other in
+                    let gist = Board.replyGist(other, shownName: nameOf(other))
+                    Button(action: { jumpAlso(other.id) }) {
+                        Text("\(nameOf(other)): \(gist)")
+                            .font(.footnote).foregroundColor(Palette.secondary).lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .padding(.leading, 8).overlay(Rectangle().fill(Palette.separator).frame(width: 2), alignment: .leading)
+                            .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(nameOf(other) + ": " + gist + ", also answered here. Go to it")
+                    .accessibilityIdentifier("room-also-" + other.id)
+                }
+                if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
             if !words.isEmpty || row.attachments.isEmpty {
                 Text(row.kind == .external ? AttributedString(words) : Self.withMentions(Board.messageText(words), mentioned: row.mentioned, names: mentionNames))
