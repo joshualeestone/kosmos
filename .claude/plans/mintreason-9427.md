@@ -40,3 +40,9 @@ pipe.
   operator-visible text, so it is said on the card for whoever takes the Windows half, not changed in this test-only
   branch. The red will at least name that branch.
 - NIT taken: a child killed by a signal says which signal.
+
+## Review round 2 (sonnet)
+- WARNING, DEFERRED: with exitCode a child exits when its event loop drains, so a future async handle in mint would
+  hang it to the test timeout. Today mint and filelock open no timers or handles (the reviewer grepped); the comment
+  now says so.
+- NITs taken: stdout capped like stderr; the two comments merged.

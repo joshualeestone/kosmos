@@ -1260,8 +1260,9 @@ test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async
      a refused child exited 0, so a loaded run read "12 minted, 7 stored" as a lost
      token. Exit 3 = refused busy; anything else non-zero is a real failure. */
   /* kosmos#9427: each child also PRINTS what mint answered (its `because`) or what it threw, so a real failure says
-     why. On the Windows runner a child exited 1 under load, and the red named no reason, because stdio was ignored. */
-  /* exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops. */
+     why. On the Windows runner a child exited 1 under load, and the red named no reason, because stdio was ignored.
+     exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops
+     (mint is synchronous and opens no handles, so the child still ends at once). */
   const script = `let r; try { r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)}); }
     catch (e) { process.stdout.write(JSON.stringify({ threw: String((e && e.code) || ''), message: String((e && e.message) || e) })); r = undefined; process.exitCode = 1; }
     if (process.exitCode !== 1) {
@@ -1274,7 +1275,7 @@ test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async
     c.stdout.on('data', (d) => { out += d; });
     c.stderr.on('data', (d) => { err += d; });
     c.on('close', (code, signal) => (code === 0 || code === 3 ? resolve(code)
-      : reject(new Error(`child mint exited ${code === null ? 'by signal ' + signal : code}: ${out.trim() || '(no answer printed)'}${err.trim() ? ' | stderr: ' + err.trim().slice(0, 400) : ''}`))));
+      : reject(new Error(`child mint exited ${code === null ? 'by signal ' + signal : code}: ${out.trim().slice(0, 400) || '(no answer printed)'}${err.trim() ? ' | stderr: ' + err.trim().slice(0, 400) : ''}`))));
     c.on('error', reject);
   })));
   const minted = codes.filter((c) => c === 0).length;
