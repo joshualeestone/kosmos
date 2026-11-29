@@ -3461,18 +3461,18 @@ function setModel(name, modelKey, opts) {
    version reads OLDER than the installed pin, and resolveBin answers the managed Codex present, not stale, an absolute
    path, with nothing installing. Stricter than binPaths (a new agent), which takes resolveBin's answer as it comes: a
    working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own (review 1).
-   Not on Windows, where Kosmos never installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
+   It moves on ANY model switch, not only to a model that Codex refuses as the restart sweep's legacyPassOnce does: the
+   switch restarts the agent anyway, so the move costs nothing (review 2). Not on Windows, where Kosmos never installs a Codex beside a person's own (the resolveBin rung is Mac and Linux). */
 function codexRunnerForSwitch(job, platform) {
   const plat = platform || process.platform;
   if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
   try {
-    const r = runners.resolveBin('openai', { platform: plat });
-    if (!(r && r.managed === true && r.present === true && r.stale !== true
-      && typeof r.bin === 'string' && path.isAbsolute(r.bin) && !runners.installing('openai'))) return job.claude;
-    if (job.claude === r.bin) return job.claude;
+    // One test of "the pin is ready", shared with the restart sweep (review 3): present, not stale, nothing installing.
+    const pin = require('./runnerrestart').pinnedState(runners);
+    if (!pin || job.claude === pin.bin) return job.claude;
+    // pin.version is the managed tree's version on disk; ready means it is not stale, so it is the pin's.
     const theirs = runners.legacyCodexVersion(job.claude);
-    const pin = runners.installedVersion('openai', plat);
-    if (theirs && pin && runners.olderVersion(theirs, pin)) return r.bin;
+    if (theirs && runners.olderVersion(theirs, pin.version)) return pin.bin;
   } catch { /* keep the job's own path */ }
   return job.claude;
 }

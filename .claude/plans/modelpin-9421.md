@@ -26,7 +26,7 @@ That the version read off the person's Codex (legacyCodexVersion: npm package.js
 right. An unreadable one keeps the job where it is, so the failure is the old behaviour, never a wrong move.
 
 ## Tests
-engine/create.modelpin-9421.test.js (4), on a real launch job read back with create.readJob. Mutants, each red: keep
+engine/create.modelpin-9421.test.js (see the file; counts here go stale), on a real launch job read back with create.readJob. Mutants, each red: keep
 job.claude, no stale check, no installing check, no win32 guard, no managed check, no absolute check, no runner check.
 Removed in flight: an `overridden !== true` check that could never fire (every override answer has managed: false).
 
@@ -52,3 +52,11 @@ no managed, no absolute, no runner check.
   Homebrew's reads 0.149.1.
 - NITs taken: an end-to-end row with the real version read on an npm layout (old, platform-suffixed, newer), with a
   control that the read sees the fixture; the test header says "only older than the pin"; the export is commented.
+
+## Review round 3 (opus)
+- WARNING, real: a second copy of "the pin is ready" (the sweep's pinnedState). Now one: codexRunnerForSwitch calls
+  runnerrestart.pinnedState(runners); the absolute-path rule moved into pinnedState, so the sweep has it too.
+- NITs taken: the comment says pin.version is the tree's version on disk (equal to the pin when not stale) and why
+  this moves on any switch while legacyPassOnce moves only refused models.
+- Deferred: a row for a job naming the managed Codex by another spelling; the real read was measured null there, and
+  the unreadable-version control already holds that case.
