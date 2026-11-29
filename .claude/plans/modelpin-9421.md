@@ -41,3 +41,14 @@ Removed in flight: an `overridden !== true` check that could never fire (every o
   green before).
 Mutants now red: keep job.claude, move regardless of version, unreadable moves, no stale, no installing, no win32,
 no managed, no absolute, no runner check.
+
+## Review round 2 (sonnet)
+- WARNING, a call: it moves on ANY model switch once the job's Codex reads older than the pin, not only for a model
+  that Codex refuses (codexCanRun). Kept: the switch restarts the agent anyway, so moving costs nothing, it is what a
+  new agent gets, and gating on the model would leave agents on an outdated Codex until the next model that needs a
+  newer one. Rejected: gating on codexCanRun.
+- WARNING: a job naming the managed Codex by another spelling. Measured on this Mac: legacyCodexVersion on the real
+  managed path (runners/openai/codex, through its pkg/vendor link) reads null, so such a job is kept, never moved.
+  Homebrew's reads 0.149.1.
+- NITs taken: an end-to-end row with the real version read on an npm layout (old, platform-suffixed, newer), with a
+  control that the read sees the fixture; the test header says "only older than the pin"; the export is commented.

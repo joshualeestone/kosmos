@@ -4,8 +4,8 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 /**
  * kosmos#9421: a MODEL switch rewrites a Codex agent's launch job, and the switch restarts it on the program that job
  * names. Once Kosmos's pinned Codex is installed (resolveBin answers the managed Codex, present, not stale, not
- * installing), the switch writes THAT program, so a switch to a model a person's older Codex refuses lands on the pin.
- * Every other case keeps the job's own path. Tested on a real launch job (test-support/jobfixture), read back with
+ * installing), the switch writes THAT program, but only for a job whose own Codex reads OLDER than the pin, so a switch
+ * to a model that older Codex refuses lands on the pin. Every other case keeps the job's own path. Tested on a real launch job (test-support/jobfixture), read back with
  * create.readJob, which is what the supervisor runs.
  */
 
@@ -45,12 +45,12 @@ function job(name, bin, model, runner = 'codex') {
    person's Codex version only for the path the fixture names, so a read under a wrong key throws instead of passing.
    `calls` counts every read, for the test that a Claude job asks nothing. */
 let calls = 0;
-function withCodex(answer, installing, fn, versions) {
+function withCodex(answer, installing, fn, versions, realVersionRead) {
   const v = Object.assign({ theirs: '0.149.1', pin: '0.169.0' }, versions);
   const saved = { rb: runners.resolveBin, inst: runners.installing, lv: runners.legacyCodexVersion, iv: runners.installedVersion };
   runners.resolveBin = (p) => { calls += 1; if (p !== 'openai') throw new Error(`resolveBin asked for ${p}`); return answer; };
   runners.installing = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installing asked for ${p}`); return installing === true; };
-  runners.legacyCodexVersion = (bin) => { calls += 1; if (bin !== NPM) throw new Error(`version asked for ${bin}`); return v.theirs; };
+  if (!realVersionRead) runners.legacyCodexVersion = (bin) => { calls += 1; if (bin !== NPM) throw new Error(`version asked for ${bin}`); return v.theirs; };
   runners.installedVersion = (p) => { calls += 1; if (p !== 'openai') throw new Error(`installedVersion asked for ${p}`); return v.pin; };
   try { return fn(); } finally { runners.resolveBin = saved.rb; runners.installing = saved.inst; runners.legacyCodexVersion = saved.lv; runners.installedVersion = saved.iv; }
 }
@@ -122,4 +122,27 @@ test('codexRunnerForSwitch: Windows and a missing job keep what the job names', 
     assert.equal(create.codexRunnerForSwitch({ runner: 'codex', claude: NPM }, 'darwin'), MANAGED, 'CONTROL: the same job off Windows moves');
     assert.equal(create.codexRunnerForSwitch(null, 'darwin'), null);
   });
+});
+
+/* The real version read (runners.legacyCodexVersion) on a person's npm Codex laid out as npm lays it out, with the
+   platform-suffixed version npm writes for a native build: older than the pin moves, newer stays. */
+function npmCodex(version) {
+  const root = fs.mkdtempSync(path.join(SANDBOX, 'npm-'));
+  const pkg = path.join(root, 'lib', 'node_modules', '@openai', 'codex');
+  fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: '@openai/codex', version }));
+  fs.writeFileSync(path.join(pkg, 'bin', 'codex.js'), '#!/usr/bin/env node\n', { mode: 0o755 });
+  fs.mkdirSync(path.join(root, 'bin'));
+  fs.symlinkSync(path.join('..', 'lib', 'node_modules', '@openai', 'codex', 'bin', 'codex.js'), path.join(root, 'bin', 'codex'));
+  return path.join(root, 'bin', 'codex');
+}
+test('end to end with the real version read: an npm Codex older than the pin moves, a newer one stays', { skip: WIN }, () => {
+  for (const [label, version, moves] of [['old', '0.149.1', true], ['suffixed', '0.149.1-darwin-arm64', true], ['newer', '0.170.0', false]]) {
+    const bin = npmCodex(version);
+    assert.equal(runners.legacyCodexVersion(bin) === null, false, `CONTROL ${label}: the real read sees the fixture`);
+    const n = `mp9421-e2e-${label}`;
+    job(n, bin, 'gpt-5.6-sol');
+    assert.equal(withCodex(PINNED, false, () => create.setModel(n, 'gpt-6-astra', { platform: PLAT }), {}, true).outcome, 'created', label);
+    assert.equal(create.readJob(n).claude, moves ? MANAGED : bin, label);
+  }
 });

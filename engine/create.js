@@ -8194,7 +8194,7 @@ function win32HeldTaskWords(name, shown, leftovers) {
 }
 
 module.exports = {
-  codexRunnerForSwitch,
+  codexRunnerForSwitch,   // kosmos#9421: exported for its tests; setModel is the caller
   setRunnerBin,
   boardPort,            // #4918 review 29: linuxjob's unit reads the port from here (one derivation, as plistFor does)
   DEFAULT_BOARD_PORT,
