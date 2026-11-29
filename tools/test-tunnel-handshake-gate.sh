@@ -229,6 +229,29 @@ run "an earlier gate's connector still running -> CANNOT TELL"       2 "gate's i
 # this gate; the case above is its control.
 standin "$W/elsewhere/tunnel-gate.Stale2/a1/state"
 run "an earlier gate's connector under another temp root does not hold -> PASS" 0 "tunnel-gate: PASS" "up" "up"; unstand
+# kosmos#9385: that case went red once under two concurrent suites (exit 2, one pid). A connector killed between the
+# gate's pgrep and its ps is a ZOMBIE: kill -0 still answers, and ps shows "<defunct>" with stat Z (measured on macOS),
+# which the scan read as a command line it could not read. A ps that says so for a live pid plays it; pgrep names that
+# pid for the second scan only. The control: the same pid with a stat that is not Z still counts.
+sleep 30 & ZPID=$!
+mkdir -p "$W/zpg" "$W/zps" "$W/sps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *tunnel-gate*) echo '"$ZPID"' ;; *) exit 1 ;; esac' > "$W/zpg/pgrep"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "Z " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/zps/ps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *stat=*) echo "S " ;; *command=*) echo "<defunct>" ;; *) exec /bin/ps "$@" ;; esac' > "$W/sps/ps"
+chmod +x "$W/zpg/pgrep" "$W/zps/ps" "$W/sps/ps"
+PATH="$W/zps:$W/zpg:$PATH" run "a connector that is a zombie (killed, not yet reaped) holds nothing -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+PATH="$W/sps:$W/zpg:$PATH" run "CONTROL: the same unreadable pid that is not a zombie still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"
+{ kill "$ZPID"; wait "$ZPID"; } 2>/dev/null
+# kosmos#9385: a command line ps cannot answer once (a read under load) is read again: the stand-in under another temp
+# root then reads with its state dir and does not hold. The control: one that never reads still holds.
+mkdir -p "$W/ps1" "$W/psn"
+printf '%s\n' '#!/bin/sh' "case \"\$*\" in *command=*) if [ ! -e '$W/ps1/once' ]; then : > '$W/ps1/once'; echo '(sleep)'; exit 0; fi ;; esac" 'exec /bin/ps "$@"' > "$W/ps1/ps"
+printf '%s\n' '#!/bin/sh' 'case "$*" in *command=*) echo "(sleep)" ;; *) exec /bin/ps "$@" ;; esac' > "$W/psn/ps"
+chmod +x "$W/ps1/ps" "$W/psn/ps"
+standin "$W/elsewhere/tunnel-gate.Stale3/a1/state"
+PATH="$W/ps1:$PATH" run "a command line that cannot be read once is read again, and the stand-in elsewhere does not hold -> PASS" 0 "tunnel-gate: PASS" "up" "up"
+[ -e "$W/ps1/once" ] && { pass=$((pass + 1)); echo "  ok    the once-unreadable ps was really asked (its first answer was the unreadable one)"; } || { fail=$((fail + 1)); echo "  FAIL  the once-unreadable ps was never asked, so the case above proved nothing"; }
+PATH="$W/psn:$PATH" run "CONTROL: a command line that never reads still holds -> CANNOT TELL" 2 "(its command line could not be read)" "up" "up"; unstand
 # kosmos#4352: the same under another root, but with state that NAMES this identity: it is seen
 # wherever it lives (a gate run under another TMPDIR spelling must not hide a real leftover).
 mkidentity "$W/elsewhere/tunnel-gate.Mine1/a1/state"
@@ -344,5 +367,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 66 = every row above (57, plus nine kosmos#9149 rows); equal to the count so a dropped row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 66 ]
+# 71 = every row above (57, plus nine kosmos#9149 rows, plus five kosmos#9385 rows); equal to the count so a dropped
+# row cannot pass.
+[ "$fail" -eq 0 ] && [ "$pass" -eq 71 ]
