@@ -4,8 +4,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * kosmos#9411: `node tools/windows-tests.js --help` on a Mac started the whole Windows file list (854 files) outside
  * the machine queue, beside other agents' validations: main() read no arguments. Now an argument is refused with the
  * usage, and off Windows the list runs only when WINDOWS_TESTS_HERE=1 asks. The CI form (no argument, on win32) is the
- * control: it must still run. The decision is the pure refusal(); the one child run here is --help, which is refused
- * on every platform before anything is selected, so this file never starts the list wherever it runs.
+ * control: it must still run. The decision is the pure refusal(); three child runs check how main() asks it (the
+ * argument, the platform and the env). Every child carries an invalid WINDOWS_TESTS_SHARD, so a run that is not refused
+ * stops at the shard check before selecting a file: this file never starts the list wherever it runs.
  *
  *   node --test tools.windows-tests-args-9411.test.js
  */
@@ -58,7 +59,8 @@ test('#9411: main() asks refusal() with the real arguments: --help exits 2 at on
 test('#9411: main() hands refusal() the real platform and env: no argument off Windows exits 2 naming the queue', () => {
   /* The invalid shard keeps this child from ever selecting a file: refused off Windows (exit 2), and on the Windows
      runner, where no argument is the CI form, stopped at the shard check (exit 1). A main() that passed refusal() a
-     fixed 'win32' or an empty env would reach the shard check here too, so off Windows it would exit 1 and fail this. */
+     fixed 'win32' would reach the shard check here too, so off Windows it would exit 1 and fail this. (An empty env is
+     refused here as well; the next test holds the env.) */
   const e = { ...process.env, WINDOWS_TESTS_SHARD: 'not-a-shard' };
   delete e.WINDOWS_TESTS_HERE;
   const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-tests.js')], { encoding: 'utf8', timeout: 30000, env: e });
@@ -71,4 +73,15 @@ test('#9411: main() hands refusal() the real platform and env: no argument off W
     assert.equal(r.status, 2, 'off Windows no argument should be refused (main() asked with the real platform and env): ' + out.slice(0, 300));
     assert.match(out, /queued-heavy\.sh/);
   }
+});
+
+test('#9411: main() hands refusal() the real env: with WINDOWS_TESTS_HERE=1 no argument is let through, on every platform', () => {
+  /* The opt-in lets the run through to the shard check, which the invalid shard stops (exit 1) before any file is
+     selected. A main() that passed refusal() an empty env would refuse it off Windows (exit 2) and fail this. */
+  const e = { ...process.env, WINDOWS_TESTS_SHARD: 'not-a-shard', WINDOWS_TESTS_HERE: '1' };
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-tests.js')], { encoding: 'utf8', timeout: 30000, env: e });
+  const out = String(r.stdout);
+  assert.equal(r.status, 1, 'the opt-in did not reach the shard check: ' + out.slice(0, 300));
+  assert.match(out, /WINDOWS_TESTS_SHARD is "not-a-shard"/);
+  assert.doesNotMatch(out, /windows-tests: \d+ files/, 'it selected files');
 });

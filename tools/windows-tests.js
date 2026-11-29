@@ -12,9 +12,9 @@
  * (engine) and ALSO_ROOT; and (kosmos#9286) every other test file whose text branches on a
  * Windows host or uses a Windows fixture (speaksWindows below), unless HOST_BRANCH_EXCLUDED
  * says why it cannot run there. In shards when WINDOWS_TESTS_SHARD is set (parseShard below);
- * kosmos#9411: it takes no arguments (one is refused with the usage), and off Windows it runs only with
- * WINDOWS_TESTS_HERE=1, since it takes no turn in a shared Mac's test queue (refusal below).
- * the workflow runs one job per shard. One file at a time, stdin closed (a child that reads
+ * the workflow runs one job per shard. kosmos#9411: it takes no arguments (one is refused with the usage), and
+ * off Windows it runs only with WINDOWS_TESTS_HERE=1, since it takes no turn in a shared Mac's test queue (refusal
+ * below). One file at a time, stdin closed (a child that reads
  * stdin would otherwise wait for ever), with a per-test timeout so a hang is named as the test
  * that hangs, and an overall budget so the job ends with a verdict rather than being killed.
  * Left out: the files in HOST_BRANCH_EXCLUDED (none since #9286; an entry needs a card). github.test.js (a fake `gh`
