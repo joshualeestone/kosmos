@@ -853,8 +853,8 @@ function authenticodeOf(file) {
       (err, stdout) => {
         if (err) { resolve({ status: 'Unknown', subject: '', unchecked: signatureUnchecked(err) }); return; }
         // kosmos#9390: no status means Get-AuthenticodeSignature never answered (it always reports one when it runs). This
-        // script does not stop on a cmdlet error, so a Security module that will not load (as #9389's did, before signatureEnv) still exits 0 and
-        // prints an empty status: that is a check that could not run, not a file that is not Google's.
+        // script does not stop on a cmdlet error, so a Security module that will not load (as #9389's did, before
+        // signatureEnv) still exits 0 and prints an empty status: that is a check that could not run, not a file that is not Google's.
         try { const j = JSON.parse(String(stdout).trim()); const status = String(j.status || ''); resolve(status ? { status, subject: String(j.subject || '') } : { status: '', subject: '', unchecked: 'Windows PowerShell gave no signature status for the download' }); }
         catch { resolve({ status: 'Unknown', subject: '', unchecked: 'Windows PowerShell answered in a form Kosmos could not read' }); }
       });
