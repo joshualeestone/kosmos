@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: boardrow-8959
-diff_hash: dad9bfe4dfb3fdf14ed8fea4f74e7cb5f3f5bf9da5f6c6d6167632de633fde62
+diff_hash: abc5bc82ee6f47d33af6dc3264c166466f64494f097d05e6cd9e378a8e4cf36d
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-29T03:41:01Z
+timestamp: 2026-11-29T14:04:46Z
 iterations: 3
 converged: false
 ---
@@ -18,7 +18,8 @@ converged: false
 **Asked (awaiting user):** 0
 
 ### Validation
-- Full validation: passed on this Mac 21:40 CST 2026-11-28 (validate-requeue.sh, rc 0, audit rc 0, head 3ebad6d29a, hash dad9bfe4dfb3; 32,081 node tests, 0 failed). Only this proof file changed after it.
+- Full validation: passed on this Mac 08:04 CST 2026-11-29 (validate-requeue.sh, rc 0, audit rc 0, head ef250a7863, hash abc5bc82ee6f; 32,151 node tests, 0 failed), on main with #9371. Only this proof file changed after it.
+- It was rebased onto main after #9371 (the AutomationUITests reveal fix, which this PR's UI job needed); that moved the diff's context in AutomationUITests.swift, so the earlier pass (21:40 11-28, dad9bfe4dfb3) no longer matched. One rerun in between went red only on tools/test-tunnel-handshake-gate.sh (66/66 alone; this branch touches no tools/), filed as #9385.
 - Two earlier runs went red on my own rule misses, not on code: a web/ change needs a browser check or a trailer (the coarse gate), and the door's line names userpop-go-you, which render-user-menu-3051.js declares (the surface gate). Both trailers are on empty commits, so the reviewed diff is unchanged; both gates were then run by hand (rc 0) before this run.
 - Logic: run.sh 2797/2797 (pressScript's settings-* fallback); run-automation.sh 229/229; web.app-tab-6846 16/16; all 20 iOS node test files; app and UI-test typecheck 0 errors.
 - subdir CLAUDE.md audit: passed.
