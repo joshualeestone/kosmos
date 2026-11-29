@@ -54,3 +54,21 @@ test('#9411: main() asks refusal() with the real arguments: --help exits 2 at on
   assert.doesNotMatch(String(r.stdout), /windows-tests: \d+ files/, 'it selected files before refusing');
   assert.ok(Date.now() - started < 20000, 'it took ' + (Date.now() - started) + ' ms, as if it ran something');
 });
+
+test('#9411: main() hands refusal() the real platform and env: no argument off Windows exits 2 naming the queue', () => {
+  /* The invalid shard keeps this child from ever selecting a file: refused off Windows (exit 2), and on the Windows
+     runner, where no argument is the CI form, stopped at the shard check (exit 1). A main() that passed refusal() a
+     fixed 'win32' or an empty env would reach the shard check here too, so off Windows it would exit 1 and fail this. */
+  const e = { ...process.env, WINDOWS_TESTS_SHARD: 'not-a-shard' };
+  delete e.WINDOWS_TESTS_HERE;
+  const r = cp.spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-tests.js')], { encoding: 'utf8', timeout: 30000, env: e });
+  const out = String(r.stdout);
+  assert.doesNotMatch(out, /windows-tests: \d+ files/, 'it selected files');
+  if (process.platform === 'win32') {
+    assert.equal(r.status, 1, 'on win32 the CI form should reach the shard check: ' + out.slice(0, 300));
+    assert.match(out, /WINDOWS_TESTS_SHARD is "not-a-shard"/);
+  } else {
+    assert.equal(r.status, 2, 'off Windows no argument should be refused (main() asked with the real platform and env): ' + out.slice(0, 300));
+    assert.match(out, /queued-heavy\.sh/);
+  }
+});
