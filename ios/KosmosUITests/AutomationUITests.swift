@@ -154,8 +154,14 @@ final class AutomationUITests: XCTestCase {
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: p, object: e)], timeout: timeout) == .completed
     }
 
+    /* kosmos#8959 review: a swipe's scroll is still settling (and a lazy List still building the row) when the next look
+       happens, so each look waits up to a second for the row before the next swipe. That, not only the swipe count, is
+       what the held posts' flake on #9356 and #9359 needed. */
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement, swipes: Int = 8, up: Bool = false) {
-        for _ in 0..<swipes where !(element.exists && element.isHittable) { if up { app.swipeDown() } else { app.swipeUp() } }
+        for _ in 0..<swipes {
+            if element.waitForExistence(timeout: 1) && element.isHittable { return }
+            if up { app.swipeDown() } else { app.swipeUp() }
+        }
     }
 
     private func shot(_ app: XCUIApplication, _ name: String) {
