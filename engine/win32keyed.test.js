@@ -217,11 +217,13 @@ test('turnEnv grok: GROK_HOME always named, claude hooks off, a key account gets
 });
 
 test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, back in the home it runs on', () => {
-  const root = path.join(SANDBOX, 'xhook');
+  // The real path: on a GitHub Windows runner the temp folder is an 8.3 short name (RUNNER~1), and the win32 hook
+  // command refuses a `~` (groksettings.unsafeForCommand), so the bridge must be named by its long path.
+  const root = path.join(fs.realpathSync.native(SANDBOX), 'xhook');
   const acct = path.join(root, 'acct1');
   fs.mkdirSync(acct, { recursive: true });
   const mod = fakeAccounts(root, { [acct]: 'apikey' });
-  const bridge = path.join(SANDBOX, 'bin', 'grok-report-bridge.js');
+  const bridge = path.join(fs.realpathSync.native(SANDBOX), 'bin', 'grok-report-bridge.js');
   const file = path.join(acct, 'hooks', 'kosmos-report-bridge.json');
   // The control: in a test run the default bridge is null, so a turn writes nothing.
   keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null });
@@ -239,9 +241,10 @@ test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, bac
   keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: bridge });
   assert.equal(fs.statSync(file).mtimeMs, 1000, 'an unchanged file is left alone');
   assert.equal(fs.readFileSync(file, 'utf8'), before);
-  // A bridge we will not embed costs the hook, never the turn.
+  // A bridge we will not embed costs the hook, never the turn, and leaves the file as it was.
   const env = keyed.turnEnv('grok', {}, acct, { grokAccounts: mod, doorDir: null, grokBridge: path.join(SANDBOX, 'a"b', 'x.js') });
   assert.equal(env.GROK_HOME, acct);
+  assert.equal(fs.readFileSync(file, 'utf8'), before, 'a refused bridge does not rewrite the hook file');
 });
 
 test('childEnv lets a gemini or grok agent load the kosmos.ps1 shim, as it does codex', () => {
