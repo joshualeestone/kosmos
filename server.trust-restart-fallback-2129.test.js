@@ -224,8 +224,10 @@ test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', 
   const acct = nodePath.join(SANDBOX, 'acct-symlink');
   fs.mkdirSync(acct, { recursive: true });
   try { fs.symlinkSync(nodePath.join(SANDBOX, 'elsewhere.json'), nodePath.join(acct, '.claude.json')); } catch (e) {
-    // kosmos#9262: Windows makes a file symlink only for an administrator or with Developer Mode on (GitHub's runner is one)
-    if (process.platform === 'win32' && e && e.code === 'EPERM') { t.skip('this Windows account may not make a file symlink (it needs administrator rights or Developer Mode)'); return; }
+    /* kosmos#9262: Windows makes a file symlink only for an administrator or with Developer Mode on. GitHub's runner is an
+       administrator, so on CI a refusal stays a red (the job would otherwise drop this arm without saying so); on a
+       person's own Windows computer it skips, with the reason. */
+    if (process.platform === 'win32' && e && e.code === 'EPERM' && !require('./tools/windows-tests').onCi(process.env)) { t.skip('this Windows account may not make a file symlink (it needs administrator rights or Developer Mode)'); return; }
     throw e;
   }
   born(name, { configDir: acct });
