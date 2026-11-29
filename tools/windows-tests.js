@@ -203,6 +203,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
 // shims file before the helper moved.
 const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-1765.test.js', 'tools.plus-signin-2036.test.js', 'test-support.tool-guard-4326.test.js',   // kosmos#8378 cluster 3, measured green on Windows
   'engine.runnable-not-directory.test.js',   // kosmos#8378: its .exe stand-in and the tmux-less installedCheck keys, on a real Windows runner
+  'test-support.fds-on-9276.test.js',   // kosmos#9276: the descriptor counter the attachment tests use, its probe path where /dev/fd is absent
   'teamcreate-structure-4557.test.js',   // kosmos#9272: making a team on Windows (where.exe binaries, the win32job seams, an empty roster)
   'cli.world-outbox-1704.test.js', 'engine.boardauth-1946.test.js', 'report-hook-allowed-5495.test.js',
   'tools.run-tests-winwd-9278.test.js',   // kosmos#9278: the per-file watchdog on Windows, through the real runner
@@ -236,8 +237,9 @@ const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-17
 const HOST_BRANCH_EXCLUDED = {
   // Empty since kosmos#9286: every file listed here before was run on the Windows runner (run 46194298475, and run
   // 46197221166 for the seven #9336 added). Those whose every test skips there are in ALL_SKIP_OK, the files with reds
-  // have them in KNOWN_RED (kosmos#9343), and the rest are selected and pass. Probe 4 (run 46201262704) re-measured the
-  // files #9342 changed after that: three left ALL_SKIP_OK (their arms run now) and accountcarry-8048 left KNOWN_RED.
+  // were in KNOWN_RED until kosmos#9343 fixed them, and the rest are selected and pass. Probe 4 (run 46201262704)
+  // re-measured the files #9342 changed after that: three left ALL_SKIP_OK (their arms run now) and accountcarry-8048
+  // left KNOWN_RED.
 };
 
 // Selected files whose every test may skip on the runner, each with why. Any OTHER selected file
@@ -341,9 +343,9 @@ const KNOWN_RED = {
   // installer test now builds its scratch paths in long form.)
   // kosmos#9343: found by #9286's probe (run 46194298475); every other test in these files passes on Windows. The
   // projects.test.js and reporthook.test.js reds it found were fixed by #9336 (probe 2, run 46197221166), and the
-  // accountcarry-8048 one by #9342 (#9273; probe 4, run 46201262704).
-  'engine/status.test.js': { card: '#9343', tests: ['#2955: the wall\'s detail line shows the home folder as ~ (no user name on screen)'] },
-  'ios.store-shots-proxy-6262.test.js': { card: '#9343', tests: ['a sibling of the checkout is not swapped'] },
+  // accountcarry-8048 one by #9342 (#9273; probe 4, run 46201262704). The last two were closed by #9343 itself:
+  // status.test.js's #2955 arm (the home folder now becomes ~ with either separator) runs and passes, and
+  // ios.store-shots-proxy-6262's sibling arm expects the leak guard's refusal where temp is inside the home folder.
 };
 
 // Tests whose result on the runner depends on the runner's own network or timing: they may pass

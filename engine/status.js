@@ -706,6 +706,19 @@ function tmuxRepick() {
   TMUX_LAST_SEARCH = 'found-nothing';
   return false;
 }
+/**
+ * kosmos#9343: `bin` with the home folder said as ~ (or `bin` unchanged, or 'tmux' when there is none). The home folder
+ * ends at a separator of either kind, so a Windows path (C:\Users\x\...) loses it too. The prefix is compared in any
+ * letter case on win32 and darwin, whose folders usually ignore it, and with / and \ alike on win32; only the prefix is
+ * folded, so the cut always lands at the home's own end. Not covered: a short 8.3 spelling of the home (RUNNER~1).
+ * `platform` is a parameter so the tests drive each platform's arm on every host.
+ */
+function homeAsTilde(bin, home, platform) {
+  const fold = (p) => (platform === 'win32' ? p.replace(/\\/g, '/').toLowerCase() : platform === 'darwin' ? p.toLowerCase() : p);
+  const under = Boolean(bin && home && bin.length > home.length && fold(bin.slice(0, home.length)) === fold(home)
+    && (bin[home.length] === '/' || bin[home.length] === '\\'));
+  return under ? '~' + bin.slice(home.length) : (bin || 'tmux');
+}
 /* The detail line for a look that failed. PURE, for the tests. #2955: the version wall gets a cause, said as likely
    rather than certain: tmuxSaidNoServer stats only the default socket path and reads an unreadable one as "could not
    check", so these words usually, not always, mean a different version owns a live server. */
@@ -724,7 +737,7 @@ function lookProblemFor(got, bin, searched) {
           : '';
     // The path said with ~ for the home folder: a detail line reaches the screen, and a user name has no business there.
     const home = (() => { try { return require('node:os').homedir() || ''; } catch { return ''; } })();   // not $HOME: Windows has none (#1732)
-    const said = bin && home && bin.startsWith(home + '/') ? '~' + bin.slice(home.length) : (bin || 'tmux');
+    const said = homeAsTilde(bin, home, process.platform);
     return `a different version of tmux may be running the terminal sessions on this computer: the tmux Kosmos is using (${said}) cannot read them (it said: ${err})${after}.`;
   }
   return err || `tmux exited ${got.status} without saying why`;
@@ -11035,7 +11048,7 @@ module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */,
      which would report a different moment from the one that failed. */
   lastLookProblem,
   isAgentPane, isAgentSession, isFleetSession, parsePanes, onePanePerSession,
-  setPaneSource, setPaneCapture, stateIsRemembered, setCreatedSource, createdKeys, createdKeysStrict, tmuxSaidNoServer, lookProblemFor,
+  setPaneSource, setPaneCapture, stateIsRemembered, setCreatedSource, createdKeys, createdKeysStrict, tmuxSaidNoServer, lookProblemFor, homeAsTilde /* kosmos#9343, tests */,
   // #2955: the version-wall switch, and its test seams (excused by name in engine.reachable.test.js).
   _tmuxPanesStepsForTests: tmuxPanesSteps,   // #6190: lets a test interleave another look between two steps
   tmuxRepick, tmuxPanes, launcherTmux, readerTmux, attachTmux, ownTmux, setOwnTmux: (p) => { TMUX_OWN_SEAM = p; }, setTmuxCandidates: (c) => { TMUX_CANDIDATES_SEAM = c; TMUX_REPICK_MISSED_AT = 0; TMUX_LAST_SEARCH = 'none'; }, setLauncherTmux: (v) => { TMUX_LAUNCHER_SEAM = v; TMUX_SWITCHED_TO = null; TMUX_LAST_SEARCH = 'none'; TMUX_READ_BY = null; }, shDetail,

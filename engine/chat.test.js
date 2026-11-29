@@ -51,7 +51,6 @@ const status = require('./status');
 const projects = require('./projects');
 const fleet = require('../test-support/fleet');
 const NO_CHMOD_LOCK = require('../test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or read-only with chmod, which Windows does not enforce');   // kosmos#8378
-const NO_POSIX_STANDINS = require('../test-support/skip-on-win32').skipOnWin32('its stand-ins are absolute POSIX paths (/bin/sleep, /etc/hosts), which Windows does not have; what it checks exists on Windows (the classification) and needs Windows stand-ins (kosmos#9265)');   // kosmos#8378
 
 /**
  * Install a fleet, run the test against the REAL cards, and always put the
@@ -1692,7 +1691,7 @@ test('the note is kept WITH the message, so "why did nothing happen" is answerab
   assert.match(back.delivery.paneNote, /mid-task/);
 });
 
-test('a slow tmux and a missing tmux are told apart from what execFileSync REALLY throws', { skip: NO_POSIX_STANDINS }, () => {
+test('a slow tmux and a missing tmux are told apart from what execFileSync REALLY throws', () => {
   /**
    * ⚠️ AGAINST REAL ERRORS, not a fixture of what I remember Node throwing.
    * The whole three-state distinction rests on this one boolean, and both of
@@ -1705,21 +1704,29 @@ test('a slow tmux and a missing tmux are told apart from what execFileSync REALL
    */
   const { execFileSync } = require('node:child_process');
   const caught = (fn) => { try { fn(); return null; } catch (err) { return err; } };
+  /* kosmos#9265: stand-ins every host has (this ran on POSIX paths only: /definitely/not/tmux, /etc/hosts, /bin/sleep).
+     The errors are still thrown for real, by the platform's own spawn. */
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chat-spawn-9265-'));
+  try {
+    const missingPath = path.join(dir, 'no-such-tmux');
+    assert.equal(fs.existsSync(missingPath), false, 'CONTROL: the missing binary really is missing');
+    const missing = caught(() => execFileSync(missingPath, ['x'], { encoding: 'utf8', timeout: 5000 }));
+    assert.ok(missing, 'the control: running a binary that is not there has to throw');
+    assert.equal(chat.spawnFailure(missing), true, 'a binary that does not exist did start something');
 
-  const missing = caught(() => execFileSync('/definitely/not/tmux', ['x'], { encoding: 'utf8', timeout: 5000 }));
-  assert.ok(missing, 'the control: running a binary that is not there has to throw');
-  assert.equal(chat.spawnFailure(missing), true, 'a binary that does not exist did start something');
+    const textFile = path.join(dir, 'hosts.txt');   // a plain text file: no exec bit on POSIX, no program on Windows
+    fs.writeFileSync(textFile, '127.0.0.1 localhost\n', { mode: 0o644 });
+    const notExecutable = caught(() => execFileSync(textFile, [], { encoding: 'utf8', timeout: 5000 }));
+    assert.ok(notExecutable, 'the control: running a non-executable has to throw');
+    assert.equal(chat.spawnFailure(notExecutable), true);
 
-  const notExecutable = caught(() => execFileSync('/etc/hosts', [], { encoding: 'utf8', timeout: 5000 }));
-  assert.ok(notExecutable, 'the control: running a non-executable has to throw');
-  assert.equal(chat.spawnFailure(notExecutable), true);
-
-  // ⚠️ THE ONE THAT MATTERS. A process killed at the timeout WAS RUNNING, and
-  // may have done its work before we gave up on it.
-  const slow = caught(() => execFileSync('/bin/sleep', ['5'], { encoding: 'utf8', timeout: 200 }));
-  assert.ok(slow, 'the control: a command that outlives its timeout has to throw');
-  assert.equal(chat.spawnFailure(slow), false,
-    'a tmux that was merely slow is being reported as one that never ran');
+    // ⚠️ THE ONE THAT MATTERS. A process killed at the timeout WAS RUNNING, and
+    // may have done its work before we gave up on it.
+    const slow = caught(() => execFileSync(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { encoding: 'utf8', timeout: 200 }));
+    assert.ok(slow, 'the control: a command that outlives its timeout has to throw');
+    assert.equal(chat.spawnFailure(slow), false,
+      'a tmux that was merely slow is being reported as one that never ran');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 /* ── the window between authorising a send and making it ─────────────────── */
