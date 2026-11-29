@@ -206,6 +206,7 @@ const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-17
   'teamcreate-structure-4557.test.js',   // kosmos#9272: making a team on Windows (where.exe binaries, the win32job seams, an empty roster)
   'cli.world-outbox-1704.test.js', 'engine.boardauth-1946.test.js', 'report-hook-allowed-5495.test.js',
   'tools.run-tests-winwd-9278.test.js',   // kosmos#9278: the per-file watchdog on Windows, through the real runner
+  'tools.run-tests-winleak-9278.test.js',   // kosmos#9278 step 3: the leftover-process checks and stops, on real Windows processes
   'test-support.remove-tree.test.js',
   'tools.cleanup-fixture-tokens-5418.test.js',   // #5418 ask 2: the cleanup tool must plan and remove the same way on Windows
   'engine.reachable.test.js',   // #5548: its caller keys are posix so a module is not its own caller; measured red here before

@@ -114,6 +114,8 @@ leak_root_lines() {
 leak_process_check() {
   local root="${1%/}" real found=0 line pid ppid cmd snap
   [ -n "$root" ] || return 0
+  # kosmos#9278: Git Bash's ps cannot list Windows processes; the Windows twin reads them (below).
+  if leak_on_windows; then leak_process_check_win "$root"; return $?; fi
   real=$(cd "$root" 2>/dev/null && pwd -P) || real="$root"
   # Snapshot FIRST, filter after (a `ps | grep root` pipeline lists the grep itself).
   # -A: EVERY process. Without it ps lists only processes with a controlling terminal,
@@ -167,6 +169,8 @@ leak_process_check() {
 leak_process_stop_root() {
   local root="${1%/}" real line pid ppid cmd snap stopped=" " n=0 i left mine
   [ -n "$root" ] || return 0
+  # kosmos#9278: Git Bash's ps cannot list Windows processes; the Windows twin reads them (below).
+  if leak_on_windows; then leak_process_stop_root_win "$root"; return $?; fi
   real=$(cd "$root" 2>/dev/null && pwd -P) || real="$root"
   # Snapshot FIRST, filter after (a `ps | grep` pipeline would list the grep).
   snap=$(ps -Awwo pid=,ppid=,command= 2>/dev/null) || return 0
@@ -218,6 +222,231 @@ leak_process_stop_root() {
     _lpsr_still "$pid" && kill -KILL "$pid" 2>/dev/null && { echo "run-tests: KILLed process $pid, which outlived its TERM (#8890)" 2>/dev/null || true; }
   done
   unset -f _lpsr_still
+  return 0
+}
+
+# --- kosmos#9278 step 3: the two process checks above, on Windows (Git Bash) ----------------------------------------
+# Git Bash's ps cannot list Windows processes, so on Windows both read one Windows snapshot (Get-CimInstance: pid,
+# parent pid, age, start ticks, command line; the query is tools/run-tests.sh rt_wd_snap_win's, and
+# tools.run-tests-winleak-9278 fails if the two differ) joined with Git Bash's own /proc (msys pid, msys parent,
+# Windows pid). Measured on GitHub's Windows runner (runs 46196896505 and 46199286902):
+#  - a native command line spells the root C:/Users/RUNNER~1/... (Git Bash's argv) or C:\Users\RUNNER~1\... (node's
+#    own paths), and the long name (runneradmin) is what pwd -P gives; so leak_names_root_win takes each spelling,
+#    case-blind;
+#  - an msys parent of 1 does NOT mean "orphaned": it means the parent is not a Git Bash process, so a Git Bash process
+#    a live Windows program started (another agent's shell, a terminal) has it too, as does this run's own shell;
+#  - a Git Bash process that runs a program keeps a bash.exe "stub" as its Windows parent, not in /proc. The stub's own
+#    parent is what tells: gone from the snapshot for an orphan, alive (an msys shell, or a live Windows program) for a
+#    process something still owns;
+#  - a process node spawned (detached) is not in /proc; its Windows parent is gone from the snapshot, or is a newer
+#    process holding a reused pid (started after it);
+#  - taskkill //F stops each of them (rc 0); rc 128 is a pid that is not there. A native process has no TERM to
+#    answer, so a Windows stop is taskkill //F at once, with no grace.
+# What it does not see, beyond the Mac's list: a process that names the root in another spelling (none measured); an
+# orphan whose stub is not a single bash (an sh.exe, nohup or env stub, or two stubs in a row, reads as its live owner:
+# a missed leak, never a wrong stop; only the single bash stub was measured); and everything when the snapshot comes back empty (powershell missing or stuck), which each check then
+# says. Each snapshot is cut at 20 s, so a stuck one holds an exit trap that long per look; a stopped run's exit trap
+# takes up to four looks (two for its own node --test, two for its leftovers), so up to about 80 s, against about 2.5 s
+# each when WMI answers. A capper that KILLs the run sooner cuts that clean-up short, as it would the Mac's. Also not
+# seen: a root after a : (the msys PATH form), since a : before /tmp/... is also a drive letter (C:/tmp/... is
+# another folder), or after a ( .
+leak_on_windows() { case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac; return 1; }
+
+# leak_win_root_forms <root>: each spelling of <root> a Windows command line can carry, lower case, one per line:
+# as given, pwd -P, and cygpath's mixed (C:/...) and Windows (C:\...) forms, as given and long (-l), and the DOS 8.3
+# form (-d) with either separator. No trailing slash.
+leak_win_root_forms() {
+  local root="${1%/}" real f
+  [ -n "$root" ] || return 0
+  real=$(cd "$root" 2>/dev/null && pwd -P) || real="$root"
+  {
+    printf '%s\n' "$root" "$real"
+    if command -v cygpath >/dev/null 2>&1; then
+      for f in "$root" "$real"; do
+        cygpath -m "$f" 2>/dev/null; cygpath -w "$f" 2>/dev/null; cygpath -m -l "$f" 2>/dev/null; cygpath -w -l "$f" 2>/dev/null
+        cygpath -d "$f" 2>/dev/null; cygpath -d "$f" 2>/dev/null | tr '\\' /
+      done
+    fi
+  } | tr -d '\r' | awk 'NF { sub(/[\/\\]+$/, ""); print tolower($0) }' | awk '!seen[$0]++'
+}
+
+# leak_names_root_win <text> <forms>: whether <text> names one of <forms> (newline-separated, lower case, from
+# leak_win_root_forms) as a whole path: the form starts the text or follows a space, =, a quote, ; or , (a list such
+# as NODE_PATH), or, for a drive form (c:/... or c:\...), a / (a file:/// URL); and is followed by /, \, =, a space, a
+# quote, ; , or the end. So kt123 never matches kt1234, and /tmp/kt484 never matches C:/other/tmp/kt484. Case-blind,
+# because Windows paths are. The text goes in on stdin (a native command line can be longer than one environment
+# variable may hold). Pure: no process is read.
+leak_names_root_win() {
+  printf '%s\n' "$1" | LEAK_FORMS="$2" awk '{ t = t (NR > 1 ? "\n" : "") tolower($0) } END {
+    n = split(ENVIRON["LEAK_FORMS"], f, "\n"); q = sprintf("%c", 39)
+    for (i = 1; i <= n; i++) {
+      if (f[i] == "") continue
+      drive = (f[i] ~ /^[a-z]:[\/\\]/)
+      off = 0; s = t
+      while ((k = index(s, f[i])) > 0) {
+        at = off + k
+        b = (at == 1) ? "" : substr(t, at - 1, 1)
+        c = substr(t, at + length(f[i]), 1)
+        if ((b == "" || b == " " || b == "\t" || b == "=" || b == "\"" || b == q || b == ";" || b == "," || (drive && b == "/")) && (c == "" || c == "/" || c == "\\" || c == "=" || c == " " || c == "\"" || c == q || c == ";" || c == ",")) exit 0
+        off = at; s = substr(t, at + 1)
+      }
+    }
+    exit 1 }'
+}
+
+# leak_win_root_rows <rows> <forms>: only the rows whose text contains one of <forms> anywhere, case-blind, in one awk
+# pass, as leak_root_lines does on the Mac (kosmos#9117): leak_names_root_win starts a process per row, and on Windows
+# most native processes read as orphans. leak_names_root_win stays the judge of each row that is left.
+leak_win_root_rows() {
+  LEAK_FORMS="$2" awk 'BEGIN { n = split(ENVIRON["LEAK_FORMS"], f, "\n") } { t = tolower($0); for (i = 1; i <= n; i++) if (f[i] != "" && index(t, f[i])) { print; next } }' <<< "$1"
+}
+
+# leak_win_snap: every Windows process, one line each: pid, parent pid, age in whole seconds, start ticks, command line
+# (its line breaks flattened to spaces, so a multi-line argv cannot pose as another process's row).
+# Cut at 20 s, like the watchdog's own (a stuck WMI query); empty when powershell is missing or refuses.
+leak_win_snap() {
+  command -v powershell >/dev/null 2>&1 || return 0
+  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, ($_.CommandLine -replace "[\r\n]+", " ") }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout)
+}
+
+# leak_win_rows <me>: every Windows process as "winpid<TAB>orphan<TAB>mine<TAB>ticks<TAB>command line" (leak_win_join
+# says what orphan and mine mean). Returns 2, printing nothing, when the snapshot came back empty.
+leak_win_rows() {
+  local me="$1" d pp wp procs snap
+  procs="$(for d in /proc/[0-9]*; do
+    pp=""; wp=""; read -r pp 2>/dev/null < "$d/ppid"; read -r wp 2>/dev/null < "$d/winpid"
+    [ -n "$pp" ] && [ -n "$wp" ] || continue
+    printf 'M %s %s %s\n' "${d#/proc/}" "$pp" "$wp"
+  done)"
+  snap="$(leak_win_snap)"
+  [ -n "$snap" ] || return 2
+  { printf '%s\n' "$procs"; printf '%s\n' "$snap" | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { print "W " $0 }'; } | leak_win_join "$me"
+}
+
+# leak_win_join <me>: the join itself, pure (stdin, no process read), so a Mac can test it on the shapes measured on
+# Windows: "M <msys pid> <msys parent> <Windows pid>" lines from /proc and "W <pid> <parent> <age> <ticks> <command line>"
+# lines from the snapshot, in; leak_win_rows' rows, out. <me> itself is left out.
+#  Start ticks (about 6.4e17) are compared as awk numbers, so to about 13 microseconds: far finer than a pid reuse.
+#  The pid@ticks keys the checks match on keep them as text, exactly. The snapshot has no KOSMOS_TEST_WIN_SNAP_EMPTY
+#  seam (that one is the watchdog's); the empty-snapshot arms stand in a powershell instead.
+#  - mine: a descendant of msys pid <me> through /proc, or a Windows descendant of one of those (so a Git Bash process
+#    this run's own node started through bash is this run's, though its msys parent is 1).
+#  - orphan: walk up the Windows parents, passing through a stub: a bash that is not in /proc, directly above a process
+#    that is (as every measured stub was). A bash above anything else, such as another installation's shell (MSYS2,
+#    Cygwin) that is never in this /proc, is a live owner, not a stub. A parent that is gone,
+#    or started after its child (a reused pid), makes it an orphan; any other live parent (an msys process, or a
+#    Windows program) means something still owns it. An msys process with a live msys parent is never an orphan.
+leak_win_join() {
+  awk -v me="$1" '
+    function prog(c,   p) { p = c; if (p ~ /^"/) { sub(/^"/, "", p); sub(/".*/, "", p) } else sub(/ .*/, "", p); sub(/.*[\/\\]/, "", p); return tolower(p) }
+    $1 == "M" { mpar[$2] = $3; mwin[$2] = $4; bywin[$4] = $2; next }
+    $1 == "W" { n++; wp[n] = $2; wpar[$2] = $3; wtick[$2] = $5; c = $0; sub(/^W +[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); wcmd[$2] = c; next }
+    END {
+      mine[me] = 1
+      do { grew = 0; for (p in mpar) if (!(p in mine) && (mpar[p] in mine)) { mine[p] = 1; grew = 1 } } while (grew)
+      for (p in mine) if (p in mwin) minewin[mwin[p]] = 1
+      for (i = 1; i <= n; i++) {
+        w = wp[i]
+        if ((w in bywin) && bywin[w] == me) continue
+        if ((w in bywin) && mpar[bywin[w]] != 1) orphan = 0
+        else {
+          orphan = 0; x = w
+          for (k = 0; k < 64; k++) {
+            y = wpar[x]
+            if (!(y in wtick) || wtick[y] + 0 > wtick[x] + 0) { orphan = 1; break }
+            if ((x in bywin) && !(y in bywin) && (prog(wcmd[y]) == "bash" || prog(wcmd[y]) == "bash.exe")) { x = y; continue }
+            break
+          }
+        }
+        ours = ((w in bywin) && (bywin[w] in mine)) ? 1 : 0
+        if (!ours) {
+          x = w
+          for (k = 0; k < 64; k++) {
+            if (!(x in wpar)) break
+            y = wpar[x]; if (!(y in wtick) || wtick[y] + 0 > wtick[x] + 0) break
+            if (y in minewin) { ours = 1; break }
+            x = y
+          }
+        }
+        printf "%s\t%s\t%s\t%s\t%s\n", w, orphan, ours, wtick[w], wcmd[w]
+      }
+    }'
+}
+
+# The program a command line runs, for a one-line report: its first word, or its first quoted run.
+leak_win_prog() {
+  case "$1" in \"*) local r="${1#\"}"; printf '%s' "${r%%\"*}" ;; *) printf '%s' "${1%% *}" ;; esac
+}
+
+# leak_process_check on Windows: as above, an orphan that names the root, judged on two snapshots at least a second
+# apart (by Windows pid AND start ticks, so a pid reused in between is not taken), stopped with taskkill //F and printed. One that
+# taskkill could not stop is printed too, saying so, and still makes the check fail.
+leak_process_check_win() {
+  local root="${1%/}" forms rows cands="" found=0 w o m t c rc
+  [ -n "$root" ] || return 0
+  forms="$(leak_win_root_forms "$root")"
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty, so the leftover-process check did not run (#4273, kosmos#9278)" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r w o m t c; do
+    [ "$o" = 1 ] || continue
+    leak_names_root_win "$c" "$forms" || continue
+    cands="$cands $w@$t "
+  done <<< "$(leak_win_root_rows "$rows" "$forms")"
+  [ -n "${cands// /}" ] || return 0
+  sleep 1
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty on its second look, so the leftover processes the first one saw were not judged (#4273, kosmos#9278)" >&2
+    return 0
+  fi
+  while IFS=$'\t' read -r w o m t c; do
+    [ "$o" = 1 ] || continue
+    case "$cands" in *" $w@$t "*) ;; *) continue ;; esac
+    leak_names_root_win "$c" "$forms" || continue
+    taskkill //F //PID "$w" >/dev/null 2>&1; rc=$?
+    [ "$rc" = 128 ] && continue
+    if [ "$rc" = 0 ]; then echo "process $w: $(leak_win_prog "$c")"; else echo "process $w: $(leak_win_prog "$c") (taskkill could not stop it: $rc)"; fi
+    found=1
+  done <<< "$(leak_win_root_rows "$rows" "$forms")"
+  return "$found"
+}
+
+# leak_process_stop_root on Windows: this run's own processes (orphaned, or descended from this shell) that name the
+# root, stopped with taskkill //F, one line each. A process is stopped only if a second snapshot, taken just before,
+# still shows it (same Windows pid AND start ticks) as this run's and naming the root: a pid freed and reused by
+# another agent's process in between is not ours. That snapshot takes a few seconds, so the window it leaves before each
+# taskkill is that long, not none. Never this shell or the subshell running this. Always returns 0 (an exit trap must not fail).
+leak_process_stop_root_win() {
+  local root="${1%/}" forms rows cands="" w o m t c self=""
+  [ -n "$root" ] || return 0
+  read -r self 2>/dev/null < "/proc/${BASHPID:-$$}/winpid"
+  forms="$(leak_win_root_forms "$root")"
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty, so this run's leftover processes were not stopped (#8890, kosmos#9278)" >&2 2>/dev/null || true
+    return 0
+  fi
+  while IFS=$'\t' read -r w o m t c; do
+    [ -n "$w" ] || continue
+    [ "$w" = "$self" ] && continue
+    [ "$o" = 1 ] || [ "$m" = 1 ] || continue
+    leak_names_root_win "$c" "$forms" || continue
+    cands="$cands $w@$t "
+  done <<< "$(leak_win_root_rows "$rows" "$forms")"
+  [ -n "${cands// /}" ] || return 0
+  if ! rows="$(leak_win_rows "$$")"; then
+    echo "run-tests: the Windows process snapshot came back empty on its second look, so this run's leftover processes were not stopped (#8890, kosmos#9278)" >&2 2>/dev/null || true
+    return 0
+  fi
+  while IFS=$'\t' read -r w o m t c; do
+    [ -n "$w" ] || continue
+    [ "$w" = "$self" ] && continue
+    case "$cands" in *" $w@$t "*) ;; *) continue ;; esac
+    [ "$o" = 1 ] || [ "$m" = 1 ] || continue
+    leak_names_root_win "$c" "$forms" || continue
+    taskkill //F //PID "$w" >/dev/null 2>&1 || continue
+    echo "run-tests: stopped process $w this run left running: $(leak_win_prog "$c") (#8890)" 2>/dev/null || true
+  done <<< "$(leak_win_root_rows "$rows" "$forms")"
   return 0
 }
 

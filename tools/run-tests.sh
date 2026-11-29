@@ -369,10 +369,12 @@ rt_wd_loop() {
 # for the one in progress. Not covered: node behind a shim (the Mac loop's shim step has no Windows twin), and a pid
 # that ends and is reused by another process in the milliseconds between the snapshot and its taskkill /T.
 # A snapshot that hangs (a stuck WMI query) is cut at 20 s, so a stop at the end waits at most that long for it.
+# Line breaks inside a command line are flattened to spaces in the query (kosmos#9278 step 3), so one process is one
+# line and a command line cannot pose as another process's row.
 # KOSMOS_TEST_WIN_SNAP_EMPTY=1 makes it print nothing, for tools.run-tests-winwd-9278's empty-snapshot arm.
 rt_wd_snap_win() {   # one row per Windows process: pid, parent pid, age in whole seconds, start time, command line
   [ "${KOSMOS_TEST_WIN_SNAP_EMPTY:-}" = 1 ] && return 0
-  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, $_.CommandLine }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout; checked at the watchdog start)
+  timeout 20 powershell -NoProfile -NonInteractive -Command '$now = Get-Date; Get-CimInstance Win32_Process | ForEach-Object { "{0} {1} {2} {3} {4}" -f $_.ProcessId, $_.ParentProcessId, [int64]($now - $_.CreationDate).TotalSeconds, $_.CreationDate.Ticks, ($_.CommandLine -replace "[\r\n]+", " ") }' 2>/dev/null | tr -d '\r'   # gnu-ok: Windows only (Git Bash ships coreutils timeout; checked at the watchdog start)
 }
 rt_wd_loop_win() {
   local parent="$1" flag="$2" node="" nodew="" tick=5 sl="" stop=0 looks=0 seen=0 blind=0 stopped="" d pp cmd snap old row pid key krc tl file f p w
@@ -448,9 +450,9 @@ rt_wd_loop_win() {
 rt_file_watchdog_start() {
   [ "$KOSMOS_TEST_PART" != shell ] || return 0
   # kosmos#9278: on Windows the per-file limit runs through rt_wd_loop_win (above). The leftover-process check (#4273)
-  # and the stops at the end of a run (#8890, #9159) still read ps -A, which Git Bash's ps refuses (its ps -W lists
-  # Windows processes with no parent or command line). Said once, here.
-  if [ "$_RT_WIN" = 1 ]; then echo "run-tests: on Windows the leftover-process checks and stops (#4273, #8890, #9159) do not run: Git Bash's ps cannot list Windows processes (kosmos#9278)" >&2; fi
+  # and the stops at the end of a run (#8890, #9159) read Windows processes too (step 3: lib/test-leak-guard.sh
+  # leak_win_rows and rt_stop_own_node_win), and stop them with taskkill /F, with no TERM grace. Said once, here.
+  if [ "$_RT_WIN" = 1 ]; then echo "run-tests: on Windows the leftover-process checks and stops (#4273, #8890, #9159) read Windows processes through powershell and stop them with taskkill /F, with no TERM first (kosmos#9278)" >&2; fi
   # kosmos#9278: the Windows loop reads every process through powershell; without it there is no limit, and it says so.
   if [ "$_RT_WIN" = 1 ] && ! command -v powershell >/dev/null 2>&1; then
     echo "run-tests: powershell is missing, so the file watchdog cannot see Windows processes; running without a per-file limit (#6668, kosmos#9278)" >&2
@@ -494,6 +496,8 @@ rt_stop_own_node() {
   # Test seam (review 4): the #6668 arm that stops the watchdog mid-grace sets 0, so that arm tests the watchdog's own
   # stop checks again (with this stop running too, node and its files are gone first and the arm passed either way).
   [ "${KOSMOS_RT_STOP_OWN_NODE:-1}" = 0 ] && return 0
+  # kosmos#9278: on Windows ps cannot list Windows processes; the Windows twin (below) reads them.
+  if [ "$_RT_WIN" = 1 ]; then rt_stop_own_node_win; return 0; fi
   snap="$(ps -A -ww -o pid=,ppid=,command= 2>/dev/null)" || return 0
   # Review 2: space-separated (macOS awk refuses a -v value with a newline in it, so two roots stopped nothing).
   roots="$(printf '%s\n' "$snap" | awk -v me="$$" '$2 == me {
@@ -525,6 +529,71 @@ rt_stop_own_node() {
     [ -n "$cmd" ] && [ "$(ps -ww -o command= -p "$p" 2>/dev/null)" = "$cmd" ] && kill -KILL "$p" 2>/dev/null
   done
   return 0
+}
+# kosmos#9278 step 3: rt_stop_own_node (above) on Windows (Git Bash), where ps cannot list Windows processes. This run's
+# own node --test runners and its shell-shard runner are found as the Windows watchdog finds node (Git Bash's /proc: a
+# direct child of this shell, by command line), and each is kept only if /proc, read again after the snapshot, still
+# names the same Windows pid running it. Its tree comes from one Windows snapshot (rt_wd_snap_win) with the join's rule
+# (a parent that started after its child holds a reused pid, so it is no parent); a runner the snapshot does not show,
+# or every runner when the snapshot came back empty, is stopped alone, with no tree. The runners are stopped first (so none starts another file), each by its own
+# taskkill //F (taskkill //T would walk the tree in Windows, with no start-time check); then a second snapshot, and only
+# a process it still shows with the same Windows pid AND start ticks is stopped: children exit once their runner goes,
+# and a pid they free can be reused by another agent's process. That second snapshot takes seconds, so the window it
+# leaves before each taskkill is that long, not none. Only a process taskkill stopped is named. No TERM first: a native
+# process has none to answer. Measured on GitHub's Windows runner (run 46196896505): taskkill //F stopped each shape a
+# run leaves (rc 0).
+rt_stop_own_node_win() {
+  local d pp cmd wp roots="" ok="" snap snap2 tree e m r p t c
+  for d in /proc/[0-9]*; do
+    pp=""; read -r pp 2>/dev/null < "$d/ppid"
+    [ "$pp" = "$$" ] || continue
+    cmd="$(tr '\0' ' ' 2>/dev/null < "$d/cmdline")"
+    rt_own_node_cmd "$cmd" || continue
+    wp=""; read -r wp 2>/dev/null < "$d/winpid"; [ -n "$wp" ] && roots="$roots ${d#/proc/}:$wp"
+  done
+  [ -n "${roots// /}" ] || return 0
+  snap="$(rt_wd_snap_win)"
+  [ -n "$snap" ] || echo "run-tests: the Windows process snapshot came back empty, so only this run's own node --test is stopped, not its files (#9159, kosmos#9278)" >&2
+  for e in $roots; do
+    m="${e%%:*}"; r="${e#*:}"
+    wp=""; read -r wp 2>/dev/null < "/proc/$m/winpid"
+    [ "$wp" = "$r" ] || continue
+    rt_own_node_cmd "$(tr '\0' ' ' 2>/dev/null < "/proc/$m/cmdline")" && ok="$ok $r"
+  done
+  [ -n "${ok// /}" ] || return 0
+  # The descendants of each runner the snapshot shows (a runner it does not show has no start ticks to check its
+  # children against, so it has none here), as pid, start ticks, command line. A row needs numeric fields; the query
+  # itself flattens line breaks inside a command line, which is what keeps one from posing as a row.
+  tree="$(printf '%s\n' "$snap" | awk -v roots="$ok" '
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { pid[++n] = $1; par[n] = $2; t[$1] = $4; c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); cmd[$1] = c }
+      END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) if (q[i] != "" && (q[i] in t)) take[q[i]] = 1
+            grew = 1; while (grew) { grew = 0; for (j = 1; j <= n; j++) if ((par[j] in take) && !(pid[j] in take) && t[par[j]] + 0 <= t[pid[j]] + 0) { take[pid[j]] = 1; grew = 1; print pid[j] "\t" t[pid[j]] "\t" cmd[pid[j]] } } }')"
+  for r in $ok; do
+    taskkill //F //PID "$r" >/dev/null 2>&1 || continue
+    c="$(printf '%s\n' "$snap" | awk -v p="$r" '$1 == p { sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, ""); print; exit }')"
+    rt_stop_own_node_win_said "$r" "${c:-node --test}"
+  done
+  [ -n "$tree" ] || return 0
+  snap2="$(rt_wd_snap_win)"
+  while IFS=$'\t' read -r p t c; do
+    [ -n "$p" ] || continue
+    printf '%s\n' "$snap2" | awk -v p="$p" -v t="$t" '$1 == p && $4 "" == t "" { f = 1 } END { exit !f }' || continue
+    taskkill //F //PID "$p" >/dev/null 2>&1 || continue
+    rt_stop_own_node_win_said "$p" "$c"
+  done <<< "$tree"
+  return 0
+}
+# One line per process the Windows stop stopped, named as the Mac stop names it: the program and its last word.
+rt_stop_own_node_win_said() {
+  printf '%s\t%s\n' "$1" "$2" | awk -F '\t' '{ n = split($2, w, " "); printf "run-tests: stopped process %s this run was still running when it was ended: %s%s (#9159)\n", $1, w[1], (n > 1 ? " ... " w[n] : "") }' >&2 2>/dev/null || true
+}
+# Whether a command line (from Git Bash's /proc) is this runner's own node --test or shell-shard runner, as the Windows
+# watchdog matches node --test.
+rt_own_node_cmd() {
+  case "$1" in
+    "node --test "*|*/node" --test "*|*/node.exe" --test "*|*\\node.exe" --test "*|"node "*shell-shard.js" run"*|*/node" "*shell-shard.js" run"*|*/node.exe" "*shell-shard.js" run"*|*\\node.exe" "*shell-shard.js" run"*) return 0 ;;
+  esac
+  return 1
 }
 # After node: stop the loop, and a file it timed out makes the run red whatever node said (that backstop for a node
 # that reports 0 is not proven by a test: node already fails a killed file).
