@@ -362,7 +362,8 @@ function taskkillSaid(r, pid) {
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
   /* Our tree was being ended (a child of ours reported ended) and nothing failed: the async runner cuts each stream at
      2000 characters and /T lists the children first, so our own SUCCESS line can be cut off. The look-again decides. */
-  if (new RegExp('SUCCESS:[^\\r\\n]*child process of PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  // Only with a real exit code: a timeout (no code) also leaves a partial reply of children, and that stays a failure.
+  if (Number.isInteger(r && r.code) && new RegExp('SUCCESS:[^\\r\\n]*child process of PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   // Kept to match #6243's earlier reading (it pins this text as gone): it names no pid, so no child's line can be it.
   if (/^INFO: No running instance/im.test(out)) return 'no such process';
   return 'failed';

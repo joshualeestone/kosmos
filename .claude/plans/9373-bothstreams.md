@@ -42,7 +42,10 @@ and refuses a restart that happened); the look-again still decides when it is re
 - Checked by hand, not a test: a mutant of failedOutput keeping stdout only fails the first two.
 
 ## Not covered
-Nothing on run()'s side now: one test opens the live gate for itself and stubs execFileSync, so the real run() and
+- A stream cut in the MIDDLE of a child's ERROR line (the async runner's 2000-character cut) leaves nothing to match, so
+  the reply can still read as gone; only a cut between an ERROR line and its Reason is caught. No worse than before.
+- The children-ended rule needs a real exit code, so a timeout stays a failure (review round 8; not re-reviewed).
+- run(): nothing now: one test opens the live gate for itself and stubs execFileSync, so the real run() and
 its call to failedOutput are exercised. A real taskkill.exe is still reached by no test.
 
 ## Weakest premise

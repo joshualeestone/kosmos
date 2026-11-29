@@ -480,7 +480,12 @@ test('kosmos#9373: our SUCCESS cut off a long reply, with children of ours ended
   const stdout = Array.from({ length: 30 }, (_, i) => 'SUCCESS: The process with PID ' + (7000 + i) + ' (child process of PID 4242) has been terminated.').join('\r\n').slice(0, 2000);
   const steps = win32stop.endSteps('pigeonpete');
   steps.next();
-  assert.equal(steps.next({ ok: false, code: 1, stdout, stderr: '' }).value.ok, true, 'a cut-off reply refused a stop that worked');
+  const stderr = 'ERROR: The process with PID 7031 (child process of PID 4242) could not be terminated.\r\nReason: There is no running instance of the task.';
+  assert.equal(steps.next({ ok: false, code: 1, stdout, stderr }).value.ok, true, 'a cut-off reply refused a stop that worked');
+  // A timeout (no exit code) with the same partial reply did not finish: a failure, whatever our pid's look-again says.
+  const timedOut = win32stop.endSteps('pigeonpete');
+  timedOut.next();
+  assert.equal(timedOut.next({ ok: false, code: null, stdout, stderr: '' }).value.ok, false, 'a timed-out taskkill read as a clean stop');
 });
 test('kosmos#9373: a lone SUCCESS for a child of ours (exit 1) means our tree was being ended: the look-again decides', () => {
   /* #7451 first read this reply as a failure. Since kosmos#9373 it means our tree was being ended (the async runner can
@@ -519,9 +524,9 @@ test('kosmos#9373: the real run() keeps both streams of a failed taskkill (the l
   win32stop.setOwnPids(() => [1, 2]);
   win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
   win32stop.setAlive(() => false);
+  const calls = [];
   cp.execFileSync = (file, args) => {
-    assert.equal(file, 'taskkill.exe');
-    assert.deepEqual(args, ['/PID', '4242', '/T', '/F']);
+    calls.push([file, args]);
     const e = new Error('Command failed: taskkill.exe /PID 4242 /T /F');
     e.status = 1;
     e.stdout = 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.';
@@ -531,6 +536,7 @@ test('kosmos#9373: the real run() keeps both streams of a failed taskkill (the l
   liveExec.allowLiveExecution();
   try {
     assert.equal(win32stop.end('pigeonpete').ok, true);
+    assert.deepEqual(calls, [['taskkill.exe', ['/PID', '4242', '/T', '/F']]]);
     assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
   } finally { cp.execFileSync = real; liveExec.resetForTests(); }
 });
