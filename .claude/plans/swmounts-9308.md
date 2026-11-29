@@ -38,7 +38,7 @@ nlink 1, and an empty-file swap seen everywhere.
   this computer, not mine to change for a test); FUSE (no driver installed, none installed for this); File Provider
   folders such as OneDrive, Dropbox and Google Drive (none set up); Linux file systems a systemd board runs on (ext4,
   btrfs, overlayfs, Docker bind mounts, VM shares such as virtiofs and 9p); WSL's drvfs view of C:; Windows shares and
-  OneDrive on Windows, and local NTFS or ReFS there; network-mounted or redirected home folders on macOS; two containers
+  OneDrive on Windows, and local NTFS or ReFS there; network-mounted or redirected home folders on macOS; VM shared folders a Mac mounts (Parallels prlfs, VMware hgfs); two containers
   sharing one folder (the route refuseFollowedLink's doc names). Every file system
   measured is a local kernel one, so "keep the rules" rests on "nothing measured trips them, and a refusal now shows in
   the log", not on evidence about the risky mounts.

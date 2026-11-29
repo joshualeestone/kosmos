@@ -1412,13 +1412,13 @@ test('kosmos#9308: past 256 files, an entry three windows old is dropped even wh
   t.after(() => { fs.fsyncSync = realSync; });
   const log = capturing(t);
   const refuseOnce = (file) => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
-  const kept = fresh('kept9308');
-  refuseOnce(kept); refuseOnce(kept);   // a line, then one held back
+  const old = fresh('old9308');
+  refuseOnce(old); refuseOnce(old);   // a line, then one held back
   clock += 31 * 60 * 1000;   // three windows on
   const dir = fresh('many9308'); fs.mkdirSync(dir);
   for (let i = 0; i < 257; i += 1) refuseOnce(path.join(dir, `f${i}.json`));   // past 256: the prune runs
-  refuseOnce(kept);
+  refuseOnce(old);
   log.stop(); Date.now = realNow; fs.fsyncSync = realSync;
-  const last = log.lines().filter((l) => l.includes(path.basename(kept))).pop();
-  assert.ok(last && !/more such save/.test(last), 'the old entry was kept, its count printed: ' + last);
+  const last = log.lines().filter((l) => l.includes(path.basename(old))).pop();
+  assert.ok(last && !/more such save/.test(last), 'the old entry was not dropped (its held count was printed): ' + last);
 });

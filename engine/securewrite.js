@@ -205,8 +205,7 @@ const TEMP_RE = /\.kosmos-(\d+)-(?:t(\d+)-)?(\d+)-\d+\.tmp$/;
  *     exFAT and an iCloud Drive folder (local APFS underneath): none refused. Not measured: SMB, NFS, AFP and WebDAV
  *     shares, FUSE, File Provider folders, Linux file systems and container or VM shares, WSL's drvfs, Windows shares;
  *     a save with a refused temp now leaves a board log line (logRefusals; at most one per file and outcome per 10
- *     minutes) so a refusal there is seen. Three
- *     failures with no such refusal fall back as before.
+ *     minutes) so a refusal there is seen. Three failures with no such refusal fall back as before.
  *   - (kosmos#9307) anything already at a fresh temp name (a plain file, a directory, a dangling link on POSIX) counts
  *     as such a refusal too: the create fails EEXIST.
  *     The name carries this process's pid, thread, start time and a sequence number, so there are four
