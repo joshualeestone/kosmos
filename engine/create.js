@@ -8172,6 +8172,7 @@ module.exports = {
      asserted at runtime from a Mac because it reads process.platform. */
   supportDir,
   geminiBridgePath,
+  grokBridgePath,   // kosmos#8348: the Windows grok turn puts the hook file back before every turn (win32keyed)
   /* #1315: exported so the fix that unblocks a codex agent's first launch
      can be tested directly, rather than only through a full creation. */
   dismissCodexUpdateNotice,

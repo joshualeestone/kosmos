@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Prepare a Grok agent's report hooks, at birth (#3391) and before every launch (#7976; on Windows before every turn, kosmos#8348): the lifecycle hooks that
- * make the agent self-report to the board with NO pane scraping. This is the Grok
+ * Prepare a Grok agent's report hooks, at birth (#3391) and before every launch (#7976; on Windows before every
+ * turn, kosmos#8348): the lifecycle hooks that make the agent self-report to the board with NO pane scraping. This is the Grok
  * analog of engine/geminisettings.js, with two grok-specific simplifications
  * measured against grok 1.0.41 on 2026-09-23:
  *
