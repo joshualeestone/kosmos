@@ -383,16 +383,36 @@ remove_agent() {
 # name; the person's own message has from null). 0 answered / 2 cannot tell (not sent, or no answer in time).
 REPLY_SECS="${KOSMOS_AGENT_REPLY_TIMEOUT:-180}"
 case "$REPLY_SECS" in ''|*[!0-9]*) REPLY_SECS=180 ;; esac
+REPLY_SECS=$((10#$REPLY_SECS))   # kosmos#9384 review 2: a leading zero is not octal (08 would end the script)
+# kosmos#9384: a first message the board records as placed can still never reach a just-started Claude agent (6 of 55
+# on Mortals, kosmos#9398: no prompt hook, no transcript). With no answer this many seconds after a PLACED send, the
+# same message is sent once more, inside the same REPLY_SECS. An answer then passes, with a WARNING naming the loss,
+# because what this gate checks is that the build makes an agent that answers; the loss is the board's card.
+# 0 turns the second send off.
+RESEND_SECS="${KOSMOS_AGENT_RESEND_AFTER:-60}"
+case "$RESEND_SECS" in ''|*[!0-9]*) RESEND_SECS=60 ;; esac
+RESEND_SECS=$((10#$RESEND_SECS))
+# The board's verdict for the last POST (RESP_BODY): placed / unconfirmed / could_not, "held" for a held could_not,
+# or "?" when the answer carries none (an older board).
+delivery_state() {
+  printf '%s' "$RESP_BODY" | "$NODE" -e '
+    let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.stdout.write("?");return}
+      const d=j&&j.delivery;if(!d||typeof d.state!=="string"){process.stdout.write("?");return}
+      process.stdout.write((d.held===true?"held":d.state).replace(/[^a-z_]/g,"").slice(0,20)||"?")})'
+}
 first_reply() {
-  local prov="$1" sess="$2" body sent_ms got end
+  local prov="$1" sess="$2" body sent_ms got end verdict resend_at resent=""
   body="$("$NODE" -e 'process.stdout.write(JSON.stringify({text:"A release check (kosmos#6906): reply here with the single word ready, and do nothing else: no posts, no files, no other messages."}))')"
   sent_ms="$("$NODE" -e 'process.stdout.write(String(Date.now()))')"
   api_post "/api/agent/$sess/thread" "$body"
   if [ "$HTTP_CODE" != "200" ]; then
     say "  [$prov] could not send '$sess' its first message (HTTP ${HTTP_CODE:-<none>}) - cannot tell"; return 2
   fi
-  say "  [$prov] sent '$sess' its first message - waiting for an answer (up to ${REPLY_SECS}s)..."
+  verdict="$(delivery_state)"
+  local again=""; [ "$RESEND_SECS" -gt 0 ] && [ "$RESEND_SECS" -lt "$REPLY_SECS" ] && [ "$verdict" = placed ] && again=", a second send after ${RESEND_SECS}s with none"
+  say "  [$prov] sent '$sess' its first message (the board says: $verdict) - waiting for an answer (up to ${REPLY_SECS}s${again})..."
   end=$(( $(date +%s) + REPLY_SECS ))   # wall clock: each read can itself take up to its --max-time
+  resend_at=$(( $(date +%s) + RESEND_SECS ))
   while [ "$(date +%s)" -lt "$end" ]; do
     api_get "/api/agent/$sess/thread"
     if [ "$HTTP_CODE" = "200" ]; then
@@ -404,7 +424,30 @@ first_reply() {
           const since=Number(process.argv[2])-5000;
           const m=(Array.isArray(j.messages)?j.messages:[]).filter(x=>x&&x.from===process.argv[1]&&!x.kind&&Date.parse(x.at)>=since);
           if(m.length)process.stdout.write(String(m[m.length-1].text||"").replace(/\s+/g," ").slice(0,80)||"(an empty answer)")})' "$sess" "$sent_ms")"
-      if [ -n "$got" ]; then say "  [$prov] '$sess' ANSWERED its first message: '$got'"; return 0; fi
+      if [ -n "$got" ]; then
+        say "  [$prov] '$sess' ANSWERED its first message: '$got'"
+        if [ "$resent" = placed ]; then
+          say "WARNING: [$prov] '$sess' answered only after its first message was sent again: the board recorded the first as placed and it was not answered in ${RESEND_SECS}s, which is either the loss kosmos#9398 tracks or a slow first answer. This does not fail the check."
+        fi
+        return 0
+      fi
+    fi
+    # After the read (review 2): sent before it, an answer to the first message would read as an answer to the second.
+    # Only after a PLACED send: an unconfirmed one may still sit in the box, where a second copy would join it.
+    if [ -z "$resent" ] && [ "$RESEND_SECS" -gt 0 ] && [ "$verdict" = placed ] && [ "$(date +%s)" -ge "$resend_at" ]; then
+      resent=1
+      api_post "/api/agent/$sess/thread" "$body"
+      if [ "$HTTP_CODE" = "200" ]; then
+        resent="$(delivery_state)"; [ -n "$resent" ] || resent='?'   # never empty: empty would send again on every poll
+        if [ "$resent" = placed ]; then
+          say "  [$prov] no answer ${RESEND_SECS}s after a placed first message, so it was sent once more (kosmos#9398)"
+        else
+          say "  [$prov] no answer ${RESEND_SECS}s after a placed first message; sending it once more did not go (the board says: $resent); still waiting"
+        fi
+      else
+        resent=notsent
+        say "  [$prov] no answer ${RESEND_SECS}s after a placed first message, and sending it once more failed (HTTP ${HTTP_CODE:-<none>}); still waiting"
+      fi
     fi
     sleep "$POLL_INT"
   done
