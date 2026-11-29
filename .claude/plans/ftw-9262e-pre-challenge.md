@@ -20,8 +20,7 @@ converged: true
 Iterations 1-4 reviewed this branch stacked on ftw-9262d. After #9352 (kosmos#9286) landed it was rebased onto it, and
 the resulting change (the two files leave ALL_SKIP_OK) was reviewed in iterations 5-7. After #9361 merged it was rebased
 onto main (no conflict). The final validation (6j) ran the full suite on 2f3df02cb8 and passed (31527 node tests, four
-shell shards; hash 24bdb57b0faf). That run overlapped other suites on this Mac (Renet's note m7408); a green under
-contention still means every test passed. Shas below are from the final rebase.
+shell shards; hash 24bdb57b0faf). Shas below are from the final rebase.
 
 ### Per-Iteration Breakdown
 
