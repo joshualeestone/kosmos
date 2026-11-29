@@ -97,3 +97,4 @@ rest skipped as Windows-only on a Mac); engine.reachable, fixture-discipline, to
 - NITs taken: the failed async restart asserts the task is still there (no cannotStart, the supervisor sentence), so a
   flipped async startableGone fails; setRunner moving the generation is tested.
 - NIT left: the sync presence writing `started` is redundant (the guard falls back to `at`); kept for symmetry.
+- Final, after the rebase (13:1x CST): 94 win32/remove/accountmove/create.win32 files plus engine.reachable and fixture-discipline, 1820 pass, 0 fail (the rest skipped as Windows-only on a Mac).
