@@ -28,8 +28,8 @@ so it needs the lifecycle hooks first and its own measurement.
 - The default account's grok home is the person's own ~/.grok, so the per-turn write lands there, as the birth write
   and the Mac supervisor's before-every-launch write (#7976) already do. Consequences, accepted as the Mac accepts them:
   a file the person deleted comes back at the next Kosmos turn, and the edit hook also runs for the person's own grok
-  sessions in that home (the bridge then posts to the default board port; with no agent token the board decides, as it
-  already does for those sessions' lifecycle reports). Named here so nobody reads it as new.
+  sessions in that home (the bridge posts to the default board port, as the lifecycle hooks in that file already do).
+  Named here so nobody reads it as new.
 - grokBridgePath was not exported from create.js (review 2): the default bridge threw, the catch returned null, and the
   heal was dead code that every injected test hid. Now exported, and a test reaches the production default
   (defaultGrokBridge with inTestRun false) and reds without the export.
