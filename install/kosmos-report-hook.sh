@@ -745,7 +745,7 @@ case "$EVENT" in
     if [ "$STARTED_RC" -ne 0 ]; then
       # Reporting being off matters more, and the hook prints one JSON object: the digest is dropped.
       # Cut before say_loudly escapes it, so the cut never splits an escape (kosmos#9422 review 1).
-      REASON=$(printf '%s' "$STARTED_OUT" | tr '\n\t\r' '   ' | tr -s ' ' | sed 's/^ *//' | head -c 300)
+      REASON=$(printf '%s' "$STARTED_OUT" | LC_ALL=C tr '\n\t\r' '   ' | LC_ALL=C tr -s ' ' | LC_ALL=C sed 's/^ *//' | head -c 300)   # byte-wise, as say_loudly
       say_loudly "Kosmos reporting is OFF for this session: the report could not be recorded. ${REASON:-The CLI did not say why.} The board is falling back to reading the screen."
     else
       case "$AWAY_OUT" in

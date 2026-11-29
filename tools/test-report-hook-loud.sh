@@ -125,7 +125,7 @@ jsonok "$(fire "$T/nastyreason")" "undeliverable with quotes, backslashes, an es
 cat > "$T/wide" <<'STUB'
 #!/bin/bash
 [ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
-printf 'x%.0s' 1 >&2
+printf 'x' >&2   # one byte first, so the 300-byte cut falls in the middle of a two-byte character
 printf 'é%.0s' $(seq 1 200) >&2
 exit 1
 STUB
@@ -135,6 +135,22 @@ jsonok "$out" "undeliverable with a cut inside a two-byte character"
 case "$out" in
   *'The board is falling back to reading the screen."'*) ok "undeliverable with a cut inside a two-byte character: the sentence is whole" ;;
   *) bad "undeliverable with a cut inside a two-byte character: the sentence was cut short: $out" ;;
+esac
+
+# A reason with a byte that is not UTF-8 at all (Latin-1), under a UTF-8 locale: the reason itself must survive
+# (macOS's sed stops at such a byte unless it runs byte-wise, and the sentence would then say the CLI gave no reason).
+cat > "$T/latin1" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+printf '   caf\351 refused: the board said no\n' >&2
+exit 1
+STUB
+chmod +x "$T/latin1"
+out="$(LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 fire "$T/latin1")"
+jsonok "$out" "undeliverable with a byte that is not UTF-8"
+case "$out" in
+  *'refused: the board said no'*) ok "undeliverable with a byte that is not UTF-8: the CLI's reason survives" ;;
+  *) bad "undeliverable with a byte that is not UTF-8: the reason was lost: $out" ;;
 esac
 
 # ---- arm 4: THE CONTROL, and the file is worthless without it -------------

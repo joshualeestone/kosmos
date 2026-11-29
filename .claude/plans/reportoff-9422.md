@@ -41,6 +41,11 @@ When a session's first report fails, the AGENT is told, in its own context, the 
   the sentence's own ending; removing LC_ALL=C turns it red. (An earlier line here said such a cut "still parses";
   it did, because the sentence had been cut short, which that check could not see.)
 
+- Review round 4: the reason pipeline also runs byte-wise now (a Latin-1 byte under a UTF-8 locale made macOS's sed drop
+  the CLI's reason; new test arm, red without it). A half character left by the cut, measured on this Mac's Claude Code
+  with a throwaway hook: the whole additionalContext still reached the model, text after the broken byte included, so
+  the cut is not changed.
+
 ## Not in this slice (next)
 - A report that fails LATER in a session is still silent to everyone. Slice 2: tell the agent once, at its next
   UserPromptSubmit, as additionalContext.
