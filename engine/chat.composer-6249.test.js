@@ -198,15 +198,48 @@ test('kosmos#8333: a box read as other is not pressed even if it then reads as o
     assert.equal(t.enters(), 0);
     assert.equal(v.confirm, 'not-pressed');
     assert.equal(lines.length, 1);
-    assert.match(lines[0], /after 1 more looks it read (ours|empty)$/);
+    assert.match(lines[0], /after 1 more looks it read (ours|empty);/);
   }
 }));
 test('kosmos#8333: a box that stays other says so after every look', () => withAgent({}, (roster) => {
   const t = arm([EMPTY, box('someone else was typing this')]);
   const lines = warned(() => chat.deliver('al', MSG, roster));
   assert.equal(t.enters(), 0);
-  assert.match(lines[0], /after 5 more looks it read other$/);
+  assert.match(lines[0], /after 5 more looks it read other;/);
+  // kosmos#8333: the line says the agent's state and that the box was empty before our paste, read where it happened.
+  assert.match(lines[0], /; box empty before the paste yes, agent idle$/);
 }));
+test('kosmos#8333: the line measures how much of the box is ours, and the kind of what breaks it, never the character', () => {
+  const ours = '[message from your colleague x · m1] Baron -> all: the cut is done and the holds are lifted now [This room has been talking]';
+  // Ours with a person's words after it: a long run of ours from the start, then a letter that is not ours.
+  const added = chat.notPressedLine(ours, ours + ' and something of mine', 'other', 5, { emptyBefore: true, paneState: 'working' });
+  assert.match(added, /; ours from its start 100 then a letter, ours at its end under 8; box empty before the paste yes, agent working$/);
+  // Ours drawn with one character changed: the run breaks at that character, said as its kind, and resumes after it.
+  const drawn = chat.notPressedLine(ours, ours.replace('·', '•'), 'other', 5, { emptyBefore: true, paneState: 'idle' });
+  assert.match(drawn, /; ours from its start 26 then a non-ascii symbol, ours at its end 73;/);
+  assert.equal(drawn.includes('•'), false, 'the breaking character itself reached the log');
+  // The squashed length is never said: beside the box's own length it would count the box's spaces.
+  assert.equal(/squashed/.test(drawn), false);
+  // A person's own words that share a few letters with ours by chance: no run, and no kind of what follows it.
+  const theirs = chat.notPressedLine(ours, 'the password is hunter2', 'other', 5);
+  assert.match(theirs, /; ours from its start under 8, ours at its end under 8;/);
+  // A box wholly inside ours: the run covers it and nothing breaks it.
+  const inside = chat.notPressedLine(ours, ours.slice(10, 90), 'other', 5, { emptyBefore: null, paneState: null, stateRemembered: true });
+  assert.match(inside, /; ours from its start (\d+) then nothing, ours at its end \1; box empty before the paste unknown, agent remembered, not read now$/);
+  // An emoji is one character: a run never ends halfway through one, even when ours holds an emoji of the same block.
+  const withEmoji = 'the cut is done 🎉 and the holds are lifted';
+  assert.match(chat.notPressedLine(withEmoji, 'the cut is done 🎊 and more', 'other', 5), /ours from its start 12 then a non-ascii symbol,/);
+  // And at the box's end: U+1F30D and U+1F70D share their second half, so a run counted from the end must stop before
+  // the emoji, never start inside it (20 is "theholdsareliftednow", squashed).
+  const [globe, other] = [String.fromCodePoint(0x1F30D), String.fromCodePoint(0x1F70D)];
+  assert.equal(globe.charCodeAt(1), other.charCodeAt(1), 'the two emoji no longer share their second half');
+  assert.match(chat.notPressedLine('x ' + other + ' the holds are lifted now', 'y ' + globe + ' the holds are lifted now', 'other', 5), /ours at its end 20;/);
+  // A control character is said as one, never as a non-ascii symbol.
+  assert.match(chat.notPressedLine(ours, ours.slice(0, 40) + '\x07' + ours.slice(40), 'other', 5), /then a control character,/);
+  // A state made only of stripped characters is unread, never blank. ("no" before the paste: a direct call only; the
+  // delivery refuses a box that held text before it ever pastes.)
+  assert.match(chat.notPressedLine(ours, '', 'other', 0, { emptyBefore: false, paneState: '!!' }), /ours from its start under 8, ours at its end under 8; box empty before the paste no, agent unread$/);
+});
 test('kosmos#8333: the async path never presses either', async () => {
   const board = fleet.install([fleet.agent('al', { state: 'idle' })]);
   const real = console.warn; console.warn = () => {};
