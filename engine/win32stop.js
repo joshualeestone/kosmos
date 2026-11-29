@@ -286,6 +286,8 @@ function finishKill(r, pid, sessionId) {
    parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
    this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
    The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   The guard protects the process that CALLS a stop: today that is always the board (remove.js, create's rollback),
+   where process.ppid is the host conhost win32orphan watches. Another caller would protect itself, not the board.
    `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
    run (#1598's gate), never in a test run.
    Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
@@ -320,6 +322,7 @@ function taskkillSaid(r, pid) {
   const out = String((r && r.out) || '');
   if ((r && r.ok) || new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
   if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
+  if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
   if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
   return 'failed';
 }

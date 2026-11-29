@@ -22,7 +22,8 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
   ("a sentence the person can act on") stays open.
 - Every real end writes a note in the board log (win32-logs): the pid, the session, what taskkill said (ended it, no
   such process, failed: "no such process" is the stale-pid sign) and whether it was gone afterwards; a refusal says so.
-  The note is one small synchronous append on each stop. Notes are written only where a real taskkill may run (#1598's gate) and never inside a test run; an end is not
+  The note is one small synchronous append on each stop, on the board's thread even on the async path: accepted on
+  purpose, since a line per stop is small and the note must be on disk before a loss. Notes are written only where a real taskkill may run (#1598's gate) and never inside a test run; an end is not
   noted after a dry run (on both paths).
   The next loss then names the pid that was ended just before it.
 
@@ -34,6 +35,9 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
   same image (node). The own-pid rule is exact for the observed harm; the notes cover the rest.
 
 ## Known residual
+The guard protects the process that calls a stop. Today that is always the board (remove.js, create's rollback); another
+caller would protect itself, not the board.
+
 process.ppid is the parent at start. If that parent is gone and its pid is handed to an agent, that agent's stops are
 refused until the board restarts. A task-started board leaves when its parent goes, so it needs a board started another
 way. Checking the parent is alive cannot tell a reused pid, so no check was added.

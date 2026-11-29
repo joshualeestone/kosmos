@@ -160,6 +160,11 @@ test('kosmos#7451: every end is noted with its pid and session, and whether it w
   win32stop.setAlive(() => false);
   win32stop.end('pigeonpete');
   assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
+  // The other stale-pid shape taskkill prints for our own pid, behind execFileSync's own "Command failed" prefix.
+  notes.length = 0;
+  win32stop.setRunner(() => ({ ok: false, code: 1, out: 'Command failed: taskkill.exe /PID 4242 /T /F\nERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: There is no running instance of the task.' }));
+  win32stop.end('pigeonpete');
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
   // A real end whose /T found a child already gone: SUCCESS for ours, so "ended it", never the stale-pid sign.
   notes.length = 0;
   win32stop.setRunner(() => ({ ok: false, code: 128, out: 'SUCCESS: The process with PID 4242 (child process of PID 9) has been terminated.' }));   // execFileSync keeps stdout
