@@ -103,7 +103,7 @@ test('kosmos#9398: a line that comes back into a never-turned agent\'s box after
   assert.equal(t1.enters(), 1, 'the line that came back was pressed');
   assert.equal(t1.pasted(), 0, 'nothing was typed again');
   assert.equal(lines.length, 1, lines.join(''));
-  assert.match(lines[0], /^delivery: al \(the line at [^)]+\) read as sent to an agent that had never taken a turn; it came back into its input box unsent and was pressed again: it went \(kosmos#9398\)\n$/);
+  assert.match(lines[0], /^delivery: al \(the line at [^)]+\) read as sent to an agent that had never taken a turn; it came back into its input box unsent and was pressed again; it went \(kosmos#9398\)\n$/);
   assert.ok(!lines[0].includes(MSG.slice(0, 20)), 'no text of the box in the log');
   // The third look: nothing left to watch.
   const t2 = arm([box(MSG)]);
@@ -190,4 +190,44 @@ test('kosmos#9398 review 1: a look after the watch has ended presses nothing', (
     await flush();
     assert.equal(t.enters(), 0, 'a line past its watch was pressed');
   } finally { Date.now = realNow; }
+}));
+
+/* Review 2: the watch's own life (100 s), not the plain light record's (60 s): a look at 95 s still presses. */
+test('kosmos#9398 review 2: a look at 95 s still presses the line (the watch lives 100 s, past its 90 s look)', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  const realNow = Date.now;
+  const later = realNow() + 95 * 1000;
+  Date.now = () => later;
+  try {
+    const t = arm([box(MSG), box(MSG), EMPTY]);
+    scheduled[2].fn();
+    await flush();
+    assert.equal(t.enters(), 1, 'the 90 s look found its watch gone');
+  } finally { Date.now = realNow; }
+}));
+
+test('kosmos#9398 review 2: a press that does not take keeps the watch\'s time, so it still ends at 100 s', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  const realNow = Date.now;
+  const sentAt = realNow();
+  try {
+    Date.now = () => sentAt + 50 * 1000;   // the 45 s look, a little late
+    const t = arm([box(MSG)]);   // pressed, and the line stays in the box
+    scheduled[1].fn();
+    await flush();
+    assert.equal(t.enters(), 1, 'PRECONDITION: the look pressed it');
+    Date.now = () => sentAt + 101 * 1000;   // past 100 s from the send, only 51 s after that press
+    const t2 = arm([box(MSG), box(MSG), EMPTY]);
+    scheduled[2].fn();
+    await flush();
+    assert.equal(t2.enters(), 0, 'the failed press restarted the watch');
+  } finally { Date.now = realNow; }
+}));
+
+test('kosmos#9398 review 2: the next message that presses the line first says so in the log', () => withAgent(async (roster) => {
+  sendWatched(roster);
+  arm([box(MSG), box(MSG), EMPTY, EMPTY, box('a second message'), EMPTY]);
+  const lines = await logLines(() => { chat.deliver('al', 'a second message', roster); });
+  assert.equal(lines.length, 1, lines.join(''));
+  assert.match(lines[0], /the next message pressed it first; it went \(kosmos#9398\)\n$/);
 }));

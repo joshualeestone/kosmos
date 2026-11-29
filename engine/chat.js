@@ -232,6 +232,14 @@ const UNSENT_LIGHT_MS = 60 * 1000;   // the light record: just past its one retr
    last look). On 0.8.36 the line was back in the box by 65 s. */
 const SENT_WATCH_MS = [20 * 1000, 45 * 1000, 90 * 1000];
 const SENT_WATCH_LIFE_MS = 100 * 1000;
+/* What noteSentWatch says after a look pressed the line again, by the confirm outcome (review 2: an unread box is not
+   "did not take"). */
+const SENT_WATCH_AFTER = {
+  sent: 'it went',
+  unread: 'its box could not be read after that (usually the turn has started)',
+  unsent: 'it is still in the box',
+  other: 'the box then held other text',
+};
 function loadUnsent() {
   if (unsentLoaded) return;
   unsentLoaded = true;
@@ -276,7 +284,8 @@ function recallUnsent(target) {
   loadUnsent();
   const e = unsentWires.get(target) || null;
   /* A light record (an unread watch: the line usually went, so it may sit in the agent's own history) lives only past its
-     one retry: a person recalling those words later must never have them pressed. */
+     one retry, and a sent watch (kosmos#9398) only past its last look (SENT_WATCH_LIFE_MS): a person recalling those
+     words later must never have them pressed. */
   const life = e && e.sentWatch ? SENT_WATCH_LIFE_MS : e && e.light ? UNSENT_LIGHT_MS : UNSENT_KEEP_MS;
   if (e && Date.now() - e.at > life) { forgetUnsent(target); return null; }
   return e;
@@ -1329,7 +1338,9 @@ async function pressRememberedNow(target, card, wide = false) {
   /* Wide only while the box is over STUCK_ROWS_MAX, at each read: a box cut down meanwhile is no longer ours. */
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
-    if (kept.sentWatch) noteSentWatch(kept, 'its input box holds other text, so it was left as it is');
+    if (kept.sentWatch) noteSentWatch(kept, seesOurs(box.text, kept.wire) || isChipBox(box.text, kept.wire)
+      ? 'its input box shows part of it, or it folded, so it was left as it is'
+      : 'its input box holds other text, so it was left as it is');
     return 'changed';
   }
   /* Every hold an automatic sender passes (a menu up, a usage limit or sign-out, a quota) and every gate a delivery
@@ -1360,7 +1371,10 @@ async function pressRememberedNow(target, card, wide = false) {
   deliveryQueues.set(target, mark);
   try {
     const pressed = tmux(['send-keys', '-t', target, 'Enter']);
-    if (!pressed.ran || pressed.status !== 0) return 'unsent';
+    if (!pressed.ran || pressed.status !== 0) {
+      if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent; the Enter to send it again was refused');
+      return 'unsent';
+    }
     /* The full watch (the box can take about a second to empty); the waits between looks do not hold the board (#4468).
        While it runs (about 1.5 s) a person's line to this pane is refused as busy, nothing typed. */
     const steps = submitConfirmSteps(card, target, kept.wire, false, SUBMIT_SETTLE_MS, kept.chip || null);
@@ -1373,7 +1387,7 @@ async function pressRememberedNow(target, card, wide = false) {
     const outcome = step.value && step.value.outcome;
     const still = recallUnsent(target);
     const mine = still && still.id === kept.id;
-    if (kept.sentWatch) noteSentWatch(kept, outcome === 'sent' ? 'it came back into its input box unsent and was pressed again: it went' : 'it came back into its input box unsent; pressing it again did not take');
+    if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent and was pressed again; ' + (SENT_WATCH_AFTER[outcome || ''] || 'after that the box could not be judged'));
     if (outcome === 'sent') {
       if (mine) forgetUnsent(target);   // only the line this retry pressed
       deliverystreak.note(name, { state: DELIVERY.PLACED });   // #7212 slice 2 round 3: a line Kosmos sent through ends the streak
@@ -2774,7 +2788,10 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       let kept = recallUnsent(target);
       /* kosmos#9398 slice 2 review 1: a watched line whose agent has since taken a turn went; text like it in the box now
          is the person's (an up-arrow recall, a prompt Esc put back), never pressed. */
-      if (kept && kept.sentWatch && !neverTurned(kept.name)) { forgetUnsent(target); kept = null; }
+      if (kept && kept.sentWatch && !neverTurned(kept.name)) {
+        noteSentWatch(kept, 'the agent has taken a turn since, so text in its box now is not pressed for it');   // review 2
+        forgetUnsent(target); kept = null;
+      }
       const earlier = kept ? kept.wire : null;
       const exactly = !!(kept && kept.sentWatch);   // review 1: a watched line is pressed only when the box shows all of it
       /* kosmos#6436: the earlier line passes the gates as a line of its own: a bare command let through in quiet hours or
@@ -2792,6 +2809,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
           let step = steps.next();
           while (!step.done) { submitGap(step.value.wait); step = steps.next(); }
           if (step.value && step.value.outcome === 'sent') { earlierSubmitted = true; if (kept.seq != null) tellEarlierSubmitted(kept.seq); }
+          if (kept.sentWatch) noteSentWatch(kept, 'it came back into its input box unsent and the next message pressed it first; ' + (SENT_WATCH_AFTER[(step.value && step.value.outcome) || ''] || 'after that the box could not be judged'));   // review 2
           box = readComposer(target);   // round 10: always read it again: a person may have started typing meanwhile
         }
         /* #6256 item 4: a box slower than the short watch (or an Enter tmux refused) still holds exactly our earlier

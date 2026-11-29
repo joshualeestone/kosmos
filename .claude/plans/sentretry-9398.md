@@ -17,19 +17,23 @@ Slice 1's unread-box line correctly did not fire. Unknown: whether the text that
 - pressRememberedNow(): a watched line is forgotten once the agent has taken a turn (or its record cannot say); an
   empty box keeps it (the loss is the line coming back); it is pressed only when the box shows exactly that whole line,
   through every gate a retry passes; a box with other text is never pressed.
-- One board-log line per look that found the line or other text: the agent's name and the line's time, no box text.
+- One board-log line per look that found the line or other text, and (review 2) from the next-message path too: the
+  agent's name and the line's time, no box text. The words follow what was found (it went, still there, the box could
+  not be read after, part of it or folded, other text, the Enter refused).
 - The next delivery to that agent already presses a remembered line it finds in the box first (#6256), so a second
   message recovers it too. Review 1: that path also forgets a watched line once the agent has taken a turn (text like
   it then is the person's: an up-arrow recall, a prompt Esc put back), and presses a watched line only when the box
   shows ALL of it, never a scrolled end; it adds no retries of its own, and a press that does not take keeps the
   watch's time, so a watch never outlives its 100 s.
 
-## Tests (engine/chat.sentwatch-9398.test.js, 8)
+## Tests (engine/chat.sentwatch-9398.test.js, 11)
 The line coming back is pressed (and the log line has no box text); a turn ends the watch; other text is never
 pressed; an agent that has taken a turn is not watched (control); the next message presses it first; after a turn the
 next message never presses text like it; a long line is never pressed on its scrolled end; a look after the watch has
-ended presses nothing. Mutations: no watch (4 red), an empty box forgetting it (1 red), no turn check (1 red), the
-earlier-line path without its turn check (1 red), or without the whole-line rule (1 red). All chat tests and the tree guards: 580, 0 fail.
+ended presses nothing; a look at 95 s still presses (the 100 s life); a press that does not take keeps the watch's
+time; the next-message path logs. Mutations: no watch (4 red), an empty box forgetting it (1 red), no turn check (1 red), the
+earlier-line path without its turn check (1 red), or without the whole-line rule (1 red), the watch falling back to the 60 s light life (1 red), a failed
+press refreshing its time (1 red). All chat tests and guards: 586, 0 fail. All chat tests and the tree guards: 580, 0 fail.
 
 ## Rejected
 - Retyping the message: doubles it if it did go.
