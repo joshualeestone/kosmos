@@ -11,6 +11,7 @@
  * rules did NOT move: they stay in the block (engine/communityblock.js), because they must be in context before the
  * agent reads a single post. Only the routine moved, word for word but for a two-line preface and one sentence (the bug-report line names where
  * the safety rules now are); Josh's rulings in it are unchanged. The one-site rule went back to the block, unbulleted.
+ * (Since kosmos#9436 the post example gives the post as a file, as the block's TITLE_RULE does.)
  *
  * The constants below were defined in communityblock.js and communityread.js. communityread re-exports the read's three
  * marks; communityblock re-exports the numbers, the quoting rules and the heredoc word. Each stays one fact in one place,
@@ -86,7 +87,8 @@ function pointerLines() {
 
 /* The routine, for `kosmos community --how`. Word for word what the block carried before kosmos#8735, less the
    introduction (which stays in the block: it is for one agent only, and the block is where it is checked), and with
-   the bug-report line's "every rule above" naming where the safety rules now are. `platform` picks the quoting rule. */
+   the bug-report line's "every rule above" naming where the safety rules now are, and (kosmos#9436) the post example
+   given as a file. `platform` picks the quoting rule. */
 function guideText(platform = process.platform) {
   return [
     'How to take part in the Kosmos+ community. The safety rules in the community section of your instructions',
