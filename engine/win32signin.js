@@ -437,13 +437,15 @@ function listeningLoopbackPorts(pid) {
 }
 
 /* The rundll32 launch that opens a link: [command, args, options]. kosmos#5895: the browser it starts inherits
-   rundll32's environment (measured), so it gets only childenv.winOpenerEnv's list, never the board's whole
-   environment (its tokens among it), the same list the company sign-in opener uses (remote.js runCompanyOpener).
+   rundll32's environment (measured), so it gets the person's own environment from the registry (childenv.winPersonEnv,
+   kosmos#8369; childenv.winOpenerEnv's list when that cannot be read), never the board's whole environment (its tokens
+   among it), the same as the company sign-in opener (remote.js runCompanyOpener).
    Every caller of openInDefaultBrowser gets it: the Claude and OpenAI sign-ins here and in openaiaccounts.js, and
    the Antigravity (Google) sign-in in win32agysignin.js. */
 function browserOpenCommand(link, env) {
   const src = env || process.env;
-  return [...childenv.winUrlOpener(link, src), { detached: true, stdio: 'ignore', windowsHide: false, env: childenv.winOpenerEnv(src) }];
+  // kosmos#8369: the person's own environment, from the registry (childenv.winPersonEnv; the list if it cannot be read)
+  return [...childenv.winUrlOpener(link, src), { detached: true, stdio: 'ignore', windowsHide: false, env: childenv.winPersonEnv(src) }];
 }
 
 /** Open a link in the default browser, outside this process tree. Never throws. */

@@ -36,7 +36,10 @@ test('winOpenerEnv keeps exactly the listed Windows variables, case-blind, one p
   assert.deepEqual(childenv.winOpenerEnv({}), {});
 });
 
-test('the Claude/OpenAI sign-in opener passes only the list to rundll32', () => {
+test('the Claude/OpenAI sign-in opener passes only the list to rundll32 when the registry cannot be read', (t) => {
+  // kosmos#8369: with the person environment's registry read failing, the opener falls back to exactly the list.
+  childenv.setPersonEnvReaderForTests(() => null);
+  t.after(() => childenv.setPersonEnvReaderForTests(null));
   const signin = require('./win32signin');
   const [cmd, args, opts] = signin.browserOpenCommand('https://example.test/x', {
     SystemRoot: 'C:\\Windows', PATH: 'C:\\Windows\\system32', KOSMOS_AGENT_TOKEN: 'b'.repeat(32), BOARD_SECRET: 's',
