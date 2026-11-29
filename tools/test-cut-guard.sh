@@ -1571,7 +1571,9 @@ nw9139="$(grep -c '^E g' "$MB/beside-runs.log")"
 # kosmos#9362: a writer without the lock never writes the log, even when its mktemp fails and returns (a full disk, too
 # many open files) or its rename into place fails. Both used to append to the log unlocked, which a trim's rename could drop.
 : > "$MB/beside-runs.log"; rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"; mkdir "$MB/beside-runs.log.lock"; echo $$ > "$MB/beside-runs.log.lock/pid"
-( mktemp() { return 1; }; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end nomktemp )
+# A mktemp that fails, as a stub first on PATH (a shell function here reads as a bare mktemp call to #4298's check).
+mkdir -p "$T/nomktemp-bin" && printf '#!/bin/sh\nexit 1\n' > "$T/nomktemp-bin/mktemp" && chmod +x "$T/nomktemp-bin/mktemp"
+( PATH="$T/nomktemp-bin:$PATH"; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end nomktemp )
 { [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending.* 2>/dev/null | grep -q '^E nomktemp '; } \
   && pass "#9362 a writer whose mktemp fails writes its own pending file, never the log" \
   || fail "#9362 a mktemp failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
