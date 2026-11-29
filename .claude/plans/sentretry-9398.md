@@ -19,12 +19,17 @@ Slice 1's unread-box line correctly did not fire. Unknown: whether the text that
   through every gate a retry passes; a box with other text is never pressed.
 - One board-log line per look that found the line or other text: the agent's name and the line's time, no box text.
 - The next delivery to that agent already presses a remembered line it finds in the box first (#6256), so a second
-  message recovers it too.
+  message recovers it too. Review 1: that path also forgets a watched line once the agent has taken a turn (text like
+  it then is the person's: an up-arrow recall, a prompt Esc put back), and presses a watched line only when the box
+  shows ALL of it, never a scrolled end; it adds no retries of its own, and a press that does not take keeps the
+  watch's time, so a watch never outlives its 100 s.
 
-## Tests (engine/chat.sentwatch-9398.test.js, 5)
+## Tests (engine/chat.sentwatch-9398.test.js, 8)
 The line coming back is pressed (and the log line has no box text); a turn ends the watch; other text is never
-pressed; an agent that has taken a turn is not watched (control); the next message presses it first. Mutations: no
-watch (4 red), an empty box forgetting it (1 red), no turn check (1 red). All chat tests and the tree guards: 580, 0 fail.
+pressed; an agent that has taken a turn is not watched (control); the next message presses it first; after a turn the
+next message never presses text like it; a long line is never pressed on its scrolled end; a look after the watch has
+ended presses nothing. Mutations: no watch (4 red), an empty box forgetting it (1 red), no turn check (1 red), the
+earlier-line path without its turn check (1 red), or without the whole-line rule (1 red). All chat tests and the tree guards: 580, 0 fail.
 
 ## Rejected
 - Retyping the message: doubles it if it did go.
@@ -32,4 +37,6 @@ watch (4 red), an empty box forgetting it (1 red), no turn check (1 red). All ch
 
 ## Weakest premise
 That the text which came back was our line. If it was not, this presses nothing and its log line says "other text",
-which is the next thing to know.
+which is the next thing to know. Second (review 1): the watch rests on the turn hook. An agent whose hook is slow
+or never writes reads never-turned for longer, so its lines are watched too; a recall of the same words within 90 s
+could then be pressed. Bounded by the 100 s life and the whole-line rule.

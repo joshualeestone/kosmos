@@ -1381,7 +1381,7 @@ async function pressRememberedNow(target, card, wide = false) {
       return 'sent';
     }
     /* Only a box read still holding only ours starts the day again; 'unread' (the screen changed) and 'other' do not. */
-    if (outcome === 'unsent' && mine) rememberUnsent(target, { ...still, at: Date.now() });
+    if (outcome === 'unsent' && mine) rememberUnsent(target, still.sentWatch ? still : { ...still, at: Date.now() });   // kosmos#9398 review 1: a watch keeps its life
     return 'unsent';
   } finally {
     if (deliveryQueues.get(target) === mark) deliveryQueues.delete(target);
@@ -2771,11 +2771,15 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
          all of it ours): press Enter on it once, watch the box empty (as after any Enter), and then type this line as
          usual, so the two go in order and never as one. If it does not empty, the text is still there and this line is
          refused with the sentence that says so. Anything else in the box is never submitted. */
-      const kept = recallUnsent(target);
+      let kept = recallUnsent(target);
+      /* kosmos#9398 slice 2 review 1: a watched line whose agent has since taken a turn went; text like it in the box now
+         is the person's (an up-arrow recall, a prompt Esc put back), never pressed. */
+      if (kept && kept.sentWatch && !neverTurned(kept.name)) { forgetUnsent(target); kept = null; }
       const earlier = kept ? kept.wire : null;
+      const exactly = !!(kept && kept.sentWatch);   // review 1: a watched line is pressed only when the box shows all of it
       /* kosmos#6436: the earlier line passes the gates as a line of its own: a bare command let through in quiet hours or
          on a paused swarm must not carry a work line in ahead of it. */
-      const shows = !!earlier && rememberedShows(box.text, kept, false, box.rows);   // the cheap look first
+      const shows = !!earlier && rememberedShows(box.text, kept, exactly, box.rows);   // the cheap look first
       let earlierGated = false;
       if (shows) { try { earlierGated = typingGate(sessionName, earlier, roster, '', '', at).ok === true; } catch { earlierGated = false; } }
       if (shows && earlierGated && verifyAtSend(allowed.card).ok) {
@@ -2795,10 +2799,11 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
            refused below, as before. It keeps its id and number, so its own retries (kosmos#6436) still know it.
            Known gap (review 3): if the Enter did take and the box only emptied later, no follow-up row is written; an
            empty box later cannot say whether it was sent or cleared by hand. */
-        if (!earlierSubmitted && box.ok && rememberedShows(box.text, kept, false, box.rows)) {
-          /* Still there: a full record's day runs from now; a light record keeps its time and its one retry. */
+        if (!earlierSubmitted && box.ok && rememberedShows(box.text, kept, exactly, box.rows)) {
+          /* Still there: a full record's day runs from now; a light record keeps its time and its one retry. A watched
+             line (kosmos#9398) keeps its time and its own looks: none are added here. */
           rememberUnsent(target, kept.light ? kept : { ...kept, at: Date.now() });
-          scheduleUnsentRetries(target, allowed.card, kept.light ? UNSENT_RETRY_MS.slice(0, 1) : kept.mixed ? UNSENT_RETRY_MS.slice(1) : UNSENT_RETRY_MS);
+          if (!kept.sentWatch) scheduleUnsentRetries(target, allowed.card, kept.light ? UNSENT_RETRY_MS.slice(0, 1) : kept.mixed ? UNSENT_RETRY_MS.slice(1) : UNSENT_RETRY_MS);
         }
       }
       /* busy (round 2): a sweep that counts its tries waits for the box rather than spend them on it. */

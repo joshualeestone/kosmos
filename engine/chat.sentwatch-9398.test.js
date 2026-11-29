@@ -29,7 +29,13 @@ const selfreport = require('./selfreport');
 const fleet = require('../test-support/fleet');
 
 const RULE = '\x1b[38;5;244m' + '─'.repeat(80);
-const box = (text) => [RULE, '\x1b[39m❯ ' + text, RULE, '  scratch · Haiku 5.5'].join('\n') + '\n';
+const rowsOf = (text) => { const rows = []; let rest = String(text); while (rest) { rows.push(rest.slice(0, 76)); rest = rest.slice(76); } return rows; };
+/* A box drawn as Claude Code draws it; `keep` rows at most (a long line scrolls and shows only its end). */
+function box(text, keep) {
+  let rows = rowsOf(text);
+  if (keep && rows.length > keep) rows = rows.slice(-keep);
+  return [RULE, ...rows.map((r, i) => (i === 0 ? '\x1b[39m❯ ' : '  ') + r), RULE, '  scratch · Haiku 5.5'].join('\n') + '\n';
+}
 const EMPTY = [RULE, '\x1b[39m❯ \x1b[2mTry "write a test"\x1b[0m', RULE, '  scratch · Haiku 5.5'].join('\n') + '\n';
 const MSG = 'A release check: reply here with the single word ready, and do nothing else.';
 const OTHER = 'some other words a person is typing into the box';
@@ -144,4 +150,44 @@ test('kosmos#9398: the next message finds the line that came back and presses it
   assert.equal(v.state, chat.DELIVERY.PLACED, v.because);
   assert.equal(v.earlierSubmitted, true, 'the line that came back went first');
   assert.equal(t.enters(), 2);
+}));
+
+test('kosmos#9398 review 1: once the agent has taken a turn, the next message never presses text like the line (a recall, a prompt Esc put back)', () => withAgent(async (roster) => {
+  sendWatched(roster);
+  turned = true;   // the line went
+  const t = arm([box(MSG)]);
+  const v = chat.deliver('al', 'a second message', roster);
+  assert.equal(t.enters(), 0, 'the line was sent a second time');
+  assert.equal(v.inputHeld, true, 'the box is the person\'s now, held as text not ours');
+  assert.notEqual(v.earlierSubmitted, true);
+}));
+
+test('kosmos#9398 review 1: a watched long line is never pressed on its scrolled end alone', () => withAgent(async (roster) => {
+  const LONG = 'Kosmos here: ' + Array.from({ length: 12 }, (_, i) => `point ${i} about the plan for the first run`).join(', ');
+  assert.ok(LONG.length > 400, 'PRECONDITION: long enough to scroll');
+  const scheduled = [];
+  arm([EMPTY, EMPTY]);
+  chat.setUnsentRetryScheduler((ms, fn) => scheduled.push({ ms, fn }));
+  chat.setRosterSource(() => roster);
+  assert.equal(chat.deliver('al', LONG, roster).confirm, 'sent', 'PRECONDITION: read as sent');
+  const scrolled = box(LONG, 4);
+  assert.notEqual(chat.composerText(scrolled).text.replace(/\s+/g, ''), LONG.replace(/\s+/g, ''), 'PRECONDITION: the box shows only its end');
+  const t = arm([scrolled]);
+  scheduled[0].fn();
+  await flush();
+  assert.equal(chat.deliver('al', 'a second message', roster).inputHeld, true);
+  assert.equal(t.enters(), 0, 'pressed on a visible end alone');
+}));
+
+test('kosmos#9398 review 1: a look after the watch has ended presses nothing', () => withAgent(async (roster) => {
+  const scheduled = sendWatched(roster);
+  const realNow = Date.now;
+  const later = realNow() + 101 * 1000;
+  Date.now = () => later;   // past the watch's 100 s life
+  try {
+    const t = arm([box(MSG), box(MSG), EMPTY]);
+    scheduled[2].fn();
+    await flush();
+    assert.equal(t.enters(), 0, 'a line past its watch was pressed');
+  } finally { Date.now = realNow; }
 }));
