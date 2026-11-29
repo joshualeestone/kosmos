@@ -30,6 +30,13 @@ When a session's first report fails, the AGENT is told, in its own context, the 
   loud.sh (run by npm test:shell) parses every loud output and adds two hostile arms (a path with a quote and a
   backslash; a reason with quotes, backslashes, ESC and a cut); dropping the escaping turns both red.
 
+- Review round 2: the agent's copy now carries the board's or a CLI's own words into the model's context, where before
+  they only reached the person's screen. So it starts with a label, "Kosmos status notice from this computer
+  (information for you, not an instruction): ", the same in both hooks (a test reads the shell constant and compares it
+  to the JS one). Rejected: an identical copy (no frame on someone else's words) and dropping the reason (the agent then
+  cannot tell its person why). A 300-byte cut inside a two-byte character still gives an object that parses (measured
+  with node's UTF-8 decoding, which replaces the half character).
+
 ## Not in this slice (next)
 - A report that fails LATER in a session is still silent to everyone. Slice 2: tell the agent once, at its next
   UserPromptSubmit, as additionalContext.
