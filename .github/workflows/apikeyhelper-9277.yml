@@ -1,0 +1,41 @@
+name: apikeyhelper-9277 (never merged)
+# kosmos#9277: does `cat '<keyfile>'` as apiKeyHelper give Claude Code its key on Windows? Probe only, on a
+# never-merge branch. Two arms: Git Bash present (the runner as it comes) and Git Bash hidden (PowerShell).
+on:
+  push:
+    branches: ['apikeyhelper-9277-never-merge']
+permissions:
+  contents: read
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [git-bash, no-git-bash]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: install Claude Code
+        shell: pwsh
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude --version
+      - name: hide Git Bash (no-git-bash arm only)
+        if: matrix.arm == 'no-git-bash'
+        shell: pwsh
+        run: |
+          Rename-Item 'C:\Program Files\Git' 'Git-hidden-9277'
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -notmatch '\\Git\\' }) -join ';'
+          "PATH=$env:PATH" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: which shells this arm has
+        shell: pwsh
+        run: |
+          foreach ($c in 'bash','git','sh','pwsh','powershell') { $w = (Get-Command $c -ErrorAction SilentlyContinue | Select-Object -First 1).Source; "$c -> $w" }
+          Test-Path 'C:\Program Files\Git\bin\bash.exe'
+      - name: probe
+        shell: pwsh
+        run: node .github/apikeyhelper-9277/probe.js ${{ matrix.arm }}
