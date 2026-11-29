@@ -304,7 +304,7 @@ function note(text) {
 function isOwn(pid) {
   let own;
   try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
-  return (own || []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
+  return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
 /* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
 const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
@@ -347,11 +347,11 @@ function* endSteps(name, opts) {
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  const said = require('./win32job').win32StepResult(r);
+  const stepResult = require('./win32job').win32StepResult(r);
   /* What taskkill said is read from BOTH streams here: its SUCCESS lines go to stdout and its ERROR lines to stderr,
      and the normalised result keeps only one of them on a failure. */
-  const both = { ok: said.ok, code: said.code, out: [r && r.stdout, r && r.stderr].filter(Boolean).join('\n') };
-  return noteEnd(found.pid, found.sessionId, finishKill(said, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
+  const both = { ok: stepResult.ok, code: stepResult.code, out: [r && r.stdout, r && r.stderr].filter(Boolean).join('\n') };
+  return noteEnd(found.pid, found.sessionId, finishKill(stepResult, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
