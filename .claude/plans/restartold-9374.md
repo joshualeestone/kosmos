@@ -85,3 +85,10 @@ check (1), no absolute-path check (1).
 - A Codex started inside the agent's tree mistaken for its own: DEFERRED. The search is breadth-first from the pane
   (the supervisor's shell), so the agent's own Codex is met before anything it starts, which sits deeper.
 - CODEX_MODEL_MIN coverage: the named weakest premise, unchanged.
+
+## Review round 5 decisions (opus)
+- WARNING, real: an account move's hold was checked before the reread (seconds), and restartAsync does not refuse a held
+  agent. beforeSteps now asks heldByMove again at the write (tested: held at the write -> no rewrite, no restart).
+- A shell job appearing between the reads is now tested (expect 'changed').
+- pinnedState checks the bin before touching the filesystem.
+- Deferred: setRunnerBin not passing accountChosen (read only by the win32 arm, where this sweep never runs).

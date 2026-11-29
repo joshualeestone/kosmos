@@ -432,6 +432,11 @@ async function legacyPassOnce(o) {
          never given a rewritten job. */
       let pointed = null;
       const beforeSteps = () => {
+        // restartAsync does not refuse an agent a move holds (the move restarts it through restartAsync itself), and the
+        // hold may have started during the reread above, so it is asked again here, at the write.
+        let heldNow = false;
+        if (typeof o.heldByMove === 'function') { try { heldNow = o.heldByMove(session) === true; } catch { heldNow = true; } }
+        if (heldNow) return { outcome: 'refused', steps: [], because: 'an account move holds it now' };
         try { pointed = typeof o.repoint === 'function' ? o.repoint(session, pin.bin) : null; } catch (err) { pointed = { ok: false, because: String((err && err.message) || err) }; }
         if (pointed && pointed.ok === true) return null;
         return { outcome: 'refused', steps: [], because: (pointed && pointed.because) || 'its launch job could not be pointed at the pinned Codex' };
@@ -456,12 +461,12 @@ function pinnedState(runners) {
   try {
     const r = runners.resolveBin('openai');
     if (!r || r.managed !== true || r.present !== true || r.stale === true || runners.installing('openai')) return null;
+    if (typeof r.bin !== 'string' || !r.bin) return null;
     const version = runners.installedVersion('openai');
     if (!version) return null;
     const named = path.join(runners.managedRoot(), 'openai');
     let real = named;
     try { real = require('node:fs').realpathSync(named); } catch { real = named; }
-    if (typeof r.bin !== 'string' || !r.bin) return null;
     return { dir: real === named ? named : [named, real], version, bin: r.bin };
   } catch { return null; }
 }

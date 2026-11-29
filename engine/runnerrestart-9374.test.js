@@ -183,6 +183,24 @@ test('a restart that never ran beforeSteps is not counted as moving the agent', 
   const { o, restarted } = opts({ restart: async (s) => { restarted.push(s); return { outcome: 'restarted' }; } });
   const acts = await twice(o);
   assert.equal(acts[0].act, 'refused');
+  assert.ok([...o.tried.values()].every((n) => n < rr.MAX_TRIES), 'tried again later');
+});
+
+test('a move that starts holding the agent during the reread stops the rewrite and the restart', async () => {
+  let asks = 0;
+  const { o, restarted, repointed } = opts({ heldByMove: () => { asks += 1; return asks > 2; } });   // free at both passes' checks, held at the write
+  const acts = await twice(o);
+  assert.deepEqual(acts, [{ session: ALPHA.sessionName, act: 'refused', because: 'an account move holds it now' }]);
+  assert.deepEqual(repointed, []);
+  assert.deepEqual(restarted, []);
+});
+
+test('a shell job that starts under the same Codex during the reread holds the restart', async () => {
+  const w = world([{ card: ALPHA }]);
+  const later = world([{ card: ALPHA, shell: true }]);   // same pids, plus a shell under the native codex
+  const { o, restarted } = opts({ panes: () => w.panes, procs: () => w.procs, reread: async () => ({ panes: later.panes, procs: later.procs }) });
+  assert.deepEqual(await twice(o), [{ session: ALPHA.sessionName, act: 'changed' }]);
+  assert.deepEqual(restarted, []);
 });
 
 test('a launch job that cannot be pointed at the pin is not restarted (the restart would bring back the same Codex)', async () => {
