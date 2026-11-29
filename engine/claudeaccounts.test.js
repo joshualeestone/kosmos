@@ -100,6 +100,12 @@ test('kosmos#9277: on this platform the helper, run through the default shell, p
   }
   const out = require('node:child_process').execSync(ca.apiKeyHelperCommand(dir), { encoding: 'utf8', cwd: SANDBOX, env });
   assert.equal(out, 'sk-ant-9277-key');
+  if (process.platform === 'win32') {
+    // CONTROL: under the same PATH, the old cat form gives no key, so this arm can tell the two forms apart.
+    const old = require('node:child_process').spawnSync(ca.apiKeyHelperCommand(dir, { platform: 'linux' }), { shell: true, encoding: 'utf8', cwd: SANDBOX, env });
+    assert.notEqual(String(old.stdout || ''), 'sk-ant-9277-key', 'the old cat form printed the key here, so this arm proves nothing');
+    assert.notEqual(old.status, 0);
+  }
 });
 
 test('kosmos#9277: rewireStaleHelper turns only the old Kosmos cat helper into the Windows form, and only on Windows', () => {
@@ -118,15 +124,19 @@ test('kosmos#9277: rewireStaleHelper turns only the old Kosmos cat helper into t
   fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: 'my-vault get claude' }));
   assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, 'my-vault get claude');
-  // The old cat of the key file under ANOTHER spelling of the folder (drive-letter case) is Kosmos's too: rewritten
-  // when this account's key file is there, and left when it is not.
-  const spelled = "cat '" + nodePath.join(dir.toUpperCase(), '.kosmos-claude-apikey') + "'";
-  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: spelled }));
-  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false }, 'no key file in this folder: left');
-  ca.storeKey(dir, 'sk-ant-9277-spelled');
+  // The old cat of THIS account's key file under another spelling of its path (case) is Kosmos's too: rewritten.
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: "cat '" + ca.keyFile(dir).toUpperCase() + "'" }));
   assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: true });
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(dir, { platform: 'win32' }));
-  // A cat of some OTHER file is the person's: left.
+  // A cat of ANOTHER account's key file is not this account's helper: left, so the account keeps the key it named.
+  const other = freshDir('rewire9277other');
+  ca.storeKey(other, 'sk-ant-9277-other');
+  ca.storeKey(dir, 'sk-ant-9277-mine');
+  const otherHelper = "cat '" + ca.keyFile(other) + "'";
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: otherHelper }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, otherHelper);
+  // A cat of some other file is the person's: left.
   fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: "cat '" + nodePath.join(dir, 'my-key.txt') + "'" }));
   assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
   // A held lock (an agent launch writing its bypass consent) is answered busy, and the file is not written.
