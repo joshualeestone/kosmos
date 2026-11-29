@@ -16,7 +16,7 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 2
+          fetch-depth: 4
       - uses: actions/setup-node@v4
         with:
           node-version: '26'
@@ -33,7 +33,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          git diff HEAD~2 HEAD~1 -- engine/usage.js | git apply -R && echo "REVERTED usage.js"
+          git diff HEAD~3 HEAD~2 -- engine/usage.js | git apply -R && echo "REVERTED usage.js"
           git diff --stat
           node --test --test-timeout=120000 engine/usage-cursor-5759.test.js > rev.log 2>&1; echo "REVERTED RUN rc=$?"
           grep -E "^ℹ (tests|pass|fail|skipped)|^✖|9397|AssertionError" rev.log | head -20
