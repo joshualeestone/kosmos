@@ -4454,6 +4454,14 @@ function freeClaim({ project, of, by, members }) {
    not checked here: each caller still checks the id is in the room it expects. Anything that is not one of these
    shapes comes back trimmed and otherwise unchanged, so the caller's own refusal still names what was wrong.
    "530 in <anything>" is m530 whatever the words say: the room is checked by the caller, not here. */
+function messageIdOf(value) {
+  const s = String(value == null ? '' : value).trim();
+  /* No '#': '#4631' is how a card is written, and a card number must not quietly name a message. */
+  // kosmos#8165 review 1: and one surrounding bracket pair, as kosmos room prints every id ("[m530]").
+  const hit = /^(?:message\s+)?(?:\[m?(\d{1,15})\]|m?(\d{1,15}))(?:\s+in\s+\S.*)?[.,;:!?]?$/i.exec(s);   // a sentence's own full stop too
+  return hit ? 'm' + String(Number(hit[1] || hit[2])) : s;   // r3: a balanced pair only
+}
+
 /* kosmos#9422: every post a row answers: the one it quotes (replyTo) and the others it cited with it (alsoAnswers), as
    message ids. For the readers that decide whether a post was answered; who is woken and what is quoted keep to replyTo. */
 function answeredIds(row) {
@@ -4461,14 +4469,6 @@ function answeredIds(row) {
   const out = typeof row.replyTo === 'string' && /^m\d+$/.test(row.replyTo) ? [row.replyTo] : [];
   if (Array.isArray(row.alsoAnswers)) for (const x of row.alsoAnswers) if (typeof x === 'string' && /^m\d+$/.test(x) && !out.includes(x)) out.push(x);
   return out;
-}
-
-function messageIdOf(value) {
-  const s = String(value == null ? '' : value).trim();
-  /* No '#': '#4631' is how a card is written, and a card number must not quietly name a message. */
-  // kosmos#8165 review 1: and one surrounding bracket pair, as kosmos room prints every id ("[m530]").
-  const hit = /^(?:message\s+)?(?:\[m?(\d{1,15})\]|m?(\d{1,15}))(?:\s+in\s+\S.*)?[.,;:!?]?$/i.exec(s);   // a sentence's own full stop too
-  return hit ? 'm' + String(Number(hit[1] || hit[2])) : s;   // r3: a balanced pair only
 }
 
 /* kosmos#5752 slice 3: an agent refused something in a project, logged as a `refused` row of that project's room,

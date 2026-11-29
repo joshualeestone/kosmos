@@ -5782,13 +5782,17 @@ function sendRoomPostAsAgent({ fromPane, sender, senderByToken, project, text, r
      the outbox drain it still falls through. The person's room route refuses one too (#3745);
      a retention change must revisit both. A proactive post (no in_reply_to) is unchanged. */
   /* kosmos#9422: --in-reply-to m12,m15 answers several posts in one reply. The first is the one it quotes, and every
-     check below is about it, as before; the others (alsoIds) must each be a post of this room, and only count it as
-     answered (messages.answeredIds). A single id is unchanged. */
+     check below is about it, as before; the others (alsoIds) must each be a post of this room, and are read only where a
+     post's answers are counted or named (messages.answeredIds), and in the fold of a retry. A single id is unchanged. */
   /* A list only when the whole value is not one citation and EVERY piece reads as a post id: "message 530 in Acme, Inc"
      (a room name may hold a comma) is one citation, as before, and "," cites nothing (the live route refuses it). */
   const pieces = typeof inReplyTo === 'string' && inReplyTo.includes(',') && !/^m\d+$/.test(messages.messageIdOf(inReplyTo))
     ? inReplyTo.split(',').map((x) => messages.messageIdOf(x.trim())) : null;
   const citedList = pieces && pieces.length > 1 && pieces.every((x) => /^m\d+$/.test(x)) ? pieces : null;
+  // A list where only some pieces are ids ("m12, banana"): say the list was the problem, not "no such post".
+  if (pieces && !citedList && pieces.some((x) => /^m\d+$/.test(x)) && citationMustResolve === true) {
+    return { state: 'could_not', because: 'to answer several posts, give only their ids after --in-reply-to, like m12,m15, so nothing was posted' };
+  }
   const citedId = messages.messageIdOf(citedList ? citedList[0] : inReplyTo);   // #4631: '530' and 'message 530' name m530 too
   let alsoIds = citedList ? [...new Set(citedList.slice(1))].filter((x) => x !== citedId) : [];
   if (alsoIds.length > ALSO_ANSWERS_MAX) {
