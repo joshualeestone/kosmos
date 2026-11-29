@@ -208,14 +208,25 @@ case "$route" in
     nm="${route#/api/agent/}"; nm="${nm%/thread}"
     if [ "$method" = POST ]; then
       if [ "${MOCK_SEND:-ok}" = refuse ]; then emit '{"error":"we could not send that"}' 500; exit 0; fi
+      # kosmos#9384: resendfail = the first send goes, a second one is refused.
+      if [ "${MOCK_SEND:-ok}" = resendfail ] && grep -qx "$nm" "${STATE}.sent" 2>/dev/null; then emit '{"error":"we could not send that"}' 500; exit 0; fi
       printf '%s\n' "$nm" >> "${STATE}.sent"
+      # kosmos#9384: unconfirmed = the board could not confirm the line left the box (a second copy could join it).
+      if [ "${MOCK_SEND:-ok}" = unconfirmed ]; then emit '{"delivery":{"state":"unconfirmed"},"recorded":true}' 200; exit 0; fi
+      # kosmos#9384 review 1: resendheld = the first send is placed, a second one is answered 200 but held.
+      if [ "${MOCK_SEND:-ok}" = resendheld ] && [ "$(grep -cx "$nm" "${STATE}.sent")" -ge 2 ]; then emit '{"delivery":{"state":"could_not","held":true},"recorded":true}' 200; exit 0; fi
       emit '{"delivery":{"state":"placed"},"recorded":true}' 200
     else
       msgs=""
       if grep -qx "$nm" "${STATE}.sent" 2>/dev/null; then
         now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         msgs="{\"at\":\"$now\",\"text\":\"A release check: reply ready.\",\"from\":null}"
-        case "${MOCK_REPLY:-ready}" in
+        reply="${MOCK_REPLY:-ready}"
+        # kosmos#9384 (#9398): afterresend = the first placed message never reached the agent; it answers the second.
+        if [ "$reply" = afterresend ]; then
+          if [ "$(grep -cx "$nm" "${STATE}.sent" 2>/dev/null)" -ge 2 ]; then reply=ready; else reply=none; fi
+        fi
+        case "$reply" in
           none) ;;
           other) msgs="$msgs,{\"at\":\"$now\",\"text\":\"ready\",\"from\":\"someone-else\"}" ;;
           # The real thread adds a kind:"question" row FROM the agent while it waits on a prompt: not an answer. Dated, as a
@@ -403,14 +414,16 @@ run_case() {
   # kosmos#5849: the caller's own values for these are cleared before the case's are applied, or a case inherits an
   # exported scenario and goes red with nothing naming why. The "CALLER exports" case below is the control for this
   # list: the caller exports every name on it.
-  outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_WORLD \
+  outp="$(env -u KOSMOS_HOME -u KOSMOS_AGENT_REPLY_TIMEOUT -u KOSMOS_AGENT_RESEND_AFTER -u KOSMOS_WORLD \
     -u MOCK_ACCOUNTS -u MOCK_AGENT_STATE -u MOCK_CREATE -u MOCK_PREEXISTING -u MOCK_REPLY -u MOCK_SEND -u MOCK_REMOVE -u MOCK_STATUS_AFTER_RM -u MOCK_LEFTOVER -u MOCK_LEFTOVER_TYPED -u MOCK_LABEL_SUFFIX -u MOCK_SHOWN -u MOCK_WRITE_HOME -u MOCK_PLAN -u MOCK_NO_FILES -u MOCK_SEQ -u MOCK_SEQ_GET -u MOCK_SEQ_ENFORCE \
     AGENT_WORKFORCE_LAUNCH="$root/LaunchAgents" AGENT_WORKFORCE_WORKERS="$root/workers" AGENT_WORKFORCE_DATA="$root/data" \
     `# #7086: before "$@", so a case's own value wins (env keeps the last one)` \
     KOSMOS_AOC_LOST_TRIES=3 KOSMOS_AOC_LOST_GAP=0 \
+    `# kosmos#9384: a second send 2 s into a 3 s wait (usually met by a case with no answer); a case's own values win` \
+    KOSMOS_AGENT_RESEND_AFTER=2 KOSMOS_AGENT_REPLY_TIMEOUT=3 \
     "$@" MOCK_STATE="$state" KOSMOS_AOC_CURL="$FIXDIR/fakeboard" \
     KOSMOS_STORE_ROOT="$root" KOSMOS_PORT=19999 \
-    KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=4 KOSMOS_AGENT_REPLY_TIMEOUT=3 \
+    KOSMOS_AGENT_ONLINE_POLL_INT=1 KOSMOS_AGENT_ONLINE_TIMEOUT=4 \
     bash "$CHECK" 2>&1)"
   rc=$?
   # kosmos#6906: every agent the check created is removed, whatever the verdict (a failed removal is said, and
@@ -472,6 +485,15 @@ run_case "an answer from ANOTHER name does not count -> cannot-tell (2)" 2 --exp
 run_case "first message refused -> cannot-tell (2)" 2 --expect "could not send" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_SEND=refuse
 run_case "a question row FROM the agent is not an answer -> cannot-tell (2)" 2 --expect "did not answer its first message" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=question
 run_case "an agent row from BEFORE the send is not an answer -> cannot-tell (2)" 2 --expect "did not answer its first message" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=old
+# kosmos#9384 (#9398): a placed first message that never reached the agent is sent once more; an answer to that passes,
+# with a WARNING naming the loss. The control (no resend inside the wait) shows the resend is what passes it.
+run_case "#9384: a placed first message lost, the second answered -> PASS (0) with a WARNING" 0 --expect "answered only after its first message was sent again" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend KOSMOS_AGENT_RESEND_AFTER=1 KOSMOS_AGENT_REPLY_TIMEOUT=8
+run_case "#9384 control: the same loss with no resend inside the wait -> cannot-tell (2)" 2 --expect "did not answer its first message" --reject "once more" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend KOSMOS_AGENT_RESEND_AFTER=9
+run_case "#9384: an UNCONFIRMED first message is never sent again -> cannot-tell (2)" 2 --expect "the board says: unconfirmed" --reject "once more" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend MOCK_SEND=unconfirmed KOSMOS_AGENT_RESEND_AFTER=1
+run_case "#9384: a resend the board refuses is said, and no answer stays cannot-tell (2)" 2 --expect "sending it once more failed" --reject "answered only after" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend MOCK_SEND=resendfail KOSMOS_AGENT_RESEND_AFTER=1
+run_case "#9384 review 1: a second send answered 200 but HELD is not a resend; an answer then passes with no WARNING (0)" 0 --expect "sending it once more did not go (the board says: held)" --reject "answered only after" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend MOCK_SEND=resendheld KOSMOS_AGENT_RESEND_AFTER=1 KOSMOS_AGENT_REPLY_TIMEOUT=8
+run_case "#9384 review 1: KOSMOS_AGENT_RESEND_AFTER=0 turns the second send off -> cannot-tell (2)" 2 --expect "did not answer its first message" --reject "a second send" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_REPLY=afterresend KOSMOS_AGENT_RESEND_AFTER=0
+run_case "#9384: an answer to the first message prints the verdict and no resend (0)" 0 --expect "the board says: placed" --reject "sent once more" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle KOSMOS_AGENT_RESEND_AFTER=1
 run_case "a create whose answer is lost is still removed (2)" 2 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=idle MOCK_CREATE=lost
 run_case "waiting on a usage limit -> cannot-tell (2), not a refusal" 2 --expect "usage or rate limit" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-other
 run_case "waiting on ANOTHER first-run question -> do-not-promote (1)" 1 --expect "first-run wedge" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=needs-you-firstrun
@@ -530,7 +552,7 @@ run_case "a made agent with nothing left on disk is a warning (0)" 0 --expect "f
 # kosmos#5849 control: the CALLER exports every fixture variable and a broken home; a case that names no scenario
 # still gets the default one, both agents online and answering.
 mkdir -p "$FIXDIR/badhome/runtime/bin"; printf '#!/bin/sh\nexit 0\n' > "$FIXDIR/badhome/runtime/bin/node"; chmod +x "$FIXDIR/badhome/runtime/bin/node"
-KOSMOS_HOME="$FIXDIR/badhome" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=auth MOCK_CREATE=refuse400 MOCK_PREEXISTING=5 MOCK_REPLY=none MOCK_SEND=refuse MOCK_REMOVE=fail MOCK_LEFTOVER=running MOCK_LEFTOVER_TYPED=1 MOCK_LABEL_SUFFIX=+x MOCK_SHOWN=Leaked MOCK_WRITE_HOME=1 MOCK_PLAN=fail MOCK_NO_FILES=1 KOSMOS_AGENT_REPLY_TIMEOUT=0 \
+KOSMOS_HOME="$FIXDIR/badhome" MOCK_ACCOUNTS=no-openai MOCK_AGENT_STATE=auth MOCK_CREATE=refuse400 MOCK_PREEXISTING=5 MOCK_REPLY=none MOCK_SEND=refuse MOCK_REMOVE=fail MOCK_LEFTOVER=running MOCK_LEFTOVER_TYPED=1 MOCK_LABEL_SUFFIX=+x MOCK_SHOWN=Leaked MOCK_WRITE_HOME=1 MOCK_PLAN=fail MOCK_NO_FILES=1 KOSMOS_AGENT_REPLY_TIMEOUT=0 KOSMOS_AGENT_RESEND_AFTER=0 \
   run_case "default scenario, the CALLER exports a broken home and every fixture variable -> still both online, and cleared" 0 --expect "cleared 'verify2129-claude-"
 run_case "unreadable /api/status (200, no agent list) -> FAIL CLOSED" 2 --expect "cannot count the fleet" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=status-garbage
 run_case "Claude ONLINE, OpenAI WEDGED -> PARTIAL (3, surface not auto-hold)" 3 --expect "PARTIAL" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=claude-ok-openai-wedge
