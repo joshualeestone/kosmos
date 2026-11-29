@@ -2271,9 +2271,12 @@ const LOOK_PAGES = 5;
 const LOOK_PAGE = 20;   // the service pages a thread at most 20
 const LOOK_CAP = 1024 * 1024;
 const LOOK_CURSOR_RE = /^[A-Za-z0-9_=.-]{1,200}$/;
-/* Review 9: whether an unconfirmed comment will still be looked for, from its record (raw, or as commentRecords gives it):
-   not marked as one this board cannot look for, not past its week, not out of tries, and with a sending account known
-   (canLook, when given). The board's row and the take-back, edit and removal refusals promise a look only then. */
+/* Review 9: whether an unconfirmed comment will still be looked for, from its record AS commentRecords GIVES IT (not the
+   raw stored record: on a raw one the no-sending-account case is missing, since the sweep skips such a record without
+   marking it, so a raw record could promise a look that never comes; kosmos#8903): not marked as one this board cannot
+   look for, not past its week, not out of tries, and not one with no sending account (canLook false; null, unknown
+   because keys.json could not be read, still counts). The board's row and the take-back, edit and removal refusals
+   promise a look only then. Every caller passes commentRecords()'s record. */
 function commentStillLooked(r) {
   if (!r) return false;
   if (!endpointAllowed()) return false;   // review 11: the sweep never looks while the address is one it does not send to
