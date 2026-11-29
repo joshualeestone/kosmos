@@ -1923,9 +1923,10 @@ kosmos_note_beside_run() {
   # half-made (it would remove it with the line still to come).
   # The name from mktemp, not $$.$RANDOM: $$ is the PARENT's pid in a ( ) & subshell, so twenty writer subshells shared
   # it, and two could choose the same name and the second mv overwrote the first's line (299 of 300, measured).
-  # kosmos#9362: and a writer WITHOUT the lock never writes the log. A failed mktemp (on a loaded runner, the fork for
-  # its $( ) alone can fail) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
-  # line from the log with no pending copy anywhere: a true loss. The fallback name is made with no fork (BASHPID and
+  # kosmos#9362: and a writer WITHOUT the lock never writes the log. A mktemp that failed and returned (a full disk,
+  # too many open files) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
+  # line from the log with no pending copy anywhere: a true loss. (A failed FORK does not return: bash retries it and
+  # then ends the writer's shell, measured on bash 3.2 and 5.3, so that writer's later lines are never written at all.) The fallback name is made with no fork (BASHPID and
   # RANDOM are the shell's own; bash 3.2 has no BASHPID, and then $$, the parent's pid in a ( ) & writer, so the two
   # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met.
   local out="$f"
@@ -1936,9 +1937,9 @@ kosmos_note_beside_run() {
   # The pending name keeps mktemp's unique suffix, and mv -n never replaces another writer's file.
   # Review 3: every step || true: a fold that took this temp file first (it is past 60 s on a stalled writer) made mv
   # fail, and under the caller's errexit that ended the caller. The line is in the log already then.
-  # kosmos#9362: an mv that fails with the temp file still there (a fork failing, a name already taken) leaves it where it
-  # is: the next lock holder folds a pending-tmp file past 60 s. It used to append it to the log unlocked (the same loss
-  # as above); until it is folded, the reader does not see that one line.
+  # kosmos#9362: an mv that fails with the temp file still there (a name already taken, a full disk) leaves it where it
+  # is: the next lock holder folds a pending-tmp file past 60 s, and the reader reads pending-tmp files meanwhile. It
+  # used to append it to the log unlocked (the same loss as above).
   [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; true; }
   if [ "$got" = 1 ]; then
     local pf
@@ -2009,8 +2010,9 @@ kosmos_beside_runs_since() {
   # Review: three reads in turn, each glob expanded after the one before was read (one cat expanded both first, so a
   # claim between the expansion and the read hid the line).
   # kosmos#9362: and the pending-tmp files, first: a writer whose rename failed leaves its line there until a fold past
-  # 60 s. Each holds one printf'd line, so a read part way through a write sees all of it or none, and a line read twice
-  # (folded meanwhile) is harmless to this order-independent awk.
+  # 60 s. Each holds a writer's printf'd line (two, in the rare case two writers met on one fallback name); a short line
+  # is one write, so a read during it sees all of it or none (a short write on a full disk could cut an epoch short,
+  # which reads as an older time). A line read twice (folded meanwhile) is harmless to this order-independent awk.
   { { cat "$f".pending-tmp.* 2>/dev/null || true; }; { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk -v t0="$t0" -v now="$now" -v omax="$omax" '
     # Review 3: ORDER-INDEPENDENT (folded lines arrive in any order): the newest start and the largest end per id; a run
     # has ended only if that end is at or after that start. Epochs more than a day ahead are malformed and skipped.

@@ -1517,23 +1517,25 @@ KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end ci-a
 # which load reaches) writes a pending file, which the last locked write below folds in.
 : > "$MB/beside-runs.log"; for _i in $(seq 1 490); do echo "E pad$_i 1" >> "$MB/beside-runs.log"; done
 bwp=""; for _w in $(seq 1 20); do ( for _j in $(seq 1 15); do KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end "w${_w}x${_j}"; done ) & bwp="$bwp $!"; done
-for _p in $bwp; do wait "$_p"; done   # the writers only: a bare wait would also wait for this file's hour-long stand-ins
+# kosmos#9362: each writer's exit, so a failure can tell a writer that DIED (a failed fork ends a bash shell: its later
+# lines are never written) from a line the lock lost.
+dead9139=""; _n=0; for _p in $bwp; do _n=$((_n + 1)); wait "$_p" || dead9139="$dead9139 w$_n(rc $?)"; done   # the writers only: a bare wait would also wait for this file's hour-long stand-ins
 # Review 1 (besidefix): a writer that gave up near the end left its line pending, not lost; a last locked write folds it
 # before counting, so a give-up under load cannot read as a loss here.
 KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-before-count
 # kosmos#9362 review 1: distinct writer ids, so a line folded twice cannot hide a line lost.
 nl9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; nw9139="$(awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }' "$MB/beside-runs.log")"
 # kosmos#9362 (CI 11-29 04:12 UTC: 298 of 300, not reproduced in 100 runs on ubuntu-latest, 50 of them with every CPU
-# busy): the reader (kosmos_beside_runs_since) reads the log AND the pending and folding files, so a line still pending
-# is not lost to it. Count the writer ids it would see, and on a failure say where each line is and what was left, so
+# busy): the reader (kosmos_beside_runs_since) reads the log AND the pending-tmp, pending and folding files, so a line
+# still pending is not lost to it. Count the writer ids it would see, and on a failure say where each line is and what was left, so
 # the next failure names what kind of red it is (lost, still pending, or a lock left standing) instead of a number.
-nr9139="$(cat "$MB/beside-runs.log" "$MB"/beside-runs.log.pending.* "$MB"/beside-runs.log.folding.* 2>/dev/null | awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ && $3 ~ /^[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }')"
+nr9139="$(cat "$MB/beside-runs.log" "$MB"/beside-runs.log.pending-tmp.* "$MB"/beside-runs.log.pending.* "$MB"/beside-runs.log.folding.* 2>/dev/null | awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ && $3 ~ /^[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }')"
 if [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; then
   pass "#9139 twenty writers at once lose no line across the trim"
 else
   m9139=""; for _w in $(seq 1 20); do for _j in $(seq 1 15); do grep -q "^E w${_w}x${_j} " "$MB/beside-runs.log" || m9139="$m9139 w${_w}x${_j}"; done; done
   left9139="$(cd "$MB" && for _f in beside-runs.log?*; do [ -e "$_f" ] || continue; if [ -d "$_f" ]; then printf '%s(dir, pid %s) ' "$_f" "$(cat "$_f/pid" 2>/dev/null)"; else printf '%s(%s) ' "$_f" "$(wc -l < "$_f" 2>/dev/null | tr -d ' ')"; fi; done)"
-  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader; not in the log:${m9139:- none}; left beside it: ${left9139:-nothing})"
+  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader; not in the log:${m9139:- none}; writers that died:${dead9139:- none}; left beside it: ${left9139:-nothing})"
 fi
 [ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the first twenty-writer run" || fail "#9300 a break dir was left after the first twenty-writer run"; rm -rf "$MB/beside-runs.log.lock.break"
 # #9139 follow-up (CI 11-26 19:06 UTC lost 1 of 300 above): a writer that cannot get the lock gives up after a COUNT of

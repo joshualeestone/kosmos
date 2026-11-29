@@ -10,13 +10,21 @@ so it can be explained from the log rather than reproduced.
 - Not reproduced: the arm's scenario 100 times on ubuntu-latest (probe branch besidelose-9362-never-merge, run
   46224517427): 50 idle, 50 with two busy loops per CPU. 0 lines lost in either. Also 3 runs on this Mac: 0 lost.
 
-## The loss path (review 1, then measured)
-A writer that gave up the lock wrote to the LOG itself, unlocked, in two cases: its `$(mktemp ...)` failed (a fork
-failing under load is enough), or its `mv -n` into a pending name failed with the temp file still there (it then did
-`cat "$out" >> "$f"`). Either append can land between a lock holder's trim reading the log (awk) and its
-`mv -f "$tf" "$f"`, and the line is then in no file at all: a true loss. That fits a loaded CI runner, and fits why a
-CPU-only load probe did not reproduce it (no fork failures there). Measured against main's lib with mktemp and mv made
-to fail (shell functions in a subshell): both append to the log while another holds the lock (1 line each).
+## Cause: NOT found. What was ruled out, and how
+- Not current-code drift: the failing run tested main's cut-guard files exactly.
+- Not CPU load: 100 runs on ubuntu-latest, half with two busy loops per CPU, lost nothing.
+- Not a failed fork: bash prints "fork: retry ... Resource temporarily unavailable" when one fails, and the failing
+  job's log has no such line. And a failed fork does not return to the fallbacks at all: measured on bash 3.2 (this
+  Mac) and 5.3 (ubuntu-latest, probe run on besidelose-9362-never-merge), bash retries for about 15 s and then ENDS the
+  shell, so a writer that hit one would die with its later lines unwritten (no "caught", no line after it ran).
+- Not #9310: it can only stop a break, never cause a wrong one.
+
+## What was a real loss path, and is closed here (review 1)
+A writer that gave up the lock wrote to the LOG itself, unlocked, when its mktemp failed and returned, or when its
+`mv -n` into a pending name failed with the temp file still there (`cat "$out" >> "$f"`). A full disk or too many open
+files does that (not a fork failure, see above). Such an append can land between a holder's trim reading the log and
+its `mv -f "$tf" "$f"`, and the line is then in no file at all. Measured against main's lib with mktemp and mv made to
+fail (shell functions): both append to the log while another holds the lock. It is not shown to be what happened on CI.
 
 ## The fix
 - A writer without the lock never writes the log. A failed mktemp falls back to a pending-tmp name made with no fork
@@ -31,8 +39,9 @@ to fail (shell functions in a subshell): both append to the log while another ho
 
 ## The arm itself (review 1)
 The twenty-writer arm counts distinct writer ids (a line folded twice cannot hide one lost), and on a failure says how
-many the reader would see (log, pending and folding files, numeric epochs only, as the reader reads them), which ids
-are missing from the log, and every file left beside it (a dir with its pid).
+many the reader would see (log, pending-tmp, pending and folding files, numeric epochs only), which ids are missing from
+the log, which writers died (their exit status: a writer that died, by a failed fork or a kill, explains missing tail
+lines without any lock fault), and every file left beside it (a dir with its pid).
 
 ## Still possible, not changed (review 1)
 - A clock step forward of more than 300 s while a holder holds the lock makes the lock stale by its age ceiling, whatever
@@ -44,5 +53,7 @@ are missing from the log, and every file left beside it (a dir with its pid).
   twice under the break lock).
 
 ## Weakest premise
-That the CI loss was this path (a fork failing at the give-up). It is the only true-loss path found; the clock-step
-path is the other candidate. If the arm goes red again with this fix in, its failure line says which.
+That the next red will be explained by its own failure line: the CI loss is unexplained, so this change closes one real
+loss path and makes the next red say whether a writer died, a line is still pending, a lock was left standing, or a
+live writer's line is gone from every file (that last one would be a lock fault still to find). The card waits for it
+(needs-event).
