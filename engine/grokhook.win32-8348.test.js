@@ -69,7 +69,12 @@ function run(sh, command, payload, port) {
   });
 }
 
-test('the win32 hook file runs the bridge on a Grok edit under every Windows shell grok picks, as far as the keep', { skip: WIN ? false : 'needs Windows shells' }, async () => {
+/* The command carries node and the bridge unquoted, so a path outside the allowlist is refused by design (a node under
+   "Program Files", an 8.3 `~`). Such a box cannot run this; say so rather than fail on the box, not the change. */
+const UNSAFE_HERE = WIN && [process.execPath, BRIDGE].some((p) => settings.unsafeForCommand(p, 'win32'))
+  && 'this node or checkout path cannot ride unquoted in a Windows hook command (groksettings.unsafeForCommand)';
+
+test('the win32 hook file runs the bridge on a Grok edit under every Windows shell grok picks, as far as the keep', { skip: WIN ? UNSAFE_HERE : 'needs Windows shells' }, async () => {
   const home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-grokhook-8348-')));
   const file = path.join(home, 'hooks', 'kosmos-report-bridge.json');
   const r = settings.ensurePrepared(file, BRIDGE);
@@ -83,7 +88,9 @@ test('the win32 hook file runs the bridge on a Grok edit under every Windows she
   fs.mkdirSync(work);
   const board = await stubBoard();
   try {
-    for (const sh of shells()) {
+    const list = shells();
+    assert.ok(list.some((sh) => sh.name === 'cmd') && list.some((sh) => sh.name === 'powershell.exe'), 'cmd and powershell.exe are always tried');
+    for (const sh of list) {
       // An edit grok sends with a path relative to its folder: the board is asked to keep the absolute one.
       board.seen.length = 0;
       const edit = { hook_event_name: 'PreToolUse', tool_name: 'search_replace', cwd: work, session_id: 's1',

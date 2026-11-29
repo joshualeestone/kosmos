@@ -216,7 +216,12 @@ test('turnEnv grok: GROK_HOME always named, claude hooks off, a key account gets
   assert.equal(d.GROK_HOME, path.join(root, 'default'), 'the default account is exported as GROK_HOME, as on the Mac');
 });
 
-test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, back in the home it runs on', () => {
+// On Windows the hook command carries this node unquoted, so a node path outside the allowlist (a space, an 8.3 `~`)
+// is refused by design and the file is never written: say so rather than fail on the box, not the change.
+const NODE_UNSAFE_HERE = process.platform === 'win32' && require('./groksettings').unsafeForCommand(process.execPath, 'win32')
+  && 'this node path cannot ride unquoted in a Windows hook command (groksettings.unsafeForCommand)';
+
+test('kosmos#8348: a grok turn puts Kosmos\'s hook file, edit hook included, back in the home it runs on', { skip: NODE_UNSAFE_HERE }, () => {
   // The real path: on a GitHub Windows runner the temp folder is an 8.3 short name (RUNNER~1), and the win32 hook
   // command refuses a `~` (groksettings.unsafeForCommand), so the bridge must be named by its long path.
   const root = path.join(fs.realpathSync.native(SANDBOX), 'xhook');
