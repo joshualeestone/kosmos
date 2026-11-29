@@ -108,8 +108,8 @@ async function standing(agentKey) {
   const startedAt = Date.now();
   /* kosmos#9358: first with the stored token, outside the community chain (communitysend.readAsStored), so a send pass
      cannot hold the read. Its answer is used whatever it is, so a read asks the service once, with one exception: a 401
-     (the stored token is out of date) goes the usual way, which tries the stored token again and then logs in, so the
-     service sees up to three requests then, as a stale token always cost on that way. A read that sent nothing (no token
+     (the stored token is out of date) goes the usual way, which tries the stored token again and then logs in, so a
+     stale token costs four requests in all (three reads and a login), and that way waits for the chain as before. A read that sent nothing (no token
      yet, and the refusals the usual way words) goes the usual way too. The usual way counts its budget and its wait
      from the start, so the two together still answer inside the CLI's 30 s. The quick read's own deadline (10 s from the
      start) must stay above one request's timeout (timeoutMs, 5 s): at or below it the quick read sends nothing and

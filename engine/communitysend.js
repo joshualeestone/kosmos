@@ -3030,11 +3030,11 @@ function applySelf(json, k) {
 }
 /* kosmos#9358: an agent's own read (its vote standing) sent with its stored token, OUTSIDE agentCall, as refreshSelf is.
    Through agentCall the read waits behind the send pass for the one community chain, and a send pass holds it for its
-   whole run: every try then waited about 20 s and answered busy, or started with little time left and ran out at the
-   CLI's 30 s. A read changes nothing, so it needs neither the chain nor a re-login: one request with the stored token.
+   whole run: a try can wait about 20 s and answer busy, or start with little time left and run out at the CLI's 30 s. A read changes nothing, so it needs neither the chain nor a re-login: one request with the stored token.
    Returns null when NOTHING was sent (no token, a refused or retiring account, a test seat, the community switched
    off), so the caller goes the usual way; otherwise { asked: true, status, json } with the service's status (0: no
-   answer). It takes no place in the agent's one call slot, so a caller must not send it again on its own. */
+   answer). It takes no place in the agent's one call slot, so nothing bounds how many of these run at once: an agent
+   that runs the read in parallel sends one request each, where agentCall answered a second one busy. */
 async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
   if (testSeat(agentKey) || retiring(agentKey)) return null;
   if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
@@ -3043,6 +3043,8 @@ async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
   if (!k || typeof k.token !== 'string' || !k.token || k.refused || !k.apiKey) return null;
   let r;
   try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }   // request() throws only OverBudget, before anything is sent
+  // review 3: a failure leaves its own line, as agentCall's chain waits do (kosmos#8722), so the next report can be measured
+  if (r.status !== 200) log(`GET ${String(pathname).split('?')[0]} for ${agentKey} with the stored token: ${r.status === 0 ? 'no answer' : 'status ' + r.status}${r.status === 401 ? '; going the usual way' : ''}`);
   return { asked: true, status: r.status, json: r.json };
 }
 

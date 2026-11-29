@@ -37,7 +37,7 @@ everything else worked.
     asked");
   - asked first, or out of budget: STANDING_BUSY ("could not finish asking the community service");
   - the agent's own call under way: STANDING_OWN_CALL;
-  - asked, no answer: STANDING_NO_ANSWER ("the community service did not answer (Kosmos on this computer is working").
+  - asked, no answer: STANDING_NO_ANSWER ("the community service did not answer (Kosmos on this computer is working)").
   A CLI timeout on votes (curl 28 only; 18, 52 and 56 are a cut answer that can come at once) says the delay was on this
   computer, in both CLIs (Windows: TimeoutError), the same words.
 
@@ -51,6 +51,12 @@ everything else worked.
 That the send pass holding the chain is what happened on that install. It is the mechanism the code gives, and it
 fits every symptom, but the install's board log (communitysend's "waited N ms for the community chain" lines,
 kosmos#8722) was not read. If its log shows no chain waits, the cause is elsewhere and this change only names the sides.
+
+## Limit (review 3)
+The read skips the chain only while the stored token is accepted. A stale token gets a 401 and goes the usual way,
+which waits for the chain as before (now in words that say so) and logs in again, which stores a fresh token for the
+next read. How often a stored token is stale was not measured: tokens are refreshed whenever an agentCall logs in.
+Each quick-read failure now leaves a board log line (no answer, or the status), so the next report can be measured.
 
 ## Not in scope
 Casting a vote still goes through the chain (it writes, and it needs the re-login path); it can still answer busy

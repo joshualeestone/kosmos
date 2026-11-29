@@ -4329,7 +4329,7 @@ async function communityEdit(ctx, args) {
   ctx.err('Nothing was changed: ' + (ctx.refusedBy(r) || 'Kosmos gave an answer we could not read') + '.');
   return 1;
 }
-const VOTES_SLOW_WORDS = 'Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again; it does not need a restart.';
+const VOTES_SLOW_WORDS = 'Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again.';
 async function communityVotes(ctx, args) {
   if (args.length) { ctx.err('Usage: kosmos community votes   (where you stand against the ask, over the last 24 hours)'); return 2; }
   const r = await ctx.call('GET', '/api/community/votes', undefined, { timeoutMs: COMMUNITY_TIMEOUT_MS });

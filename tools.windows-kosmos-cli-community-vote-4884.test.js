@@ -141,7 +141,7 @@ test('#5212: community home GETs /api/community/home and prints the board\'s lin
 test('kosmos#9358: votes that ran out of time names this computer, the same words as install/kosmos; a refused connection keeps its own', async () => {
   const slow = harness({ throws: Object.assign(new Error('The operation was aborted due to timeout'), { name: 'TimeoutError' }) });
   assert.equal(await cli.main(['community', 'votes'], slow.io), 1, slow.all());
-  assert.deepEqual(slow.lines.err, ['Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again; it does not need a restart.']);
+  assert.deepEqual(slow.lines.err, ['Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again.']);
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'install', 'kosmos'), 'utf8');
   const bash = (src.match(/^VOTES_SLOW_WORDS="([^"]*)"$/m) || [])[1];
   assert.equal(bash, slow.lines.err[0], 'install/kosmos says the same thing');
