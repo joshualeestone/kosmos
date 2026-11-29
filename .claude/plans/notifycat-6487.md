@@ -20,8 +20,8 @@ names, their on/off defaults and their How often, which were prose nobody checke
   engine.reachable.test.js passes without a triage entry (routeFor has its own module's caller), so none was added.
 - No cross-repo test: CI in either repo cannot read the other. Stated in the doc. A follow-up could have the
   coordinator carry a copy of the Wording table with a test, but that is a copy too.
-- Weakest premise: the label regex over web/index.html's Settings markup. The test asserts it reads at least 5 switches,
-  and a new switch with no row fails, so a markup change that broke the regex fails rather than passing empty.
+- Weakest premise: the label regex over web/index.html's Settings markup. Since round 2 the switches it reads must equal
+  every data-kind in the section and KIND_DEFAULTS' keys, so a label it cannot parse fails rather than dropping out.
 
 ## Test
 web.phone-notify-catalog-6487.test.js 8/8; with the phonenotify tests and engine.reachable, 90/90. Mutants, each failing:
@@ -69,3 +69,10 @@ Settings switch with no row.
   stall cases are Claude agents only. Left (not in the row, optional): a stall needs the card to read idle or working, and
   a failure streak needs 3 tries with the newest within 2 hours.
 - Mutants, each failing: stall with no window; a prefixed How often cell; text in the middle of the stuck cell.
+
+## Review round 4
+- SHOULD-FIX taken: the stuck row's switch was never checked against routeFor (a "When work is ready" cell passed).
+- SHOULD-FIX taken: "Known:" named the wrong notices; only the crash notice keys on the stored form.
+- SHOULD-FIX taken: both hold-back sentences now need the other's push sent within the day AND still standing.
+- NITs taken: per-room is decided by a key that is not the agent's (a name-keyed room window is still per room); the
+  stall row cites #7212, #8951 and #7368.
