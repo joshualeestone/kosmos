@@ -285,7 +285,10 @@ function finishKill(r, pid, sessionId) {
    loss names the pid that was ended just before it. Only a DIRECT hit is refused: a stale pid naming an ancestor of
    this process would still take it down through /T, and the note is what would show that. The callers in remove.js
    keep only whether the stop worked, so the reason reaches the board log, not the person. `ownPids` and `note` are
-   seams; production reads the real ones, and writes a note only where a real taskkill may run (#1598's gate). */
+   seams; production reads the real ones, and writes a note only where a real taskkill may run (#1598's gate).
+   Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
+   that agent's stops are refused until this process restarts. A task-started board leaves when its parent goes
+   (win32orphan), so this needs a board started some other way; checking the parent is alive cannot tell a reused pid. */
 let ownPidsFn = null;
 function setOwnPids(fn) { ownPidsFn = typeof fn === 'function' ? fn : null; }
 let noteFn = null;
@@ -301,6 +304,7 @@ function isOwn(pid) {
   try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
   return (own || []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
 }
+/* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
 const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
 function refuseOwn(pid, sessionId) {
   note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
@@ -329,7 +333,7 @@ function* endSteps(name, opts) {
   if (!found.found) return { ok: true, already: true };
   if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  return noteEnd(found.pid, found.sessionId, finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId));
+  return noteEnd(found.pid, found.sessionId, finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId), Boolean(r && r.dryRun));
 }
 
 module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };

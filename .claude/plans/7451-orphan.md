@@ -20,7 +20,8 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
   reason goes to the board log. Threading the reason to the person is not done here; that half of the card's done-when
   ("a sentence the person can act on") stays open.
 - Every real end writes a note in the board log (win32-logs): the pid, the session, and whether it went; a refusal
-  says so. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run.
+  says so. Notes are written only where a real taskkill may run (#1598's gate), and not after a dry run (on both the sync and the
+  async path).
   The next loss then names the pid that was ended just before it.
 
 ## Rejected
@@ -29,6 +30,11 @@ board leaves: the run-107 shape, and only with a fresh board, as measured.
   has win32 in its name, so the Windows job selects it).
 - Checking the pid's image name with tasklist before each kill: a second process per stop, and a reused pid can be the
   same image (node). The own-pid rule is exact for the observed harm; the notes cover the rest.
+
+## Known residual
+process.ppid is the parent at start. If that parent is gone and its pid is handed to an agent, that agent's stops are
+refused until the board restarts. A task-started board leaves when its parent goes, so it needs a board started another
+way. Checking the parent is alive cannot tell a reused pid, so no check was added.
 
 ## Weakest premise
 That the board's host was the stale target. The guard is cheap and correct either way, but if the host died some other

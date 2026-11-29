@@ -92,6 +92,24 @@ test('kosmos#7451: by default the pids refused are this process and the one that
     assert.deepEqual(kills, []);
   }
 });
+test('kosmos#7451: the async stop notes a real end, and not a dry run', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const real = win32stop.endSteps('pigeonpete');
+  const step = real.next();
+  assert.deepEqual(step.value.exec.slice(0, 2), ['taskkill.exe', ['/PID', '4242', '/T', '/F']]);
+  assert.equal(real.next({ ok: true, stdout: '' }).value.ok, true);
+  assert.deepEqual(notes, ['stop: ended pid 4242 (session ' + SID + ') with its tree: gone']);
+  notes.length = 0;
+  win32stop.setAlive(() => true);
+  const dry = win32stop.endSteps('pigeonpete');
+  dry.next();
+  dry.next({ ok: true, stdout: '', dryRun: true });
+  assert.deepEqual(notes, [], 'a dry run was noted as an end');
+});
 test('kosmos#7451: a dry run ends nothing, so it notes nothing', () => {
   const notes = [];
   win32stop.setNote((t) => notes.push(t));
