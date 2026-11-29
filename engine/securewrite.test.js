@@ -1306,6 +1306,7 @@ for (const [name, opts, why] of [
     const base = `config9308-${name.replace(/ /g, '')}.json`;   // its own name: the throttle is per base name
     const file = path.join(dir, base);
     fs.writeFileSync(file, 'old config');
+    t.after(() => { for (const f of fs.readdirSync(dir)) if (f !== base) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); });
     const log = capturing(t);
     const restore = withTempAct(t, opts);
     let err = null;
@@ -1314,7 +1315,6 @@ for (const [name, opts, why] of [
     assert.equal(err && err.code, 'ERR_KOSMOS_TEMP_SWAPPED', name + ': ' + (err && err.message));
     assert.deepEqual(log.lines(), [lineFor(file, [why, why, why], 'the save was refused, the file left as it was')]);
     assert.ok(!log.lines()[0].includes(path.basename(dir)), 'the folder name reached the log');
-    for (const f of fs.readdirSync(dir)) if (f !== base) fs.rmSync(path.join(dir, f), { recursive: true, force: true });
   });
 }
 
@@ -1344,3 +1344,56 @@ test('kosmos#9308: one file logs at most once per ten minutes, and the next line
   assert.equal(lines.length, 2);
   assert.match(lines[1], /; 2 more such saves of this file since the last line \(kosmos#9308\)$/);
 });
+
+test('kosmos#9308 review 2: a line about a save that went through does not hide one about a save that failed', (t) => {
+  const file = fresh('mixed9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  let r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  securewrite.writeSecret(file, 'saved', 0o600, { atomicOnly: true }); r();
+  r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 3 });
+  assert.throws(() => securewrite.writeSecret(file, 'refused', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' }); r();
+  log.stop();
+  assert.deepEqual(log.lines().map((l) => /, and (a later attempt saved it|the save was refused)/.exec(l)[1]), ['a later attempt saved it', 'the save was refused']);
+});
+
+test('kosmos#9308 review 2: two files with one base name in two folders each get their own line', (t) => {
+  const a = fresh('twinA9308'); const b = fresh('twinB9308');
+  fs.mkdirSync(a); fs.mkdirSync(b);
+  const log = capturing(t);
+  for (const dir of [a, b]) {
+    const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+    securewrite.writeSecret(path.join(dir, 'twin9308.json'), 'x', 0o600, { atomicOnly: true }); r();
+  }
+  log.stop();
+  assert.equal(log.lines().length, 2, JSON.stringify(log.lines()));
+});
+
+test('kosmos#9308 review 2: a refusal and then a flush error logs the flush error', (t) => {
+  const file = fresh('flush9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  const realSync = fs.fsyncSync;
+  let syncs = 0;
+  fs.fsyncSync = function (fd) { syncs += 1; if (syncs === 1) throw Object.assign(new Error('planted'), { code: 'EIO' }); return realSync.call(fs, fd); };
+  t.after(() => { fs.fsyncSync = realSync; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'EIO' });
+  fs.fsyncSync = realSync; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone'], 'the save failed on a flush error (EIO)')]);
+});
+
+test('kosmos#9308 review 2: when the last attempt fails for its own reason, the line names it', (t) => {
+  const file = fresh('nospace9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 2 });
+  const realWrite = fs.writeSync;
+  let writes = 0;
+  fs.writeSync = function (...a) { writes += 1; if (writes === 1) throw Object.assign(new Error('planted'), { code: 'ENOSPC' }); return realWrite.apply(fs, a); };
+  t.after(() => { fs.writeSync = realWrite; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' });
+  fs.writeSync = realWrite; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone', 'the temp name is gone'], 'the save was refused, the file left as it was (the last attempt failed with ENOSPC)')]);
+});
+

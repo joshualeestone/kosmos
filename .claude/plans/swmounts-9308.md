@@ -20,17 +20,25 @@ nlink 1, and an empty-file swap seen everywhere.
 - Keep the rules. Nothing measured trips them on an ordinary save.
 - A save that had a temp refused logs ONE line (review 1: not one per attempt), through console.error (the board's
   stderr is its log): `securewrite: <k> temps refused for <base name> (<rule>; <rule>; ...), and <how it ended>
-  (kosmos#9308)`. The base name only, never a folder or the data. One file logs at most once per 10 minutes, and the next
-  line counts what was held back, so a mount that refuses every save cannot flood board.log or the 256-line ring the
-  diagnostics read. refuseFollowedLink returns which rule fired (`why`), and each refusal error carries it; the planted
-  (#9307) refusal too. Tested per rule (gone, not a file, two links, another file, planted), a refusal then a success,
-  and the throttle; mutating a reason, the throttle or the success line turns them red.
+  (kosmos#9308)`. The base name only, never a folder or the data; a failed save also names a flush error's code, or the
+  last attempt's own error (ENOSPC, say). Throttle (review 2): keyed by the full path (a key only, never logged) and by
+  whether the save failed, so a "saved" line cannot hide a failure and two config.json files do not share a slot; at
+  most one line per file and outcome per 10 minutes, the next line counting what was held back; entries past their
+  window are dropped once the map passes 256; a clock stepped back logs at once. refuseFollowedLink returns which rule
+  fired (`why`), and each refusal error carries it; the planted (#9307) refusal too.
+- Tests: each rule (gone, not a file, two links, another file, planted), a refusal then a success, the throttle, a saved
+  line then a failure, two same-named files, a flush error, a last attempt failing ENOSPC. Measured: mutating a reason,
+  the throttle, the success line, the flush line, the last-attempt reason, or the key (no outcome, base name only) each
+  turns a test red. Reasoned, not measured: that the board's stderr reaches board.log and its diagnostics ring.
+- Base names (review 2): review 1 read the callers' file names (fixed names, hashes, date-and-install names); none
+  carries a secret. A future caller naming a file after a secret would put it in this line; the doc says base name.
 - Not measured, named on the card (review 1 widened the list): SMB (macOS smbfs to a real NAS, where inode numbers can
   be made up), NFS, AFP and WebDAV shares (none mounted; File Sharing is off and turning it on is a security setting of
   this computer, not mine to change for a test); FUSE (no driver installed, none installed for this); File Provider
   folders such as OneDrive, Dropbox and Google Drive (none set up); Linux file systems a systemd board runs on (ext4,
   btrfs, overlayfs, Docker bind mounts, VM shares such as virtiofs and 9p); WSL's drvfs view of C:; Windows shares and
-  OneDrive on Windows; two containers sharing one folder (the route refuseFollowedLink's doc names). Every file system
+  OneDrive on Windows, and local NTFS or ReFS there; network-mounted or redirected home folders on macOS; two containers
+  sharing one folder (the route refuseFollowedLink's doc names). Every file system
   measured is a local kernel one, so "keep the rules" rests on "nothing measured trips them, and a refusal now shows in
   the log", not on evidence about the risky mounts.
 
