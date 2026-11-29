@@ -1165,7 +1165,8 @@ function resolveBin(provider, opts) {
        Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
        installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
        Codex is never touched; install() reads `managed: false` and sets nothing aside, restores nothing and writes
-       no upgrade stamp. Mac and Linux alike (both reach this loop). */
+       no upgrade stamp. So Connect's install, too, downloads the pin on such a computer rather than answering
+       "installed". Mac and Linux alike (both reach this loop). */
     if (c !== managed && plat !== 'win32') {
       const v = legacyCodexVersion(c);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };

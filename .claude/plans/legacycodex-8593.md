@@ -69,3 +69,11 @@ managed condition on `upgrading` -> 1 red.
   asserts server.js wires it, so a wrong field name cannot make the fix inert with every test green.
 - The prove window (the managed link is up while it proves, so a launch then gets the unproven copy)
   is the same window every install has; not changed here.
+
+## Review round 4 decisions
+- Connect's Install on a Mac whose own Codex is older than the pin now downloads the pin instead of
+  answering "installed" at once. Intended (it is the fix), and the same as a stale managed runner,
+  whose screen reads present while it downloads (runners.stale-codex-8593 review 3 test). Said at
+  the resolveBin comment.
+- #8593 closes when this ships and a fresh gpt-6-astra turn answers on a release build; agents
+  started on the old Codex before the pin lands are #9374.
