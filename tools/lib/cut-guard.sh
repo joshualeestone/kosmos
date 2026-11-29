@@ -1923,14 +1923,22 @@ kosmos_note_beside_run() {
   # half-made (it would remove it with the line still to come).
   # The name from mktemp, not $$.$RANDOM: $$ is the PARENT's pid in a ( ) & subshell, so twenty writer subshells shared
   # it, and two could choose the same name and the second mv overwrote the first's line (299 of 300, measured).
-  local out="$f"; [ "$got" = 1 ] || out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out="$f"
+  # kosmos#9362: and a writer WITHOUT the lock never writes the log. A failed mktemp (on a loaded runner, the fork for
+  # its $( ) alone can fail) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
+  # line from the log with no pending copy anywhere: a true loss. The fallback name is made with no fork (BASHPID and
+  # RANDOM are the shell's own), and appending (>>) to it never replaces another writer's line even if two met.
+  local out="$f"
+  if [ "$got" != 1 ]; then out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out=""; [ -n "$out" ] || out="$f.pending-tmp.${BASHPID:-$$}${RANDOM}${RANDOM}"; fi
   # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
   if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$out"; } 2>/dev/null || true
   else { printf 'E %s %s\n' "$id" "$now" >> "$out"; } 2>/dev/null || true; fi
   # The pending name keeps mktemp's unique suffix, and mv -n never replaces another writer's file.
   # Review 3: every step || true: a fold that took this temp file first (it is past 60 s on a stalled writer) made mv
   # fail, and under the caller's errexit that ended the caller. The line is in the log already then.
-  [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; [ -e "$out" ] && { { cat "$out" >> "$f"; rm -f "$out"; } 2>/dev/null || true; }; true; }
+  # kosmos#9362: an mv that fails with the temp file still there (a fork failing, a name already taken) leaves it where it
+  # is: the next lock holder folds a pending-tmp file past 60 s. It used to append it to the log unlocked (the same loss
+  # as above); until it is folded, the reader does not see that one line.
+  [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; true; }
   if [ "$got" = 1 ]; then
     local pf
     # Each pending file is CLAIMED by a rename to a name of this fold's own before it is read, so if two folds ever run

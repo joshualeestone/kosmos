@@ -10,25 +10,36 @@ so it can be explained from the log rather than reproduced.
 - Not reproduced: the arm's scenario 100 times on ubuntu-latest (probe branch besidelose-9362-never-merge, run
   46224517427): 50 idle, 50 with two busy loops per CPU. 0 lines lost in either. Also 3 runs on this Mac: 0 lost.
 
-## Reasoned, not measured
-- #9310 (a writer that backs off removes the empty break dir) cannot make a wrong break: every break still needs the
-  holder's pid to be dead (or the lock over 300 s old), judged twice under the break lock. It can only make a break
-  NOT happen. Not ruled out: that it makes break attempts more frequent, so some other window is reached more often.
-- A missing lock dir reads as age 0 (`_kosmos_beside_mtime` falls back to now), the safe direction.
-- Every write to the log is under the lock, or goes to a pending file the next lock holder folds in. The trim keeps
-  the last 400 lines, which always covers all 300 writer lines. I found no path that drops a line.
+## The loss path (review 1, then measured)
+A writer that gave up the lock wrote to the LOG itself, unlocked, in two cases: its `$(mktemp ...)` failed (a fork
+failing under load is enough), or its `mv -n` into a pending name failed with the temp file still there (it then did
+`cat "$out" >> "$f"`). Either append can land between a lock holder's trim reading the log (awk) and its
+`mv -f "$tf" "$f"`, and the line is then in no file at all: a true loss. That fits a loaded CI runner, and fits why a
+CPU-only load probe did not reproduce it (no fork failures there). Measured against main's lib with mktemp and mv made
+to fail (shell functions in a subshell): both append to the log while another holds the lock (1 line each).
 
-## The call
-The arm counted only the log, but the reader (`kosmos_beside_runs_since`) reads the log plus the pending and folding
-files. So a line still pending is not lost to anyone, and the arm reported it as lost. The arm now also counts the
-writer ids the reader sees, and on a failure it prints the ids missing from the log and every file left beside it, with
-its line count. The pass condition is unchanged (all 300 in the log): a line left pending past the final fold is still
-worth a red, but the red now says which kind it was.
+## The fix
+- A writer without the lock never writes the log. A failed mktemp falls back to a pending-tmp name made with no fork
+  (`${BASHPID:-$$}${RANDOM}${RANDOM}`, appended with >>, so two that met keep both lines), renamed into place as usual.
+- A failed rename leaves the temp file where it is; the next lock holder folds a pending-tmp file past 60 s. Until
+  then the reader does not see that one line (it reads pending and folding files, not pending-tmp).
+- Two arms: mktemp failing, and mv failing, each with the lock held by a live pid: the log stays empty and the line is
+  in a pending file (mktemp) or a pending-tmp file (mv). Both fail against main's lib.
 
-## Rejected
-- Counting the reader's view for the pass: it would hide a fold that never happened.
-- Guessing a fix to the lock without a reproduction: a change to a path nothing shows failing.
+## The arm itself (review 1)
+The twenty-writer arm counts distinct writer ids (a line folded twice cannot hide one lost), and on a failure says how
+many the reader would see (log, pending and folding files, numeric epochs only, as the reader reads them), which ids
+are missing from the log, and every file left beside it (a dir with its pid).
+
+## Still possible, not changed (review 1)
+- A clock step forward of more than 300 s while a holder holds the lock makes the lock stale by its age ceiling, whatever
+  the pid; a second holder can then race a trim. The lib names this as its stated limit.
+- A holder whose pid write fails (`sh -c` cannot fork) holds a lock with no pid that nobody may break for 300 s, and its
+  release removes nothing: later writers, the final fold included, go pending. Not a loss (the reader sees them), and the
+  arm's failure line now names the lock dir left behind.
+- #9310 can only stop a break, never cause a wrong one (every break needs a dead holder or the 300 s ceiling, judged
+  twice under the break lock).
 
 ## Weakest premise
-That the next failure will come with these lines: it happened once in many runs. The card waits for it
-(needs-event).
+That the CI loss was this path (a fork failing at the give-up). It is the only true-loss path found; the clock-step
+path is the other candidate. If the arm goes red again with this fix in, its failure line says which.
