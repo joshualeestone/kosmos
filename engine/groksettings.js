@@ -135,7 +135,7 @@ function entryIsOurs(entry) {
  * Ensure our grok report-hook file at hookFilePath wires every lifecycle event to
  * the bridge, and (#5812; kosmos#8348 on win32 too) the PreToolUse tool hook. Idempotent by content (we own the file). Returns { prepared:true,
  * changed } or { prepared:false, because } in a sentence -- never throws for an
- * expected shape, because both callers (create.js, the supervisor) fail soft: a hook file it
+ * expected shape, because every caller (create.js, the supervisor, and on Windows win32keyed.turnEnv) fails soft: a hook file it
  * could not prepare costs the agent a self-report, not its existence, which is the
  * pre-#3391 world, not a corruption.
  * `opts` ({ platform, node }) picks the command form, see commandFor; both default
