@@ -29,7 +29,8 @@ nlink 1, and an empty-file swap seen everywhere.
 - Tests: each of the six rules (gone, a link, not a file, two links, another file, planted), a refusal then a success, the throttle, a saved
   line then a failure, two same-named files, a flush error, a last attempt failing ENOSPC, a clock stepped back. Measured: mutating a reason (the link one included),
   the throttle, the success line, the flush line, the last-attempt reason, the clock-back branch, or the key (no outcome, base name only) each
-  turns a test red. Reasoned, not measured: that the board's stderr reaches board.log and its diagnostics ring.
+  turns a test red. That the board's stderr reaches board.log is measured: this Mac's board.log holds communitysend's console.error
+  lines. That the diagnostics ring carries them is reasoned from diagnostics.js, not measured.
 - Base names (review 2): review 1 read the callers' file names (fixed names, hashes, date-and-install names); none
   carries a secret. A future caller naming a file after a secret would put it in this line; the doc says base name.
 - Not measured, named on the card (review 1 widened the list): SMB (macOS smbfs to a real NAS, where inode numbers can

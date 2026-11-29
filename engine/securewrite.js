@@ -279,10 +279,14 @@ function logRefusals(file, whys, ended, failed) {
     if (seen && now >= seen.at && now - seen.at < REFUSAL_LOG_EVERY_MS) { seen.held += 1; return; }   // a clock stepped back: log
     const held = seen && seen.held ? `; ${seen.held} more such save${seen.held === 1 ? '' : 's'} of this file since the last line` : '';
     refusalLogged.set(key, { at: now, held: 0 });
-    /* A long-running board: past 256 entries, drop those past their window that hold back nothing (one still holding a
-       count keeps it for that file's next line). The map stays bounded by the files refused within one window. */
+    /* A long-running board: past 256 entries, drop those past their window that hold back nothing, and those holding a
+       count that are three windows old (that file was not refused again, so its count would never be printed). The map
+       then stays bounded by the files refused within about three windows. */
     if (refusalLogged.size > 256) {
-      for (const [k, v] of refusalLogged) if (!(now >= v.at && now - v.at < REFUSAL_LOG_EVERY_MS) && !v.held && k !== key) refusalLogged.delete(k);
+      for (const [k, v] of refusalLogged) {
+        const age = now - v.at;
+        if (k !== key && (age < 0 || age >= (v.held ? 3 : 1) * REFUSAL_LOG_EVERY_MS)) refusalLogged.delete(k);
+      }
     }
     console.error(`securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${base} (${whys.join('; ')}), and ${ended}${held} (kosmos#9308)`);
   } catch { /* best effort */ }
@@ -647,7 +651,7 @@ function writeSecret(file, data, mode, opts) {
          Attaching it there would mean reporting an error on a successful write, which
          is worse. Surfacing it needs a channel this function does not have (a warning
          on the result, or a log line), and that is a caller-shaped change rather than
-         a writer-shaped one. Not done here. */
+         a writer-shaped one. Not done here (kosmos#9308 logs a REFUSED temp only, not a fallback's reason). */
       const earlierAtomicError = lastAtomicError;   // #5434: an earlier attempt's, for the early exit below
       lastAtomicError = err;
       if (err && err.code === 'ERR_KOSMOS_TEMP_SWAPPED') { swappedAttempts += 1; firstSwap = firstSwap || err; if (err.planted) plantedAttempts += 1; refusalWhys.push(err.why || 'refused'); }
