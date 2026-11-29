@@ -1158,14 +1158,21 @@ function resolveBin(provider, opts) {
     if (c === managed && plat !== 'win32') {
       const v = installedVersion('openai', plat);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: true, overridden: false, stale: true, installedVersion: v };
+      /* A Codex the person installed that is NEWER than ours runs instead (they upgraded it past our pin). Both
+         versions must read; otherwise ours answers, as before. */
+      const theirs = candidates[candidates.length - 1];
+      if (v && theirs !== c && isRunnable(theirs)) {
+        const tv = legacyCodexVersion(theirs);
+        if (tv && olderVersion(v, tv)) return { bin: theirs, present: true, managed: false, overridden: false };
+      }
     }
     /* kosmos#8593 (measured on a board 2026-11-29): with no managed tree, a Codex the person installed answers here,
        and before this it was never stale, so the pin was never installed on a Mac that already had Codex: an agent
        switched to gpt-6-astra ran Homebrew's 0.149.1 and every turn was refused ("requires a newer version of
        Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
        installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
-       Codex is never touched; install() reads `managed: false` and does a first install, not a swap. Mac and Linux
-       alike (both reach this loop). */
+       Codex is never touched; install() reads `managed: false` and sets nothing aside, restores nothing and writes
+       no upgrade stamp. Mac and Linux alike (both reach this loop). */
     if (c !== managed && plat !== 'win32') {
       const v = legacyCodexVersion(c);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };

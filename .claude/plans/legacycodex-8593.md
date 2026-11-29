@@ -26,8 +26,11 @@ legacy Codex is never stale and the pin is never installed on a Mac that already
 - Upgrading the person's Homebrew/npm Codex: not ours.
 - Hiding gpt-6-astra from the picker: hides a model the person asked for when installing fixes it.
 - Restarting agents running the legacy Codex (runnerrestart): their tree is untouched, so they keep
-  working on the models they run; they get the pin at their next start. An agent already switched
-  to gpt-6-astra on the legacy Codex is restarted by the switch itself.
+  working on the models they run; they get the pin at their next start.
+  NOT COVERED (review 2): an agent switched to gpt-6-astra BEFORE the pin lands restarted onto the old
+  Codex, and nothing restarts it once the pin is in, so its turns stay refused until a person restarts
+  or switches it again. Left for a follow-up card because a restart costs the conversation, and only
+  agents on a model the old Codex refuses should get one.
 
 ## Weakest premise
 That a first install beside a legacy Codex meets nothing the managed-only path never met. Tested:
@@ -43,7 +46,16 @@ managed condition on `upgrading` -> 1 red.
   AGENT_WORKFORCE_RUNNER_UPGRADE_OFF brake. Said in runnerupgrade.js's header.
 - Homebrew formula layout (Cellar/codex): not added. Measured `brew info --json=v2 codex`: formulae
   is empty, only the cask exists, and the cask installs under Caskroom/codex/<version>/.
-- Agents already on gpt-6-astra with the old Codex: a model or provider switch restarts the agent
-  (measured tonight on the board: "closed its window", "asked it to start again"), so the next
-  start picks up the managed pin. Agents not switched keep their old Codex, which still runs their model.
+- Agents already on gpt-6-astra with the old Codex: a switch made AFTER the pin lands restarts the
+  agent onto it (measured tonight: "closed its window", "asked it to start again"). One made before
+  does not; see NOT COVERED above.
 - Version shape aligned with installedVersion (a platform suffix or none; a prerelease reads null).
+
+## Review round 2 decisions
+- The sweep replaces a Codex the person installed only when the board has a Codex agent of ours
+  (runnerupgrade d.codexAgents, server.js reads safeRoster with the restart sweep's test). A Mac that
+  uses Codex only outside Kosmos gets no download. No hook, or an answer that throws, is no.
+- A Codex the person installed that is NEWER than ours runs instead of ours (they upgraded past our
+  pin). Both versions must read; otherwise ours answers. A stale managed tree still upgrades first.
+- Hot-path reads (realpath plus up to two package.json reads per resolveBin when theirs answers):
+  kept uncached. The managed rung already reads its package.json per call the same way.

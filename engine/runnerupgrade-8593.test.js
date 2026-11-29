@@ -143,3 +143,29 @@ test('a throw inside the tick is warned, never thrown', async () => {
   assert.equal(await tick(), 'idle');
   assert.match(lines.join(''), /\[runner-upgrade\] boom/);
 });
+
+test('kosmos#8593: a stale Codex the person installed is replaced only when the board has a Codex agent of ours', async () => {
+  const theirs = () => {
+    const f = fake();
+    f.runners.resolveBin = () => ({ present: true, managed: false, stale: true, installedVersion: '0.149.1' });
+    return f;
+  };
+  // No hook, a hook that says no, or one that throws: nothing is installed and no try is spent.
+  for (const over of [{}, { codexAgents: () => false }, { codexAgents: () => { throw new Error('roster'); } }]) {
+    const { runners, calls } = theirs();
+    const { tick } = tickFor(runners, { platform: 'darwin', ...over });
+    assert.equal(await tick(), 'idle', JSON.stringify(Object.keys(over)));
+    assert.equal(calls.install, 0);
+  }
+  // With a Codex agent of ours, it installs.
+  const { runners, calls } = theirs();
+  const { tick } = tickFor(runners, { platform: 'darwin', codexAgents: () => true });
+  assert.equal(await tick(), 'started');
+  assert.equal(calls.install, 1);
+  // CONTROL: a stale MANAGED Codex upgrades without the hook, as before.
+  const m = fake();
+  const t2 = tickFor(m.runners, { platform: 'darwin' });
+  assert.equal(await t2.tick(), 'started');
+  assert.equal(m.calls.install, 1);
+  await settle();
+});

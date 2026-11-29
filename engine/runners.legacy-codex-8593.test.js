@@ -178,6 +178,34 @@ test('kosmos#8593 CONTROLS: theirs at the pin, newer, of unknown version, or not
   }
 });
 
+/* A managed tree at `version`, as install() leaves it (pkg/package.json, binary under binInPackage, the codex link). */
+function plantManaged(version) {
+  removeTree(DEST);
+  const bin = nodePath.join(DEST, 'pkg', PIN.binInPackage);
+  fs.mkdirSync(nodePath.dirname(bin), { recursive: true });
+  fs.writeFileSync(bin, `#!/bin/sh\necho "codex-cli ${version} (ours)"\n`, { mode: 0o755 });
+  fs.writeFileSync(nodePath.join(DEST, 'pkg', 'package.json'), JSON.stringify({ name: '@openai/codex', version: `${version}-darwin-arm64` }));
+  fs.symlinkSync(nodePath.relative(DEST, bin), nodePath.join(DEST, 'codex'));
+}
+
+test('kosmos#8593: once ours is installed, a Codex the person later upgraded past it runs instead; at or below ours, ours runs', { skip: SKIP }, () => {
+  const [ma, mi, pa] = PIN.version.split('.').map(Number);
+  const newer = `${ma}.${mi + 1}.${pa}`;
+  plantNpm(newer);
+  plantManaged(PIN.version);
+  const r = resolve();
+  assert.equal(r.bin, LEGACY, 'theirs is newer than ours');
+  assert.equal(r.managed, false);
+  assert.ok(!r.stale);
+  for (const [why, v] of [['the same as ours', PIN.version], ['older than ours', '0.149.1'], ['unreadable', null]]) {
+    plantNpm(v);
+    plantManaged(PIN.version);
+    const c = resolve();
+    assert.equal(c.managed, true, `${why}: ours runs`);
+    assert.notEqual(c.bin, LEGACY, why);
+  }
+});
+
 test('kosmos#8593 CONTROL: Windows never reads a Mac Codex as stale (its own rungs decide)', { skip: SKIP }, () => {
   plantNpm('0.149.1');
   const r = runners.resolveBin('openai', { platform: 'win32', arch: 'x64', legacyBin: LEGACY });

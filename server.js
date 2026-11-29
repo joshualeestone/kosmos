@@ -31154,6 +31154,8 @@ function start(port = PORT) {
         platform: process.platform,
         allowed: () => liveExecution.liveExecutionAllowed(),   // inert under test / before opt-in
         braked: () => process.env.AGENT_WORKFORCE_RUNNER_UPGRADE_OFF === '1',   // operator brake
+        // kosmos#8593: a Codex the person installed is replaced only when Kosmos runs Codex agents (the restart sweep's test).
+        codexAgents: () => { const r = safeRoster(); return Array.isArray(r) && r.some((c) => c && c.runner === 'codex' && c.isNamedOurs === true); },
         write: (line) => process.stdout.write(line),
         warn: (line) => console.warn(line),
       });

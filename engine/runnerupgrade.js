@@ -3,9 +3,9 @@
  * kosmos#8593: the board's runner-upgrade sweep. The bundled Codex follows the pin: a managed Codex older than
  * engine/runners.js's pin (resolveBin's `stale`) is replaced in the background, so a pin bump reaches computers that
  * already have Codex, not only new installs. server.js runs one tick two minutes after start, then every 30 minutes.
- * A Codex the person installed themselves (Homebrew or npm) that is older than the pin is stale too, so on such a
- * computer this tick downloads Kosmos's own pinned copy beside it without asking, as it does for an upgrade; theirs
- * is left alone (runners.resolveBin and install say how).
+ * A Codex the person installed themselves (Homebrew or npm) that is older than the pin is stale too. Only when the
+ * board has a Codex agent of ours (d.codexAgents) does this tick download Kosmos's own pinned copy beside it, without
+ * asking, as it does for an upgrade; theirs is left alone (runners.resolveBin and install say how).
  *
  * RULES, each tested in engine/runnerupgrade-8593.test.js:
  *   - nothing happens unless live execution is allowed and the operator brake (AGENT_WORKFORCE_RUNNER_UPGRADE_OFF=1)
@@ -31,6 +31,8 @@ const TRIES = 3;
  *               managedProcessRunning)
  *   platform    process.platform
  *   allowed()   live execution is allowed      braked()  the operator brake is on
+ *   codexAgents()  true when the board has a Codex agent of ours (optional; absent, a Codex the person installed is
+ *               never replaced)
  *   write(line) the board log                  warn(line) the board's warnings
  * }
  * Returns tick(): Promise<string>, what the tick did ('off', 'idle', 'capped', 'waiting', 'started'), for tests.
@@ -47,6 +49,13 @@ function makeTick(d) {
       const run = d.runners;
       const r = run.resolveBin('openai');
       if (!r || r.stale !== true || run.installing('openai')) return 'idle';
+      /* A Codex the person installed (managed: false) is replaced only for someone who runs Codex in Kosmos: a Mac that
+         uses Codex only outside Kosmos never asked for this download. No answer, or no hook, is no. */
+      if (r.managed !== true) {
+        let wanted = false;
+        try { wanted = typeof d.codexAgents === 'function' && d.codexAgents() === true; } catch { wanted = false; }
+        if (!wanted) return 'idle';
+      }
       // Review 4: an upgrade already downloading is not installing(), so it is checked here: joining it is not a try.
       const live = (run.status().openai || {}).job;
       if (live && live.phase !== 'installed' && live.phase !== 'failed') return 'idle';
