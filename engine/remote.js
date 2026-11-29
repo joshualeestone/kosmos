@@ -2062,9 +2062,10 @@ function runCompanyOpener(url) {
      open the browser" branch is what a Linux board with no display now reaches at once. */
   const src = companyOpenSourceForTests || { platform: process.platform, env: process.env };
   if (src.platform === 'linux' && !childenv.hasDesktop(src.env)) return Promise.resolve(false);
-  // kosmos#8369: on Windows the person's own environment, from the registry (the list if it cannot be read)
-  const env = src.platform === 'win32' ? childenv.winPersonEnv(src.env) : childenv.openerEnv(src.env);
-  return new Promise((resolve) => {
+  // kosmos#8369: on Windows the person's own environment, from the registry (the list if it cannot be read), read
+  // without blocking the board (winPersonEnvAsync caches it).
+  const ready = src.platform === 'win32' ? childenv.winPersonEnvAsync(src.env) : Promise.resolve(childenv.openerEnv(src.env));
+  return ready.then((env) => new Promise((resolve) => {
     const [cmd, args] = companyOpenCommand(url);
     let done = false;
     const end = (ok) => { if (!done) { done = true; clearTimeout(t); resolve(ok); } };
@@ -2073,7 +2074,7 @@ function runCompanyOpener(url) {
     try { ch = spawn(cmd, args, { stdio: 'ignore', env }); } catch { end(false); return; }
     ch.on('error', () => end(false));
     ch.on('exit', (code) => end(code === 0));
-  });
+  }));
 }
 let companyOpenedAt = 0;
 async function companyOpen() {
@@ -2083,7 +2084,11 @@ async function companyOpen() {
   // Review 2: a page cannot open a tab a second at a time; the link is there for another.
   if (Date.now() - companyOpenedAt < 3000) return { ok: false, because: 'your company\'s sign-in was just opened; use the link below' };
   companyOpenedAt = Date.now();
-  return (await runCompanyOpener(c.url)) ? { ok: true, because: null }
+  const opened = await runCompanyOpener(c.url);
+  // kosmos#8369: stamped again once the opener is done, so an opener that took a while (reading the Windows
+  // environment) cannot shorten the window in which a second open is refused.
+  companyOpenedAt = Date.now();
+  return opened ? { ok: true, because: null }
     : { ok: false, because: 'Kosmos could not open your browser; use the link below' };
 }
 

@@ -77,9 +77,21 @@ test('kosmos#8369: expandWinVars expands case-blind and leaves an unknown name, 
   assert.equal(childenv.expandWinVars('100% sure', look), '100% sure');
 });
 
-test('kosmos#8369: on a real Windows host the registry is read: the person TEMP folder exists, a registry-only name is there, and no board variable', { skip: process.platform === 'win32' ? false : 'needs a real Windows registry' }, () => {
+test('kosmos#8369: the synchronous form never reads the registry itself: with nothing cached it gives the list', () => {
+  childenv.setPersonEnvReaderForTests(null);   // also empties the cache
+  if (process.platform !== 'win32') assert.deepEqual(childenv.winPersonEnv(BOARD), childenv.winOpenerEnv(BOARD));
+  const t0 = Date.now(); childenv.winPersonEnv(BOARD);
+  assert.ok(Date.now() - t0 < 200, 'the synchronous form took ' + (Date.now() - t0) + ' ms, so it started something');
+});
+
+test('kosmos#8369: the async form gives the same as the sync one once read (a stand-in registry)', async () => {
+  childenv.setPersonEnvReaderForTests(() => ({ sys: [row('OneDrive', 'C:\\od')], user: [] }));
+  assert.deepEqual(await childenv.winPersonEnvAsync(BOARD), childenv.winPersonEnv(BOARD));
+});
+
+test('kosmos#8369: on a real Windows host the registry is read: the person TEMP folder exists, a registry-only name is there, and no board variable', { skip: process.platform === 'win32' ? false : 'needs a real Windows registry' }, async () => {
   const marker = 'KOSMOS_8369_BOARD_ONLY';
-  const env = childenv.winPersonEnv({ ...process.env, [marker]: 'board', KOSMOS_AGENT_TOKEN: 'c'.repeat(32) });
+  const env = await childenv.winPersonEnvAsync({ ...process.env, [marker]: 'board', KOSMOS_AGENT_TOKEN: 'c'.repeat(32) });
   const get = (name) => { const k = Object.keys(env).find((x) => x.toLowerCase() === name.toLowerCase()); return k ? env[k] : undefined; };
   assert.equal(get(marker), undefined, 'a board variable reached the person environment');
   assert.equal(get('KOSMOS_AGENT_TOKEN'), undefined, 'a board token reached the person environment');

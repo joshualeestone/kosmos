@@ -127,15 +127,26 @@ const PERSON_ENV_SCRIPT = [
 ].join('\n');
 
 function readPersonEnvRegistry(src) {
+  /* Asynchronous, never spawnSync: the board's event loop must not wait on a PowerShell start (1 to 3 s, measured on
+     GitHub's Windows runner); a synchronous read once made a second sign-in open look like a first. */
   const rootKey = Object.keys(src || {}).find((k) => k.toLowerCase() === 'systemroot');
   const root = (rootKey && src[rootKey]) || 'C:\\Windows';
   const ps = require('node:path').win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const r = require('node:child_process').spawnSync(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-    '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
-    { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
-  if (r.error || r.status !== 0) return null;
-  try { return JSON.parse(String(r.stdout || '').trim()); } catch { return null; }
+  return new Promise((resolve) => {
+    try {
+      require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
+      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        if (err) return resolve(null);
+        try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
+      });
+    } catch { resolve(null); }
+  });
 }
+/* The last good read, for PERSON_ENV_TTL_MS: the registry environment changes when a person sets a variable, rarely,
+   so one read serves many opens, and the synchronous winPersonEnv never has to start PowerShell. */
+const PERSON_ENV_TTL_MS = 10 * 60 * 1000;
+let personEnvCache = null;   // { at, reg }
 let personEnvReader = null;   // a test's stand-in for the registry read (setPersonEnvReaderForTests)
 
 function expandWinVars(value, lookup) {
@@ -145,7 +156,10 @@ function expandWinVars(value, lookup) {
 function winPersonEnv(src = process.env) {
   const base = winOpenerEnv(src);
   let reg = null;
-  try { reg = personEnvReader ? personEnvReader(src) : (process.platform === 'win32' ? readPersonEnvRegistry(src) : null); } catch { reg = null; }
+  try {
+    reg = personEnvReader ? personEnvReader(src)
+      : (personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS ? personEnvCache.reg : null);
+  } catch { reg = null; }
   const rowsOf = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);   // ConvertTo-Json gives one row as an object
   const ok = (x) => x && typeof x.n === 'string' && x.n && typeof x.v === 'string' && (x.t === 'String' || x.t === 'ExpandString');
   if (!reg || typeof reg !== 'object' || !Array.isArray(rowsOf(reg.sys)) || !rowsOf(reg.sys).every(ok)
@@ -168,7 +182,16 @@ function winPersonEnv(src = process.env) {
   for (const [, [k, v]] of got) if (typeof v === 'string' && v) out[k] = v;
   return out;
 }
-function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; }
+/* winPersonEnv after making sure the registry has been read (on Windows, when the cache is empty or old): what the
+   openers call. It never rejects; a failed read leaves the cache as it was and the answer is the list. */
+async function winPersonEnvAsync(src = process.env) {
+  if (!personEnvReader && process.platform === 'win32' && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
+    const reg = await readPersonEnvRegistry(src);
+    if (reg && typeof reg === 'object') personEnvCache = { at: Date.now(), reg };
+  }
+  return winPersonEnv(src);
+}
+function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; }
 
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
    runCompanyOpener and win32signin.js browserOpenCommand): [command, args]. rundll32 by its absolute System32 path,
@@ -184,4 +207,4 @@ function hasDesktop(env = process.env) {
   return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME || (env.BROWSER && env.VSCODE_IPC_HOOK_CLI));
 }
 
-module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };
+module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };
