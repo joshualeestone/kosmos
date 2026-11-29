@@ -32367,7 +32367,6 @@ if (require.main === module) {
       const fixed = claudeAccounts.rewireAllStale(accounts.list());
       if (fixed.rewired.length) process.stdout.write('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows\n');
       if (fixed.busy) process.stdout.write('key helper: ' + fixed.busy + ' API-key account(s) were busy; the next start tries again\n');
-      if (fixed.lookalike) process.stdout.write('key helper: ' + fixed.lookalike + ' API-key account(s) have a cat key helper for another folder spelling; left as they are\n');
     } catch { /* never stops the board */ }
   }
   try { require('./engine/undo').sweep(); } catch { /* #5153 slice 4: copies past their days go; never stops the board */ }

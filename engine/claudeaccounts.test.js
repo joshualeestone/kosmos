@@ -96,7 +96,7 @@ test('kosmos#9277: on this platform the helper, run through the default shell, p
     env[key] = String(env[key] || '').split(';').filter((p) => !/[\\/]git[\\/]/i.test(p)).join(';');
     // If some other cat.exe is still on PATH (msys64, Cygwin), the old cat form would pass here: say so rather than pass.
     const where = require('node:child_process').spawnSync('where', ['cat'], { env, encoding: 'utf8' });
-    assert.notEqual(where.status, 0, 'a cat.exe is still on PATH, so this arm cannot tell the forms apart: ' + String(where.stdout).trim());
+    assert.equal(where.status, 1, 'where must answer "not found" (1): a cat.exe still on PATH, or where not running, leaves this arm unable to tell the forms apart: ' + String(where.stdout || where.error || '').trim());
   }
   const out = require('node:child_process').execSync(ca.apiKeyHelperCommand(dir), { encoding: 'utf8', cwd: SANDBOX, env });
   assert.equal(out, 'sk-ant-9277-key');
@@ -118,9 +118,17 @@ test('kosmos#9277: rewireStaleHelper turns only the old Kosmos cat helper into t
   fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: 'my-vault get claude' }));
   assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
   assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, 'my-vault get claude');
-  // The old cat of a key file under ANOTHER spelling of the folder is left alone, and said to look like Kosmos's.
-  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: "cat '" + nodePath.join(dir.toUpperCase(), '.kosmos-claude-apikey') + "'" }));
-  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false, lookalike: true });
+  // The old cat of the key file under ANOTHER spelling of the folder (drive-letter case) is Kosmos's too: rewritten
+  // when this account's key file is there, and left when it is not.
+  const spelled = "cat '" + nodePath.join(dir.toUpperCase(), '.kosmos-claude-apikey') + "'";
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: spelled }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false }, 'no key file in this folder: left');
+  ca.storeKey(dir, 'sk-ant-9277-spelled');
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: true });
+  assert.equal(JSON.parse(fs.readFileSync(settings, 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(dir, { platform: 'win32' }));
+  // A cat of some OTHER file is the person's: left.
+  fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: "cat '" + nodePath.join(dir, 'my-key.txt') + "'" }));
+  assert.deepEqual(ca.rewireStaleHelper(settings, dir, { platform: 'win32' }), { rewired: false });
   // A held lock (an agent launch writing its bypass consent) is answered busy, and the file is not written.
   fs.writeFileSync(settings, JSON.stringify({ apiKeyHelper: posix }));
   fs.mkdirSync(settings + '.lock');
@@ -148,12 +156,12 @@ test('kosmos#9277: rewireAllStale rewrites the API-key rows of an accounts.list(
     { dir: sub, label: 'sub', apiKey: false },
     null,
   ];
-  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'linux' }), { rewired: [], busy: 0, lookalike: 0 }, 'off Windows nothing');
-  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'win32' }), { rewired: ['work'], busy: 0, lookalike: 0 });
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'linux' }), { rewired: [], busy: 0 }, 'off Windows nothing');
+  assert.deepEqual(ca.rewireAllStale(rows, { platform: 'win32' }), { rewired: ['work'], busy: 0 });
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(stale, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(stale, { platform: 'win32' }));
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(theirs, 'settings.json'), 'utf8')).apiKeyHelper, 'my-vault get claude');
   assert.equal(JSON.parse(fs.readFileSync(nodePath.join(sub, 'settings.json'), 'utf8')).apiKeyHelper, ca.apiKeyHelperCommand(sub, { platform: 'linux' }), 'a row that is not an API-key account is left');
-  assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0, lookalike: 0 });
+  assert.deepEqual(ca.rewireAllStale('not a list', { platform: 'win32' }), { rewired: [], busy: 0 });
 });
 
 test('wireApiKeyHelper on a non-object settings.json replaces it with a fresh one carrying only the pointer', () => {
