@@ -12,3 +12,9 @@ That nothing a phone needs is left only on the board's Settings. Measured agains
 
 ## Measured
 run-automation.sh 229/229, run-settings.sh 46/46, 20 iOS node test files 113/113, app and UI-test typecheck 0.
+
+## PARKED 18:0x CST 11-28 (review round 1): the precondition is not met
+- My premise was wrong: the board's Settings has ELEVEN sections, not nine (web/index.html ~19324-19341). The two I missed are not in any plan: **Advanced** (~21277: Undo, Engineering mode, New look, Delete history, Diagnostics) and **Kosmos+** (~20513: the computer's remote-access switch, personal backup on/off and restore, company join and leave). Several are things a person could want from a phone (backup, leave a company, delete history) and are not changes to the Mac itself.
+- D2b2 (a pasted key) is not merged yet; without the row a phone could not add a key at all until it is.
+- So the row stays. This branch is kept as built; it lands only after D3 (those two sections, natively or with a carve-out decided on the card) and D2b2. Its footer must then name what is really left, in words that cannot be read as macOS System Settings (review: "in Kosmos's Settings on your computer").
+- Also to fix then: the orphaned comments at SettingsView.swift:4-11.
