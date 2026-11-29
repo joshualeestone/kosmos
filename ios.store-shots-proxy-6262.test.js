@@ -171,13 +171,9 @@ test('a home path that mixes encodings, or uses JSON\'s escaped slash, is refuse
 
 test('a sibling of the checkout is not swapped', async () => {
   const r = await get('/sibling');
-  /* kosmos#9343: either answer is right, and both mean the sibling was not swapped. Where the stand-in checkout is
-     inside the user's home (Windows keeps temp there), the sibling path carries the home or the user's name and the
-     leak guard refuses it (measured on windows-latest, run 46215199167: "LEAK /sibling: user"); where the guard does not
-     see a name in it, it comes back unchanged. A swapped answer carries the made-up path and no name, so it would come
-     back 200 with a different text and fail below. */
-  // A refusal is accepted only where it can happen (review iteration 3): on Windows, or with the checkout inside the home
-  // folder. Anywhere else (a Mac, by default) the sibling must come back unchanged, so a wrong refusal there still fails.
+  /* kosmos#9343: where the stand-in checkout is inside the user's home (Windows keeps temp there), the sibling path
+     carries the user's name and the leak guard refuses it (run 46215199167: "LEAK /sibling: user"). Elsewhere the
+     sibling must come back unchanged. */
   const home = os.homedir().toLowerCase();
   const mayRefuse = process.platform === 'win32' || [path.sep, '/'].some((sep) => CHECKOUT.toLowerCase().startsWith(home + sep));
   if (r.status === 502 && mayRefuse) { await logged(/^LEAK \/sibling: (home|user):/m); return; }

@@ -10,6 +10,16 @@ The other three files on the card were fixed by #9336 and #9342.
   It now accepts either separator. A new arm checks both; a mutant without the backslash arm fails it on the Mac.
 - Rejected: a test-only fix, which would leave the #2955 promise broken for a Windows path.
 
+## 1b. Review fixes
+- lookProblemFor compares the home prefix case-insensitively and with / and \\ alike on Windows (iteration 4: only the
+  prefix is folded, so the cut never depends on it). A short 8.3 home is not covered.
+- A sibling of the home folder (/Users/x2) is not shortened; a mutant without the separator check fails that arm.
+
+## 1c. Not measured, stated
+- The Windows-only arms (letter case, and / for \\) run only in the Windows CI job; no Mac run can turn them red.
+- On Windows the sibling arm proves the refusal, not the no-swap rule: the proxy's swap splits on checkout + '/', which a
+  JSON-escaped C:\\Users path never matches. The no-swap rule is proven on the Mac (a mutant that swaps fails there).
+
 ## 2. ios.store-shots-proxy-6262, "a sibling of the checkout is not swapped"
 - Windows keeps temp inside the user's home, so the stand-in checkout's sibling carries the user's name and the leak
   guard rightly answers 502 (measured, run 46215199167: "LEAK /sibling: user").
@@ -23,16 +33,6 @@ The other three files on the card were fixed by #9336 and #9342.
 - Rejected: a skipOnWin32. The helper allows that only for something Windows does not have, and the sibling rule
   exists there (review iteration 1). Also rejected: moving the stand-in checkout outside the home (no such folder on a
   laptop).
-
-## 1c. Not measured, stated
-- The Windows-only arms (letter case, and / for \\) run only in the Windows CI job; no Mac run can turn them red.
-- On Windows the sibling arm proves the refusal, not the no-swap rule: the proxy's swap splits on checkout + '/', which a
-  JSON-escaped C:\\Users path never matches. The no-swap rule is proven on the Mac (a mutant that swaps fails there).
-
-## 1b. Review iteration 1
-- lookProblemFor compares the home prefix case-insensitively and with / and \\ alike on Windows (iteration 4: only the
-  prefix is folded, so the cut never depends on it). A short 8.3 home is not covered.
-- A sibling of the home folder (/Users/x2) is not shortened; a mutant without the separator check fails that arm.
 
 ## tools/windows-tests.js
 - Both KNOWN_RED entries removed; the comments that said the reds were still listed are updated.
