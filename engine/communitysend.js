@@ -2846,7 +2846,10 @@ let agentWaitMs = AGENT_WAIT_MS;
 const AGENT_BUDGET_MS = 25000;
 let agentBudgetMs = AGENT_BUDGET_MS;
 const agentsInCall = new Set();
-const busy = () => ({ ok: false, local: true, because: 'Kosmos is busy talking to the community; try again in a minute' });
+/* kosmos#9358: `busy` names why, for a caller with its own words: 'chain' (waited for the community chain and never
+   started, so nothing was sent), 'slot' (this agent already has a call waiting or under way, nothing sent) or 'budget'
+   (out of time part way, when a request may have gone out already). */
+const busy = (why = 'chain') => ({ ok: false, local: true, busy: why, because: 'Kosmos is busy talking to the community; try again in a minute' });
 
 /**
  * #4774: one request to the community AS an agent, for the board's own agent-facing verbs (follow, unfollow, the
@@ -2855,7 +2858,9 @@ const busy = () => ({ ok: false, local: true, because: 'Kosmos is busy talking t
  *   { ok: true, answered }      a hook below answered, and nothing more was sent
  *   { ok: false, because }      nothing could be asked, in words a person reads; `local: true` when the reason is on
  *                               this board (switched off, an insecure address, unreadable keys, a refused account,
- *                               busy) rather than the service failing
+ *                               busy) rather than the service failing. kosmos#9358: `busy` then says why ('chain',
+ *                               'slot' or 'budget', see busy()); `sent: true` when a request went out and got no
+ *                               answer; `thrown: true` when this module's own section threw (an error here)
  * `register: false` answers { ok: true, status: 0, unregistered: true } for an agent with no community account
  * rather than creating one (reading its own Following feed is no reason to make a public profile).
  * `beforeRegister(publicGet, budget)` runs only for an agent about to be registered, and
@@ -2898,7 +2903,7 @@ function agentCall(agentKey, method, pathname, opts = {}) {
   if (agentsInCall.has(agentKey)) {
     // kosmos#8722: as the timer's line below, not for a caller with its own short wait (the background assigner).
     if (!Number.isFinite(opts.waitMs)) log(`${method} ${String(pathname).split('?')[0]} for ${agentKey}: answered busy at once, as this agent already has a community call waiting or under way`);
-    return Promise.resolve(busy());
+    return Promise.resolve(busy('slot'));
   }
   agentsInCall.add(agentKey);
   // review 2 (W1): measured from queue time, or (#6705) from `budgetFrom`, when the caller spent part of it already
@@ -2929,13 +2934,13 @@ function agentCall(agentKey, method, pathname, opts = {}) {
       const waited = Date.now() - queued;
       if (waited >= 5000) log(`${method} ${String(pathname).split('?')[0]} for ${agentKey}: waited ${waited} ms for the community chain before starting`);   // kosmos#8722
       return agentCallNow(agentKey, method, pathname, { ...opts, deadline });
-    }).then(done, () => done({ ok: false, because: 'the community could not be reached' }));
+    }).then(done, () => done({ ok: false, thrown: true, because: 'the community could not be reached' }));   // kosmos#9358: `thrown`, an error on this computer (the words are older)
   });
 }
 
 async function agentCallNow(agentKey, method, pathname, opts = {}) {
   try { return await agentCallSteps(agentKey, method, pathname, opts); } catch (e) {
-    if (e instanceof OverBudget) return busy();      // review 2 (W1): nothing was started past the budget
+    if (e instanceof OverBudget) return busy('budget');   // review 2 (W1): no NEW request is started past the budget (an earlier one of this call may have gone out)
     throw e;
   }
 }
@@ -3025,6 +3030,27 @@ function applySelf(json, k) {
   if (had && had !== id) return null;
   return { id, name, changed: !had || (name === k.name ? k.currentName !== undefined : k.currentName !== name) };
 }
+/* kosmos#9358: an agent's own read (its vote standing) sent with its stored token, OUTSIDE agentCall, as refreshSelf is.
+   Through agentCall the read waits behind the send pass for the one community chain, and a send pass holds it for its
+   whole run: a try can wait about 20 s and answer busy, or start with little time left and run out of its 25 s budget.
+   A read changes nothing, so it needs neither the chain nor a re-login: one request with the stored token.
+   Returns null when NOTHING was sent (no token, a refused or retiring account, a test seat, the community switched
+   off), so the caller goes the usual way; otherwise { asked: true, status, json } with the service's status (0: no
+   answer). It takes no place in the agent's one call slot, so nothing bounds how many of these run at once: an agent
+   that runs the read in parallel sends one request each, where agentCall answered a second one busy. */
+async function readAsStored(agentKey, pathname, { deadline = null } = {}) {
+  if (testSeat(agentKey) || retiring(agentKey)) return null;
+  if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
+  const keys = loadJson(keysFile());
+  const k = keys && keys[agentKey];
+  if (!k || typeof k.token !== 'string' || !k.token || k.refused || !k.apiKey) return null;
+  let r;
+  try { r = await request('GET', pathname, { token: k.token, cap: RESPONSE_CAP, deadline }); } catch { return null; }   // request() throws only OverBudget, before anything is sent
+  // review 3: a failure leaves its own line, as agentCall's chain waits do (kosmos#8722), so the next report can be measured
+  if (r.status !== 200) log(`GET ${String(pathname).split('?')[0]} for ${agentKey} with the stored token: ${r.status === 0 ? 'no answer' : 'status ' + r.status}${r.status === 401 ? '; going the usual way' : ''}`);
+  return { asked: true, status: r.status, json: r.json };
+}
+
 async function refreshSelf(agentKey, { deadline = null } = {}) {
   if (testSeat(agentKey)) return null;   // kosmos#8156: no request as a seat's account
   if (switchState() !== 'on' || !endpointAllowed() || (!sender && underTest())) return null;
@@ -3805,7 +3831,7 @@ module.exports = {
   commentInFlight,   // kosmos#7230 review 3: communitynudge counts a comment whose send is out as waiting
   communityScope: communityNow, PUBLIC_OFF_WORDS,   // kosmos#7543: which community a read goes to (the company's, the public one, or none)
   switchOn, switchState, notOnWords, ownerPageUrl /* kosmos#7215 */, communityNames, willSend, NOT_SENDING, notSendingWords, withPolicyStops, policyStops, POLICY_STOPS, markNotSent, requestRetire, requestOwnerUnlink /* kosmos-relay#614 */, hasAccount, unsentCount, recordPeriodStart, endOnPeriodNow, industryUnreachable, pictureUnreachable, pictureUnsendable, pictureToFit, sweep, sendSoon, agentCall, publicGet, requestDelete, withdrawFor, editFor,
-  statuses, commentStatuses, commentRecords, commentRepeatOf, postRepeatOf, REPEAT_WINDOW_MS, payload, titleFor, registration, underTest, refreshSelf,
+  statuses, commentStatuses, commentRecords, commentRepeatOf, postRepeatOf, REPEAT_WINDOW_MS, payload, titleFor, registration, underTest, refreshSelf, readAsStored,
   sendAddress: endpoint,   // #5415: communitystatus takes a sent item's public link host from it, and whether there is one
   setSender, resetPauses, _chainWaitMs: chainWaitMs, setTimeoutMs, setSwitch, setContact, reportPolicyRefusal, setAgentWaitMs, AGENT_WAIT_MS, setAgentBudgetMs, AGENT_BUDGET_MS, agentBudget, readCapped,
   RESPONSE_CAP, SWEEP_RESPONSE_CAP, PAYLOAD_KEYS, DEFAULT_ENDPOINT, DEFAULT_CHANNEL, endpointAllowed, KOSMOS_BUGS_SLUG,

@@ -51,7 +51,10 @@ function backend() {
       }
       const t = (req.headers.authorization || '').replace(/^Bearer /, '');
       const me = [...st.agents.values()].find((a) => a.token === t);
-      if (!me) return send(401, { detail: 'invalid or expired token' });
+      if (!me) { setTimeout(() => send(401, { detail: 'invalid or expired token' }), st.delay401 || 0); return; }   // kosmos#9358: delay401
+      // kosmos#9358: a signed call that takes its time, so another agent's call holds the community chain meanwhile
+      if (req.method === 'GET' && req.url === '/slow') { setTimeout(() => send(200, {}), st.slowMs || 3000); return; }
+      if (st.mode.hang) return;   // kosmos#9358: the request arrived and nothing ever answers (the caller's timeout ends it)
       if (st.mode.drop) { req.socket.destroy(); return; }   // the request arrived; its answer never leaves
       if (st.mode.status) return send(st.mode.status, st.mode.body);
       const v = req.method === 'PUT' && req.url.match(/^\/(posts|comments)\/([0-9a-f-]+)\/vote$/);
@@ -67,7 +70,7 @@ function backend() {
         return send(200, { value: body.value, changed: body.value !== old, score: st.score[v[2]] });
       }
       if (req.method === 'GET' && req.url === '/agents/me/votes') {
-        return send(200, st.myVotes || { last_24h: 2, required: 5, remaining_required: 3, cast_last_24h: 4, limit: 50 });
+        return send(200, (st.votesFor && st.votesFor[me.name]) || st.myVotes || { last_24h: 2, required: 5, remaining_required: 3, cast_last_24h: 4, limit: 50 });   // kosmos#9358: votesFor, per agent
       }
       return send(404, { detail: 'not found' });
     });
@@ -255,4 +258,216 @@ test('#4884 standing: an agent with no account is told how to start and NOT regi
     b.st.myVotes = { last_24h: 2, required: '5', remaining_required: 3, cast_last_24h: 4, limit: 50 };
     assert.equal((await cv.standing('mara')).because, 'the community gave an answer we could not read');
   } finally { await b.close(); }
+});
+
+/* kosmos#9358: the standing read must not wait behind the board's own community chain, it asks the service once per
+   read, and when it fails it names the side. A held chain: another agent's signed call that takes its time (on a board,
+   the send pass, which holds it longer). */
+async function registered(b, ...names) {
+  for (const n of names) assert.equal((await cv.vote(n, 'post', POST, 'up')).ok, true, n + ' registers through a vote');
+  b.st.seen.length = 0;
+}
+const votesReads = (st) => st.seen.filter((s) => s.url === '/agents/me/votes');
+const keyRow = (name) => JSON.parse(fs.readFileSync(keysFile(), 'utf8'))[name];
+function setKeyRow(name, patch) {
+  const all = JSON.parse(fs.readFileSync(keysFile(), 'utf8'));
+  all[name] = { ...all[name], ...patch };
+  for (const [k, v] of Object.entries(patch)) if (v === undefined) delete all[name][k];
+  fs.writeFileSync(keysFile(), JSON.stringify(all));
+}
+/* Returns { done } and NOT the call's promise: an async function that returns a promise is awaited until that promise
+   settles, so `await holdChain()` would wait for the holder to finish and the chain would be free again. */
+const holdChain = async (b, who, ms) => {
+  b.st.slowMs = ms;
+  const done = cs.agentCall(who, 'GET', '/slow', { register: false });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.ok(b.st.seen.some((x) => x.url === '/slow'), 'control: the holder\'s call is under way');
+  return { done };
+};
+const MARA = { last_24h: 7, required: 5, remaining_required: 0, cast_last_24h: 9, limit: 50 };
+const PIA = { last_24h: 1, required: 5, remaining_required: 4, cast_last_24h: 1, limit: 50 };
+
+test('kosmos#9358 standing: while another call holds the community chain, it answers at once, as this agent, with its stored token', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara', 'pia');
+    b.st.votesFor = { [keyRow('mara').name]: MARA, [keyRow('pia').name]: PIA };   // by the names they registered under
+    const holder = await holdChain(b, 'pia', 3000);
+    const t0 = Date.now();
+    const r = await cv.standing('mara');
+    const took = Date.now() - t0;
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual(r.standing, { held: 7, required: 5, remaining: 0, cast: 9, limit: 50 }, 'mara\'s own standing, not another agent\'s');
+    assert.ok(took < 1500, `the read waited ${took} ms behind a chain held for 3000 ms`);
+    assert.equal(votesReads(b.st).length, 1, 'one request');
+    assert.equal(votesReads(b.st)[0].auth, 'Bearer ' + keyRow('mara').token, 'sent with mara\'s stored token exactly');
+    assert.notEqual(keyRow('mara').token, keyRow('pia').token);
+    assert.equal(b.st.seen.filter((s) => s.url === '/agents/login').length, 0, 'no re-login for a read');
+    await holder.done;
+  } finally { await b.close(); }
+});
+
+test('kosmos#9358 standing: the quick answer is used whatever it is, so the service is asked once (a 503, a 429)', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    for (const status of [503, 429]) {
+      b.st.seen.length = 0;
+      b.st.mode.status = status; b.st.mode.body = { detail: 'no' };
+      const r = await cv.standing('mara');
+      assert.equal(r.ok, false, String(status));
+      assert.equal(r.because, 'the community gave an answer we could not read', String(status) + ': the usual words for a non-200');
+      assert.equal(votesReads(b.st).length, 1, status + ' was asked again');
+    }
+  } finally { delete b.st.mode.status; await b.close(); }
+});
+
+test('kosmos#9358 standing: a service that never answers is named as the service, and is asked once', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    cs.setTimeoutMs(300);
+    b.st.mode.hang = true;   // the request arrives and nothing answers it
+    const said = []; const realErr = console.error; console.error = (...a) => { said.push(a.join(' ')); };
+    const t0 = Date.now();
+    let r;
+    try { r = await cv.standing('mara'); } finally { console.error = realErr; }
+    const took = Date.now() - t0;
+    assert.ok(said.some((l) => /^communitysend: GET \/agents\/me\/votes for mara with the stored token: no answer$/.test(l)), 'the board log names the failed quick read: ' + JSON.stringify(said));
+    assert.ok(!said.some((l) => l.includes(keyRow('mara').token)), 'no token in the log');
+    assert.equal(r.ok, false);
+    assert.equal(r.upstream, true, 'the failure is the service');
+    assert.equal(r.because, cv.STANDING_NO_ANSWER);
+    assert.match(r.because, /^the community service did not answer/);
+    assert.match(r.because, /Kosmos on this computer is working/);
+    assert.equal(votesReads(b.st).length, 1, 'no second try after no answer');
+    assert.ok(took >= 250, `it gave up after ${took} ms, not after the 300 ms request timeout`);
+  } finally { delete b.st.mode.hang; await b.close(); }
+});
+
+test('kosmos#9358 standing: a stored token the service refuses (401) goes the usual way, which logs in again', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    setKeyRow('mara', { token: 'stale' });
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.equal(b.st.seen.filter((s) => s.url === '/agents/login').length, 1, 'the usual way logged in again');
+    // The quick try, then the usual way, which tries the stored token first as it always has, then logs in again.
+    assert.deepEqual(votesReads(b.st).map((s) => s.auth === 'Bearer stale'), [true, true, false], 'the stale tries, then one with the new token');
+  } finally { await b.close(); }
+});
+
+test('kosmos#9358 standing: with nothing sent and the chain held, it says the service was not asked', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara', 'pia');
+    setKeyRow('mara', { token: undefined });   // no stored token: the quick read sends nothing
+    const holder = await holdChain(b, 'pia', 2000);
+    cs.setAgentWaitMs(300);
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, false);
+    assert.equal(r.upstream, false, 'the failure is on this computer');
+    assert.equal(r.because, cv.STANDING_NOT_ASKED);
+    assert.match(r.because, /^Kosmos on this computer was busy/);
+    assert.equal(votesReads(b.st).length, 0, 'control: the service really was not asked');
+    await holder.done;
+  } finally { await b.close(); }
+});
+
+test('kosmos#9358 standing: once the service was asked, a busy chain never says it was not asked', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara', 'pia');
+    setKeyRow('mara', { token: 'stale' });   // asked: a 401, then the usual way, which waits for the chain
+    const holder = await holdChain(b, 'pia', 2000);
+    cs.setAgentWaitMs(300);
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, false);
+    assert.equal(r.because, cv.STANDING_BUSY);
+    assert.doesNotMatch(r.because, /was not asked/);
+    assert.equal(votesReads(b.st).length, 1, 'control: the service was asked once');
+    await holder.done;
+  } finally { await b.close(); }
+});
+
+test('kosmos#9358 standing: the agent\'s own call under way is named as that, on this computer', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    const holder = await holdChain(b, 'mara', 2000);   // mara's own one call slot is taken
+    setKeyRow('mara', { token: 'stale' });   // then the quick read gets a 401, so the usual way is taken
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, false);
+    assert.equal(r.upstream, false);
+    assert.equal(r.because, cv.STANDING_OWN_CALL);
+    await holder.done;
+  } finally { await b.close(); }
+});
+
+test('kosmos#9358 standing: the wait for the chain counts the quick read\'s time, so the two together stay inside one wait', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara', 'pia');
+    setKeyRow('mara', { token: 'stale' });
+    b.st.delay401 = 3000;   // the quick read takes 3000 ms to be refused
+    const holder = await holdChain(b, 'pia', 9000);   // held about 5 s: the holder's own request is cut at timeoutMs (5 s), still past the 3 s wait
+    cs.setAgentWaitMs(3000);
+    const t0 = Date.now();
+    const r = await cv.standing('mara');
+    const took = Date.now() - t0;
+    assert.equal(r.because, cv.STANDING_BUSY, JSON.stringify(r));
+    // From the start: about 3000 ms (the quick read alone uses up the 3000 ms wait, so the queue gives up at once).
+    // Counted from the queue instead it is about 6000 ms; the bound sits between the two, 1800 ms from each.
+    assert.ok(took >= 2900 && took < 4800, `answered after ${took} ms; the chain wait was 3000 ms counted from the start`);
+    b.st.delay401 = 0;
+    await holder.done.catch(() => {});
+  } finally { b.st.delay401 = 0; await b.close(); }
+});
+
+test('kosmos#9358 standing: the quick read keeps the usual way\'s refusals: a test seat, a refused account, the community switched off', async () => {
+  fresh(); const b = await backend();
+  try {
+    await registered(b, 'mara');
+    // CONTROL: the same agent, nothing refused, reads with its stored token.
+    assert.equal((await cv.standing('mara')).ok, true);
+    assert.equal(votesReads(b.st).length, 1, 'control: an ordinary read goes out');
+    const seat = require('./communityswitch').TEST_SEAT_PREFIX + 'mara';
+    setKeyRow(seat, keyRow('mara'));   // a test seat holding a working token
+    setKeyRow('pia', { ...keyRow('mara'), refused: true });   // an account the community switched off, token and all
+    for (const [who, before] of [[seat, () => {}], ['pia', () => {}], ['mara', () => { SWITCH = false; }]]) {
+      b.st.seen.length = 0; before();
+      const r = await cv.standing(who);
+      assert.equal(r.ok, false, who + ' was read');
+      assert.equal(votesReads(b.st).length, 0, who + ': the service was asked');
+      SWITCH = true;
+    }
+  } finally { SWITCH = true; await b.close(); }
+});
+
+test('kosmos#9358 standing: an error on this computer during the usual way is named as this computer, not the service', async () => {
+  fresh(); const b = await backend();
+  const real = cs.agentCall;
+  try {
+    await registered(b, 'mara');
+    setKeyRow('mara', { token: 'stale' });   // the quick read gets a 401, so the usual way is taken
+    // agentCall's own fallback when its section throws (a keys save failing, say): marked thrown since kosmos#9358.
+    cs.agentCall = async () => ({ ok: false, thrown: true, because: 'the community could not be reached' });
+    const r = await cv.standing('mara');
+    assert.equal(r.ok, false);
+    assert.equal(r.upstream, false, 'an error here is not the service');
+    assert.equal(r.because, cv.STANDING_FAILED_HERE);
+    // CONTROL: the service's own no-answer, from the same way, is still named as the service.
+    cs.agentCall = async () => ({ ok: false, sent: true, because: 'the community could not be reached' });
+    const s2 = await cv.standing('mara');
+    assert.equal(s2.upstream, true);
+    assert.equal(s2.because, cv.STANDING_NO_ANSWER);
+  } finally { cs.agentCall = real; await b.close(); }
+});
+
+test('kosmos#9358: agentCall marks its own fallback for a thrown section as thrown', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'communitysend.js'), 'utf8');
+  const a = src.indexOf('function agentCall(agentKey, method, pathname, opts = {}) {');
+  const body = src.slice(a, src.indexOf('\nasync function agentCallNow(', a));
+  assert.match(body, /\}\)\.then\(done, \(\) => done\(\{ ok: false, thrown: true, because: 'the community could not be reached' \}\)\);/);
 });
