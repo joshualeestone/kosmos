@@ -113,7 +113,16 @@ function run(ps, mode, calls, laterPath) {
   fs.writeFileSync(h, HARNESS);
   const env = ps === 'pwsh' ? pwshEnv() : { ...process.env };
   if (ps === 'powershell.exe') for (const k of Object.keys(env)) if (/^psmodulepath$/i.test(k)) delete env[k];
-  const r = spawnSync(ps, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', h, SCRIPT, lad, mode, String(calls), ...(laterPath ? [laterPath] : [])], { env, encoding: 'utf8', timeout: 60000 });
+  /* kosmos#9423: on a busy CI runner one harness run was killed at this 60 s limit (it takes about 1.3 s alone, about
+     10 s with six copies at once on this Mac), and the failure read like a wrong answer. A run killed at the limit is
+     tried once more; two in a row fail and say so. A run that answers wrongly fails at once, as before. */
+  const argv = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', h, SCRIPT, lad, mode, String(calls), ...(laterPath ? [laterPath] : [])];
+  const LIMIT_MS = 60000;
+  const once = () => { const t0 = Date.now(); const res = spawnSync(ps, argv, { env, encoding: 'utf8', timeout: LIMIT_MS }); res.ms = Date.now() - t0; return res; };
+  const killedAtLimit = (res) => (res.error && res.error.code === 'ETIMEDOUT') || (res.status === null && res.signal !== null);
+  let r = once();
+  if (killedAtLimit(r)) r = once();
+  assert.ok(!killedAtLimit(r), ps + ' harness did not answer within ' + LIMIT_MS / 1000 + ' s, twice (last ' + r.ms + ' ms); what it had written: ' + r.stderr);
   assert.strictEqual(r.status, 0, ps + ' harness failed: ' + r.stderr);
   const out = r.stdout.trim().split(/\r?\n/);
   const lines = r.stderr.split(/\r?\n/).filter((l) => l.startsWith('publish-r2:'));
