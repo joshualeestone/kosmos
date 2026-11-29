@@ -1,0 +1,23 @@
+# NEVER MERGE: kosmos#9362 probe. Runs the #9139 twenty-writer arm in a loop on Linux, idle and under CPU load.
+name: probe-9362
+on:
+  push:
+    branches: ["besidelose-9362-never-merge"]
+permissions:
+  contents: read
+jobs:
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: idle, 50 runs
+        run: bash tools/repro-9362.sh "$PWD/tools/lib/cut-guard.sh" 50 "$RUNNER_TEMP/idle" | grep -E "missing=\[[^]]|LOST|left=\[[^]]" || true
+      - name: loaded, 50 runs (two busy loops per CPU)
+        run: |
+          nproc; pids=""; for i in $(seq 1 $(( $(nproc) * 2 ))); do yes > /dev/null & pids="$pids $!"; done
+          bash tools/repro-9362.sh "$PWD/tools/lib/cut-guard.sh" 50 "$RUNNER_TEMP/load" | grep -E "missing=\[[^]]|LOST|left=\[[^]]" || true
+          for p in $pids; do kill "$p"; done
+      - name: keep a lost run's files
+        if: always()
+        run: for d in "$RUNNER_TEMP"/idle/run* "$RUNNER_TEMP"/load/run*; do n=$(grep -c '^E w' "$d/beside-runs.log"); [ "$n" = 300 ] || { echo "== $d ($n)"; ls -la "$d"; tail -40 "$d/beside-runs.log"; }; done
