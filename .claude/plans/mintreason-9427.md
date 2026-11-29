@@ -31,3 +31,12 @@ what to look for.
 ## Weakest premise
 That the next Windows red will reproduce at all (it was one in two runs). If it does not, this change only costs a
 pipe.
+
+## Review round 1 (opus)
+- WARNING: process.exit right after a pipe write can drop that write (pipes are asynchronous on macOS). The child now
+  sets process.exitCode and lets stdout drain.
+- WARNING, recorded, not fixed here: one Windows branch still names no errno. filelock.js answers a non-EEXIST mkdir
+  failure with the fixed "we could not get exclusive access to that agent's tokens" (no err.code). That changes
+  operator-visible text, so it is said on the card for whoever takes the Windows half, not changed in this test-only
+  branch. The red will at least name that branch.
+- NIT taken: a child killed by a signal says which signal.
