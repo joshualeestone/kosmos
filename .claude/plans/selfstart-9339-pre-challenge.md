@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: selfstart-9339
-diff_hash: 8c71b49e9712e7207c8857224cd1a15251ec932683c66dddec31d203c89b7109
+diff_hash: 5bd633eae06741261113ff9d444bcc452722a3e70f39d5bf63b2cdadbe2a3f62
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-28T23:29:17Z
+timestamp: 2026-11-29T02:12:39Z
 iterations: 4
 converged: true
 ---
@@ -15,10 +15,12 @@ converged: true
 **Iterations:** 4
 **Converged:** Yes
 **Total findings:** 17 (0 BLOCKERs, 7 WARNINGs, 1 CONVENTION, 9 NITs)
-**Fixed:** 4 | **Deferred:** 3 | **Asked (awaiting user):** 0
+**Fixed:** 4 | **Deferred:** 2 | **Not a defect (read from code):** 1 | **Asked (awaiting user):** 0
 
-Initial validation (6.0) was not run before iteration 1; the full suite ran once, as the final validation (6j), on
-HEAD b5b87e6cd7 and passed (31489 node tests, four shell shards; hash 8c71b49e9712). Each iteration's fix was checked
+Initial validation (6.0) was not run before iteration 1. The final validation (6j) first passed on b5b87e6cd7 (hash
+8c71b49e9712). After the PR opened, reading engine/remove.js showed finding 5 below was not a defect; the plan's wrong
+note was corrected (56b959b687, plan only) and the full suite re-ran on that HEAD and passed (31489 node tests, four
+shell shards; hash 5bd633eae067). Each iteration's fix was checked
 with the focused files named in the plan, including a control against main's server.js.
 
 ### Per-Iteration Breakdown
@@ -45,7 +47,7 @@ with the focused files named in the plan, including a control against main's ser
 **Reviewer model:** opus
 **New findings:** 0 BLOCKERs, 1 WARNING (a duplicate), 0 CONVENTIONs, 2 NITs
 **Self-generated:** 1 of the above (the rowJob comment)
-- [WARNING] engine/remove.js:2507 — the restart refusal still states the self-start sentence with no job check --> DEFERRED: a different path and a copy decision; on the card (comment 7246688175)
+- [WARNING] engine/remove.js:2507 — the restart refusal still states the self-start sentence with no job check --> NOT A DEFECT: restartSteps refuses earlier ("was not started by Kosmos") unless jobFor found the job, so the sentence is gated on a found job. Recorded first as a deferral from my own wrong plan note; corrected on the card (7247715180) and in the plan
 - [NIT] server.js:9174 — "read once" was true for two branches only; the switched-off and unseen checks still asked on their own --> FIXED (commit b5b87e6cd7: every job question in the row reads rowJob)
 - [NIT] server.selfstart-unknown-9339.test.js:12 — header understates the file's role (no change)
 
@@ -66,7 +68,7 @@ with the focused files named in the plan, including a control against main's ser
 | 2 | 1 | WARNING | server.selfstart-unknown-9339.test.js:40 | SELF | real Task Scheduler reached on Windows | FIXED | 86b1873f65 |
 | 3 | 2 | WARNING | server.js:9292 | SELF | two presence calls could disagree | FIXED | 4d9df44944 |
 | 4 | 2 | CONVENTION | server.js:9296 | BRANCH | garbled comment line on main | DEFERRED | not this change |
-| 5 | 3 | WARNING | engine/remove.js:2507 | BRANCH | restart refusal promises self-start | DEFERRED | on the card |
+| 5 | 3 | WARNING | engine/remove.js:2507 | BRANCH | restart refusal promises self-start | NOT A DEFECT | gated by jobFor; plan corrected 56b959b687 |
 | 6 | 3 | NIT | server.js:9174 | SELF | "read once" true for two branches only | FIXED | b5b87e6cd7 |
 | 7 | 4 | WARNING | server.js:9320 | SELF | 'unknown' rate unmeasured | DEFERRED | plan's weakest premise |
 
