@@ -23,4 +23,4 @@ converged: true
 - NIT: a 2 s probe timeout could make the switch test fail falsely on a very loaded Mac. Accepted (low).
 
 #### Mutation
-- remove.js defaultTmux routed through create.binPaths (the change the card asked for): both #9431 tests red (measured twice, before and after the review fixes).
+- remove.js defaultTmux routed through create.binPaths (the change the card asked for): the post-switch test reds and the pre-switch test stays green, as it should (measured twice, before and after the review fixes).
