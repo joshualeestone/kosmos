@@ -1261,17 +1261,24 @@ test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async
      token. Exit 3 = refused busy; anything else non-zero is a real failure. */
   /* kosmos#9427: each child also PRINTS what mint answered (its `because`) or what it threw, so a real failure says
      why. On the Windows runner a child exited 1 under load, and the red named no reason, because stdio was ignored.
-     exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops
-     (mint is synchronous and opens no handles, so the child still ends at once). */
-  const script = `let r; try { r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)}); }
-    catch (e) { process.stdout.write(JSON.stringify({ threw: String((e && e.code) || ''), message: String((e && e.message) || e) })); r = undefined; process.exitCode = 1; }
-    if (process.exitCode !== 1) {
-      process.stdout.write(JSON.stringify({ ok: !!(r && r.ok), because: r && r.because ? String(r.because) : null }));
-      process.exitCode = r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1);
-    }`;
+     exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops.
+     An unref'd timer bounds the wait, should anything mint loads ever keep the event loop open. */
+  const script = `setTimeout(() => process.exit(process.exitCode), 2000).unref();
+    let r; let answer; let code;
+    try {
+      r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)});
+      answer = { ok: !!(r && r.ok), because: r && r.because ? String(r.because) : null };
+      code = r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1);
+    } catch (e) {
+      answer = { threw: String((e && e.code) || ''), message: String((e && e.message) || e), at: String((e && e.stack) || '').split('\\n')[1] || null };
+      code = 1;
+    }
+    process.stdout.write(JSON.stringify(answer));
+    process.exitCode = code;`;
   const codes = await Promise.all(Array.from({ length: N }, () => new Promise((resolve, reject) => {
     const c = nodeCP.spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = ''; let err = '';
+    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
     c.stdout.on('data', (d) => { out += d; });
     c.stderr.on('data', (d) => { err += d; });
     c.on('close', (code, signal) => (code === 0 || code === 3 ? resolve(code)

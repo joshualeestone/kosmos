@@ -46,3 +46,10 @@ pipe.
   hang it to the test timeout. Today mint and filelock open no timers or handles (the reviewer grepped); the comment
   now says so.
 - NITs taken: stdout capped like stderr; the two comments merged.
+
+## Review round 3 (opus)
+- WARNING, fixed: one variable (exitCode) carried both the control flow and the result. The child now builds one
+  answer and one code in try/catch, and sets exitCode once.
+- WARNING, fixed (resolves round 2's deferral): an unref'd 2 s timer bounds the child's wait for its event loop,
+  keeping the drain.
+- NITs taken: utf8 decoding on both pipes; the redundant reset dropped; a throw reports its first stack frame.
