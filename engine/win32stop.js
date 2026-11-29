@@ -89,8 +89,15 @@ function run(args) {
     const out = cp.execFileSync('taskkill.exe', args, { encoding: 'utf8', timeout: TASKKILL_TIMEOUT_MS });
     return { ok: true, out: String(out || '') };
   } catch (e) {
-    return { ok: false, out: String((e && (e.stdout || e.message)) || ''), code: (e && e.status) };
+    return { ok: false, out: failedOutput(e), code: (e && e.status) };
   }
+}
+/* kosmos#9373: what a failed taskkill said, from BOTH streams: with /T its SUCCESS lines go to stdout and its ERROR lines
+   to stderr, so keeping one stream hid our own pid's ERROR line behind a child's SUCCESS. Stderr first, so the first
+   line (which finishKill quotes as the reason) is the error; the message only when neither stream has text. */
+function failedOutput(e) {
+  const streams = [e && e.stderr, e && e.stdout].map((x) => (x == null ? '' : String(x))).filter((x) => x.trim());
+  return streams.length ? streams.join('\n') : String((e && e.message) || '');
 }
 
 /* The look-again seam, separate from the command seam because it is a different
@@ -357,4 +364,4 @@ function* endSteps(name, opts) {
   return noteEnd(found.pid, found.sessionId, finishKill(stepResult, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
-module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */ };
+module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */, failedOutput /* kosmos#9373, tests */ };

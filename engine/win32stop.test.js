@@ -371,3 +371,27 @@ test('#570 endSession forgets the record too, so no row outlives the deleted fol
   assert.equal(win32sessions.isOurs(sid), false,
     'a rollback that left the record would leave a board row for a folder it deleted');
 });
+
+/* kosmos#9373: a failed taskkill keeps both streams, so the sync path reads the same reply as the async one. */
+test('kosmos#9373: a failed taskkill keeps both streams, stderr first, and the message only when both are empty', () => {
+  const ours = 'ERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: There is no running instance of the task.';
+  const child = 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.';
+  assert.equal(win32stop.failedOutput({ stderr: ours, stdout: child, message: 'Command failed' }), ours + '\n' + child);
+  assert.equal(win32stop.failedOutput({ stderr: '', stdout: child, message: 'Command failed' }), child);
+  assert.equal(win32stop.failedOutput({ stderr: Buffer.from(ours), stdout: '  ', message: 'Command failed' }), ours);
+  assert.equal(win32stop.failedOutput({ message: 'Command failed: taskkill.exe' }), 'Command failed: taskkill.exe');
+  assert.equal(win32stop.failedOutput(null), '');
+});
+test('kosmos#9373: the sync path then notes our stale pid the way the async path does', () => {
+  const notes = [];
+  win32stop.setNote((t) => notes.push(t));
+  win32stop.setOwnPids(() => [1, 2]);
+  win32stop.setLive(live({ pigeonpete: { sessionId: SID, pid: 4242, status: 'busy' } }));
+  win32stop.setAlive(() => false);
+  const e = { status: 1, message: 'Command failed', stdout: 'SUCCESS: The process with PID 5151 (child process of PID 4242) has been terminated.',
+    stderr: 'ERROR: The process with PID 4242 (child process of PID 9) could not be terminated.\r\nReason: There is no running instance of the task.' };
+  win32stop.setRunner(() => ({ ok: false, out: win32stop.failedOutput(e), code: e.status }));
+  const r = win32stop.end('pigeonpete');
+  assert.equal(r.ok, true);
+  assert.deepEqual(notes, ['stop: pid 4242 (session ' + SID + '), taskkill /T no such process; afterwards gone']);
+});

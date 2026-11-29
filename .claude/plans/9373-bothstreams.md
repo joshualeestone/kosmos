@@ -1,0 +1,21 @@
+# kosmos#9373: a failed sync taskkill keeps both streams (follow-up to #7451)
+
+Stacked on 7451-orphan. win32stop's run() kept `e.stdout || e.message` for a failed taskkill, so with /T (SUCCESS lines
+on stdout, ERROR lines on stderr) our own pid's ERROR line was lost behind a child's SUCCESS, and the board-log note said
+"failed" where the async path says "no such process" (the stale-pid sign #7451 hunts).
+
+## The call
+The failed-output step is a pure function, failedOutput(e): stderr first, then stdout, else the message. run() calls it.
+Stderr first so the first line, which finishKill quotes as the reason, is the error rather than a child's SUCCESS.
+finishKill now also sees a child's "no running instance"; its look-again (is our pid still there?) still decides.
+
+## Tests
+- failedOutput: both streams, stdout only, a Buffer stderr with a blank stdout, neither, and null.
+- The sync path with that output notes "no such process", as the async path does.
+- A mutant keeping stdout only fails both.
+
+## Not covered
+run()'s one call to failedOutput: run() calls the real taskkill.exe, which no test reaches. The call is one line.
+
+## Weakest premise
+That execFileSync's error carries stderr as text or a Buffer (it does with encoding utf8, as run() sets it).
