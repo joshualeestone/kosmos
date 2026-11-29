@@ -3,12 +3,13 @@ import SwiftUI
 
 // kosmos#7010 (slice 10 of #6838): the native Settings tab. The phone switches (the computer's own setting, read and
 // written as the board's Settings does), the computer this phone shows, Face ID (only while the app asks for it), the
-// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; deleting it since slice C, DeleteAccountView), and a row to
-// the board's own Settings for everything else. The logic is SettingsLogic.swift.
+// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; deleting it since slice C, DeleteAccountView), every board
+// Settings section a phone can use (kosmos#8959 D1, D2), and one row to the board's own Settings for the three that are about
+// the computer itself: Kosmos+ on this computer, Advanced and Computer (the D3 decision on the card). The logic is SettingsLogic.swift.
 struct SettingsView: View {
     let coordinator: URL
-    // A Kosmos+ page, opened in the app's web view (AccountView passes it on).
     // The board's own Settings, shown under Today (AppTabs.barTab).
+    let openBoardSettings: () -> Void
     // kosmos#8959 slice B1a: the account screen signed this iPhone out (already ended on Kosmos+, or the person chose
     // this iPhone only), with the session it held.
     let signedOut: (String) -> Void
@@ -383,11 +384,10 @@ struct SettingsView: View {
                 Text(Conn.Words.title).foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-connections")
+            // kosmos#8959 D2c: the row says what it still opens (the D3 decision: these stay on the board).
+            Button(action: openBoardSettings) { row("Kosmos+, Advanced and Computer settings", detail: nil) }
         } footer: {
-            // kosmos#8959 slice D2c: every board section a phone can use is native now, so the row that opened the board's
-            // Settings is gone. What stays is the Computer section (where Kosmos lives, its sounds, permissions and
-            // setup), which changes the Mac itself and means nothing on a phone (the master plan).
-            Text("Where Kosmos lives on your computer, its sounds, permissions and setup are in Settings on the computer itself.")
+            Text("These are on your computer's board: Kosmos+ on this computer (remote access, backup, a company or family), Advanced, and the Computer section.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }
@@ -400,6 +400,15 @@ struct SettingsView: View {
                 .font(.footnote).foregroundColor(Palette.secondary)
         } header: {
             Text("About")
+        }
+    }
+
+    private func row(_ title: String, detail: String?) -> some View {
+        HStack {
+            Text(title).foregroundColor(Palette.primary)
+            Spacer()
+            if let detail { Text(detail).foregroundColor(Palette.secondary) }
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundColor(Palette.tertiary)
         }
     }
 

@@ -14,14 +14,13 @@ final class AutomationUITests: XCTestCase {
         let row = app.buttons["settings-automation"]
         reveal(app, row, swipes: 10)
         XCTAssertTrue(row.waitForExistence(timeout: 20), "no Automation row in Settings")
-        /* kosmos#8959 D2c: every board section a phone can use is native, so the row that opened the board's Settings is
-           gone. An absent row in a lazy List proves nothing unless that part of the List was built, so this scrolls to the
-           section's footer (which sat right under the board row) and only then asserts the row is not there. */
-        let footer = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Where Kosmos lives on your computer")).firstMatch
-        reveal(app, footer, swipes: 8)
-        XCTAssertTrue(footer.waitForExistence(timeout: 5), "the computer section's footer is missing")
-        XCTAssertFalse(app.buttons["Settings on your computer's board"].exists, "the board row is still there, though every section is native")
-        reveal(app, row, swipes: 8, up: true)
+        // The board row sits five rows below Automation (Global skills, AI policies, Usage and Updates came between),
+        // so in the lazy List it can be past the screen's edge and not built yet: a bare .exists read it as gone
+        // (red on PR #9292, flaky on #9223). Scroll to it, then back up to Automation.
+        let board = app.buttons["Kosmos+, Advanced and Computer settings"]
+        reveal(app, board, swipes: 6)
+        XCTAssertTrue(board.waitForExistence(timeout: 5), "the row to the board's Kosmos+, Advanced and Computer settings is gone")
+        reveal(app, row, swipes: 6, up: true)
         XCTAssertTrue(row.waitForExistence(timeout: 5) && row.isHittable, "the Automation row did not come back on screen")
         row.tap()
 
@@ -144,7 +143,7 @@ final class AutomationUITests: XCTestCase {
         }
 
         // A predicate, not a subscript: XCUI refuses a string query longer than 128 characters (the 02:09 UI run).
-        let elsewhere = app.staticTexts.matching(NSPredicate(format: "label == %@", "Where Kosmos lives on your computer, its sounds, permissions and setup are in Settings on the computer itself.")).firstMatch
+        let elsewhere = app.staticTexts.matching(NSPredicate(format: "label == %@", "Kosmos+, Advanced and Computer settings are in Settings on your computer's board.")).firstMatch
         reveal(app, elsewhere, swipes: 12)
         XCTAssertTrue(elsewhere.exists, "the screen does not say where the other settings are")
         shot(app, "automation-end")
