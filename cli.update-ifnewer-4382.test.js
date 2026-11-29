@@ -244,7 +244,7 @@ test('#4382: only a computer set to connect elsewhere, and only a person, may up
 
 /* The look, run in the installed layout as the app runs it: the board's update.js with both of its install seams
    spying, then decide(). installRunner is checked first in beginInstall on every platform, so any install the look
-   starts lands there; windowsInstaller would catch a route that reached the Windows updater without beginInstall.
+   starts lands there. windowsInstaller is spied too, as a second net; no route in the look reaches it today.
    Each spy writes its own seam's name. `pre` is code run first, against `update`. Resolves to what decide printed. */
 async function lookWithSpies(pre, began) {
   fs.rmSync(began, { force: true });
@@ -281,12 +281,20 @@ test('#4382: the look never starts the board\'s own install, even with Updates o
    update.js's own seams (setPlatform, setWindowsBundleRoot), so a Mac and a Windows runner check the same thing. */
 test('kosmos#9280: the look never starts the board\'s own install on Windows either, even with Updates on', async () => {
   reset({ prod: '1.2.0' });
-  fs.writeFileSync(path.join(DIST, 'latest-win.json'),
-    JSON.stringify({ version: '1.2.0', sha256: 'a'.repeat(64), versioned: 'kosmos-1.2.0-win-x64.zip' }));
+  // Only the Windows pointer: a look that fell back to the Mac pair could not report the newer build.
+  fs.rmSync(path.join(DIST, 'latest.json'), { force: true });
+  const winPointer = (versioned) => fs.writeFileSync(path.join(DIST, 'latest-win.json'),
+    JSON.stringify({ version: '1.2.0', sha256: 'a'.repeat(64), versioned }));
+  const pre = `update.setPlatform('win32', 'x64'); update.setWindowsBundleRoot(() => ${JSON.stringify(HOME)});`;
   const BEGAN = path.join(T, 'began-win.txt');
-  const out = await lookWithSpies(`update.setPlatform('win32', 'x64'); update.setWindowsBundleRoot(() => ${JSON.stringify(HOME)});`, BEGAN);
+  winPointer('kosmos-1.2.0-win-x64.zip');
+  const out = await lookWithSpies(pre, BEGAN);
   assert.match(out, /^newer 1\.2\.0 on /, 'the Windows look reports the newer build: ' + out);
   assert.equal(fs.existsSync(BEGAN), false, 'checkNow() reached an installer on Windows: ' + (fs.existsSync(BEGAN) ? fs.readFileSync(BEGAN, 'utf8') : ''));
+  // CONTROL: a Windows pointer naming another arch's zip is no offer, so the arm reads the Windows rule, not any pointer.
+  winPointer('kosmos-1.2.0-win-arm64.zip');
+  const bad = await lookWithSpies(pre, BEGAN);
+  assert.doesNotMatch(bad, /^newer /, 'a pointer for another arch was offered: ' + bad);
 });
 
 test('#4382: an install already under way here (a fresh logs/install.started) is not raced; an interrupted one is not in the way', { skip: SKIP_POSIX_SHELL }, async () => {
