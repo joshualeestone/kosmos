@@ -192,7 +192,7 @@ function winPersonEnv(src = process.env) {
     ? expandWinVars(row.v, (n) => (String(n).toLowerCase() === 'path' ? prior : lookup(n))) : row.v);
   const sysPath = pathOf(paths.sys, '');
   const userPath = pathOf(paths.user, sysPath || '');
-  const merged = [sysPath, userPath].filter((p) => typeof p === 'string' && p).join(';');
+  const merged = [sysPath, userPath].filter((p) => typeof p === 'string' && p).join(require('node:path').win32.delimiter);
   if (merged) set('Path', merged);
   const out = {};
   for (const [, [k, v]] of got) if (typeof v === 'string' && v) out[k] = v;
