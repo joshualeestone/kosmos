@@ -83,6 +83,9 @@ if node -e '
   const pid = () => sh(["show", "-p", "MainPID", "--value", unit]);
   const waitActive = () => { for (let i = 0; i < 30; i++) { if (sh(["is-active", unit]) === "active" && pid() !== "0") return true; cp.execFileSync("sleep", ["1"]); } return false; };
   const fail = (code, msg) => { console.error("FAIL  " + msg); process.exit(code); };
+  // Exit 0 only by reaching PASS: an await that never settled would otherwise let node end with nothing failed.
+  let passed = false;
+  process.on("beforeExit", () => { if (!passed) fail(21, "the check ended without reaching PASS"); });
 
   const c = create.createAgent({ name, role: "pm", claudeBin: process.argv[2], tmuxBin: process.argv[3], platform: "linux" });
   if (c.outcome !== create.OUTCOME.CREATED) fail(3, "create: " + JSON.stringify(c));
@@ -95,7 +98,7 @@ if node -e '
       try { return String(cp.execFileSync(tmux, ["list-panes", "-s", "-t", "=" + name, "-F", "#{pane_pid}"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })).trim().split("\n")[0]; }
       catch (e) { if (!told) { told = true; console.log("  (no session yet: " + String((e && e.stderr) || (e && e.message) || "").trim().slice(0, 160) + ")"); } return ""; }
     };
-    // Wait for the supervisor to have the session up (a running agent), then out the 2 s tmux session cache in status.js
+    // Wait for the supervisor to have the session up (a running agent), then wait out the 2 s tmux session cache in status.js
     // (SESSION_CACHE), so no setup read can answer one inside the counted window uncounted.
     const waitSession = async (not) => { for (let i = 0; i < 40; i++) { const p = panePid(); if (p && p !== not) return p; await new Promise((r) => setTimeout(r, 500)); } return ""; };
     const before = await waitSession("");
@@ -136,6 +139,7 @@ if node -e '
     if (!(held > maxGap)) fail(12, "the control held the thread " + held + "ms, no longer than the async restart longest gap " + maxGap + "ms, so the probe cannot tell them apart");
     if (maxGap >= 500) fail(13, "the board thread was held " + maxGap + "ms at once during restartAsync");
     console.log("PASS  restartAsync gave the running agent a new session with no synchronous child process and the thread never held over " + maxGap + "ms; the sync control held it " + held + "ms");
+    passed = true;
     remove.remove(name, { platform: "linux" });
   })().catch((e) => fail(20, "threw: " + (e && e.stack || e)));
 ' "$NAME" "$MOCK" "$TMUX_BIN"; then

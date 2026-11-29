@@ -5,7 +5,7 @@ tools/test-linux-restart-async-live-6183.sh restarts one real agent (a mock runn
 node process: restartAsync, as an account move does, with every synchronous child_process call counted (wrapped
 before any engine module loads, each with its engine stack) and a 10 ms timer recording the longest gap; then the sync
 remove.restart as the control.
-- 0.8.35, three runs each (runs 46284501335 and 46284597199; the second recorded each call's engine stack): restartAsync RESTARTED, new supervisor pid, longest gap 11-41 ms,
+- 0.8.35, three runs in each of runs 46284501335 and 46284597199 (the second recorded each call's engine stack): restartAsync RESTARTED, new supervisor pid, longest gap 11-41 ms,
   and ONE synchronous call every time: `tmux list-sessions -F #{session_name}\t#{session_created}`, from
   communityblock.tellAgent -> instructions.read -> staleness -> status.sessionStartedAtFromTmux. The control: 5 sync
   calls, thread held 83-108 ms (start-from-dead path).
@@ -26,8 +26,9 @@ remove.restart as the control.
   routes); tellAgent never needed it.
 - 500 ms as the live ceiling: measured gaps are 11-41 ms, the sync control 83 ms or more; the zero-sync-call assertion is the
   sharp one, the ceiling catches a block that is not a child process (a large sync read).
-- Weakest premise: one mock-runner agent on an idle runner. A real agent's restart may take other branches (a running
-  Claude pane, the startIfDead path not taken); the counter would name any new sync call there, but only where run.
+- Weakest premise: one mock-runner agent on an idle runner. The running-agent path is measured since round 3; what is
+  still not measured is a real Claude in the pane, whose restart may take other branches. The counter would name any
+  new sync call there, but only where it runs.
 
 ## Windows (read from the code, not measured: needs the Windows PC)
 - NOT covered by this branch, filed as #9403 (review round 1): outside the async steps, restartSteps' job lookup runs
@@ -50,8 +51,8 @@ remove.restart as the control.
 - Tried, then reverted: waiting 2.5 s before arm 1 (past the 2 s session cache). The wait let the supervisor start
   the mock runner's session, and the restart then took the close-the-window path, which answered "could not close its
   window" for the SYNC restart and the async one alike (diagnostic run 46286228935). So it is not an async defect, and
-  it is filed as its own card. The cache gap is stated in the script instead: a setup read within 2 s could serve one
-  inside the window uncounted; the 0.8.35 runs counted the tellAgent read, so the cache was cold there.
+  it is filed as its own card (#9405, since closed as this harness). Round 3 then put a wait back on purpose, after
+  the agent's session is up, so the cache gap is closed in the script as it stands.
 - The control's range across both 0.8.35 runs is 83-108 ms (it said 102-108).
 - The unchanged-bytes path of write passes opts through, now tested; remove.test.js's stale comment about a restart's
   tmux read is corrected.
@@ -70,3 +71,9 @@ remove.restart as the control.
 - Run 46287852770: fixed tree 3/3 PASS, 0 sync calls, longest gap 12-13 ms, each async restart about 7.5 s. Unfixed
   0.8.35 files 2/2 FAIL exit 11 (the one tmux list-sessions read, with its stack). The sync control on this path held
   the thread about 7.5 s (7 to 8 sync calls): what a running agent's restart costs the board when it is not async.
+
+## Review round 4 (NITs only), taken
+- The outer PASS now needs node to reach PASS (a beforeExit check exits 21 otherwise); a verb; two stale plan lines.
+- Kept, stated: engine/projects.js in the linux-systemd path filter runs this slow job on more PRs; it is on the
+  restart's synchronous path, so a change there should run it.
+- Final script after round 4 (run 46288723574): fixed tree 3/3 PASS (0 sync calls, 15 ms), unfixed 0.8.35 files 2/2 FAIL exit 11.
