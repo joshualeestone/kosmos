@@ -1084,6 +1084,69 @@ function inputBoxReads(card) {
   if (box.ok !== true) return 'unread';
   return box.text === '' ? 'empty' : 'text';
 }
+/* kosmos#9398: a line recorded placed while its box could not be read after the Enter (confirm 'unread') can be lost:
+   6 of 55 release-check first messages to a just-started Claude agent on one computer were placed and never taken.
+   One board-log line says so. For an agent that has never taken a turn (selfreport.turnTakenOf false) it adds:
+   - a description of its screen that copies NONE of its text: how many rows, how many are shaped like a menu option,
+     whether those are numbered 1 to n in order, and which position is selected. (Five review rounds found screen text,
+     filtered or redacted, carrying a person's words in five ways; a sixth found a label list of screen words firing on
+     ordinary prose.)
+     The screen is read again for this, a moment after the look that found the box unreadable.
+   - one look UNREAD_TURN_CHECK_MS later at whether the agent has taken a turn since, as a second line. The screen alone
+     cannot tell a dialog drawn over the box from the agent's echo of the line it took (both can show numbered rows);
+     the turn can: none means it was most likely lost; a turn means a line went; a record that cannot
+     say (the agent removed, or its record unread) is said as that. (A turn means a line went: this one, or another
+     sent to it in those 20 s.) Both lines carry the line's `at`, so they pair up.
+   Never throws. */
+const CONFIRM_OUTCOMES = new Set(['sent', 'unread', 'unsent', 'other', 'not-pressed']);   // every `confirm` word chat.js writes
+const MENU_OPTION = /^[\s│|┃╎]*(?:[❯›>]\s*)?(\d{1,2})[.)]\s+\S/;
+const UNREAD_TURN_CHECK_MS = 20000;
+/* An option's own number is screen text too (a list "55. 51. 21." would spell out a phone number), so options are
+   described by count, order and selected position only. Nothing captured from a row is printed. */
+function unreadScreenSummary(text) {
+  const rows = String(text || '').split('\n').map((r) => r.replace(/\s+$/, '')).filter((r) => r.trim());
+  const nums = [];
+  let selected = 0;
+  for (const r of rows) {
+    const m = MENU_OPTION.exec(r);
+    if (!m) continue;
+    nums.push(Number(m[1]));
+    if (/^[\s│|┃╎]*[❯›]/.test(r)) selected = nums.length;
+  }
+  const inOrder = nums.length > 0 && nums.every((n, i) => n === i + 1);
+  return rows.length + ' rows; ' + nums.length + ' option rows'
+    + (nums.length ? ' (' + (inOrder ? 'numbered 1 to ' + nums.length : 'not numbered in order') + (selected ? ', selected: position ' + selected : '') + ')' : '');
+}
+function turnTaken(name) {
+  try { return require('./selfreport').turnTakenOf(name); } catch { return null; }
+}
+const neverTurned = (name) => turnTaken(name) === false;
+function noteUnreadAfterEnter(target, card, at) {
+  try {
+    const name = card && card.sessionName;
+    if (!name) return;
+    const fresh = neverTurned(name);
+    let tail = '';
+    if (fresh) {
+      const got = tmux(['capture-pane', '-p', '-J', '-t', target]);
+      if (got.ran && got.status === 0) tail = unreadScreenSummary(got.out);
+    }
+    const when = typeof at === 'string' && at ? ' (the line at ' + at + ')' : '';
+    process.stderr.write('delivery: ' + name + when + ' placed with its input box unreadable after Enter (kosmos#9398)'
+      + (fresh ? '; it has never taken a turn; screen: ' + (tail || '(could not read it)') : '') + '\n');
+    if (!fresh) return;
+    const t = setTimeout(() => {
+      try {
+        const now = turnTaken(name);
+        process.stderr.write('delivery: ' + name + when + (now === false
+          ? ' has still taken no turn ' + (UNREAD_TURN_CHECK_MS / 1000) + ' s after it was placed: it was most likely lost (kosmos#9398)'
+          : now === true ? ' took a turn since it was placed: a line went, this one or another (kosmos#9398)'
+            : ': ' + (UNREAD_TURN_CHECK_MS / 1000) + ' s later its record cannot say whether it took a turn (kosmos#9398)') + '\n');
+      } catch { /* a log line never breaks anything */ }
+    }, UNREAD_TURN_CHECK_MS);
+    if (t && typeof t.unref === 'function') t.unref();
+  } catch { /* a log line never breaks a delivery */ }
+}
 /* After the Enter, how long the box may take to empty before it is called not sent (measured: 25 to 93 ms on 2.1.300,
    up to about a second for the first line after start on 2.1.296), and how often it is looked at. */
 const SUBMIT_SETTLE_MS = 1500;
@@ -2958,6 +3021,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
          the box shows all of it; a later delivery that finds it there presses it first, as for any remembered line. */
       rememberUnsent(target, { wire, at: Date.now(), seq: null, seen: '', light: true });
       scheduleUnsentRetries(target, allowed.card, UNSENT_RETRY_MS.slice(0, 1));
+      noteUnreadAfterEnter(target, allowed.card, v && v.at);   // kosmos#9398
     } else forgetUnsent(target);
     /* #6249: the sentence promises a later send only for a line kept here. */
     const out = confirmedVerdict(v, result && result.ours && !keptMixed ? { ...result, ours: false } : result);
@@ -4737,6 +4801,10 @@ function appendLocked(projectId, agent, entry, bornAt) {
         ...(entry && entry.delivery && typeof entry.delivery.duplicateOf === 'string' ? { duplicateOf: entry.delivery.duplicateOf } : {}),
         // kosmos#6720: a person's plain message that did not go, kept as one Try again may send (the route decides).
         ...(entry && entry.delivery && entry.delivery.state === DELIVERY.COULD_NOT && entry.delivery.retryable === true ? { retryable: true } : {}),
+        // kosmos#9398: what the look after the Enter read (kosmos#8021's `confirm`), so a lost line's row says whether its
+        // box emptied ('sent') or could not be read ('unread'). Only the words chat.js writes; nothing else is kept from it.
+        ...(entry && entry.delivery && CONFIRM_OUTCOMES.has(entry.delivery.confirm) ? { confirm: entry.delivery.confirm } : {}),
+        ...(entry && entry.delivery && entry.delivery.enterRetried === true ? { enterRetried: true } : {}),
       },
     }],
   };
