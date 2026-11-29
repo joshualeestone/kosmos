@@ -795,6 +795,7 @@ bash -c 'perl -e "select(undef, undef, undef, 60)" & wait' </dev/null >/dev/null
 q_ready "$wpar" 'bash -c*'
 wchild=""; for _i in 1 2 3 4 5 6 7 8 9 10; do wchild="$(pgrep -P "$wpar" perl 2>/dev/null | head -1)"; [ -n "$wchild" ] && break; sleep 0.2; done
 printf '#!/bin/sh\nprintf "%s bash tools/run-tests.sh\\n"\n' "$wchild" > "$T/sprobe-child"; chmod +x "$T/sprobe-child"
+# kosmos#9362: the pipe-status lint flags the pgrep pipe above; rc on the next line reads cutbusy's own status.
 out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?   # pipe-status-ok
 { [ -n "$wchild" ] && [ "$rc" -eq 0 ] && [ "$out" = "suite $wchild" ]; } && pass "#7512 CONTROL: a child of an unmarked parent holds the cut" \
   || fail "#7512 CONTROL: a child of an unmarked parent did not hold the cut (child=$wchild rc=$rc, $out)"
@@ -1535,7 +1536,7 @@ if [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; then
 else
   m9139=""; for _w in $(seq 1 20); do for _j in $(seq 1 15); do grep -q "^E w${_w}x${_j} " "$MB/beside-runs.log" || m9139="$m9139 w${_w}x${_j}"; done; done
   left9139="$(cd "$MB" && for _f in beside-runs.log?*; do [ -e "$_f" ] || continue; if [ -d "$_f" ]; then printf '%s(dir, pid %s) ' "$_f" "$(cat "$_f/pid" 2>/dev/null)"; else printf '%s(%s) ' "$_f" "$(wc -l < "$_f" 2>/dev/null | tr -d ' ')"; fi; done)"
-  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader; not in the log:${m9139:- none}; writers that died:${dead9139:- none}; left beside it: ${left9139:-nothing})"
+  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader (seen but not in the log = still pending, not lost); not in the log:${m9139:- none}; writers that died:${dead9139:- none}; left beside it: ${left9139:-nothing})"
 fi
 [ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the first twenty-writer run" || fail "#9300 a break dir was left after the first twenty-writer run"; rm -rf "$MB/beside-runs.log.lock.break"
 # #9139 follow-up (CI 11-26 19:06 UTC lost 1 of 300 above): a writer that cannot get the lock gives up after a COUNT of

@@ -47,8 +47,9 @@ lines without any lock fault), and every file left beside it (a dir with its pid
 - A clock step forward of more than 300 s while a holder holds the lock makes the lock stale by its age ceiling, whatever
   the pid; a second holder can then race a trim. The lib names this as its stated limit.
 - A holder whose pid write fails (`sh -c` cannot fork) holds a lock with no pid that nobody may break for 300 s, and its
-  release removes nothing: later writers, the final fold included, go pending. Not a loss (the reader sees them), and the
-  arm's failure line now names the lock dir left behind.
+  release removes nothing: later writers, the final fold included, go pending. Not a loss (the reader sees them), but
+  the arm still goes red (its pass counts the log); its failure line now names the lock dir left behind, so that red
+  reads as this case.
 - #9310 can only stop a break, never cause a wrong one (every break needs a dead holder or the 300 s ceiling, judged
   twice under the break lock).
 
