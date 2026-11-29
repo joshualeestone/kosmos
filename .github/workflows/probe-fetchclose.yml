@@ -1,0 +1,37 @@
+# NEVER MERGE: kosmos#9379 probe of the fix. Loops server.builtcommit-7508.test.js on a Windows runner, three copies at
+# once each time, and counts failures. #9397's file was measured in round 1 (0 of 25, ids past 2^53 seen).
+name: probe-fetchclose
+on:
+  push:
+    branches: ["fetchclose-9379-never-merge"]
+permissions:
+  contents: read
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: loop the file 40 times, 3 at once
+        shell: bash
+        run: |
+          set +e
+          fails=0; runs=0
+          for i in $(seq 1 40); do
+            for k in 1 2 3; do node --test --test-timeout=120000 server.builtcommit-7508.test.js > "run$k.log" 2>&1 & done
+            wait
+            for k in 1 2 3; do
+              runs=$((runs+1))
+              if grep -qE "^ℹ fail [1-9]" "run$k.log" || ! grep -qE "^ℹ fail 0" "run$k.log"; then
+                fails=$((fails+1)); echo "ITER $i COPY $k FAILED"; grep -E "^✖|PROBE|AssertionError|could not reach" "run$k.log" | head -20
+              fi
+            done
+          done
+          echo "FAILURES $fails of $runs"
+          true
