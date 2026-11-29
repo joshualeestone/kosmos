@@ -515,7 +515,9 @@ test('#1761: the secret never occupies the loose file, because the write is temp
   sendertoken.mint('no-window');
   const file = path.join(sendertoken.DIR, 'no-window.json');
   fs.chmodSync(file, 0o644);
-  const before = fs.statSync(file).ino;
+  /* #9437: bigint, because an NTFS file id past 2^53 rounds as a number, so the temp file's id and the old file's could
+     read as equal (#7229) and this arm reddened once on the Windows runner with the write correct. */
+  const before = fs.statSync(file, { bigint: true }).ino;
   if (!NO_POSIX_MODES) {
     assert.equal(fs.statSync(file).mode & 0o777, 0o644,
       'the loose mode was not planted, so this arm cannot fail for the right reason');
@@ -529,7 +531,7 @@ test('#1761: the secret never occupies the loose file, because the write is temp
      A temp-then-rename REPLACES the inode, so the target is never briefly loose and
      never partially written. Asserting the mode alone cannot tell those apart: both
      end at 0600. */
-  assert.notEqual(fs.statSync(file).ino, before,
+  assert.notEqual(fs.statSync(file, { bigint: true }).ino, before,
     'the token was written in place, so the secret sat in the pre-existing loose file until the chmod');
   if (!NO_POSIX_MODES) assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   /* 🛑 `endsWith('.tmp')`, NOT `includes('.tmp-')`. The old temp name was
@@ -1052,7 +1054,7 @@ test('#1761: a chmod failure on the temp costs ZERO retries, because it is not f
 test('#1761: a planted temp is retried on a fresh name, not dropped to the fallback', () => {
   sendertoken.mint('retry-eexist');
   const file = path.join(sendertoken.DIR, 'retry-eexist.json');
-  const inodeBefore = fs.statSync(file).ino;
+  const inodeBefore = fs.statSync(file, { bigint: true }).ino;
 
   let planted = null;
   const realOpen = fs.openSync;
@@ -1070,7 +1072,7 @@ test('#1761: a planted temp is retried on a fresh name, not dropped to the fallb
   assert.notEqual(planted, null,
     'no temp write was attempted, so this arm proves nothing');
   assert.equal(res.ok, true, 'the mint failed outright, which is not what this arm is about');
-  assert.notEqual(fs.statSync(file).ino, inodeBefore,
+  assert.notEqual(fs.statSync(file, { bigint: true }).ino, inodeBefore,
     'an EEXIST on the temp dropped the mint onto the in-place fallback instead of retrying '
     + 'a fresh name: same inode means no rename happened, and the fallback is the path that '
     + 'destroys existing tokens when it fails');
