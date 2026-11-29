@@ -41,8 +41,15 @@ const winCli = require('./tools/windows/kosmos-cli');
 
 let base;
 let projectId;
+let CONNECTIONS = 0;   // kosmos#9379: connections this board accepted
+let REQUESTS = 0;   // and requests it answered
 test.before(async () => {
   await start(0);
+  /* kosmos#9379: every answer from this test board closes its connection, so no client here (this file's fetch, the
+     Windows CLI's, the Mac CLI's) ever reuses a pooled socket the board may be closing (the reasoned cause of one
+     "could not reach" on a Windows runner; 0 of 120 there could repeat it). */
+  server.prependListener('request', (req, res) => { REQUESTS += 1; res.setHeader('connection', 'close'); });
+  server.on('connection', () => { CONNECTIONS += 1; });
   base = `http://127.0.0.1:${server.address().port}`;
   const roster = fleet.install(['mona', 'zed'].map((a) => fleet.agent(a, { state: 'idle' }))).agents;
   const p = projects.create({ name: 'Alpha' });
@@ -206,9 +213,17 @@ async function win(argv, cwd, gitSeam) {
     env: { KOSMOS_AGENT_TOKEN: sendertoken.mint('mona').token, KOSMOS_PORT: String(server.address().port) },
     out: (s) => out.push(s), err: (s) => err.push(s),
     git: gitSeam || ((args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })),
+    /* kosmos#9379: a request that throws names its cause in the CLI's err, which every assertion message here prints, so
+       a "could not reach" says why (the board closes every connection: see test.before). */
     fetch: async (url, init) => {
       const u = new URL(url);
-      const res = await fetch(base + u.pathname + u.search, { method: init.method, headers: init.headers, body: init.body });
+      let res;
+      try {
+        res = await fetch(base + u.pathname + u.search, { method: init.method, headers: init.headers, body: init.body });
+      } catch (e) {
+        err.push('(test) the request threw: ' + (e && e.name) + ' ' + ((e && e.cause && (e.cause.code || e.cause.message)) || (e && e.message)));
+        throw e;
+      }
       return { status: res.status, text: async () => res.text() };
     },
   });
@@ -440,4 +455,17 @@ test('kosmos#8555: a push seen by the Tasks view is saved on the task, written o
   projects.mutate(pid, (p) => ({ ...p, tasks: p.tasks.map((t) => (t.number === n ? { ...t, closedAt: longAgo } : t)) }));
   landedcheck.resetForTests();
   assert.equal((await rowOf()).closedHow, 'change', 'past the window the Tasks row read on a note again');
+});
+
+test('kosmos#9379: this board answers every request on a connection of its own, so no client reuses a closing one', async () => {
+  const conns = CONNECTIONS;
+  const reqs = REQUESTS;
+  for (let i = 0; i < 3; i++) {
+    const res = await fetch(base + '/api/tasks?view=tasks', { headers: { origin: base } });
+    assert.equal(res.headers.get('connection'), 'close');
+    await res.text();
+  }
+  assert.equal(REQUESTS - reqs, 3, 'PRECONDITION: three requests reached this board');
+  // Review 1: counted as connections the board accepted, not client ports (a port can come round again).
+  assert.equal(CONNECTIONS - conns, 3, 'a connection was reused');
 });
