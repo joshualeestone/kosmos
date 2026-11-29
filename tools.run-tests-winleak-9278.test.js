@@ -287,9 +287,10 @@ test('#9278: each Mac process function hands over to its Windows twin first, and
 /* kosmos#9349: the own-node stop's tree (rt_own_node_tree), pure, on crafted snapshot rows: runners 100 and 200 (in
    the snapshot) and runner 300 (not in it). */
 const TREE_IN = [
+  // The grandchild (102) is listed BEFORE its parent (101), as a snapshot may list it, so one pass is not enough.
+  '102 101 9 1020 C:\\node.exe server.js',
   '100 1 9 1000 C:\\node.exe --test a.test.js',
   '101 100 9 1010 C:\\node.exe a.test.js',
-  '102 101 9 1020 C:\\node.exe server.js',
   '103 100 9 900 C:\\node.exe older.js',
   '104 300 9 1100 C:\\node.exe orphan-of-missing.js',
   'abc 100 9 1030 C:\\node.exe junk.js',
@@ -302,7 +303,7 @@ const TREE_IN = [
 function tree(input) {
   const i = SRC.indexOf('\nrt_own_node_tree() {');
   const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
-  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree "100 200 300"'], { input, encoding: 'utf8' });
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300"'   // the leading space is the caller's own shape ($ok)], { input, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
 }

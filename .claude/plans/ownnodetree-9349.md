@@ -25,6 +25,7 @@ within one Git installation, as Mac pids are). What can share it is a run that d
 that got the same pid. The later run then stops those orphans, which are real leftovers of a run that no longer
 exists, so stopping them is right; the only cost is that the later run goes red for the earlier run's leak (blame,
 not a wrong stop). The narrow case left is two separate MSYS installations (separate pid spaces) given the same TMPDIR.
-Rejected: renaming the root (pid plus start time, or mktemp) touches every reader of `kt$$` for a case whose worst
+Scope: this affects only the root-based checks (leak_process_check, leak_process_stop_root); the own-node stop
+changed here selects by /proc parent pid and Windows parentage, not by the root. Rejected: renaming the root (pid plus start time, or mktemp) touches every reader of `kt$$` for a case whose worst
 outcome is a misattributed red. Weakest premise: that no one gives two installations one TMPDIR; would change my mind:
 a seen collision between two live runs.
