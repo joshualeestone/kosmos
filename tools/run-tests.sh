@@ -561,13 +561,8 @@ rt_stop_own_node_win() {
     rt_own_node_cmd "$(tr '\0' ' ' 2>/dev/null < "/proc/$m/cmdline")" && ok="$ok $r"
   done
   [ -n "${ok// /}" ] || return 0
-  # The descendants of each runner the snapshot shows (a runner it does not show has no start ticks to check its
-  # children against, so it has none here), as pid, start ticks, command line. A row needs numeric fields; the query
-  # itself flattens line breaks inside a command line, which is what keeps one from posing as a row.
-  tree="$(printf '%s\n' "$snap" | awk -v roots="$ok" '
-      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { pid[++n] = $1; par[n] = $2; t[$1] = $4; c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); cmd[$1] = c }
-      END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) if (q[i] != "" && (q[i] in t)) take[q[i]] = 1
-            grew = 1; while (grew) { grew = 0; for (j = 1; j <= n; j++) if ((par[j] in take) && !(pid[j] in take) && t[par[j]] + 0 <= t[pid[j]] + 0) { take[pid[j]] = 1; grew = 1; print pid[j] "\t" t[pid[j]] "\t" cmd[pid[j]] } } }')"
+  # The descendants of each runner the snapshot shows (rt_own_node_tree, below).
+  tree="$(printf '%s\n' "$snap" | rt_own_node_tree "$ok")"
   for r in $ok; do
     taskkill //F //PID "$r" >/dev/null 2>&1 || continue
     c="$(printf '%s\n' "$snap" | awk -v p="$r" '$1 == p { sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, ""); print; exit }')"
@@ -586,6 +581,17 @@ rt_stop_own_node_win() {
 # One line per process the Windows stop stopped, named as the Mac stop names it: the program and its last word.
 rt_stop_own_node_win_said() {
   printf '%s\t%s\n' "$1" "$2" | awk -F '\t' '{ n = split($2, w, " "); printf "run-tests: stopped process %s this run was still running when it was ended: %s%s (#9159)\n", $1, w[1], (n > 1 ? " ... " w[n] : "") }' >&2 2>/dev/null || true
+}
+# rt_own_node_tree <runners>: from a Windows snapshot on stdin (rt_wd_snap_win's rows), the descendants of each of
+# <runners> (space-separated Windows pids) as pid<TAB>start ticks<TAB>command line. A runner the snapshot
+# does not show has no start ticks to check its children against, so it has none here; a parent that started after
+# its child holds a reused pid, so it is no parent. A row needs numeric fields; rt_wd_snap_win flattens line breaks
+# inside a command line, which is what keeps one from posing as a row. Pure (kosmos#9349): a Mac can test it.
+rt_own_node_tree() {
+  awk -v roots="$1" '
+      $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^-?[0-9]+$/ && $4 ~ /^[0-9]+$/ { pid[++n] = $1; par[n] = $2; t[$1] = $4; c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); cmd[$1] = c }
+      END { k = split(roots, q, / +/); for (i = 1; i <= k; i++) if (q[i] != "" && (q[i] in t)) take[q[i]] = 1
+            grew = 1; while (grew) { grew = 0; for (j = 1; j <= n; j++) if ((par[j] in take) && !(pid[j] in take) && t[par[j]] + 0 <= t[pid[j]] + 0) { take[pid[j]] = 1; grew = 1; print pid[j] "\t" t[pid[j]] "\t" cmd[pid[j]] } } }'
 }
 # Whether a command line (from Git Bash's /proc) is this runner's own node --test or shell-shard runner, as the Windows
 # watchdog matches node --test.

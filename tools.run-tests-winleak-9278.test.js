@@ -284,6 +284,57 @@ test('#9278: each Mac process function hands over to its Windows twin first, and
   assert.ok(hand < own.indexOf('ps -A -ww'), 'rt_stop_own_node reads ps before it hands over');
 });
 
+/* kosmos#9349: the own-node stop's tree (rt_own_node_tree), pure, on crafted snapshot rows: runners 100 and 200 (in
+   the snapshot) and runner 300 (not in it). */
+const TREE_IN = [
+  // The grandchild (102) is listed BEFORE its parent (101), as a snapshot may list it, so one pass is not enough.
+  '102 101 9 1020 C:\\node.exe server.js',
+  '100 1 9 1000 C:\\node.exe --test a.test.js',
+  '101 100 9 1010 C:\\node.exe a.test.js',
+  '103 100 9 900 C:\\node.exe older.js',
+  // A reused pid one level down: older than its recorded parent 101, which is itself a runner's child.
+  '109 101 9 1005 C:\\node.exe reused-grandchild.js',
+  '104 300 9 1100 C:\\node.exe orphan-of-missing.js',
+  // The bad fields hold digits too (1a2, 9x, 12ab), so only an ANCHORED number check refuses them.
+  '1a2 100 9 1030 C:\\node.exe junk.js',
+  '105 999 9 1040 C:\\node.exe unrelated.js',
+  '106 100 9x 1012 C:\\node.exe bad-seconds-column.js',
+  // An age in seconds below 0 (a clock that moved back) is still a number: this child IS taken.
+  '108 100 -1 1030 C:\\node.exe negative-seconds.js',
+  '107 100 9 1000 C:\\node.exe same-tick.js',
+  '200 1 9 1050 C:\\node.exe --test b.test.js',
+  '201 200 9 1060 C:\\node.exe b.test.js',
+  // Runner 400's own ticks are not a number, so it has no start to check a child against: neither it nor its older
+  // "child" (a reused pid) may be taken.
+  '400 1 9 12ab C:\\node.exe --test c.test.js',
+  '401 400 9 900 C:\\node.exe c.test.js',
+].join('\n') + '\n';
+function tree(input) {
+  const i = SRC.indexOf('\nrt_own_node_tree() {');
+  const fn = SRC.slice(i, SRC.indexOf('\n}\n', i) + 3);
+  // The runners carry a leading space: that is the caller's own shape ($ok).
+  const r = spawnSync('bash', ['-c', fn + '\nrt_own_node_tree " 100 200 300 400"'], { input, encoding: 'utf8', timeout: 10000 });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.split('\n').filter(Boolean).map((l) => l.split('\t')).sort((x, y) => x[0].localeCompare(y[0]));
+}
+
+test('#9349: the own-node tree takes a runner\'s children and grandchildren, and nothing else', { skip: NO_BASH }, () => {
+  const rows = tree(TREE_IN);
+  assert.deepEqual(rows.map((r) => r[0]), ['101', '102', '107', '108', '201'], 'each runner\'s tree (201 is runner 200\'s), and nothing under a runner whose ticks are not a number (401); a child started at its runner\'s tick (107) is taken; not a reused pid (103 under a runner, 109 under its child), a missing runner\'s child (104), a row whose pid (1a2) or seconds column (106) is not a number (a negative one, 108, is taken), or an unrelated process');
+  assert.deepEqual(rows.find((r) => r[0] === '101'), ['101', '1010', 'C:\\node.exe a.test.js'], 'each row is pid, start ticks and command line, which the caller\'s second look reads');
+});
+
+test('#9349: rt_stop_own_node_win builds its tree with rt_own_node_tree, from its snapshot and its kept runners', () => {
+  const i = SRC.indexOf('\nrt_stop_own_node_win() {');
+  const body = SRC.slice(i, SRC.indexOf('\n}\n', i));
+  assert.ok(body.includes('tree="$(printf \'%s\\n\' "$snap" | rt_own_node_tree "$ok")"'), 'the stop no longer feeds its snapshot and kept runners to rt_own_node_tree');
+  assert.ok(!body.includes('awk -v roots'), 'a second copy of the tree awk is back inside the stop');
+});
+
+test('#9349 CONTROL: the same row started AFTER the runner is its child', { skip: NO_BASH }, () => {
+  assert.deepEqual(tree(TREE_IN.replace('103 100 9 900 ', '103 100 9 1015 ').replace('109 101 9 1005 ', '109 101 9 1015 ')).map((r) => r[0]), ['101', '102', '103', '107', '108', '109', '201']);
+});
+
 /* ---- Windows only: real processes left in a real root ---- */
 const SKIP_OFF_WIN = !WIN && 'real Windows processes; off Windows the Mac checks are tools/test-test-leak-guard-4273.sh and tools.run-tests-stubsweep-8890';
 const STUB = "require('node:http').createServer().listen(0); setInterval(() => {}, 1000);\n";
@@ -336,7 +387,7 @@ test('#9278: on Windows rt_stop_own_node stops this shell\'s own node --test and
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'winleak9278-own-'));
   fs.writeFileSync(path.join(dir, 'hang.test.js'), "require('node:test')('hangs', () => new Promise(() => setInterval(() => {}, 1000)));\n");
   const cut = (name) => { const i = SRC.indexOf('\n' + name + '() {'); return SRC.slice(i, SRC.indexOf('\n}\n', i) + 3); };
-  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_cmd'),
+  const body = [cut('rt_wd_snap_win'), cut('rt_stop_own_node_win'), cut('rt_stop_own_node_win_said'), cut('rt_own_node_tree'), cut('rt_own_node_cmd'),
     // Counted from a snapshot taken first (a piped grep would count itself), and only rows whose PROGRAM is node: this
     // shell's own command line (and its forked bash.exe copies) holds both words too (measured: 3 rows, no node).
     'count() { SN="$(rt_wd_snap_win)"; printf "%s\\n" "$SN" | awk \'{ c = $0; sub(/^ *[0-9]+ +[0-9]+ +-?[0-9]+ +[0-9]+ ?/, "", c); if (c ~ /^"/) { p = substr(c, 2); sub(/".*/, "", p) } else { p = c; sub(/ .*/, "", p) }; p = tolower(p) } p ~ /node(\\.exe)?$/ && index(tolower($0), tolower(ENVIRON["OWNDIR"])) { n++ } END { print n + 0 }\'; }',
