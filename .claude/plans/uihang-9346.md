@@ -17,3 +17,9 @@ That the runner keeps the step's output up to the cancel. GitHub keeps a cancell
 
 ## Tests
 ios.ui-sample-follow-9346.test.js lifts the follower and the drain from the script and runs them on a growing log: every case line once and in order, nothing else, never half a line, and a hang's "started" printed WHILE the run goes on (a mutant with no follower fails that). The follower starts before xcodebuild and stops after rc is taken, and an early exit's cleanup stops it.
+
+## Challenge loop ledger
+### Round 1 (opus, 18:4x CST 11-28): no BLOCKER, no MAJOR, 5 MINOR. Measured in /bin/bash 3.2 with the script's own traps: kill stops the follower at once, it never runs cleanup, rc=$? still reads xcodebuild, a missing log is skipped, the lines reach tee live, and the pattern also matches retry and iteration suffixes.
+- M fixed: the progress file was emptied before it was written, so a kill in that gap could make the drain skip the last lines (now a temp file and mv, and the drain defaults to 0); the comment now says lines can come just after the drain's; a kosmos#8993 comment line my edit had dropped is restored.
+- M kept: wc -l and sed read the whole log each 5 s (about 0.1 s on tens of MB, acceptable); only the hang test proves a line comes before the run ends (the others still pin content and order).
+- Loop ends here: round 1 found nothing at BLOCKER or MAJOR.
