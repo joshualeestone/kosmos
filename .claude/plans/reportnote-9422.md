@@ -14,8 +14,13 @@ The room then reads every cited post as answered ("you already answered [m15] in
 - The first id is the post the reply QUOTES; every existing check (room binding, #8165 refusal, waking, quoting, holds)
   is still about it alone. The others (`alsoAnswers` on the row) only count as answered (messages.answeredIds), read by
   the room view's answered map and staleHeld's answered set. N7's coverage rule still keys on the quoted post only.
-- Each other id must be a post of THIS room, or nothing is posted (live route); the outbox drain keeps only this
-  room's (messages records nothing else). Up to 20 ids in all. A repeat, or the quoted id again, is recorded once.
+- It is a list only when the whole value is not one citation AND every comma-separated piece reads as a post id. So
+  "message 530 in Acme, Inc" (the page's copied reference; a room name may hold a comma) is one citation as before,
+  and "," or "m12,banana" are one unknown citation, refused on the live route as before (#8165).
+- Each other id must be a post of THIS room, or nothing is posted (live route); on the outbox drain, whose sender has
+  moved on, an id of another room is not recorded and more than the limit are cut to it, never refused (a refused
+  drain post retries for a week, silently). Up to 20 ids in all. A repeat, or the quoted id again, is recorded once;
+  the fold of a retried post compares the ids in any order.
 - Both CLIs already pass the flag's value through as a string, so no CLI change; the room's own hint teaches the form
   where it is needed ("one reply can cite several: --in-reply-to m12,m15").
 
@@ -31,7 +36,10 @@ The room then reads every cited post as answered ("you already answered [m15] in
 - Measured before: messageIdOf('m12,m15') returns it unchanged, so a list was refused as an unknown post on the live
   route (nothing silently dropped).
 - Mutation: the answered map reading only replyTo turns 2 of the new tests red.
-- Mac: server.multicite-9422, server.roomread-uncited-4926 (36), fixture-discipline and engine.reachable (28) pass.
+- Review round 1 tests: a person's ask cited after the first id leaves --unanswered; staleHeld counts an id cited only
+  in alsoAnswers (its control orders the post after the quoted one, so N7's rule cannot answer it); "message N in Acme,
+  Inc" still names N; " , " is refused. Mutation of the answered map turns 3 tests red.
+- Mac: server.multicite-9422 (8), server.roomread-uncited-4926, fixture-discipline and engine.reachable pass (67).
 
 ## Weakest premise
 That agents will use the list form. The hint is the only place it is taught; `kosmos post --how` and the CLI usage
