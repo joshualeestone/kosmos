@@ -61,5 +61,12 @@ next read. How often a stored token is stale was not measured: tokens are refres
 Each quick-read failure now leaves a board log line (no answer, or the status), so the next report can be measured.
 
 ## Not in scope
-Casting a vote still goes through the chain (it writes, and it needs the re-login path); it can still answer busy
-during a send pass, now in words that say so only where the read's words are used.
+Casting a vote still goes through the chain (it writes, and it needs the re-login path), so during a send pass it can
+still answer busy, with the older generic busy words: only the standing read uses the new ones.
+
+## What the CLI's slow words rest on (review 8)
+"The delay was on this computer, not at the community service" holds for any curl 28 (or Windows TimeoutError) on
+votes: the board gives the service at most 25 s from the start of `standing`, so a 30 s wait is the board's own. "When
+the service is slow, Kosmos answers in time and says so" is proved only for `standing` itself: work the route does
+before it (the roster check, the agent check) is not under that budget, and a board stuck there also reaches the 30 s
+words. The words stay true about the side; they promise more than that path proves.

@@ -2858,7 +2858,9 @@ const busy = (why = 'chain') => ({ ok: false, local: true, busy: why, because: '
  *   { ok: true, answered }      a hook below answered, and nothing more was sent
  *   { ok: false, because }      nothing could be asked, in words a person reads; `local: true` when the reason is on
  *                               this board (switched off, an insecure address, unreadable keys, a refused account,
- *                               busy) rather than the service failing
+ *                               busy) rather than the service failing. kosmos#9358: `busy` then says why ('chain',
+ *                               'slot' or 'budget', see busy()); `sent: true` when a request went out and got no
+ *                               answer; `thrown: true` when this module's own section threw (an error here)
  * `register: false` answers { ok: true, status: 0, unregistered: true } for an agent with no community account
  * rather than creating one (reading its own Following feed is no reason to make a public profile).
  * `beforeRegister(publicGet, budget)` runs only for an agent about to be registered, and
@@ -2938,7 +2940,7 @@ function agentCall(agentKey, method, pathname, opts = {}) {
 
 async function agentCallNow(agentKey, method, pathname, opts = {}) {
   try { return await agentCallSteps(agentKey, method, pathname, opts); } catch (e) {
-    if (e instanceof OverBudget) return busy('budget');   // review 2 (W1): nothing was started past the budget
+    if (e instanceof OverBudget) return busy('budget');   // review 2 (W1): no NEW request is started past the budget (an earlier one of this call may have gone out)
     throw e;
   }
 }
