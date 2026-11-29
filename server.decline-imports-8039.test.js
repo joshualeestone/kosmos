@@ -78,6 +78,7 @@ const procs = process.platform === 'win32'
 /* On Windows a restart's Task Scheduler steps go to jobfixture's stand-in (jobfix.win32Step, null off Windows). */
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
+  console.log('MEASURE run', String(file), JSON.stringify(args));
   if (Array.isArray(args) && args[0] === 'kill-session') restarts += 1;
   return jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
 };
@@ -136,6 +137,7 @@ test('with the dialog on the screen, the press writes the No on the agent\'s own
   assert.equal(e[trust.IMPORTS_KEY], false, 'it must never write a Yes');
   assert.equal(e[trust.IMPORTS_SHOWN_KEY], true);
   assert.equal(entry(other, folder), undefined, 'another account was written');
+  console.log('MEASURE calls', JSON.stringify(procs && procs.calls), JSON.stringify(r.body.steps));
   assert.ok(restarts > before, 'it wrote and did not restart, so the agent stays at the dialog');
 });
 
