@@ -230,7 +230,9 @@ function runClass1Handle(name, deps) {
     trusted,
     restarted,
     because: handled
-      ? 'wrote the folder-trust key and restarted the agent; the relaunch clears the prompt invisibly'
+      /* kosmos#9419: say the write only when there was one (a Codex agent off Windows, a gemini or grok agent: none). */
+      ? (trusted && trusted.wrote ? 'wrote the folder-trust key and restarted the agent' : 'restarted the agent')
+        + '; the relaunch clears the prompt invisibly'
       : `the restart did not complete (${(restarted && (restarted.because || restarted.outcome)) || 'unknown'}), so the prompt was not cleared`,
   };
 }

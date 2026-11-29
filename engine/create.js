@@ -3636,7 +3636,7 @@ function flushStaged(p) {
    Codex agent boots a private home (#4592, bin/agent-supervisor.sh), and the supervisor writes the trust entry THERE
    at every launch, so a write into the person's file never helps the agent: it only added a line to their own Codex
    setup for every agent ever made (#1414). Entries already written stay (removing lines from someone's config is its
-   own decision); forgetCodexFolder still takes back the ones Kosmos wrote. A function, so a test can ask it. */
+   own decision); forgetCodexFolder still takes back the ones Kosmos wrote. */
 function personCodexTrustNeeded() { return process.platform === 'win32'; }
 /* kosmos#9419: true when a trust write for (home, agentDefaultAccount) would land in the person's own default Codex home
    where it is not needed, so it is not made. One test for every caller, so a caller that reports what it wrote (the
