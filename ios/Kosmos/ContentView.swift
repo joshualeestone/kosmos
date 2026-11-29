@@ -771,7 +771,9 @@ struct ContentView: View {
             SettingsView(coordinator: KosmosConfig.coordinatorOrigin, openBoardSettings: {
                 // The board's own Settings, under Today (AppTabs.barTab: its Settings section lights Today).
                 showBoardPage()
-                web.pressBoardSection(.settings)
+                // kosmos#8959 D2c: on its Kosmos+ section, one of the three the row names (an older board refuses the
+                // name, and the page stays where it was).
+                web.pressBoardSection(.settings, door: "settings-plus")
             }, signedOut: { token in
                 // kosmos#8959 slice B1a: as the web account page's sign-out did, through the app's own path; the web
                 // view drops the session too, since its page keeps a copy (ContentView's forget, kosmos#7042).

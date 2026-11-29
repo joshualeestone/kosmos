@@ -3,7 +3,7 @@
 Card: https://github.com/joshualeestone/kosmos/issues/8959 (master plan 7120473038: "When D lands, `openBoardSettings` and the Kosmos+ `openPage` in SettingsView have no callers left and are removed").
 
 ## What changes
-- SettingsView: the "Settings on your computer's board" row, its `openBoardSettings` parameter and the unused `openPage` parameter go, and so does the `row(...)` helper they were the last user of. ContentView's call stops passing both.
+- (Superseded by the rework below: the row and `openBoardSettings` stay.) SettingsView: the unused `openPage` parameter goes.
 - The two lines that sent the person to the board say what is really left there: the Computer section (where Kosmos lives, its sounds, permissions and setup), "in Settings on the computer itself". Settings' footer and the Automation screen's closing line (AutomationLogic.Words.elsewhere).
 - AutomationUITests: the board row's check flips to "gone", asserted only after scrolling to the footer that sat under it (an absent row in a lazy List is otherwise proof of nothing).
 
@@ -25,3 +25,4 @@ run-automation.sh 229/229, run-settings.sh 46/46, 20 iOS node test files 113/113
 - Removed: only the unused `openPage` (and its stale comments); `openBoardSettings` stays. The `row(...)` helper stays (the row uses it).
 - AutomationUITests checks the row under its new name, scrolling to it first (as before).
 - Measured: run-automation.sh 229/229; 20 iOS node files 113/113; app and UI typecheck 0.
+- Review 2 (sonnet): the row opened the board's Settings on Your Profile (native), not on what its label names. A board door `settings-plus` (kosmosAppTab: the same Profile press, then settingsOpen('plus')) lands it on Kosmos+; an older board refuses the name and nothing moves. web.app-tab-6846 checks the door, its menu-open case, a missing Profile item, and unknown settings-* names. The row has a VoiceOver hint that it opens the board.
