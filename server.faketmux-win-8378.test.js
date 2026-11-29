@@ -207,18 +207,18 @@ test('fakeTmuxCall answers each of chat\'s calls as fake-tmux.sh does, from the 
   const vars = ['AGENT_WORKFORCE_FAKE_PANES', 'AGENT_WORKFORCE_FAKE_SCREEN', 'AGENT_WORKFORCE_FAKE_SESSIONS', 'AGENT_WORKFORCE_FAKE_PANE_FOLDERS'];
   const saved = vars.map((k) => process.env[k]);
   try {
-    for (const present of [true, false]) {
+    for (const mode of ['present', 'unset', 'missing']) {   // a file; no variable; a variable naming no file
       for (const k of vars) {
-        if (!present) { delete process.env[k]; continue; }
-        const f = path.join(SANDBOX, k.toLowerCase() + '.txt');
-        fs.writeFileSync(f, 'from ' + k + '\n');
+        if (mode === 'unset') { delete process.env[k]; continue; }
+        const f = path.join(SANDBOX, k.toLowerCase() + (mode === 'missing' ? '-not-there' : '') + '.txt');
+        if (mode === 'present') fs.writeFileSync(f, 'from ' + k + '\n');
         process.env[k] = f;
       }
       for (const a of calls) {
         const want = execFileSync(script, a, { encoding: 'utf8', env: process.env });
         const got = win.fakeTmuxCall(a);
         assert.deepEqual(got, { ran: true, spawnFailed: false, status: 0, out: want, err: '' },
-          'fixtures ' + (present ? 'present' : 'absent') + ', ' + JSON.stringify(a));
+          'fixtures ' + mode + ', ' + JSON.stringify(a));
       }
     }
   } finally {

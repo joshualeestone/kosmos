@@ -35,9 +35,10 @@
  * send and the send's writes, from fakeTmuxCall, the script's answers in process. serveOnWindows alone does not.
  *
  * ⚠️ What it does not stand in for, so nobody reads more into a green than it holds:
- *   - without serveChatOnWindows, fake tmux's WRITES (send-keys, new-session, kill-session) and chat.js's three-field
- *     display-message; and with it, still not a Windows delivery: on Windows the board delivers a real Windows agent's
- *     message through its supervisor, not tmux; see the note above.
+ *   - any module's tmux calls other than engine/chat's (serveChatOnWindows) and the reads above: new-session and
+ *     kill-session come from engine/create and engine/remove through their own runners, which a test injects.
+ *   - a Windows delivery: on Windows the board delivers a real Windows agent's message through its supervisor, not
+ *     tmux; see the note above.
  *   - through serveOnWindows, its other reads: list-sessions (AGENT_WORKFORCE_FAKE_SESSIONS) and the pane_current_path
  *     folder read (AGENT_WORKFORCE_FAKE_PANE_FOLDERS), which fakeTmuxCall answers only for chat's runner.
  *   - messages.resetForTests() clears the pane-session runner, and status.setPaneSource(null) the pane list; a file that
