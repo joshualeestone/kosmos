@@ -831,6 +831,15 @@ function fileSha512Hex(file) {
   });
 }
 
+/* kosmos#9389: the environment for the Windows PowerShell 5.1 that reads a signature. A board started from a
+   PowerShell 7 window carries 7's PSModulePath, and 5.1 given it cannot load Microsoft.PowerShell.Security, so
+   Get-AuthenticodeSignature errors and a genuine Google download read as unsigned (measured on windows-latest, run
+   46268443591, with PSModulePath deleted as the control). Deleted in any spelling, as win32launch does for agents
+   (#5385): unset, 5.1 rebuilds its own. Pure; exported for the test. */
+function signatureEnv(base, file) {
+  return require('./win32env').envDelete(Object.assign({}, base, { KOSMOS_SIGNED_FILE: file }), 'PSModulePath');
+}
+
 /* Authenticode, asked of Windows itself: { status, subject }. The path rides in the environment, not
    the command, so no quoting can change what is run. */
 function authenticodeOf(file) {
@@ -839,7 +848,7 @@ function authenticodeOf(file) {
     const script = '$s = Get-AuthenticodeSignature -LiteralPath $env:KOSMOS_SIGNED_FILE; '
       + '[Console]::Out.Write((@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress))';
     execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', script],
-      { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) },
+      { windowsHide: true, timeout: 60000, env: signatureEnv(process.env, file) },
       (err, stdout) => {
         if (err) { resolve({ status: 'Unknown', subject: '', unchecked: signatureUnchecked(err) }); return; }
         // kosmos#9390: no status means Get-AuthenticodeSignature never answered (it always reports one when it runs). This
@@ -2465,4 +2474,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
