@@ -1,9 +1,18 @@
-# Challenge-loop proof: tmuxlinux (kosmos#9407)
+---
+pre_challenge: true
+method: challenge-loop
+branch: tmuxlinux
+diff_hash: a73f4bb2a728032e41cd7792153ad5a395222a5bb266e2e78df2e573c07e7d33
+validation: full local validation of 79095a8388 through queued-heavy (node 32,261 tests 0 fail; shell shards 1-4 green); later commits add only plan files
+subdir_audit: passed
+timestamp: 2026-11-29T19:10:49Z
+iterations: 1
+converged: true
+---
 
-- Branch: tmuxlinux
-- Diff hash (git diff origin/main...HEAD excluding this file, sha256): a73f4bb2a728032e41cd7792153ad5a395222a5bb266e2e78df2e573c07e7d33
-- Iterations: 1
-- Converged: true
+## [CHALLENGE-LOOP] Summary
+
+**Iterations:** 1 (blind subagent reviewer, CTO lens)
 
 #### Iteration 1
 - Blind reviewer (fresh subagent, CTO lens) on 1f6bdebf5e.
