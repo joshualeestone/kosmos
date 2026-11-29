@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: notifycat-6487
-diff_hash: db2c5800745d910cba712dbe0b8bae4bea5371477f98180496bbf5abc42ab2c4
+diff_hash: 0bc501c16c46d54eb99d44a9079f6024b3cab5a47fb33c023420697e31f5ec69
 validation: web.phone-notify-catalog-6487.test.js + engine.reachable.test.js + the 4 phonenotify test files, 90/90 after rebase onto origin/main; about 15 mutants across rounds each fail (cooldown, default, label, per-room, new or unreadable switch, stall window, stall row deleted or wrong switch, reply window, gap, prefixed cell)
 subdir_audit: passed
 timestamp: 2026-11-29T16:19:30Z
@@ -35,3 +35,6 @@ converged: true
 - [SHOULD-FIX] hold-back prose disagreed with the row --> both need sent-within-a-day and still standing
 #### Iteration 5
 - No BLOCKER or SHOULD-FIX; two wording NITs taken
+
+#### After the proof
+- CI's fixture-discipline guard refused a hand-built card in the stall row's test --> a real test-support/fleet card, as engine/stallpush-7212.test.js builds it; the catalog test and the guard pass 28/28
