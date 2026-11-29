@@ -37,4 +37,6 @@ through authenticodeOf.
 
 ## Status
 - [x] code and tests (pure arm local green; guards reachable, coupling-audit, windows-tests, pwsh-cache green)
-- [ ] challenge loop, validation, PR, Windows CI
+- [x] challenge loop (3 rounds, converged), full validation (31573 pass, 0 fail), PR #9404
+- [x] rebased onto main after #9390 (PR #9394) merged: one conflict, module.exports only; review re-run on the rebased diff
+- [ ] Windows CI
