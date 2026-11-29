@@ -26,7 +26,6 @@
  */
 
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const jobfix = require('./test-support/jobfixture');   // #5432: the agent's job as this platform writes it (plist / systemd unit)
 const assert = require('node:assert/strict');
@@ -64,9 +63,9 @@ delete process.env.CODEX_HOME;
 const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const CODEX_BIN = nodePath.join(BIN, 'codex');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
-for (const b of [CLAUDE_BIN, CODEX_BIN, TMUX_BIN]) {
-  fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-}
+fs.writeFileSync(TMUX_BIN, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+// kosmos#9262: the runner stand-ins through runnerstub, so Windows can run them too (a .cmd beside each)
+for (const n of ['claude', 'codex']) require('./test-support/runnerstub').writeRunnerStub(BIN, n);
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = CLAUDE_BIN;
 process.env.AGENT_WORKFORCE_CODEX_BIN = CODEX_BIN;
 
@@ -96,6 +95,8 @@ function born(name, { runner = 'claude', configDir = null } = {}) {
   store.writeProfile(name, { provider: runner === 'codex' ? 'openai' : 'anthropic' });
   /* Running, or restart answers on a refusal branch and the arm proves nothing. */
   fs.writeFileSync(PANES, fleet.line({ session: name + '-discord', title: 'working' }) + '\n');
+  // kosmos#9262: on Windows a running agent is a process, which the restart finds through the table, not a pane
+  if (procs) procs.start(name, runner);
   const job = create.readJob(name);
   assert.ok(job && job.runner === runner,
     'the seeded agent is not readable as a ' + runner + ' job, so every assertion below would be right for the wrong reason: ' + JSON.stringify(job));
@@ -116,9 +117,14 @@ function born(name, { runner = 'claude', configDir = null } = {}) {
    session is closed. */
 // #5500: and systemctl, as systemd answers it, for the Linux job (on a Mac it answers nothing and falls through).
 const systemd = jobfix.systemdStub();
-const fakeRun = (file, args) => systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session'
+/* kosmos#9262: on Windows a restart's Task Scheduler and taskkill steps go to jobfixture's stand-ins (jobfix.win32Step,
+   null off Windows), so its /End and /Run reach the task file the test wrote and its kill reaches the process table. */
+const fakeRun = (file, args) => jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session'
   ? { ok: false, code: 1 }
   : { ok: true, stdout: '' });
+/* kosmos#9262: on Windows the running agents, for the restart's stop and its did-it-come-up look (jobfix.win32Processes:
+   the live list, taskkill, and the supervisor's state file); null elsewhere. */
+const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 create.setRunner(fakeRun);
 /* remove.js keeps its OWN runner: the restart lives there, so intercepting only
    create leaves the window-close shelling out for real. */
@@ -146,7 +152,7 @@ async function trustAndRestart(name) {
   return { status: res.status, body: await res.json() };
 }
 
-test('a Claude default-account agent: the trust key is the NATIVE realpath, and it restarts', { skip: SKIP_FAKE_TMUX }, async () => {
+test('a Claude default-account agent: the trust key is the NATIVE realpath, and it restarts', async () => {
   const name = 'tr-claude-default';
   const folder = born(name);
   const r = await trustAndRestart(name);
@@ -166,14 +172,16 @@ test('a Claude default-account agent: the trust key is the NATIVE realpath, and 
      route keyed on the raw folder path (or plain fs.realpathSync, which does
      NOT case-fold on macOS) this key would be absent and the menu would fire.
      The route MUST have written under the native spelling. */
-  const nativeKey = fs.realpathSync.native(folder);
+  /* On Windows Claude Code reads the forward-slash spelling of the path (measured on a real Windows box, #2281,
+     engine/trust.win32-key-2281.test.js); elsewhere the native realpath is the key as it is. */
+  const nativeKey = process.platform === 'win32' ? fs.realpathSync.native(folder).replace(/\\/g, '/') : fs.realpathSync.native(folder);
   assert.ok(cfg.projects && cfg.projects[nativeKey],
     'no trust entry under the native realpath key -- the runner would not find it: keys=' + JSON.stringify(Object.keys(cfg.projects || {})) + ' wanted=' + nativeKey);
   assert.equal(cfg.projects[nativeKey][KEY], true,
     'the folder was not marked trusted under the native key: ' + JSON.stringify(cfg.projects[nativeKey]));
 });
 
-test('a codex agent: a trusted [projects."…"] block is written, and it restarts', { skip: SKIP_FAKE_TMUX }, async () => {
+test('a codex agent: a trusted [projects."…"] block is written, and it restarts', async () => {
   const name = 'tr-codex-default';
   const folder = born(name, { runner: 'codex' });
   const r = await trustAndRestart(name);
@@ -193,12 +201,15 @@ test('a codex agent: a trusted [projects."…"] block is written, and it restart
      as the arm's control that the agent was actually seeded. */
   assert.ok(folder, 'the codex agent was not seeded');
   const codexKey = fs.realpathSync.native(create.workerDir(name));
-  assert.ok(toml.includes(`[projects."${codexKey}"]`),
+  /* A backslash path is a TOML literal (single-quoted) key, verbatim, which is what codex on Windows reads (create.js
+     tomlProjectKeyString, measured against real codex); a POSIX path keeps the double-quoted one. */
+  const codexHeader = codexKey.includes('\\') ? `[projects.'${codexKey}']` : `[projects."${codexKey}"]`;
+  assert.ok(toml.includes(codexHeader),
     'no trusted project block for the agent folder as the runner canonicalizes it (' + codexKey + '): ' + toml);
   assert.match(toml, /trust_level = "trusted"/, 'the block does not mark the folder trusted: ' + toml);
 });
 
-test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', { skip: SKIP_FAKE_TMUX }, async () => {
+test('BEST-EFFORT / NON-GATING: a failed trust write still restarts the agent', async () => {
   /* Force a soft trust-write REFUSAL without touching any real file: a
      non-default claude account whose .claude.json is a SYMLINK. trustFolder
      refuses a symlinked config (it will not replace somebody's arrangement) and
