@@ -185,3 +185,67 @@ test('fleet.restore() returns to the stand-in once it is installed, and to none 
     win.reset();
   }
 });
+
+/* kosmos#9262: fakeTmuxCall is fake-tmux.sh's answers in process, for chat's runner seam on Windows. Pinned against the
+   SCRIPT itself (run here, where it can run), so the two cannot drift apart: each call chat makes before and during a
+   send, with the fixture files present and absent. */
+test('fakeTmuxCall answers each of chat\'s calls as fake-tmux.sh does, from the same files and defaults', { skip: require('./test-support/skip-on-win32').skipOnWin32('it runs test-support/fake-tmux.sh by its shebang line to compare against, which Windows cannot do; the comparison holds wherever the script runs') }, () => {
+  const { execFileSync } = require('node:child_process');
+  const script = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+  const calls = [
+    ['capture-pane', '-p', '-t', '%1'],
+    ['display-message', '-p', '-t', '%1', '#{session_name}'],
+    ['display-message', '-p', '-t', '%1', '#{pane_current_command}\t#{@claim}\t#{pane_in_mode}'],
+    ['list-panes', '-a', '-F', '#{pane_id}'],
+    ['-u', 'list-panes', '-a', '-F', '#{pane_id}\t#{session_name}\t#{pane_current_path}'],
+    ['list-sessions', '-F', '#{session_name}'],
+    ['send-keys', '-t', '%1', '-l', 'hello there'],
+    ['set-buffer', '-b', 'kosmos', 'a line'],
+    ['paste-buffer', '-b', 'kosmos', '-t', '%1'],
+    ['delete-buffer', '-b', 'kosmos'],
+  ];
+  const vars = ['AGENT_WORKFORCE_FAKE_PANES', 'AGENT_WORKFORCE_FAKE_SCREEN', 'AGENT_WORKFORCE_FAKE_SESSIONS', 'AGENT_WORKFORCE_FAKE_PANE_FOLDERS'];
+  const saved = vars.map((k) => process.env[k]);
+  try {
+    for (const present of [true, false]) {
+      for (const k of vars) {
+        if (!present) { delete process.env[k]; continue; }
+        const f = path.join(SANDBOX, k.toLowerCase() + '.txt');
+        fs.writeFileSync(f, 'from ' + k + '\n');
+        process.env[k] = f;
+      }
+      for (const a of calls) {
+        const want = execFileSync(script, a, { encoding: 'utf8', env: process.env });
+        const got = win.fakeTmuxCall(a);
+        assert.deepEqual(got, { ran: true, spawnFailed: false, status: 0, out: want, err: '' },
+          'fixtures ' + (present ? 'present' : 'absent') + ', ' + JSON.stringify(a));
+      }
+    }
+  } finally {
+    vars.forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; });
+  }
+});
+
+test('serveChatOnWindows installs chat\'s runner only on Windows, and it is fakeTmuxCall', () => {
+  const chat = require('./engine/chat');
+  assert.equal(win.serveChatOnWindows('darwin'), false);
+  assert.equal(win.serveChatOnWindows('linux'), false);
+  /* A tmux that cannot be run tells "no runner installed" (the call tries to run it and cannot start it) from "the
+     runner answered" (it never runs a program), which the script's own answers could not, being the same. */
+  const bin = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(SANDBOX, 'no-such-tmux');
+  fs.writeFileSync(SCREEN, 'a screen for chat\n');
+  const before = process.env.AGENT_WORKFORCE_FAKE_SCREEN;
+  process.env.AGENT_WORKFORCE_FAKE_SCREEN = SCREEN;
+  try {
+    const off = chat.tmuxCall(['capture-pane', '-p', '-t', '%1']);
+    assert.equal(off.ran, false, 'CONTROL: off Windows no runner was installed: ' + JSON.stringify(off));
+    assert.equal(win.serveChatOnWindows('win32'), true);
+    assert.deepEqual(chat.tmuxCall(['capture-pane', '-p', '-t', '%1']), win.fakeTmuxCall(['capture-pane', '-p', '-t', '%1']));
+    assert.equal(chat.tmuxCall(['capture-pane', '-p', '-t', '%1']).out, 'a screen for chat\n');
+  } finally {
+    chat.setRunner(null);   // re-arms chat's dry-run for the rest of this process, so a test added below cannot send
+    process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+    if (before === undefined) delete process.env.AGENT_WORKFORCE_FAKE_SCREEN; else process.env.AGENT_WORKFORCE_FAKE_SCREEN = before;
+  }
+});

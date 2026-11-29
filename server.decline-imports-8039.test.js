@@ -9,7 +9,6 @@
 'use strict';
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const jobfix = require('./test-support/jobfixture');
 const assert = require('node:assert/strict');
@@ -46,8 +45,9 @@ process.env.AGENT_WORKFORCE_TMUX_BIN = nodePath.join(__dirname, 'test-support', 
 process.env.AGENT_WORKFORCE_FAKE_PANES = PANES;
 process.env.AGENT_WORKFORCE_FAKE_SCREEN = SCREEN;
 /* kosmos#9262: on Windows, fake-tmux.sh's reads AND chat's delivery calls served in process (the script cannot run
-   there); elsewhere both do nothing. After every env var above, since loading engine/chat reads them once. */
+   there); elsewhere both do nothing. After every env var above, since loading engine/chat (and the store it requires) reads some of them once. */
 require('./test-support/faketmux-win').serveOnWindows();
+require('./test-support/faketmux-win').serveChatOnWindows();
 
 const fleet = require('./test-support/fleet');
 const create = require('./engine/create');
@@ -72,11 +72,10 @@ const DIALOG = [
 const procs = process.platform === 'win32' ? jobfix.win32Processes() : null;
 /* A restart is counted where it closes the agent's window: tmux's kill-session on a Mac or Linux, and on Windows the
    task's /End (measured on a GitHub Windows runner, run 46282830511: the restart's steps are schtasks /End then /Run,
-   and no taskkill), which goes to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null off Windows). */
+   and no taskkill; a stop sends /End too, and no route here stops an agent), which goes to jobfixture's stand-in Task Scheduler (jobfix.win32Step, null off Windows). */
 let restarts = 0;
 const systemd = jobfix.systemdStub();
 const fakeRun = (file, args) => {
-  console.log('MEASURE run', String(file), JSON.stringify(args));
   if (Array.isArray(args) && args[0] === 'kill-session') restarts += 1;
   if (/^schtasks(\.exe)?$/i.test(nodePath.win32.basename(String(file || ''))) && Array.isArray(args) && args[0] === '/End') restarts += 1;
   return jobfix.win32Step(file, args) || systemd(file, args) || (Array.isArray(args) && args[0] === 'has-session' ? { ok: false, code: 1 } : { ok: true, stdout: '' });
@@ -122,7 +121,7 @@ async function press(name, { person = true } = {}) {
   return { status: res.status, body: await res.json().catch(() => ({})) };
 }
 
-test('with the dialog on the screen, the press writes the No on the agent\'s own account and restarts', { skip: false }, async () => {
+test('with the dialog on the screen, the press writes the No on the agent\'s own account and restarts', async () => {
   const dir = account('acct-a');
   const other = account('acct-other');
   const folder = born('di-yes', dir);
@@ -136,11 +135,10 @@ test('with the dialog on the screen, the press writes the No on the agent\'s own
   assert.equal(e[trust.IMPORTS_KEY], false, 'it must never write a Yes');
   assert.equal(e[trust.IMPORTS_SHOWN_KEY], true);
   assert.equal(entry(other, folder), undefined, 'another account was written');
-  console.log('MEASURE calls', JSON.stringify(procs && procs.calls), JSON.stringify(r.body.steps));
   assert.ok(restarts > before, 'it wrote and did not restart, so the agent stays at the dialog');
 });
 
-test('a typed message is refused at the dialog, and nothing reaches the pane', { skip: false }, async () => {
+test('a typed message is refused at the dialog, and nothing reaches the pane', async () => {
   born('di-typed', account('acct-e'));
   fs.writeFileSync(SCREEN, DIALOG);
   const res = await fetch(base + '/api/agent/di-typed/thread', {
@@ -155,7 +153,7 @@ test('a typed message is refused at the dialog, and nothing reaches the pane', {
   assert.doesNotMatch(JSON.stringify(await res2.json().catch(() => ({}))), /a message typed now would answer No/, 'CONTROL: refused with no dialog up');
 });
 
-test('an answer already on file while it still asks: nothing restarts, and it says the answer is not being read', { skip: false }, async () => {
+test('an answer already on file while it still asks: nothing restarts, and it says the answer is not being read', async () => {
   const dir = account('acct-f');
   const folder = born('di-already', dir);
   fs.writeFileSync(nodePath.join(dir, '.claude.json'), JSON.stringify({ projects: { [folder]: { [trust.IMPORTS_KEY]: false, [trust.IMPORTS_SHOWN_KEY]: true } } }), 'utf8');
@@ -167,7 +165,7 @@ test('an answer already on file while it still asks: nothing restarts, and it sa
   assert.equal(restarts, before, 'it restarted, which only brings the question back');
 });
 
-test('an agent folder inside a repository rooted above it: refused with the terminal ending, nothing written, no restart', { skip: false }, async () => {
+test('an agent folder inside a repository rooted above it: refused with the terminal ending, nothing written, no restart', async () => {
   const dir = account('acct-g');
   const folder = born('di-inrepo', dir);
   const root = nodePath.dirname(folder);
@@ -212,7 +210,7 @@ test('only the person\'s page can answer: no screen header, no answer', async ()
   assert.equal(restarts, before);
 });
 
-test('the thread offers the box only while the real dialog is on the screen', { skip: false }, async () => {
+test('the thread offers the box only while the real dialog is on the screen', async () => {
   born('di-thread', account('acct-d'));
   fs.writeFileSync(SCREEN, DIALOG);
   const on = await (await fetch(base + '/api/agent/di-thread/thread')).json();

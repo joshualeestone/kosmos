@@ -31,11 +31,15 @@
  * Two older Windows pane-source shims on main do part of this inline: server.test.js (setPaneSource wrapped so null
  * becomes '') and server.disconnect-stop-2570.test.js (reads its panes file). They were left as they are.
  *
+ * kosmos#9262: serveChatOnWindows() (opt-in, separate) also serves engine/chat's tmux calls, its window reads before a
+ * send and the send's writes, from fakeTmuxCall, the script's answers in process. serveOnWindows alone does not.
+ *
  * ⚠️ What it does not stand in for, so nobody reads more into a green than it holds:
- *   - fake tmux's WRITES (send-keys, new-session, kill-session). On Windows the board delivers through the agent's
- *     supervisor, not tmux; see the note above.
- *   - its other reads: list-sessions (AGENT_WORKFORCE_FAKE_SESSIONS), the pane_current_path folder read
- *     (AGENT_WORKFORCE_FAKE_PANE_FOLDERS), and chat.js's three-field display-message.
+ *   - without serveChatOnWindows, fake tmux's WRITES (send-keys, new-session, kill-session) and chat.js's three-field
+ *     display-message; and with it, still not a Windows delivery: on Windows the board delivers a real Windows agent's
+ *     message through its supervisor, not tmux; see the note above.
+ *   - through serveOnWindows, its other reads: list-sessions (AGENT_WORKFORCE_FAKE_SESSIONS) and the pane_current_path
+ *     folder read (AGENT_WORKFORCE_FAKE_PANE_FOLDERS), which fakeTmuxCall answers only for chat's runner.
  *   - messages.resetForTests() clears the pane-session runner, and status.setPaneSource(null) the pane list; a file that
  *     calls either falls back to the script after, silently (fleet.restore() does not: it returns here).
  *   - In a board child (test-support/faketmux-win-preload.js) only the roster and screen are switched to the fixture:
@@ -71,7 +75,8 @@ function serveOnWindows(platform = process.platform) {
     defaults as the script: capture-pane is AGENT_WORKFORCE_FAKE_SCREEN or empty; display-message is fixture-discord for
     a #{session_name} format and the three-field line (Claude Code's version, no claim, not in a mode) otherwise;
     list-panes and list-sessions read their files; everything else (send-keys, set-buffer, paste-buffer, delete-buffer)
-    succeeds and prints its arguments, as the script's echo does. */
+    succeeds and prints its arguments joined by spaces. The script's echo may also expand backslash escapes in them; this
+    does not, so a test asserting a write's printed text with a backslash in it would see the two differ. */
 function fakeTmuxCall(args) {
   const a = Array.isArray(args) ? args.slice() : [];
   if (a[0] === '-u') a.shift();

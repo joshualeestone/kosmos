@@ -19,7 +19,6 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.handoff-restart-3492.test.js
  */
 
-const SKIP_FAKE_TMUX = require('./test-support/skip-on-win32').skipOnWin32('it stages its fleet through test-support/fake-tmux.sh, a shell script Windows cannot run by its shebang, and on Windows the board reads its roster from claude agents --json instead; the route exists on Windows, so its coverage there is owed on kosmos#9262');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -53,8 +52,9 @@ const PANES = nodePath.join(SANDBOX, 'panes.txt');
 process.env.AGENT_WORKFORCE_TMUX_BIN = FAKE_TMUX;
 process.env.AGENT_WORKFORCE_FAKE_PANES = PANES;
 /* kosmos#9262: on Windows, fake-tmux.sh's reads AND chat's delivery calls served in process (the script cannot run
-   there); elsewhere both do nothing. After every env var above, since loading engine/chat reads them once. */
+   there); elsewhere both do nothing. After every env var above, since loading engine/chat (and the store it requires) reads some of them once. */
 require('./test-support/faketmux-win').serveOnWindows();
+require('./test-support/faketmux-win').serveChatOnWindows();
 
 const fleet = require('./test-support/fleet');
 const create = require('./engine/create');
@@ -98,7 +98,7 @@ async function hit(method, p) {
   return { status: res.status, body };
 }
 
-test('ask: a running agent gets a prompt, and the response names the handoff path + baseline', { skip: false }, async () => {
+test('ask: a running agent gets a prompt, and the response names the handoff path + baseline', async () => {
   const name = 'hr-ask';
   born(name);
   // No handoff file yet.
@@ -112,7 +112,7 @@ test('ask: a running agent gets a prompt, and the response names the handoff pat
   assert.equal(r.body.baseline, '', 'baseline is empty when no handoff exists yet');
 });
 
-test('status: fresh flips false -> true only once the handoff is (re)written', { skip: false }, async () => {
+test('status: fresh flips false -> true only once the handoff is (re)written', async () => {
   const name = 'hr-status';
   born(name);
   const p = handoffPathOf(name);
@@ -144,7 +144,7 @@ test('status: fresh flips false -> true only once the handoff is (re)written', {
   assert.equal(r.body.fresh, true, 'mtime advanced past baseline: fresh');
 });
 
-test('status: a malformed baseline is REFUSED (400), never silently reported fresh', { skip: false }, async () => {
+test('status: a malformed baseline is REFUSED (400), never silently reported fresh', async () => {
   // 🛑 The dangerous direction: a bad baseline must NOT coerce into a snapshot
   // that reads fresh for a pre-existing handoff. `Number('abc')` is NaN (the
   // unreadable-time trap), and `Number(' ')`/`Number('-1')` are finite 0/-1 (the
@@ -165,7 +165,7 @@ test('status: a malformed baseline is REFUSED (400), never silently reported fre
   assert.equal(ok.status, 200, 'a valid numeric baseline is accepted: ' + JSON.stringify(ok.body));
 });
 
-test('pickup: a running agent gets the pointer delivery', { skip: false }, async () => {
+test('pickup: a running agent gets the pointer delivery', async () => {
   const name = 'hr-pickup';
   born(name);
   const r = await hit('POST', encodeURIComponent(name) + '/handoff-restart/pickup');
@@ -175,7 +175,7 @@ test('pickup: a running agent gets the pointer delivery', { skip: false }, async
   assert.equal(r.body.handoffPath, handoffPathOf(name));
 });
 
-test('not running / unknown: all three routes 404 (pane-gated, like the thread route)', { skip: false }, async () => {
+test('not running / unknown: all three routes 404 (pane-gated, like the thread route)', async () => {
   /* These routes gate on knownAgent, which is pane-based: an agent with no live
      pane is simply not known to them, so a stopped-but-born agent and a name
      nobody ever ran both 404 -- the same gate the /thread send uses. The
