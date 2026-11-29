@@ -337,7 +337,8 @@ function pinKeyAuth(home, bridge) {
 /**
  * The environment for a Gemini or Grok turn, from the one win32launch.childEnv built
  * (token, `kosmos` on PATH, child markers stripped, the account dir in the runner's own
- * variable). Returns a NEW object; never throws; never logs the key.
+ * variable). Returns a NEW object; never throws; never logs the key. Side effects: a Gemini key
+ * account's home may be pinned (pinKeyAuth), and a Grok home gets Kosmos's hook file (kosmos#8348).
  *
  * @param {'gemini'|'grok'} runner
  * @param {object} base        the childEnv result
