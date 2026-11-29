@@ -304,7 +304,7 @@ function defaultBridge() {
 
 /* The report bridge a grok agent's hooks run: create.js's own path, the one its birth write names (grokBridgePath, the
    STABLE supportDir copy). Null inside a test run, and when it cannot be named: the turn then runs on whatever hook file
-   is already there. `inTestRun` is a seam, so a test can reach the production default. */
+   is already there. `inTestRun` (a function) is a seam, so a test can reach the production default. */
 function defaultGrokBridge(inTestRun) {
   try {
     if ((typeof inTestRun === 'function' ? inTestRun : require('./live-execution').inTestRun)()) return null;
@@ -408,7 +408,8 @@ function turnEnv(runner, base, configDir, deps) {
        supervisor does before every launch (#7976). create.js writes it once, at birth, so a grok agent born before the
        edit hook existed on Windows never got it, and a wiped home lost every report. ensurePrepared owns that one file
        and is idempotent by content, so an unchanged file is not rewritten. Best effort: a hook that cannot be written
-       costs a report, never the turn. Inside a test run the default writes nothing (the bridge seam is null). */
+       costs a report, never the turn. Inside a test run the default writes nothing (the bridge seam is null). For the
+       default account the home is grokaccounts.defaultDir(), the person's own ~/.grok, as for the birth write. */
     const grokBridge = d.grokBridge !== undefined ? d.grokBridge : defaultGrokBridge();
     if (grokBridge) {
       try { require('./groksettings').ensurePrepared(path.join(String(dir), 'hooks', 'kosmos-report-bridge.json'), grokBridge); } catch { /* a missed hook costs a report */ }
