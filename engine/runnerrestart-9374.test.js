@@ -133,6 +133,14 @@ test('an agent on the managed Codex is not this pass\'s (the upgrade sweep owns 
   assert.deepEqual(restarted, []);
 });
 
+test('a bare `codex` on the command line is never read for a version (it would resolve against the board\'s folder)', async () => {
+  const asked = [];
+  const { o, restarted } = opts({ agents: [{ card: ALPHA, bin: 'codex' }], versionOf: (b) => { asked.push(b); return '0.149.1'; } });
+  assert.deepEqual(await twice(o), [{ session: ALPHA.sessionName, act: 'unreadable' }]);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(restarted, []);
+});
+
 test('a Codex whose version cannot be read is left alone, and said', async () => {
   const { o, restarted } = opts({ versionOf: () => null });
   assert.deepEqual(await twice(o), [{ session: ALPHA.sessionName, act: 'unreadable' }]);

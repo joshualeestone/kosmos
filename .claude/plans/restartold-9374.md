@@ -92,3 +92,11 @@ check (1), no absolute-path check (1).
 - A shell job appearing between the reads is now tested (expect 'changed').
 - pinnedState checks the bin before touching the filesystem.
 - Deferred: setRunnerBin not passing accountChosen (read only by the win32 arm, where this sweep never runs).
+
+## Review round 6 decisions (sonnet)
+- A bare relative `codex` is never read for a version (tested); it reads unreadable.
+- restartAsync vs restart parity: DEFERRED, not an issue. restart's quiet-hours and usage-cap checks run only for
+  `quiet: true` (a restart a person asked for); a board restart has the same busy and deleting checks in both.
+- Caskroom native binary name: DEFERRED. The supervisor runs the job's path (/opt/homebrew/bin/codex), so the process
+  shows as codex.
+- The retry's `unchanged` shortcut: tested at create.setRunnerBin; the tick treats 'created' as ok.

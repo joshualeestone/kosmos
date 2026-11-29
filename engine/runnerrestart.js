@@ -398,7 +398,8 @@ async function legacyPassOnce(o) {
       // The pin must run it too, or a restart only moves the refusal (a model newer than the pin, listed later).
       if (!canRun(pin.version, model)) { out.push({ session, act: 'pin-too-old' }); continue; }
       let v = null;
-      try { v = o.versionOf(found.bin); } catch { v = null; }
+      // Only an absolute path is read: a bare `codex` would resolve against the board's own folder, not the agent's PATH.
+      try { v = path.isAbsolute(found.bin) ? o.versionOf(found.bin) : null; } catch { v = null; }
       // Unreadable is not "too old": said, so a launch shape this cannot read is told from a fleet with nobody stuck.
       if (!v) { out.push({ session, act: 'unreadable' }); continue; }
       if (canRun(v, model)) { out.push({ session, act: 'runs-model' }); continue; }
