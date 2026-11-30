@@ -223,6 +223,13 @@ check(Board.activityPhrase(["kind": "due-told", "told": "dana", "reached": true]
       "a due run, the holder told")
 check(Board.activityPhrase(["kind": "due-told", "told": "dana", "reached": false], name: { _ in "Dana" }) == "A run was due; Kosmos could not reach Dana",
       "a due run, the holder not reached")
+// kosmos#9436: a passed due date told to the holder, as the page and the CLI word it (engine/taskactphrase.js).
+check(Board.activityPhrase(["kind": "due-passed-told", "dueDate": "2026-11-28", "told": "dana", "reached": true], name: { _ in "Dana" }) == "Its due date, 2026-11-28, passed; Dana was told",
+      "a passed due date, the holder told")
+check(Board.activityPhrase(["kind": "due-passed-told", "dueDate": "2026-11-28", "told": "dana", "reached": false], name: { _ in "Dana" }) == "Its due date, 2026-11-28, passed; Kosmos could not reach Dana",
+      "a passed due date, the holder not reached")
+check(Board.activityPhrase(["kind": "due-passed-told", "told": "dana"], name: { _ in "Dana" }) == "Its due date passed; Dana was told",
+      "a passed due date with no date recorded")
 
 section("the page's model, against a fake Mac")
 // kosmos#7751: on the main actor, as the model is. Unisolated, asyncSend ran on another thread (Swift 5 mode runs a

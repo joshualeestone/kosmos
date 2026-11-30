@@ -520,6 +520,11 @@ extension Board {
         case "due-told":
             let who = nameOf("told") ?? "its holder"
             return ev["reached"] as? Bool == false ? "A run was due; Kosmos could not reach " + who : "A run was due; " + who + " was told"
+        // kosmos#9436: its holder was told the task's due date had passed (engine/duepasttell.js), as the page words it.
+        case "due-passed-told":
+            let who = nameOf("told") ?? "its holder"
+            return (s("dueDate").map { "Its due date, " + $0 + ", passed" } ?? "Its due date passed")
+                + (isFalse(ev["reached"]) ? "; Kosmos could not reach " + who : "; " + who + " was told")
         case "missed":
             let count = ev["count"].map { "\($0)" } ?? ""
             let runs = ev["more"] as? Bool == true ? "More than " + count + " runs missed" : (number(ev["count"]) ?? 0) > 1 ? count + " runs missed" : "A run was missed"

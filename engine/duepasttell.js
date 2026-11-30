@@ -63,6 +63,10 @@ function owed(projects, now = Date.now()) {
       /* Review 1: not a repeating task. A repeat's runs are told by repeatdue.js, and a repeat the person set up refuses
          an agent's close (server.js), so the line would ask for what the board refuses. */
       if (t.repeat) continue;
+      /* Review 2: not a task its holder has marked built (handed over for review, release or the person), held or not:
+         there is nothing left for the holder to do, and "close it or say why it stays" would be noise. Slice 1 still
+         shows the passed date to whoever reviews it. The same built test as tasks.listGroup (a non-empty string). */
+      if (typeof t.builtAt === 'string' && t.builtAt) continue;
       if (t.duePassedTold && t.duePassedTold.date === t.dueDate) continue;
       const holders = [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))]
         .filter((who) => typeof who === 'string' && who && !P.isSwarmOff(p, who));

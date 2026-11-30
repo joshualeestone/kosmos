@@ -81,7 +81,7 @@ test('#9436: an open task past its due date is told to its holder once, with wha
   assert.equal(phrase.phrase(ev[0], (x) => (x === REX ? 'Rex' : x)), 'Its due date, 2026-11-28, passed; Rex was told');
 });
 
-test('#9436: today\'s date, a date to come, no date, a closed task, a paused or archived project, a holder switched off and a task nobody holds are not told; a live one is', () => {
+test('#9436: today\'s date, a date to come, no date, a closed task, a paused or archived project, a holder switched off, a repeat, a long-gone date, a built task and a task nobody holds are not told; a live one is', () => {
   /* Each filtered fixture is held by ADA and the live one by REX, so the one-line-per-agent rule cannot be what keeps
      the filtered ones quiet: a broken filter would send ADA a line. */
   const quiet = [
@@ -96,6 +96,7 @@ test('#9436: today\'s date, a date to come, no date, a closed task, a paused or 
   quiet.push(fixture({}, { swarmOff: [ADA] }, ADA));   // a holder switched off in the project
   quiet.push(fixture({ repeat: { every: 'day', at: '09:30' } }, {}, ADA));   // review 1: a repeat (repeatdue.js tells its runs)
   quiet.push(fixture({ dueDate: '2026-11-25' }, {}, ADA));   // review 1: four days gone, older than RECENT_DAYS
+  quiet.push(fixture({ builtAt: new Date(NOW - 86400000).toISOString(), builtBy: ADA }, {}, ADA));   // review 2: handed over as built
   const live = fixture();
   const r = run([...quiet, nobody, live].map((x) => x.id));
   assert.deepEqual(r.sent.map((x) => x.s), [REX], 'only the live one: ' + JSON.stringify(r.r.results.map((x) => [x.n, x.act, x.because])));
