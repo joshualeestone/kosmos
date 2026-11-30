@@ -3208,7 +3208,7 @@
     },
     {
       "title": "Confirm it is you without signing out",
-      "line": "Using Kosmos on another of your computers, type your second-step code right where an action asks for it; no need to sign out.",
+      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there.",
       "icon": "shield",
       "rank": 10.4,
       "since": "0.8.39",
@@ -3223,8 +3223,8 @@
       "status": "pending"
     },
     {
-      "title": "Windows finishes the Claude sign-in",
-      "line": "On Windows, a Claude sign-in with the newest Claude Code can finish by itself, with no code to paste.",
+      "title": "Windows can finish the Claude sign-in",
+      "line": "On Windows, a sign-in with Claude Code 2.1.332 can finish by itself, with no code to paste.",
       "icon": "shield",
       "platforms": [
         "windows"
@@ -3235,5 +3235,5 @@
       "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.33"
+  "lastProdWin": "0.8.38"
 }

@@ -4,7 +4,7 @@
     {
       "icon": "shield",
       "title": "Confirm it is you without signing out",
-      "line": "Using Kosmos on another of your computers, type your second-step code right where an action asks for it; no need to sign out."
+      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there."
     },
     {
       "icon": "shield",
