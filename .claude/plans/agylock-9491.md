@@ -6,7 +6,16 @@
 
 **Seen:** Ice Cream Kitty, PR #9489 windows shard 1: 7 of 8 folders recorded, all children exit 0, the reason thrown away by the test.
 
-**Measured, first run** (hosted Windows, node 26.13.1, run 46488914033, 8 processes, main and the fix alternating): `openSync` of the lock answered EPERM. main met it once and lost that folder; the fix met it 6 times and lost none. No refusal of the unlink, the rename, a read or a stat was seen in either arm, and no folder reported trusted was missing. Once is too few for main; the longer run is below.
+**Measured on the hosted Windows runner** (node 26.13.1, run 46489284912, 12 processes on one lock, main and the fix alternating, 110 rounds each, one machine):
+
+| arm | folders asked for | lock creates refused (all EPERM) | folders lost to a refusal | gave up after the 5 s wait |
+|---|---|---|---|---|
+| main | 79200 | 181 | 181 | 32 |
+| this branch | 79200 | 131 | 0 | 9 |
+
+No refusal of the unlink, the rename, a read or a stat was seen in either arm, and no folder reported trusted was missing from the file. An earlier short run (46488914033, 8 processes) agreed: main lost 1 of 1, the fix 0 of 6; in the test's own shape (8 processes, one folder each, 25 rounds) neither arm met one.
+
+The "gave up" column is the 5 s wait running out under 12 processes asking without a pause, in both arms. It is not this defect and this does not change it.
 
 **The change:** `engine/agytrust.js` lock(): on win32, EPERM, EACCES and EBUSY from the create are waited out for an unbroken run of 500 ms, inside the existing 5 s deadline. The set and the bound are `engine/lockmkdir.js`'s (#9464), now exported, so there is no third list.
 
