@@ -2,39 +2,45 @@
 pre_challenge: true
 method: challenge-loop
 branch: multicite-9424
-diff_hash: 04fe32149d3063cbcd3679f7ca3e5724c258904eb58123eb7dbf3e46ce15a926
+diff_hash: 00fd56c92e01e607120de654fdc45ea6eea65c6c0e54b135bcdb9b915390a96e
 validation: passed
 subdir_audit: passed
-timestamp: 2026-11-30T01:51:32Z
-iterations: 2
+timestamp: 2026-11-30T04:13:45Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 2
-**Converged:** Yes (round 2: no BLOCKER, no MAJOR; its 3 MINORs fixed)
-**Total findings:** 0 BLOCKERs, 2 MAJORs (round 1, fixed), 4 MINORs (fixed or decided), 4 NITs; in full in .claude/plans/multicite-9424.md
+**Iterations:** 4
+**Converged:** Yes (round 4: no BLOCKER, no MAJOR; its minors fixed after it and not reviewed again)
+**Total findings:** 0 BLOCKERs, 3 MAJORs (rounds 1 and 3, fixed); the MINORs and NITs fixed or decided, in full in .claude/plans/multicite-9424.md
 **Asked (awaiting user):** 0
 
 ### Validation
-- Full validation: passed on this Mac 19:51 CST 2026-11-29 (validate-requeue.sh, rc 0, audit rc 0, head 88e0189453, hash 04fe32149d30; 32,332 node tests, 0 failed). Only this proof file changed after it. (An earlier run at 0da7a0d63a also passed, before the review fixes.)
-- render-room-reply-3745.js: 72 PASS, 0 SKIPPED, the new combined-reply case green (at the page change; the later page edit only drops a CSS fade).
-- ios/LogicTests/room: 973/973. App and UI test typecheck clean. iOS-related node tests 118/118.
-- Both browser-check gates rc 0 (surface trailer for render-dm-reply-4256.js).
+- Full validation: passed on this Mac 22:12 CST 2026-11-29 (validate-requeue.sh, rc 0, audit rc 0, head 855a678487, hash 00fd56c92e01; 32,332 node tests, 0 failed). Only this proof file changed after it.
+- render-room-reply-3745.js in a browser at 855a678487: 75 PASS, 0 FAIL, 0 SKIPPED. Removing the read-aloud strip fails web.voice-4409.
+- ios/LogicTests/room 983/983. Both browser-check gates rc 0.
+- PR CI at 1254c11486 (before rounds 3 and 4's fixes): every check green, RoomAlsoAnswersUITests 2/2 on a simulator. It runs again on this head.
 - subdir CLAUDE.md audit: passed.
 
 ### Per-Iteration Breakdown
 
 #### Iteration 1
-- [MAJOR] the phone bubble is one VoiceOver element, so the also-buttons could not be reached: each is now its own accessibility action, read as words FIXED
-- [MAJOR] the UI test queried elements inside the merged bubble and its control only checked absence: it now reads the post's label, and the control finds the same post positively FIXED
-- [MINOR] "not shown here" flattens the first header's four arms: DECIDED, true in all four (plan)
-- [MINOR] the phone counts not-loaded posts before the room is complete, unlike its first header: DECIDED, matches the page
-- [NIT] rows scanned twice per bubble FIXED; [NIT] extra opacity on .msg-alsoans FIXED
+- [MAJOR] the extra jumps could not be reached with VoiceOver FIXED
+- [MAJOR] the UI test looked inside a merged element and its control was vacuous FIXED
+- [MINOR] one "not shown here" wording, and counting before the room is complete DECIDED
 
 #### Iteration 2
-- [MINOR] two posts by one sender gave identical action names FIXED (gist added)
-- [MINOR] the person's own post read "You's post" FIXED ("your post")
-- [MINOR] no default action when only also-posts load, so a double-tap could hit one by position FIXED (do-nothing default)
-- [NIT] colon wording and em vs rem: kept
+- [MINOR] identical action names, "You's post", a double-tap landing on an also-button by position FIXED
+
+#### CI, first run
+- the action's joined words were too slow for CI's Swift 6.3.3 to type-check (this Mac's 6.4 cannot reproduce it): now functions FIXED
+
+#### Iteration 3
+- [MAJOR] Read aloud (and Copy's fallback) took "Also answers:" as message words FIXED
+- [MINOR] Open chat lost where only the others are loaded; VoiceOver wiring unpinned; label and none-loaded arm unchecked FIXED
+
+#### Iteration 4
+- [MINOR] Copy's half untested; a first answer further back left unsaid on the phone; plan said the proof was redone FIXED
+- [NIT] action order, the adjacent arm, the id pattern's line end FIXED
