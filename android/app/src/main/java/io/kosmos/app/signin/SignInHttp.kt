@@ -1,0 +1,95 @@
+package io.kosmos.app.signin
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+/**
+ * kosmos#8046 native sign-in (slice 2a, Android): the calls to Kosmos+ over HTTP, the Android twin of the iOS
+ * SignInClient's post/get. The decisions are SignIn's and NativeSignIn's (both JVM-tested); this file only carries
+ * the bodies over the network and parses the JSON answer into the Map SignIn.answer takes.
+ *
+ * It never follows a redirect (a coordinator redirect is not an answer), sends no cookies (the calls carry what they
+ * need in the body or as Bearer), and reports "no answer" as status -1 with no body, which NativeSignIn maps to the
+ * unreachable line. Blocking: call it from Dispatchers.IO.
+ *
+ * Device-only: it uses org.json and HttpURLConnection, which the JVM unit tests do not run, so it is verified on a
+ * device with the signed debug APK.
+ */
+class SignInHttp(
+    private val origin: String,
+    private val deviceName: String,
+    private val key: () -> SignIn.DeviceKey,
+) {
+    /** An answer from the coordinator. [status] is -1 when no answer came (the request failed or timed out). */
+    data class Reply(val status: Int, val body: Map<String, Any?>?)
+
+    fun start(email: String): Reply = guarded {
+        post(SignIn.startPath, SignIn.startBody(email = email, deviceID = key().id, deviceName = deviceName))
+    }
+
+    fun verify(email: String, code: String): Reply = guarded {
+        post(SignIn.verifyPath, SignIn.verifyBody(email = email, code = code, deviceName = deviceName, key = key()))
+    }
+
+    /** GET /v1/account/me with the session token: the Allow the watch polls. */
+    fun me(token: String): Reply = guarded { request("GET", SignIn.mePath, body = null, bearer = token) }
+
+    private fun post(path: String, body: Map<String, Any>): Reply = request("POST", path, body, bearer = null)
+
+    // A key that cannot be made, or any I/O failure, is "no answer", never a crash on the sign-in screen.
+    private inline fun guarded(block: () -> Reply): Reply = try {
+        block()
+    } catch (_: Exception) {
+        Reply(-1, null)
+    }
+
+    private fun request(method: String, path: String, body: Map<String, Any>?, bearer: String?): Reply {
+        val connection = (URL(origin.trimEnd('/') + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            instanceFollowRedirects = false
+            connectTimeout = TIMEOUT_MS
+            readTimeout = TIMEOUT_MS
+            useCaches = false
+            setRequestProperty("Accept", "application/json")
+            if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
+        }
+        try {
+            if (body != null) {
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(JSONObject(body).toString().toByteArray(Charsets.UTF_8)) }
+            }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
+            return Reply(status, parse(text))
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun parse(text: String): Map<String, Any?>? {
+        if (text.isBlank()) return null
+        return try {
+            toMap(JSONObject(text))
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private companion object {
+        const val TIMEOUT_MS = 15_000
+
+        fun toMap(obj: JSONObject): Map<String, Any?> =
+            obj.keys().asSequence().associateWith { unwrap(obj.get(it)) }
+
+        fun unwrap(value: Any?): Any? = when (value) {
+            null, JSONObject.NULL -> null
+            is JSONObject -> toMap(value)
+            is JSONArray -> (0 until value.length()).map { unwrap(value.get(it)) }
+            else -> value
+        }
+    }
+}

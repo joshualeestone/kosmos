@@ -31,6 +31,7 @@ import io.kosmos.app.shell.BoardSessionScripts
 import io.kosmos.app.shell.BoardWebViewClient
 import io.kosmos.app.shell.ShellLoad
 import io.kosmos.app.signin.KeystoreSessionStore
+import io.kosmos.app.signin.NativeSignInScreen
 import io.kosmos.app.sweep.SweepDots
 
 /**
@@ -55,12 +56,38 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * kosmos#8046 native sign-in (slice 2a): with no saved session the app opens the native email-and-code sign-in. A
+ * finished sign-in is saved and handed to the board; a step the native screen does not build goes to the web sign-in
+ * page (the board host with no session), as before.
+ */
 @Composable
 fun BoardApp() {
     val context = LocalContext.current
     val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
+    val savedToken = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
+    var token by remember { mutableStateOf(savedToken) }
+    var skipNative by remember { mutableStateOf(false) }
+
+    if (token == null && !skipNative) {
+        NativeSignInScreen(
+            origin = coordinatorOrigin,
+            onSignedIn = { t ->
+                runCatching { KeystoreSessionStore(context).save(t) }
+                token = t
+            },
+            onWeb = { skipNative = true },
+        )
+    } else {
+        BoardHost(session = token)
+    }
+}
+
+@Composable
+private fun BoardHost(session: String?) {
+    val context = LocalContext.current
+    val coordinatorOrigin = remember { "https://" + context.getString(R.string.hostName) }
     val boardUrl = remember { context.getString(R.string.launchUrl) }
-    val session = remember { runCatching { KeystoreSessionStore(context).load() }.getOrNull() }
 
     var loading by remember { mutableStateOf(true) }
     var failure by remember { mutableStateOf<ShellLoad.LoadFailure?>(null) }
