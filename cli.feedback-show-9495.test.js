@@ -96,6 +96,24 @@ test('kosmos#9495: showText, with the writer\'s name matched as daysOf matches i
   assert.equal(fb.showText('2026-10-02', 'mara', false), 'No product-feedback report for 2026-10-02 yet.\n');
 });
 
+test('kosmos#9495: the line show prints is not part of the report: a rewrite made by editing it is saved without it', () => {
+  fresh();
+  fb.write('mara words', { from: 'mara', date: DAY });
+  const shown = fb.showText(DAY, 'mara', false);
+  for (const body of [shown, shown.replace(/\n/g, '\r\n'), fb.showText(DAY, 'mara', true)]) {
+    fb.write(body + 'and one more', { from: 'mara', date: DAY });
+    assert.equal(fb.sendBody(DAY).replace(/\r/g, ''), 'mara words\nand one more\n', JSON.stringify(body));
+    assert.equal((fb.showText(DAY, 'mara', false).match(/Your product-feedback report/g) || []).length, 1);
+  }
+  fresh();
+  fb.write('plain', { date: DAY });
+  fb.write(fb.showText(DAY, null, false), { date: DAY });
+  assert.equal(fb.sendBody(DAY), 'plain\n', 'a caller nobody can name');
+  const own = 'I wrote: Your product-feedback report for 2026-11-01:\n\nhello';
+  fb.write(own, { date: DAY });
+  assert.equal(fb.sendBody(DAY), own + '\n', 'CONTROL: the words anywhere else are the report\'s own');
+});
+
 test('kosmos#9495: the daily ask says only your own report counts, and names --all for every agent\'s', () => {
   const t = nudgeText();
   assert.match(t, /If `kosmos feedback show` prints your own report for today, leave it/);
