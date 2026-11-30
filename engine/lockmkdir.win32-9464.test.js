@@ -16,7 +16,8 @@ const { mkdirPastPendingDelete } = lockmkdir;
 /* The platform each caller's lock sees. Only the lock's: changing process.platform would also change where the data
    folder is, and write outside the sandbox. Set before the callers load, since they take the function as they do. */
 let lockPlatform = process.platform;
-lockmkdir.mkdirPastPendingDelete = (dir, opts) => mkdirPastPendingDelete(dir, { platform: lockPlatform, ...opts });
+const waits = [];   // the waitMs each call of it passed
+lockmkdir.mkdirPastPendingDelete = (dir, opts) => { waits.push(opts && opts.waitMs); return mkdirPastPendingDelete(dir, { platform: lockPlatform, ...opts }); };
 const feedback = require('./feedback');
 const worlds = require('./worlds');
 
@@ -113,6 +114,20 @@ test('#9464: a registry lock that could not be stat\'d is never removed (it may 
   assert.equal(fs.existsSync(lock), true, 'the other board still holds its lock');
 });
 
+test('#9464: a registry lock released between the failed mkdir and the stat is taken, not answered as busy', () => {
+  const base = fresh();
+  const lock = path.join(base, '.worlds.json.lock');
+  waits.length = 0;
+  // EEXIST once, with no lock on disk: the holder released it before the stat.
+  assert.equal(refusing(lock, 'EEXIST', 1, process.platform, () => assert.equal(worlds.createWorld(base, 'Acme').id, 'acme')), 2);
+  assert.equal(fs.existsSync(lock), false, 'the lock is released');
+  assert.deepEqual(waits, [250, 250], 'both mkdirs on the board\'s thread wait 250 ms at most');
+  waits.length = 0;
+  feedback.write('x', { date: '2026-11-28', from: 'mara' });
+  assert.deepEqual(waits, [undefined], 'a feedback write takes the helper\'s own wait');
+});
+
+// Mutual exclusion, not the refusal: the tests above, which inject it, are what fail without the fix.
 test('#9464: eight processes writing one report at once lose no section', async () => {
   const data = fresh();
   const date = '2026-11-29';

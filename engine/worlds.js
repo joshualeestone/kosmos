@@ -334,8 +334,9 @@ function preWorldEnv(env) {
  * vanishingly rare live collision it throws a retryable "in progress" error. The one
  * wait is on Windows, where a lock's delete still pending parks the thread for up to
  * REGISTRY_LOCK_REFUSED_MS per mkdir (kosmos#9464). A stale lock (a crashed holder,
- * mtime older than 10s) is broken. A within-board race cannot happen: createWorld/setActiveWorld are synchronous, so
- * Node's single thread already serializes them inside one process.
+ * mtime older than 10s) is broken. A within-board race cannot happen:
+ * createWorld/setActiveWorld are synchronous, so Node's single thread already
+ * serializes them inside one process.
  */
 const REGISTRY_LOCK_STALE_MS = 10000;
 const REGISTRY_LOCK_REFUSED_MS = 250;   // kosmos#9464: Windows only, a delete of the lock still pending: the longest wait for one mkdir of it (a call makes at most two)
