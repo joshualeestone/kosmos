@@ -126,23 +126,32 @@ const PERSON_ENV_SCRIPT = [
   "[ordered]@{ sys = @(rows 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'); vol = $vol; user = @(rows 'HKCU:\\Environment') } | ConvertTo-Json -Depth 4 -Compress",
 ].join('\n');
 
+/* kosmos#9440: how long an open waits for the registry read. 8 s for a person's open (it falls back to the list after,
+   and the browser still opens); a test of the real registry on a loaded CI runner gives it longer, since a cold
+   PowerShell there once took past 8 s and the arm read the list (run 46322339617). lastPersonEnvRead says how the last
+   read went (ok, how long it took, why it failed), so such a red names its cause. */
+let personEnvReadMs = 8000;
+let lastPersonEnvRead = null;
 function readPersonEnvRegistry(src) {
   /* Asynchronous, never spawnSync: the board's event loop must not wait on a PowerShell start (1 to 3 s, measured on
      GitHub's Windows runner); a synchronous read once made a second sign-in open look like a first. */
   const rootKey = Object.keys(src || {}).find((k) => k.toLowerCase() === 'systemroot');
   const root = (rootKey && src[rootKey]) || 'C:\\Windows';
   const ps = require('node:path').win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const t0 = Date.now();
   return new Promise((resolve) => {
     try {
       require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
       /* Its own environment is inherited, not narrowed to the list: without PSModulePath PowerShell cannot load
          ConvertTo-Json and every read failed on the Windows runner. It runs briefly and prints only registry rows. */
-      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
-        if (err) return resolve(null);
-        try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
+      { encoding: 'utf8', timeout: personEnvReadMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        const took = Date.now() - t0;
+        if (err) { lastPersonEnvRead = { ok: false, took, why: err.killed ? 'timed out after ' + personEnvReadMs + ' ms' : String(err.code || err.message) }; return resolve(null); }
+        try { const v = JSON.parse(String(stdout || '').trim()); lastPersonEnvRead = { ok: true, took }; resolve(v); }
+        catch { lastPersonEnvRead = { ok: false, took, why: 'its output was not JSON' }; resolve(null); }
       });
-    } catch { resolve(null); }
+    } catch (e) { lastPersonEnvRead = { ok: false, took: 0, why: String(e && e.message) }; resolve(null); }
   });
 }
 /* The last good read, for PERSON_ENV_TTL_MS: the registry environment changes when a person sets a variable, rarely,
@@ -210,6 +219,8 @@ async function winPersonEnvAsync(src = process.env) {
   return winPersonEnv(src);
 }
 function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; }
+function setPersonEnvReadTimeoutForTests(ms) { personEnvReadMs = Number.isFinite(ms) && ms > 0 ? ms : 8000; personEnvCache = null; }
+function lastPersonEnvReadForTests() { return lastPersonEnvRead; }
 
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
    runCompanyOpener and win32signin.js browserOpenCommand): [command, args]. rundll32 by its absolute System32 path,
@@ -225,4 +236,4 @@ function hasDesktop(env = process.env) {
   return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME || (env.BROWSER && env.VSCODE_IPC_HOOK_CLI));
 }
 
-module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };
+module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, setPersonEnvReadTimeoutForTests, lastPersonEnvReadForTests, expandWinVars, winUrlOpener, hasDesktop };
