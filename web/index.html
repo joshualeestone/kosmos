@@ -18513,7 +18513,7 @@ window.kosmosMeasureScrollbarWidth();
              person and a picking-up agent read, never a promise the product silently
              breaks. Clearing the field removes the date. -->
         <div class="tmeta"><span>Due</span>
-          <input type="date" id="tk-due" class="tk-due-input" aria-label="Due date, optional" aria-describedby="tk-due-past">
+          <input type="date" id="tk-due" class="tk-due-input" aria-label="Due date, optional">
         </div>
         <p class="why tsk-duepast" id="tk-due-past" hidden style="margin:2px 0 0;">This date has passed and the task is still open.</p>
         <p class="fmsg" id="tk-due-msg" aria-live="polite" style="margin:2px 0 0;"></p>
@@ -74562,17 +74562,22 @@ function tskToldSentence(t, now) {
    true only once that day has ended. The page's copy of engine/localstamp.js dayPassed; web.duepast-9436.test.js runs
    both on the same dates, so the two cannot drift. `closed` is the caller's, since the row and the task card each read
    closed their own way. */
-/* kosmos#9436 item 2 review 1: the task page's note under its Due field, shown on the same rule as the row. */
-function tkDuePastPaint(t, now) {
-  const past = document.getElementById('tk-due-past');
-  if (past) past.hidden = !tskDuePassed(t && t.dueDate, !!(t && (t.progress ? t.progress.closed : t.closedAt)), now);
-}
 function tskDuePassed(day, closed, now) {
   if (closed || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return false;
   const d = new Date(now == null ? Date.now() : now);
   if (!Number.isFinite(d.getTime())) return false;
   const two = (n) => String(n).padStart(2, '0');
   return day < d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+}
+/* kosmos#9436 item 2 review 1: the task page's note under its Due field, shown on the same rule as the row. Review 2:
+   the date field is described by the note only while it shows, because a screen reader reads a described-by
+   element's text even when it is hidden. */
+function tkDuePastPaint(t, now) {
+  const past = document.getElementById('tk-due-past');
+  if (!past) return;
+  past.hidden = !tskDuePassed(t && t.dueDate, !!(t && (t.progress ? t.progress.closed : t.closedAt)), now);
+  const due = document.getElementById('tk-due');
+  if (due) { if (past.hidden) due.removeAttribute('aria-describedby'); else due.setAttribute('aria-describedby', 'tk-due-past'); }
 }
 /* slice 2: "Missed the run due today at 9am." or "Missed 3 runs, the latest due today at 9am.", or '' when none is. */
 function tskRepeatMissed(t) {

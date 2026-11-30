@@ -58,17 +58,24 @@ test('the Tasks row says "due <date>, passed" on an open task whose date has gon
 test('the task page has the note under its due field, hidden until the painter shows it, and the painter reads the date', () => {
   const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   assert.match(html, /<p class="why tsk-duepast" id="tk-due-past" hidden[^>]*>This date has passed and the task is still open\.<\/p>/);
-  assert.match(html, /id="tk-due"[^>]*aria-describedby="tk-due-past"/, 'review 1: the date field is described by the note');
+  assert.doesNotMatch(html, /id="tk-due"[^>]*aria-describedby/, 'review 2: not described in the markup, where the note starts hidden');
   assert.match(SCRIPT, /\n  if \(typeof tkDuePastPaint === 'function'\) tkDuePastPaint\(t\);/, 'the task page painter calls it');
   const el = { hidden: true };
+  const attrs = {};
+  const input = { setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; } };
   const paint = new Function('document', 'tskDuePassed', page.liftAll(SCRIPT, ['tkDuePastPaint']) + '\nreturn tkDuePastPaint;')(
-    { getElementById: (id) => (id === 'tk-due-past' ? el : null) }, tskDuePassed);
-  paint({ dueDate: '2026-11-28' }, NOW); assert.equal(el.hidden, false, 'an open task past its date shows the note');
-  paint({ dueDate: '2026-11-29' }, NOW); assert.equal(el.hidden, true, 'today: hidden');
-  paint({ dueDate: '2026-11-28', closedAt: '2026-11-28T10:00:00Z' }, NOW); assert.equal(el.hidden, true, 'closed: hidden');
-  paint({ dueDate: '2026-11-28', progress: { closed: false }, closedAt: 'x' }, NOW); assert.equal(el.hidden, false, 'parts: their progress decides');
-  paint({ dueDate: '2026-11-28', progress: { closed: true } }, NOW); assert.equal(el.hidden, true, 'parts all closed: hidden');
-  paint({}, NOW); assert.equal(el.hidden, true, 'no date: hidden');
+    { getElementById: (id) => (id === 'tk-due-past' ? el : id === 'tk-due' ? input : null) }, tskDuePassed);
+  const check = (t, shown, why) => {
+    paint(t, NOW);
+    assert.equal(el.hidden, !shown, why);
+    assert.equal(attrs['aria-describedby'], shown ? 'tk-due-past' : undefined, why + ': the field is described only while the note shows');
+  };
+  check({ dueDate: '2026-11-28' }, true, 'an open task past its date shows the note');
+  check({ dueDate: '2026-11-29' }, false, 'today: hidden');
+  check({ dueDate: '2026-11-28', closedAt: '2026-11-28T10:00:00Z' }, false, 'closed: hidden');
+  check({ dueDate: '2026-11-28', progress: { closed: false }, closedAt: 'x' }, true, 'parts: their progress decides');
+  check({ dueDate: '2026-11-28', progress: { closed: true } }, false, 'parts all closed: hidden');
+  check({}, false, 'no date: hidden');
   assert.match(html, /#tk-due-past \{ color: var\(--danger\); \}/);
 });
 
