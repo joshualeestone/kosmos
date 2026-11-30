@@ -4014,7 +4014,9 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
    thinner left-hand column ... use that same little chevron to open it up"): where the agent page used to stack (below 56rem,
    above a phone), its panel is a rail of icons and the conversation keeps the height. The chevron opens the panel over it. */
 .drail-head, #d-rail-files { display: none; }
-@media (min-width: 40.01rem) and (max-width: 56rem) {
+/* Not on a phone turned sideways: it keeps the phone's own full-height layout (the hover: none landscape blocks far below), and this
+   list is the exact opposite of that condition. The same words are in drailSet's matchMedia. */
+@media (min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait) {
   #panel-detail .dbody { grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: stretch; }
   #panel-detail .dsecs { grid-column: 2; min-width: 0; }
   #panel-detail > .back { display: none; }   /* the rail's own first control */
@@ -57790,7 +57792,7 @@ function drailSet(open, focus) {
   document.getElementById('d-nav').addEventListener('click', (e) => { if (e.target.closest('button')) drailSet(false, false); });
   p.querySelector('.dsecs').addEventListener('pointerdown', () => drailSet(false, false));
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && p.classList.contains('drail-open') && !p.hidden && !document.querySelector('#pv-preview, dialog[open], .rm-back:not([hidden])')) { e.preventDefault(); e.stopPropagation(); drailSet(false, true); } }, true);
-  window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem)').addEventListener('change', () => drailSet(false, false));
+  window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait)').addEventListener('change', () => drailSet(false, false));
   // The icons' words as tooltips, and the Files icon only while there are files.
   for (const b of document.querySelectorAll('#d-nav button')) { const l = b.querySelector('.dnav-lab'); if (l && !b.title) b.title = l.textContent.trim(); }
   const files = () => document.getElementById('d-rail-files').classList.toggle('shown', !document.getElementById('d-files').hidden);

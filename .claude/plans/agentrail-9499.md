@@ -41,3 +41,11 @@ its twin for projects is in `#rail-projects` (~17721). Reuse the `.fold` class a
   the box's 100vh height and `.snav { flex-direction: row }` (3982-4010). The 56.01rem fill block (3757-3805) should apply instead:
   the cleanest change is to move both blocks' breakpoint for `#panel-detail` only, and keep `#panel-settings` at 56rem.
 - render-talk-fill-2622 A2b/A2d/A2e/A2f pin today's stacked layout and will need updating with the reason.
+
+## Decided while building (2026-11-30)
+- At 40rem and below nothing changes, mouse or touch: the page already has a full-height compact layout there, so the card's
+  stacking does not happen. An earlier thought of extending the rail to narrow mouse windows was dropped for that reason, and
+  render-talk-fill-2622's 500 px cases stay as they are.
+- A phone turned sideways (hover: none, landscape, 30rem high or less, up to 56rem wide) keeps the phone layout. The first draft's
+  range covered it, so both layouts applied at once; the range now excludes it. Its check must include one such window.
+- Weakest premise: touch tablets between 40rem and 56rem get the rail too. Not seen on one yet.
