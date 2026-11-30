@@ -9,14 +9,17 @@ was read as the person: every project, with nothing on a row to say it is not a 
   "across N projects you are on", only when the board says it kept them.
 - `--every-project` (also `--all --every-project`), with the same --blocked, --built, --state and --stale: every project, each
   row of one the caller is not on ending "(not a member)". Out of place it is refused, never dropped.
-- No agent token (a person), or one that names nobody: unchanged. On an agent token alone, --every-project still reads only
+- No agent token (a person): unchanged. One that names nobody is refused, as it is alone and for --mine (review 1: it failed
+  open). On an agent token alone, --every-project still reads only
   its projects (the board's rule), and the count line says so.
-- An older board that ignores every=1 is refused, not printed unmarked. Help and `kosmos task --how` say which is which.
+- An older board that ignores every=1 is refused, not printed unmarked. A new command's plain --all against an older board
+  still prints that board's list, without "you are on" (the two ship together; accepted). Help and `kosmos task --how` say which is which.
 
 ## Decided
 - In the board, not the CLIs: one rule (tokenOnlyOnProject, every stored record), one place, both commands.
 - Not `task files --all` (a check of delivered files, no order=state) and not the Tasks view.
 - Rejected: `--all` unchanged plus a marker. The card asks for the safe default, and a marker alone is still read past.
+- `--mine` keeps its some-record rule for an id stored twice, so there `--all` can hold less than `--mine`. Rare; left.
 - WEAKEST PREMISE: that no coordinator depends on `--all` sweeping projects it is not on. One that does has --every-project.
 
 ## Checks
