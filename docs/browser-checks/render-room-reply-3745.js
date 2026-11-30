@@ -384,11 +384,19 @@ function chk(ok, label, extra) {
         away: [...d.querySelectorAll('.msg-replyto.gone')].map((x) => x.textContent.trim()),
         first: first ? first.getAttribute('data-jump') : null, firstWant: ids[0],
         control: !!row({}).querySelector('.msg-alsoans'),
+        // Read aloud and Copy take the message's own words, and the extra button is one the room's jump handler takes.
+        spoken: speechTextOfRow(d).trim(), plainSpoken: speechTextOfRow(row({})).trim(),
+        aria: (d.querySelector('.msg-also') || document.createElement('i')).getAttribute('aria-label'),
+        handled: !!d.querySelector('.msg-also') && d.querySelector('.msg-also').matches('.msg-replyto[data-jump]'),
+        none: [...row({ alsoAnswers: ['m999984', 'm999983'] }).querySelectorAll('.msg-alsoans, .msg-alsoans ~ .msg-replyto')].map((x) => x.textContent.trim()),
       };
     });
     chk(also && !also.err && also.label === 'Also answers:' && also.jumps.length === 1 && also.jumps[0] === also.want
-      && also.away.includes('and 1 more not shown here') && also.first === also.firstWant && also.control === false,
+      && also.away.includes('and 1 more not shown here') && also.first === also.firstWant && also.control === false
+      && also.handled === true && /, also answered here\. Go to it$/.test(also.aria || '')
+      && also.none.length === 2 && also.none[0] === 'Also answers' && also.none[1] === '2 more not shown here',
       'a reply that answers several posts names each one: the first as before, a loaded one as its own jump, one not loaded counted (and a plain reply has no such line)', JSON.stringify(also));
+    chk(also && also.spoken === also.plainSpoken && also.spoken === 'one answer for three', 'reading a combined reply aloud reads its own words only, as a plain reply', JSON.stringify({ spoken: also && also.spoken, plain: also && also.plainSpoken }));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {
       const pr = pjById(PJ_CURRENT);
