@@ -261,6 +261,14 @@ struct SettingsView: View {
                 Text("Your Kosmos+ account").foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-account")
+            // kosmos#9471: the same screen, with its Sign out section first, so signing out is one tap from Settings.
+            NavigationLink {
+                AccountView(coordinator: coordinator, signedOut: signedOut, currentSession: currentSession, renewed: renewed,
+                            accountGeneration: accountGeneration, sample: Self.sample, signOutFirst: true)
+            } label: {
+                Text("Sign out").foregroundColor(Palette.primary)
+            }
+            .accessibilityIdentifier("settings-sign-out")
             // kosmos#8959 slice C: native too, over the same four Kosmos+ routes the web page uses.
             NavigationLink {
                 DeleteAccountView(coordinator: coordinator, currentSession: currentSession, deleted: signedOut, sample: Self.sample)

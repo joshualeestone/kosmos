@@ -6187,6 +6187,33 @@ do {
         check(fresh.string(forKey: Board.agentSortKey) == nil && fresh.bool(forKey: Board.agentSortResetKey), "a phone with nothing saved is only marked")
         d.removePersistentDomain(forName: "kosmos-logic-7684"); fresh.removePersistentDomain(forName: "kosmos-logic-7684b")
     }
+    // kosmos#9471: a first launch after an install signs out; an update, a later launch and a locked phone do not.
+    do {
+        let names = ["kosmos-logic-9471a", "kosmos-logic-9471b", "kosmos-logic-9471c", "kosmos-logic-9471d"]
+        func suite(_ i: Int) -> UserDefaults { let d = UserDefaults(suiteName: names[i])!; d.removePersistentDomain(forName: names[i]); return d }
+        final class Stuck: SessionStore { func load() -> String? { "kept" }; func save(_ s: String) -> Bool { false }; func delete() {} }
+        func pair() -> [MemoryStore] { let a = MemoryStore(), b = MemoryStore(); _ = a.save("session"); _ = b.save("mac"); return [a, b] }
+
+        let fresh = suite(0), kept = pair()
+        check(FreshInstall.check(fresh, stores: kept, locked: true) == .locked && kept.allSatisfy { $0.load() != nil } && !fresh.bool(forKey: FreshInstall.key),
+              "before the first unlock nothing is deleted and no flag is set")
+        check(FreshInstall.check(fresh, stores: kept, locked: false) == .cleared && kept.allSatisfy { $0.load() == nil } && fresh.bool(forKey: FreshInstall.key),
+              "a reinstalled app forgets the session and the Mac's session, both, and is marked")
+        _ = kept[0].save("signed in again"); _ = kept[1].save("mac again")
+        check(FreshInstall.check(fresh, stores: kept, locked: false) == .existing && kept[0].load() == "signed in again" && kept[1].load() == "mac again",
+              "the next launch keeps the new sign-in")
+
+        let update = suite(1), held = pair()
+        Board.resetOldAgentSort(update)   // what every build since 10-31 leaves there
+        check(FreshInstall.check(update, stores: held, locked: false) == .existing && held.allSatisfy { $0.load() != nil } && update.bool(forKey: FreshInstall.key),
+              "an update over an installed app stays signed in, and is marked")
+
+        let stuck = suite(2)
+        check(FreshInstall.check(stuck, stores: [Stuck()], locked: false) == .stillThere && !stuck.bool(forKey: FreshInstall.key),
+              "a delete that did not take sets no flag, so the next launch tries again")
+        check(FreshInstall.check(suite(3), stores: [MemoryStore(), MemoryStore()], locked: false) == .cleared, "a first install with nothing kept is only marked")
+        names.forEach { UserDefaults.standard.removePersistentDomain(forName: $0) }
+    }
     // kosmos#7420: where an empty chat's scroll sits against its content.
     check(Board.scrollPlace(offset: 400, content: 2000, view: 700, insetTop: 0, insetBottom: 80) == ("within", 0, 1380), "a scroll inside the content is within; its end counts the bottom inset")
     check(Board.scrollPlace(offset: 1380, content: 2000, view: 700, insetTop: 0, insetBottom: 80).place == "within", "at the end exactly is within")
