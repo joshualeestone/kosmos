@@ -67,7 +67,7 @@ function runAll(files, runOne, overBudget = () => false) {
     if (!r.ok) first.push([f, r]); else if (r.allSkip) allSkip.push(f);
   }
   for (const [f, r] of first) {
-    if (overBudget()) { asRed(f, r); continue; }
+    if (overBudget()) { asRed(f, { ...r, why: r.why + ', not tried again' }); continue; }
     const again = runOne(f, 2);
     if (again.ok) flaky.push(f); else asRed(f, again);
   }

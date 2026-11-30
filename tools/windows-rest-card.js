@@ -61,11 +61,13 @@ const some = (list, max, join) => list.slice(0, max).join(join) + (list.length >
 /* Capped throughout: GitHub refuses a body over 65,536 characters. */
 function body(v, { ref, sha, url, previous, attempt = 1 }) {
   const fresh = previous && v.red.filter((f) => !previous.includes(f));
+  // Night after night of the same reds is one short comment, not the whole list again.
+  const same = fresh && !fresh.length && previous.length === v.red.length;
   return [
     `The Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on ${ref} at ${sha}${attempt === 1 ? '' : ` (a re-run, attempt ${attempt}, of an earlier run)`}: ${url}`,
     ...(fresh ? [`NEW since the last red report: ${fresh.length ? some(fresh, 60, ', ') : 'none'}`] : []),
     '', MARK + some(v.red, 200, ' | '), '',
-    ...v.lines.slice(0, 40), ...(v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
+    ...(same ? ['The same files as the last report; its details are there.'] : v.lines.slice(0, 40)), ...(!same && v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
     ...(v.flaky.length ? ['', 'Red once, then green on a second try: ' + some(v.flaky, 40, ', ')] : []),
     ...(previous ? [] : ['', 'Per file: a real Windows bug (its own card), a test to fix, or a Mac-only arm to skip with its reason (kosmos#8378).' + (ref === 'main' ? ' The first green night closes this card.' : ' A trial: a green report from this branch closes this card.')]),
   ].join('\n');
@@ -128,4 +130,9 @@ function main() {
 
 module.exports = { readResults, verdict, lastRed, body, report, retrying, LABEL, MARK };
 
-if (require.main === module) process.exitCode = main();
+if (require.main === module) {
+  try { process.exitCode = main(); } catch (err) {
+    console.log('::error::the card was NOT updated for this run: ' + String((err && err.message) || err).split('\n')[0]);
+    process.exitCode = 1;
+  }
+}

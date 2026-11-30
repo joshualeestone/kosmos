@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { skipOnWin32 } = require('./test-support/skip-on-win32');
 
 const rest = require('./tools/windows-rest.js');
 const card = require('./tools/windows-rest-card.js');
@@ -56,7 +57,7 @@ test('#9465: over the budget nothing more starts: the rest are red as not run, a
   const out = rest.runAll(['a', 'b', 'c'], () => { started += 1; return { ok: false, why: 'exit 1' }; }, () => started >= 2);
   assert.equal(started, 2);
   assert.equal(out.ran, 2);
-  assert.deepEqual(out.red.map((r) => [r.file, r.why]), [['c', 'not run'], ['a', 'exit 1'], ['b', 'exit 1']]);
+  assert.deepEqual(out.red.map((r) => [r.file, r.why]), [['c', 'not run'], ['a', 'exit 1, not tried again'], ['b', 'exit 1, not tried again']]);
 });
 
 test('#9465: each file runs with the suite\'s own isolation from live services', () => {
@@ -69,7 +70,7 @@ test('#9465: each file runs with the suite\'s own isolation from live services',
   assert.deepEqual([...new Set(guards)].sort(), [...rest.GUARDS].sort());
 });
 
-test('#9465: off Windows it refuses, and it takes no arguments', { skip: process.platform === 'win32' ? 'it would run the list' : false }, () => {
+test('#9465: off Windows it refuses, and it takes no arguments', { skip: skipOnWin32('on Windows it does not refuse, it would run the whole list') }, () => {
   for (const args of [[], ['--help']]) {
     const r = spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-rest.js'), ...args], { encoding: 'utf8', env: { ...process.env, WINDOWS_TESTS_HERE: '' }, timeout: 30000 });
     assert.equal(r.status, 2, r.stdout + r.stderr);
@@ -130,6 +131,11 @@ test('#9465: red with a card comments on it and names what is new', () => {
   const same = fakeGh([['7', 'github-actions[bot]']], ['x\n' + card.MARK + 'engine/a.test.js | z.test.js']);
   assert.deepEqual(card.report(redV, same.gh, CTX), { did: 'commented', cards: ['7'] });
   assert.match(same.writes()[0].input, /NEW since the last red report: none/);
+  const unchanged = fakeGh([['7', BOT]], [card.MARK + A.file]);
+  card.report(redV, unchanged.gh, CTX);
+  assert.match(unchanged.writes()[0].input, /The same files as the last report/);
+  assert.doesNotMatch(unchanged.writes()[0].input, /one 'tick'/);
+  assert.match(same.writes()[0].input, /one 'tick'/, 'CONTROL: a changed set lists its details');
   const fresh = fakeGh([['7', 'github-actions[bot]']], [card.MARK + 'engine/a.test.js', card.MARK + 'z.test.js']);
   card.report(redV, fresh.gh, CTX);
   assert.match(fresh.writes()[0].input, /NEW since the last red report: engine\/a\.test\.js/, 'the LATEST report decides');
