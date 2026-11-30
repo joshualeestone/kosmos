@@ -4304,10 +4304,13 @@ cmd_find() {
   if [ "$_rc" -ne 0 ]; then say_unreached "look for that" "$_rc"; exit 1; fi
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
-  printf '%s' "$_body"
   case "$_code" in
-    4??|5??) token_refused_hint "$_tok" "$_body"; exit 1 ;;
+    4??|5??)
+      # A refusal at the gate is JSON whatever was asked for; its sentence is what is shown.
+      case "$_body" in '{'*) say "Kosmos refused that: $(printf '%s' "$_body" | sed -nE 's/.*"(error|because)":"([^"]*)".*/\2/p')" ;; *) say "${_body%$'\n'}" ;; esac
+      token_refused_hint "$_tok" "$_body"; exit 1 ;;
   esac
+  printf '%s\n' "${_body%$'\n'}"
 }
 
 # ---- kosmos start-check  (kosmos#8865)

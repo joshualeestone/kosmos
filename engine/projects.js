@@ -2010,6 +2010,7 @@ function listFiles(folder, limit, opts) {
   const files = [];
   let scanned = 0;
   let truncated = false;
+  let notWalked = 0;   // kosmos#9488: folders left out because they were too deep or could not be read
   /* BREADTH-FIRST, so shallower files are reached before deeper ones when the budget runs out. */
   const queue = [{ abs: state.real, rel: '', depth: 0 }];
   const take = (ent, abs, rel, depth) => {
@@ -2018,7 +2019,8 @@ function listFiles(folder, limit, opts) {
     // ⚠️ isFile()/isDirectory() on the DIRENT, so a symlink is excluded without a
     // second stat: withFileTypes reports the link itself, which is what we want here.
     if (ent.isDirectory()) {
-      if (depth < maxDepth && !LIST_SKIP_DIRS.has(ent.name)) queue.push({ abs: path.join(abs, ent.name), rel: relName, depth: depth + 1 });
+      if (LIST_SKIP_DIRS.has(ent.name)) return;
+      if (depth < maxDepth) queue.push({ abs: path.join(abs, ent.name), rel: relName, depth: depth + 1 }); else notWalked += 1;
       return;
     }
     if (!ent.isFile()) return;
@@ -2045,6 +2047,7 @@ function listFiles(folder, limit, opts) {
     let dir;
     try { dir = fs.opendirSync(abs); } catch (err) {
       if (err instanceof TypeError || err instanceof ReferenceError) throw err;
+      notWalked += 1;
       continue; // unreadable subfolder: skipped
     }
     try {
@@ -2091,6 +2094,7 @@ function listFiles(folder, limit, opts) {
      documents list built off the wrong field. */
   const out = { ok: true, total: files.length, files: shown, names: files.map((f) => f.name), stamp };
   if (truncated) out.truncated = true;
+  if (opts && opts.sayNotWalked) out.notWalked = notWalked;
   return out;
 }
 

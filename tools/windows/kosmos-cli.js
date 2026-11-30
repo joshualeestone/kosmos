@@ -4396,8 +4396,12 @@ async function verbFind(ctx, args) {   // kosmos#9488, as install/kosmos cmd_fin
   if (!q.trim()) { ctx.err(USAGE.find); return 2; }
   const r = await ctx.call('GET', '/api/find?as=text&q=' + encodeURIComponent(q), undefined, { timeoutMs: 30000 });
   if (!r.reached) return ctx.unreachable('look for that');
+  if (r.status >= 400) {
+    ctx.err(ctx.refusedBy(r) ? 'Kosmos refused that: ' + ctx.refusedBy(r) + '.' : String(r.text || 'Kosmos could not look.').trim());
+    tokenRefusedHint(ctx, r);
+    return 1;
+  }
   ctx.out(String(r.text || '').replace(/\n$/, ''));
-  if (r.status >= 400) { tokenRefusedHint(ctx, r); return 1; }
   return 0;
 }
 

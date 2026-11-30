@@ -20496,22 +20496,20 @@ const server = http.createServer(async (req, res) => {
     if (tokenOnly === '') { fail(403, 'Kosmos cannot tell which agent is asking, so it did not look.'); return; }
     let all;
     try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
-    const replyfile = require('./engine/replyfile');
-    const filesOf = (name) => { try { return replyfile.filesRoot(name); } catch { return null; } };
-    let mine = all; let agents = []; let complete = true;
+    /* Every agent known here, for both callers: what Kosmos keeps for a connected agent can be inside a project. A list
+       not read in full could leave one out, so a narrow caller is then answered nothing. */
+    const known = knownAgentNames();
+    let mine = all; let agents = [];
     if (tokenOnly) {
+      if (!known.complete) { fail(503, 'Kosmos could not read its list of agents just now, so it did not look. Try again in a moment.'); return; }
       mine = all.filter((p) => tokenOnlyOnProject(p, tokenOnly));
-      agents = [{ name: tokenOnly.name, files: filesOf(tokenOnly.name) }];
-    } else {
-      const known = knownAgentNames();
-      complete = known.complete;
-      agents = [...known.names].filter((n) => !isSetupGuide(n)).map((n) => ({ name: n, files: filesOf(n) }));
-    }
+      agents = tokenOnly.twins ? [] : [tokenOnly.name];   // two names on one key share a Files folder: whose it is cannot be told
+    } else agents = [...known.names].filter((n) => !isSetupGuide(n));
     const finder = require('./engine/find');
     let r;
-    try { r = await finder.find(words, { projects: mine, allProjects: all, agents }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
+    try { r = await finder.find(words, { projects: mine, allProjects: all, agents, known: [...known.names] }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
     if (!r.ok) { fail(400, r.because); return; }
-    if (!complete) r.partial.push('the list of agents could not be read in full.');
+    if (!known.complete) r.partial.push('the list of agents could not be read in full.');
     if (asText) sendText(res, 200, finder.textOf(words, r, { narrow: !!tokenOnly }));
     else sendJson(res, 200, { ok: true, matches: r.matches, total: r.total, partial: r.partial, narrow: !!tokenOnly });
     return;

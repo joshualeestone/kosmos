@@ -50,9 +50,9 @@ function setUp(t) {
   const board = fleet.install([fleet.agent('mara', { state: 'idle' }), fleet.agent('otto', { state: 'idle' })]);
   const was = { on: boardAuthState.on, token: boardAuthState.token };
   boardAuthState.on = true; boardAuthState.token = BOARD;
-  const wasRoot = replyfile.filesRoot;
-  replyfile.filesRoot = (n) => { const d = path.join(SANDBOX, 'workers', n, 'Files'); return fs.existsSync(d) ? d : null; };
-  t.after(() => { boardAuthState.on = was.on; boardAuthState.token = was.token; replyfile.filesRoot = wasRoot; board.restore(); });
+  const wasRoot = replyfile.searchFiles;
+  replyfile.searchFiles = (n) => { const d = path.join(SANDBOX, 'workers', n, 'Files'); return fs.existsSync(d) ? d : null; };
+  t.after(() => { boardAuthState.on = was.on; boardAuthState.token = was.token; replyfile.searchFiles = wasRoot; board.restore(); });
   if (!made) {
     const mk = (name, agent) => { const folder = path.join(HOME, 'Projects', name); fs.mkdirSync(folder, { recursive: true }); const r = projects.create({ name, folder, agents: [agent] }); assert.ok(r && r.ok !== false, JSON.stringify(r)); return folder; };
     made = { open: mk('Open', 'mara'), closed: mk('Closed', 'otto') };
@@ -99,10 +99,24 @@ test('kosmos#9488: nobody, a dead token, another site, a remote session and anot
 });
 
 test('kosmos#9488: no words is a usage answer, and an unreadable project list is said, never "nothing found"', async (t) => {
-  setUp(t);
+  const tok = setUp(t);
   const b = { 'x-kosmos-board-token': BOARD };
   assert.equal((await find('  ', b)).status, 400);
   const real = projects.readAll;
   projects.readAll = () => { throw new Error('unreadable'); };
   try { const r = await find('plan', b); assert.equal(r.status, 503); assert.match(r.text, /did not look/); } finally { projects.readAll = real; }
+  const register = require('./engine/register'); const known = register.known;
+  register.known = () => ({ ok: false });
+  try {
+    assert.equal((await find('plan', { 'x-kosmos-agent-token': tok.mara })).status, 503, 'a narrow caller was answered from a list of agents not read in full');
+    const wide = await find('plan', b);
+    assert.equal(wide.status, 200); assert.match(wide.json.partial.join(' '), /list of agents could not be read in full/);
+  } finally { register.known = known; }
+});
+
+test('kosmos#9488: two agents on one token key: neither is shown the Files folder they share', async (t) => {
+  const tok = setUp(t);
+  const real = sendertoken.resolveName;
+  sendertoken.resolveName = (x) => { const w = real(x); return w && w.ok ? { ...w, name: 'mara', twins: true } : w; };
+  try { assert.deepEqual(names(await find('plan', { 'x-kosmos-agent-token': tok.mara })), ['plan open.txt']); } finally { sendertoken.resolveName = real; }
 });
