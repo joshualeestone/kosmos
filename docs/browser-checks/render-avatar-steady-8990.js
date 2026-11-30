@@ -196,10 +196,8 @@ const say = (n, cond, note) => {
     say('fixture: the new picture was saved and drawn, and beta was captured in both places', put2 >= 200 && put2 < 300 && rebuiltFor && betaKept.n === 2, 'PUT ' + put2 + ' ' + JSON.stringify(betaKept));
     say('a failed avatar is asked for again, by itself, twice in 28 s and not a third time: one request a try for all its elements', late.length === 2, 'at ' + JSON.stringify(late) + ' s');
     say('the retry does not rebuild the container: beta\'s avatar nodes are the same ones', betaKept.kept, JSON.stringify(betaKept));
-    await p.evaluate(() => {
-      window.__alphaLoaded = new WeakSet();
-      document.addEventListener('load', (e) => { if (e.target && e.target.tagName) window.__alphaLoaded.add(e.target); }, true);
-    });
+    const answered = new Map();   // Chromium fires no load event for an SVG <image>: the answer its address got is read
+    p.on('response', (r) => { const u = new URL(r.url()); answered.set(u.pathname + u.search, r.status()); });
     await p.unroute('**/api/agent/alpha/avatar*');
     let both = null;
     for (let i = 0; i < 60 && !(both && both.grid && both.alist); i++) {
@@ -207,8 +205,9 @@ const say = (n, cond, note) => {
       both = await p.evaluate(() => {
         const at = (sel) => [...document.querySelectorAll(sel)].find((x) => /\/api\/agent\/alpha\/avatar/.test(x.getAttribute('src') || x.getAttribute('href') || ''));
         const g = at('#grid image'); const l = at('#alist img');
-        return { grid: !!g && window.__alphaLoaded.has(g), alist: !!l && l.naturalWidth > 0 };
+        return { gridUrl: g && g.getAttribute('href'), alist: !!l && l.naturalWidth > 0 };
       });
+      both.grid = answered.get(both.gridUrl) === 200;
     }
     say('once the picture answers, the grid\'s and the rail\'s both load', !!(both && both.grid && both.alist), JSON.stringify(both));
 

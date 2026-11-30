@@ -43352,44 +43352,56 @@ function setGridHtml(html) {
   GRID_HTML = html;
 }
 /* kosmos#8990, widened by kosmos#9498: an agent's picture or the person's own, wherever the page draws it (the grid, the
-   list, My Agents, the org chart, swarm marks, rooms, the header, Settings), that fails to load is asked for again, by
-   itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Most of those surfaces skip markup they
-   already wrote, so nothing else would ask again, and a picture asked for while the board was starting stayed broken.
-   ONE element per address is asked each time (a room draws one picture many times), turn about; when any element loads
-   that address, the others waiting for it are asked once more. So a picture that stays broken costs at most one request
-   a minute, however many places show it. Only the elements are touched, never their container, so one broken picture
-   cannot bring back the every-poll rebuild for everybody else. An error for an address already waiting (the #8790
-   listener above re-sets a failed picture once) only adds its element. Captured, because load and error do not bubble. */
+   list, My Agents, the org chart, swarm marks, rooms, the header, Settings), that fails to load comes back by itself: its
+   address is tried after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Most of those surfaces skip markup
+   they already wrote, so nothing else would ask again, and a picture asked for while the board was starting stayed broken.
+   The try is an Image that is on no page, one per ADDRESS (a room draws one picture many times): a try costs one request
+   however many places show it, and an Image says how it went in every browser, where Chromium fires no load event for an
+   SVG <image> (measured 2026-11-30). When it loads, every element waiting for that address is asked for once. Only the
+   elements are touched, never their container, so one broken picture cannot bring back the every-poll rebuild for
+   everybody else. An error for an address already waiting (the #8790 listener above re-sets a failed picture once) only
+   adds its element. Captured, because load and error do not bubble. */
 const AVATAR_RETRY_FIRST_MS = 5000;
 const AVATAR_RETRY_MAX_MS = 60000;
 const AVATAR_RETRY_PARAM = /([?&])retry=\d+/;
 const AVATAR_RETRY_ROUTE = /^\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
 const AVATAR_RETRIES = new Map();   // a picture's own address -> { n, els, timer }
 let AVATAR_RETRY_SEQ = 0;
-const avatarRetryAttr = (t) => (t.tagName === 'IMG' ? 'src' : 'href');
 /* The address its painter wrote, without this retry's own count; '' for anything that is not one of these pictures. */
 function avatarRetryBase(t) {
-  const url = t && typeof t.getAttribute === 'function' && /^(?:img|image)$/i.test(t.tagName) ? t.getAttribute(avatarRetryAttr(t)) || '' : '';
+  const url = t && typeof t.getAttribute === 'function' && /^(?:img|image)$/i.test(t.tagName) ? t.getAttribute(t.tagName === 'IMG' ? 'src' : 'href') || '' : '';
   return AVATAR_RETRY_ROUTE.test(url) ? url.replace(AVATAR_RETRY_PARAM, '') : '';
 }
-/* An <img> loads again when its own address is set again, so its markup stays what its painter wrote: some painters
-   compare the element with what they would write (asbPaint, kappHeadPaint). An SVG <image> does not reload for the same
-   href, so its address changes each time. */
-function avatarAskAgain(t, base) {
-  if (t.tagName === 'IMG') { t.setAttribute('src', base); return; }
+function avatarRetryAddress(base) {
   AVATAR_RETRY_SEQ += 1;
-  t.setAttribute('href', base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ);
+  return base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ;
+}
+/* An <img> keeps its own address, so its markup stays what its painter wrote: some painters compare the element with what
+   they would write (asbPaint, kappHeadPaint). Emptied first: WebKit answers the same address again with the failure it
+   has, without asking (measured 2026-11-30). An SVG <image> needs a new address to load again. */
+function avatarAskAgain(t, base) {
+  if (t.tagName !== 'IMG') { t.setAttribute('href', avatarRetryAddress(base)); return; }
+  t.setAttribute('src', '');
+  t.setAttribute('src', base);
+}
+function avatarRetrySettle(base, r) {
+  clearTimeout(r.timer);
+  if (AVATAR_RETRIES.get(base) === r) AVATAR_RETRIES.delete(base);
 }
 function avatarRetrySoon(base, r) {
   const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** r.n, AVATAR_RETRY_MAX_MS);
   r.timer = setTimeout(() => {
     for (const el of r.els) if (!el.isConnected || avatarRetryBase(el) !== base) r.els.delete(el);
-    const el = r.els.values().next().value;
-    if (!el) { AVATAR_RETRIES.delete(base); return; }
+    if (!r.els.size) { avatarRetrySettle(base, r); return; }
     r.n += 1;
-    r.els.delete(el); r.els.add(el);   // to the back: the next ask is another element's turn
-    avatarRetrySoon(base, r);          // set before the ask, so an element whose ask never answers does not end it
-    avatarAskAgain(el, base);
+    avatarRetrySoon(base, r);   // set before the try, so a try that never answers does not end it
+    const probe = new Image();
+    probe.onload = () => {
+      if (AVATAR_RETRIES.get(base) !== r) return;   // answered already
+      avatarRetrySettle(base, r);
+      for (const el of r.els) if (el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base);
+    };
+    probe.src = avatarRetryAddress(base);
   }, wait);
 }
 document.addEventListener('error', (e) => {
@@ -43401,14 +43413,11 @@ document.addEventListener('error', (e) => {
   AVATAR_RETRIES.set(base, r);
   avatarRetrySoon(base, r);
 }, true);
+/* An element that loads after all (the #8790 listener's second ask can succeed) waits for nothing. */
 document.addEventListener('load', (e) => {
   if (!AVATAR_RETRIES.size) return;
-  const base = avatarRetryBase(e.target);
-  const r = base && AVATAR_RETRIES.get(base);
-  if (!r) return;
-  clearTimeout(r.timer);
-  AVATAR_RETRIES.delete(base);
-  for (const el of r.els) if (el !== e.target && el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base);
+  const r = AVATAR_RETRIES.get(avatarRetryBase(e.target));
+  if (r) r.els.delete(e.target);
 }, true);
 /* The grid and the list in the chosen order, now. Shared by the sort control, a star and the stars' reload, so they
    cannot disagree about what "the board's order" is. A focused star keeps its focus (keepStarFocus). */

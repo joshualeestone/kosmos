@@ -18,8 +18,7 @@ chart, swarm marks elsewhere, rooms and the person's picture had none, and most 
 
 Rejected: relying on browsers to coalesce same-address requests (nothing here measures it).
 
-Weakest premise: that setting the same src reloads a failed `<img>` in every browser. Measured in chromium and webkit
-(render-chart-picture-9498), not in Firefox.
+Weakest premise (was): that setting the same src reloads a failed `<img>` in every browser. FALSE in WebKit, see below.
 
 Not covered: `refreshYou` reads the person's picture once with a HEAD; a board that answers that with an error leaves
 the person's initial, not a broken picture, until the next load.
@@ -42,3 +41,10 @@ the person's initial, not a broken picture, until the next load.
   `no-store`; the relay's and the tunnel's own error answers I read carry `no-store` or no freshness at all, and a 5xx is
   not cached without it (read in kosmos-relay, not measured through a live session).
 - Nits left: a picture that is gone for good costs one request a minute per address; the checks' timing windows.
+
+## The first browser run (16:22), and what it changed
+- WebKit: an `<img>` set to its own address again answers with the failure it has and asks nothing. Emptying it first works
+  in chromium, webkit and firefox, and leaves the markup as it was (measured on a bare page in all three).
+- Chromium fires no load event for an SVG `<image>`, drawn or retried (it IS drawn: pixels equal), so a try made by one of
+  them could not be seen to succeed, and the hidden grid's took the visible chart's turns.
+- So the try is now an off-page `Image` per address, at its own new address; its load asks every waiting element once.

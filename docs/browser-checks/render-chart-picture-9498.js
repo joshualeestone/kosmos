@@ -15,7 +15,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-chart-picture-9498.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
  */
-// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS avatarRetrySoon avatarAskAgain youPicUrl youFaceHtml paintOrg swarmCircles
+// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS avatarRetrySoon avatarAskAgain avatarRetryAddress youPicUrl youFaceHtml paintOrg swarmCircles
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -59,8 +59,9 @@ const say = (n, cond, note) => {
   else { failures++; console.log('FAIL  ' + n + '  --  ' + (note || 'assertion failed')); }
 };
 
-/* In the page, before anything runs: each picture element's last outcome, read from its own load and error events (an
-   SVG <image> has no .complete). */
+/* In the page, before anything runs: each picture element's last outcome, read from its own load and error events. An SVG
+   <image> has no .complete and Chromium fires no load event for one, so `shown` for it is read in the runner: the answer
+   its present address got. */
 function watch() {
   window.__pic = new WeakMap();
   const note = (what) => (e) => { const t = e.target; if (t && t.tagName && /^(img|image)$/i.test(t.tagName)) window.__pic.set(t, what); };
@@ -70,7 +71,7 @@ function watch() {
     const out = {};
     const at = (where, sel) => { const els = [...document.querySelectorAll(sel)].filter((n) => /\/avatar(\?|$)/.test(n.getAttribute('src') || n.getAttribute('href') || ''));
       out[where] = els.map((n) => ({ was: window.__pic.get(n) || 'none', url: n.getAttribute('src') || n.getAttribute('href'),
-        shown: n.tagName === 'IMG' ? n.naturalWidth > 0 : window.__pic.get(n) === 'loaded' })); return els; };
+        img: n.tagName === 'IMG', shown: n.tagName === 'IMG' ? n.naturalWidth > 0 : null })); return els; };
     const els = [...at('person', '#orgmap .hub img'), ...at('agent', '#orgmap .onode[data-agent="alpha"] .face img'),
       ...at('swarm', '#orgmap .onode[data-agent="beta"] .face image'), ...at('headerMenu', '#userpop-face img'), ...at('rail', '#rail-me-face img')];
     at('grid', '#grid image'); at('list', '#alist img, #alist image');
@@ -86,8 +87,14 @@ async function run(engine, name, control, BASE) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => say(label + 'no page error', false, e.message));
   try {
-    let down = true; let refused = 0; let missing = 0; let served = 0;
+    let down = true; let refused = 0; let missing = 0; let served = 0; const answered = new Map();
     await p.addInitScript(watch);
+    p.on('response', (r) => { const u = new URL(r.url()); if (PIC.test(u.pathname)) answered.set(u.pathname + u.search, r.status()); });
+    const pics = async () => {
+      const { out } = await p.evaluate(() => ({ out: window.__pics().out }));
+      for (const v of Object.values(out)) for (const x of v) if (!x.img) x.shown = answered.get(x.url) === 200;
+      return out;
+    };
     await p.route((u) => PIC.test(u.pathname), (r) => {
       if (down && r.request().method() === 'GET') { refused++; return r.fulfill({ status: 500, body: '' }); }
       return r.continue();
@@ -113,7 +120,7 @@ async function run(engine, name, control, BASE) {
     let broken = null;
     for (let i = 0; i < 40; i++) {
       await p.waitForTimeout(250);
-      broken = await p.evaluate(() => window.__pics().out);
+      broken = await pics();
       if (['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid', 'list'].every((k) => broken[k].length && broken[k].every((x) => x.was === 'failed'))) break;
     }
     const counts = Object.fromEntries(Object.entries(broken).map(([k, v]) => [k, v.length]));
@@ -125,7 +132,7 @@ async function run(engine, name, control, BASE) {
     const t0 = Date.now();
     while (Date.now() - t0 < RECOVER_MS) {
       await p.waitForTimeout(500);
-      now = await p.evaluate(() => window.__pics().out);
+      now = await pics();
       if (!control && Object.values(now).every((v) => v.every((x) => x.shown))) break;
     }
     if (control) {
