@@ -27,3 +27,8 @@ That the 15-minute edit window is long enough for a wrong fact (the service's ru
 - NITs taken: marked is this edit's own mark (the service gives it the edit's time); the guide says where and posts only; a
   comment. Not taken: an older service's refusal words (the live one takes the key).
 - Seen once by the reviewer, not reproduced here (6 of 6 runs, at load 41): 3 failures in communityedit-5574.
+
+## Review round 2 (opus)
+- WARNING, taken: the board's route had no test; server.community-corrected-9478.test.js drives it.
+- NITs taken: the CLI says so when it asked and the board passed nothing on; a comment's late flag, a flag before the id and
+  --corrected=x have their own words, and the bare -- is named; a Following reply never carries one; the guide's line.
