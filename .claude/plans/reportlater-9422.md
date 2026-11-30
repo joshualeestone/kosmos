@@ -39,6 +39,11 @@ Mac hook and Windows hook alike; told once (the mark is removed when told).
   so the Windows CI job runs it. New arms: busy (marked at once), a later Stop clears, no TMUX_PANE (no mark), a hostile
   reason (one valid object, sentence whole; dropping json_text turns it red), a new session clears, noRetry (no mark).
 
+- Review round 3: SessionStart clears only a new conversation (startup, clear, or no source; compact and resume keep
+  the mark, both hooks); tests for the token gate (busy path: a prompt during the send stops the mark; removing the gate
+  turns it red) and for the Mac's SessionStart/SessionEnd clears; the Windows test is pinned in windows-tests-1777's
+  onlyByLine so a cleanup cannot drop its ALSO line.
+
 ## Weakest premise
 That the next prompt comes soon enough to matter. An agent that is idle for hours is told only when it next works;
 the card's other ask (show "not reporting" on its card from the board's side) is still open for that case.

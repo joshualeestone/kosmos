@@ -542,8 +542,8 @@ report_turn_end() {
         # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
         # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
         # The reason is cut at 200 bytes here and the reader cuts at 300: the sentence around it stays whole.
-        # Not atomic, as the token's own rm below: a prompt landing between the check and the write leaves a mark told a
-        # turn late; the next Stop or session start clears it, so it never outlives that.
+        # Not atomic, as the token's own rm below: a prompt landing between the check and the write leaves a mark that is
+        # usually never told (that turn's own Stop clears it first) and at worst told a turn late.
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
           _why=$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)
           printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
@@ -676,7 +676,9 @@ say_loudly() {
 
 case "$EVENT" in
   SessionStart)
-    rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null   # kosmos#9422: an earlier session's lost turn end is not this one's
+    # kosmos#9422: an earlier session's lost turn end is not this one's. Only a new conversation (startup, clear, or a
+    # Claude Code that names no source) clears it; compact and resume carry on the same one, so its loss is still told.
+    case "$(json_field '.source' 'source')" in startup|clear|'') rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null ;; esac
     if [ -z "$KOSMOS" ] || [ ! -f "$KOSMOS" ] || [ ! -x "$KOSMOS" ]; then
       say_loudly "Kosmos reporting is OFF for this session: no runnable kosmos CLI was found beside the reporting hook${KOSMOS:+ (looked at $KOSMOS)}. The board is falling back to reading the screen."
       exit 0

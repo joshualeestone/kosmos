@@ -64,7 +64,7 @@ const cp = require('node:child_process');
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
 // (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
 // for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
-// 2026-11-28, pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
+// 2026-11-28 (24 with kosmos#9422's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
   'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there

@@ -115,4 +115,24 @@ test('a reason with quotes, backslashes, a tab and a cut multibyte character sti
   assert.match(h.additionalContext, /If this keeps happening, tell your person\.$/);
 });
 
+test('a prompt that comes while the lost Stop is still sending stops its mark (the Stop is no longer the latest event)', () => {
+  fs.rmSync(LOST, { force: true });
+  // The busy path notes straight after the first send (no retry, so no earlier token check): only the gate can stop it.
+  setup('1 busy 2'); hook('Stop'); prompt(); settle(1); sleepMs(2500);
+  assert.equal(fs.existsSync(LOST), false, 'a mark written after the next prompt looked would be told a turn late');
+});
+
+test('a new conversation (SessionStart startup) and SessionEnd clear a mark; a compact keeps it', () => {
+  const sess = (event, source) => cp.spawnSync('bash', [HOOK], { input: JSON.stringify({ hook_event_name: event, session_id: 's', cwd: '/w/a', ...(source ? { source } : {}) }),
+    encoding: 'utf8', timeout: 20000, env: { ...process.env, ...ENV } });
+  for (const [event, source, kept] of [['SessionStart', 'startup', false], ['SessionEnd', null, false], ['SessionStart', 'compact', true]]) {
+    setup('0 unreached 0');
+    fs.mkdirSync(path.dirname(LOST), { recursive: true });
+    fs.writeFileSync(LOST, 'idle not delivered: x');
+    sess(event, source);
+    assert.equal(fs.existsSync(LOST), kept, event + ' ' + source);
+  }
+  fs.rmSync(LOST, { force: true });
+});
+
 test.after(() => { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { /* best effort */ } });

@@ -60,7 +60,7 @@ test('kosmos#9286: the ALSO lines that are the only thing selecting their file s
   // These files carry no Windows signal the content rule reads (measured 2026-11-28), so their ALSO / ALSO_ROOT line is
   // all that runs them on Windows; removing one as "redundant" would drop the file silently. A file that gains a signal
   // can leave this list.
-  const onlyByLine = ['engine/receipt-5153.test.js', 'engine/usageagy-5158.test.js', 'engine/loginexpiry-why-9107.test.js',
+  const onlyByLine = ['engine/kosmos-report-hook.lost-9422.test.js', 'engine/receipt-5153.test.js', 'engine/usageagy-5158.test.js', 'engine/loginexpiry-why-9107.test.js',
     'engine/attachments-stream-6734.test.js', 'engine/tunnelcommand-8378.test.js', 'engine/platform.test.js', 'engine/store.test.js',
     'engine/windows-coupling-audit-1732.test.js', 'engine/state.fsync-5434.test.js', 'engine/chat.fsync-5434.test.js',
     'engine/switches.fsync-5434.test.js', 'engine/create.claude-probe-1916.test.js', 'engine/delete-leftover.offthread-7835.test.js',
