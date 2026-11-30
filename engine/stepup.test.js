@@ -1,0 +1,111 @@
+'use strict';
+/* kosmos#8728: the second step typed on the board, and what it raises. No network: macRequest is a stand-in. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const stepup = require('./stepup');
+
+const SID = 'a'.repeat(64);
+const OTHER = 'b'.repeat(64);
+const H = (sid, cookie) => ({ [stepup.SESSION_HEADER]: sid, ...(cookie ? { cookie } : {}) });
+const kosmosPlus = (answers) => {
+  const sent = [];
+  const macRequest = async (method, route, body) => { sent.push([method, route, body]); const a = answers[route.split('/').pop()]; return typeof a === 'function' ? a(body) : a; };
+  return { macRequest, sent };
+};
+const STARTED = { ok: true, data: { second: 'totp', challenge: 'ch-1', expires_in: 600, sent_to: null } };
+const pairOf = (setCookie) => setCookie.split(';')[0];
+test.beforeEach(() => stepup.resetForTests());
+
+async function raise(sid, now) {
+  const k = kosmosPlus({ start: STARTED, verify: { ok: true, data: { ok: true } } });
+  assert.equal((await stepup.start(H(sid), { macRequest: k.macRequest, now })).ok, true);
+  const got = await stepup.verify(H(sid), '123 456', { macRequest: k.macRequest, now });
+  assert.equal(got.ok, true);
+  assert.deepEqual(k.sent[1], ['POST', '/v1/mac/step-up/verify', { challenge: 'ch-1', code: '123456' }], 'the code or its challenge was sent wrong');
+  return got.cookie;
+}
+
+test('a right code raises this session, with its own cookie, for ten minutes and not a moment more', async () => {
+  let t = 1000000;
+  const cookie = await raise(SID, () => t);
+  for (const part of ['__Host-kosmos_stepup=', 'Path=/', 'HttpOnly', 'Secure', 'SameSite=Strict', 'Max-Age=600']) assert.ok(cookie.includes(part), part);
+  assert.doesNotMatch(cookie, /Domain/i, '__Host- allows no Domain');
+  const mine = pairOf(cookie);
+  assert.equal(stepup.passes(H(SID, 'x=1; ' + mine), t), true);
+  assert.equal(stepup.passes(H(SID, mine), t + stepup.RAISED_MS - 1), true);
+  assert.equal(stepup.passes(H(SID, mine), t + stepup.RAISED_MS), false, 'it outlived ten minutes');
+  assert.equal(stepup.passes(H(SID, mine), t), false, 'a spent raise came back when the clock went back');
+});
+
+test('both halves must match: the session the gate names and the cookie only this browser holds', async () => {
+  const t = Date.now();
+  const mine = pairOf(await raise(SID, () => t));
+  const theirs = pairOf(await raise(OTHER, () => t));
+  assert.equal(stepup.passes(H(SID, mine), t), true, 'CONTROL');
+  assert.equal(stepup.passes(H(OTHER, mine), t), false, 'another session passed on this one\'s cookie');
+  assert.equal(stepup.passes(H(SID, theirs), t), false, 'this session passed on another\'s cookie');
+  assert.equal(stepup.passes(H(SID), t), false, 'no cookie');
+  assert.equal(stepup.passes({ cookie: mine }, t), false, 'no session id');
+  assert.equal(stepup.passes(H(SID + ', ' + OTHER, mine), t), false, 'a repeated id header');
+  assert.equal(stepup.passes(H(SID, mine + '; ' + mine), t), false, 'the cookie twice');
+  assert.equal(stepup.passes(H(SID, '__Host-kosmos_stepup=' + 'A'.repeat(43)), t), false, 'a guessed cookie');
+});
+
+test('a wrong code raises nothing and says what Kosmos+ said; a finished challenge is dropped', async () => {
+  const k = kosmosPlus({ start: STARTED, verify: { ok: true, data: { ok: false, because: 'that code is not right; 4 tries left', over: false } } });
+  await stepup.start(H(SID), { macRequest: k.macRequest });
+  assert.deepEqual(await stepup.verify(H(SID), '000000', { macRequest: k.macRequest }), { ok: false, because: 'that code is not right; 4 tries left', over: false });
+  const over = kosmosPlus({ verify: { ok: true, data: { ok: false, because: 'too many', over: true } } });
+  assert.equal((await stepup.verify(H(SID), '000000', { macRequest: over.macRequest })).over, true);
+  const after = kosmosPlus({});
+  assert.equal((await stepup.verify(H(SID), '000000', { macRequest: after.macRequest })).over, true);
+  assert.equal(after.sent.length, 0, 'a finished challenge was asked about again');
+});
+
+test('a truthy answer that is not exactly ok:true raises nothing', async () => {
+  for (const data of [{}, { ok: 'true' }, { ok: 1 }, null]) {
+    stepup.resetForTests();
+    const k = kosmosPlus({ start: STARTED, verify: { ok: true, data } });
+    await stepup.start(H(SID), { macRequest: k.macRequest });
+    const got = await stepup.verify(H(SID), '123456', { macRequest: k.macRequest });
+    assert.equal(got.ok, false, JSON.stringify(data));
+    assert.equal(got.cookie, undefined);
+  }
+});
+
+test('asking again reuses a live challenge unless a new one is asked for; another session has its own', async () => {
+  const k = kosmosPlus({ start: STARTED });
+  for (const opts of [{}, {}, { again: true }]) await stepup.start(H(SID), { macRequest: k.macRequest, ...opts });
+  assert.equal(k.sent.length, 2, 'a live challenge was not reused, or a new one was not asked for');
+  await stepup.start(H(OTHER), { macRequest: k.macRequest });
+  assert.equal(k.sent.length, 3);
+});
+
+test('what cannot be asked is said: an old connector, no second step, too many, unreachable; nothing without a session id', async () => {
+  const said = async (answer) => (await stepup.start(H(SID), { macRequest: async () => answer })).because;
+  assert.match(await said({ ok: false, because: 'mac-request does not sign POST "/v1/mac/step-up/start"; it signs only: ...' }), /Update Kosmos/);
+  assert.match(await said({ ok: true, data: { second: null } }), /no second step/);
+  assert.equal(await said({ ok: false, because: 'too many codes were asked for', refusal: { status: 429 } }), 'too many codes were asked for');
+  assert.match(await said({ ok: false, because: 'connection refused' }), /could not be reached/);
+  assert.match((await stepup.start(H(SID), { macRequest: async () => { throw new Error('x'); } })).because, /could not be reached/);
+  let asked = 0;
+  const count = { macRequest: async () => { asked += 1; return STARTED; } };
+  assert.match((await stepup.start({}, count)).because, /Update Kosmos/);
+  assert.equal((await stepup.verify({}, '123456', count)).ok, false);
+  assert.equal(asked, 0);
+});
+
+test('only digits are sent on, and one check at a time', async () => {
+  let release;
+  const slow = new Promise((r) => { release = r; });
+  let asked = 0;
+  const macRequest = async (m, route) => { if (route.endsWith('start')) return STARTED; asked += 1; await slow; return { ok: true, data: { ok: true } }; };
+  await stepup.start(H(SID), { macRequest });
+  for (const bad of ['', 'abc', '12', undefined, null, {}, '1'.repeat(11)]) assert.equal((await stepup.verify(H(SID), bad, { macRequest })).ok, false);
+  assert.equal(asked, 0, 'something that is not a code was sent');
+  const first = stepup.verify(H(SID), '123456', { macRequest });
+  assert.equal((await stepup.verify(H(SID), '123456', { macRequest })).ok, false, 'two checks of one code at once');
+  release();
+  assert.equal((await first).ok, true);
+  assert.equal(asked, 1);
+});

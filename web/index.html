@@ -1335,6 +1335,13 @@ html { scroll-padding-top: calc(132px + var(--topnotes-h, 0px)); }   /* #5018: p
   padding: 10px 12px; border-radius: 11px; background: var(--bg-elevated); border: 1px solid var(--label-2);
   box-shadow: 0 6px 22px rgba(20,22,26,.13); }
 body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display: none !important; }
+/* kosmos#8728: the second step's dialog. A modal <dialog>, so the top layer puts it over any other. */
+.stepup-code { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: var(--space-5); border: 1px solid var(--separator);
+  border-radius: 12px; background: var(--bg-elevated); color: var(--label); box-shadow: var(--shadow-card); }
+.stepup-code::backdrop { background: rgba(0,0,0,.45); }
+.stepup-code h3 { margin: 0 0 8px; }
+.stepup-code .frow { margin-top: 10px; }
+.stepup-code input { min-width: 0; flex: 1 1 140px; }
 /* ⚠️ THE UPDATE NOTICE, ported from the frozen pack. The decisions it
    carries are the pack's, recorded there and not re-opened here: RED
    (Josh's call, twice, wanting it unmissable), and #b3261e specifically
@@ -21628,6 +21635,19 @@ window.kosmosMeasureScrollbarWidth();
      address is fixed here, never read from a reply. A same-origin FORM POST, not a link: the gate's route is POST
      only (like /_kosmos/logout, with the same cross-site guard), ends the gate session and answers 303 to the
      sign-in site, which only a navigation follows (Renet's contract, kosmos-relay gatefresh-6616). -->
+<!-- kosmos#8728: the second step, asked where the refused action was. A modal <dialog> (the top layer), so it is over the
+     account dialog or any other; a right code repeats the refused request by itself. -->
+<dialog class="stepup-code" id="stepup-code" aria-labelledby="stepup-code-t" aria-describedby="stepup-code-say">
+  <form id="stepup-code-form" novalidate>
+    <h3 id="stepup-code-t" tabindex="-1">Enter your second step</h3>
+    <p class="dhint" id="stepup-code-say"></p>
+    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-msg" placeholder="Code">
+      <button type="submit" class="btn uprime" id="stepup-code-go">Continue</button></div>
+    <p class="dhint" id="stepup-code-msg" role="alert"></p>
+    <div class="frow"><button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
+      <button type="button" class="btn" id="stepup-code-no">Not now</button></div>
+  </form>
+</dialog>
 <div class="stepup-ask" id="stepup-ask" hidden><span id="stepup-words" role="alert"></span>
   <form class="stepup-form" id="stepup-form" method="post" action="/_kosmos/signin?fresh=1"><button type="submit" class="btn" id="stepup-go">Sign in again</button></form>
   <button type="button" class="btn" id="stepup-close">Not now</button></div>
@@ -21703,7 +21723,7 @@ window.addEventListener('unhandledrejection', (e) => {
   }
   window.fetch = function fetchReadingRefusals(...args) {
     args = withBoardPageHeader(args);
-    return nativeFetch.apply(window, args).then((res) => {
+    return nativeFetch.apply(window, args).then((first) => (typeof afterStepUpCode === 'function' ? afterStepUpCode(first, args, nativeFetch) : first)).then((res) => {   // kosmos#8728, declared below
       if (res && res.ok === false && typeof res.clone === 'function') {
         // kosmos#6616: a 403 is read as JSON, which drains it just the same, to see whether it asks for a fresh sign-in.
         // Every other refusal is drained as bytes, as before.
@@ -21879,6 +21899,93 @@ function hideStepUpAsk() {
 }
 function sameOriginReply(res) {
   try { return new URL(res.url, location.href).origin === location.origin; } catch { return false; }
+}
+/* kosmos#8728: a write refused because this session has no second step of its own (code remote_step_up with stepUpHere,
+   server.js REMOTE_STEP_UP_HERE). The code is asked for here and the SAME request is sent once more; whoever made it gets
+   that answer, as if it had taken longer. Not now, or a request that cannot be sent again as it was (a Request object or a
+   body that is not text), hands back the refusal. Only right after a person's press: a refused write the page made by
+   itself never opens a dialog. One dialog at a time: several refusals share it. */
+async function afterStepUpCode(res, args, send) {
+  try {
+    if (!res || res.status !== 403 || !sameOriginReply(res) || !writeRequest(args)) return res;
+    const body = args[1] && args[1].body;
+    if (typeof args[0] !== 'string' || !(body === undefined || body === null || typeof body === 'string')) return res;
+    const said = await res.clone().json().catch(() => null);
+    if (!said || said.code !== 'remote_step_up' || said.stepUpHere !== true) return res;
+    const pressed = typeof navigator !== 'undefined' && navigator.userActivation;
+    if (pressed && pressed.isActive === false && !STEPUP_CODE_OPEN) return res;
+    if (!(await askStepUpCode())) return res;
+    return await send.apply(window, args);
+  } catch { return res; }   // an abort or a lost network: the refusal stands, and says what to do
+}
+let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
+function askStepUpCode() {
+  if (STEPUP_CODE_OPEN) return STEPUP_CODE_OPEN;
+  const box = document.getElementById('stepup-code');
+  if (!box || typeof box.showModal !== 'function') return Promise.resolve(false);
+  const $ = (id) => document.getElementById('stepup-code-' + id);
+  const field = $('in'), go = $('go'), again = $('again'), msg = $('msg'), say = $('say');
+  STEPUP_CODE_OPEN = new Promise((settle) => {
+    let passed = false, closed = false;
+    const post = (what, body) => fetch('/api/remote/step-up/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((b) => ({ ok: r.ok, body: b || {} }))).catch(() => ({ ok: false, body: { error: 'We could not reach Kosmos. Try again.' } }));
+    async function begin(fresh) {
+      go.disabled = field.disabled = again.disabled = true;
+      say.textContent = 'Asking Kosmos+...';
+      msg.textContent = '';
+      const r = await post('start', fresh ? { again: true } : {});
+      if (closed) return;
+      again.disabled = false;
+      if (!r.ok) {
+        say.textContent = '';
+        msg.textContent = r.body.error || 'We could not ask for a code. Try again.';
+        again.hidden = r.body.noSecond === true;
+        again.textContent = 'Try again';
+        return;
+      }
+      const text = r.body.second === 'sms';
+      say.textContent = text ? 'You are using this computer from another one. Enter the code we texted' + (r.body.sentTo ? ' to ' + r.body.sentTo : ' you') + '.'
+        : 'You are using this computer from another one. Enter the code your authenticator app shows for Kosmos.';
+      again.hidden = !text;
+      again.textContent = 'Send a new code';
+      go.disabled = field.disabled = false;
+      field.value = '';
+      field.focus();
+    }
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true;
+      msg.textContent = '';
+      const r = await post('verify', { code: field.value });
+      if (closed) return;
+      if (r.ok) { passed = true; box.close(); return; }
+      msg.textContent = r.body.error || 'That code is not right.';
+      if (r.body.over === true) { field.disabled = true; again.hidden = false; again.textContent = 'Ask for a new code'; again.focus(); return; }
+      go.disabled = false;
+      field.select();
+    };
+    const onAgain = () => begin(true);
+    const onNo = () => box.close();
+    const form = $('form');
+    form.addEventListener('submit', onSubmit);
+    again.addEventListener('click', onAgain);
+    $('no').addEventListener('click', onNo);
+    box.addEventListener('close', function done() {   // Escape too
+      closed = true;
+      box.removeEventListener('close', done);
+      form.removeEventListener('submit', onSubmit);
+      again.removeEventListener('click', onAgain);
+      $('no').removeEventListener('click', onNo);
+      field.value = '';   // the code does not stay on the page
+      STEPUP_CODE_OPEN = null;
+      settle(passed);
+    });
+    again.hidden = true;
+    box.showModal();
+    begin(false);
+  });
+  return STEPUP_CODE_OPEN;
 }
 function showStepUpAsk(body, key) {
   if (!body || body.code !== 'remote_step_up' || body.signInAgain !== true || typeof body.error !== 'string') return;
