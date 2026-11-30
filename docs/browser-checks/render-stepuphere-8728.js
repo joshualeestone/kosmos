@@ -38,8 +38,16 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
       calls.push(route.request().postData());
       return raised ? json(route, 200, { phase: 'signin-launching' }) : json(route, 403, { code: 'remote_step_up', error: WORDS, ...(here ? { stepUpHere: true } : {}) });
     });
-    await page.route('**/api/first-run', async (route) => (route.request().method() === 'GET' ? json(route, 200, { seen: true, connect: { willInstall: false } }) : route.continue()));
-    await page.route('**/api/remote/step-up/start', async (route) => { if (startHold) await startHold; starts.push(JSON.parse(route.request().postData())); return startRefuse ? json(route, 400, { error: 'Too many codes were asked for.', over: false }) : json(route, 200, startAnswer); });
+    await page.route('**/api/first-run', async (route) => {
+      try { return route.request().method() === 'GET' ? await json(route, 200, { seen: true, connect: { willInstall: false } }) : await route.continue(); } catch { /* the page went away */ }
+    });
+    await page.route('**/api/remote/step-up/start', async (route) => {
+      try {
+        if (startHold) await startHold;
+        starts.push(JSON.parse(route.request().postData()));
+        return startRefuse ? await json(route, 400, { error: 'Too many codes were asked for.', over: false }) : await json(route, 200, startAnswer);
+      } catch { /* the page went away */ }
+    });
     await page.route('**/api/remote/step-up/verify', (route) => {
       const code = JSON.parse(route.request().postData()).code; codes.push(code);
       if (code === '111111') return json(route, 400, { error: 'That code is not right; 4 tries left.', over: false });
@@ -95,7 +103,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     say(!(await box.isVisible()) && calls.length === 2 && calls[0] === calls[1], 'right: it closes and the same request goes once more, unchanged', JSON.stringify(calls));
     say(/"reauth":true/.test(calls[1] || ''), 'right: the repeated request is the account\'s own sign-in');
     say(await page.evaluate(() => !document.getElementById('acct-flow').hidden), 'right: the sign-in goes on in the account dialog');
-    say(await page.evaluate(() => document.getElementById('stepup-code-in').value) === '', 'right: the code does not stay on the page');
+    say(await page.evaluate(() => document.getElementById('stepup-code')) === null, 'right: the dialog, and the code in it, are gone from the page');
     await closeAcct();
 
     await openAcct();
@@ -115,7 +123,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     await page.waitForFunction(() => !document.getElementById('stepup-code-again').hidden, null, { timeout: 3000 }).catch(() => {});
     say(await page.locator('#stepup-code-again').isVisible() && await page.locator('#stepup-code-in').isDisabled(), 'spent: a finished challenge offers a new code');
     await page.locator('#stepup-code-again').click();
-    await page.waitForFunction(() => !document.getElementById('stepup-code-in').disabled, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => { const i = document.getElementById('stepup-code-in'); return i && !i.disabled; }, null, { timeout: 3000 }).catch(() => {});
     say(starts.length === 2 && starts[1].again === true && await page.locator('#stepup-code-in').isEnabled(), 'spent: the new one is asked for', JSON.stringify(starts));
     await page.locator('#stepup-code-no').click();
     await closeAcct();
@@ -158,9 +166,9 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     say(await page.evaluate(() => document.activeElement.className) === 'check-8728', 'first run: precondition, the pressed button has the focus');
     await page.keyboard.press('Enter');
     await box.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
-    await page.waitForFunction(() => !document.getElementById('stepup-code-in').disabled, null, { timeout: 3000 }).catch(() => {});
+    await page.waitForFunction(() => { const i = document.getElementById('stepup-code-in'); return i && !i.disabled; }, null, { timeout: 3000 }).catch(() => {});
     await page.keyboard.type('98');
-    say(await page.evaluate(() => document.getElementById('stepup-code-in').value) === '98', 'first run: the field takes what is typed, over the cover', JSON.stringify(await page.evaluate(() => [document.getElementById('stepup-code').open, document.getElementById('stepup-code-in').value, document.activeElement && document.activeElement.id, document.getElementById('stepup-code').inert, document.getElementById('stepup-code-in').disabled, document.getElementById('stepup-code-msg').textContent])));
+    say(await page.evaluate(() => (document.getElementById('stepup-code-in') || {}).value) === '98', 'first run: the field takes what is typed, over the cover', await page.evaluate(() => document.activeElement && document.activeElement.id));
     await page.keyboard.press('Escape');
     await page.evaluate(() => { document.querySelector('.check-8728').remove(); frClose(); });   // eslint-disable-line no-undef
 

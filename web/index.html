@@ -21639,19 +21639,6 @@ window.kosmosMeasureScrollbarWidth();
      address is fixed here, never read from a reply. A same-origin FORM POST, not a link: the gate's route is POST
      only (like /_kosmos/logout, with the same cross-site guard), ends the gate session and answers 303 to the
      sign-in site, which only a navigation follows (Renet's contract, kosmos-relay gatefresh-6616). -->
-<!-- kosmos#8728: the second step, asked where the refused action was. A modal <dialog> (the top layer), so it is over the
-     account dialog or any other; a right code repeats the refused request by itself. -->
-<dialog class="stepup-code" id="stepup-code" aria-labelledby="stepup-code-t" aria-describedby="stepup-code-say">
-  <form id="stepup-code-form" novalidate>
-    <h2 id="stepup-code-t">Confirm it is you</h2>
-    <p class="dhint" id="stepup-code-say"></p>
-    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-say stepup-code-msg" placeholder="Code"></div>
-    <p class="dhint" id="stepup-code-msg" role="alert"></p>
-    <div class="frow"><button type="submit" class="btn uprime" id="stepup-code-go">Continue</button>
-      <button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
-      <button type="button" class="btn" id="stepup-code-no">Not now</button></div>
-  </form>
-</dialog>
 <div class="stepup-ask" id="stepup-ask" hidden><span id="stepup-words" role="alert"></span>
   <form class="stepup-form" id="stepup-form" method="post" action="/_kosmos/signin?fresh=1"><button type="submit" class="btn" id="stepup-go">Sign in again</button></form>
   <button type="button" class="btn" id="stepup-close">Not now</button></div>
@@ -21938,8 +21925,23 @@ for (const type of ['pointerdown', 'keydown']) {
 let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
 function askStepUpCode() {
   if (STEPUP_CODE_OPEN) return STEPUP_CODE_OPEN;
-  const box = document.getElementById('stepup-code');
-  if (!box || typeof box.showModal !== 'function') return Promise.resolve(false);
+  if (typeof HTMLDialogElement !== 'function') return Promise.resolve(false);
+  // Made when it is asked for and removed when it closes: no code field sits on the page, and <body>'s layout, which
+  // counts its children, gains none (a modal dialog is out of the flow). A modal <dialog> is in the top layer, over the account dialog or any other.
+  const box = document.createElement('dialog');
+  box.className = box.id = 'stepup-code';
+  box.setAttribute('aria-labelledby', 'stepup-code-t');
+  box.setAttribute('aria-describedby', 'stepup-code-say');
+  box.innerHTML = `<form id="stepup-code-form" novalidate>
+    <h2 id="stepup-code-t">Confirm it is you</h2>
+    <p class="dhint" id="stepup-code-say"></p>
+    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-say stepup-code-msg" placeholder="Code"></div>
+    <p class="dhint" id="stepup-code-msg" role="alert"></p>
+    <div class="frow"><button type="submit" class="btn uprime" id="stepup-code-go">Continue</button>
+      <button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
+      <button type="button" class="btn" id="stepup-code-no">Not now</button></div>
+  </form>`;
+  document.body.appendChild(box);
   const $ = (id) => document.getElementById('stepup-code-' + id);
   const field = $('in'), go = $('go'), again = $('again'), msg = $('msg'), say = $('say');
   STEPUP_CODE_OPEN = new Promise((settle) => {
@@ -22008,13 +22010,12 @@ function askStepUpCode() {
       form.removeEventListener('submit', onSubmit);
       again.removeEventListener('click', onAgain);
       $('no').removeEventListener('click', onNo);
-      field.value = '';   // the code does not stay on the page
+      box.remove();   // the code does not stay on the page
       STEPUP_CODE_OPEN = null;
       if (!passed) STEPUP_PRESSED_AT = -Infinity;   // Not now is no press for the next one: a batch asks once
       settle(passed);
     });
     again.hidden = true;
-    box.inert = false;   // first run and the other covers make everything behind them inert; this opens over them
     try { box.showModal(); } catch { box.dispatchEvent(new Event('close')); return; }   // the close above tidies up and answers no
     // Made inert while open (an update or restart screen came up): a dead dialog on top of it is worse than none.
     const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (box.inert) box.close(); }) : null;

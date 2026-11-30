@@ -35,7 +35,7 @@ function sessionOf(headers) {
 function cookieOf(headers) {
   const raw = headers && headers.cookie;
   if (typeof raw !== 'string') return null;
-  const got = raw.split(';').map((p) => p.trim()).filter((p) => p.startsWith(COOKIE + '=')).map((p) => p.slice(COOKIE.length + 1));
+  const got = [...raw.matchAll(/(?:^|;)\s*__Host-kosmos_stepup=([^;\s]*)/g)].map((m) => m[1]);
   return got.length === 1 && /^[A-Za-z0-9_-]{43}$/.test(got[0]) ? got[0] : null;
 }
 const hashOf = (v) => crypto.createHash('sha256').update(v).digest();
