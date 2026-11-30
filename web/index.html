@@ -23510,6 +23510,10 @@ function stateCopyOf(a) {
   /* #7786: an idle agent that launched and has never taken a turn (engine/status.js neverTurnedOf, Claude Code and Grok
      only). "Idle" there reads as resting after work, so "started and stuck" and "never started" looked the same. Calm,
      like Idle: a new agent waiting for its first message is not a problem by itself. */
+  /* kosmos#9422 item 1 slice 3: the board has seen it working and its record holds no turn, so its reports to Kosmos
+     are not arriving (engine/status.js reportsMissingOf). Said in place of the screen's word, which would read as fine
+     while nothing it does reaches the board; attn, as a stuck message is. */
+  if (a && a.reportsMissing === true) return { label: 'Not reporting', attn: true };
   if (a && a.state === 'idle' && a.neverTurned === true) return { label: 'Not started yet', attn: false };
   if (a && a.state === 'restarting') return { label: restartingLabel(a), attn: false };
   /* #7915: the agent holds its question until the person is back (`kosmos report needs_you --held`); engine/cardlabel.js
