@@ -408,9 +408,16 @@ test('a reader never observes a torn record while writers are racing', async (t)
   const seen = new Map();
   const note = (kind, detail) => {
     if (seen.has(kind)) { seen.get(kind).n++; return; }
+    /* Review 1: parseRecord keeps no error code, so the stat and the open it does are tried again here at once, and
+       their codes kept: EPERM (a file pending delete), EBUSY (a sharing violation) and EACCES (a scanner) want different
+       fixes. Usually the rename has finished by now and both succeed, which is said too. */
+    const file = c.recordPath('racer');
+    const code = (fn) => { try { fn(); return 'ok'; } catch (err) { return (err && err.code) || 'error'; } };
+    const again = 'stat ' + code(() => fs.lstatSync(file)) + ', open ' + code(() => fs.closeSync(fs.openSync(file, 'r')));
     let after = 'not readable just after';
-    try { const b = fs.readFileSync(c.recordPath('racer')); after = b.length + ' bytes just after, starting ' + JSON.stringify(b.subarray(0, 24).toString('utf8')); }
+    try { const b = fs.readFileSync(file); after = b.length + ' bytes just after, starting ' + JSON.stringify(b.subarray(0, 24).toString('utf8')); }
     catch (err) { after = 'not readable just after (' + ((err && err.code) || 'error') + ')'; }
+    after = again + '; ' + after;
     seen.set(kind, { n: 1, detail, after });
   };
   let racing = true;
@@ -441,7 +448,10 @@ test('a reader never observes a torn record while writers are racing', async (t)
      from failures, and a torn record seen in the few reads it got still
      fails, because that is never inconclusive. */
   const what = [...seen.entries()].map(([kind, x]) => kind + ' (x' + x.n + (x.detail ? '; ' + x.detail : '') + '; the file: ' + x.after + ')').join('; ');
-  assert.equal(torn, 0, `reader observed ${torn} torn records out of ${reads} reads on ${process.platform}: ${what}`);
+  // Review 1: an intact record's size beside it, so a partial one reads as partial without knowing the fixture.
+  let whole = '';
+  try { whole = '; an intact record is ' + fs.statSync(c.recordPath('racer')).size + ' bytes'; } catch { /* said without it */ }
+  assert.equal(torn, 0, `reader observed ${torn} torn records out of ${reads} reads on ${process.platform}: ${what}${whole}`);
   if (reads <= 50) {
     t.skip(`inconclusive: the reader only sampled ${reads} times under load, so this proves nothing either way`);
     return;
