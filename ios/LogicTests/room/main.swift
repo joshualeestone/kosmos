@@ -2235,5 +2235,20 @@ check(chatSource.contains("if anchorOnEndAppear { anchorOnEndAppear = false; if 
       "kosmos#9212: a re-opened chat's anchor is named by its end appearing, never in the update that builds the list")
 
 print("")
+section("kosmos#9424: a combined reply names every post it answers")
+check(Board.alsoAnswers(["m15", "m18"], replyTo: "m12") == ["m15", "m18"], "alsoAnswers keeps the other ids, in the board's order")
+check(Board.alsoAnswers(["m15", "m15", "m12", "x9", 7, "m"], replyTo: "m12") == ["m15"], "each id once, never replyTo, only m + digits, nothing that is not a string")
+check(Board.alsoAnswers(nil, replyTo: "m12").isEmpty && Board.alsoAnswers("m15", replyTo: nil).isEmpty, "no list or not a list: none")
+check(Board.alsoAnswersWords(loaded: 0, away: 0) == nil, "a plain reply has no line")
+let w1 = Board.alsoAnswersWords(loaded: 2, away: 0)
+check(w1?.label == "Also answers:" && w1?.away == nil, "two loaded, none away: the label with a colon, no count")
+let w2 = Board.alsoAnswersWords(loaded: 1, away: 1)
+check(w2?.label == "Also answers:" && w2?.away == "and 1 more not shown here", "one loaded, one away: as the page's browser check pins it")
+let w3 = Board.alsoAnswersWords(loaded: 0, away: 2)
+check(w3?.label == "Also answers" && w3?.away == "2 more not shown here", "none loaded: no colon, and the count without 'and'")
+check(boardPage.contains("'<span class=\"msg-alsoans\">Also answers' + (here.length ? ':' : '') + '</span>'")
+      && boardPage.contains("(here.length ? 'and ' : '') + away + ' more not shown here</span>'"),
+      "the page still says the same words (web/index.html, kosmos#9424), so a change there fails here")
+
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
