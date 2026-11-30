@@ -17,7 +17,7 @@
  */
 
 const CHECK_KEEP_MS = 30 * 60 * 1000;
-const START_GAP_MS = 60 * 1000;
+const START_GAP_MS = 5 * 60 * 1000;   // at most 12 an hour, so a pair's hourly message limit (20 by default) is not spent on checks
 const SEND_AT_ONCE = 4;
 const SEND_MAX_MS = 60 * 1000;   // a send that never settles must not keep every later check out
 // Under Claude Code's own 120 s limit on a command, with the start and the last read inside it.
@@ -48,7 +48,7 @@ function start(o) {
   const running = [...checks.values()].find((c) => c.sending);
   if (running) return { ok: false, status: 409, because: 'another answer check is still being sent; try again in a moment' };
   if (lastStart && now >= lastStart && now - lastStart < START_GAP_MS) {
-    return { ok: false, status: 429, because: 'an answer check was started less than a minute ago, and each one costs every agent a turn; try again in a minute' };
+    return { ok: false, status: 429, because: 'an answer check was started less than 5 minutes ago, and each one costs every agent a turn; try again in a few minutes' };
   }
   if (!o.targets.length) return { ok: false, status: 400, because: 'there is no other running agent to check' };
   lastStart = now;
@@ -62,7 +62,7 @@ function start(o) {
       let d = null;
       let late = null;
       try {
-        d = await Promise.race([o.send(row.session, text), new Promise((r) => { late = setTimeout(() => r({ because: 'the send did not finish' }), SEND_MAX_MS); late.unref(); })]);
+        d = await Promise.race([o.send(row.session, text), new Promise((r) => { late = setTimeout(() => r({ because: 'the send did not finish in a minute' }), SEND_MAX_MS); late.unref(); })]);
       } catch { d = null; } finally { clearTimeout(late); }
       if (d && d.id && d.state !== 'could_not' && d.duplicate !== true) row.msg = d.id;
       else row.refused = oneLine(d && d.because) || 'Kosmos could not send to it';
@@ -80,12 +80,14 @@ function outcome(row, s) {
   if (row.refused) return { kind: 'no', words: 'not reached: ' + row.refused };
   if (!row.msg) return { kind: 'waiting', words: 'being sent' };
   if (!s || s.found !== true) return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s && s.because) || 'the message record could not be read') };
+  // Seen left in its input box when it was typed: a turn that ended since may have been for something else.
+  if (s.unsubmitted === true) return { kind: 'waiting', words: 'no answer: the message was left unsent in its input box' };
   switch (s.status) {
     case 'read_no_answer': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'answered' };
     case 'reading': return { kind: 'waiting', words: 'started its turn after ' + secs(s.at, s.turnStartedAt) + ' s and has not finished it' };
     case 'maybe_read': return { kind: 'answered', secs: secs(s.at, s.turnEndedAt), words: 'finished the turn it was in' };
     case 'in_turn': return { kind: 'waiting', words: 'was already in a turn, and has not finished it' };
-    case 'not_yet': return { kind: 'waiting', words: s.unsubmitted === true ? 'no answer: the message was left unsent in its input box' : 'no answer: it has not started a turn' };
+    case 'not_yet': return { kind: 'waiting', words: 'no answer: it has not started a turn' };
     case 'session_ended': return { kind: 'waiting', words: 'its session stopped or restarted before it answered' };
     case 'not_delivered': return { kind: 'no', words: 'not reached: Kosmos could not type the message' };
     default: return { kind: 'waiting', words: 'cannot tell: ' + (oneLine(s.because) || 'its report history cannot say') };

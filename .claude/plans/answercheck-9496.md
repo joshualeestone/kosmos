@@ -16,7 +16,8 @@ Linux and Windows, same words.
 - "Cannot tell" (no report hook, or a question of its own standing) is listed under did-not-answer, with that reason.
 - Ids are random. A count restarts with the board, and the same words within minutes fold into the first message, so a
   check just after a restart would have read the old message's answer as this one's (my own test caught it).
-- One check a minute on a board: each one costs every agent a turn. Kept in memory, half an hour.
+- One check every five minutes on a board: each one costs every agent a turn, and a pair's hourly limit must not go on
+  checks. Kept in memory, half an hour.
 - An agent only, named as on /api/msg/status. A page is refused.
 
 **Rejected:** a `kosmos pong` command (an agent whose commands ask permission would be left at a prompt); a probe that
@@ -27,3 +28,5 @@ person's own page.
 
 **Weakest premise:** that a finished turn means the provider answered. A turn that dies on a provider error is recorded as
 blocked, which this reads as "cannot tell", not as an answer.
+
+**Left (review 2 nits):** a turn that ends in the moment between the send's time and the typing counts; a board too old to have the route answers with its own refusal.

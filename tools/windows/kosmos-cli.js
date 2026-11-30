@@ -3248,7 +3248,8 @@ async function agentCheck(ctx, args) {
   const wait = ac.waitSeconds(given);
   if (wait === null) { ctx.err(usage); return 2; }
   const r = await ctx.call('POST', '/api/agents/check', { from_pane: '' }, { timeoutMs: 25000 });
-  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a few minutes before trying again.') : ctx.unreachable('start the check');
+  if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }
   const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
   if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
   ctx.out('Asking ' + r.json.asked + ' running agent' + (r.json.asked === 1 ? '' : 's') + ' to answer; waiting up to ' + wait + ' s.');
@@ -3258,6 +3259,7 @@ async function agentCheck(ctx, args) {
     const s = await ctx.call('POST', '/api/agents/check/status', { id, from_pane: '' });
     stale = true;
     if (s.reached && s.json && s.json.ok === true && Array.isArray(s.json.agents)) { got = s.json; stale = false; }
+    else if (ctx.wrongWorld(s)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }   // the open Kosmos changed
     else if (s.reached && /^there is no answer check/.test(ctx.refusedBy(s) || '')) {
       ctx.err('Kosmos no longer has this check (a restart of the board forgets it), so who answered is not known. Run it again.'); return 1;
     }   // anything else (the board busy or restarting) is asked again until the wait is over

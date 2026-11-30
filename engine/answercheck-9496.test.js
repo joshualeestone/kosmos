@@ -62,6 +62,8 @@ test('only a turn that ended after the message is an answer; only an agent nothi
     [s('maybe_read', { turnEndedAt: at(3) }), 'answered', /finished the turn it was in/, 3],
     [s('in_turn'), 'waiting', /was already in a turn/],
     [s('not_yet'), 'waiting', /no answer: it has not started a turn/],
+    [s('read_no_answer', { unsubmitted: true, turnEndedAt: at(9) }), 'waiting', /left unsent in its input box/],
+    [s('maybe_read', { unsubmitted: true, turnEndedAt: at(9) }), 'waiting', /left unsent in its input box/],
     [s('not_yet', { unsubmitted: true }), 'waiting', /left unsent in its input box/],
     [s('session_ended', { sessionAt: at(2) }), 'waiting', /session stopped or restarted/],
     [s('not_delivered', { delivery: 'could_not' }), 'no', /could not type the message/],
@@ -79,7 +81,7 @@ test('only a turn that ended after the message is an answer; only an agent nothi
   assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
 });
 
-test('not done while messages are still being sent; a second check waits for it, and for a minute', async () => {
+test('not done while messages are still being sent; a second check waits for it, and for five minutes', async () => {
   ac.resetForTests();
   let release;
   const gate = new Promise((r) => { release = r; });
@@ -90,9 +92,9 @@ test('not done while messages are still being sent; a second check waits for it,
   assert.equal(ac.start({ ...again, now: T0 + 120000 }).status, 409);
   release();
   for (let i = 0; i < 50; i += 1) await null;
-  assert.equal(ac.start({ ...again, now: T0 + 59000 }).status, 429);
+  assert.equal(ac.start({ ...again, now: T0 + 299000 }).status, 429);
   assert.notEqual(ac.start({ ...again, targets: [], now: T0 - 5000 }).status, 429, 'a clock set back refused the check');
-  assert.equal(ac.start({ ...again, now: T0 + 60000 }).ok, true);
+  assert.equal(ac.start({ ...again, now: T0 + 300000 }).ok, true);
 });
 
 test('a send that never settles is given up, so later checks still start', async (t) => {
@@ -101,8 +103,8 @@ test('a send that never settles is given up, so later checks still start', async
   const c = ac.start({ asker: 'writer', targets: targets('a'), send: () => new Promise(() => {}), now: T0 });
   t.mock.timers.tick(60000);
   for (let i = 0; i < 50; i += 1) await null;
-  assert.equal(ac.view(c.id, 'writer', () => null).agents[0].words, 'not reached: the send did not finish');
-  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 120000 }).ok, true);
+  assert.equal(ac.view(c.id, 'writer', () => null).agents[0].words, 'not reached: the send did not finish in a minute');
+  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 300000 }).ok, true);
 });
 
 test('only the agent that started a check reads it, and it is forgotten after half an hour', async () => {

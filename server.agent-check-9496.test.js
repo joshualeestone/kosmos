@@ -112,7 +112,7 @@ test('#9496 every other running agent is asked, once, as an FYI from the asker; 
   await turnOf('kai');
   v = (await post('/api/agents/check/status', 'writer', { id })).json;
   assert.equal(v.done, true, JSON.stringify(v));
-  // Only the asker reads it, and a second check within the minute is refused.
+  // Only the asker reads it, and a second check within five minutes is refused.
   assert.equal((await post('/api/agents/check/status', 'kai', { id })).status, 404);
   assert.equal((await post('/api/agents/check', 'kai', {})).status, 429);
 });
@@ -197,7 +197,7 @@ test('#9496 the bash CLI waits, prints who answered, and exits 1 when one did no
   assert.match(r.text, /Answered:\s+(?:kai|mara)\s+\d+ s\s+(?:kai|mara)\s+\d+ s\s+2 of 2 running agents answered\./);
   r = await cli([]);
   assert.equal(r.code, 1, r.text);
-  assert.match(r.text, /Kosmos did not start the check: an answer check was started less than a minute ago/);
+  assert.match(r.text, /Kosmos did not start the check: an answer check was started less than 5 minutes ago/);
   answercheck.resetForTests();
   r = await cli(['--wait=10']);
   assert.equal(r.code, 1, r.text);
@@ -223,7 +223,7 @@ test('#9496 the Windows CLI does the same', async () => {
   });
   assert.equal(yes.code, 0, yes.out + yes.err);
   assert.match(yes.out, /Asking 2 running agents[\s\S]*2 of 2 running agents answered\./);
-  assert.match((await winRun([])).err, /did not start the check: an answer check was started less than a minute ago/);
+  assert.match((await winRun([])).err, /did not start the check: an answer check was started less than 5 minutes ago/);
   answercheck.resetForTests();
   const no = await winRun(['--wait', '10']);
   assert.equal(no.code, 1, no.out + no.err);
@@ -234,7 +234,7 @@ test('#9496 the Windows CLI does the same', async () => {
 test('#9496 a ping is never kept to be typed later', async () => {
   const messages = require('./engine/messages');
   const roster = status.snapshot().agents;
-  const was = chat.accountHeldVerdict;
+  const was = chat.accountHeldVerdict; const wasDeliver = chat.deliverAsync;
   chat.accountHeldVerdict = () => ({ limitReset: new Date(Date.now() + 3600000).toISOString() });
   try {
     const sender = { ok: true, card: roster.find((a) => a.sessionName === 'writer') };
@@ -243,5 +243,13 @@ test('#9496 a ping is never kept to be typed later', async () => {
     const ping = await messages.sendAsync({ sender, to: 'kai', text: 'a ping', replyExpected: false, neverHold: true }, roster);
     assert.equal(ping.held, undefined); assert.equal(ping.state, 'could_not'); assert.match(ping.because, /kai is out of usage/);
     assert.equal(require('./engine/limitqueue').list('kai').length, 1);
-  } finally { chat.accountHeldVerdict = was; }
+    // The same when its input box holds text: an ordinary message is kept for it, a ping is refused.
+    chat.accountHeldVerdict = () => null;
+    chat.deliverAsync = async () => ({ state: 'could_not', inputHeld: true, because: 'its input box holds text' });
+    const boxPing = await messages.sendAsync({ sender, to: 'mara', text: 'a ping, box full', replyExpected: false, neverHold: true }, roster);
+    assert.notEqual(boxPing.held, true); assert.equal(boxPing.state, 'could_not');
+    assert.equal(require('./engine/limitqueue').list('mara').length, 0);
+    const boxKept = await messages.sendAsync({ sender, to: 'mara', text: 'ordinary, box full', replyExpected: false }, roster);
+    assert.equal(boxKept.held, true, 'the control: ' + JSON.stringify(boxKept));
+  } finally { chat.accountHeldVerdict = was; chat.deliverAsync = wasDeliver; }
 });

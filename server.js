@@ -5341,7 +5341,8 @@ const outbox = require('./engine/outbox');
    sends the header on EVERY call, including person-side ones such as `kosmos
    open`'s board-nonce run from a terminal with no KOSMOS_WORLD, and those must
    never be refused for it. */
-const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find']);   // find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
+const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find',
+  'POST /api/agents/check', 'POST /api/agents/check/status']);   // agents/check: kosmos#9496, it sends as /api/msg does; find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
 
 /* #6071: when POST /api/toolfail last said each kind of line (a refusal reason, an agent's first failure of a run). */
 const TOOLFAIL_SAID = new Map();
