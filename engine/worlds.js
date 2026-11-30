@@ -34,6 +34,7 @@
 
 const fs = require('fs');
 const { envDelete, envSet, envCanon } = require('./win32env');   // #5386: env copies keep names as spelled; on Windows any spelling counts
+const { mkdirPastPendingDelete } = require('./lockmkdir');
 const path = require('path');
 const os = require('os');
 const store = require('./store'); // dataRootFor, safeKey
@@ -329,13 +330,14 @@ function preWorldEnv(env) {
  * it back; two boards on one machine doing that at once would lost-update (both read
  * the same file, both rename, last writer wins, the other's entry silently dropped
  * with its dir orphaned). mkdir is atomic on POSIX, so it is the lock. This does NOT
- * spin or block the event loop: the critical section is sub-millisecond, so on the
+ * spin or block the event loop (one exception, Windows only: REGISTRY_LOCK_REFUSED_MS): the critical section is sub-millisecond, so on the
  * vanishingly rare live collision it throws a retryable "in progress" error rather
  * than waiting. A stale lock (a crashed holder, mtime older than 10s) is broken. A
  * within-board race cannot happen: createWorld/setActiveWorld are synchronous, so
  * Node's single thread already serializes them inside one process.
  */
 const REGISTRY_LOCK_STALE_MS = 10000;
+const REGISTRY_LOCK_REFUSED_MS = 250;   // kosmos#9464: Windows only, a delete of the lock still pending; the one short wait here
 /* The retryable "someone else holds the registry lock" error. Typed with a code
    so a caller can classify it as a transient/retry condition WITHOUT matching the
    message text (which is a person-facing string free to change). */
@@ -350,15 +352,18 @@ function withRegistryLock(base, fn) {
   let held = false;
   try {
     try {
-      fs.mkdirSync(lockDir);
+      mkdirPastPendingDelete(lockDir, { waitMs: REGISTRY_LOCK_REFUSED_MS });
       held = true;
     } catch (e) {
       if (e.code !== 'EEXIST') throw e;
       let stale = false;
+      let gone = false;
       try { stale = Date.now() - fs.statSync(lockDir).mtimeMs > REGISTRY_LOCK_STALE_MS; }
-      catch (_e) { stale = true; } // the holder vanished between EEXIST and stat
-      if (!stale) throw worldLockBusyError();
-      try { fs.rmdirSync(lockDir); } catch (_e) { /* someone else broke it first */ }
+      catch (_e) { gone = true; } // the holder released it between EEXIST and stat (or, on Windows, is deleting it)
+      if (!stale && !gone) throw worldLockBusyError();
+      /* kosmos#9464: only a lock MEASURED stale is removed (as engine/filelock.js, #5997). One we could not stat is not
+         ours to remove: by now the path can hold another board's fresh lock. The mkdir below settles it. */
+      if (stale) { try { fs.rmdirSync(lockDir); } catch (_e) { /* someone else broke it first */ } }
       /* Break-and-acquire. If this mkdir throws EEXIST (another board re-took the
          broken lock first), the outer catch turns it into the retryable error.
          RESIDUAL WINDOW (accepted): if two boards BOTH judged the lock stale, one
@@ -368,7 +373,7 @@ function withRegistryLock(base, fn) {
          install app's scale; a token-in-the-lock ("only break a lock whose token
          is unchanged, verify mine after acquiring") is the robust fix if
          multi-board contention ever becomes real. */
-      fs.mkdirSync(lockDir);
+      mkdirPastPendingDelete(lockDir, { waitMs: REGISTRY_LOCK_REFUSED_MS });
       held = true;
     }
     return fn();
