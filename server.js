@@ -29274,7 +29274,8 @@ const server = http.createServer(async (req, res) => {
           if (twoWays.length) why.push(twoWays.map(plainName).join(', ') + ' could be more than one agent on this project (use the exact name)');
           if (notOn.length) why.push(notOn.map(plainName).join(', ') + (notOn.length > 1 ? ' are' : ' is') + ' not on this project (name agents on it, or add them first)');
           if (why.length) {
-            sendJson(res, 400, { error: why.join('; ') + ', so that message was not recorded' });
+            // kosmos#9515: a reply line can name an agent that has left since; the message itself can still be said.
+            sendJson(res, 400, { error: why.join('; ') + ', so that message was not recorded. Without --to it is recorded, and the agents assigned to the task are told' });
             return;
           }
         }
@@ -29365,10 +29366,12 @@ const server = http.createServer(async (req, res) => {
            back by hand, cost them handoffs. */
         /* kosmos#9515 (feedback: a reply to a reviewer was recorded and reached nobody until a second message named it): the
            reply this line gives names its author when the task would not tell that author anyway, an agent that is not
-           assigned. Never for the person, for a sender with no name, or for a name a shell would read as more than one
-           word (the line then reads as before). */
+           assigned. Only a name --to takes as exactly one agent on the project (review 1: not one two of them share by key).
+           Never for the person, for a sender with no name, or for a name a shell would read as more than one word (the
+           line then reads as before). */
         const author = !viaScreen && senderCard && senderCard.sessionName ? String(senderCard.sessionName) : '';
-        const answerTo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(author) && !assignees.some((m) => sameAgentName(m, author, byKey))
+        const onIt = memberRecord && Array.isArray(memberRecord.agents) ? memberRecord.agents.filter((a) => sameAgentName(a, author, true)) : [];
+        const answerTo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(author) && onIt.length === 1 && !assignees.some((m) => sameAgentName(m, author, byKey))
           ? ' --to ' + author : '';
         const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
           + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
