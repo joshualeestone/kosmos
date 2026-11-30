@@ -176,7 +176,7 @@ const USAGE = {
   agent: [
     'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
-    '  kosmos agent check [--wait <seconds>]           ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 120 s unless told, 10 to 600)',
+    '  kosmos agent check [--wait <seconds>]           ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
     '  kosmos agent create "<name>" --new-role "<label>" --from <file> ["<why>"]',
     '                                                  make one with a role you wrote, when none fits',
@@ -3238,7 +3238,7 @@ async function agentList(ctx, args) {
 }
 /* kosmos#9496, as install/kosmos: ask every other running agent to answer, and say who did. engine/answercheck.js has the words. */
 async function agentCheck(ctx, args) {
-  const usage = 'Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 120 when not given)';
+  const usage = 'Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 90 when not given)';
   let rest = args; let given;
   if (args[0] === '--wait') { given = args[1]; rest = args.slice(2); if (!given) { ctx.err(usage); return 2; } }
   else if (typeof args[0] === 'string' && args[0].startsWith('--wait=')) { given = args[0].slice('--wait='.length); rest = args.slice(1); if (!given) { ctx.err(usage); return 2; } }
@@ -3251,16 +3251,20 @@ async function agentCheck(ctx, args) {
   if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
   const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
   if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
-  ctx.out('Asked ' + r.json.asked + ' running agents to answer; waiting up to ' + wait + ' s.');
-  let got = null;
-  for (let waited = 0; waited < wait; waited += 3) {
+  ctx.out(ac.askingLine(r.json.asked, wait));
+  let got = null; let stale = false;
+  for (const end = Date.now() + wait * 1000; ;) {
     await ctx.sleep(3000);
     const s = await ctx.call('POST', '/api/agents/check/status', { id, from_pane: '' });
-    if (s.reached && s.json && s.json.ok === true && Array.isArray(s.json.agents)) got = s.json;
-    else if (s.reached && ctx.refusedBy(s) && !got) { ctx.err('Kosmos could not read the check: ' + ctx.refusedBy(s) + '.'); return 1; }
-    if (got && got.done === true) break;
+    stale = true;
+    if (s.reached && s.json && s.json.ok === true && Array.isArray(s.json.agents)) { got = s.json; stale = false; }
+    else if (s.reached && /^there is no answer check/.test(ctx.refusedBy(s) || '')) {
+      ctx.err('Kosmos no longer has this check (a restart of the board forgets it), so who answered is not known. Run it again.'); return 1;
+    }   // anything else (the board busy or restarting) is asked again until the wait is over
+    if ((got && got.done === true) || Date.now() >= end) break;
   }
   if (!got) { ctx.err('Kosmos did not answer while waiting, so who answered is not known.'); return 1; }
+  if (stale) ctx.out(ac.STALE_LINE);
   const out = ac.lines(got.agents, wait);
   for (const l of out.lines) ctx.out(l);
   return out.code;

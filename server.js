@@ -21714,18 +21714,20 @@ const server = http.createServer(async (req, res) => {
       const me = caller.card.sessionName;
       const answercheck = require('./engine/answercheck');
       if (pathname === '/api/agents/check') {
-        const gone = new Set(removal.removedAgents().filter((r) => removal.hidesCard(r)).map((r) => r.name));
-        const targets = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName && c.sessionName !== me && !gone.has(c.sessionName))
+        // Running: a pane Kosmos can type into (chat.addressable's own two facts). A stopped agent has none.
+        const targets = roster.filter((c) => c && c.isNamedOurs === true && c.target && c.isAgentPane === true && c.sessionName !== me)
           .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets,
-          send: (to, text) => messages.sendAsync({ fromPane: body.from_pane, sender: { ok: true, card: caller.card }, to, text, replyExpected: false }, safeRoster() || roster) });
+          send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });
         else sendJson(res, 200, { ok: true, id: out.id, asked: out.asked });
         return;
       }
       const msgstatus = require('./engine/msgstatus');
       const readers = msgStatusReaders(roster, me);
-      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, readers));
+      // Its own row only: a message the agent sent back may be an old one, kept and typed (or drained) just now.
+      const byId = new Map(readers.rows.filter((r) => r && r.kind === 'message').map((r) => [r.id, r]));
+      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }));
       if (!out.ok) sendJson(res, out.status, { error: out.because });
       else sendJson(res, 200, out);
     }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));

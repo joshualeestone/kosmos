@@ -120,18 +120,59 @@ test('#9496 every other running agent is asked, once, as an FYI from the asker; 
 test('#9496 a page, a caller nobody can name, and (on an enforcing board) a pane claim alone are refused and nothing is sent', async () => {
   answercheck.resetForTests();
   const before = require('./engine/messages').readLog().length;
-  const raw = (body, headers) => fetch(base + '/api/agents/check', { method: 'POST', headers: { 'content-type': 'application/json', ...(headers || {}) }, body: JSON.stringify(body) });
-  assert.equal((await raw({ from_pane: '%99' })).status, 403);
-  assert.equal((await raw({}, { 'x-kosmos-agent-token': 'ab'.repeat(16) })).status, 403);
-  assert.equal((await raw({}, { origin: base, 'sec-fetch-site': 'same-origin' })).status, 403);
+  const raw = async (body, headers) => {
+    const r = await fetch(base + '/api/agents/check', { method: 'POST', headers: { 'content-type': 'application/json', ...(headers || {}) }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => null);
+    return { status: r.status, error: (j && j.error) || '', ok: !!(j && j.ok) };
+  };
+  const messages = require('./engine/messages');
+  messages.setRunner(() => ({ ok: true, session: 'writer' }));   // any pane is the writer's
   const was = { on: boardAuthState.on, token: boardAuthState.token };
-  boardAuthState.on = true; boardAuthState.token = 'board-token-9496';
   try {
-    assert.ok((await raw({ from_pane: '%1' })).status >= 400);
+    // A page that also claims the pane: refused as a page, in its own words.
+    const page = await raw({ from_pane: '%1' }, { origin: base, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors' });
+    assert.equal(page.status, 403); assert.match(page.error, /only an agent runs this check/);
+    const token = await raw({}, { 'x-kosmos-agent-token': 'ab'.repeat(16) });
+    assert.equal(token.status, 403);
+    boardAuthState.on = true; boardAuthState.token = 'board-token-9496';
+    assert.equal((await raw({ from_pane: '%1' })).ok, false, 'a pane claim alone started a check on an enforcing board');
+    assert.equal(messages.readLog().length, before, 'a refused caller sent something');
+    boardAuthState.on = false;
+    // The control: that same pane claim is enough where nothing is enforced.
+    assert.equal((await raw({ from_pane: '%1' })).ok, true);
+    await until(() => messages.readLog().length >= before + 2);
+    answercheck.resetForTests();
+    boardAuthState.on = true;
     assert.equal((await post('/api/agents/check', 'writer', {})).status, 200, 'an agent token alone is enough on an enforcing board');
-  } finally { boardAuthState.on = was.on; boardAuthState.token = was.token; }
-  await until(() => require('./engine/messages').readLog().length >= before + 2);
+    await until(() => messages.readLog().length >= before + 4);
+  } finally { boardAuthState.on = was.on; boardAuthState.token = was.token; messages.setRunner(null); }
   assert.equal((await fetch(base + '/api/agents/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '[]' })).status, 400);
+});
+
+test('#9496 an agent that is not running, or is not ours, is not asked', async () => {
+  answercheck.resetForTests();
+  status.setPaneSource(() => [...NAMES.map((n) => fleet.line({ session: n, claim: n })),
+    fleet.line({ session: 'quit', claim: 'quit', command: 'zsh' }), fleet.line({ session: 'stranger' })].join('\n') + '\n');
+  // Created and never started: a card with no pane at all.
+  status.setCreatedSource(() => ['sleeper']);
+  try {
+    const names = status.snapshot().agents.map((a) => a.sessionName);
+    for (const n of ['quit', 'sleeper']) assert.ok(names.includes(n), 'fixture: ' + n + ' has no card, so this proves nothing: ' + names.join(' '));
+    const r = await post('/api/agents/check', 'writer', {});
+    assert.equal(r.json.asked, 2, JSON.stringify(r.json));
+    const v = (await post('/api/agents/check/status', 'writer', { id: r.json.id })).json;
+    assert.deepEqual(v.agents.map((a) => a.session).sort(), ['kai', 'mara']);
+  } finally { status.setCreatedSource(null); status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n'); }
+});
+
+test('#9496 a message sent back, or kept and typed now, is not an answer', async () => {
+  answercheck.resetForTests();
+  const { id } = (await post('/api/agents/check', 'writer', {})).json;
+  await until(() => sentTo(id).length === 2);
+  await tick();
+  await post('/api/msg', 'mara', { to: 'writer', text: 'an older thought' });
+  const v = (await post('/api/agents/check/status', 'writer', { id })).json;
+  assert.equal(v.agents.find((a) => a.session === 'mara').kind, 'waiting', JSON.stringify(v));
 });
 
 test('#9496 the bash CLI waits, prints who answered, and exits 1 when one did not', { skip: process.platform === 'win32' }, async () => {
@@ -152,7 +193,7 @@ test('#9496 the bash CLI waits, prints who answered, and exits 1 when one did no
   await turnOf('mara'); await turnOf('kai');
   let r = await going;
   assert.equal(r.code, 0, r.text);
-  assert.match(r.text, /Asked 2 running agents to answer; waiting up to 30 s\./);
+  assert.match(r.text, /Asking 2 running agents to answer; waiting up to 30 s\./);
   assert.match(r.text, /Answered:\s+(?:kai|mara)\s+\d+ s\s+(?:kai|mara)\s+\d+ s\s+2 of 2 running agents answered\./);
   r = await cli([]);
   assert.equal(r.code, 1, r.text);
@@ -181,10 +222,26 @@ test('#9496 the Windows CLI does the same', async () => {
     if (!asked) { asked = true; await until(() => pings().length >= had + 2); await turnOf('mara'); await turnOf('kai'); }
   });
   assert.equal(yes.code, 0, yes.out + yes.err);
-  assert.match(yes.out, /Asked 2 running agents[\s\S]*2 of 2 running agents answered\./);
+  assert.match(yes.out, /Asking 2 running agents[\s\S]*2 of 2 running agents answered\./);
   assert.match((await winRun([])).err, /did not start the check: an answer check was started less than a minute ago/);
   answercheck.resetForTests();
   const no = await winRun(['--wait', '10']);
   assert.equal(no.code, 1, no.out + no.err);
   assert.match(no.out, /Did not answer within 10 s:/);
+});
+
+// Last: it leaves a kept message for kai, which every later send to kai would wait behind.
+test('#9496 a ping is never kept to be typed later', async () => {
+  const messages = require('./engine/messages');
+  const roster = status.snapshot().agents;
+  const was = chat.accountHeldVerdict;
+  chat.accountHeldVerdict = () => ({ limitReset: new Date(Date.now() + 3600000).toISOString() });
+  try {
+    const sender = { ok: true, card: roster.find((a) => a.sessionName === 'writer') };
+    const kept = await messages.sendAsync({ sender, to: 'kai', text: 'ordinary, kept', replyExpected: false }, roster);
+    assert.equal(kept.held, true, 'the control: an ordinary message is kept');
+    const ping = await messages.sendAsync({ sender, to: 'kai', text: 'a ping', replyExpected: false, neverHold: true }, roster);
+    assert.equal(ping.held, undefined); assert.equal(ping.state, 'could_not'); assert.match(ping.because, /kai is out of usage/);
+    assert.equal(require('./engine/limitqueue').list('kai').length, 1);
+  } finally { chat.accountHeldVerdict = was; }
 });

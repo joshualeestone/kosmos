@@ -5,11 +5,14 @@ answered and how long each took, who did not and what Kosmos can see of why, and
 Linux and Windows, same words.
 
 **Decided**
-- `kosmos agent check [--wait <seconds>]` (beside `agent list`; `kosmos agents` is the terminal-session list). 120 s, 10 to 600.
+- `kosmos agent check [--wait <seconds>]` (beside `agent list`; `kosmos agents` is the terminal-session list). 90 s (a command's own limit in Claude Code is 120 s), 10 to 600.
 - The ping is an ordinary FYI from the asker (messages.sendAsync), so every refusal, hold and limit of a send applies, and
-  it shows in the record as what it is. The answer is read, not typed: a turn that STARTED after the message and FINISHED
-  (engine/msgstatus.js). Asking for a reply would put one message per agent into the asker's own session.
-- A turn already running is not an answer: after a crash a hung turn is what one is looking for.
+  it shows in the record as what it is. The answer is read, not typed: a turn that ENDED after the message
+  (engine/msgstatus.js), whether or not it was already running. Asking for a reply would put one message per agent into the asker's own session.
+- A turn not finished is not an answer: after a crash a hung turn is what one is looking for, and it never ends.
+- A message back is not an answer (review 1): one kept before the crash can be typed, or drained, just now.
+- A ping is never kept for later (`neverHold`): checks over an outage would pile up as prompts, each costing a turn.
+- Asked: agents with a pane Kosmos can type into. One still starting is not asked; run it again in a minute.
 - "Cannot tell" (no report hook, or a question of its own standing) is listed under did-not-answer, with that reason.
 - Ids are random. A count restarts with the board, and the same words within minutes fold into the first message, so a
   check just after a restart would have read the old message's answer as this one's (my own test caught it).

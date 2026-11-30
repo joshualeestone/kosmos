@@ -53,23 +53,21 @@ test('two checks never use the same words, even across a board restart', async (
   assert.notEqual(texts[0], texts[1]);
 });
 
-test('only a turn started after the message and finished, or a message back, is an answer', async () => {
+test('only a turn that ended after the message is an answer; only an agent nothing was typed to is past waiting for', async () => {
   const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
   const s = (status, more) => ({ found: true, status, at: at(0), ...more });
   const want = [
     [s('read_no_answer', { turnStartedAt: at(1), turnEndedAt: at(9) }), 'answered', /^answered$/, 9],
-    [s('answered', { answeredAt: at(7) }), 'answered', /^answered$/, 7],
     [s('reading', { turnStartedAt: at(3) }), 'waiting', /started its turn after 3 s and has not finished it/],
-    [s('maybe_read', { turnEndedAt: at(3) }), 'waiting', /finished a turn that was already running/],
+    [s('maybe_read', { turnEndedAt: at(3) }), 'answered', /finished the turn it was in/, 3],
     [s('in_turn'), 'waiting', /was already in a turn/],
     [s('not_yet'), 'waiting', /no answer: it has not started a turn/],
     [s('not_yet', { unsubmitted: true }), 'waiting', /left unsent in its input box/],
-    [s('session_ended', { sessionAt: at(2) }), 'no', /session stopped or restarted/],
-    [s('not_delivered', { delivery: 'held' }), 'no', /kept the message for later/],
+    [s('session_ended', { sessionAt: at(2) }), 'waiting', /session stopped or restarted/],
     [s('not_delivered', { delivery: 'could_not' }), 'no', /could not type the message/],
-    [s('unknown', { because: 'no turn reports are recorded' }), 'no', /cannot tell: no turn reports are recorded/],
-    [{ found: false, because: 'gone' }, 'no', /cannot tell: gone/],
-    [null, 'no', /cannot tell: the message record could not be read/],
+    [s('unknown', { because: 'no turn reports are recorded' }), 'waiting', /cannot tell: no turn reports are recorded/],
+    [{ found: false, because: 'gone' }, 'waiting', /cannot tell: gone/],
+    [null, 'waiting', /cannot tell: the message record could not be read/],
   ];
   for (const [st, kind, words, secs] of want) {
     const r = row(id, st);
@@ -78,7 +76,7 @@ test('only a turn started after the message and finished, or a message back, is 
     if (secs !== undefined) assert.equal(r.secs, secs);
     assert.equal(ac.view(id, 'writer', () => st).done, kind !== 'waiting', JSON.stringify(st));
   }
-  assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'no');
+  assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
 });
 
 test('not done while messages are still being sent; a second check waits for it, and for a minute', async () => {
@@ -93,7 +91,18 @@ test('not done while messages are still being sent; a second check waits for it,
   release();
   for (let i = 0; i < 50; i += 1) await null;
   assert.equal(ac.start({ ...again, now: T0 + 59000 }).status, 429);
+  assert.notEqual(ac.start({ ...again, targets: [], now: T0 - 5000 }).status, 429, 'a clock set back refused the check');
   assert.equal(ac.start({ ...again, now: T0 + 60000 }).ok, true);
+});
+
+test('a send that never settles is given up, so later checks still start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  ac.resetForTests();
+  const c = ac.start({ asker: 'writer', targets: targets('a'), send: () => new Promise(() => {}), now: T0 });
+  t.mock.timers.tick(60000);
+  for (let i = 0; i < 50; i += 1) await null;
+  assert.equal(ac.view(c.id, 'writer', () => null).agents[0].words, 'not reached: the send did not finish');
+  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 120000 }).ok, true);
 });
 
 test('only the agent that started a check reads it, and it is forgotten after half an hour', async () => {
@@ -115,11 +124,13 @@ test('the words, and an exit of 0 only when every agent answered', () => {
     'Did not answer within 60 s:', '  al  no answer: it has not started a turn',
     '2 of 3 running agents answered. An agent that is not running is not asked: kosmos agent list shows those.'] });
   assert.equal(ac.lines([yes, fast], 60).code, 0);
+  assert.deepEqual(ac.lines([{ ...yes, words: 'finished the turn it was in' }], 60).lines[1], '  Mara (mara)  12 s (finished the turn it was in)');
   assert.equal(ac.lines([], 60).code, 1);
+  assert.match(ac.askingLine(1, 90), /^Asking 1 running agent to answer; waiting up to 90 s\.$/);
 });
 
-test('--wait: a whole number from 10 to 600, 120 when not given', () => {
-  for (const [v, want] of [[undefined, 120], ['', 120], ['10', 10], ['600', 600], ['9', null], ['601', null], ['1e2', null], ['-5', null], ['12s', null]]) {
+test('--wait: a whole number from 10 to 600, 90 when not given', () => {
+  for (const [v, want] of [[undefined, 90], ['', 90], ['10', 10], ['600', 600], ['9', null], ['601', null], ['1e2', null], ['-5', null], ['12s', null]]) {
     assert.equal(ac.waitSeconds(v), want, String(v));
   }
 });
