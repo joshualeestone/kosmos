@@ -4036,6 +4036,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   #panel-detail:not(.drail-open) .dhead > :not(.dav-wrap) { display: none; }
   #panel-detail:not(.drail-open) :is(.dav-wrap, .dav-wrap .detail-av) { width: 40px; height: 40px; flex-basis: 40px; }
   #panel-detail:not(.drail-open) #d-nav.dnav-boxed { width: 48px; }
+  #panel-detail:not(.drail-open) .dleft > * { flex: none; }   /* a short window scrolls the rail; it never squashes an icon */
   #panel-detail:not(.drail-open) #d-nav .dnav-pack { grid-template-columns: 1fr; }
   #panel-detail:not(.drail-open) #d-nav.dnav-boxed :is(button, button.dnav-dm, button.dnav-swarm) { width: 48px; height: 48px; padding: 0; }
   /* Out of sight but still each button's name. */
