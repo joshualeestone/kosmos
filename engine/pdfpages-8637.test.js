@@ -77,6 +77,25 @@ test('on a Mac: a real three-page PDF counts 3, and page 2 is drawn as an opaque
   const out3 = path.join(SB, 'real-p3.png');
   assert.equal(await pdfpages.render(pdf, 2, out3), true);
   assert.notDeepEqual(fs.readFileSync(out3), png);
+  // kosmos#9470: the zoom's picture of the same page, the same shape and four times as large.
+  const outZ = path.join(SB, 'real-p2z.png');
+  assert.equal(await pdfpages.render(pdf, 1, outZ, pdfpages.ZOOM_SIDE), true);
+  const big = fs.readFileSync(outZ);
+  assert.equal(big.readUInt32BE(20), 4096);
+  assert.ok(Math.abs(big.readUInt32BE(16) / 4 - png.readUInt32BE(16)) <= 1, big.readUInt32BE(16) + ' against ' + png.readUInt32BE(16));
+});
+
+test('#9470: render takes 1024 or 4096 only, 1024 when not told; zoomOf is exactly 1', async () => {
+  const seen = [];
+  pdfpages.setImplForTest({ count: () => 3, render: (f, i, out, side) => { seen.push(side); fs.writeFileSync(out, 'x'); return true; } });
+  try {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-pdfside-'));
+    assert.equal(await pdfpages.render('/x.pdf', 0, path.join(d, 'a.png')), true);
+    assert.equal(await pdfpages.render('/x.pdf', 0, path.join(d, 'b.png'), pdfpages.ZOOM_SIDE), true);
+    for (const bad of [0, 2048, 4097, '4096', NaN, null]) assert.equal(await pdfpages.render('/x.pdf', 0, path.join(d, 'c.png'), bad), false, String(bad));
+    assert.deepEqual(seen, [1024, 4096]);
+  } finally { pdfpages.setImplForTest(null); }
+  assert.deepEqual(['1', '0', '', 'true', '11', null, undefined].map((x) => pdfpages.zoomOf(x)), [true, false, false, false, false, false, false]);
 });
 
 test('on a Mac: past the end, a missing file and a file that is not a PDF are null and false, with nothing left behind', { skip: !mac && 'needs macOS PDFKit' }, async () => {

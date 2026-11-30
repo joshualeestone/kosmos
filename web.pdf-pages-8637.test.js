@@ -171,7 +171,7 @@ test('pvPdfPager: a sideways touch swipe flips; a short, a mostly-vertical and a
   assert.match(fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8'), /\.pv-media\.pv-zoomable \{[^}]*touch-action: none;/);
   // A zoomed page pans: a swipe on it does not flip, nor does the end of a pinch; back to whole, it flips again.
   let on = true; let pinched = false;
-  back.pvZoom = { on: () => on, pinched: () => pinched, reset() {} };
+  back.pvZoom = { on: () => on, pinched: () => pinched, reset() {}, turned() {} };
   swipe('touch', 300, 100, 200, 100);
   on = false; pinched = true;
   swipe('touch', 300, 100, 200, 100);

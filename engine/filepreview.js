@@ -109,7 +109,7 @@ function pruneLaterPages() {
     let names = [];
     try { names = fs.readdirSync(d); } catch { continue; }
     for (const n of names) {
-      if (!/^[0-9a-f]{32}-p\d+\.png$/.test(n)) continue;
+      if (!/^[0-9a-f]{32}-p\d+z?\.png$/.test(n)) continue;   // z: the zoom's larger picture (kosmos#9470)
       let t = 0;
       try { t = fs.statSync(path.join(d, n)).mtimeMs; } catch { continue; }
       pages.push({ f: path.join(d, n), t });
@@ -178,7 +178,8 @@ async function preview(folder, name, where, opts) {
      and, when asked (the viewer's HEAD), the page count (<hash>.pages). Page 1 is drawn as before. */
   const page = opts && opts.page !== undefined ? opts.page : 1;
   if (!Number.isInteger(page) || page < 1) return { ok: false, because: 'there is no such page' };
-  if (page > 1) return laterPage(got, dir, hash, page, opts && opts.owner);
+  const zoom = !!(opts && opts.zoom === true);   // kosmos#9470: the page at the zoom's size, page 1 too
+  if (page > 1 || zoom) return laterPage(got, dir, hash, page, opts && opts.owner, zoom);
   /* The viewer's HEAD asks only for the count, at the same moment as its GET draws page 1: drawing page 1 here too
      would copy the file and run Quick Look twice (review 1). So a count-only ask counts and draws nothing, and its 200
      says nothing about whether page 1 can be drawn (the GET answers that). */
@@ -266,21 +267,22 @@ async function pageCount(got, dir, hash, owner) {
 }
 /* kosmos#8637: page `page` (2 or more) of the PDF, as { ok, type, bytes, pages } or { ok: false, because }. A page past
    the end, or a count that cannot be read, is no such page. */
-async function laterPage(got, dir, hash, page, owner) {
+async function laterPage(got, dir, hash, page, owner, zoom) {
   if (!pdfpages.available()) return { ok: false, because: 'this computer cannot draw that page' };
   const pages = await pageCount(got, dir, hash, owner);
   if (!pages || page > pages) {
     try { fs.rmdirSync(dir); } catch { /* not empty (this file's first page is there), or never made */ }
     return { ok: false, because: 'there is no such page' };
   }
-  const out = path.join(dir, hash + '-p' + page + '.png');
+  const out = path.join(dir, hash + '-p' + page + (zoom ? 'z' : '') + '.png');
   if (!fs.existsSync(out)) {
     const made = await withPrivateCopy(got, dir, async (copy) => {
       dropOtherStamps(dir, hash);
       // pdfpages.render draws to a temporary name beside `out` and renames it into place whole (a picture that can
       // always be drawn again, so a move, like the first page's, not a flushed save).
-      if (!(await pdfpages.render(copy, page - 1, out))) return false;
-      pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+\\.png$'));
+      if (!(await pdfpages.render(copy, page - 1, out, zoom ? pdfpages.ZOOM_SIDE : pdfpages.PAGE_SIDE))) return false;
+      if (zoom) pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+z\\.png$'), pdfpages.ZOOM_KEEP);
+      else pdfpages.keepNewestPages(dir, new RegExp('^' + hash + '-p\\d+\\.png$'));
       pruneLaterPages();
       noteSource(dir, got.target, owner);   // #5254: so sweep can tell when the PDF goes
       return true;
