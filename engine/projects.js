@@ -4357,10 +4357,12 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     }
     /* kosmos#9466: a board-start refresh only brings a block that is already there current. It never adds one, and never
        adds a PROJECT to one: a membership whose write failed is the retry's to write (retellMember), which types its line
-       only for a project its own write added. A block whose projects cannot be read is an older format: refreshed. */
+       only for a project its own write added. A block whose projects cannot be read is an older format: refreshed, unless
+       a project's last write for this agent is known to have failed. */
     if (refresh) {
       const ids = projects.map((p) => p.id).filter((id) => id != null);
-      const listed = projectsInBlock(current.text, ids).length === ids.length || blockUnreadable(current.text, ids);
+      const failed = projects.some((p) => ((p.told || {})[sessionName] || {}).state === TOLD.COULD_NOT);
+      const listed = projectsInBlock(current.text, ids).length === ids.length || (!failed && blockUnreadable(current.text, ids));
       if (!listed) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     }
     // ⚠️ An agent on NO projects gets the block REMOVED, not replaced with a

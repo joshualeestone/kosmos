@@ -22,11 +22,12 @@ other section but this one.
 That the first start after this ships is an acceptable moment to owe one re-read line to every agent whose rules are old
 (each once, when idle). The other sections already do so.
 
-## Mutants (each red): 21
+## Mutants (each red): 23
 not-listed guard, older-format arm, heal in a refresh, no heal in a membership write, quiet ignoring rules, no prior,
 UNKNOWN as quiet, TOLD not quiet, an earlier quiet write as waiting, any STALE as quiet, no session passed, the
 rulesChanged input, quiet off, empty-store guard, the reason, syncAgent in its place, owing on any change, CRLF not
-normalised, boot call removed, re-read owe removed, null roster.
+normalised, boot call removed, re-read owe removed, null roster, a failed write
+refreshed in an older-format block, every write read as failed.
 
 ## Review round 1 (sonnet)
 - WARNING, taken (measured: both wiring mutants stayed green): the prior verdict's wiring has its own arms now.
@@ -43,3 +44,10 @@ normalised, boot call removed, re-read owe removed, null roster.
 - NIT taken: a refresh writes the section only, never the colleagues heal.
 - NIT not taken: a second board run from a worktree on the same data would write its own command path. The sibling
   sections' boot passes have the same property, and a test or throwaway board has its own data.
+
+## Review round 3 (sonnet)
+- WARNING, taken: an older-format block could still gain a project whose write failed. It is left alone while a project's
+  last write for the agent is known to have failed.
+- NIT taken: the test title says what it exercises.
+- NITs not taken: a project the agent has left is dropped by a refresh (the file then matches the record); an agent not in
+  the roster waits for a later start, as for the sibling sections.

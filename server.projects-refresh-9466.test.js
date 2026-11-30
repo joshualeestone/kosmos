@@ -108,6 +108,13 @@ test('#9466: an older-format section, whose projects cannot be read, is refreshe
   const { roster } = onProject('pp-fmt', 'Older format');
   const whole = read('pp-fmt');
   without('pp-fmt', 'your message');
+  const store = path.join(require('./engine/store').ROOT, 'projects.json');
+  const kept = fs.readFileSync(store, 'utf8');
+  const old = read('pp-fmt');
+  fs.writeFileSync(store, JSON.stringify(JSON.parse(kept).map((p) => (p.told && p.told['pp-fmt'] ? { ...p, told: { 'pp-fmt': { state: projects.TOLD.COULD_NOT } } } : p))));
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, false, 'a write known to have failed is left to the retry here too');
+  assert.equal(read('pp-fmt'), old);
+  fs.writeFileSync(store, kept);
   assert.equal(projects.refreshBlocks(roster)[0].wrote, true);
   assert.equal(read('pp-fmt'), whole);
 });
@@ -186,7 +193,7 @@ test('#9466: never added and never taken out: no section, or no project read, le
   assert.ok(made.id);
 });
 
-test('#9466: a refresh that cannot write says so and leaves the told record alone', () => {
+test('#9466: a refresh refused (two sections in one file) says so and leaves the told record alone', () => {
   const { roster, made } = onProject('pp-stuck', 'Two sections');
   const store = path.join(require('./engine/store').ROOT, 'projects.json');
   const before = fs.readFileSync(store, 'utf8');
