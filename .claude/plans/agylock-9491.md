@@ -17,7 +17,7 @@ No refusal of the unlink, the rename, a read or a stat was seen in either arm, a
 
 The "gave up" column is the 5 s wait running out under 12 processes asking without a pause, in both arms. It is not this defect and this does not change it.
 
-**The change:** `engine/agytrust.js` lock(): on win32, EPERM, EACCES and EBUSY from the create are waited out for an unbroken run of 500 ms, inside the existing 5 s deadline. The set and the bound are `engine/lockmkdir.js`'s (#9464), now exported, so there is no third list.
+**The change:** `engine/agytrust.js` lock(): on win32, EPERM, EACCES and EBUSY from the create are waited out for an unbroken run of 500 ms, inside the existing 5 s deadline. The set and the bound are `engine/lockmkdir.js`'s (#9464), now exported, so there is no third list. Only the create is waited out: a token that could not be written is answered at once, as before.
 
 **Rejected:** using mkdirPastPendingDelete: this lock is a file holding its owner's token, not a folder.
 
