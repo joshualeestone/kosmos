@@ -8824,7 +8824,28 @@ const NEVER_TURNED_RUNNERS = new Set(['claude', 'grok']);
 function neverTurnedOf(pane, status) {
   if (!status || status.state !== STATE.IDLE || !isNamedOurs(pane)) return false;
   if (!NEVER_TURNED_RUNNERS.has(cardRunnerOf(pane))) return false;
+  if (reportsMissingOf(pane, status)) return false;   // kosmos#9422: it has worked; its turns' reports did not arrive
   try { return selfreport.turnTakenOf(pane.name) === false; } catch { return false; }
+}
+/* kosmos#9422 item 1 slice 3: a Claude Code agent whose own record holds a launch and no turn (selfreport.turnTakenOf
+   false) while this board has itself seen it working (observed.lastOk, set by this sweep when the pane shows a turn in
+   progress, kept in memory and forgotten when an agent is created or removed under the name). Its hook writes a row on
+   every prompt, so a turn seen with no row means its reports are not reaching the board: the card says so, instead of
+   "Not started yet". Claude Code only: the only runner whose working is both
+   reported by that hook and observed here (Grok's hook reports turns, but this board records no Grok observation).
+   Not seen: a record with no launch row at all (turnTakenOf null), so an agent whose reports never reached the board
+   even at launch keeps its old word; and anything before this board started, since the observation is in memory.
+   Review 1: only on an IDLE card, the one "Not started yet" is said on. Idle means the turn seen has ended, so its
+   prompt's report (sent in the background at UserPromptSubmit) has had its time to land: a snapshot taken while a first
+   turn is starting never reads it. And a card in any other state keeps that state's word (a permission prompt, a
+   sign-in problem, a rate limit, a restart), which says more than this would. */
+function reportsMissingOf(pane, status) {
+  if (!status || status.state !== STATE.IDLE) return false;
+  if (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude') return false;
+  let taken;
+  try { taken = selfreport.turnTakenOf(pane.name); } catch { return false; }
+  if (taken !== false) return false;
+  return observed.lastOk(observed.PROVIDER.ANTHROPIC, pane.name) !== null;
 }
 /* #5948: the automatic report of a turn its provider refused for the sign-in (see the blocked rule in reconcileReport). */
 function providerAuthReport(reported) {
@@ -9545,6 +9566,7 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     lastWorked: null,   // #5959 slice 2: no pane, nothing observed; its page shows no health line
     oneStep: null,   // kosmos#8286: no pane, so no Claude Code transcript is tied to it here
     neverTurned: false,   // #7786: a paneless card has no runner whose hook vouches for its record (see neverTurnedOf)
+    reportsMissing: false,   // kosmos#9422: nor a pane this board can see working (see reportsMissingOf)
     deliveryStall: null,   // #7212 slice 2: carried only while a pane card reads idle or working
     restarted: null,   // kosmos#8979: no pane, no supervised process to have restarted
     waitCleared: waitClearedOf(reportNow, nowMs),   // kosmos#9011: what ended its own wait, recently
@@ -10554,6 +10576,8 @@ function snapshot() {
       oneStep: oneStepOf(pane, status, tied),
       /* #7786: an idle card whose agent launched and has never taken a turn (see neverTurnedOf). */
       neverTurned: neverTurnedOf(pane, status),
+      /* kosmos#9422: it has been seen working and its record holds no turn, so its reports are not arriving. */
+      reportsMissing: reportsMissingOf(pane, status),
       because: status.because,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a
@@ -11013,7 +11037,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)
