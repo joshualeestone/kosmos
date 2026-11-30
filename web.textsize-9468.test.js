@@ -26,10 +26,12 @@ test('#9468 engine: only a step is a size; anything else stored reads as the def
 test('#9468: the page, its head script and the engine offer the same steps', () => {
   assert.deepEqual(STEPS, [...textsize.STEPS]);
   const boot = PAGE.match(/<script id="theme-boot">([\s\S]*?)<\/script>/)[1];
+  const first = boot.slice(0, boot.indexOf('})();') + 5);   // the part that runs at once, before the first paint
+  assert.match(first, /kosmos-text-size/);
   const run = (stored) => {
     let set = null;
     const el = { setAttribute() {}, getAttribute: () => null, style: { setProperty: (k, v) => { set = [k, v]; } } };
-    vm.runInNewContext(boot, { localStorage: { getItem: (k) => (k === 'kosmos-text-size' ? stored : null) }, document: { documentElement: el }, window: {}, Number, String });
+    vm.runInNewContext(first, { tellAppTheme() {}, localStorage: { getItem: (k) => (k === 'kosmos-text-size' ? stored : null) }, document: { documentElement: el }, window: {}, Number, String });
     return set;
   };
   for (const s of textsize.STEPS) {
