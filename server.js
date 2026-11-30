@@ -6354,7 +6354,8 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
      answer and only where no such bound applies, so it never opens one of those routes. */
   if (recentOnly === undefined && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers)) {
     if (stepup.passes(req.headers)) return null;
-    if (!second) return REMOTE_STEP_UP_HERE;
+    // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
+    if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the

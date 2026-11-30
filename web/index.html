@@ -21918,8 +21918,9 @@ async function afterStepUpCode(res, args, send) {
   if (!again) return res;
   /* Outside the catch: this one may act, so its own loss must reach whoever made it ("it may have happened"), never be
      answered with the refusal that did not. Without the caller's abort signal: its deadline was for an answer, and the
-     time a person took to type a code has used it up, or nearly. */
-  const init = args[1] && args[1].signal ? Object.assign({}, args[1], { signal: undefined }) : args[1];
+     time a person took to type a code has used it up, or nearly. One that had a deadline gets a whole minute. */
+  const limit = typeof AbortSignal === 'function' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(60 * 1000) : undefined;
+  const init = args[1] && args[1].signal ? Object.assign({}, args[1], { signal: limit }) : args[1];
   return send.apply(window, [args[0], init, ...args.slice(2)]);
 }
 /* The person's last press on this page. Longer than the browser's own activation (about 5 seconds), because a press can
@@ -21980,9 +21981,14 @@ function askStepUpCode() {
       go.disabled = false;
       field.select();
     };
-    // A key pressed here is this dialog's: Escape must not also close the dialog under it, nor Tab be caught by its trap.
-    const onKey = (e) => e.stopPropagation();
-    box.addEventListener('keydown', onKey);
+    // While this is open every key is its own: Escape must not also close the dialog under it, nor Tab be caught by that
+    // one's trap. At the window, first, because a disabled field drops the focus to <body>, outside this dialog.
+    const onKey = (e) => {
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { e.preventDefault(); box.close(); }
+      else if (e.key === 'Tab' && !box.contains(document.activeElement)) { e.preventDefault(); $('no').focus(); }
+    };
+    window.addEventListener('keydown', onKey, true);
     const onAgain = () => begin(true);
     const onNo = () => box.close();
     const form = $('form');
@@ -21992,12 +21998,13 @@ function askStepUpCode() {
     box.addEventListener('close', function done() {   // Escape too
       closed = true;
       box.removeEventListener('close', done);
-      box.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       form.removeEventListener('submit', onSubmit);
       again.removeEventListener('click', onAgain);
       $('no').removeEventListener('click', onNo);
       field.value = '';   // the code does not stay on the page
       STEPUP_CODE_OPEN = null;
+      if (!passed) STEPUP_PRESSED_AT = -Infinity;   // Not now is no press for the next one: a batch asks once
       settle(passed);
     });
     again.hidden = true;
