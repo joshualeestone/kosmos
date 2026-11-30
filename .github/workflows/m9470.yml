@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [s2-zoom, s2-zoom-b, s2-zoom-c]
+        what: [s1-zoom, s1-zoom-b, s2-zoom, s2-zoom-b, s1-4930]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,7 +22,7 @@ jobs:
         run: |
           export NODE_PATH=/tmp/pw/node_modules HEADED=0 ENGINES=chromium,webkit SHOTS=/tmp/shots; mkdir -p /tmp/shots
           case "${{ matrix.what }}" in
-            s1-zoom) node s1/docs/browser-checks/render-preview-zoom-9470.js ;;
+            s1-zoom*) node s1/docs/browser-checks/render-preview-zoom-9470.js ;;
             s2-zoom*) node docs/browser-checks/render-preview-zoom-9470.js ;;
             s1-4930) node s1/docs/browser-checks/render-file-preview-4930.js ;;
             main-4930) node ctl/docs/browser-checks/render-file-preview-4930.js ;;

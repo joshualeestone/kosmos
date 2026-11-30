@@ -37,10 +37,11 @@ async function runOn(engine) {
     for (const [label, opts] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true }]]) {
       const ctx = await browser.newContext(opts); const pg = await ctx.newPage(); const errors = [];
       pg.on('pageerror', (e) => errors.push(String(e && e.message)));
-      const blank = await ctx.newPage(); const PNG = await picture(blank); await blank.close();
+      let missing = ''; const blank = await ctx.newPage(); const PNG = await picture(blank); await blank.close();
       await pg.route('**/*', async (route) => {
         const u = new URL(route.request().url());
         if (u.pathname === '/') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+        if (missing && route.request().method() === 'GET' && u.pathname.includes(PDF_ID) && !u.searchParams.has('zoom') && (u.searchParams.get('page') || '1') === missing) return route.fulfill({ status: 404, body: '' });
         if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: u.pathname.includes(PDF_ID) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PNG });
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
         return route.fulfill({ status: 404, body: '' });
@@ -96,7 +97,7 @@ async function runOn(engine) {
         await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(300);
         await pg.mouse.click(x, y); await settle(); m = await st();
         say(m.z === 1 && near(m.r[2], w1, 1) && m.cursor === 'zoom-in' && m.chip === '' && m.said === 'The whole picture', tag + ' Z1: the click after 8x is whole again', JSON.stringify(m));
-        for (const [how, act] of [['Escape', () => pg.keyboard.press('Escape')], ['the X', () => pg.click('#pv-x')], ['a click on the dark', () => pg.mouse.click(6, 790)]]) {
+        for (const [how, act] of [['Escape', () => pg.keyboard.press('Escape')], ['the X', () => pg.click('#pv-x')], ['a click on the dark', () => pg.mouse.click(6, 790)], ['a click on the bar\'s dark', () => pg.mouse.click(1270, 740)]]) {
           await open(IMG_ID); await pg.mouse.click(x, y); await settle(); const z = (await st()).z; await act(); await settle(); const one = await st(); await act(); await settle(); const two = await st();
           say(z === 2 && one.open && one.z === 1 && !two.open, tag + ' Z3: ' + how + ' goes back to whole, then closes', JSON.stringify({ z, one: one.z, stillOpen: two.open }));
         }
@@ -107,13 +108,23 @@ async function runOn(engine) {
         await open(IMG_ID); await pg.mouse.click(x, y); await settle(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [t, b] of [['pointerdown', 1], ['pointermove', 1], ['pointermove', 0]]) i.dispatchEvent(new PointerEvent(t, { pointerId: 77, pointerType: 'mouse', isPrimary: true, button: 0, buttons: b, clientX: 600, clientY: 400, bubbles: true })); });
         const lost = await st(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); i.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: 300, clientY: 300, bubbles: true })); }); m = await st();
         say(lost.z === 2 && near(lost.r[0], m.r[0], 1), tag + ' Z2: a lost release does not keep panning', JSON.stringify({ from: lost.r[0], to: m.r[0] }));
-        await open(IMG_ID); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); const r = i.getBoundingClientRect(); for (const d of [-80, 70]) i.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: d, clientX: r.left + 50, clientY: r.top + 50, bubbles: true, cancelable: true })); }); const mid = await st(); await pg.waitForTimeout(600); m = await st();
-        say(mid.z > 1 && mid.z < 1.15 ? (mid.z < 1.05 ? m.z === 1 : true) : false, tag + ' Z9: a ctrl+wheel pinch let go near whole is whole', JSON.stringify({ mid: mid.z, after: m.z }));
+        await open(IMG_ID); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); const r = i.getBoundingClientRect(); for (const d of [-80, 76]) i.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: d, clientX: r.left + 50, clientY: r.top + 50, bubbles: true, cancelable: true })); }); const mid = await st(); await pg.waitForTimeout(600); m = await st();
+        say(mid.z > 1 && mid.z < 1.05 && m.z === 1, tag + ' Z9: a ctrl+wheel pinch let go near whole is whole', JSON.stringify({ mid: mid.z, after: m.z }));
         await pg.evaluate(() => { const s = document.createElement('div'); s.id = 'zcard'; s.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;z-index:55;background:#fff'; s.appendChild(document.querySelector('a.att.att-image').cloneNode(true)); document.body.appendChild(s); pvClose(); });
         await pg.waitForFunction(() => { const i = document.querySelector('#zcard img'); return i && i.complete && i.naturalWidth > 0; });
-        await pg.evaluate(() => { pvOpen('a1'.repeat(12), document.querySelector('#zcard a.att')); document.getElementById('pv-preview').pvZoom.key(1); }); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').complete); await pg.waitForTimeout(500); m = await st();
-        say(m.z === 1 || near(m.scale, m.z, 0.02), tag + ' Z10: zoomed while opening from a card, what is shown is what the level says', JSON.stringify({ z: m.z, scale: m.scale }));
+        // Zoomed after the picture is laid out and before the opening animation's own frame: that frame must leave the zoom alone.
+        const early = await pg.evaluate(() => new Promise((done) => { const raf = window.requestAnimationFrame; const held = []; window.requestAnimationFrame = (f) => { held.push(f); return 1; };
+          pvOpen('a1'.repeat(12), document.querySelector('#zcard a.att')); const i = document.querySelector('#pv-preview img.pv-media');
+          const go = () => { document.getElementById('pv-preview').pvZoom.key(1); const z = document.getElementById('pv-preview').pvZoom.level(); window.requestAnimationFrame = raf; setTimeout(() => { for (const f of held) f(performance.now()); done({ z, held: held.length }); }, 50); };
+          if (i.complete && i.naturalWidth) setTimeout(go, 0); else i.addEventListener('load', () => setTimeout(go, 0), { once: true }); }));
+        await pg.waitForTimeout(500); m = await st();
+        say(early.z === 2 && early.held > 0 && m.z === 2 && near(m.scale, 2, 0.02), tag + ' Z10: the opening animation leaves a zoom made before it alone', JSON.stringify({ early, z: m.z, scale: m.scale }));
         await pg.evaluate(() => document.getElementById('zcard').remove());
+        // A page that cannot be drawn does not zoom; the next one that can, does; a first page that cannot leaves the card.
+        missing = '3'; await open(PDF_ID); await pg.waitForSelector('.pv-pager'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowRight'); await pg.waitForFunction(() => /could not draw page 3/.test((document.querySelector('#pv-preview .pv-note') || {}).textContent || '')); await pg.keyboard.press('+'); await settle(); const gone = await st(); await pg.keyboard.press('ArrowLeft'); await pg.waitForFunction(() => { const i = document.querySelector('#pv-preview img.pv-media'); return /page=2$/.test(i.getAttribute('src')) && i.complete && !i.style.opacity; }); await pg.keyboard.press('+'); await settle(); m = await st();
+        say(gone.z === 1 && gone.cursor !== 'zoom-in' && m.z === 2, tag + ' Z12: a page that could not be drawn does not zoom, and the next one does', JSON.stringify({ gone: gone.z, cursor: gone.cursor, next: m.z }));
+        missing = ''; await pg.evaluate(() => { pvClose(); pvOpen('b2'.repeat(12)); const i = document.querySelector('#pv-preview img.pv-media'); i.dispatchEvent(new Event('error')); }); await settle(); const card = await pg.evaluate(() => ({ card: !!document.querySelector('#pv-preview .pv-file'), zoom: !!document.getElementById('pv-preview').pvZoom })); await pg.keyboard.press('Escape'); await settle();
+        say(card.card && !card.zoom && !(await st()).open, tag + ' Z12: a first page that cannot be drawn is the file\'s card, with no zoom, and Escape closes it', JSON.stringify(card));
         await open(TXT_ID); m = await st(); say(m.open && m.img === false && m.zoom === false && m.chip === '', tag + ' Z7: a text preview has no zoom', JSON.stringify(m));
       } else {
         const touch = (seq) => pg.evaluate((seq) => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [type, id, x, y] of seq) i.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true })); }, seq);
@@ -123,6 +134,16 @@ async function runOn(engine) {
         if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, `zoom-${engine}-${label}-2x.png`) });
         await open(IMG_ID); await touch([['pointerdown', 1, x - 30, y], ['pointerdown', 2, x + 30, y], ['pointermove', 1, x - 90, y], ['pointermove', 2, x + 90, y], ['pointerup', 1, x - 90, y], ['pointerup', 2, x + 90, y]]); await settle(); m = await st();
         say(m.open && near(m.z, 3, 0.05), tag + ' Z6: two fingers spread to three times as far zoom to 3x', JSON.stringify({ z: m.z }));
+        {
+          const on = (sel, seq) => pg.evaluate(({ sel, seq }) => { for (const [type, id, x, y, img] of seq) (img ? document.querySelector('#pv-preview img.pv-media') : document.querySelector(sel)).dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true })); }, { sel, seq });
+          await open(IMG_ID); await on('#pv-stage', [['pointerdown', 1, x, y, true], ['pointerdown', 2, x, y + 200, false], ['pointermove', 2, x, y + 500, false], ['pointerup', 2, x, y + 500, false], ['pointerup', 1, x, y, true]]); await settle(); m = await st();
+          say(m.z > 2.3 && m.z < 2.7, tag + ' Z6: a pinch with one finger beside the picture zooms', JSON.stringify({ z: m.z }));
+          await open(IMG_ID); await touch([['pointerdown', 1, x - 100, y], ['pointerdown', 2, x + 100, y], ['pointermove', 2, x + 106, y], ['pointerup', 1, x - 100, y], ['pointerup', 2, x + 106, y]]); await settle(); m = await st();
+          say(m.z === 1 && m.chip === '', tag + ' Z6: a pinch let go at about 1.03 is whole', JSON.stringify({ z: m.z, chip: m.chip }));
+          const dark = await pg.evaluate(() => { const s = document.getElementById('pv-stage').getBoundingClientRect(); return [s.left + 4, s.top + 10]; });
+          await open(IMG_ID); await pg.touchscreen.tap(x, y); await pg.touchscreen.tap(x, y); await settle(); const zd = (await st()).z; await pg.touchscreen.tap(6, 740); await settle(); const one = await st(); await pg.touchscreen.tap(dark[0], dark[1]); await settle();
+          say(zd === 2 && one.open && one.z === 1 && !(await st()).open, tag + ' Z3: on a phone a tap on the dark goes back to whole, then closes', JSON.stringify({ zd, one: one.z }));
+        }
         await open(PDF_ID); await pg.waitForSelector('.pv-pager'); m = await st(); const cx = m.r[0] + m.r[2] / 2; const cy = m.r[1] + m.r[3] / 2;
         await touch([['pointerdown', 1, cx, cy], ['pointermove', 1, cx - 90, cy], ['pointerup', 1, cx - 90, cy]]); await settle(); m = await st(); say(m.note === 'Page 2 of 3' && m.z === 1, tag + ' Z6 control: a swipe on a whole page still flips', JSON.stringify(m.note));
         await pg.waitForTimeout(300); await touch([['pointerdown', 1, cx, cy], ['pointerup', 1, cx, cy], ['pointerdown', 1, cx, cy], ['pointerup', 1, cx, cy]]); await settle(); const zb = await st();
