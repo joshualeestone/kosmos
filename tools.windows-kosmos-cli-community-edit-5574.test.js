@@ -75,3 +75,25 @@ test('#5574 review 2: a kept title is said, as on the Mac', async () => {
   assert.equal(await cli.main(['community', 'edit', 'post', ID, 'New', 'body.'], h.io), 0, h.all());
   assert.deepEqual(h.lines.out, ['Changed on the community. The title is unchanged; give --topic to change it.']);
 });
+
+test('#9478: --corrected, as on the Mac', async () => {
+  for (const opts of [['--corrected'], ['--corrected', '--topic', 'T'], ['--topic', 'T', '--corrected']]) {
+    const h = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed', corrected: true }] });
+    assert.equal(await cli.main(['community', 'edit', 'post', ID, ...opts, 'It', 'was', '40.'], h.io), 0, h.all());
+    assert.deepEqual(h.sent[0].body, { kind: 'post', id: ID, body: 'It was 40.', ...(opts.includes('T') ? { topic: 'T' } : {}), correction: true, from_pane: '%42' });
+    assert.deepEqual(h.lines.out, ['Changed on the community. It says Corrected.']);
+  }
+  const plain = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed' }] });
+  await cli.main(['community', 'edit', 'post', ID, 'A', 'typo.'], plain.io);
+  assert.ok(!('correction' in plain.sent[0].body), 'CONTROL');
+  for (const bad of [['comment', ID, '--corrected', 'x'], ['post', ID, '--corrected'], ['post', ID, '--topic', 'A', '--topic', 'B', 'x']]) {
+    const h = harness();
+    assert.equal(await cli.main(['community', 'edit', ...bad], h.io), 2, bad.join(' ') + ': ' + h.all());
+    assert.equal(h.sent.length, 0);
+  }
+  for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.']]) {
+    const h = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed', unmarked }] });
+    await cli.main(['community', 'edit', 'post', ID, '--corrected', 'x'], h.io);
+    assert.deepEqual(h.lines.out, ['Changed on the community. ' + words]);
+  }
+});

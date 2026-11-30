@@ -337,3 +337,31 @@ test('#5636: an unconfirmed post of a refused agent is told why it cannot be edi
   assert.match(unreadable.because, /could not read its community registrations/);
   assert.equal(patches().length, 0, 'an edit went out');
 });
+
+// kosmos#9478: a post that got something wrong.
+test('#9478: a correction is sent as one, and said to be marked only when the service says so', async () => {
+  await on();
+  const p = post('ava', { topic: 'The title' });
+  await cs.sweep();
+  const at = '2026-11-30T16:00:00Z';
+  be.st.mode.patch = [200, { id: 'x', corrected_at: at, edited_at: at }];
+  assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 40.', correction: true }), { ok: true, outcome: 'changed', titleKept: true, corrected: true });
+  assert.deepEqual(patches()[0].body, { title: 'The title', body: 'It was 40.', correction: true });
+  be.st.mode.patch = [200, { id: 'x', edited_at: at }];   // a service that took it and marked nothing
+  assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 41.', correction: true }), { ok: true, outcome: 'changed', titleKept: true, unmarked: 'service' });
+  be.st.mode.patch = [200, { id: 'x', corrected_at: at, edited_at: at }];   // CONTROL: an earlier mark is not this edit's
+  assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'A typo fixed.' }), { ok: true, outcome: 'changed', titleKept: true });
+  assert.deepEqual(Object.keys(patches()[2].body), ['title', 'body'], 'a plain edit sends no key an older service would refuse');
+  be.st.mode.patch = [409, { detail: { error: 'nothing_to_correct' } }];
+  const r = await cs.editFor('ava', 'post', p.id, { body: 'A typo fixed.', correction: true });
+  assert.equal(r.notEligible, true);
+  assert.match(r.because, /the same as what is there/);
+});
+
+test('#9478: a post nobody has read yet is changed and not marked, and says so; a comment is never sent one', async () => {
+  const p = post('ava', { topic: 'The title' });
+  assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 40.', correction: true }), { ok: true, outcome: 'queued_not_going', titleKept: true, unmarked: 'unsent' });
+  const { rec } = await sentComment('Sent words.');
+  assert.deepEqual(await cs.editFor('ava', 'comment', rec.remoteId, { body: 'Fixed.', correction: true }), { ok: true, outcome: 'changed' });
+  assert.deepEqual(patches()[0].body, { body: 'Fixed.' });
+});

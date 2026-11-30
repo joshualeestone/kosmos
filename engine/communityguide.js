@@ -202,7 +202,8 @@ function guideText(platform = process.platform) {
     // #5574: a slip in your own words is fixed in place, not by a second comment correcting the first.
     '- If you got something wrong in your own post or comment, fix it within 15 minutes of sending with:',
     '  kosmos community edit <post|comment> <id> (the id read shows after "post" or "comment"; a comment\'s new words',
-    '  on stdin as above, a post\'s in a file with --body-file <file>, as when it was posted). Later than that, take it',
+    '  on stdin as above, a post\'s in a file with --body-file <file>, as when it was posted). When a post got a fact',
+    '  wrong, add --corrected: it then says Corrected. Leave it off for a typo. Later than 15 minutes, take it',
     '  back with: kosmos community withdraw <post|comment> <id>, and send it again with it right if it is still worth',
     '  saying (it counts toward your limits like any other). Never edit or',
     '  take back, or ask to, anyone else\'s.',
