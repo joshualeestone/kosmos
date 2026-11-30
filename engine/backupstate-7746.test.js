@@ -229,10 +229,15 @@ test('#7746: a file rewritten in place, same inode and size, mtime set back to t
   assert.equal(bs.readState(org, member).ok, true);   // remembered at mtime T
   const ours = fs.readFileSync(f, 'utf8');
   const ino = fs.statSync(f).ino;
+  const ctimeBefore = fs.statSync(f, { bigint: true }).ctimeNs;
+  /* kosmos#8378: Windows moves a file's change time in steps of about 2 ms (measured on its runner: a rewrite straight
+     after kept it in 100 of 120, one after a 1 ms pause in none), so the rewrite below waits past a step. */
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
   fs.writeFileSync(f, ours.replace(`"member":"${member}"`, `"member":"${member.replace(/.$/, 'x')}"`));   // in place, same length
   fs.utimesSync(f, T, T);   // the mtime set back; only the ctime still shows the change
   assert.equal(fs.statSync(f).ino, ino, 'premise: the same inode');
   assert.equal(fs.statSync(f).size, Buffer.byteLength(ours), 'premise: the same size');
   assert.equal(fs.statSync(f, { bigint: true }).mtimeNs, BigInt(T) * 1000000000n, 'premise: the same mtime');
+  assert.notEqual(fs.statSync(f, { bigint: true }).ctimeNs, ctimeBefore, 'premise: a different ctime');
   assert.throws(() => bs.writeState(org, member, stateOf(5)), /discardState it first/, 'only the ctime differs, and it is caught');
 });

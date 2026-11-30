@@ -66,7 +66,9 @@ test('kosmos#9286: the ALSO lines that are the only thing selecting their file s
     'engine/switches.fsync-5434.test.js', 'engine/create.claude-probe-1916.test.js', 'engine/delete-leftover.offthread-7835.test.js',
     'engine/dmfiles.test.js', 'engine/openaiaccounts.test.js', 'engine/feedback-note-8896.test.js', 'engine.live-execution-1598.test.js',
     'bridges.board-proof-1765.test.js', 'test-support.remove-tree.test.js', 'engine.reachable.test.js', 'tools.run-tests-chunks-7257.test.js',
-    'cli.version-4892.test.js', 'cli.feedback-note-8896.test.js'];
+    'cli.version-4892.test.js', 'cli.feedback-note-8896.test.js',
+    // kosmos#8378: the last four
+    'engine/autobalance-scoped-8862.test.js', 'engine/automove-default-8846.test.js', 'engine/backupstate-7746.test.js', 'tools.browser-checks-home-3675.test.js'];
   const selected = new Set(w.selectTree(ROOT));
   for (const f of onlyByLine) {
     if (w.speaksWindows(fs.readFileSync(path.join(ROOT, f), 'utf8'))) continue;   // it gained a signal: the rule selects it now
