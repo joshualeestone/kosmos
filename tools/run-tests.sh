@@ -952,6 +952,10 @@ elif command -v kosmos_holds_machine_claim >/dev/null 2>&1 && kosmos_holds_machi
   _rt_took_turn=1
   command -v kosmos_suite_turn_log >/dev/null 2>&1 && kosmos_suite_turn_log took "cap=claim head=$(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo '?') tree=$(basename "$REPO")"
 fi
+# kosmos#9486: from here on this suite, and everything it starts, yields to the live board (a person may be using it).
+# After the wait, so a waiting run's polling stays prompt; not a --only run, which is short and someone is watching.
+. "$REPO/tools/lib/suite-nice.sh" 2>/dev/null || true
+[ "$KOSMOS_ONLY" = 1 ] || ! command -v kosmos_suite_nice >/dev/null 2>&1 || kosmos_suite_nice
 # kosmos#9139 review 1: the window for the runs that went beside this one starts when it takes its turn, not before its
 # queue wait (a run beside the holder it waited behind never overlapped one of its tests).
 _rt_t0="$(date +%s)"
