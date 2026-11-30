@@ -83138,7 +83138,7 @@ function msgCopyText(row) {
   if (!bd) return '';
   const c = bd.cloneNode(true);
   const names = [...c.querySelectorAll('.att-name')].map((n) => n.textContent.trim()).filter(Boolean);
-  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .msg-ext-tag, .msg-ext-unv, .vh, .rxns, button, .att-pic, .att-meta, .att-txt, .lpv').forEach((n) => n.remove());   // .lpv: a link's preview card is not the message
+  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .msg-ext-tag, .msg-ext-unv, .vh, .rxns, button, .att-pic, .att-meta, .att-txt, .lpv, .msg-alsoans').forEach((n) => n.remove());   // .lpv: a link's preview card is not the message
   c.querySelectorAll('br').forEach((n) => n.replaceWith(document.createTextNode('\n')));
   c.querySelectorAll('p, li, div, pre, .mdcb').forEach((n) => n.after(document.createTextNode('\n')));   // .mdcb: a fenced block (pjRich)
   const text = c.textContent.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
@@ -84504,7 +84504,7 @@ function speechTextOfRow(row) {
   const src = row && (row.querySelector('.msg-bd') || row);
   if (!src) return '';
   const c = src.cloneNode(true);
-  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .vh, .rxns, button, .att-pic, .att-meta, .att-name, .att-txt, .dmq-foot').forEach((n) => n.remove());   // #5943: not the question's age line
+  c.querySelectorAll('.msg-nm, .msg-t, .msg-replyto, .vh, .rxns, button, .att-pic, .att-meta, .att-name, .att-txt, .dmq-foot, .msg-alsoans').forEach((n) => n.remove());   // #5943: not the question's age line
   /* A fenced block renders as span.mdcb (pjRich), not <pre>; both are announced. A line break is a space, or
      "Run this:<br>then" is read as "this:then". Measured by render-voice-4409.js V7, which the <pre>-only
      version failed. */

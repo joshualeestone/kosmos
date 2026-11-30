@@ -1160,8 +1160,9 @@ extension Board {
     static func alsoAnswersWords(loaded: Int, away: Int) -> (label: String, away: String?)? {
         guard loaded + away > 0 else { return nil }
         let label = loaded > 0 ? "Also answers:" : "Also answers"
-        let rest: String? = away > 0 ? (loaded > 0 ? "and " : "") + String(away) + " more not shown here" : nil
-        return (label, rest)
+        guard away > 0 else { return (label, nil) }
+        let and: String = loaded > 0 ? "and " : ""
+        return (label, "\(and)\(away) more not shown here")
     }
 
     /* kosmos#9424: the room JSON's alsoAnswers, as the page reads it: message ids (m + digits) only, each once, never the

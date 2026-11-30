@@ -1182,7 +1182,7 @@ struct RoomView: View {
                 .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 4)
             } else {
                 // kosmos#9424 review 1: the other answered posts loaded here, found once per bubble.
-                let alsoLoaded = row.alsoAnswers.isEmpty ? [] : row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }
+                let alsoLoaded: [Board.RoomRow] = row.alsoAnswers.isEmpty ? [] : row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }
                 RoomBubble(row: row, first: first, last: last, name: displayName(row), picture: store.picture(row.from),
                            // A post or an outside message, never a Kosmos line (a reply answers a post; review 1).
                            replied: row.replyTo.flatMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
@@ -1798,7 +1798,10 @@ struct RoomBubble: View {
             }
             if replied != nil {
                 Button(Board.replyJumpAction, action: jump)
-                // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays.
+            }
+            // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays. Also
+            // where only the other answered posts are loaded: their do-nothing default took it (kosmos#9424 review 3).
+            if replied != nil || !alsoReplied.isEmpty {
                 if !mine && last && row.kind != .external { Button("Open \(name)'s chat", action: openAgent) }
             }
             // The post is read as one element and its cards are not buttons in it, so each file is an action on it

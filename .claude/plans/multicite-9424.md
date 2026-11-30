@@ -43,3 +43,10 @@ without a colon when none is loaded matches the page (pinned); `em` vs `rem` on 
   limit: a local typecheck (or slow-expression check) CANNOT reproduce it, so the earlier "no slow expression" was only
   ever about 6.4. The words are now Board.alsoJumpAction / alsoJumpLabel, pinned in the room suite (976/976).
 - windows shard 1: #9427 (open, sendertoken concurrency), not this branch.
+
+## Review round 3 (20:37 CST, at 1254c11486): 0 BLOCKER, 1 MAJOR, 3 MINOR, 2 NIT, all fixed
+- MAJOR, page: Read aloud (speechTextOfRow) and Copy's fallback kept the new "Also answers:" line as message words.
+  Both strip `.msg-alsoans`; the browser check compares what is spoken with a plain reply's, web.voice-4409 pins it.
+- MINOR: "Open chat" is kept where only the others are loaded. MINOR: the VoiceOver wiring is pinned from source in the
+  room suite. MINOR: the check covers the extra button's label, the jump handler's selector and the none-loaded arm.
+- NIT: the UI test names Eli's words; the proof is redone. `alsoLoaded` typed and `rest` split (type-check insurance).

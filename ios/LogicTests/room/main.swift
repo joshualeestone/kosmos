@@ -2242,6 +2242,12 @@ check(Board.alsoAnswers(nil, replyTo: "m12").isEmpty && Board.alsoAnswers("m15",
 check(Board.alsoJumpAction(who: "Eli", byPerson: false, gist: "prices") == "Go to Eli's post: prices, also answered here", "the action names whose post and its gist")
 check(Board.alsoJumpAction(who: "You", byPerson: true, gist: "prices") == "Go to your post: prices, also answered here", "the person's own post is 'your post'")
 check(Board.alsoJumpLabel(who: "Eli", gist: "prices") == "Eli: prices, also answered here", "the words read in the post")
+let alsoRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+check(alsoRoom.contains("Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }"), "VoiceOver: each other answered post is an action on the bubble")
+check(alsoRoom.contains("hasPreview: row.preview != nil || !alsoReplied.isEmpty"), "VoiceOver: no double-tap lands on an also-button by position")
+check(alsoRoom.contains("if replied != nil || !alsoReplied.isEmpty {"), "VoiceOver: the agent's chat stays an action where only the others are loaded")
+check(alsoRoom.contains("jumpAlso: { id in jumpTo = id }"), "the room gives the bubble its jump to each")
+check(alsoRoom.contains("row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }"), "the loaded ones come from the room's rows, never a Kosmos line")
 check(Board.alsoAnswersWords(loaded: 0, away: 0) == nil, "a plain reply has no line")
 let w1 = Board.alsoAnswersWords(loaded: 2, away: 0)
 check(w1?.label == "Also answers:" && w1?.away == nil, "two loaded, none away: the label with a colon, no count")

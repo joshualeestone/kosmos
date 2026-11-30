@@ -31,7 +31,7 @@ final class RoomAlsoAnswersUITests: XCTestCase {
         XCTAssertTrue(reply.waitForExistence(timeout: 10), "the person's last post is not in the room")
         let label = reply.label
         XCTAssertTrue(label.contains("Also answers:"), "the 'Also answers:' line is not read: " + label)
-        XCTAssertTrue(label.contains(", also answered here"), "Eli's post is not named as also answered: " + label)
+        XCTAssertTrue(label.contains("Eli: Competitor prices") && label.contains(", also answered here"), "Eli's post is not named as also answered: " + label)
         XCTAssertTrue(label.contains("and 1 more not shown here"), "the post that is not loaded is not counted: " + label)
     }
 
