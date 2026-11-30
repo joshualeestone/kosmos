@@ -20,7 +20,10 @@ const PER_TEST_MS = 60000;
 const PER_FILE_MS = 240000;
 const START_BUDGET_MS = 40 * 60 * 1000;
 
-/* What tools/run-tests.sh sets so that no test reaches a live service, and the guards it loads into every process. */
+/* From tools/run-tests.sh: every dead address it sets, its other settings that mean something here, and the guards it
+   loads into every process. Left out: the stand-in gh and vercel (shell scripts, which Windows cannot run; the runner's
+   own gh holds no token here, and tool-guard.js names a file that calls it), the pre-push lock path (a POSIX path) and
+   the per-run temp folder (the runner is thrown away). */
 const ISOLATION = {
   KOSMOS_NO_LEGACY_MIGRATION: '1',
   AGENT_WORKFORCE_CREATED_URL: 'http://127.0.0.1:9/api/created',

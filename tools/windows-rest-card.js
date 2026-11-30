@@ -32,7 +32,7 @@ function readResults(dir) {
    named is red too (an older attempt's JSON can stand in for a shard that then died). */
 function verdict(results, shards, jobs = 'success') {
   const red = []; const lines = []; const flaky = []; let ran = 0;
-  const usable = (x, k) => x && x.shard === k && x.shards === shards && x.ran > 0 && Array.isArray(x.red)
+  const usable = (x, k) => x && x.shard === k && x.shards === shards && Array.isArray(x.red) && (x.ran > 0 || x.red.length)
     && x.red.every((f) => f && typeof f.file === 'string');
   for (let k = 1; k <= shards; k += 1) {
     const r = results.find((x) => usable(x, k));

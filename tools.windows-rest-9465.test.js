@@ -91,6 +91,7 @@ test('#9465: a missing, unreadable or empty shard is red, never green', () => {
   assert.deepEqual(v.red, ['shard 2 of 3', 'shard 3 of 3']);
   assert.equal(v.ran, 10);
   assert.deepEqual(card.verdict(card.readResults(path.join(dir, 'absent')), 1).red, ['shard 1 of 1']);
+  assert.deepEqual(card.verdict([{ ...shardOf(1, 1, [A]), ran: 0 }], 1).red, [A.file], 'a shard that reached nothing still names what it did not run');
   assert.deepEqual(card.verdict([{ ...shardOf(1, 1), red: [null] }], 1).red, ['shard 1 of 1'], 'a cut entry');
   assert.deepEqual(card.verdict([shardOf(1, 2), shardOf(2, 2)], 2).red, [], 'CONTROL: all in and none red is green');
   for (const jobs of ['failure', 'cancelled', 'skipped']) assert.deepEqual(card.verdict([shardOf(1, 1)], 1, jobs).red, ['the shard jobs'], jobs);
@@ -184,6 +185,6 @@ test('#9465: the workflow runs as many shards as it tells the runner and the car
   assert.equal(Number(y.match(/WINDOWS_REST_SHARDS: '(\d+)'/)[1]), n);
   // What keeps a red night from being silent.
   for (const line of ['fail-fast: false', "if: always() && (github.event_name == 'schedule' || inputs.report)", 'WINDOWS_REST_JOBS: ${{ needs.rest.result }}', 'continue-on-error: true']) assert.ok(y.includes(line), line);
-  assert.match(y, /upload-artifact@v4\n\s+if: always\(\)/);
+  assert.match(y, /upload-artifact@v4\r?\n\s+if: always\(\)/);
   assert.doesNotMatch(y, /pull_request:/);
 });
