@@ -16243,6 +16243,18 @@ test('#4025: /api/settings waitingBadge switches counts.waiting off (null) and o
   assert.equal(typeof (await status()).counts.waiting, 'number', 'switched back on, no count');
 });
 
+// kosmos#9468: the app's text size, one of the steps; it keeps the other settings and they keep it.
+test('#9468: /api/settings textSize takes a step, refuses anything else, and survives another save', async (t) => {
+  t.after(async () => { await postJson('/api/settings', { textSize: 100 }); });
+  const settings = async () => JSON.parse((await req('/api/settings')).body);
+  assert.equal((await settings()).textSize, 100, 'the default');
+  const set = await postJson('/api/settings', { textSize: 125 });
+  assert.deepEqual([set.status, JSON.parse(set.body).textSize], [200, 125]);
+  for (const bad of [110, '125', null, true]) assert.equal((await postJson('/api/settings', { textSize: bad })).status, 400, String(bad));
+  await postJson('/api/settings', { waitingBadge: true });
+  assert.equal((await settings()).textSize, 125, 'a refused value or another setting changed it');
+});
+
 // #2863: the /seen route's error mapping, exercised through HTTP (the engine-layer
 // BAD_THREAD refusal is unit-tested in engine/chat.dm-unread-2863.test.js; this
 // pins that the ROUTE maps it to 400). `bad.name` is a single path segment (no
