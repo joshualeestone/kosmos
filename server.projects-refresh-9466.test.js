@@ -77,16 +77,39 @@ test('#9466: a current section is not written, and owes nothing', () => {
   assert.equal(fs.statSync(fileOf('pp-cur')).mtimeMs, at);
 });
 
-test('#9466: a drifted colleagues block alone is not a refresh; it heals only with a section that changed', () => {
+test('#9466: a refresh writes the section and nothing else (a drifted colleagues block is left to its own writers)', () => {
   const { roster } = onProject('pp-coll', 'Colleagues');
   const mm = require('./engine/messages');
   const drifted = mm.START + '\nolder words about colleagues\n' + mm.END;
   fs.writeFileSync(fileOf('pp-coll'), read('pp-coll') + '\n' + drifted + '\n');
   assert.equal(projects.refreshBlocks(roster)[0].wrote, false);
-  assert.ok(read('pp-coll').includes(drifted), 'nothing about its projects changed, so nothing is written');
+  const whole = read('pp-coll');
+  assert.ok(whole.includes(drifted), 'nothing about its projects changed, so nothing is written');
   without('pp-coll', RULE);
   assert.equal(projects.refreshBlocks(roster)[0].wrote, true);
-  assert.equal(read('pp-coll').includes(drifted), false, 'control: the heal does run with a write');
+  assert.equal(read('pp-coll'), whole, 'the section is current and the drifted block is as it was');
+  projects.syncAgent('pp-coll', roster);
+  assert.equal(read('pp-coll').includes(drifted), false, 'control: a membership write does heal it');
+});
+
+test('#9466: a project whose write failed is left to the retry, which announces it', () => {
+  const { roster } = onProject('pp-fail', 'Listed');
+  const other = projects.create({ name: 'Not yet listed' }, roster);
+  projects.addAgent(other.id, 'pp-fail', roster, { via: 'screen' });
+  const old = without('pp-fail', RULE);
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, false);
+  assert.equal(read('pp-fail'), old);
+  assert.deepEqual(projects.syncAgent('pp-fail', roster).added, [other.id], 'the retry still finds it new, so it types its line');
+  without('pp-fail', RULE);
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, true, 'control: with both listed it is refreshed');
+});
+
+test('#9466: an older-format section, whose projects cannot be read, is refreshed', () => {
+  const { roster } = onProject('pp-fmt', 'Older format');
+  const whole = read('pp-fmt');
+  without('pp-fmt', 'your message');
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, true);
+  assert.equal(read('pp-fmt'), whole);
 });
 
 test('#9466: a changed project line alone is brought current and owes no re-read', () => {
@@ -96,13 +119,17 @@ test('#9466: a changed project line alone is brought current and owes no re-read
   const got = projects.refreshBlocks(roster);
   assert.equal(read('pp-line'), whole);
   assert.deepEqual(got.map((g) => [g.wrote, g.changed]), [[true, false]]);
-  assert.deepEqual(wroteBy('pp-line'), { who: 'kosmos', because: projects.WROTE_WHY.refreshed, quiet: true }, 'so no stale triangle either');
+  assert.deepEqual(wroteBy('pp-line'), { who: 'kosmos', because: projects.WROTE_WHY.refreshed }, 'no session can be dated here, so it is not quiet');
 });
 
 test('#9466: quiet only when no rule changed and nothing else is waiting', () => {
   const S = instructions.STALENESS;
   assert.equal(projects.refreshIsQuiet(false, { state: S.CURRENT }), true);
-  assert.equal(projects.refreshIsQuiet(false, null), true);
+  assert.equal(projects.refreshIsQuiet(false, { state: S.TOLD }), true);
+  assert.equal(projects.refreshIsQuiet(false, null), false, 'cannot tell');
+  assert.equal(projects.refreshIsQuiet(false, { state: S.UNKNOWN }), false, 'cannot tell: a waiting edit could be hidden');
+  assert.equal(projects.refreshIsQuiet(false, { state: S.STALE, wroteBy: { who: 'kosmos', quiet: true } }), true, 'an earlier quiet refresh is not waiting');
+  assert.equal(projects.refreshIsQuiet(true, { state: S.STALE, wroteBy: { who: 'kosmos', quiet: true } }), false);
   assert.equal(projects.refreshIsQuiet(true, { state: S.CURRENT }), false, 'a changed rule is owed a re-read, and shows');
   assert.equal(projects.refreshIsQuiet(false, { state: S.STALE }), false, 'a quiet write would hide the change already waiting');
 });
@@ -110,9 +137,11 @@ test('#9466: quiet only when no rule changed and nothing else is waiting', () =>
 test('#9466: a change already waiting is not hidden by a quiet write; one the agent was told of is not waiting', () => {
   const { roster } = onProject('pp-wait', 'Waiting');
   const real = instructions.staleness;
-  const quietWith = (verdict) => {
-    without('pp-wait', 'A task for yourself:');
-    instructions.staleness = () => verdict;
+  const asked = [];
+  roster[0].session = 'pp-wait-discord';
+  const quietWith = (verdict, line = 'A task for yourself:') => {
+    without('pp-wait', line);
+    instructions.staleness = (name, seen, session) => { asked.push([name, session]); return verdict; };
     try { assert.equal(projects.refreshBlocks(roster)[0].wrote, true); } finally { instructions.staleness = real; }
     return wroteBy('pp-wait').quiet === true;
   };
@@ -121,6 +150,8 @@ test('#9466: a change already waiting is not hidden by a quiet write; one the ag
   assert.equal(quietWith({ state: S.STALE, editedAt: longAgo, wroteBy: null }), false, 'a person\'s edit still waits');
   assert.equal(quietWith({ state: S.STALE, editedAt: longAgo, wroteBy: { who: 'kosmos' } }), true, 'it was told on its screen after that edit');
   assert.equal(quietWith({ state: S.CURRENT }), true, 'control: nothing waits');
+  assert.equal(quietWith({ state: S.CURRENT }, RULE), false, 'a changed rule is never quiet');
+  assert.deepEqual(asked, Array(4).fill(['pp-wait', 'pp-wait-discord']), 'dated from its own session, as the board dates it');
 });
 
 test('#9466: line ends a Windows editor changed are not a changed rule', () => {

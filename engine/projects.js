@@ -39,9 +39,13 @@ function offWriteIsQuiet(why, prior) {
   return true;
 }
 /* kosmos#9466: a board-start refresh that changed no standing rule owes no re-read, so it draws no stale triangle either,
-   unless something else is already waiting (as above: its record would be replaced). */
+   unless something else is waiting, or we cannot tell (as above: its record would be replaced). A quiet write of an earlier
+   refresh is not waiting: the file reads as edited since the start until the agent's next one. */
 function refreshIsQuiet(rulesChanged, prior) {
-  return rulesChanged !== true && !(prior && prior.state === instructions.STALENESS.STALE);
+  if (rulesChanged === true || !prior) return false;
+  const S = instructions.STALENESS;
+  if (prior.state === S.CURRENT || prior.state === S.TOLD) return true;
+  return prior.state === S.STALE && !!prior.wroteBy && prior.wroteBy.quiet === true;
 }
 
 /**
@@ -4351,8 +4355,14 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
         because: `its instructions contain ${found.pairs} Kosmos project blocks, so we cannot tell which is ours and did not change anything`,
       };
     }
-    // kosmos#9466: a board-start refresh only brings a block that is already there current. It never adds one.
-    if (refresh && !found) return { state: TOLD.TOLD, because: null, changed: false };
+    /* kosmos#9466: a board-start refresh only brings a block that is already there current. It never adds one, and never
+       adds a PROJECT to one: a membership whose write failed is the retry's to write (retellMember), which types its line
+       only for a project its own write added. A block whose projects cannot be read is an older format: refreshed. */
+    if (refresh) {
+      const ids = projects.map((p) => p.id).filter((id) => id != null);
+      const listed = projectsInBlock(current.text, ids).length === ids.length || blockUnreadable(current.text, ids);
+      if (!listed) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
+    }
     // ⚠️ An agent on NO projects gets the block REMOVED, not replaced with a
     // note saying it is on none. Removing a project must not leave residue in
     // somebody's instruction file, and "Kosmos has not put this agent on a
@@ -4366,8 +4376,8 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     // writers). It is spliced at birth and nothing else refreshed it, so
     // a corrected command (the PATH fix) would otherwise reach only
     // newborn agents. The heal itself is in healColleagues below.
-    // A refresh that finds the section current writes nothing (the heal alone is not its business).
-    const next = refresh && withProjects === (current.text || '') ? withProjects : healColleagues(withProjects);
+    // A refresh writes the section and nothing else: a heal is never quiet (#6180), and a refresh can be.
+    const next = refresh ? withProjects : healColleagues(withProjects);
     if (next === current.text) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     /* Why, in the reader's words, for the stale marker (#323): the projects
        changed, or only the colleagues list was healed. Never the two fused. */
@@ -4381,7 +4391,7 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     let quiet = false;
     const rulesChanged = rulesChangedIn(current.text, withProjects, sessionName);
     if (refresh) {
-      try { quiet = refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
+      try { quiet = refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName, undefined, (module.exports.ourCard(sessionName, roster) || {}).session), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
     }
     if (why === WROTE_WHY.off) {
       try { quiet = offWriteIsQuiet(why, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet

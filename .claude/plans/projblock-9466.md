@@ -9,7 +9,7 @@ other section but this one.
   Rewrites only a section already in the file; never adds one (a person may have taken it out) and never removes one (a
   projects file that reads empty must not strip it). Writes no `told` record. Reason recorded: WROTE_WHY.refreshed.
 - A changed standing rule owes the re-read line (syncAgent's own rule); a project line alone does not, and is quiet (no
-  stale triangle) unless something else is already waiting.
+  stale triangle) unless something else is waiting or we cannot tell.
 - server.js boot: calls it after the working rules, owes the re-reads, says failures, never fatal.
 
 ## Rejected
@@ -22,13 +22,24 @@ other section but this one.
 That the first start after this ships is an acceptable moment to owe one re-read line to every agent whose rules are old
 (each once, when idle). The other sections already do so.
 
-## Mutants (each red): 17
-missing-section guard, empty-store guard, the reason, the rulesChanged input, quiet off, quiet ignoring rules, quiet
-ignoring a pending change, syncAgent in its place, owing on any change, not-ours, null roster, boot call removed, re-read
-owe removed, heal without a section change, no prior passed, no toldOverride, CRLF not normalised.
+## Mutants (each red): 21
+not-listed guard, older-format arm, heal in a refresh, no heal in a membership write, quiet ignoring rules, no prior,
+UNKNOWN as quiet, TOLD not quiet, an earlier quiet write as waiting, any STALE as quiet, no session passed, the
+rulesChanged input, quiet off, empty-store guard, the reason, syncAgent in its place, owing on any change, CRLF not
+normalised, boot call removed, re-read owe removed, null roster.
 
 ## Review round 1 (sonnet)
 - WARNING, taken (measured: both wiring mutants stayed green): the prior verdict's wiring has its own arms now.
 - WARNING, taken (measured): a CRLF section owed a false re-read. rulesChangedIn reads the old block with its line ends
   normalised, which fixes syncAgent's use of it too.
 - NIT, not taken: an agent with no instructions file is said on stderr each boot, as the sibling sweeps say it.
+
+## Review round 2 (opus): three WARNINGs, all taken
+- A second line-only refresh in one session was not quiet: an earlier quiet write is not waiting.
+- An UNKNOWN prior was recorded quiet and could hide a person's edit: only CURRENT, TOLD, or an earlier quiet write is.
+  The agent's own session is passed, as the board dates it.
+- A refresh could write in a project whose membership write had failed, so the retry would find nothing new to announce
+  while the record read "told it on its screen". A section not listing the agent's projects is left to the retry.
+- NIT taken: a refresh writes the section only, never the colleagues heal.
+- NIT not taken: a second board run from a worktree on the same data would write its own command path. The sibling
+  sections' boot passes have the same property, and a test or throwaway board has its own data.
