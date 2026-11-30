@@ -9,3 +9,5 @@
 **Rejected:** pressing a lone fold marker now (the plan on the card, before I read that fold threshold).
 
 **Weakest premise:** that bands are enough to decide the next step.
+
+**Review 2 (opus, 4 WARNINGs, 6 NITs), taken:** copies of our line are not counted as other text; a start of our line is looked for as well as its end; sizes before, between and after on every arm; every refused look carries the shape (the two old sentences are one); folds our own line mentions are not counted; the box's height in three words, not a number; the shape is worked out inside the log line's own catch.
