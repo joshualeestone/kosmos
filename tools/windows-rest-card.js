@@ -67,7 +67,7 @@ function body(v, { ref, sha, url, previous, attempt = 1 }) {
     `The Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on ${ref} at ${sha}${attempt === 1 ? '' : ` (a re-run, attempt ${attempt}, of an earlier run)`}: ${url}`,
     ...(fresh ? [`NEW since the last red report: ${fresh.length ? some(fresh, 60, ', ') : 'none'}`] : []),
     '', MARK + some(v.red, 200, ' | '), '',
-    ...(same ? ['The same files as the last report; its details are there.'] : v.lines.slice(0, 40)), ...(!same && v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
+    ...(same ? ['The same files as the last report; the details are in the last report that listed them.'] : v.lines.slice(0, 40)), ...(!same && v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
     ...(v.flaky.length ? ['', 'Red once, then green on a second try: ' + some(v.flaky, 40, ', ')] : []),
     ...(previous ? [] : ['', 'Per file: a real Windows bug (its own card), a test to fix, or a Mac-only arm to skip with its reason (kosmos#8378).' + (ref === 'main' ? ' The first green night closes this card.' : ' A trial: a green report from this branch closes this card.')]),
   ].join('\n');

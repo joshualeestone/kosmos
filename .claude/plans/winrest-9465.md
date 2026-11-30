@@ -10,4 +10,8 @@
 
 **After merge, by hand:** dispatch a throwaway branch with a planted failing file and `report: true` and see its trial card; remove the plant, dispatch it again and see that card close. Main's own card goes through the same code with another label; its first real report is the first scheduled night, so read that run whatever its colour.
 
+**Measured on hosted Windows** (run 46432053637, ten shards, main 92a094b458 plus this branch): all 1,597 files ran, 0 flaky, 5 red, each twice, and each one a file winlast6-8378 fixes; six files skip every test.
+
+**Deferred review nits:** past 200 reds, or the night after a lost shard, NEW can name files that were red before (a wrong line, never a wrong colour).
+
 **Weakest premise:** one retry is enough to keep runner flakes off the card.

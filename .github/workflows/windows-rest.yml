@@ -6,7 +6,8 @@
 # by commit, and a red one here would stop that PR's merge.
 # A run somebody cancels reports as not green too (always(): a shard that hits its time limit also reads as cancelled,
 # and that must not be silent). There is no known-red list: a file red every night keeps the card open until it is
-# fixed or skipped with its reason.
+# fixed or skipped with its reason, and NEW compares file names only, so a new failure inside a file already red is seen
+# in the run and not on the card.
 # GitHub disables a schedule after 60 days without repository activity, and a card job that fails leaves the card as it was
 # (its log says so), so silence is not green: read the run list.
 name: windows-rest
