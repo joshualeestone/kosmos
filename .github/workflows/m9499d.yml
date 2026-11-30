@@ -27,7 +27,16 @@ jobs:
         run: brew install tmux
       - name: run
         shell: bash
+        env:
+          SHOTS: /tmp/shots
         run: |
+          mkdir -p /tmp/shots
           N="render-dm-sideways-3969 render-files-preview-4997 render-talk-fill-2622 render-dialog-gutter-4506 render-detail-signedout-8662 render-nav-files-4961 render-dsec-ring-4961 render-newlook-4470 render-agentpage-fullwidth-2012 render-dm-chatfirst-718 render-plus-bar-3837 render-files-sort-8627 render-signin-visible-3892 render-agentdm-3414 render-phone-taps-5218 render-agent-files-3614"
           if [ "${{ matrix.tree }}" = branch ]; then N="$N render-agent-rail-9499"; fi
           KOSMOS_BC_CI_ALLOWLIST="$N" HEADED=0 bash tools/browser-checks.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.tree }}
+          path: /tmp/shots
+          retention-days: 1

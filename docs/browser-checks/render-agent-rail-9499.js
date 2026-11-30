@@ -9,6 +9,7 @@
  *       conversation close it, and the keyboard is back on the chevron after Escape;
  *   R4  Profile from the rail opens Profile and closes the panel; Files and Back press the page's own controls;
  *   R5  a short window scrolls the rail and squashes nothing;
+ *   R7  what the rail hides is pointed at, every way out closes the panel, Back says where it goes, the ring fits, Settings is unchanged;
  *   R6  CONTROLS: at 1400, 1000 and 500 wide, and on a phone turned sideways, there is no rail.
  * ENGINES=chromium,webkit adds WebKit. SHOTS=<dir> writes pictures.
  *
@@ -56,8 +57,8 @@ async function runOn(engine) {
       const tag = engine + ' ' + w; const { ctx, page } = await open(browser, { viewport: { width: w, height: 720 } });
       const m = await look(page);
       say(!!(m.left && m.talk) && m.left.w <= 64 && m.talk.l >= m.left.r && Math.abs(m.talk.r - m.vw) < 1 && Math.abs(m.talk.t - m.left.t) < 60 && m.talk.b <= m.vh + 1 && m.talk.h > m.vh * 0.75 && !!m.say && m.say.b <= m.vh, tag + ' R1 a thin rail beside a full-height conversation, composer in view', JSON.stringify(m));
-      const ctl = await page.evaluate(() => [...document.querySelectorAll('#d-rail-back, #d-rail-fold, #d-rail-files, #d-nav button')].filter((b) => !b.hidden).map((b) => { const q = b.getBoundingClientRect(); return { n: (b.getAttribute('aria-label') || b.innerText || b.textContent || '').trim(), w: Math.round(q.width), h: Math.round(q.height), in: q.left >= 0 && q.top >= 0 && q.bottom <= innerHeight && q.right <= 100 }; }));
-      say(ctl.length === 6 && ctl.every((c) => c.n && c.w >= 40 && c.h >= 40 && c.in), tag + ' R2 six controls, each named, 40 px or more and in the rail', JSON.stringify(ctl));
+      const ctl = await page.evaluate(() => [...document.querySelectorAll('#d-rail-back, #d-rail-fold, #d-rail-files, #d-nav button')].filter((b) => !b.hidden).map((b) => { const q = b.getBoundingClientRect(); return { n: (b.getAttribute('aria-label') || [...b.querySelectorAll('.dnav-lab')].filter((x) => getComputedStyle(x).display !== 'none').map((x) => x.textContent).join('')).trim(), tip: b.title, w: Math.round(q.width), h: Math.round(q.height), in: q.left >= 0 && q.top >= 0 && q.bottom <= innerHeight && q.right <= 100 }; }));
+      say(ctl.length === 6 && ctl.every((c) => c.n && c.tip && c.w >= 40 && c.h >= 40 && c.in), tag + ' R2 six controls, each named, 40 px or more and in the rail', JSON.stringify(ctl));
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, engine + '-' + w + '.png') });
       if (!m.fold) { say(false, tag + ' R3 R4 there is a chevron to press'); await ctx.close(); continue; }
       await page.click('#d-rail-fold'); await settle(page); const o = await look(page);
@@ -65,6 +66,7 @@ async function runOn(engine) {
       const top = await page.evaluate(() => { const q = document.querySelector('#panel-detail .dleft').getBoundingClientRect(); const e = document.elementFromPoint(q.right - 30, q.top + 200); return !!(e && e.closest('.dleft')); });
       say(top, tag + ' R3 the open panel is on top');
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, engine + '-' + w + '-open.png') });
+      await page.focus('#d-nav [data-go="model"]');   // away from the chevron, or the focus coming back proves nothing
       await page.keyboard.press('Escape'); await settle(page); const e1 = await look(page);
       say(!e1.open && e1.expanded === 'false' && e1.focus === 'd-rail-fold', tag + ' R3 Escape closes it, the keyboard on the chevron', JSON.stringify({ open: e1.open, f: e1.focus }));
       await page.click('#d-rail-fold'); await settle(page); await page.click('#d-rail-fold'); await settle(page);
@@ -80,6 +82,21 @@ async function runOn(engine) {
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, engine + '-' + w + '-profile.png') });
       await ctx.close();
     }
+    { const { ctx, page } = await open(browser, { viewport: { width: 760, height: 720 } }); const tag = engine;
+      const fold = () => page.evaluate(() => { const b = document.getElementById('d-rail-fold'); return b ? { needs: b.classList.contains('needs'), dot: getComputedStyle(b, '::after').content !== 'none', say: b.getAttribute('aria-label') } : {}; });
+      const quiet = await fold(); await page.evaluate(() => { document.getElementById('d-reauth').hidden = false; document.getElementById('d-state').textContent = 'Signed out'; }); await settle(page); const asks = await fold();
+      say(quiet.needs === false && !quiet.dot && asks.needs && asks.dot && /Sample/.test(asks.say) && /Signed out/.test(asks.say) && /needs you/.test(asks.say), tag + ' R7 a hidden Sign in again puts a dot on the chevron, whose name says whose panel and what state', JSON.stringify({ quiet, asks }));
+      if (quiet.say) { await page.click('#d-rail-fold'); await settle(page); }
+      say(await page.evaluate(() => { const q = document.getElementById('d-reauth').getBoundingClientRect(); const h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return q.width > 0 && !!h && h.id === 'd-reauth'; }), tag + ' R7 and Sign in again is there to press in the open panel');
+      if (quiet.say) { await page.mouse.click(300, 20); await settle(page); } say(!(await look(page)).open, tag + ' R7 a press on the header closes the panel');
+      if (quiet.say) { await page.click('#d-rail-fold'); await settle(page); await page.focus('#d-say'); await settle(page); } say(!(await look(page)).open && !!quiet.say, tag + ' R7 the keyboard reaching the conversation closes the panel');
+      if (quiet.say) { await page.click('#d-rail-fold'); await settle(page); await page.evaluate(() => { document.getElementById('panel-detail').hidden = true; }); await settle(page); await page.evaluate(() => { document.getElementById('panel-detail').hidden = false; }); await settle(page); } say(!(await look(page)).open && !!quiet.say, tag + ' R7 leaving the page closes the panel');
+      const back = await page.evaluate(() => { DETAIL_FROM_PROJECT = 'p1'; PROJECTS = [{ id: 'p1', name: 'Garden' }]; detailBackPaint(); const a = (document.getElementById('d-rail-back') || { getAttribute() {} }).getAttribute('aria-label'); DETAIL_FROM_PROJECT = null; detailBackPaint(); return [a, (document.getElementById('d-rail-back') || { getAttribute() {} }).getAttribute('aria-label')].join(); });
+      say(back === 'Garden,All agents', tag + ' R7 the rail\'s Back names where it goes', back);
+      const ring = await page.evaluate(() => { const e = document.getElementById('d-ring'); e.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>'; const q = e.getBoundingClientRect(); const l = document.querySelector('#panel-detail .dleft'); const n = document.querySelector('#d-nav button').getBoundingClientRect(); return { w: q.width, b: q.bottom, nav: n.top, over: l.scrollWidth - l.clientWidth }; });
+      say(ring.w > 40 && ring.w <= 56 && ring.b <= ring.nav && ring.over <= 0, tag + ' R7 the memory ring fits the small avatar', JSON.stringify(ring));
+      const rows = await page.evaluate(() => { const n = document.getElementById('s-nav'); for (let e = n; e && e !== document.body; e = e.parentElement) { e.hidden = false; e.style.display = e === n ? '' : 'block'; } return { dir: getComputedStyle(n).flexDirection, wrap: getComputedStyle(n).flexWrap }; });
+      say(rows.dir === 'row' && rows.wrap === 'wrap', tag + ' R7 CONTROL: Settings\' own list still wraps in rows', JSON.stringify(rows)); await ctx.close(); }
     { const { ctx, page } = await open(browser, { viewport: { width: 760, height: 360 } });
       const s = await page.evaluate(() => { const l = document.querySelector('#panel-detail .dleft'); return { sizes: [...document.querySelectorAll('#d-rail-back, #d-rail-fold, #d-rail-files, #d-nav button')].filter((b) => !b.hidden).map((b) => Math.round(b.getBoundingClientRect().height)), scrolls: l.scrollHeight > l.clientHeight + 1, y: getComputedStyle(l).overflowY }; });
       say(s.sizes.length === 6 && s.sizes.every((h) => h >= 40) && s.scrolls && s.y === 'auto', engine + ' R5 a short window scrolls the rail and squashes nothing', JSON.stringify(s)); await ctx.close(); }
