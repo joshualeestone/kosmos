@@ -372,7 +372,7 @@ test('kosmos#9477 board: an agent\'s all=1 list is the projects it is on; every=
   assert.ok(person.json.tasks.every((t) => t.notMember === undefined));
   assert.equal(person.json.member, undefined);
   assert.equal((await get('all=1&state=built', asAgent('otto'))).json.member, undefined);
-  for (const q of ['every=1&order=state', 'all=1&order=state&mine=1&every=1']) assert.equal((await get(q, asAgent('otto'))).code, 400, q);
+  for (const q of ['every=1&order=state', 'all=1&state=open&every=1', 'all=1&order=state&mine=1&every=1']) assert.equal((await get(q, asAgent('otto'))).code, 400, q);
 });
 test('kosmos#9477 engine: the printer says what was kept, marks the rest, and refuses an older board\'s unmarked list', () => {
   const row = { projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'] };

@@ -80,6 +80,7 @@ const FP = 'sha256:' + 'a'.repeat(64);
 const FIXTURES = [
   {},                                                                   // open, nobody on it
   { whoNames: ['otto'] },
+  { whoNames: ['otto'], notMember: true },                           // kosmos#9477: --every-project
   { whoNames: ['otto', 'mara'], addedVia: 'process', addedBy: 'ruth' },
   { addedVia: 'process', addedBy: 'mara' },
   { ownerNames: ['mara'], ownerFrom: 3 },

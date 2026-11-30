@@ -7199,8 +7199,8 @@ cmd_task() {
     ''|help|-h|--help)
       say "Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>"
       say "  kosmos task list <project-id> [--state open|built|held|done]  list this project's tasks, open first"
-      say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on, one line each"
-      say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project on this computer; a task in one you are not on says (not a member)"
+      say "  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on (for a person: every project), one line each"
+      say "  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project, those you are not on too; a task in one you are not on says (not a member)"
       say "  kosmos task list --all --state open|built|held               the same lists, by the --state names a project's list takes"
       say "  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first"
       say "  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on"
