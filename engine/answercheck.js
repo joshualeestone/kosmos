@@ -128,7 +128,7 @@ function lines(agents, waitS, stopped) {
   if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
   out.push(yes.length + ' of ' + rows.length + ' running agents answered.');
   const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
-  if (off.length) out.push('Not running, so not asked: ' + off.join(', ') + '. If one of those should be running, start it.');
+  if (off.length) out.push('Not asked (stopped, still starting, or its window is scrolled back): ' + off.join(', ') + '.');
   return { lines: out, code: rows.length && !not.length ? 0 : 1 };
 }
 

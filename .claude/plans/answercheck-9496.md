@@ -36,3 +36,5 @@ blocked, which this reads as "cannot tell", not as an answer.
 **Review 3:** kept, on purpose: a turn already running that ended after the message counts, marked "finished the turn it was in". msgstatus will not call that read; this asks only whether the agent still finishes turns. What would change it: an agent seen wedged right after one.
 
 **Review 4 (2 WARNINGs, 5 NITs), taken:** a re-check is allowed after a minute (8 an hour); agents not running are named; "No answer"; the help says it is for an agent. Left: a send given up after a minute may still be typed.
+
+**Review 5 (3 WARNINGs, 6 NITs): converged.** Taken: the not-asked line says why an agent may be on it and no longer says to start it. Left, on purpose: an agent whose program sends no turn reports reads "cannot tell" with that reason and fails the check; the turn it was in counts (review 3).

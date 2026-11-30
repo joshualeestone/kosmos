@@ -133,7 +133,7 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.deepEqual(ac.lines([yes, fast, no], 60, ['Zed', 'al2']), { code: 1, lines: ['Answered:', '  kai  3 s', '  Mara (mara)  12 s',
     'No answer within 60 s:', '  al  no answer: it has not started a turn',
     '2 of 3 running agents answered.',
-    'Not running, so not asked: Zed, al2. If one of those should be running, start it.'] });
+    'Not asked (stopped, still starting, or its window is scrolled back): Zed, al2.'] });
   assert.equal(ac.lines([yes, fast], 60).code, 0);
   assert.equal(ac.lines([yes, fast], 60, ['Zed']).code, 0, 'an agent that is stopped on purpose failed the check');
   assert.equal(ac.lines([yes, fast], 60).lines.length, 4);
