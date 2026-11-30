@@ -110,7 +110,8 @@ const USAGE = {
   task: [
     'Usage: kosmos task <list|add|assign|close|reopen|message|activity|show|files|built|done-when|check|hold|unhold|repeat|ran|told|wake|edit>',
     '  kosmos task list <project-id> [--state open|built|held|done]  list this project\'s tasks, open first',
-    '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project, one line each',
+    '  kosmos task list --all [--blocked|--built]                   open (or blocked, built) tasks in every project you are on, one line each',
+    '  kosmos task list --every-project [--blocked|--built|--stale [<days>]]  the same in every project on this computer; a task in one you are not on says (not a member)',
     '  kosmos task list --all --state open|built|held               the same lists, by the --state names a project\'s list takes',
     '  kosmos task list --all --stale [<days>]                      open tasks with no activity for <days> days (7 if left out), quietest first',
     '  kosmos task list --mine [--blocked|--built|--stale [<days>]]  open (or blocked, built, stale) tasks you hold, in every project you are on',
@@ -1517,6 +1518,8 @@ function staleDays(v) {
 /* kosmos#7057, as install/kosmos: `--all [--open|--blocked|--built|--stale [<days>]]` (every project; on an agent's own
    token, the projects it is on) and `<project> --stale [<days>]`, printed by engine/tasklist.js acrossLines. */
 /* kosmos#8867: --mine anywhere but right after the project (or alone) is refused, never silently dropped. */
+/* kosmos#9477: and --every-project anywhere but in --all's place. */
+const EVERY_PLACE = '--every-project takes the place of --all: kosmos task list --every-project [--blocked|--built|--state open|built|held|--stale [<days>]]';
 const MINE_PLACE = 'Put --mine right after the project, or use it alone: kosmos task list <project-id> --mine [--blocked|--built|--stale [<days>]], or kosmos task list --mine';
 async function taskListAcross(ctx, args) {
   let project = '';
@@ -1525,8 +1528,11 @@ async function taskListAcross(ctx, args) {
   /* kosmos#7992, as install/kosmos: `--mine ...` and `--all --mine ...` are --all kept to the tasks this agent holds; the
      word is taken out, so the checks below read the rest exactly as they read --all's. */
   let mine = false;
+  let every = false;   // kosmos#9477: `--every-project` (also `--all --every-project`), taken out the same way
   let form = '--all';   // kosmos#8867: how the refusals below name the form
-  if (args[0] === '--mine') { mine = true; form = '--mine'; args = ['--all', ...args.slice(1)]; }
+  if (args[0] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(1)]; }
+  else if (args[0] === '--all' && args[1] === '--every-project') { every = true; form = '--every-project'; args = ['--all', ...args.slice(2)]; }
+  else if (args[0] === '--mine') { mine = true; form = '--mine'; args = ['--all', ...args.slice(1)]; }
   else if (args[0] === '--all' && args[1] === '--mine') { mine = true; form = '--all --mine'; args = ['--all', ...args.slice(2)]; }
   /* kosmos#8867, as install/kosmos: `<project-id> --mine ...` is that project's list kept to this agent's tasks, read on
      as --all's words with the project kept aside. It was taken as the plain project list, with --mine dropped. */
@@ -1534,6 +1540,7 @@ async function taskListAcross(ctx, args) {
     if (/^-/.test(args[0] || '')) { ctx.err(MINE_PLACE); return 2; }   // a flag in the project's place: the words out of order
     mine = true; project = args[0]; form = '<project-id> --mine'; args = ['--all', ...args.slice(2)];
   }
+  if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }
   if (mine && !ctx.agentToken()) {
     ctx.err("--mine lists an agent's own tasks, so it needs an agent's token (run it from an agent's session)."); return 2;
@@ -1570,7 +1577,7 @@ async function taskListAcross(ctx, args) {
   try { tasklist = require(path.join(engineDir(), 'tasklist.js')); } catch { tasklist = null; }
   if (!tasklist || typeof tasklist.acrossLines !== 'function') { ctx.err('This install of Kosmos cannot list tasks that way yet; update Kosmos.'); return 1; }
   const only = flag === 'stale' ? 'state=open&quietDays=' + days : 'state=' + tasklist.COMPACT[flag];
-  const r = await ctx.call('GET', '/api/tasks?' + (project ? 'project=' + projectSlug(project) : 'all=1') + '&order=state&' + only + (mine ? '&mine=1' : ''));
+  const r = await ctx.call('GET', '/api/tasks?' + (project ? 'project=' + projectSlug(project) : 'all=1') + '&order=state&' + only + (mine ? '&mine=1' : '') + (every ? '&every=1' : ''));
   if (!r.reached) return ctx.unreachable('list tasks');
   if (ctx.refusedBy(r)) {
     /* Review 1 (warning 4), as install/kosmos: a board older than all=1 refuses an agent's own token with "say which
@@ -1580,7 +1587,7 @@ async function taskListAcross(ctx, args) {
     if (project && mine && /^mine goes with all/.test(ctx.refusedBy(r))) { ctx.err('This board is older than --mine in one project, so it did not list what was asked. Update Kosmos.'); return 1; }
     ctx.err('Kosmos refused that: ' + ctx.refusedBy(r) + '.'); return 1;
   }
-  const shown = tasklist.acrossLines(r.json, flag, { project, days, mine });
+  const shown = tasklist.acrossLines(r.json, flag, { project, days, mine, every });
   for (const line of shown.lines) (shown.rc ? ctx.err : ctx.out)(line);
   return shown.rc;
 }
@@ -1588,7 +1595,8 @@ async function taskListAcross(ctx, args) {
 async function taskList(ctx, args) {
   const project = args[0];
   if (!project) { ctx.err('Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, or --mine)'); return 2; }
-  if (project === '--all' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
+  if (project === '--all' || project === '--every-project' || project === '--mine' || args[1] === '--stale' || args[1] === '--mine') return taskListAcross(ctx, args);   // kosmos#8867: <project-id> --mine
+  if (args.includes('--every-project')) { ctx.err(EVERY_PLACE); return 2; }   // kosmos#9477
   if (args.includes('--mine')) { ctx.err(MINE_PLACE); return 2; }   // kosmos#8867: anywhere else, refused, never ignored
   /* #5705, as install/kosmos: grouped (open, built, on hold, done); --state keeps one group, checked here. */
   let only = '';

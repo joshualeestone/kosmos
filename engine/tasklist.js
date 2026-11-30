@@ -218,6 +218,8 @@ function acrossLines(body, flag, opts = {}) {
   const older = (what) => ({ lines: ['This board is older than ' + what + ', so it did not list what was asked. Update Kosmos.'], rc: 1 });
   if (every && body.all !== true) return older('--all');
   /* kosmos#7992: --mine keeps the caller's own tasks; a board that ignored mine=1 sent everyone's, never shown as mine. */
+  /* kosmos#9477: --every-project marks the projects the caller is not on; a board from before it sent them unmarked. */
+  if (opts.every === true && body.every !== true) return older('--every-project');
   const mine = opts.mine === true;
   if (mine && body.mine !== true) return older('--mine');
   if (stale && body.quietDays !== days) return older('--stale');
@@ -225,14 +227,15 @@ function acrossLines(body, flag, opts = {}) {
   const label = stale ? 'open' : flag;
   const lines = tasks.map((x) => (every ? one(x.projectId || '?') + '  ' : '') + '#' + (x.number != null ? x.number : '?') + '  ' + label
     + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x) + (stale ? '  (' + quietWords(x.lastActivityAt, now) + leftWords(x) + ')' : '')
-    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : ''));   // kosmos#8867: one project's own rows read as --mine's
+    + (stale || (!every && !mine) ? '' : nextWords(x, now)) + (group === 'built' ? seenWords(x) : '') + (x.notMember === true ? '  (not a member)' : ''));   // kosmos#8867: one project's own rows read as --mine's
   const n = tasks.length;
   const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
     const p = new Set(tasks.map((x) => x.projectId)).size;
-    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + '.'
+    const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
+    lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
       : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.')
-        : (stale ? 'No open task in any project has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks in any project.'));
+        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks in any project' + on + '.'));
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'
@@ -824,13 +827,13 @@ function filesLines(body, opts = {}) {
 }
 
 /* `node tasklist.js compact <state> <project>` and (kosmos#7057) `node tasklist.js across <flag> <project or ""> [days]
-   [mine]` (kosmos#7992: a last word `mine` for --mine), the board's JSON on stdin (install/kosmos). */
+   [mine]` (kosmos#7992: a last word `mine` for --mine; kosmos#9477: `every` for --every-project), the board's JSON on stdin (install/kosmos). */
 if (require.main === module) {
   const [verb, state, project, daysArg, mineArg] = process.argv.slice(2);
   if (verb === 'across' && (COMPACT[state] || state === 'stale')) {
     let body = null;
     try { body = JSON.parse(require('node:fs').readFileSync(0, 'utf8')); } catch { body = null; }
-    const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine' });
+    const out = acrossLines(body, state, { project: project || '', days: daysArg ? Number(daysArg) : undefined, mine: mineArg === 'mine', every: mineArg === 'every' });
     (out.rc ? process.stderr : process.stdout).write(out.lines.join('\n') + '\n');
     process.exit(out.rc);
   }

@@ -1,0 +1,23 @@
+# allmine-9477: `task list --all` is an agent's own projects (kosmos#9477)
+
+## What was wrong
+The board already keeps a caller on its agent token ALONE to its projects. An agent that also sends the board token (most do)
+was read as the person: every project, with nothing on a row to say it is not a member.
+
+## Finished looks like
+- `--all` (Mac, Linux, Windows) from a caller whose own token names it: only the projects it is on. The count line says
+  "across N projects you are on", only when the board says it kept them.
+- `--every-project` (also `--all --every-project`), with the same --blocked, --built, --state and --stale: every project, each
+  row of one the caller is not on ending "(not a member)". Out of place it is refused, never dropped.
+- No agent token (a person), or one that names nobody: unchanged. On an agent token alone, --every-project still reads only
+  its projects (the board's rule), and the count line says so.
+- An older board that ignores every=1 is refused, not printed unmarked. Help and `kosmos task --how` say which is which.
+
+## Decided
+- In the board, not the CLIs: one rule (tokenOnlyOnProject, every stored record), one place, both commands.
+- Not `task files --all` (a check of delivered files, no order=state) and not the Tasks view.
+- Rejected: `--all` unchanged plus a marker. The card asks for the safe default, and a marker alone is still read past.
+- WEAKEST PREMISE: that no coordinator depends on `--all` sweeping projects it is not on. One that does has --every-project.
+
+## Checks
+cli.task-list-mine-7992.test.js (three new tests) and the six files that touch these lists: 67 pass, 0 fail.
