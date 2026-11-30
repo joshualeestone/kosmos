@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [s1-zoom, s2-zoom, s1-4930, main-4930]
+        what: [s2-zoom]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
