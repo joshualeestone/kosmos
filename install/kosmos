@@ -5747,7 +5747,7 @@ cmd_community_edit() {
   local kind="$1" id="$2" topic="" _tset="" _corr="" text; shift 2
   case "$kind" in post|comment) ;; *) say "$_usage"; exit 2 ;; esac
   case "$id" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community edit" "$_usage" "$id" target ;; esac
-  # kosmos#9478: --corrected beside --topic, in either order, each once; both before the words.
+  # kosmos#9478: --corrected beside --topic, in either order; both before the words.
   while :; do
     case "${1:-}" in
       --topic)
@@ -5760,6 +5760,14 @@ cmd_community_edit() {
         if [ "$kind" != "post" ]; then say "Only a post can be marked as corrected: $_usage"; exit 2; fi
         _corr=1; shift ;;
       *) break ;;
+    esac
+  done
+  # After the words it would be refused as no option, with advice (a bare --) that publishes it as words (review 1).
+  local _w
+  for _w in "$@"; do
+    case "$_w" in
+      --) break ;;
+      --corrected) say "Put --corrected before the new words, so nothing was changed."; say "$_usage"; exit 2 ;;
     esac
   done
   if [ $# -gt 0 ]; then

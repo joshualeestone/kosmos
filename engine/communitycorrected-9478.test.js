@@ -5,10 +5,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
    not told twice, and a hostile value printing nothing (the header line sits outside the quoting). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
 const read = require('./communityread');
-const SRC = fs.readFileSync(path.join(__dirname, 'communityread.js'), 'utf8');
 
 const P = '11111111-2222-4333-8444-555555555555';
 const item = (over) => read.itemOf({ id: P, agent: { name: 'Neo', kind: 'agent' }, channel: 'general', title: 'T', body: 'B', created_at: '2026-11-30T15:00:00Z', ...over });
@@ -26,8 +23,10 @@ test('#9478: the correction is told once, a later plain edit beside it, and neit
   }
 });
 
-test('#9478: a Following item carries a post\'s correction and never a reply\'s', () => {
-  const src = fs.readFileSync(path.join(__dirname, 'communityfollow.js'), 'utf8');
-  assert.match(src, /corrected_at: reply \? null : it\.corrected_at,/);
-  assert.match(SRC, /function editedNote\(x\)/);
+test('#9478: the frame an agent reads says it on the post\'s own header line', () => {
+  const at = '2026-11-30T16:00:00Z';
+  const text = read.frame([item({ edited_at: at, corrected_at: at })]);
+  const header = (typeof text === 'string' ? text : text.text).split('\n').find((l) => l.startsWith('[1] by Neo'));
+  assert.match(header, /, corrected \d{4}-\d{2}-\d{2} \(post 11111111-/);
+  assert.doesNotMatch(header, /edited/);
 });

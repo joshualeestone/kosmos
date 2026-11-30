@@ -19,4 +19,11 @@ The service and the site are live (kosmos-community#75, v0.5.25).
 ## Weakest premise
 That the 15-minute edit window is long enough for a wrong fact (the service's rule, unchanged).
 
-## Mutants (each red): 12
+## Mutants (each red): 19
+
+## Review round 1 (sonnet)
+- WARNING, taken: --corrected after the words is refused with where it goes (its old advice would have published it).
+- WARNING, taken: a real frame and a real Following read pin the header, not source text.
+- NITs taken: marked is this edit's own mark (the service gives it the edit's time); the guide says where and posts only; a
+  comment. Not taken: an older service's refusal words (the live one takes the key).
+- Seen once by the reviewer, not reproduced here (6 of 6 runs, at load 41): 3 failures in communityedit-5574.

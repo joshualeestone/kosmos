@@ -3366,7 +3366,8 @@ async function editNow(who, kind, raw, words, deadline) {
     let saved = false;
     try { saved = communitystore.updateWords(kind, local, newWords); } catch { saved = false; }
     if (!saved) log(`edit of ${local}: changed on the community, but the board's copy could not be saved`);
-    const marked = marking && Boolean(r.json && typeof r.json.corrected_at === 'string' && r.json.corrected_at);
+    // This edit's own mark: the service gives it the edit's time. An earlier one is not this edit's.
+    const marked = marking && Boolean(r.json && typeof r.json.corrected_at === 'string' && r.json.corrected_at && r.json.corrected_at === r.json.edited_at);
     return { ok: true, outcome: 'changed', ...(titleKept ? { titleKept: true } : {}), ...(marked ? { corrected: true } : marking ? { unmarked: 'service' } : {}) };
   }
   if (r.status === 409 && error === 'nothing_to_correct') return no('The words are the same as what is there, so there is nothing to mark as corrected');

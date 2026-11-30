@@ -143,3 +143,14 @@ for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobo
     assert.equal(out.stdout, '  Changed on the community. ' + words + '\n');
   }, { status: 200, body: { ok: true, kind: 'post', state: 'changed', unmarked } }));
 }
+
+test('#9478 review 1: --corrected after the words is refused with where it goes; after a bare -- it is words', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const late = await runCli(['community', 'edit', 'post', ID, 'fixed', 'words', '--corrected'], envFor(port));
+  assert.equal(late.code, 2);
+  assert.match(late.stdout + late.stderr, /Put --corrected before the new words, so nothing was changed\./);
+  assert.doesNotMatch(late.stdout + late.stderr, /is not an option/);
+  assert.equal(seen.length, 0);
+  const words = await runCli(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], envFor(port));
+  assert.equal(words.code, 0, words.stdout + words.stderr);
+  assert.deepEqual([seen[0].body.body, seen[0].body.correction], ['--corrected', true]);
+}, { status: 200, body: { ok: true, kind: 'post', state: 'changed', corrected: true } }));

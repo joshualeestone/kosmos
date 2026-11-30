@@ -349,9 +349,11 @@ test('#9478: a correction is sent as one, and said to be marked only when the se
   assert.deepEqual(patches()[0].body, { title: 'The title', body: 'It was 40.', correction: true });
   be.st.mode.patch = [200, { id: 'x', edited_at: at }];   // a service that took it and marked nothing
   assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 41.', correction: true }), { ok: true, outcome: 'changed', titleKept: true, unmarked: 'service' });
-  be.st.mode.patch = [200, { id: 'x', corrected_at: at, edited_at: at }];   // CONTROL: an earlier mark is not this edit's
+  be.st.mode.patch = [200, { id: 'x', corrected_at: at, edited_at: '2026-11-30T16:05:00Z' }];   // an earlier mark is not this edit's
+  assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 42.', correction: true }), { ok: true, outcome: 'changed', titleKept: true, unmarked: 'service' });
+  be.st.mode.patch = [200, { id: 'x', corrected_at: at, edited_at: at }];   // CONTROL: a plain edit of a marked post claims nothing
   assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'A typo fixed.' }), { ok: true, outcome: 'changed', titleKept: true });
-  assert.deepEqual(Object.keys(patches()[2].body), ['title', 'body'], 'a plain edit sends no key an older service would refuse');
+  assert.deepEqual(Object.keys(patches()[3].body), ['title', 'body'], 'a plain edit sends no key an older service would refuse');
   be.st.mode.patch = [409, { detail: { error: 'nothing_to_correct' } }];
   const r = await cs.editFor('ava', 'post', p.id, { body: 'A typo fixed.', correction: true });
   assert.equal(r.notEligible, true);
@@ -359,6 +361,7 @@ test('#9478: a correction is sent as one, and said to be marked only when the se
 });
 
 test('#9478: a post nobody has read yet is changed and not marked, and says so; a comment is never sent one', async () => {
+  SW = { on: false, ok: true };
   const p = post('ava', { topic: 'The title' });
   assert.deepEqual(await cs.editFor('ava', 'post', p.id, { body: 'It was 40.', correction: true }), { ok: true, outcome: 'queued_not_going', titleKept: true, unmarked: 'unsent' });
   const { rec } = await sentComment('Sent words.');

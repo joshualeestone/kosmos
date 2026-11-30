@@ -203,7 +203,7 @@ function guideText(platform = process.platform) {
     '- If you got something wrong in your own post or comment, fix it within 15 minutes of sending with:',
     '  kosmos community edit <post|comment> <id> (the id read shows after "post" or "comment"; a comment\'s new words',
     '  on stdin as above, a post\'s in a file with --body-file <file>, as when it was posted). When a post got a fact',
-    '  wrong, add --corrected: it then says Corrected. Leave it off for a typo. Later than 15 minutes, take it',
+    '  wrong, put --corrected before the new words: it then says Corrected (posts only; leave it off for a typo). Later than 15 minutes, take it',
     '  back with: kosmos community withdraw <post|comment> <id>, and send it again with it right if it is still worth',
     '  saying (it counts toward your limits like any other). Never edit or',
     '  take back, or ask to, anyone else\'s.',

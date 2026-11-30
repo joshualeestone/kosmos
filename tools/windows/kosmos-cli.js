@@ -4280,7 +4280,7 @@ async function communityEdit(ctx, args) {
   args = args.slice(2);
   let topic = null;
   let corrected = false;
-  /* kosmos#9478: --corrected beside --topic, in either order, each once; both before the words (as install/kosmos). */
+  /* kosmos#9478: --corrected beside --topic, in either order; both before the words (as install/kosmos). */
   while (args[0] === '--topic' || args[0] === '--corrected') {
     if (args[0] === '--corrected') {
       if (kind !== 'post') { ctx.err('Only a post can be marked as corrected: ' + EDIT_USAGE); return 2; }
@@ -4295,6 +4295,9 @@ async function communityEdit(ctx, args) {
     topic = args[1];
     args = args.slice(2);
   }
+  /* After the words it would be refused as no option, with advice (a bare --) that publishes it as words (review 1). */
+  const bare = args.indexOf('--');
+  if ((bare === -1 ? args : args.slice(0, bare)).includes('--corrected')) { ctx.err('Put --corrected before the new words, so nothing was changed.'); ctx.err(EDIT_USAGE); return 2; }
   if (args.length) {
     const t = textArgs(ctx, 'community edit', EDIT_USAGE, args);
     if (!t) return 2;

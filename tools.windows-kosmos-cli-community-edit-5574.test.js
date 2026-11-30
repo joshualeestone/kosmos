@@ -97,3 +97,14 @@ test('#9478: --corrected, as on the Mac', async () => {
     assert.deepEqual(h.lines.out, ['Changed on the community. ' + words]);
   }
 });
+
+test('#9478 review 1: --corrected after the words is refused with where it goes, as on the Mac; after a bare -- it is words', async () => {
+  const late = harness();
+  assert.equal(await cli.main(['community', 'edit', 'post', ID, 'fixed', 'words', '--corrected'], late.io), 2);
+  assert.match(late.all(), /Put --corrected before the new words, so nothing was changed\./);
+  assert.doesNotMatch(late.all(), /is not an option/);
+  assert.equal(late.sent.length, 0);
+  const words = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed', corrected: true }] });
+  assert.equal(await cli.main(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], words.io), 0, words.all());
+  assert.deepEqual([words.sent[0].body.body, words.sent[0].body.correction], ['--corrected', true]);
+});
