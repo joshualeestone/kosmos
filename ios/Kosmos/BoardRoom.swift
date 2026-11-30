@@ -1171,7 +1171,7 @@ extension Board {
         guard let list = v as? [Any] else { return [] }
         var out: [String] = []
         for x in list {
-            guard let s = x as? String, s.range(of: "^m[0-9]+$", options: .regularExpression) != nil, s != replyTo, !out.contains(s) else { continue }
+            guard let s = x as? String, s.range(of: "^m[0-9]+\\z", options: .regularExpression) != nil, s != replyTo, !out.contains(s) else { continue }
             out.append(s)
         }
         return out

@@ -1789,15 +1789,15 @@ struct RoomBubble: View {
                 Button("Reply", action: reply)
             }
             Button("Copy") { UIPasteboard.general.string = Board.roomWords(row) }   // kosmos#7419 review 3: the words shown, as the sheet
+            if replied != nil {
+                Button(Board.replyJumpAction, action: jump)
+            }
             // kosmos#9424 review 1: each other post a combined reply answers is its own action, as the page's buttons are.
             ForEach(alsoReplied, id: \.id) { other in
                 // Review 2: with the gist, so two posts by one sender are told apart; the person's own is "your post".
                 let who = nameOf(other)
                 let gist = Board.replyGist(other, shownName: who)
                 Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }
-            }
-            if replied != nil {
-                Button(Board.replyJumpAction, action: jump)
             }
             // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays. Also
             // where only the other answered posts are loaded: their do-nothing default took it (kosmos#9424 review 3).
@@ -1855,6 +1855,10 @@ struct RoomBubble: View {
                 .accessibilityRepresentation { Text(Board.replyJumpLabel(who: nameOf(replied), gist: gist)) }
             } else if row.replyTo != nil && roomComplete {
                 Text(mayBeArchived ? Board.Archive.originalMayBe : "Original message unavailable").font(.footnote).foregroundColor(Palette.tertiary)
+            } else if row.replyTo != nil && !row.alsoAnswers.isEmpty {
+                // kosmos#9424 review 4: the first one is on a page not read yet. A reply to one post says nothing then, but
+                // "Also answers" needs a first: the page's words.
+                Text("Original message is further back").font(.footnote).foregroundColor(Palette.tertiary)
             }
             // kosmos#9424: the page's "Also answers" line, then each loaded one as the same kind of jump, and the rest counted.
             if let also = Board.alsoAnswersWords(loaded: alsoReplied.count, away: alsoAway) {

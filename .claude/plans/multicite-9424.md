@@ -49,4 +49,9 @@ without a colon when none is loaded matches the page (pinned); `em` vs `rem` on 
   Both strip `.msg-alsoans`; the browser check compares what is spoken with a plain reply's, web.voice-4409 pins it.
 - MINOR: "Open chat" is kept where only the others are loaded. MINOR: the VoiceOver wiring is pinned from source in the
   room suite. MINOR: the check covers the extra button's label, the jump handler's selector and the none-loaded arm.
-- NIT: the UI test names Eli's words; the proof is redone. `alsoLoaded` typed and `rest` split (type-check insurance).
+- NIT: the UI test names Eli's words; the proof is redone after the final validation. `alsoLoaded` typed and `rest` split (type-check insurance).
+
+## Review round 4 (21:10 CST, at 4927fed524): 0 BLOCKER, 0 MAJOR (converged); 3 MINOR, 3 NIT, all fixed
+- The phone says "Original message is further back" when a combined reply's first answer is on a page not read yet.
+- The check covers Copy's fallback and the reply right under its first answer. VoiceOver lists the first jump first.
+- The phone's id pattern ends at \z, as JavaScript's $ does.
