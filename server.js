@@ -6311,7 +6311,7 @@ const REMOTE_STEP_UP_RECENT_SIGNIN = Object.freeze({
    (engine/stepup.js CAPABILITY), and never for a time-bounded route, which still needs a recent full sign-in. */
 const REMOTE_STEP_UP_HERE = Object.freeze({
   code: 'remote_step_up',
-  error: 'From another computer this needs your second step: the code from your authenticator app, or a text. Try again, and enter it when asked.',
+  error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
   stepUpHere: true,
 });
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
@@ -14350,7 +14350,7 @@ const server = http.createServer(async (req, res) => {
      itself, on its own origin, through the gate: never an agent's token, a script, another computer's page, or a person
      at this computer (who is not asked). */
   if ((pathname === '/api/remote/step-up/start' || pathname === '/api/remote/step-up/verify') && req.method === 'POST') {
-    readBody(req)
+    readBody(req, 4096)
       .then(async (buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
@@ -14361,8 +14361,8 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const said = remote.connectorCapabilities();
-        const deps = { macRequest: remote.macRequest };
-        const got = !said.has(stepup.CAPABILITY) ? { ok: false, because: 'Update Kosmos on that computer first: the Kosmos+ it runs cannot check a code here yet.', over: true }
+        const deps = { macRequest: (...a) => remote.macRequest(...a) };
+        const got = !said.has(stepup.CAPABILITY) ? { ok: false, because: stepup.UPDATE, over: true }
           : pathname.endsWith('/start') ? await stepup.start(req.headers, { ...deps, again: body.again === true })
             : await stepup.verify(req.headers, body.code, deps);
         if (got.cookie && !res.headersSent) res.setHeader('set-cookie', got.cookie);
