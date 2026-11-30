@@ -9,7 +9,8 @@
  *   4. when it changes web/, the page tests (web*.test.js) that start nothing, except the slow ones (WEB_SLOW).
  *
  *   node tools/pre-pr-tests.js            print the test files, one a line (stderr says why each group was chosen)
- *   node tools/pre-pr-tests.js --shell    print the guards that are shell scripts, one a line
+ *   node tools/pre-pr-tests.js --shell    print the shell guards and changed shell tests, one a line
+ *   node tools/pre-pr-tests.js --parse    print the changed shell scripts, for bash -n
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,10 +28,10 @@ function git(root, args) { return cp.execFileSync('git', ['-C', root, ...args], 
 /** The guard list: one repository path a line; a # starts a comment. */
 function guards(text) { return text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean); }
 
-/** Files the branch differs in from its base, committed or not, that still exist. */
+/** Files the branch differs in from its base, committed or not; a deleted or renamed-away one too, whose tests may break. */
 function changedFiles(root) {
   const base = git(root, ['merge-base', 'origin/main', 'HEAD']).trim();
-  const out = git(root, ['diff', '--name-only', '-z', '--diff-filter=d', base]) + git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
+  const out = git(root, ['diff', '--name-only', '-z', '--no-renames', base]) + git(root, ['ls-files', '-z', '--others', '--exclude-standard']);
   return [...new Set(out.split('\0').filter(Boolean))];
 }
 
@@ -51,9 +52,11 @@ function choose({ changed, tests, guardList, read }) {
   notes.push('changed test files: ' + own.length);
   for (const file of changed) {
     const name = moduleName(file);
-    if (!name) continue;
-    const named = tests.filter((t) => path.basename(t).split(/[.-]/).includes(name));
-    const needle = new RegExp('require\\([^)]*/' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:\\.js)?[\'"]\\)');
+    if (!name) { if (/\.(js|sh|ps1)$|^(install|bin)\//.test(file) && !all.has(file)) notes.push(file + ': left to CI'); continue; }
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const byName = new RegExp('(?:^|[.-])' + esc + '(?:[.-]|$)');
+    const named = tests.filter((t) => byName.test(path.basename(t)));
+    const needle = new RegExp('require\\([^)]*/' + esc + '(?:\\.js)?[\'"]\\)');
     const requirers = file.endsWith('.js') ? tests.filter((t) => needle.test(read(t))) : [];
     const use = requirers.length <= MAX_REQUIRERS ? requirers : [];
     for (const t of [...named, ...use]) picked.add(t);
@@ -67,15 +70,22 @@ function choose({ changed, tests, guardList, read }) {
   return { files: [...picked].sort(), notes };
 }
 
+/** The shell guards, and the tools/test-*.sh the branch changed that test:shell runs (a new one it does not is not run). */
+function shellTests(changed, guardList, testShell) {
+  const own = changed.filter((f) => /^tools\/test-[^/]+\.sh$/.test(f) && (' ' + testShell + ' ').includes(' ' + f + ' '));
+  return [...new Set([...guardList.filter((f) => f.endsWith('.sh')), ...own])];
+}
+
 function allTests(root) { return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '*.test.js']).split('\0').filter((f) => f && fs.existsSync(path.join(root, f))); }
 
 function main() {
   const guardList = guards(fs.readFileSync(GUARDS, 'utf8'));
-  if (process.argv[2] === '--shell') { process.stdout.write(guardList.filter((f) => f.endsWith('.sh')).map((f) => f + '\n').join('')); return; }
+  if (process.argv[2] === '--shell') { process.stdout.write(shellTests(changedFiles(ROOT), guardList, JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts['test:shell']).map((f) => f + '\n').join('')); return; }
+  if (process.argv[2] === '--parse') { process.stdout.write(changedFiles(ROOT).filter((f) => f.endsWith('.sh') && fs.existsSync(path.join(ROOT, f))).map((f) => f + '\n').join('')); return; }
   const r = choose({ changed: changedFiles(ROOT), tests: allTests(ROOT), guardList, read: (f) => fs.readFileSync(path.join(ROOT, f), 'utf8') });
   for (const n of r.notes) console.error('pre-pr: ' + n);
   process.stdout.write(r.files.join('\n') + '\n');
 }
 
-module.exports = { guards, moduleName, choose, changedFiles, allTests, MAX_REQUIRERS };
+module.exports = { shellTests, guards, moduleName, choose, changedFiles, allTests, MAX_REQUIRERS };
 if (require.main === module) main();
