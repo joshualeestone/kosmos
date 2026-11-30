@@ -9190,8 +9190,9 @@ cmd_agent() {
         || { say "Kosmos could not find its own runtime to print this."; exit 1; }
       exit 0 ;;
     ''|help|-h|--help)
-      say "Usage: kosmos agent <list|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>"
+      say "Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>"
       say "  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why"
+      say "  kosmos agent check [--wait <seconds>]           ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 120 s unless told, 10 to 600)"
       say "  kosmos agent create \"<name>\" <role> [\"<why>\"]   make an agent for the person, after they confirm"
       say "  kosmos agent create \"<name>\" --new-role \"<label>\" --from <file> [\"<why>\"]"
       say "                                                  make one with a role you wrote, when none fits"
@@ -9328,6 +9329,18 @@ cmd_agent() {
       # Review 5: a word after the last one read (`create N worker why --model opus`) was silently dropped.
       _no_more_words "agent create" "$_max" "Usage: kosmos agent create \"<name>\" <role> [\"<why>\"]   (or --new-role \"<label>\" --from <file> [\"<why>\"])" "$@" ;;
     list) _no_more_words "agent list" 0 "Usage: kosmos agent list" "$@" ;;
+    check)
+      # kosmos#9496. The range is engine/answercheck.js waitSeconds's; the node that reads the answer asks it.
+      local KOSMOS_CHECK_USAGE='Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 120 when not given)' _ckwait=""
+      case "${1:-}" in
+        --wait) [ -n "${2:-}" ] || { say "$KOSMOS_CHECK_USAGE"; exit 2; }; _ckwait="$2"; shift 2 ;;
+        --wait=*) _ckwait="${1#--wait=}"; [ -n "$_ckwait" ] || { say "$KOSMOS_CHECK_USAGE"; exit 2; }; shift ;;
+      esac
+      _no_more_words "agent check" 0 "$KOSMOS_CHECK_USAGE" "$@"
+      case "${_ckwait:-120}" in *[!0123456789]*|?????*) say "$KOSMOS_CHECK_USAGE"; exit 2 ;; esac
+      _ckwait=$((10#${_ckwait:-120}))
+      if [ "$_ckwait" -lt 10 ] || [ "$_ckwait" -gt 600 ]; then say "$KOSMOS_CHECK_USAGE"; exit 2; fi
+      set -- "$_ckwait" ;;
     roles)
       case "${1:-}" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "agent roles" "Usage: kosmos agent roles [<word>]" "$1" target ;; esac
       _no_more_words "agent roles" 1 "Usage: kosmos agent roles [<word>]" "$@" ;;
@@ -9336,7 +9349,7 @@ cmd_agent() {
       # A role is reused by its file, so an existing one is never replaced (a second role with the same short name).
       if [ "${1:-}" = "--to" ] && [ -e "$2" ]; then say "$2 already exists, and it may hold another role. Pick another name, or move it first."; exit 2; fi ;;
     *)
-      _unknown_sub agent "$sub" ", " list create roles role-draft instructions-add move restart model remove delete-leftovers
+      _unknown_sub agent "$sub" ", " list check create roles role-draft instructions-add move restart model remove delete-leftovers
       _kosmos_agent_list_hint "$sub"
       exit 2 ;;
   esac
@@ -9348,6 +9361,7 @@ cmd_agent() {
       restart) say_not_up "nothing can be restarted" ;;
       model) say_not_up "it cannot read or change a model" ;;
       list) say_not_up "it cannot list the agents" ;;
+      check) say_not_up "no agent can be asked" ;;
       *) say_not_up "an agent cannot be made" ;;
     esac
     exit 1
@@ -9371,6 +9385,43 @@ cmd_agent() {
       printf '%s' "$body" | CL_MOD="$(kosmos_engine_module clilists)" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(1)}if(!j||!Array.isArray(j.agents))process.exit(1);const r=require(process.env.CL_MOD).agentLines(j.agents,j.partial===true);console.log(r.lines.join("\n"));process.exitCode=r.code})' \
         || { say "Kosmos gave an answer we could not read when listing the agents."; exit 1; }
       ;;
+    check)
+      # kosmos#9496: the board asks every other running agent, and this reads what happened every 3 s until all have
+      # answered (or cannot) or the wait is over. engine/answercheck.js has the words and the exit code, for both CLIs.
+      local _ckid _ckpane _ckend _ckerr _ckout=""
+      _ckpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+      body=$(printf '{"from_pane":"%s"}' "$_ckpane" | kosmos_curl "$_bt" "$_rtok" -sS -m 25 -X POST "$URL/api/agents/check" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+      if [ "$rc" -eq 28 ]; then say "Kosmos was slow to answer. The check may have started: wait a minute before trying again."; exit 1; fi
+      if [ "$rc" -ne 0 ]; then say_unreached "start the check" "$rc"; exit 1; fi
+      _ckid=$(printf '%s' "$body" | sed -n 's/.*"id":"\(c[0123456789]*\)".*/\1/p')
+      if [ -z "$_ckid" ]; then
+        _ckerr=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+        say "Kosmos did not start the check: ${_ckerr:-it did not say why}."
+        token_refused_hint "$_rtok" "$body"
+        exit 1
+      fi
+      say "Asked $(printf '%s' "$body" | sed -n 's/.*"asked":\([0123456789]*\).*/\1/p') running agents to answer; waiting up to $1 s."
+      _ckend=$(( $(date +%s) + $1 ))
+      while :; do
+        sleep 3
+        rc=0
+        body=$(printf '{"id":"%s","from_pane":"%s"}' "$_ckid" "$_ckpane" | kosmos_curl "$_bt" "$_rtok" -sS -m 15 -X POST "$URL/api/agents/check/status" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
+        case "$body" in
+          '{"ok":true,'*) [ "$rc" -ne 0 ] || _ckout="$body" ;;
+          '{"error":'*)
+            if [ "$rc" -eq 0 ] && [ -z "$_ckout" ]; then
+              _ckerr=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
+              say "Kosmos could not read the check: ${_ckerr:-it did not say why}."; exit 1
+            fi ;;
+        esac
+        case "$_ckout" in *'"done":true'*) break ;; esac
+        [ "$(date +%s)" -lt "$_ckend" ] || break
+      done
+      if [ -z "$_ckout" ]; then say "Kosmos did not answer while waiting, so who answered is not known."; exit 1; fi
+      local _ckrc=0
+      printf '%s' "$_ckout" | AC_MOD="$(kosmos_engine_module answercheck)" AC_WAIT="$1" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j;try{j=JSON.parse(s)}catch{process.exit(3)}if(!j||!Array.isArray(j.agents))process.exit(3);const r=require(process.env.AC_MOD).lines(j.agents,process.env.AC_WAIT);console.log(r.lines.join("\n"));process.exitCode=r.code})' || _ckrc=$?
+      [ "$_ckrc" -le 1 ] || { say "Kosmos gave an answer we could not read when checking the agents."; exit 1; }
+      exit "$_ckrc" ;;
     roles)
       # ?catalogue=1: listing the roles asks for the downloaded ready-made ones too, as the picker does (#4632).
       # -m 25: the board may be downloading (up to 8 s, 16 s when it retries past the caches).
