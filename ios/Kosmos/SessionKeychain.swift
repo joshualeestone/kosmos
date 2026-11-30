@@ -171,6 +171,7 @@ enum FreshInstall {
     static func run() -> Bool {
         let got = check(.standard, preferencesFile: preferencesFileExists(),
                         items: [SessionKeychain.live, SessionKeychain.macSession].map { s in (held: { s.held() }, delete: { s.delete() }) })
+        NSLog("[Install] %@", String(describing: got))   // kosmos#9471: says on a device which arm ran
         return got == .existing || got == .cleared
     }
 

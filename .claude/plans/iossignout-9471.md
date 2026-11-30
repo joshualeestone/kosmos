@@ -1,4 +1,4 @@
-# iossignout-9471: a reinstalled iPhone app starts signed out; Sign out is one tap from Settings
+# iossignout-9471: a reinstalled iPhone app starts signed out; Settings has a Sign out row
 
 Card: kosmos#9471 (Josh 2026-11-30). iOS keeps keychain items after an app is deleted, so a reinstall opened signed in.
 
@@ -28,3 +28,20 @@ process, and by its next launch other preferences exist, so it opens signed in. 
 - WARNING, taken: the app init's order and the two items are read from the source (ios.fresh-install-9471.test.js); the
   status mapping is a tested function; the UI check reads the end of the list.
 - NITs taken: the comments and this plan's unregister reason.
+
+## Measured on a throwaway simulator (iOS 26.5, 2026-11-30 09:0x; a seed hook in throwaway copies, not in the branch)
+| | session after |
+|---|---|
+| main, reinstalled (control) | still there: the bug |
+| this branch over main (an update), twice | still there |
+| this branch, reinstalled (two times) | gone |
+| this branch, the launch after a sign-in | still there |
+So no preferences file exists at a fresh install's first init there. Not measured: a real phone, and the Mac session's
+deletion in the app (the seeded one was not valid, so the app dropped it itself; the logic tests cover it).
+
+## Review round 2 (sonnet)
+- WARNING (is the preferences file absent at init?): measured above on the simulator. On a phone, TestFlight is the check, and
+  a wrong answer there is today's behaviour, not a sign-out. The outcome is logged ([Install]).
+- WARNING, not taken: a build whose keychain always errors (unsigned) never runs the one-time sort reset. Such a build has no
+  saved sort to forget, and running it would write the mark that a locked launch must not.
+- NITs: the plan's title; the UI check sees the screen's end, not the hierarchy.
