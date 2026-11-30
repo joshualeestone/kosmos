@@ -57,6 +57,28 @@ test('kosmos#9422 CONTROL: a Stop that lands leaves no mark, and the next prompt
   assert.equal(told(await run('UserPromptSubmit', dir)), null);
 });
 
+test('kosmos#9422: a later Stop that lands clears an earlier lost one\'s mark, and so does a new session', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await run('Stop', dir, [LOSS(), LOSS()]);
+  assert.ok(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), 'premise: a mark was left');
+  await run('Stop', dir);
+  assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), false, 'a newer turn end landed and the old mark stayed');
+  await run('Stop', dir, [LOSS(), LOSS()]);
+  await run('SessionStart', dir);
+  assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), false, 'a new session would be told the last one\'s loss');
+});
+
+test('kosmos#9422: the supervisor\'s in-process idle (noRetry) leaves no mark: its runners never run a prompt here', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  await hook.main({
+    input: evt('Stop'), env: ENV, uid: -1, url: 'http://127.0.0.1:1', boardToken: BOARD, platform: 'win32', ppid: 4242,
+    throttleDir: dir, now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {}, noRetry: true,
+    proveBoard: async () => true, fetchImpl: async () => LOSS(),
+  });
+  assert.ok(fs.existsSync(path.join(dir, 'turn-end-failures.log')), 'premise: the loss was noted');
+  assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), false);
+});
+
 test('kosmos#9422: the Mac hook and the Windows hook say the same sentence', () => {
   const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh'), 'utf8');
   const m = /"\$\(json_text "(Your last report to the board, at the end of a turn, did not reach it \()\$\{_lost:-no reason was given\}(\)\. [^"]*)"\)"/.exec(sh);

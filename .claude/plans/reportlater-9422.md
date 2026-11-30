@@ -32,6 +32,13 @@ Mac hook and Windows hook alike; told once (the mark is removed when told).
 - Mac: the two new files, report-hook-turnend-7977, turnend-8230, kosmos-report-hook, away-8548, awaydigest-8548,
   fixture-discipline, engine.reachable (124) and tools/test-report-hook-loud.sh pass.
 
+- Review round 1: the Mac mark is written only while that Stop is still the pane's latest event, and cleared at each
+  Stop, SessionStart and SessionEnd (both hooks), so it is never told after a newer report or to the next session;
+  the Windows supervisor's in-process idle (noRetry) writes no mark (its runners never run a prompt through the hook);
+  a Windows mark that cannot be removed is still told, as on the Mac. The Windows test is in tools/windows-tests.js ALSO,
+  so the Windows CI job runs it. New arms: busy (marked at once), a later Stop clears, no TMUX_PANE (no mark), a hostile
+  reason (one valid object, sentence whole; dropping json_text turns it red), a new session clears, noRetry (no mark).
+
 ## Weakest premise
 That the next prompt comes soon enough to matter. An agent that is idle for hours is told only when it next works;
 the card's other ask (show "not reporting" on its card from the board's side) is still open for that case.

@@ -674,6 +674,11 @@ async function main(io) {
 
   const evt = parseInput(o.input);
   const event = field(evt, 'hook_event_name');
+  // kosmos#9422: a lost turn-end mark is the session's latest turn end only: a newer Stop (before it sends) and a session
+  // that starts or ends clear it, so it is never told after a newer report, nor to the next session on this key.
+  if (event === 'Stop' || event === 'SessionStart' || event === 'SessionEnd') {
+    try { fs.unlinkSync(lostMarkFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
+  }
   if (!event) return 0;
 
   /* kosmos#8406: the Windows twin of the bash hook's #4671 kill guard, first, before anything is sent. Exit 2 refuses

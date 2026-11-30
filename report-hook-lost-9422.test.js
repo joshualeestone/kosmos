@@ -39,7 +39,6 @@ function hook(event, extra = {}) {
 }
 function setup(mode) { fs.writeFileSync(LOG, ''); fs.writeFileSync(MODE, mode); fs.rmSync(NOTE, { force: true }); }
 const idle = () => fs.readFileSync(LOG, 'utf8').split('\n').filter((l) => l.startsWith('report|idle|'));
-const note = () => (fs.existsSync(NOTE) ? fs.readFileSync(NOTE, 'utf8') : null);
 /* Waits for n idle calls (at most 8 s), then 2.5 s more: past the 1.5 s retry delay with room for a loaded machine, so a
    retry that should not happen has had time to. */
 function settle(n) { for (let i = 0; i < 160 && idle().length < n; i++) sleepMs(50); sleepMs(2500); }
@@ -81,6 +80,39 @@ test('a deliberate keep ("did not overwrite") is not a loss: no mark', () => {
   fs.rmSync(LOST, { force: true });
   setup('2 waiting 0'); hook('Stop'); settle(1);
   assert.equal(fs.existsSync(LOST), false);
+});
+
+test('a board too busy to answer marks it at once (not retried), and the next prompt tells it', () => {
+  fs.rmSync(LOST, { force: true });
+  setup('1 busy 0'); hook('Stop'); settle(1);
+  const h = told(prompt());
+  assert.ok(h && /too busy/.test(h.additionalContext), JSON.stringify(h));
+});
+
+test('a later Stop clears an earlier lost one\'s mark', () => {
+  fs.rmSync(LOST, { force: true });
+  setup('2 unsaved 0'); hook('Stop'); settle(2);
+  assert.ok(fs.existsSync(LOST), 'premise: a mark was left');
+  setup('0 unreached 0'); hook('Stop'); settle(1);
+  assert.equal(fs.existsSync(LOST), false, 'a newer turn end and the old mark stayed');
+});
+
+test('a session with no TMUX_PANE (the person\'s own Claude) never gets a mark', () => {
+  const nopane = path.join(SB, 'kosmos-report-throttle', 'nopane.reportlost');
+  fs.rmSync(nopane, { force: true });
+  setup('2 unsaved 0'); hook('Stop', { TMUX_PANE: null }); settle(1);
+  assert.equal(fs.existsSync(nopane), false);
+});
+
+test('a reason with quotes, backslashes, a tab and a cut multibyte character still gives one valid object, the sentence whole', () => {
+  fs.mkdirSync(path.dirname(LOST), { recursive: true });
+  fs.writeFileSync(LOST, Buffer.concat([Buffer.from('idle not delivered: refused "x" \\ \t '), Buffer.from('é'.repeat(140)).subarray(0, 280)]));
+  const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: '/w/a' }),
+    encoding: 'utf8', timeout: 20000, env: { ...process.env, ...ENV, LANG: 'en_US.UTF-8', LC_ALL: 'en_US.UTF-8' } });
+  const h = told(r.stdout);
+  assert.ok(h, 'no valid object: ' + r.stdout);
+  assert.match(h.additionalContext, /refused "x" \\/);
+  assert.match(h.additionalContext, /If this keeps happening, tell your person\.$/);
 });
 
 test.after(() => { try { fs.rmSync(SB, { recursive: true, force: true }); } catch { /* best effort */ } });
