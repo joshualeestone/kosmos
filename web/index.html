@@ -85900,6 +85900,7 @@ async function pjPostSend(attachment) {
     // beat the press-time scroll event's frame: that event then reads the shrunk room, marks the reader off the floor
     // (__wasOnFloor), and the resize rescue leaves them there, 50 px short with the failed pill below the fold. Read
     // first, the pin here lands before that event, which then reads the floor.
+    // (kosmos#9474: holdFloorOnResize now judges that event by the height the room had; reading first stays, it costs nothing.)
     const wasOnFloor = PJ_CURRENT === sentProject && onFloor();
     verdict(line);
     notKept(because, unsure, wasOnFloor);

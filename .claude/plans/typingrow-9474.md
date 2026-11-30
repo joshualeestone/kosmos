@@ -16,3 +16,10 @@ Card: https://github.com/joshualeestone/kosmos/issues/9474 (Josh 11-30 09:11 CST
 - `web.resize-floor.test.js`: the race (red on main's page), and two controls. `render-dm-sendjump-4639` J8: the real page.
 - The room's list uses the same function, so it gets the same fix; the room was not reproduced separately.
 - Weakest premise: that this is what Josh saw. It matches the words and the intermittence; his screen was not measured.
+
+## Review round 1 (12:22 CST 11-30): 0 BLOCKER, 2 MAJOR (both tests), 2 MINOR, 3 NIT; the code's logic held
+- Fixed: the stale-height control could not fail; no test scrolled up in the very frame of a shrink; growth untested; J8 did not
+  assert the list shrank. Each of three mutants of the handler is now caught by its own test.
+- Found while fixing: kosmos#6629's comment in the room code describes this race, worked around there; this removes it.
+- Residual, accepted: one scroll event can be misjudged by a stale height; the next corrects it, and at most a later resize moves
+  that person down by less than the shrink.

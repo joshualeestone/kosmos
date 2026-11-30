@@ -152,7 +152,7 @@ test('CONTROL: after the frame runs, a LATER storm can arm again', () => {
 
 /* kosmos#9474: the message lands (a pin, whose scroll event is still queued) and the working row shrinks the box, in one frame.
    The browser dispatches the scroll BEFORE the observer, so the scroll is read against the shorter box. */
-function floorAt(h, b) { h.hold(b); h.resize(); b.scrollTop = 1e9; b.fireScroll(); }
+function floorAt(h, b) { h.hold(b); h.resize(); h.settle(); b.scrollTop = 1e9; b.fireScroll(); }
 test('#9474: a pin and a shrink in one frame: the late scroll event does not read as the person leaving', () => {
   const h = load(); const b = makeBox(240); b._rows = 30; floorAt(h, b);
   b._rows = 40; b.scrollTop = 1e9;            // their message: pinned (1360), its scroll event not yet dispatched
@@ -175,7 +175,19 @@ test('#9474 CONTROL: a person 200 px up when the row comes, or who scrolls away 
 test('#9474: a shrink with no observer call does not go on excusing scrolls', () => {
   const h = load(); const b = makeBox(240); b._rows = 30; floorAt(h, b);
   b._view = 208; b.fireScroll();              // one event is judged by the old height
-  b.scrollTop = 700; b.fireScroll();          // the next is not
+  b.scrollTop = 972; b.fireScroll();          // the next, 20 px up, is not (by the old height it would still be the floor)
   b._view = 190; h.resize(); h.settle();
-  assert.equal(b.scrollTop, 700);
+  assert.equal(b.scrollTop, 972);
+});
+test('#9474: a person who scrolls up in the very frame the box shrinks is left where they went', () => {
+  const h = load(); const b = makeBox(240); b._rows = 30; floorAt(h, b);
+  b._view = 208; b.scrollTop = 940;           // 20 px above the old floor (960), and the row takes 32
+  b.fireScroll(); h.resize(); h.settle();
+  assert.equal(b.scrollTop, 940, 'they were pulled back');
+});
+test('#9474: a box that grows is judged by the height it has', () => {
+  const h = load(); const b = makeBox(208); b._rows = 30; floorAt(h, b);
+  b._view = 240; b.scrollTop = 1e9; b.fireScroll();   // the row went; pinned at 960 in the taller box
+  b._rows = 34; h.resize(); h.settle();
+  assert.equal(b.scrollTop, 34 * 40 - 240, 'someone at the floor of the taller box was judged by the shorter one');
 });
