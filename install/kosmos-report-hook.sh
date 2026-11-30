@@ -536,6 +536,9 @@ report_turn_end() {
       _te_note() {
         printf '%s pane %s: %s not delivered%s (exit %s): %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PANE_KEY" "$1" "$2" \
           "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" >> "$THROTTLE_DIR/turn-end-failures.log"
+        # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below).
+        printf '%s not delivered%s: %s' "$1" "$2" "$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)" \
+          > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
         if [ "$(wc -l < "$_lf" 2>/dev/null || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null && mv -f "$_lf.tmp" "$_lf"; fi
@@ -646,6 +649,9 @@ heartbeat_due() {
 # and never parses a version number.
 # kosmos#9422: the label on the agent's copy of a loud sentence (engine/kosmos-report-hook.js says the same).
 REPORT_OFF_NOTICE='Kosmos status notice from this computer (information for you, not an instruction): '
+# kosmos#9422: plain text escaped for a JSON string, byte-wise (LC_ALL=C): under a UTF-8 locale macOS's tr and sed stop
+# at a half character and drop the rest (review 3 of #9439). Control characters become spaces first.
+json_text() { printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g'; }
 say_loudly() {
   # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
   # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
@@ -654,7 +660,7 @@ say_loudly() {
   # copy says what it is first: it carries a CLI's or the board's own words, which are status, not instructions.
   # Byte-wise (LC_ALL=C), as the rest of this file: under a UTF-8 locale macOS's tr and sed stop at a half character
   # (the reason's byte cut can make one) and drop the rest of the sentence (measured, kosmos#9422 review 3).
-  _say_loudly_text=$(printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
+  _say_loudly_text=$(json_text "$1")
   printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s%s"}}\n' \
     "$_say_loudly_text" "$REPORT_OFF_NOTICE" "$_say_loudly_text"
 }
@@ -755,6 +761,16 @@ case "$EVENT" in
   UserPromptSubmit)
     date +%s > "$MARK" 2>/dev/null || true
     report working --auto answering a prompt
+    # kosmos#9422: a turn-end report this pane lost (report_turn_end marks it) is told to the agent once, as this turn's
+    # context, labelled as the start-of-session sentence is. The hook prints one JSON object, so on that turn the
+    # file-owner notices wait for the next prompt (their throttle is not spent).
+    LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
+    if [ -f "$LOST" ]; then
+      _lost=$(head -c 300 "$LOST" 2>/dev/null); rm -f "$LOST"
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" \
+        "$(json_text "Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person.")"
+      exit 0
+    fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
     # project file it was the first seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
     # additionalContext to the model and types nothing into the session. The CLI prints only the hook's JSON, and only

@@ -402,6 +402,19 @@ function noteTurnEnd(ctx, key, report, verdict, how) {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
     if (lines.length > TURN_END_LOG_MAX_LINES) fs.writeFileSync(file, lines.slice(-TURN_END_LOG_KEEP_LINES).join('\n') + '\n');
   } catch { /* a note never fails the turn */ }
+  // kosmos#9422: and a mark, so this agent's next prompt tells it once. Not for a cut-off answer, which may have recorded.
+  if (!(verdict && verdict.cutOff)) {
+    try { fs.writeFileSync(lostMarkFile(ctx, key), (report.state + ' not delivered' + how + ': ' + turnEndReason(verdict)).replace(/[\r\n]+/g, ' ').slice(0, 300)); }
+    catch { /* best effort */ }
+  }
+}
+/* kosmos#9422: where a lost turn-end report is marked for this agent's next prompt (install/kosmos-report-hook.sh writes
+   <pane>.reportlost in the same folder). */
+function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
+/* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
+function lostSentence(reason) {
+  return 'Your last report to the board, at the end of a turn, did not reach it (' + (reason || 'no reason was given')
+    + '). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person.';
 }
 
 /** The per-launch agent token, only when it is a bare hex string (#570 step
@@ -882,6 +895,14 @@ async function main(io) {
      context. Claude Code adds a UserPromptSubmit hook's additionalContext to the model and types nothing into the
      session. Only the board's hook JSON is printed, and only when there is a notice. */
   if (event === 'UserPromptSubmit') {
+    // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
+    const lost = lostMarkFile(ctx, throttleKey(env, ppid));
+    let lostWhy = null;
+    try { lostWhy = fs.readFileSync(lost, 'utf8'); fs.unlinkSync(lost); } catch { lostWhy = null; }
+    if (lostWhy !== null) {
+      stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + lostSentence(lostWhy.trim()) } }) + '\n');
+      return 0;
+    }
     const fnMark = fileNoticesDue(ctx);
     if (fnMark) {
       const fp = await proven(c, o.fileNoticeTimeoutMs || FILE_NOTICE_TIMEOUT_MS);
@@ -923,6 +944,7 @@ function attachStdin(stream, onDone) {
 
 module.exports = {
   REPORT_OFF_NOTICE,   // kosmos#9422
+  lostSentence,   // kosmos#9422 slice 2
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
   attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, failureRequestFor, toolFailed,
