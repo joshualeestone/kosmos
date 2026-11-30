@@ -46,6 +46,7 @@ function listen({ program, dir = null } = {}) {
       socket.on('close', () => sockets.delete(socket));
       let text = '';
       socket.setEncoding('utf8');
+      socket.setTimeout(DELIVER_MS, () => socket.destroy());   // one that says nothing must not hold the only place
       socket.on('data', (d) => { text += d; if (text.length > MAX_LINK_CHARS) { text = ''; socket.destroy(); } });
       socket.on('end', () => { const got = text.trim(); socket.end(); if (got) { give(got); close(); } });
       socket.on('error', () => { /* a writer that went away: the printed link is the fallback */ });
@@ -62,7 +63,7 @@ function listen({ program, dir = null } = {}) {
   });
 }
 
-/** The CLI's half: hand `link` to the board that is listening on `name`. Resolves whether it was taken. Never throws. */
+/** The CLI's half: hand `link` to the board that is listening on `name`. Resolves whether it was sent. Never throws. */
 function deliver(name, link, { dir = null } = {}) {
   return new Promise((resolve) => {
     const address = addressFor(name, process.platform, dir);

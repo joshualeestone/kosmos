@@ -13,7 +13,7 @@ const cli = require('../tools/windows/kosmos-cli.js');
 
 const LINK = 'https://claude.com/cai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A50531%2Fcallback&state=ST';
 /* Short: a unix socket path has about 100 characters. */
-const DIR = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()).length > 60 ? '/tmp' : os.tmpdir(), 'sl-'));
+const DIR = fs.mkdtempSync(path.join(process.platform !== 'win32' && fs.realpathSync(os.tmpdir()).length > 60 ? '/tmp' : os.tmpdir(), 'sl-'));
 test.after(() => fs.rmSync(DIR, { recursive: true, force: true }));
 const soon = (p, ms = 300) => Promise.race([p, new Promise((r) => setTimeout(() => r('WAITING'), ms))]);
 
@@ -25,6 +25,19 @@ test('#9481: the link given to one end comes out of the other, once, and then no
   assert.equal(await signinlink.deliver(c.name, LINK, { dir: DIR }), true);
   assert.equal(await c.link, LINK);
   assert.equal(await signinlink.deliver(c.name, LINK, { dir: DIR }), false, 'a second link was taken');
+});
+
+test('#9481: a connection that says nothing does not keep the link out', async () => {
+  const c = await signinlink.listen({ program: 'x', dir: DIR });
+  const address = process.platform === 'win32' ? '\\\\.\\pipe\\' + c.name : path.join(DIR, c.name);
+  const idle = require('node:net').connect(address);
+  idle.on('error', () => {});
+  await new Promise((r) => idle.once('connect', r));
+  const gone = new Promise((r) => idle.once('close', r));
+  idle.resume();
+  await gone;
+  assert.equal(await signinlink.deliver(c.name, LINK, { dir: DIR }), true);
+  assert.equal(await c.link, LINK);
 });
 
 test('#9481: two sign-ins never share a pipe; a closed one answers null and takes nothing', async () => {
@@ -64,9 +77,9 @@ test('#9481: the CLI hands the link on only when it was started as that opener, 
   const env = { KOSMOS_SIGNIN_PIPE: 'kosmos-signin-n' };
   assert.deepEqual(await run([LINK], env), { code: 0, lines: [], asked: [['kosmos-signin-n', LINK]] });
   assert.deepEqual(await run([LINK], env, false), { code: 1, lines: [], asked: [['kosmos-signin-n', LINK]] });
-  for (const [argv, e] of [[[LINK], {}], [[LINK, 'x'], env], [['version-nope'], env], [['http://x'], env]]) {
-    const r = await run(argv, e);
-    assert.deepEqual(r.asked, [], JSON.stringify(argv));
-    assert.ok(r.lines.length > 0, 'CONTROL: the ordinary answer');
-  }
+  assert.deepEqual((await run(['"' + LINK + '"'], env)).asked, [['kosmos-signin-n', LINK]], 'a quoted one');
+  for (const argv of [[LINK, 'x'], ['open', LINK], ['http://x'], []]) assert.deepEqual(await run(argv, env), { code: 1, lines: [], asked: [] }, 'anything else is said nowhere: it may hold the live link');
+  const plain = await run([LINK], {});
+  assert.deepEqual(plain.asked, []);
+  assert.ok(plain.lines.length > 0, 'CONTROL: the ordinary answer without the variable');
 });

@@ -407,7 +407,14 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
  */
 const NO_OP_OPENER = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe');
 const SIGNIN_LINK_HOSTS = Object.freeze(['claude.com', 'claude.ai']);
-const FINISHES_BY_ITSELF = /[?&]redirect_uri=http%3A%2F%2Flocalhost%3A\d/i;
+/* Whether a sign-in link finishes by itself: its one redirect_uri is a callback on this computer. */
+function finishesByItself(link) {
+  try {
+    const all = new URL(link).searchParams.getAll('redirect_uri');
+    const r = all.length === 1 && new URL(all[0]);
+    return Boolean(r && r.protocol === 'http:' && r.hostname === 'localhost' && r.port && !r.username && !r.password && r.pathname === '/callback');
+  } catch { return false; }
+}
 const CATCH_WAIT_MS = 8000;   // kosmos#9481: how long after the printed link the opener's own is waited for (a cold first one took 3.1 s on a hosted runner, a warm one 0.5 s)
 let catchWaitMs = CATCH_WAIT_MS;
 function setCatchWaitForTests(ms) { catchWaitMs = Number.isFinite(ms) ? ms : CATCH_WAIT_MS; }
@@ -554,7 +561,7 @@ function openSigninPage(session, printed) {
     }
     if (session.catcher) session.catcher.close();
     const full = caught ? signinLinkToOpen(caught, null) : null;
-    const usable = full && FINISHES_BY_ITSELF.test(full);
+    const usable = full && finishesByItself(full);
     let port = null;
     for (let i = 0; !usable && findPorts && i < PORT_TRIES && port === null; i++) {
       let ports = [];
@@ -566,8 +573,9 @@ function openSigninPage(session, printed) {
     // read never opens its page (the opener then finds it cached).
     if (opener === openInDefaultBrowser) await childenv.winPersonEnvAsync(process.env);
     if (session.killed || session.closed) return;
+    if (session.catcher && !usable) saySignin(caught ? 'Claude gave its opener another kind of link' : 'no link came from Claude\'s opener in ' + catchWaitMs + ' ms');
     const link = usable ? full : signinLinkToOpen(printed, port);
-    session.pageOpenedWith = !link ? 'none' : FINISHES_BY_ITSELF.test(link) ? 'localhost' : 'printed';
+    session.pageOpenedWith = !link ? 'none' : finishesByItself(link) ? 'localhost' : 'printed';
     if (!link) { saySignin('not opened: Claude printed a link Kosmos does not open'); return; }
     saySignin('opening ' + (session.pageOpenedWith === 'localhost' ? 'the link that finishes by itself' : 'the link Claude printed, which shows a code to paste'));
     opener(link, saySignin);
@@ -672,7 +680,7 @@ function createSigninHost() {
     if (catcher) {
       catcher.link.then((l) => {
         const full = l ? signinLinkToOpen(l, null) : null;
-        if (!full || !FINISHES_BY_ITSELF.test(full) || session.killed) return;   // the printed link is opened instead
+        if (!full || !finishesByItself(full) || session.killed) return;   // the printed link is opened instead
         session.caught = full;
         openSigninPage(session, null);
       }).catch(() => { /* the same */ });

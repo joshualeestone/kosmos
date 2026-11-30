@@ -886,9 +886,10 @@ test('#9481: the link Claude gives its opener is opened as it is, once, whether 
 
 test('#9481: with no link, or one that is not a self-finishing Claude link, the printed one is opened', async (t) => {
   for (const [name, given] of [['none', null], ['another host', FULL.replace('claude.com', 'evil.example')], ['another callback', FULL.replace('localhost%3A50531', 'evil.example')],
-    ['an unsafe one', FULL + ',x'], ['the short one', SHORT]]) {
+    ['an unsafe one', FULL + ',x'], ['the short one', SHORT], ['a user part before another host', FULL.replace('localhost%3A50531', 'localhost%3A5%40evil.example')],
+    ['a second callback', FULL + '&redirect_uri=https%3A%2F%2Fevil.example'], ['another path', FULL.replace('%2Fcallback', '%2Felse')], ['https', FULL.replace('http%3A%2F%2Flocalhost', 'https%3A%2F%2Flocalhost')]]) {
     const spawn = withSpawn(t);
-    withSay(t);
+    const said = withSay(t);
     const { opened } = withOpener(t, [52646]);
     const made = withCatcher(t);
     const host = win32signin.createSigninHost();
@@ -899,6 +900,8 @@ test('#9481: with no link, or one that is not a self-finishing Claude link, the 
     await waitFor(() => opened.length > 0);
     await settle();
     assert.deepEqual(opened, [SHORT], name);
+    assert.match(said[0], given ? /another kind of link/ : /no link came from Claude's opener/, name);
+    assert.ok(!said.join(' ').includes('http'), 'a link reached the log');
     await host.kill();
   }
 });
@@ -919,6 +922,15 @@ test('#9481: a remote-started sign-in, a stop and an ended program open nothing 
   made[0].give(FULL);
   await settle(); await new Promise((r) => setTimeout(r, 200));
   assert.deepEqual(opened, [], 'a stopped sign-in opened its page');
+  // Nothing recognised on the screen and nothing from the opener: said once, after the wait.
+  const said = withSay(t);
+  await host.open({ claudeBin: CLAUDE_BIN });
+  spawn.calls[spawn.calls.length - 1].child.stdout.write('Paste code here if prompted > ');
+  await settle();
+  assert.deepEqual(said, [], 'said before the opener had its time');
+  await waitFor(() => said.length > 0);
+  assert.match(said[0], /printed no link Kosmos recognises/);
+  await host.kill();
   // A stop while the pipe is still being made starts no program.
   let release;
   win32signin.setLinkCatcher(() => new Promise((r) => { release = () => r({ env: {}, link: Promise.resolve(null), close() { release.closed = true; } }); }));
