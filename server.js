@@ -24741,7 +24741,7 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#7992: mine=1 is an agent's own list across its projects, so it goes with all=1 and needs a token that names
        an agent (the board token alone names nobody). Refused rather than ignored, so it is never read as the whole list.
        kosmos#8867: or with one project=, for that project's tasks the caller holds (`kosmos task list <project-id> --mine`). */
-    if (every && (!allProjects || mine)) { sendJson(res, 400, { error: 'every goes with all: the tasks of every project' }); return; }
+    if (every && (!allProjects || mine || !listOrder)) { sendJson(res, 400, { error: 'every goes with all=1 and order=state: the tasks of every project, as a list' }); return; }
     let mineCaller = null;
     if (mine) {
       if (!allProjects && !projectScope) { sendJson(res, 400, { error: 'mine goes with all, or with one project: the tasks you hold there' }); return; }

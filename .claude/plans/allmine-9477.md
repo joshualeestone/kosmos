@@ -24,4 +24,9 @@ was read as the person: every project, with nothing on a row to say it is not a 
 - WEAKEST PREMISE: that no coordinator depends on `--all` sweeping projects it is not on. One that does has --every-project.
 
 ## Checks
-cli.task-list-mine-7992.test.js (three new tests) and the six files that touch these lists: 67 pass, 0 fail.
+cli.task-list-mine-7992.test.js (three new tests), server.tasks-across-7057.test.js (one) and the files that read these
+lists; 11 mutants, each red. Review 3 found a guard I had not run (cli.task-listmarks-render-9203): the new mark's words are
+now in markwords.js, so a title carrying them prints quoted, and the fixtures set the field.
+
+## Left
+A non-hex agent token is dropped by both commands before the board sees it (existing), so that shell reads as a person's.

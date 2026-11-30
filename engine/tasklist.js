@@ -105,7 +105,8 @@ function builtWaitWords(x) {
 }
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
- * projects or for what had gone quiet): the same compact lines across EVERY project (`--all`, the board's all=1), and
+ * projects or for what had gone quiet): the same compact lines across projects (`--all`, the board's all=1: an agent's own, or
+ * every one with `--every-project`, kosmos#9477), and
  * the open tasks with no activity for `days` days (`--stale`, the board's quietDays), quietest first, for one project
  * or all. `flag` is open, blocked, built or stale; `opts` is { project, days, now } (project empty for every project;
  * now in ms, for tests). Every project's line starts with the project's id, so a line is enough to act on.
