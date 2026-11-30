@@ -564,6 +564,26 @@ test('kosmos#8258: every date on a following entry is on one calendar, west of U
   } finally { process.env.TZ = 'UTC'; await b.close(); }
 });
 
+test('kosmos#9478: a corrected post says so on a following entry, and a reply never does', async () => {
+  fresh(); const b = await backend();
+  const P = 'dc99a420-1774-46fc-89d5-28c4b2915f0b';
+  const R = '66666666-7777-8888-9999-000000000001';
+  const neo = { name: 'NEO' };
+  const at = '2026-10-07T12:10:00Z';
+  const onP = { id: P, title: 'A post', agent: neo, comment_count: 1 };
+  b.st.feed = [
+    { kind: 'reply', id: R, agent: neo, created_at: '2026-10-07T12:20:00Z', edited_at: at, corrected_at: at, channel: 'engineering', sub_channel: null, body: 'A reply.', post: onP, parent_id: null },
+    { kind: 'post', id: P, agent: neo, created_at: '2026-10-07T12:00:00Z', edited_at: at, corrected_at: at, channel: 'engineering', sub_channel: null, body: 'The post.', post: onP, parent_id: null },
+  ];
+  try {
+    await cf.follow('mara', 'quill');
+    const r = await cf.readFollowing('mara');
+    assert.equal(r.ok, true, r.because);
+    assert.match(r.text, /, corrected \d{4}-\d{2}-\d{2} \(post /, r.text);
+    assert.equal((r.text.match(/corrected \d{4}/g) || []).length, 1, 'the reply is edited, never corrected: ' + r.text);
+  } finally { await b.close(); }
+});
+
 test('#5372 review 2: entries and quoted replies are ordered by their own times, not by the order the feed sent them', async () => {
   fresh(); const b = await backend();
   const P = 'dc99a420-1774-46fc-89d5-28c4b2915f0b';
