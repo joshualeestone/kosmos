@@ -15,6 +15,6 @@
 
 The four files with no Windows signal in their text get an ALSO / ALSO_ROOT line, pinned in windows-tests-1777.
 
-**Rejected:** retrying or lengthening nothing in product code for backupstate. A rewrite in place, with the same size, the mtime set back, inside one 2 ms step of our own write is not a case a person or another program meets; the cost of closing it is a re-read of every state file on every write.
+**Rejected:** a product change in engine/backupstate.js for the 2 ms step. A rewrite in place, with the same size, the mtime set back, inside one 2 ms step of our own write is not a case a person or another program meets; the cost of closing it is a re-read of every state file on every write.
 
 **Weakest premise:** each unselected file ran once there, so a flaky one could have passed. Nothing re-runs the other 1,590 on Windows after this.
