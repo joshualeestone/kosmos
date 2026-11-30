@@ -9,7 +9,8 @@
  *
  * 📌 THE LINK IS A LIVE SIGN-IN. It is never logged or returned in an error. Outside this process it is on kosmos.exe's
  * command line (Claude puts it there for any opener), in that program's argument file until the CLI deletes it, and in
- * the pipe, whose name is 128 random bits and which takes one connection.
+ * the pipe, which takes one link and one connection at a time. Its name is 128 random bits, though any account here can
+ * list pipe names; a place held by someone else ends in the printed link, not in a link of theirs (it is checked).
  */
 const crypto = require('node:crypto');
 const fs = require('node:fs');

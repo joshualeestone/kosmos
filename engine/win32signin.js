@@ -376,7 +376,7 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
  *     the sign-in was killed. Chrome, Firefox or Brave started cold would die the same
  *     way whenever claude ends (success, cancel, retry, the 15-minute limit).
  *
- * So claude gets `BROWSER` = where.exe, which rejects a link as an invalid pattern in
+ * So claude gets `BROWSER` = where.exe (or, kosmos#9481 below, a program that only hands the link back), which rejects a link as an invalid pattern in
  * about 30 ms and touches nothing (MEASURED: no tab, no window, and the sign-in carries
  * on). Any BROWSER the environment had is replaced: this child exists only to sign in,
  * and a browser it started would be killed with it.
@@ -653,7 +653,7 @@ function createSigninHost() {
          opens nothing on this computer, where nobody is looking. The page offers the
          printed link (the manual one: it shows a code), the person signs in on their own
          device and pastes the code, and sendCode finishes it. claude's own opener is
-         already the no-op, so with this set no tab opens at all. */
+         the no-op then, so with this set no tab opens at all. */
       noOpener: Boolean(spec.noOpener),
       catcher,
       caught: null,   // the link that came through it
