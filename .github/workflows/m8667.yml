@@ -31,7 +31,7 @@ jobs:
           curl -fsSL https://installkosmos.com/setup | sh > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
           grep -o '"version": *"[^"]*"' "$HOME/.local/share/kosmos/app/package.json" | head -1
           for i in $(seq 1 30); do curl -fsS -m 5 "http://127.0.0.1:$KOSMOS_PORT/" >/dev/null && break; sleep 2; done
-      - name: Three agents: no model, a model, no launch unit
+      - name: Three agents (no model, a model, no launch unit)
         run: |
           K="$HOME/.local/share/kosmos"
           printf '#!/bin/bash\nwhile true; do sleep 1; done\n' > /tmp/mock-claude; chmod +x /tmp/mock-claude
