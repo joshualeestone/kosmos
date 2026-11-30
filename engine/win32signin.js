@@ -394,23 +394,30 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
  * binary), so Kosmos rebuilds it from the printed link and the port the program listens
  * on. When the port cannot be found, the manual link is opened instead, and the pasted
  * code finishes the sign-in (L-1 (iv)).
+ *
+ * 🛑 THE PRINTED LINK CAN BE ONE KOSMOS CANNOT REBUILD, AND IT IS STILL OPENED (kosmos#9469). Claude Code 2.1.332 prints
+ * `https://claude.ai/oauth/authorize?<one token>`, with no redirect_uri (MEASURED on Windows 11, 2026-11-30). A link
+ * with no redirect_uri used to be refused here, so on Windows nothing opened and nothing said so. It is opened as it
+ * was printed, and the pasted code finishes the sign-in.
  */
 const NO_OP_OPENER = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe');
 const SIGNIN_LINK_HOSTS = Object.freeze(['claude.com', 'claude.ai']);
+const CODE_PROMPT = /Paste code here/i;
 const PRINTED_LINK = /https:\/\/\S*\/oauth\/authorize\S*(?=\s)/;
 /* The link rides on rundll32's raw command line, where a quote, a comma or whitespace could
    change what is parsed; a link from claude has none, and one that does is not opened (the
    page's own link still works). */
 const UNSAFE_ON_COMMAND_LINE = /[,"\s]/;
 
-/** The sign-in link to open: the automatic one when `port` is known, else the printed one. Null when it is not Claude's. */
+/** The sign-in link to open: the automatic one when `port` is known and the printed one names a redirect_uri to put it in,
+    else the printed one. Null when it is not Claude's. */
 function signinLinkToOpen(printedLink, port) {
   let u;
   try { u = new URL(String(printedLink || '')); } catch { return null; }
   const host = u.hostname.toLowerCase();
   if (u.protocol !== 'https:' || !SIGNIN_LINK_HOSTS.some((h) => host === h || host.endsWith('.' + h))) return null;
-  if (!/\/oauth\/authorize$/.test(u.pathname) || !u.searchParams.has('redirect_uri')) return null;
-  if (Number.isInteger(port) && port > 0 && port < 65536) u.searchParams.set('redirect_uri', 'http://localhost:' + port + '/callback');
+  if (!/\/oauth\/authorize$/.test(u.pathname)) return null;
+  if (u.searchParams.has('redirect_uri') && Number.isInteger(port) && port > 0 && port < 65536) u.searchParams.set('redirect_uri', 'http://localhost:' + port + '/callback');
   const link = u.toString();
   return UNSAFE_ON_COMMAND_LINE.test(link) ? null : link;
 }
@@ -448,16 +455,24 @@ function browserOpenCommand(link, env) {
   return [...childenv.winUrlOpener(link, src), { detached: true, stdio: 'ignore', windowsHide: false, env: childenv.winPersonEnv(src) }];
 }
 
+/* kosmos#9469: what happened to the sign-in page, for the board log. Never the link, or any part of it that is not
+   already fixed text: it is a live sign-in. Before this every failure was silent, so a dead end on a person's screen
+   left nothing to read. */
+let sayFn = (line) => console.error(line);
+function setSay(fn) { sayFn = typeof fn === 'function' ? fn : (line) => console.error(line); }
+function saySignin(line) { try { sayFn('claude sign-in page: ' + line); } catch { /* a log line never breaks a sign-in */ } }
+
 /** Open a link in the default browser, outside this process tree. Never throws. */
-function openInDefaultBrowser(link) {
+function openInDefaultBrowser(link, said = null) {
   // kosmos#8369: the person's environment is read first, without blocking the board; browserOpenCommand then finds it
   // cached (childenv.winPersonEnvAsync never rejects).
   childenv.winPersonEnvAsync(process.env).then(() => {
     try {
       const child = spawn(...browserOpenCommand(link));
-      child.on('error', () => { /* the page's own link is the fallback */ });
+      child.on('error', (e) => { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ });
+      if (said) child.on('exit', (code) => said('the opener ended with code ' + code + ' (0 does not show that a browser appeared)'));
       child.unref();
-    } catch { /* the page's own link is the fallback */ }
+    } catch (e) { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ }
   });
 }
 
@@ -527,8 +542,10 @@ function openSigninPageOnce(session) {
     if (opener === openInDefaultBrowser) await childenv.winPersonEnvAsync(process.env);
     if (session.killed || session.closed) return;
     const link = signinLinkToOpen(printed, port);
-    session.pageOpenedWith = link ? (port !== null ? 'localhost' : 'printed') : 'none';
-    if (link) opener(link);
+    session.pageOpenedWith = !link ? 'none' : link.includes('http%3A%2F%2Flocalhost%3A') ? 'localhost' : 'printed';
+    if (!link) { saySignin('not opened: Claude printed a link Kosmos does not open'); return; }
+    saySignin('opening ' + (session.pageOpenedWith === 'localhost' ? 'the link that finishes by itself' : 'the link Claude printed, which shows a code to paste'));
+    opener(link, saySignin);
   })().catch(() => { /* the page's own link is the fallback */ });
 }
 
@@ -588,6 +605,7 @@ function createSigninHost() {
          device and pastes the code, and sendCode finishes it. claude's own opener is
          already the no-op, so with this set no tab opens at all. */
       noOpener: Boolean(spec.noOpener),
+      noLinkSaid: false,   // kosmos#9469: "no link recognised" was logged
     };
     const sentPieces = () => session.sentFragments;
     session.screen = createTextKeeper(SIGNIN_OUTPUT_LIMIT_CHARS, sentPieces);
@@ -621,6 +639,11 @@ function createSigninHost() {
         session.screen.push(d);
         if (session.sinceSend) session.sinceSend.push(d);
         if (!isStderr && !session.pageOpened && !session.noOpener) openSigninPageOnce(session);
+        // kosmos#9469: the prompt is up and no link was found in what Claude printed: say so, once.
+        if (!session.pageOpened && !session.noOpener && !session.noLinkSaid && CODE_PROMPT.test(session.screen.text())) {
+          session.noLinkSaid = true;
+          saySignin('not opened: Claude asked for a code and printed no link Kosmos recognises');
+        }
         if (!isStderr) return;
         session.stderr.push(d);
         if (session.stderrSinceSend) {
@@ -736,7 +759,7 @@ function createSigninHost() {
 }
 
 module.exports = {
-  createSigninHost, setSpawn, setBrowserOpener, setPortFinder, signinLineForClaudeFile,
+  createSigninHost, setSpawn, setBrowserOpener, setPortFinder, setSay, signinLineForClaudeFile,
   signinLinkToOpen, parseListeningLoopbackPorts, listeningLoopbackPorts, openInDefaultBrowser, browserOpenCommand, NO_OP_OPENER,
   UNSAFE_ON_COMMAND_LINE,   // also guards the OpenAI device page openaiaccounts opens with openInDefaultBrowser
   SIGNIN_ARGS, SIGNIN_OUTPUT_LIMIT_CHARS, STDERR_TAIL_LINES, SENT_FRAGMENT_MIN_CHARS,
