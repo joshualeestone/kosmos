@@ -10,4 +10,15 @@
 
 **Rejected:** answering busy at once in worlds.js on any EPERM: a folder that really refuses would say "try again in a moment" for ever.
 
+**Measured on the hosted Windows runner** (run 46429971873, 12 processes, 20 s a turn, the two arms alternating, three machines, two turns each):
+
+| lock | arm | refused mkdirs | writes lost to them | other EPERM |
+|---|---|---|---|---|
+| feedback | main | 37 | 37 | 0 |
+| feedback | this branch | 64 | 0 | 0 |
+| worlds | main | 157 | 157 | 53 |
+| worlds | this branch | 317 | 0 | 0 |
+
+The 53 are EPERMs that were not the lock's mkdir. They fit two writers in the section at once (the removed live lock); that cause is inferred, not traced.
+
 **Weakest premise:** the refusals were measured on the hosted Windows runner (Windows Server, as admin), and only for the shared lock before this branch.
