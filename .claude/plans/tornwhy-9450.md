@@ -16,7 +16,9 @@ last two are a torn record. The writer is store.saveFlushed (securewrite atomicO
 ## Finished looks like (this slice)
 A red names, per kind of bad read: the read's own reason (so a failed open or stat is told apart from bytes that did
 not parse), or the short list's length; how many reads were of that kind; the platform; and the record file's size and
-first 24 bytes read again at once (or why it could not be read). A green prints as before.
+first 24 bytes read again at once (or why it could not be read), with the codes of a stat and an open tried again at
+once (review 1: parseRecord keeps no code, and EPERM, EBUSY and EACCES want different fixes), and an intact record's size
+at the end. A green prints as before, and reads nothing extra.
 
 ## Decisions
 - Diagnostics only; the definition of torn is NOT changed. My guess is that on Windows a reader can fail to OPEN while a
