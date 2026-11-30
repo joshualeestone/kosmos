@@ -96,6 +96,33 @@ test('#9470: a drawing over ZOOM_MAX_BYTES is not kept; a plain page of any size
   } finally { pdfpages.setImplForTest(null); }
 });
 
+/* One page with the given extra keys: a red page with a white middle, so a crop is visible in its shape. */
+function onePage(name, extra) {
+  const st = '0.9 0.2 0.2 rg 0 0 612 792 re f';
+  const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] ' + extra + ' /Contents 4 0 R >>', '<< /Length ' + st.length + ' >>\nstream\n' + st + '\nendstream'];
+  let out = '%PDF-1.4\n'; const off = [];
+  objs.forEach((o, i) => { off.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+  const x = out.length;
+  out += 'xref\n0 5\n0000000000 65535 f \n' + off.map((n) => String(n).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer << /Size 5 /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF\n';
+  const f = path.join(SB, name); fs.writeFileSync(f, out, 'latin1'); return f;
+}
+test('#9470 on a Mac: page 1 larger is the shape of Quick Look\'s own page 1: plain, cropped and turned', { skip: !mac && 'needs macOS PDFKit' }, async () => {
+  const { execFileSync } = require('node:child_process');
+  const facts = require('./attachments').imageFacts;
+  for (const [name, extra] of [['plain.pdf', ''], ['crop.pdf', '/CropBox [72 72 540 720]'], ['turned.pdf', '/Rotate 90'], ['both.pdf', '/CropBox [72 72 540 400] /Rotate 270']]) {
+    const f = onePage(name, extra);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-ql-'));
+    execFileSync('/usr/bin/qlmanage', ['-t', '-s', '1024', '-o', dir, f], { timeout: 30000, stdio: 'ignore' });
+    const ql = facts(fs.readFileSync(path.join(dir, name + '.png')));
+    const out = path.join(SB, name + '.jpg');
+    assert.equal(await pdfpages.render(f, 0, out, pdfpages.ZOOM_SIDE), true, name);
+    const big = facts(fs.readFileSync(out));
+    const off = Math.abs((big.width / big.height) / (ql.width / ql.height) - 1);
+    assert.ok(off < 0.01, name + ': ' + big.width + 'x' + big.height + ' against Quick Look\'s ' + ql.width + 'x' + ql.height);
+    assert.equal(Math.max(big.width, big.height), 4096, name);
+  }
+});
+
 test('#9470: render takes 1024 or 4096 only, 1024 when not told; zoomOf is exactly 1', async () => {
   const seen = [];
   pdfpages.setImplForTest({ count: () => 3, render: (f, i, out, side) => { seen.push(side); fs.writeFileSync(out, 'x'); return true; } });

@@ -53,3 +53,9 @@ Kept: the stage's growth on the first zoom is not animated. Not checked: WebKit'
 Fixed: two cases that could not fail (ctrl+wheel rest, the opening animation), and cases for a pinch begun beside the picture, a
 pinch let go near whole, a tap on a phone's dark, and pages that cannot be drawn. NITs: the level is said once it rests; the X has
 a hover over a zoom; a long press is not a tap. Kept: no iOS long-press menu on the picture (Download is under it).
+
+## Slice 2, review round 2 (12:30 CST 11-30): 0 BLOCKER, 0 MAJOR (converged); 5 MINOR, 3 NIT
+Fixed: a page zoomed while it was still arriving is made sharp when it lands; a failed ask is asked again at the next step; the
+restore survives a flip; a file that could not be read is not remembered as undrawable; one plain pixel of rounding is not another
+shape. Tests: Quick Look's shape for plain, cropped and turned pages, the old file's larger page dropped, the cap of 40, the
+failure memory. Not tested: the restore listener, phone pins, transparent pages. Kept: "first page only" wording on a zoom timeout.

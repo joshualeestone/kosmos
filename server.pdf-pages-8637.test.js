@@ -374,3 +374,42 @@ test('#9470: a larger page that would not draw is not tried again at once, and t
     assert.deepEqual(seam.renders.map((r) => r.side), [4096, 1024]);
   } finally { useSeam(); }
 });
+
+test('#9470 Files list: the larger page is a JPEG, a failed drawing is remembered and a changed file drops the old one', async () => {
+  reset(3);
+  const f = path.join(FILES, 'drops.pdf');
+  fs.writeFileSync(f, '%PDF-1.4 drops v1');
+  const url = filesUrl('drops.pdf', '&page=2&zoom=1');
+  const one = await fetch(url);
+  assert.equal(one.headers.get('content-type'), 'image/jpeg');
+  await one.arrayBuffer();
+  const zs = () => fs.readdirSync(CACHE()).flatMap((d) => { try { return fs.readdirSync(path.join(CACHE(), d)).filter((x) => /-p2z\.jpg$/.test(x)).map((x) => d + '/' + x); } catch { return []; } });
+  const before = zs();
+  fs.writeFileSync(f, '%PDF-1.4 drops v2, longer than it was');
+  await (await fetch(url)).arrayBuffer();
+  const after = zs();
+  assert.equal(after.length, before.length, 'the old file\'s larger page stayed: ' + after.join(' '));
+  assert.notDeepEqual(after, before);
+  fs.writeFileSync(f, '%PDF-1.4 drops v3, which will not draw larger at all');
+  pdfpages.setImplForTest({ count: () => 3, render: (x, i, out, side) => { seam.renders.push({ index: i, side }); return false; } });
+  try {
+    const n = seam.renders.length;
+    for (let k = 0; k < 2; k++) assert.equal((await fetch(url)).status, 404);
+    assert.equal(seam.renders.length - n, 1, 'a page that would not draw was drawn again at once');
+  } finally { useSeam(); }
+});
+
+test('#9470 Files list: at most 40 larger pages in all, and they never push out a plain one', async () => {
+  reset(9);
+  const dir = path.join(CACHE(), 'f'.repeat(32));
+  fs.mkdirSync(dir, { recursive: true });
+  const h = 'e'.repeat(32);
+  for (let n = 1; n <= 60; n++) fs.writeFileSync(path.join(dir, h + '-p' + n + 'z.jpg'), 'x');
+  fs.writeFileSync(path.join(dir, h + '-p1.png'), 'plain');
+  fs.writeFileSync(path.join(FILES, 'capped.pdf'), '%PDF-1.4 capped');
+  await (await fetch(filesUrl('capped.pdf', '&page=3&zoom=1'))).arrayBuffer();
+  const all = fs.readdirSync(CACHE()).flatMap((d) => { try { return fs.readdirSync(path.join(CACHE(), d)); } catch { return []; } });
+  assert.equal(all.filter((x) => /^[0-9a-f]{32}-p\d+z\.jpg$/.test(x)).length, 40);
+  assert.ok(fs.existsSync(path.join(dir, h + '-p1.png')), 'a plain page was pushed out');
+  fs.rmSync(dir, { recursive: true, force: true });
+});

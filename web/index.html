@@ -80939,14 +80939,15 @@ function pvZoomable(back, stage, img, pdf) {
       if (sharpFor !== n || here() !== n || !document.contains(img) || !wanted(n)) return;
       const w = img.naturalWidth; const h = img.naturalHeight;
       // The same part of the page, or not at all: a picture of another shape would move what is under the pointer.
-      if (!(big.naturalWidth > w) || Math.abs((big.naturalWidth / big.naturalHeight) / (w / h) - 1) > 0.01) return;
+      if (!(big.naturalWidth > w) || Math.abs(big.naturalWidth * h - big.naturalHeight * w) > Math.max(0.01 * big.naturalHeight * w, big.naturalWidth, big.naturalHeight)) return;   // one plain pixel of rounding is not another shape
       plain = img.getAttribute('src');
       img.style.maxWidth = 'min(100%, ' + w + 'px)'; img.style.maxHeight = h + 'px';   // no larger on screen than the page was; the stage still shrinks it
       img.src = big.src;
     };
+    big.onerror = () => { if (sharpFor === n) sharpFor = 0; };   // asked again at the next step; the board remembers a page it could not draw
     big.src = pvPdfZoomUrl(pdf, n);
   };
-  const turned = () => { sharpFor = 0; plain = null; };
+  const turned = () => { sharpFor = 0; };
   // Capturing, so it answers before the viewer's own error (which would show the file's card): the page comes back.
   stage.addEventListener('error', (e) => {
     if (e.target !== img || !plain || img.getAttribute('src') === plain) return;
@@ -81030,8 +81031,9 @@ function pvZoomable(back, stage, img, pdf) {
   img.addEventListener('error', () => { reset(false); dead = true; img.classList.remove('pv-zoomable'); });   // a page that could not be drawn: nothing to zoom until one loads
   img.addEventListener('load', () => {
     dead = false; img.classList.add('pv-zoomable');
-    if (!/[?&]zoom=1$/.test(img.getAttribute('src') || '')) { img.style.maxWidth = ''; img.style.maxHeight = ''; }   // a plain page: its own size again, once it is the one shown
+    if (!/[?&]zoom=1$/.test(img.getAttribute('src') || '')) { img.style.maxWidth = ''; img.style.maxHeight = ''; plain = null; }   // a plain page: its own size again, once it is the one shown
     refit();
+    if (z > 1) sharpen();   // zoomed while it was still arriving
   });
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => { const v = stage.getBoundingClientRect(); if (z > 1 && seen && (Math.abs(v.width - seen.w) > 1 || Math.abs(v.height - seen.h) > 1)) refit(); }).observe(stage);

@@ -290,7 +290,7 @@ async function laterPage(got, dir, hash, page, owner, zoom) {
       return true;
     });
     if (made !== true) {
-      if (zoom) pdfpages.noteFailed(out);
+      if (zoom && !(made && made.ok === false)) pdfpages.noteFailed(out);   // the drawing failed; a file that could not be read just now is not remembered
       try { fs.rmdirSync(dir); } catch { /* not empty, or already gone */ }
       return made && made.ok === false ? made : { ok: false, because: 'this computer could not draw that page' };
     }
