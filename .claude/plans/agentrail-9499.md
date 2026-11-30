@@ -28,3 +28,16 @@ Card: https://github.com/joshualeestone/kosmos/issues/9499 (Josh 11-30 13:47 CST
 ## The chevron (found 13:57)
 `#rail-agents-fold` (web/index.html ~21524): a `.fold` button, `data-fold="a"`, aria-label "Fold the agents column", aria-expanded;
 its twin for projects is in `#rail-projects` (~17721). Reuse the `.fold` class and its glyph; look up its click handler by `data-fold`.
+
+## More, read 14:20
+- The agent page has its own fold already: `#my-agents` (`.myagents`, kosmos#8303), chevron `#my-agents-fold` (`class="fold"`,
+  &lsaquo;, aria-expanded, aria-controls). Josh's "agents column on the far left" is this; reuse its `.fold` look for the rail's.
+- Back control: `#detail-back` (`.back`, "All agents"), a direct child of `#panel-detail` above `.dbody`; the 56.01rem block takes it
+  out of the flow (~3803). Nav buttons: `data-go` talk, profile, model, swarm (hidden unless a swarm). Files is NOT a nav button:
+  `#d-files` in `.dleft` with `#d-files-all` (View All, hidden when no files), so the rail needs its own Files icon that presses it.
+- The nav's dots (`data-dot`) and swarm colours must still show on the icons; labels (`.dnav-lab`) become tooltip + accessible name.
+- No minimum window size found for the desktop app by grep (macOS, Windows): treat narrower than 40rem as reachable, and check.
+- Narrow rules that must not apply in the rail's range: the 56rem block's `.dbody` column, `#panel-detail ... { height: auto }`,
+  the box's 100vh height and `.snav { flex-direction: row }` (3982-4010). The 56.01rem fill block (3757-3805) should apply instead:
+  the cleanest change is to move both blocks' breakpoint for `#panel-detail` only, and keep `#panel-settings` at 56rem.
+- render-talk-fill-2622 A2b/A2d/A2e/A2f pin today's stacked layout and will need updating with the reason.
