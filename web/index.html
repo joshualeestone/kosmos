@@ -1343,8 +1343,8 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 .stepup-code .frow { margin-top: 14px; flex-wrap: wrap; }
 .stepup-code input { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; }
 .stepup-code input:focus-visible, .stepup-code .btn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-color: var(--k-ink); box-shadow: none; }
-.stepup-code #stepup-code-msg { margin: 8px 0 0; min-height: 0; }
-.stepup-code #stepup-code-msg:empty { display: none; }   /* no space until there is something to say */
+.stepup-code #stepup-code-msg { margin: 8px 0 0; }
+.stepup-code #stepup-code-msg:empty { margin: 0; }   /* no space until there is something to say, but never display: none (an alert inside a hidden element says nothing) */
 @media (max-width: 720px) { .stepup-code input, .stepup-code .btn { min-height: 44px; } .stepup-code .frow input[type="text"] { font-size: 16px; } }
 /* ⚠️ THE UPDATE NOTICE, ported from the frozen pack. The decisions it
    carries are the pack's, recorded there and not re-opened here: RED
@@ -21640,7 +21640,7 @@ window.kosmosMeasureScrollbarWidth();
   <form id="stepup-code-form" novalidate>
     <h2 id="stepup-code-t">Confirm it is you</h2>
     <p class="dhint" id="stepup-code-say"></p>
-    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-msg" placeholder="Code"></div>
+    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-say stepup-code-msg" placeholder="Code"></div>
     <p class="dhint" id="stepup-code-msg" role="alert"></p>
     <div class="frow"><button type="submit" class="btn uprime" id="stepup-code-go">Continue</button>
       <button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
@@ -21917,10 +21917,9 @@ async function afterStepUpCode(res, args, send) {
   } catch { return res; }
   if (!again) return res;
   /* Outside the catch: this one may act, so its own loss must reach whoever made it ("it may have happened"), never be
-     answered with the refusal that did not. Without the caller's abort signal when it ran out while the code was typed:
-     that deadline was for an answer, not for a person. */
-  let init = args[1];
-  if (init && init.signal && init.signal.aborted) init = Object.assign({}, init, { signal: undefined });
+     answered with the refusal that did not. Without the caller's abort signal: its deadline was for an answer, and the
+     time a person took to type a code has used it up, or nearly. */
+  const init = args[1] && args[1].signal ? Object.assign({}, args[1], { signal: undefined }) : args[1];
   return send.apply(window, [args[0], init, ...args.slice(2)]);
 }
 /* The person's last press on this page. Longer than the browser's own activation (about 5 seconds), because a press can
@@ -21938,19 +21937,21 @@ function askStepUpCode() {
   const $ = (id) => document.getElementById('stepup-code-' + id);
   const field = $('in'), go = $('go'), again = $('again'), msg = $('msg'), say = $('say');
   STEPUP_CODE_OPEN = new Promise((settle) => {
-    let passed = false, closed = false;
+    let passed = false, closed = false, live = false, says = '';   // live: a code that can still be typed; says: what it is
     const post = (what, body) => fetch('/api/remote/step-up/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json().then((b) => ({ ok: r.ok, body: b || {} }))).catch(() => ({ ok: false, body: { error: 'We could not reach Kosmos. Try again.' } }));
     async function begin(fresh) {
       go.disabled = field.disabled = again.disabled = true;
-      say.textContent = 'Asking Kosmos+...';
+      const had = live; live = false;
+      say.textContent = 'Asking Kosmos+…';
       msg.textContent = '';
       const r = await post('start', fresh ? { again: true } : {});
       if (closed) return;
       again.disabled = false;
       if (!r.ok) {
-        say.textContent = '';
+        say.textContent = had ? says : '';
         msg.textContent = r.body.error || 'We could not ask for a code. Try again.';
+        if (had) { live = true; go.disabled = field.disabled = false; field.focus(); return; }   // the code they have is still good
         again.hidden = r.body.noSecond === true;
         again.textContent = 'Try again';
         (again.hidden ? $('no') : again).focus();   // not left on the field, which is off
@@ -21959,6 +21960,7 @@ function askStepUpCode() {
       const text = r.body.second === 'sms';
       say.textContent = text ? 'You are using Kosmos from another computer. Enter the code we texted' + (r.body.sentTo ? ' to ' + r.body.sentTo : ' you') + '.'
         : 'You are using Kosmos from another computer. Enter the code your authenticator app shows.';
+      live = true; says = say.textContent;
       again.hidden = !text;
       again.textContent = 'Send a new code';
       go.disabled = field.disabled = false;
@@ -21974,7 +21976,7 @@ function askStepUpCode() {
       if (closed) return;
       if (r.ok) { passed = true; box.close(); return; }
       msg.textContent = r.body.error || 'That code is not right.';
-      if (r.body.over === true) { field.disabled = true; again.hidden = false; again.textContent = 'Ask for a new code'; again.focus(); return; }
+      if (r.body.over === true) { live = false; field.disabled = true; again.hidden = false; again.textContent = 'Ask for a new code'; again.focus(); return; }
       go.disabled = false;
       field.select();
     };
