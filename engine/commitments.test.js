@@ -401,6 +401,18 @@ test('a reader never observes a torn record while writers are racing', async (t)
   });
 
   let torn = 0, reads = 0;
+  /* kosmos#9450: what each bad read was, so a red says what the reader saw (seen once on the hosted Windows runner:
+     "1 torn records out of 1874 reads", and nothing more). Kept by kind: an unreadable record (the read's own reason,
+     which separates a failed open or stat from a record whose bytes did not parse) or a short list (its length). The
+     file's size and first bytes at that moment are read again at once; they may already be the next write's. */
+  const seen = new Map();
+  const note = (kind, detail) => {
+    if (seen.has(kind)) { seen.get(kind).n++; return; }
+    let after = 'not readable just after';
+    try { const b = fs.readFileSync(c.recordPath('racer')); after = b.length + ' bytes just after, starting ' + JSON.stringify(b.subarray(0, 24).toString('utf8')); }
+    catch (err) { after = 'not readable just after (' + ((err && err.code) || 'error') + ')'; }
+    seen.set(kind, { n: 1, detail, after });
+  };
   let racing = true;
   const reader = (async () => {
     while (racing) {
@@ -409,8 +421,8 @@ test('a reader never observes a torn record while writers are racing', async (t)
       // A record that exists but reads back unknown, or reads back short, is a
       // torn write observed in flight. With rename it is impossible: the reader
       // sees either the old file or the new one, never a partial one.
-      if (got.state === c.STATE.UNKNOWN && !/never reported/.test(got.because)) torn++;
-      else if (got.state !== c.STATE.UNKNOWN && got.commitments.length !== 150) torn++;
+      if (got.state === c.STATE.UNKNOWN && !/never reported/.test(got.because)) { torn++; note('unknown: ' + got.because, got.because); }
+      else if (got.state !== c.STATE.UNKNOWN && got.commitments.length !== 150) { torn++; note('short list', got.commitments.length + ' of 150 commitments'); }
       await new Promise((r) => setImmediate(r));
     }
   })();
@@ -428,7 +440,8 @@ test('a reader never observes a torn record while writers are racing', async (t)
      it could not sample, it says so as a skip, which the runner shows apart
      from failures, and a torn record seen in the few reads it got still
      fails, because that is never inconclusive. */
-  assert.equal(torn, 0, `reader observed ${torn} torn records out of ${reads} reads`);
+  const what = [...seen.entries()].map(([kind, x]) => kind + ' (x' + x.n + '; ' + x.detail + '; the file: ' + x.after + ')').join('; ');
+  assert.equal(torn, 0, `reader observed ${torn} torn records out of ${reads} reads on ${process.platform}: ${what}`);
   if (reads <= 50) {
     t.skip(`inconclusive: the reader only sampled ${reads} times under load, so this proves nothing either way`);
     return;
