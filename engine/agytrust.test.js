@@ -111,11 +111,13 @@ test('eight agents starting at once each end up trusted (none overwrites another
   const script = nodePath.join(__dirname, 'agytrust.js');
   const dirs = Array.from({ length: 8 }, (_, i) => folder(`many${i}`));
   const { spawn } = require('node:child_process');
+  const said = []; // kosmos#9491: what each child gave as its reason, so a missing folder names its cause
   await Promise.all(dirs.map((d) => new Promise((resolve, reject) => {
     const c = spawn(process.execPath, [script, d], { env: { PATH: process.env.PATH, HOME: h, USERPROFILE: h } });
-    c.on('exit', (code) => (code === 0 ? resolve() : reject(new Error('exit ' + code))));
+    c.stderr.on('data', (b) => said.push(String(b).trim()));
+    c.on('close', (code) => (code === 0 ? resolve() : reject(new Error('exit ' + code))));
   })));
-  assert.deepEqual([...read(h).trustedWorkspaces].sort(), [...dirs].sort(), 'a concurrent start lost another agent\'s folder');
+  assert.deepEqual([...read(h).trustedWorkspaces].sort(), [...dirs].sort(), 'a concurrent start lost another agent\'s folder; the children said: ' + (said.join(' | ') || 'nothing'));
   const left = fs.readdirSync(nodePath.dirname(settingsPath(h))).filter((f) => f !== 'settings.json');
   assert.deepEqual(left, [], 'a lock or temp file was left behind');
 });
@@ -170,6 +172,81 @@ test('a lock is released only by its owner: a lock someone else holds now is lef
   const mine = _lock(settingsPath(h));
   mine.release();
   assert.equal(fs.existsSync(lockFile), false, 'CONTROL: the owner\'s own release removes it');
+});
+
+/* kosmos#9491: takes the lock while the first `times` creates of it are refused with `code`, as Windows does while the
+   last holder's delete is pending. Answers the lock's own answer and how many creates were tried. */
+function refusedLock(code, times, platform) {
+  const { _lock } = require('./agytrust');
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  const lockFile = settingsPath(h) + '.kosmos-lock';
+  const real = fs.openSync;
+  let tried = 0;
+  fs.openSync = function (p, ...rest) {
+    if (String(p) === lockFile) {
+      tried += 1;
+      if (tried <= times) throw Object.assign(new Error(code + ': refused'), { code });
+    }
+    return real.call(fs, p, ...rest);
+  };
+  try { return { held: _lock(settingsPath(h), { platform }), tried }; } finally { fs.openSync = real; }
+}
+
+for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+  test(`#9491: on Windows a lock create refused with ${code} that passes is waited out; elsewhere it is answered at once`, () => {
+    const win = refusedLock(code, 3, 'win32');
+    assert.equal(typeof win.held.release, 'function', String(win.held.because));
+    assert.equal(win.tried, 4, 'three refusals, then taken');
+    win.held.release();
+    for (const platform of ['darwin', 'linux']) {
+      const r = refusedLock(code, 3, platform);
+      assert.equal(r.tried, 1, `${platform} tried again`);
+      assert.equal(r.held.because, `agy settings could not be locked (${code})`);
+    }
+  });
+}
+
+test('#9491: on Windows a folder that really refuses is still answered with its code, well inside the lock wait', () => {
+  const t = Date.now();
+  const r = refusedLock('EPERM', Infinity, 'win32');
+  const took = Date.now() - t;
+  assert.equal(r.held.because, 'agy settings could not be locked (EPERM)');
+  assert.ok(r.tried > 1, 'CONTROL: it waited before answering');
+  assert.ok(took >= 450, `it gave up before its bound (${took} ms)`);
+  assert.ok(took < 4000, `it waited out the whole lock wait (${took} ms)`);
+});
+
+test('#9491: on Windows an error that is not a refusal is answered at once', () => {
+  const r = refusedLock('ENOSPC', 3, 'win32');
+  assert.equal(r.tried, 1);
+  assert.equal(r.held.because, 'agy settings could not be locked (ENOSPC)');
+});
+
+test('#9491: the bound is on an unbroken run: a held lock seen between two refusals starts it again', () => {
+  const { _lock } = require('./agytrust');
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  const lockFile = settingsPath(h) + '.kosmos-lock';
+  const real = fs.openSync;
+  const realNow = Date.now;
+  let now = realNow();
+  // 300 ms a step: each unbroken run spans 300 ms, under the bound; first refusal to last spans 1200 ms, over it.
+  const steps = ['EPERM', 'EPERM', 'EEXIST', 'EPERM', 'EPERM'];
+  let tried = 0;
+  fs.openSync = function (p, ...rest) {
+    if (String(p) === lockFile) {
+      const code = steps[tried]; tried += 1;
+      if (code) { now += 300; throw Object.assign(new Error(code), { code }); }
+    }
+    return real.call(fs, p, ...rest);
+  };
+  Date.now = () => now;
+  let held;
+  try { held = _lock(settingsPath(h), { platform: 'win32' }); } finally { fs.openSync = real; Date.now = realNow; }
+  assert.equal(typeof held.release, 'function', String(held.because));
+  assert.equal(tried, 6);
+  held.release();
 });
 
 test('as a script it says why on stderr when it could not add the folder, and still exits 0', () => {

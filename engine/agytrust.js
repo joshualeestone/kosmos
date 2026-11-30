@@ -28,6 +28,7 @@ const path = require('path');
 const LOCK_WAIT_MS = 5000;
 const LOCK_STALE_MS = 30000;
 const WRITE_TRIES = 3;
+const { REFUSALS, REFUSED_MS } = require('./lockmkdir');
 
 /* #4039: agy's storage dir, derived ONCE, here. AGENT_WORKFORCE_AGY_HOME verbatim, else under
    AGENT_WORKFORCE_HOME (the sandbox the sibling readers honour), else the real home. It lives in this
@@ -56,19 +57,31 @@ function sleepMs(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0,
    waiter took in between), it is put back with an exclusive link and the wait goes on. Release
    removes the lock only if it still holds this owner's token. Every path counts against the
    deadline, so an odd lock (a folder, a dangling link, a folder that cannot be written) ends the
-   wait instead of spinning. Returns { release } or { because }. */
-function lock(file) {
+   wait instead of spinning. Returns { release } or { because }.
+   kosmos#9491: on Windows the create can be refused while the last holder's delete of the lock is still
+   pending (the rule engine/lockmkdir.js keeps for lock folders). An unbroken run of those refusals is
+   waited out up to REFUSED_MS, so a folder that really refuses is still answered, and soon.
+   opts.platform is a test's seam. */
+function lock(file, opts) {
+  const platform = (opts && opts.platform) || process.platform;
   const lockFile = file + '.kosmos-lock';
   const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const readToken = (p) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
   const deadline = Date.now() + LOCK_WAIT_MS;
+  let refusedSince = null; // the first of an unbroken run of Windows refusals
   for (;;) {
     try {
       const fd = fs.openSync(lockFile, 'wx');
       try { fs.writeSync(fd, token); } finally { fs.closeSync(fd); }
       return { release: () => { if (readToken(lockFile) === token) { try { fs.unlinkSync(lockFile); } catch { /* gone */ } } } };
     } catch (err) {
-      if (!err || err.code !== 'EEXIST') return { because: `agy settings could not be locked (${err && err.code})` };
+      if (!err || err.code !== 'EEXIST') {
+        const now = Date.now();
+        if (refusedSince === null) refusedSince = now;
+        if (platform === 'win32' && err && REFUSALS.has(err.code) && now <= deadline && now - refusedSince < REFUSED_MS) { sleepMs(25); continue; }
+        return { because: `agy settings could not be locked (${err && err.code})` };
+      }
+      refusedSince = null;
     }
     let seen = null;
     try {

@@ -31,4 +31,4 @@ function mkdirPastPendingDelete(dir, { waitMs = REFUSED_MS, platform = process.p
   }
 }
 
-module.exports = { mkdirPastPendingDelete };
+module.exports = { mkdirPastPendingDelete, REFUSALS, REFUSED_MS };
