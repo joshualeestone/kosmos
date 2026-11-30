@@ -45324,17 +45324,27 @@ function holdFloorOnResize(el) {
   if (!el || typeof el.addEventListener !== 'function') return;
   if (el.__floorHeld) return;
   el.__floorHeld = true;
-  /* A hidden box is unknown, and the safe answer to unknown is "not at the
-     floor" -- the same rule threadAtBottom already applies, for the same
-     reason: 0-0-0 <= slack is true and would arm a pin on an unseen box. */
-  const onFloor = () => el.clientHeight > 0
-    && (el.scrollHeight - el.scrollTop - el.clientHeight) <= THREAD_BOTTOM_SLACK;
   /* A box nobody has scrolled yet is following the tail, so a first resize
      lands on the newest row rather than freezing an empty room at the top. */
   el.__wasOnFloor = true;
-  el.addEventListener('scroll', () => { el.__wasOnFloor = onFloor(); }, { passive: true });
+  /* kosmos#9474 (Josh, 2026-11-30: "the agent starts typing, it pops up over top of my message and blocks part of my message"):
+     a scroll event is dispatched BEFORE the ResizeObserver below in the same frame. When a pin (their message landing)
+     and a shrink (the working row) share a frame, the pin's own scroll event is read against a box already shorter and
+     says "off the floor" of someone who never moved, and the observer then leaves them there. So a scroll in a box that has
+     just shrunk is judged by the height it had: a floor the shrink took away is still theirs. The height is remembered at
+     every look, so this is true of that one event only. */
+  let seenHeight = el.clientHeight;
+  el.addEventListener('scroll', () => {
+    /* A hidden box is unknown, and the safe answer to unknown is "not at the
+       floor" -- the same rule threadAtBottom already applies, for the same
+       reason: 0-0-0 <= slack is true and would arm a pin on an unseen box. */
+    const was = Math.max(seenHeight, el.clientHeight);
+    seenHeight = el.clientHeight;
+    el.__wasOnFloor = el.clientHeight > 0 && (el.scrollHeight - el.scrollTop - was) <= THREAD_BOTTOM_SLACK;
+  }, { passive: true });
   if (typeof ResizeObserver !== 'function') return;
   new ResizeObserver(() => {
+    seenHeight = el.clientHeight;
     if (!el.clientHeight) return;
     if (el.__wasOnFloor === false) return;   // reading back; leave them alone
     el.scrollTop = el.scrollHeight;
