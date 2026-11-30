@@ -686,7 +686,7 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
    not emphasis). #6716: folded under a summary, which is a full 44px tap. */
 .detail-saidbox { margin: 6px 0 0; }
 /* Height from padding, not flex: a flex summary loses its disclosure triangle. 12 + 20 + 12 = 44px. */
-.detail-saidlab { margin: 0; padding: 12px 0; line-height: 20px;
+.detail-saidlab { margin: 0; padding: 12px 0; line-height: 1.25rem;
                   font-size: .75rem; color: var(--k-ink-2); cursor: pointer; border-radius: 6px; }
 .detail-saidlab:focus-visible { outline: 2px solid var(--label); outline-offset: -2px; }   /* inset (#6716 review 8): .dleft and .dhead scroll and would clip an outset ring at the column's edges */
 /* #6716: a full hairline box, not a left bar (Josh: no solid left accent bars). */
@@ -4460,7 +4460,7 @@ button.boardname[aria-expanded="true"] { opacity: 1; color: var(--k-ink); border
    the selected tab carried by a gold underline (not a filled chip). */
 .tabs { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
 .tab { border: 0; background: none; font: inherit; font-size: 1rem; font-weight: 600;
-       color: var(--k-ink-2); padding: 8px 16px 12px; cursor: pointer;
+       color: var(--k-ink-2); padding: calc(16px - .5rem) 16px calc(20px - .5rem); cursor: pointer;   /* #9468: 8px and 12px at the default; the box keeps its height at every text size, so the underline stays on the header's edge */
        border-bottom: 2px solid transparent; margin-bottom: -15px; }
 .tab:hover { color: var(--k-ink); }
 .tab.on { color: var(--k-ink); border-bottom-color: var(--gold); }
@@ -7298,7 +7298,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    render-dm-multiline-3208 / render-talk). Scope it to the DM thread only: the ROOM's
    .msg-bd renders paragraphs via pjProse <p> blocks (no literal \n), so it needs none and
    is left untouched. */
-#d-dmthread .msg-bd { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 18px; }   /* kosmos#8282 (Josh 11-09): 18px per line at 13px, from the 11-07 options picture */
+#d-dmthread .msg-bd { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.125rem; }   /* kosmos#8282 (Josh 11-09): 18px per line at 13px, from the 11-07 options picture; rem so a larger text size keeps the spacing (#9468) */
 /* #718 (agent chat on a phone). Three things the DM bubble got wrong once it was narrow:
    1. A TABLE inherited `overflow-wrap: anywhere` from the rule above, which makes every
       cell's min-content one character, so the table crushed to a letter per line instead
@@ -11734,7 +11734,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow > .lname { grid-column: 2; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .myagents-list .lrow > .lname .namego { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .myagents-list .lrow > .lname b > :not(.namego) { flex: none; }   /* the stale triangle stays beside a name that truncates */
-.myagents-list .lrow > .lname b { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; }
+.myagents-list .lrow > .lname b { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9375rem; line-height: 1.25rem; }
 .myagents-list .lrow > .lname:has(.astar) { padding-right: 70px; }
 .myagents-list .lrow > .lname .astar { right: 26px; width: 26px; height: 20px; }   /* clear of the unread count, as the rail's (render-star-6719) */
 .myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
