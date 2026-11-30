@@ -2,7 +2,7 @@
 // kosmos#9474 one-off reproduction (never merged). Reuses render-dm-sendjump-4639's harness: the real page over file://, fetch stubbed.
 require('./lib-sandbox-home.js');
 const path = require('node:path'); const fs = require('node:fs'); const pw = require('playwright');
-const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
+const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', process.env.PAGEFILE || 'index.html');
 const SH = process.env.SHOTS || '/tmp/shots'; fs.mkdirSync(SH, { recursive: true });
 const LONG = Array.from({ length: 14 }, (_, i) => 'Line ' + (i + 1) + ' of a longer message, with enough words on it to wrap once in a narrow window and fill a wide one.').join('\n');
 const T0 = Date.parse('2026-09-29T14:00:00Z'); const at = (i) => new Date(T0 + i * 60000).toISOString();
@@ -15,7 +15,7 @@ async function one(engine, vp, layout, how, slow) {
       window.fetch = async (url, init) => { const u = String(url); if (u.includes('/thread') && init && init.method === 'POST') { const body = JSON.parse(init.body || '{}'); if (window.__slowPost) await new Promise((r) => setTimeout(r, window.__slowPost)); window.__fx = { messages: window.__fx.messages.concat([{ at: new Date().toISOString(), text: body.text, delivery: { state: 'placed', paneState: 'idle' } }]) }; return enc({ delivery: { state: 'placed', at: new Date().toISOString() }, recorded: true }); } if (u.includes('/thread')) return enc(window.__fx); return enc({}); }; });
     await page.goto(PAGE);
     const rows = []; for (let i = 1; i <= 40; i++) rows.push(i % 3 ? { from: 'april', at: at(i), text: 'Agent message ' + i + ', long enough to take a line or two in the thread on screen.' } : { at: at(i), text: 'My message ' + i, delivery: { state: 'placed', paneState: 'idle' } });
-    await page.evaluate(({ msgs, layout }) => { window.__fx = { messages: msgs, olderCount: 0 }; for (const k of Object.keys(TALK_PENDING)) delete TALK_PENDING[k]; if (layout === 'consolidated') { try { applyLayout('consolidated', true); } catch (e) { window.__lay = String(e); } }
+    await page.evaluate(({ msgs, layout }) => { window.__pin = false; window.__fx = { messages: msgs, olderCount: 0 }; for (const k of Object.keys(TALK_PENDING)) delete TALK_PENDING[k]; if (layout === 'consolidated') { try { applyLayout('consolidated', true); } catch (e) { window.__lay = String(e); } }
       CURRENT = { sessionName: 'april', name: 'April' }; LAST = [{ sessionName: 'april', name: 'April', state: 'idle' }]; document.getElementById('panel-detail').hidden = false; const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true; document.querySelectorAll('body > *').forEach((el) => { el.inert = false; }); }, { msgs: rows, layout });
     await page.evaluate(() => paintTalk('april', 'April')); await page.waitForTimeout(250);
     const shot = (w) => page.screenshot({ path: path.join(SH, tag.replace(/\W+/g, '-') + '-' + w + '.png') });
@@ -25,6 +25,13 @@ async function one(engine, vp, layout, how, slow) {
     if (slow) await page.evaluate(() => { window.__slowPost = 900; });
     const before = await read();
     await page.fill('#d-say', LONG); await page.waitForTimeout(150); const typed = await read();
+    if (how === 'sameframe' || how === 'reading') {
+      if (how === 'reading') { await page.evaluate(() => { const el = document.getElementById('d-dmthread'); el.scrollTop = Math.floor(el.scrollHeight * 0.35); }); await page.waitForTimeout(150); }
+      const was = await read();
+      await page.evaluate(async (own) => { window.__fx = { messages: window.__fx.messages.concat([{ at: new Date().toISOString(), text: own, delivery: { state: 'placed', paneState: 'idle' } }]) }; await paintTalk('april', 'April'); if (window.__pin) pinToBottom(document.getElementById('d-dmthread')); paintBusy({ sessionName: 'april', name: 'April', state: 'working' }, 'April'); }, LONG);
+      await page.waitForTimeout(500); const w = await read(); await shot(how); const wrong = how === 'reading' ? Math.abs(w.gap - was.gap) < 200 ? false : w.gap < 50 : (w.ownHidden > 2 || w.gap > 4); n++; if (wrong) bad++;
+      console.log((wrong ? 'REPRO ' : 'fine  ') + tag + ' ' + JSON.stringify({ was: was.gap, floor: w.floor, gap: w.gap, own: w.ownHidden })); return;
+    }
     if (how === 'enter') { await page.focus('#d-say'); await page.keyboard.press('Enter'); } else await page.click('#d-send');
     const early = how === 'during'; if (early) { await page.waitForTimeout(80); await work(true); }
     await page.waitForTimeout(slow ? 1500 : 500); const sent = await read(); await shot('sent');
@@ -36,6 +43,6 @@ async function one(engine, vp, layout, how, slow) {
   } catch (e) { console.log('ERR   ' + tag + ' ' + String(e && e.message).slice(0, 200)); } finally { await b.close(); }
 }
 (async () => {
-  for (const engine of ['chromium', 'webkit']) for (const vp of [[1440, 900], [1200, 620], [1000, 480], [880, 700], [390, 844], [390, 560]]) for (const layout of vp[0] > 1000 ? ['tabs', 'consolidated'] : ['tabs']) for (const how of ['click', 'enter', 'during']) for (const slow of [false, true]) await one(engine, vp, layout, how, slow);
+  for (const engine of ['chromium', 'webkit']) for (const vp of [[1440, 900], [1200, 620], [880, 700], [390, 844]]) for (const how of ['sameframe', 'reading']) for (const k of [0, 1, 2]) await one(engine, vp, 'tabs', how, k === 2);
   console.log('cases ' + n + ' reproduced ' + bad);
 })();
