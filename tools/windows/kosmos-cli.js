@@ -4938,6 +4938,16 @@ async function main(argv, io) {
   const err = o.err || ((s) => process.stderr.write(s + '\n'));
   let args;
   try { args = argvFrom(argv, o.readFile); } catch (e) { err(String(e.message)); return 2; }
+  /* kosmos#9481: Claude's sign-in started this as its browser (BROWSER), with the one link that finishes by itself. Only
+     then is that variable set; the link goes to the board that set it, and nothing is printed. */
+  if (env.KOSMOS_SIGNIN_PIPE && args.some((a) => /https?:\/\//i.test(a))) {
+    const link = args.length === 1 ? args[0].replace(/^"(.*)"$/, '$1') : '';
+    if (!/^https:\/\//.test(link)) return 1;   // said nowhere: it may hold the live link
+    try {
+      const signinlink = (o.engine && o.engine.signinlink) || require(path.join(engineDir(), 'signinlink.js'));
+      return (await signinlink.deliver(env.KOSMOS_SIGNIN_PIPE, link)) ? 0 : 1;
+    } catch { return 1; /* an engine without it (a partial update): the board opens the printed link */ }
+  }
   let verb = args.shift();
   if (verb === '--version' || verb === '-v') verb = 'version';   // kosmos#8309, as install/kosmos (#6084)
   const asksForHelp = args.some((a) => HELP_FLAGS.has(a));

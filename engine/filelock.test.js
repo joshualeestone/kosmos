@@ -176,7 +176,7 @@ test('a non-EEXIST acquire failure is REPORTED, not thrown (opts.cannotAccess)',
   // A lock path whose parent does not exist -> mkdirSync throws ENOENT (not EEXIST).
   const file = path.join(os.tmpdir(), 'filelock-test-nonexistent-' + process.pid, 'deep', 'target');
   const r = withFileLock(file, () => 'unreached', { cannotAccess: 'NO ACCESS' });
-  assert.deepEqual(r, { ok: false, because: 'NO ACCESS' });
+  assert.deepEqual(r, { ok: false, because: 'NO ACCESS', code: 'ENOENT' });
 });
 
 test('#5997: a lock that vanished at the stat is NOT treated as stale; a waiter never moves a live holder\'s lock', () => {

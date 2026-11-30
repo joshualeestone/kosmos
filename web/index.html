@@ -1335,6 +1335,17 @@ html { scroll-padding-top: calc(132px + var(--topnotes-h, 0px)); }   /* #5018: p
   padding: 10px 12px; border-radius: 11px; background: var(--bg-elevated); border: 1px solid var(--label-2);
   box-shadow: 0 6px 22px rgba(20,22,26,.13); }
 body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display: none !important; }
+/* kosmos#8728: the second step's dialog. A modal <dialog>, so the top layer puts it over any other. */
+.stepup-code { margin: auto; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 1px solid var(--separator);
+  border-radius: 12px; background: var(--bg-elevated); color: var(--label); box-shadow: var(--shadow-card); }
+.stepup-code::backdrop { background: rgba(0,0,0,.45); }
+.stepup-code h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
+.stepup-code .frow { margin-top: 14px; flex-wrap: wrap; }
+.stepup-code input { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; }
+.stepup-code input:focus-visible, .stepup-code .btn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-color: var(--k-ink); box-shadow: none; }
+.stepup-code #stepup-code-msg { margin: 8px 0 0; }
+.stepup-code #stepup-code-msg:empty { margin: 0; }   /* no space until there is something to say, but never display: none (an alert inside a hidden element says nothing) */
+@media (max-width: 720px) { .stepup-code input, .stepup-code .btn { min-height: 44px; } .stepup-code .frow input[type="text"] { font-size: 16px; } }
 /* ⚠️ THE UPDATE NOTICE, ported from the frozen pack. The decisions it
    carries are the pack's, recorded there and not re-opened here: RED
    (Josh's call, twice, wanting it unmissable), and #b3261e specifically
@@ -15493,7 +15504,7 @@ window.kosmosMeasureScrollbarWidth();
       <!-- #2433 (#2420 UI slice; Josh's #2338 "follow suit on Claude too"): two ways
            to connect Claude, and they are DISTINCT connection types, not two
            dialects of one. A subscription signs in through Anthropic's own browser
-           flow, with nothing to paste; an API key is a pasted ANTHROPIC_API_KEY that
+           flow (a code is pasted only when Claude shows one, kosmos#9476); an API key is a pasted ANTHROPIC_API_KEY that
            bills per use and lives on this computer, read by the account's Claude Code
            via an apiKeyHelper pointer (engine #2420). This picker only decides which
            flow the person ENTERS. Mirrors the OpenAI #acct-openai-pick above.
@@ -15506,7 +15517,7 @@ window.kosmosMeasureScrollbarWidth();
           <button class="btn uprime" id="acct-claude-pick-sub" type="button">Sign in with your subscription</button>
           <button class="btn" id="acct-claude-pick-key" type="button">Use an API key</button>
         </div>
-        <p class="dhint" style="margin:8px 0 0;">A Claude subscription signs in through Anthropic, with nothing to paste. An API key is a string you create on Anthropic's site.</p>
+        <p class="dhint" style="margin:8px 0 0;">A Claude subscription signs in through Anthropic in your browser; if Claude shows you a code, you paste it here. An API key is a string you create on Anthropic's site.</p>
       </div>
       <!-- The subscription (browser-OAuth) sign-in: the existing flow, now behind the
            choice. Its controls keep their ids (acct-add, acct-add-confirm, acct-flow,
@@ -15522,7 +15533,7 @@ window.kosmosMeasureScrollbarWidth();
            decoration on top. Colour alone would be WCAG 1.4.1, and would say
            nothing at all to the person reading this in a screen reader -- who
            is exactly as able to skip the step. -->
-      <p class="dwarn" id="acct-claude-warn" style="margin:0 0 8px;"><span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the other Claude account in your browser.</b> Kosmos never sees your password, and the accounts above stay connected.</p>
+      <p class="dwarn" id="acct-claude-warn" style="margin:0 0 8px;"><span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the Claude account you want in your browser.</b> Kosmos never sees your password, and any account you already have stays connected.</p>
       <div class="frow"><button class="btn uprime" id="acct-add" type="button" aria-expanded="false" aria-controls="acct-add-confirm">Start the sign-in</button></div>
       <!-- #1587: the SAME install-confirm the first-run flow shows (#fr-claude-confirm),
            because this button is a second entry into /api/connect/start and starting
@@ -21703,7 +21714,7 @@ window.addEventListener('unhandledrejection', (e) => {
   }
   window.fetch = function fetchReadingRefusals(...args) {
     args = withBoardPageHeader(args);
-    return nativeFetch.apply(window, args).then((res) => {
+    return nativeFetch.apply(window, args).then((first) => (typeof afterStepUpCode === 'function' ? afterStepUpCode(first, args, nativeFetch) : first)).then((res) => {   // kosmos#8728, declared below
       if (res && res.ok === false && typeof res.clone === 'function') {
         // kosmos#6616: a 403 is read as JSON, which drains it just the same, to see whether it asks for a fresh sign-in.
         // Every other refusal is drained as bytes, as before.
@@ -21879,6 +21890,146 @@ function hideStepUpAsk() {
 }
 function sameOriginReply(res) {
   try { return new URL(res.url, location.href).origin === location.origin; } catch { return false; }
+}
+/* kosmos#8728: a write refused because this session has no second step of its own (code remote_step_up with stepUpHere,
+   server.js REMOTE_STEP_UP_HERE). The code is asked for here and the SAME request is sent once more; whoever made it gets
+   that answer, as if it had taken longer. Not now, or a request that cannot be sent again as it was (a Request object or a
+   body that is not text), hands back the refusal. Only right after a person's press: a refused write the page made by
+   itself never opens a dialog. One dialog at a time: several refusals share it. */
+async function afterStepUpCode(res, args, send) {
+  let again = false;
+  try {
+    if (!res || res.status !== 403 || !sameOriginReply(res) || !writeRequest(args)) return res;
+    const body = args[1] && args[1].body;
+    if (typeof args[0] !== 'string' || !(body === undefined || body === null || typeof body === 'string')) return res;
+    const said = await res.clone().json().catch(() => null);
+    if (!said || said.code !== 'remote_step_up' || said.stepUpHere !== true) return res;
+    if (!STEPUP_CODE_OPEN && Date.now() - STEPUP_PRESSED_AT > STEPUP_PRESS_MS) return res;
+    again = await askStepUpCode();
+  } catch { return res; }
+  if (!again) return res;
+  /* Outside the catch: this one may act, so its own loss must reach whoever made it ("it may have happened"), never be
+     answered with the refusal that did not. Without the caller's abort signal: its deadline was for an answer, and the
+     time a person took to type a code has used it up, or nearly. One that had a deadline gets a whole minute. */
+  const limit = typeof AbortSignal === 'function' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(60 * 1000) : undefined;
+  const init = args[1] && args[1].signal ? Object.assign({}, args[1], { signal: limit }) : args[1];
+  return send.apply(window, [args[0], init, ...args.slice(2)]);
+}
+/* The person's last press on this page. Longer than the browser's own activation (about 5 seconds), because a press can
+   read something slow first (Sign in again asks what is installed) before the write that is refused. */
+const STEPUP_PRESS_MS = 60 * 1000;
+let STEPUP_PRESSED_AT = -Infinity;
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, (e) => { if (e.isTrusted) STEPUP_PRESSED_AT = Date.now(); }, { capture: true, passive: true });
+}
+let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
+function askStepUpCode() {
+  if (STEPUP_CODE_OPEN) return STEPUP_CODE_OPEN;
+  // Not over the update or restart screen: the board is going away, and that screen would not cover this one.
+  if (typeof HTMLDialogElement !== 'function' || document.querySelector('body > .upd-back, body > .restart-back, body > .cswitch-back')) return Promise.resolve(false);
+  // Made when it is asked for and removed when it closes: no code field sits on the page, and <body>'s layout, which
+  // counts its children, gains none (a modal dialog is out of the flow). A modal <dialog> is in the top layer, over the account dialog or any other.
+  const box = document.createElement('dialog');
+  box.className = box.id = 'stepup-code';
+  box.setAttribute('aria-labelledby', 'stepup-code-t');
+  box.setAttribute('aria-describedby', 'stepup-code-say');
+  box.innerHTML = `<form id="stepup-code-form" novalidate>
+    <h2 id="stepup-code-t">Confirm it is you</h2>
+    <p class="dhint" id="stepup-code-say"></p>
+    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-say stepup-code-msg" placeholder="Code"></div>
+    <p class="dhint" id="stepup-code-msg" role="alert"></p>
+    <div class="frow"><button type="submit" class="btn uprime" id="stepup-code-go">Continue</button>
+      <button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
+      <button type="button" class="btn" id="stepup-code-no">Not now</button></div>
+  </form>`;
+  document.body.appendChild(box);
+  const $ = (id) => document.getElementById('stepup-code-' + id);
+  const field = $('in'), go = $('go'), again = $('again'), msg = $('msg'), say = $('say');
+  let over = false;   // closed before the promise below was even kept (showModal threw)
+  const asked = new Promise((settle) => {
+    let passed = false, closed = false, live = false, says = '';   // live: a code that can still be typed; says: what it is
+    const post = (what, body) => fetch('/api/remote/step-up/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      .then((r) => r.json().then((b) => ({ ok: r.ok, body: b || {} }))).catch(() => ({ ok: false, body: { error: 'We could not reach Kosmos. Try again.' } }));
+    async function begin(fresh) {
+      go.disabled = field.disabled = again.disabled = true;
+      const had = live; live = false;
+      say.textContent = 'Asking Kosmos+…';
+      msg.textContent = '';
+      const r = await post('start', fresh ? { again: true } : {});
+      if (closed) return;
+      again.disabled = false;
+      if (!r.ok) {
+        say.textContent = had ? says : '';
+        msg.textContent = r.body.error || 'We could not ask for a code. Try again.';
+        if (had) { live = true; go.disabled = field.disabled = false; field.focus(); return; }   // the code they have is still good
+        again.hidden = r.body.noSecond === true;
+        again.textContent = 'Try again';
+        (again.hidden ? $('no') : again).focus();   // not left on the field, which is off
+        return;
+      }
+      const text = r.body.second === 'sms';
+      say.textContent = text ? 'You are using Kosmos from another computer. Enter the code we texted' + (r.body.sentTo ? ' to ' + r.body.sentTo : ' you') + '.'
+        : 'You are using Kosmos from another computer. Enter the code your authenticator app shows.';
+      live = true; says = say.textContent;
+      again.hidden = !text;
+      again.textContent = 'Send a new code';
+      go.disabled = field.disabled = false;
+      field.value = '';
+      field.focus();
+    }
+    const onSubmit = async (e) => {
+      e.preventDefault();
+      if (go.disabled) return;
+      go.disabled = true;
+      msg.textContent = '';
+      const r = await post('verify', { code: field.value });
+      if (closed) return;
+      if (r.ok) { passed = true; box.close(); return; }
+      msg.textContent = r.body.error || 'That code is not right.';
+      if (r.body.over === true) { live = false; field.disabled = true; again.hidden = false; again.textContent = 'Ask for a new code'; again.focus(); return; }
+      go.disabled = false;
+      field.focus();   // select alone does not move the focus in WebKit
+      field.select();
+    };
+    // While this is open every key is its own: Escape must not also close the dialog under it, nor Tab be caught by that
+    // one's trap. At the window, first, because a disabled field drops the focus to <body>, outside this dialog.
+    const onKey = (e) => {
+      e.stopImmediatePropagation();
+      if (e.key === 'Escape') { e.preventDefault(); box.close(); }
+      else if (e.key === 'Tab' && !box.contains(document.activeElement)) { e.preventDefault(); $('no').focus(); }
+    };
+    window.addEventListener('keydown', onKey, true);
+    const onAgain = () => begin(true);
+    const onNo = () => box.close();
+    const form = $('form');
+    form.addEventListener('submit', onSubmit);
+    again.addEventListener('click', onAgain);
+    $('no').addEventListener('click', onNo);
+    box.addEventListener('close', function done() {   // Escape too
+      closed = true;
+      box.removeEventListener('close', done);
+      window.removeEventListener('keydown', onKey, true);
+      form.removeEventListener('submit', onSubmit);
+      again.removeEventListener('click', onAgain);
+      $('no').removeEventListener('click', onNo);
+      box.remove();   // the code does not stay on the page
+      STEPUP_CODE_OPEN = null;
+      over = true;
+      if (!passed) STEPUP_PRESSED_AT = -Infinity;   // Not now is no press for the next one: a batch asks once
+      // Closed by a screen that came up over it: that screen's words are where the focus belongs.
+      const cover = document.querySelector('.restart-msg, .upd-msg');
+      if (cover && typeof cover.focus === 'function') cover.focus();
+      settle(passed);
+    });
+    again.hidden = true;
+    try { box.showModal(); } catch { box.dispatchEvent(new Event('close')); return; }   // the close above tidies up and answers no
+    // Made inert while open (an update or restart screen came up): a dead dialog on top of it is worse than none.
+    const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (box.inert) box.close(); }) : null;
+    if (watch) { watch.observe(box, { attributes: true, attributeFilter: ['inert'] }); box.addEventListener('close', () => watch.disconnect(), { once: true }); }
+    begin(false);
+  });
+  if (!over) STEPUP_CODE_OPEN = asked;
+  return asked;
 }
 function showStepUpAsk(body, key) {
   if (!body || body.code !== 'remote_step_up' || body.signInAgain !== true || typeof body.error !== 'string') return;
@@ -34217,9 +34368,8 @@ function acctAddIntroWin(text) {
   return String(text).replace('Google Gemini, xAI Grok and Alibaba Qwen', 'Google Gemini and xAI Grok')
     .replace('xAI Grok, Alibaba Qwen and Meta Muse', 'xAI Grok and Meta Muse');
 }
-/* The stock warning says to sign in to the OTHER Claude account first, which is
-   the correct instruction for a second account and the wrong one here: the
-   account you want IS this one. */
+/* The stock warning says to sign in to the Claude account you WANT, which is the
+   correct instruction when adding one and too loose here: it must be this one. */
 function acctReauthChrome(on, email) {
   const t = document.getElementById('acct-add-t');
   const intro = document.getElementById('acct-add-in');
@@ -34240,7 +34390,7 @@ function acctReauthChrome(on, email) {
   } else {
     t.textContent = ACCT_ADD_TITLE;
     intro.textContent = ACCT_ADD_INTRO;
-    warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the other Claude account in your browser.</b> Kosmos never sees your password, and the accounts above stay connected.';
+    warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the Claude account you want in your browser.</b> Kosmos never sees your password, and any account you already have stays connected.';
     add.textContent = 'Start the sign-in';
   }
   /* Hidden rather than disabled: the provider is not a choice here, it is
@@ -96495,7 +96645,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('focusin', (e) => {
   const overlay = document.getElementById('firstrun');
   if (overlay.hidden || overlay.contains(e.target)) return;
-  if (e.target && e.target.closest && e.target.closest('#stepup-ask')) return;   // kosmos#6616: the ask is reachable over first run
+  if (e.target && e.target.closest && e.target.closest('#stepup-ask, #stepup-code')) return;   // kosmos#6616: the ask is reachable over first run; kosmos#8728: so is the code dialog
   // install-flow-9screen: pull focus back to the ACTIVE pane's own <h2> (the
   // dialog's live accessible name), the shell #fr-title being retired.
   if (FR_ACTIVE_H2) FR_ACTIVE_H2.focus();

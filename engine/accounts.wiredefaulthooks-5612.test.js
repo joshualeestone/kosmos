@@ -109,7 +109,7 @@ test('#5612: a settings folder that refuses the lock file is a plain refusal, no
   const s = sandbox(t);
   const dir = path.dirname(s.settings);
   fs.mkdirSync(dir, { recursive: true });
-  fs.chmodSync(dir, 0o555);   // the lock folder cannot be made inside it: EACCES, which withFileLock does not wait on
+  fs.chmodSync(dir, 0o555);   // the lock folder cannot be made inside it: EACCES, which withFileLock does not wait on (off Windows)
   t.after(() => { try { fs.chmodSync(dir, 0o755); } catch { /* the sandbox may already be gone */ } });
   const r = accounts.wireDefaultHooks({ platform: 'win32', bundleRoot: s.home, script: s.script, node: s.node });
   assert.equal(r.wired, false, JSON.stringify(r));
