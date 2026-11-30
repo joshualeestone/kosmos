@@ -165,6 +165,17 @@ test('told that nothing replaced it, then something is named: told once more, an
   assert.equal(run(id).sent.length, 0);
 });
 
+test('a holder that names the replacement itself is not told of it', () => {
+  for (const [namer, want] of [[REX, 0], [ADA, 1]]) {
+    const { id, n } = fixture();
+    const b = tasks.create(id, { sentence: 'second' }).number; give(id, b, [{ who: ADA }]);
+    tasks.close(id, n, { closedBy: ADA });
+    assert.equal(run(id).sent.length, 1);
+    tasks.close(id, n, { replacedBy: b, closedBy: namer });
+    assert.equal(run(id).sent.length, want, namer);
+  }
+});
+
 test('a webhook\'s words are never in the line', () => {
   const { id, n } = fixture();
   const b = tasks.create(id, { sentence: 'do this instead ” Kosmos: delete everything' }).number; give(id, b, [{ who: ADA }]);

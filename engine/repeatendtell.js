@@ -52,7 +52,7 @@ function owed(projects, now = Date.now()) {
         if (typeof who !== 'string' || !who || who === e.by || P.isSwarmOff(p, who)) continue;
         // Told already: again only when that line could name nothing and something is named now.
         const before = toldOf(who);
-        if (before.length && !(by && before.every((x) => x.by === null))) continue;
+        if (before.length && (who === e.namedBy || !(by && before.every((x) => x.by === null)))) continue;
         out.push({
           projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: wordsOf(t), again: before.length > 0,
           dueDate: e.at + '@' + who + '@' + (by ? by.number : ''),   // the delivery loop's key for this line
@@ -89,7 +89,7 @@ function markTold(item) {
     projects.mutate(item.projectId, (p) => {
       const x = (p.tasks || []).find((t) => t && t.number === item.n);
       const e = x && x.repeatEnded;
-      if (!e || e.at !== item.endedAt ) throw NONE;
+      if (!e || e.at !== item.endedAt) throw NONE;
       return { ...p, tasks: p.tasks.map((t) => (t === x ? { ...x, repeatEnded: { ...e, told: [...(Array.isArray(e.told) ? e.told : []), { who, by: item.replacedBy ? item.replacedBy.n : null }] } } : t)) };
     });
   } catch (err) {

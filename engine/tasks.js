@@ -1586,6 +1586,8 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
         if (at.replacedBy === t.number) throw new Error('task ' + replacedBy + ' is already marked as replaced by this one, directly or through other tasks');
       }
       replacedNew = changed.replacedBy !== replacedBy;
+      // kosmos#9514: who named it, on a repeat closed earlier: it is not told of its own naming.
+      if (replacedNew && changed.repeatEnded) { const { namedBy, ...ended } = changed.repeatEnded; changed.repeatEnded = { ...ended, ...(typeof said.closedBy === 'string' && said.closedBy ? { namedBy: said.closedBy } : {}) }; }   // eslint-disable-line no-unused-vars
       changed.replacedBy = replacedBy;
       // Marking a task already closed keeps when it finished: only the link is new.
       if (t.closedAt) changed.closedAt = t.closedAt;
