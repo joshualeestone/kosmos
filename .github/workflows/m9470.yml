@@ -1,0 +1,24 @@
+name: m9470b-measure
+# kosmos#9470 slice 2 one-off. Never merged.
+on: push
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [zoom, engine]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: run
+        run: |
+          case "${{ matrix.what }}" in
+            engine) node --test engine/pdfpages-8637.test.js server.pdf-pages-8637.test.js web.pdf-pages-8637.test.js ;;
+            zoom) mkdir -p /tmp/pw && (cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1); NODE_PATH=/tmp/pw/node_modules HEADED=0 ENGINES=chromium,webkit node docs/browser-checks/render-preview-zoom-9470.js ;;
+          esac
