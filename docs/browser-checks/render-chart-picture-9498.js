@@ -22,7 +22,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
-const { chromium, webkit } = require('playwright');
+const { chromium, webkit, firefox } = require('playwright');
 
 /* A 16x16 PNG of one colour, as render-avatar-steady-8990.js builds it. */
 function solidPng(r, g, bl) {
@@ -86,7 +86,7 @@ async function run(engine, name, control, BASE) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => say(label + 'no page error', false, e.message));
   try {
-    let down = true; let refused = 0; let missing = 0;
+    let down = true; let refused = 0; let missing = 0; let served = 0;
     await p.addInitScript(watch);
     await p.route((u) => PIC.test(u.pathname), (r) => {
       if (down && r.request().method() === 'GET') { refused++; return r.fulfill({ status: 500, body: '' }); }
@@ -101,7 +101,7 @@ async function run(engine, name, control, BASE) {
       } catch { await r.abort().catch(() => {}); }
     });
     if (control) await p.route(BASE + '/', async (r) => {
-      const res = await r.fetch(); let html = await res.text();
+      const res = await r.fetch(); let html = await res.text(); served++;
       for (const [from, to] of NARROW) { if (html.split(from).length !== 2) missing++; html = html.replace(from, () => to); }
       await r.fulfill({ response: res, body: html });
     });
@@ -109,7 +109,7 @@ async function run(engine, name, control, BASE) {
     await p.waitForTimeout(1500);
     if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
     await p.click('[data-scope="agents"] .vt[data-layout="org"]');
-    if (control) say(label + 'the retry was narrowed in the served page', missing === 0, missing + ' spellings not found');
+    if (control) say(label + 'the retry was narrowed in the served page', served > 0 && missing === 0, served + ' pages served, ' + missing + ' spellings not found');
     let broken = null;
     for (let i = 0; i < 40; i++) {
       await p.waitForTimeout(250);
@@ -176,6 +176,7 @@ async function run(engine, name, control, BASE) {
     say('fixture: the person\'s picture was saved', put.ok, String(put.status));
     await run(chromium, 'chromium', false, BASE);
     await run(webkit, 'webkit', false, BASE);
+    if (process.env.FIREFOX === '1') await run(firefox, 'firefox', false, BASE);   // where Playwright's Firefox is installed
     await run(chromium, 'chromium', true, BASE);
     await run(webkit, 'webkit', true, BASE);
   } finally {

@@ -29,3 +29,10 @@ the person's initial, not a broken picture, until the next load.
 - `docs/browser-checks/render-chart-picture-9498.js`, with the old scope as its control, in both browsers.
 - `render-avatar-steady-8990.js` arm 4: two requests in 28 s for all the elements, then both load.
 - `web.board-memo-8990.test.js`: source pins.
+
+## Review 2 (3 WARNINGs, 4 NITs)
+- Taken: the swarm mark on an agent's page compared the browser's own serialization, which never equals what was written
+  (so it was rewritten on every paint, before this branch too); it now compares the string last written.
+- Taken: the control requires that its page was really served.
+- Left: an element drawn after its picture has been failing for minutes waits for the address's next try, up to 60 s (a
+  restart takes seconds; a shorter wait would cost every broken picture more requests for ever).

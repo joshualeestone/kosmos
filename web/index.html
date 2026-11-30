@@ -44371,8 +44371,8 @@ function renderAvatar(a) {
     if (isSwarm) {
       const size = Math.round((swEl.parentElement && swEl.parentElement.getBoundingClientRect().width) || 88);
       const html = swarmCluster(a, size);
-      if (swEl.innerHTML !== html) swEl.innerHTML = html;
-      img.hidden = true; ini.hidden = true; img.removeAttribute('src');   // kosmos#9498: a hidden picture is not asked for again
+      if (swEl.__swarmHtml !== html) { swEl.__swarmHtml = html; swEl.innerHTML = html; }   // kosmos#9498: against the string last written (what the browser gives back never equals it, and a retried picture's address differs)
+      img.hidden = true; ini.hidden = true; img.removeAttribute('src');   // kosmos#9498: this agent draws no picture, so the last one's is not asked for again
       ini.parentElement.style.background = 'transparent';
       return;
     }
@@ -69388,7 +69388,7 @@ function renderAvatarSwarmOnly(a) {
   if (slot === 0) return;   // #718: laid out at 0 (not yet shown at open, or the phone chat's header aside while typing); keep the last size
   const size = Math.round(slot || 88);
   const html = swarmCluster(a, size);
-  if (swEl.innerHTML !== html) swEl.innerHTML = html;
+  if (swEl.__swarmHtml !== html) { swEl.__swarmHtml = html; swEl.innerHTML = html; }   // as renderAvatar
 }
 var SWARM_BUSY = null;   // the session a change is in flight for; its controls are not repainted under it
 async function swarmSend(url, method, body, doneWords) {
