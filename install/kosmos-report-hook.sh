@@ -521,6 +521,8 @@ report_turn_end() {
   # every turn; a retry and a note for each would bury the rare real loss. Kosmos's and the fleet's agents run in tmux.
   if [ -z "${TMUX_PANE:-}" ]; then ( "$KOSMOS" report "$@" >/dev/null 2>&1 </dev/null & ) 2>/dev/null || true; return 0; fi
   mkdir -p "$THROTTLE_DIR" 2>/dev/null || true
+  # kosmos#9422: a mark from an earlier turn end is never told after this newer one (review 1).
+  rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
   printf '%s\n' "$$" > "$STOP_TOKEN" 2>/dev/null || true
   # Answers that will not change on a retry: the board's deliberate keep (engine/selfreport.js skipped:'waiting'), a
   # pane the board cannot tie to an agent (engine/messages.js), and another account's report (server.js's report
@@ -536,9 +538,14 @@ report_turn_end() {
       _te_note() {
         printf '%s pane %s: %s not delivered%s (exit %s): %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PANE_KEY" "$1" "$2" \
           "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" >> "$THROTTLE_DIR/turn-end-failures.log"
-        # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below).
-        printf '%s not delivered%s: %s' "$1" "$2" "$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)" \
-          > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+        # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below). Only
+        # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
+        # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
+        # The reason is cut at 200 bytes here and the reader cuts at 300: the sentence around it stays whole.
+        if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
+          printf '%s not delivered%s: %s' "$1" "$2" "$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)" \
+            > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+        fi
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
         if [ "$(wc -l < "$_lf" 2>/dev/null || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null && mv -f "$_lf.tmp" "$_lf"; fi
@@ -667,6 +674,7 @@ say_loudly() {
 
 case "$EVENT" in
   SessionStart)
+    rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null   # kosmos#9422: an earlier session's lost turn end is not this one's
     if [ -z "$KOSMOS" ] || [ ! -f "$KOSMOS" ] || [ ! -x "$KOSMOS" ]; then
       say_loudly "Kosmos reporting is OFF for this session: no runnable kosmos CLI was found beside the reporting hook${KOSMOS:+ (looked at $KOSMOS)}. The board is falling back to reading the screen."
       exit 0
@@ -898,6 +906,7 @@ case "$EVENT" in
     rm -f "$MARK" 2>/dev/null || true
     report blocked --auto --on "provider api (${KIND})" --owner provider ;;
   SessionEnd)
+    rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null   # kosmos#9422: a lost turn end is this session's, never the next one's
     rm -f "$MARK" 2>/dev/null || true
     report stopped --auto ;;
 esac

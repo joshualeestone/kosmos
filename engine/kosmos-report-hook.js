@@ -392,7 +392,7 @@ function turnEndReason(v) {
   return v.status ? 'the board answered ' + v.status + ' and did not record it' : 'the report was not recorded';
 }
 
-function noteTurnEnd(ctx, key, report, verdict, how) {
+function noteTurnEnd(ctx, key, report, verdict, how, opts = {}) {
   const file = path.join(ctx.throttleDir, TURN_END_LOG);
   const line = (new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') + ' agent ' + key + ': ' + report.state
     + (verdict && verdict.cutOff ? ' unconfirmed' : ' not delivered') + how + ': ' + turnEndReason(verdict)).replace(/[\r\n]+/g, ' ').slice(0, 400);
@@ -402,14 +402,15 @@ function noteTurnEnd(ctx, key, report, verdict, how) {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean);
     if (lines.length > TURN_END_LOG_MAX_LINES) fs.writeFileSync(file, lines.slice(-TURN_END_LOG_KEEP_LINES).join('\n') + '\n');
   } catch { /* a note never fails the turn */ }
-  // kosmos#9422: and a mark, so this agent's next prompt tells it once. Not for a cut-off answer, which may have recorded.
-  if (!(verdict && verdict.cutOff)) {
+  // kosmos#9422: and a mark, so this agent's next prompt tells it once. Not for a cut-off answer, which may have recorded,
+  // nor for the Windows supervisor's in-process idle (noRetry): its runners never run a prompt through this hook (review 1).
+  if (!(verdict && verdict.cutOff) && opts.noRetry !== true) {
     try { fs.writeFileSync(lostMarkFile(ctx, key), (report.state + ' not delivered' + how + ': ' + turnEndReason(verdict)).replace(/[\r\n]+/g, ' ').slice(0, 300)); }
     catch { /* best effort */ }
   }
 }
 /* kosmos#9422: where a lost turn-end report is marked for this agent's next prompt (install/kosmos-report-hook.sh writes
-   <pane>.reportlost in the same folder). */
+   <pane>.reportlost in a folder of the same name). */
 function lostMarkFile(ctx, key) { return path.join(ctx.throttleDir, key + '.reportlost'); }
 /* kosmos#9422: the sentence that prompt carries, after REPORT_OFF_NOTICE (install/kosmos-report-hook.sh says the same). */
 function lostSentence(reason) {
@@ -831,9 +832,9 @@ async function main(io) {
     // kosmos#8233: a caller that does not wait (noRetry) gets no retry, but a lost, busy or cut-off Stop is noted.
     const outcome = turnEndOutcome(verdict);
     if (outcome === 'busy') {
-      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ', the board was too busy (not retried: its caller does not wait)');
+      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ', the board was too busy (not retried: its caller does not wait)', { noRetry: true });
     } else if (outcome === 'lost' || outcome === 'cut') {
-      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ' (not retried: its caller does not wait)');
+      noteTurnEnd(ctx, throttleKey(env, ppid), report, verdict, ' (not retried: its caller does not wait)', { noRetry: true });
     }
   }
 
@@ -898,7 +899,8 @@ async function main(io) {
     // kosmos#9422: a lost turn-end report is told once, before the file-owner notices, which then wait a prompt (one object).
     const lost = lostMarkFile(ctx, throttleKey(env, ppid));
     let lostWhy = null;
-    try { lostWhy = fs.readFileSync(lost, 'utf8'); fs.unlinkSync(lost); } catch { lostWhy = null; }
+    try { lostWhy = fs.readFileSync(lost, 'utf8'); } catch { lostWhy = null; }
+    try { if (lostWhy !== null) fs.unlinkSync(lost); } catch { /* told anyway, as the Mac hook's rm -f */ }
     if (lostWhy !== null) {
       stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + lostSentence(lostWhy.trim()) } }) + '\n');
       return 0;
