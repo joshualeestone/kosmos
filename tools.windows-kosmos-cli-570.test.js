@@ -793,7 +793,7 @@ test('room reopen: POST .../room/reopen with no body and no agent token; 2xx -> 
 test('feedback verbs call the engine and send nothing to the board', async () => {
   const written = [];
   const engine = {
-    feedback: { write: (b) => { written.push(b); return { ok: true }; }, today: () => '2026-09-12', isDateKey: require('./engine/feedback').isDateKey, readBody: (d) => (d === '2026-09-12' ? 'today\'s note\n' : null), noReportWords: (d) => 'words from the engine for ' + d, list: () => ['2026-09-12', '2026-09-11'] },
+    feedback: { write: (b) => { written.push(b); return { ok: true }; }, today: () => '2026-09-12', showArgs: (a) => (a.length ? require('./engine/feedback').showArgs(a) : { date: '2026-09-12', all: false }), showText: (d) => (d === '2026-09-12' ? 'today\'s note\n' : 'words from the engine for ' + d + '\n'), list: () => ['2026-09-12', '2026-09-11'] },
     feedbackpull: { pull: async () => ({ ok: false, because: 'the collected-feedback token is not filed yet' }) },
   };
   const go = async (argv, stdin) => {

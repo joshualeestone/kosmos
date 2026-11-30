@@ -209,7 +209,7 @@ const USAGE = {
     'Usage: kosmos feedback write [text]      (or --body-file <file>, or pipe the report in on stdin)',
     '       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)',
     '       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)',
-    '       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)',
+    '       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today\'s unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent\'s)',
     '       kosmos feedback list [--mine]      (--mine: only the days holding your own report)',
     '       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
@@ -3821,13 +3821,11 @@ async function feedbackNote(ctx, args) {
 }
 async function feedbackShow(ctx, args) {
   const fb = ctx.engine('feedback');
-  const date = args[0] || fb.today();
-  if (!fb.isDateKey(date)) { ctx.err('that date must be a real day, as YYYY-MM-DD'); return 2; }
-  const body = fb.readBody(date);
-  // kosmos#8260, kosmos#8462: no report yet is an answer, not a failure: the sentence on stdout, exit 0, as install/kosmos
-  // (PowerShell shows the stderr of a native command as a red error record).
-  if (body == null) { ctx.out(fb.noReportWords(date)); return 0; }
-  ctx.out(String(body).replace(/\n$/, ''));
+  // kosmos#9495, as install/kosmos: the asking agent's own report, and its first line says whose it is; --all prints every
+  // agent's. kosmos#8260, kosmos#8462: no report yet is an answer on stdout, exit 0 (PowerShell shows stderr as an error).
+  const a = fb.showArgs(args || []);
+  if (a.error) { ctx.err(a.error); return 2; }
+  ctx.out(fb.showText(a.date, typeof fb.writer === 'function' ? fb.writer(ctx.env) : null, a.all).replace(/\n$/, ''));
   return 0;
 }
 
