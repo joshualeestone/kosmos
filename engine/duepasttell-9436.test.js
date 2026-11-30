@@ -67,7 +67,7 @@ test('#9436: an open task past its due date is told to its holder once, with wha
   assert.equal(first.sent.length, 1, 'told once');
   assert.equal(first.sent[0].s, REX, 'to the holder');
   assert.match(first.sent[0].text, new RegExp('^Kosmos: your task #' + n + ' in Books \\w+, "Send the November invoices", was due 2026-11-28, and that date has passed while it is still open\\. '));
-  assert.match(first.sent[0].text, new RegExp('close it with kosmos task close ' + id + ' ' + n + ' \\(add --not-run'));
+  assert.match(first.sent[0].text, new RegExp('close it: kosmos task close ' + id + ' ' + n + '\\. Add --not-run if it never ran\\.'));
   assert.match(first.sent[0].text, new RegExp('kosmos task message ' + id + ' ' + n + ' "<why>"; there is no kosmos command to move the date, your person moves it on the task page'));
   assert.match(first.sent[0].text, /Kosmos tells you this once for this date\.$/);
   assert.doesNotMatch(first.sent[0].text, /—/, 'no em dash');
@@ -96,7 +96,7 @@ test('#9436: today\'s date, a date to come, no date, a closed task, a paused or 
   quiet.push(fixture({}, { swarmOff: [ADA] }, ADA));   // a holder switched off in the project
   quiet.push(fixture({ repeat: { every: 'day', at: '09:30' } }, {}, ADA));   // review 1: a repeat (repeatdue.js tells its runs)
   quiet.push(fixture({ dueDate: '2026-11-25' }, {}, ADA));   // review 1: four days gone, older than RECENT_DAYS
-  quiet.push(fixture({ builtAt: new Date(NOW - 86400000).toISOString(), builtBy: ADA }, {}, ADA));   // review 2: handed over as built
+  quiet.push(fixture({ builtAt: new Date(NOW - 86400000).toISOString(), builtBy: ADA, builtWho: [ADA] }, {}, ADA));   // review 2: handed over as built
   const live = fixture();
   const r = run([...quiet, nobody, live].map((x) => x.id));
   assert.deepEqual(r.sent.map((x) => x.s), [REX], 'only the live one: ' + JSON.stringify(r.r.results.map((x) => [x.n, x.act, x.because])));
@@ -137,6 +137,34 @@ test('#9436 review 1: the one-line-per-minute rule shared with the other tells, 
   r = run([id], { recentTyped: recent, limit: { on: true, perHour: 2 }, sent: [NOW - 60000] });
   assert.equal(r.sent.length, 1, 'CONTROL: told once a minute has gone and the hour has room');
   assert.equal(recent.get(REX), NOW, 'and the shared map records it for the other tells');
+});
+
+test('#9436 review 3: on a task the holder does not alone hold, or the person held, the line asks the person instead of naming the close', () => {
+  const made = new Date(NOW - 5 * 86400000).toISOString();
+  const two = fixture({ parts: [{ n: 1, sentence: 'a', who: REX, createdAt: made }, { n: 2, sentence: 'b', who: ADA, createdAt: made }] });
+  const nobody = fixture({ parts: [{ n: 1, sentence: 'a', who: REX, createdAt: made }, { n: 2, sentence: 'b', createdAt: made }] });
+  const personHold = fixture({ onHold: true, onHoldByPerson: true });
+  for (const x of [two, nobody, personHold]) {
+    const r = run([x.id]);
+    assert.equal(r.sent.length, 1, JSON.stringify(r.r.results.map((y) => [y.act, y.because])));
+    assert.doesNotMatch(r.sent[0].text, /kosmos task close/, 'not the holder\'s call to close');
+    assert.match(r.sent[0].text, /ask your person whether to close it: other work on it, or their hold, makes that their call\./);
+  }
+  const alone = fixture({ onHold: true });
+  assert.match(run([alone.id]).sent[0].text, /close it: kosmos task close /, 'CONTROL: its own hold on a task it alone holds');
+});
+
+test('#9436 review 3: a built mark spares only the holders it covers; a closed part\'s holder is not told', () => {
+  const made = new Date(NOW - 5 * 86400000).toISOString();
+  const built = new Date(NOW - 86400000).toISOString();
+  const partly = fixture({ parts: [{ n: 1, sentence: 'a', who: ADA, createdAt: made }, { n: 2, sentence: 'b', who: REX, createdAt: made }],
+    builtAt: built, builtBy: ADA, builtWho: [ADA] });
+  let r = run([partly.id]);
+  assert.deepEqual(r.sent.map((x) => x.s), [REX], 'ada\'s mark does not cover rex: ' + JSON.stringify(r.r.results.map((y) => [y.act, y.because])));
+  const closedPart = fixture({ parts: [{ n: 1, sentence: 'a', who: ADA, createdAt: made, closedAt: built }, { n: 2, sentence: 'b', who: REX, createdAt: made }] });
+  assert.deepEqual(dp.owed(only(closedPart.id), NOW)[0].holders, [REX], 'the closed part\'s holder is not a holder');
+  r = run([closedPart.id]);
+  assert.deepEqual(r.sent.map((x) => x.s), [REX], 'only the open part\'s holder');
 });
 
 test('#9436: a date moved after the line is told again once it too has passed; one moved into the future is not', () => {

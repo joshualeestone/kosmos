@@ -303,4 +303,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, metText, markTold, sweep, holdSet, MAX_TRIES, MIN_POSTS, MIN_AGE_MS };
+module.exports = { owed, tellText, metText, markTold, sweep, holdSet, othersBelow, MAX_TRIES, MIN_POSTS, MIN_AGE_MS };   // othersBelow: engine/duepasttell.js too (kosmos#9436)

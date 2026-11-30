@@ -31,6 +31,9 @@ already tells its owner (engine/holdstale.js). Slice 1 did the card; this does t
 - The delivery loop is copied from taskwake.sweep, as each tell module copies the last (the file's stated convention);
   a shared loop is a refactor of four modules, not this card.
 - One holder per date (the first idle one), as the wake and repeat tells do: one close answers the task.
+- Closing is named only on a task the holder alone holds and the person did not hold (review 3, holdstale.js's
+  closeText rule from kosmos#8140, sharing its othersBelow): otherwise the line asks the holder to ask the person. A
+  built mark spares only the holders it covers (tasks.builtFor, kosmos#9177).
 - Three days, not one: a board that was off over a weekend still tells a Friday date on Monday. Rejected: one
   combined line per holder for old dates (a second line shape for a one-time upgrade case).
 - Weakest premise: that once per date is enough. A holder told while busy with something else may forget; slice 1's

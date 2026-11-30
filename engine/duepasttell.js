@@ -63,17 +63,24 @@ function owed(projects, now = Date.now()) {
       /* Review 1: not a repeating task. A repeat's runs are told by repeatdue.js, and a repeat the person set up refuses
          an agent's close (server.js), so the line would ask for what the board refuses. */
       if (t.repeat) continue;
-      /* Review 2: not a task its holder has marked built (handed over for review, release or the person), held or not:
-         there is nothing left for the holder to do, and "close it or say why it stays" would be noise. Slice 1 still
-         shows the passed date to whoever reviews it. The same built test as tasks.listGroup (a non-empty string). */
-      if (typeof t.builtAt === 'string' && t.builtAt) continue;
       if (t.duePassedTold && t.duePassedTold.date === t.dueDate) continue;
-      const holders = [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))]
-        .filter((who) => typeof who === 'string' && who && !P.isSwarmOff(p, who));
+      const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
+      const openHolders = [...new Set(open.map((x) => x.who).filter((who) => typeof who === 'string' && who))];
+      /* Review 2 and 3: not a holder whose own work is handed over (marked built: nothing is left for it to do). A built
+         mark covers only the agents it names (tasks.builtFor, kosmos#9177), so a holder another agent's mark does not
+         cover is still told. Slice 1 still shows the passed date to whoever reviews it. */
+      const holders = openHolders.filter((who) => !P.isSwarmOff(p, who) && !tasks.builtFor(t, who));
       if (!holders.length) continue;
+      /* Review 3, as holdstale.js's closeText (kosmos#8140): closing is the holder's call only on a task it alone holds
+         and the person did not hold. Another agent's open part, an open part nobody holds, open work another agent holds
+         under it, or the person's own hold: the line asks the holder to ask the person instead of naming the close. */
+      const shared = openHolders.length > 1 || open.some((x) => !x.who)
+        || holders.some((who) => require('./holdstale').othersBelow(p, t.number, who));
+      const askPerson = shared || (tasks.isOnHold(t) && t.onHoldByPerson === true);
       out.push({
         projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
         dueDate: t.dueDate, held: tasks.isOnHold(t), forPerson: tasks.isOnHold(t) && t.onHoldForPerson === true,
+        ...(askPerson ? { askPerson: true } : {}),
         holders, members: Array.isArray(p.agents) ? p.agents.slice() : [],
       });
     }
@@ -88,7 +95,9 @@ function tellText(item) {
   return 'Kosmos: your task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '", was due '
     + item.dueDate + ', and that date has passed while it is still ' + state + '.'
     + (item.forPerson ? ' Tell your person the date has passed, and ask whether it is still wanted.' : '')
-    + ' If it is no longer wanted, close it with kosmos task close ' + id + ' ' + item.n + ' (add --not-run if it never ran).'
+    /* Review 3: the --not-run hint is its own sentence, so the command stays pasteable (holdstale.js, kosmos#8301). */
+    + (item.askPerson ? ' If it is no longer wanted, ask your person whether to close it: other work on it, or their hold, makes that their call.'
+      : ' If it is no longer wanted, close it: kosmos task close ' + id + ' ' + item.n + '. Add --not-run if it never ran.')
     + ' If it still is, say so with kosmos task message ' + id + ' ' + item.n + ' "<why>"; there is no kosmos command to move the date, your person moves it on the task page.'
     + ' Kosmos tells you this once for this date.';
 }
