@@ -96,7 +96,7 @@ function run(args, port, stdin) {
       LIVE_GROUPS.delete(child.pid);
       if (child.stdin) { try { child.stdin.destroy(); } catch {} }
       const res = { code: exitCode, out: out + fdTrace.report(trace.file, out), cliDone };
-      if (typeof res.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '): it hung. ' + out)); return; }
+      if (typeof res.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '): it hung. ' + res.out)); return; }
       resolve(res);
     });
     if (child.stdin) {

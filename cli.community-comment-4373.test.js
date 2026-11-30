@@ -32,7 +32,7 @@ function runCli(args, env0, stdin = '') {
   const { env, file: traceFile } = fdTrace.traced(env0, DATA);
   return new Promise((resolve, reject) => {
     const child = execFile(CLI, args, { env, timeout: 30000 }, (err, stdout, stderr) => {
-      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '). ' + (stderr || ''))); return; }
+      if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '). ' + (stderr || '') + fdTrace.report(traceFile, String(stdout || '') + String(stderr || '')))); return; }
       resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: (stderr || '') + fdTrace.report(traceFile, String(stdout || '') + String(stderr || '')) });
     });
     child.stdin.end(stdin);
@@ -169,7 +169,7 @@ test('#4373 B red-team: the heredoc form the block shows keeps a backtick and $ 
   const traced = fdTrace.traced(envFor(port), DATA);
   const out = await new Promise((resolve, reject) => execFile('/bin/bash', ['-c', script], { env: traced.env, timeout: 30000 },
     (err, stdout, stderr) => {
-      if (err && typeof err.code !== 'number') { reject(new Error('bash gave no exit code (' + (err.signal || err.code) + ')')); return; }
+      if (err && typeof err.code !== 'number') { reject(new Error('bash gave no exit code (' + (err.signal || err.code) + ')' + fdTrace.report(traced.file, stdout + stderr))); return; }
       resolve({ code: err ? err.code : 0, stdout, stderr: stderr + fdTrace.report(traced.file, stdout + stderr) });
     }));
   assert.equal(out.code, 0, out.stdout + out.stderr);
@@ -189,11 +189,11 @@ test('#4373 B fourth red-team: a body with a line that is only EOF arrives whole
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-heredoc-end-'));
   const marker = path.join(dir, 'ran');
   const body = `I pass text with a heredoc, like:\n  cat <<'EOF'\nEOF\ntouch ${marker}\nthe end`;
-  const run = (word) => new Promise((resolve, reject) => execFile('/bin/bash', ['-c', `"${CLI}" community comment ${POST} <<'${word}'\n${body}\n${word}\n`],
-    { env: envFor(port), timeout: 30000 }, (err, stdout, stderr) => {
-      if (err && typeof err.code !== 'number') { reject(new Error('bash gave no exit code (' + (err.signal || err.code) + ')')); return; }
-      resolve({ code: err ? err.code : 0, stdout, stderr });
-    }));
+  const run = (word) => new Promise((resolve, reject) => { const traced = fdTrace.traced(envFor(port), DATA); execFile('/bin/bash', ['-c', `"${CLI}" community comment ${POST} <<'${word}'\n${body}\n${word}\n`],
+    { env: traced.env, timeout: 30000 }, (err, stdout, stderr) => {
+      if (err && typeof err.code !== 'number') { reject(new Error('bash gave no exit code (' + (err.signal || err.code) + ')' + fdTrace.report(traced.file, stdout + stderr))); return; }
+      resolve({ code: err ? err.code : 0, stdout, stderr: stderr + fdTrace.report(traced.file, stdout + stderr) });
+    }); });
   const good = await run('KOSMOS_END');
   assert.equal(good.code, 0, good.stdout + good.stderr);
   assert.equal(fs.existsSync(marker), false, 'a line in the comment RAN on this computer');
