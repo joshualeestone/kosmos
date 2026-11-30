@@ -385,6 +385,8 @@ function chk(ok, label, extra) {
         first: first ? first.getAttribute('data-jump') : null, firstWant: ids[0],
         control: !!row({}).querySelector('.msg-alsoans'),
         // Read aloud and Copy take the message's own words, and the extra button is one the room's jump handler takes.
+        copied: msgCopyText(d.querySelector('.msg') || d).trim(),
+        adjacent: (() => { const a = document.createElement('div'); a.innerHTML = pjRoomRow({ kind: 'post', id: 'm999986', from: 'you', operator: true, to: [], text: 'x', at: new Date().toISOString(), outcomes: {}, replyTo: ids[0], alsoAnswers: [ids[1]] }, pjById(PJ_CURRENT), true); return { vh: !!a.querySelector('.vh'), also: [...a.querySelectorAll('.msg-also')].map((b) => b.getAttribute('data-jump')) }; })(),
         spoken: speechTextOfRow(d).trim(), plainSpoken: speechTextOfRow(row({})).trim(),
         aria: (d.querySelector('.msg-also') || document.createElement('i')).getAttribute('aria-label'),
         handled: !!d.querySelector('.msg-also') && d.querySelector('.msg-also').matches('.msg-replyto[data-jump]'),
@@ -396,6 +398,8 @@ function chk(ok, label, extra) {
       && also.handled === true && /, also answered here\. Go to it$/.test(also.aria || '')
       && also.none.length === 2 && also.none[0] === 'Also answers' && also.none[1] === '2 more not shown here',
       'a reply that answers several posts names each one: the first as before, a loaded one as its own jump, one not loaded counted (and a plain reply has no such line)', JSON.stringify(also));
+    chk(also && also.copied === 'one answer for three', 'copying a combined reply from the page copies its own words only', JSON.stringify(also && also.copied));
+    chk(also && also.adjacent && also.adjacent.vh === true && also.adjacent.also.length === 1 && also.adjacent.also[0] === also.want, 'right under its first answer, a combined reply still names the others (the first stays a spoken-only line)', JSON.stringify(also && also.adjacent));
     chk(also && also.spoken === also.plainSpoken && also.spoken === 'one answer for three', 'reading a combined reply aloud reads its own words only, as a plain reply', JSON.stringify({ spoken: also && also.spoken, plain: also && also.plainSpoken }));
     // The quoted words and name are the post's own text, drawn into the page: they must stay text.
     const escaped = await p.evaluate(() => {

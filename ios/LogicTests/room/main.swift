@@ -2236,13 +2236,15 @@ check(chatSource.contains("if anchorOnEndAppear { anchorOnEndAppear = false; if 
 
 print("")
 section("kosmos#9424: a combined reply names every post it answers")
+let alsoRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 check(Board.alsoAnswers(["m15", "m18"], replyTo: "m12") == ["m15", "m18"], "alsoAnswers keeps the other ids, in the board's order")
 check(Board.alsoAnswers(["m15", "m15", "m12", "x9", 7, "m"], replyTo: "m12") == ["m15"], "each id once, never replyTo, only m + digits, nothing that is not a string")
+check(Board.alsoAnswers(["m15\n"], replyTo: nil).isEmpty, "an id with a line end is not an id, as on the page")
+check(alsoRoom.contains("} else if row.replyTo != nil && !row.alsoAnswers.isEmpty {"), "a first one further back is said, so 'Also answers' never stands without it")
 check(Board.alsoAnswers(nil, replyTo: "m12").isEmpty && Board.alsoAnswers("m15", replyTo: nil).isEmpty, "no list or not a list: none")
 check(Board.alsoJumpAction(who: "Eli", byPerson: false, gist: "prices") == "Go to Eli's post: prices, also answered here", "the action names whose post and its gist")
 check(Board.alsoJumpAction(who: "You", byPerson: true, gist: "prices") == "Go to your post: prices, also answered here", "the person's own post is 'your post'")
 check(Board.alsoJumpLabel(who: "Eli", gist: "prices") == "Eli: prices, also answered here", "the words read in the post")
-let alsoRoom = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
 check(alsoRoom.contains("Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }"), "VoiceOver: each other answered post is an action on the bubble")
 check(alsoRoom.contains("hasPreview: row.preview != nil || !alsoReplied.isEmpty"), "VoiceOver: no double-tap lands on an also-button by position")
 check(alsoRoom.contains("if replied != nil || !alsoReplied.isEmpty {"), "VoiceOver: the agent's chat stays an action where only the others are loaded")
