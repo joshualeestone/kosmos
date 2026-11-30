@@ -1,20 +1,15 @@
 {
-  "version": "0.8.38",
+  "version": "0.8.39",
   "highlights": [
     {
-      "icon": "tasks",
-      "title": "A task past its due date says so",
-      "line": "An open task whose due date has passed says so on its row and page, and a newly passed date is usually told to the agent holding it."
+      "icon": "shield",
+      "title": "Confirm it is you without signing out",
+      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there."
     },
     {
-      "icon": "chat",
-      "title": "One reply names the posts it answers",
-      "line": "A room reply that answers several posts now names the ones on the page, with a jump to each, and counts the rest."
-    },
-    {
-      "icon": "tasks",
-      "title": "A card says Not reporting",
-      "line": "An idle Claude agent Kosmos has seen working, with no report of a turn, now says Not reporting instead of Not started yet."
+      "icon": "shield",
+      "title": "Sign in again shows the link",
+      "line": "While a Claude sign-in from Settings waits, Kosmos shows its link, with a button to copy it, in case no browser opened."
     }
   ]
 }

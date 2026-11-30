@@ -222,7 +222,8 @@ function mint(sessionName, opts = {}) {
        this reason; this was the fourth and it was inverted. */
     return { ok: false, because: 'we could not keep the token for that agent' + ((e && e.code) ? ' (' + e.code + ')' : '') };
   }
-  if (!held.ok) return { ok: false, because: held.because };   // the store was busy; we did not write
+  // The store was busy, or the lock could not be attempted (then its error code is said); we did not write.
+  if (!held.ok) return { ok: false, because: held.because + (held.code ? ' (' + held.code + ')' : '') };
   return { ok: true, token, instance };
 }
 

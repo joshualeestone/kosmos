@@ -6,6 +6,26 @@ import XCTest
 final class AccountScreenUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
+    // kosmos#9471: Settings > Sign out opens the same screen with Sign out first, on screen without a scroll.
+    func testSignOutRowOpensAtSignOut() {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account"]
+        app.launch()
+        defer { app.terminate() }
+        let row = app.buttons["settings-sign-out"]
+        XCTAssertTrue(row.waitForExistence(timeout: 20), "no Sign out row in Settings")
+        for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+        row.tap()
+        XCTAssertTrue(app.navigationBars["Kosmos+ account"].waitForExistence(timeout: 10), "the account screen did not open")
+        let out = app.buttons["account-sign-out"]
+        XCTAssertTrue(out.waitForExistence(timeout: 5) && out.isHittable, "Sign out is not on screen without a scroll")
+        shot(app, "account-sign-out-first")
+        // Once, not at both ends: the list draws only the rows near the screen, so this reads it at its end. The top
+        // Sign out is off screen there (the control: it is not hittable).
+        for _ in 0..<8 { app.swipeUp() }
+        XCTAssertFalse(out.exists && out.isHittable, "Sign out is drawn again at the end of the screen")
+    }
+
     func testAccountRowOpensTheNativeScreen() {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_TAB": "settings", "KOSMOS_SAMPLE_SCROLL": "account"]

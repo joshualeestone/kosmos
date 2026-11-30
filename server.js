@@ -1872,6 +1872,7 @@ function instructionRereadOweEach(told, section) {
 }
 const githubdevice = require('./engine/githubdevice');
 const remote = require('./engine/remote');
+const stepup = require('./engine/stepup');   // kosmos#8728: the second step, typed on this board
 const accountComputers = require('./engine/account-computers'); // kosmos#4648
 const phonenotify = require('./engine/phonenotify');
 /* #6488: after every way of connecting this computer to Kosmos+ (a register, the sign-up, the company sign-in,
@@ -6305,6 +6306,15 @@ const REMOTE_STEP_UP_RECENT_SIGNIN = Object.freeze({
   error: 'From a remote session this needs a sign-in from the last few minutes. Press Sign in again at the foot of the page, sign in with your email code and authenticator code, then try again within 10 minutes. No Sign in again there? Sign out of Kosmos+ on this page and on the Kosmos+ sign-in site, then sign in again.',
   signInAgain: true,
 });
+/* kosmos#8728: a session the gate let in that has no second step of its own (a window opened from another of the person's
+   computers, by its ticket). The page asks for the code right there (stepUpHere) and repeats what was refused: nothing to
+   sign out of, in the desktop app or a browser. Only through a connector that names each session to the board
+   (engine/stepup.js CAPABILITY), and never for a time-bounded route, which still needs a recent full sign-in. */
+const REMOTE_STEP_UP_HERE = Object.freeze({
+  code: 'remote_step_up',
+  error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
+  stepUpHere: true,
+});
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
 const REMOTE_STEP_UP_CLOCK = Object.freeze({
@@ -6341,6 +6351,13 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
   if (second && iat !== null && iat - nowSecs > 60) return REMOTE_STEP_UP_CLOCK;
   // A full sign-in that is only too OLD for one of the time-bounded routes: its own sentence, which says the time.
   if (recentOnly !== undefined && second && iat !== null) return said.has('fresh-signin') ? REMOTE_STEP_UP_RECENT_SIGNIN : REMOTE_STEP_UP_RECENT;
+  /* kosmos#8728: the second step typed on this board in the last ten minutes, for this session. Below the time-bounded
+     answer and only where no such bound applies, so it never opens one of those routes. */
+  if (recentOnly === undefined && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers)) {
+    if (stepup.passes(req.headers)) return null;
+    // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
+    if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
+  }
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the
      person put in front of the board, which never serves /_kosmos/signin (review iteration 3). A gate session from
@@ -14331,6 +14348,31 @@ const server = http.createServer(async (req, res) => {
   }
   /* ---- Second-factor reset (#733 recovery): the Mac's own signed request,
      relayed. The control under Plus is the design queue's; this is the seam. */
+  /* kosmos#8728: the second step for a remote session, asked and checked here (engine/stepup.js). Only the board page
+     itself, on its own origin, through the gate: never an agent's token, a script, another computer's page, or a person
+     at this computer (who is not asked). */
+  if ((pathname === '/api/remote/step-up/start' || pathname === '/api/remote/step-up/verify') && req.method === 'POST') {
+    readBody(req, 4096)
+      .then(async (buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        const site = req.headers['sec-fetch-site'];
+        if (!isRemoteRequest(req) || !isViaScreen(req, body) || (site === undefined ? !req.headers.origin : site !== 'same-origin')) {
+          sendJson(res, 403, { error: 'Only the Kosmos screen can ask for a code.' });
+          return;
+        }
+        const said = remote.connectorCapabilities();
+        const deps = { macRequest: (...a) => remote.macRequest(...a) };
+        const got = !said.has(stepup.CAPABILITY) ? { ok: false, because: stepup.UPDATE, over: true }
+          : pathname.endsWith('/start') ? await stepup.start(req.headers, { ...deps, again: body.again === true })
+            : await stepup.verify(req.headers, body.code, deps);
+        if (got.cookie && !res.headersSent) res.setHeader('set-cookie', got.cookie);
+        sendJson(res, got.ok ? 200 : 400, got.ok ? { ok: true, ...(got.second ? { second: got.second, sentTo: got.sentTo } : {}) } : { error: got.because, over: got.over === true, noSecond: got.noSecond === true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not check that code' }));
+    return;
+  }
   if (pathname === '/api/remote/second-reset' && req.method === 'POST') {
     remote.secondReset()
       // #6611: `had` passes through when the connector reported it (null: nothing was cleared).
@@ -32852,6 +32894,18 @@ if (require.main === module) {
   } catch (err) {
     process.stderr.write(`Kosmos could not bring agents' working rules up to date: ${String(err && err.message)}\n`);
   }
+  /* kosmos#9466: the projects section of each agent on one, for the reason the sweeps above give: a rule changed in an
+     update reached only an agent whose membership or tasks happened to change. Never adds or removes the section. */
+  try {
+    const done = projects.refreshBlocks(safeRoster());
+    instructionRereadOweEach(done, 'projects');
+    const stuck = done.filter((t) => t.state !== projects.TOLD.TOLD);
+    if (stuck.length) {
+      process.stderr.write(`Kosmos could not refresh the projects section of ${stuck.length} of ${done.length} agent(s); they keep the text they have. First: ${stuck[0].agent} - ${stuck[0].because || 'no reason given'}\n`);
+    }
+  } catch (err) {
+    process.stderr.write(`Kosmos could not refresh what agents are told about their projects: ${String(err && err.message)}\n`);
+  }
   /* kosmos#5297: the re-read lines owed (engine/instructionreread.js), a pass every INSTRUCTION_REREAD_MS from boot (it
      returns at once when nothing is owed). A line goes only to an agent idle at two passes running, so the first lands
      two intervals after boot at the earliest. */
@@ -32998,7 +33052,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload, // kosmos#7686: never a second head, for its test
   madeOnThisComputer, ticketCallerHere, boardCookieHere, // kosmos#6406: the ticket route's "on this computer" rule
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test

@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.37",
+  "lastProd": "0.8.38",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3149,7 +3149,8 @@
       "icon": "tasks",
       "rank": 10.6,
       "since": "0.8.38",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.38"
     },
     {
       "title": "One reply names the posts it answers",
@@ -3157,7 +3158,8 @@
       "icon": "chat",
       "rank": 10.7,
       "since": "0.8.38",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.38"
     },
     {
       "title": "A card says Not reporting",
@@ -3165,7 +3167,8 @@
       "icon": "tasks",
       "rank": 10.8,
       "since": "0.8.38",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.38"
     },
     {
       "title": "kosmos post --in-reply-to takes several posts",
@@ -3202,7 +3205,35 @@
       "since": "0.8.37",
       "status": "pending",
       "notesOnly": true
+    },
+    {
+      "title": "Confirm it is you without signing out",
+      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there.",
+      "icon": "shield",
+      "rank": 10.4,
+      "since": "0.8.39",
+      "status": "pending"
+    },
+    {
+      "title": "Sign in again shows the link",
+      "line": "While a Claude sign-in from Settings waits, Kosmos shows its link, with a button to copy it, in case no browser opened.",
+      "icon": "shield",
+      "rank": 10.5,
+      "since": "0.8.38",
+      "status": "pending"
+    },
+    {
+      "title": "Windows can finish the Claude sign-in",
+      "line": "On Windows, a sign-in with Claude Code 2.1.332 can finish by itself, with no code to paste.",
+      "icon": "shield",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 172,
+      "since": "0.8.39",
+      "status": "pending",
+      "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.33"
+  "lastProdWin": "0.8.38"
 }

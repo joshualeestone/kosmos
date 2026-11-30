@@ -1248,6 +1248,18 @@ test('#1782: a restrictive umask does NOT wedge the session (the lock dir stays 
   });
 });
 
+test('kosmos#9427: a mint whose lock could not be attempted says the error code', () => {
+  const real = fs.mkdirSync;
+  fs.mkdirSync = (p, ...rest) => {
+    if (!String(p).endsWith('.lock')) return real(p, ...rest);
+    const e = new Error('stubbed'); e.code = 'ENOSPC'; throw e;
+  };
+  let r;
+  try { r = sendertoken.mint('lock-code'); } finally { fs.mkdirSync = real; }
+  assert.deepEqual(r, { ok: false, because: 'we could not get exclusive access to that agent\'s tokens (ENOSPC)' });
+  assert.equal(sendertoken.mint('lock-code').ok, true, 'CONTROL: with the real mkdir the same mint works');
+});
+
 test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async () => {
   /* 🛑 THE DEFECT REPRODUCED ACROSS REAL PROCESSES - the case the card said had
      not been measured. Without the lock, interleaved read-modify-writes drop

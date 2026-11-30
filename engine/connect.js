@@ -1508,7 +1508,7 @@ const tmuxSigninHost = {
  * finished both through the localhost callback and through a pasted code, and this
  * driver took one to CONNECTED from that task with no test seams. Its texts are the
  * fixtures in engine/connect.win32signin.test.js. Kosmos opens the sign-in page itself
- * and tells claude's own opener to do nothing (see win32signin.js): claude's opener
+ * and gives claude an opener that opens nothing (see win32signin.js; since kosmos#9481 it hands the link to Kosmos): claude's opener
  * showed nothing from that task when the browser had no window open, and a browser it
  * did start would have been killed with it.
  *
@@ -1620,8 +1620,8 @@ async function start(opts) {
      --claudeai` and a bare first-run claude): claude calls the program named in BROWSER, and `open` only when BROWSER
      is unset; with an opener that exits 0 it still prints the link and reaches "Paste code here if prompted". */
   /* kosmos#8741: every host. The Windows host opens the sign-in page ITSELF (win32signin.js, openSigninPageOnce,
-     with a localhost callback); given launch.noOpener it skips that, and claude's own opener there is already the
-     no-op, so nothing opens. The link the page shows is the one claude printed, the manual one, which shows a code
+     with a localhost callback); given launch.noOpener it skips that, and claude's own opener there is the no-op,
+     so nothing opens. The link the page shows is the one claude printed, the manual one, which shows a code
      the person pastes back (sendCode). Measured on the Windows box 11-19 with a real `auth login`. */
   const remoteStarted = opts != null && opts.remoteStarted === true;
   /* A relative path here is a caller bug, and quietly resolving it against

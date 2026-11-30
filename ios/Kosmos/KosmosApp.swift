@@ -13,8 +13,9 @@ struct KosmosApp: App {
     // UIApplicationDelegate, not SwiftUI) reach the app.
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    // kosmos#9471: first, before anything reads the session: a first launch after an install signs out (FreshInstall).
     // kosmos#7684: once, before any view reads it, a sort saved before this build is forgotten (Board.resetOldAgentSort).
-    init() { Board.resetOldAgentSort(UserDefaults.standard) }   // kosmos#8058: no orb to warm since the dots replaced it
+    init() { if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) } }   // kosmos#8058: no orb to warm since the dots replaced it
 
     var body: some Scene {
         WindowGroup {
