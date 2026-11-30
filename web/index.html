@@ -80991,7 +80991,7 @@ function pvZoomable(back, stage, img, pdf) {
     if (z > 1 && moved) { img.classList.add('pv-panning'); pan(e.clientX - drag.x, e.clientY - drag.y); }
     drag.x = e.clientX; drag.y = e.clientY;
   });
-  const up = (e) => {
+  const pvFingerUp = (e) => {
     const was = fingers.size;
     fingers.delete(e.pointerId);
     if (fingers.size === 2) grip();
@@ -81006,8 +81006,8 @@ function pvZoomable(back, stage, img, pdf) {
     if (tap && now - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 40) { tap = null; step(e.clientX, e.clientY); }
     else tap = { at: now, x: e.clientX, y: e.clientY };
   };
-  stage.addEventListener('pointerup', up);
-  stage.addEventListener('pointercancel', up);
+  stage.addEventListener('pointerup', pvFingerUp);
+  stage.addEventListener('pointercancel', pvFingerUp);
   img.addEventListener('lostpointercapture', (e) => { if (drag && drag.id === e.pointerId && e.pointerType === 'mouse') { drag = null; img.classList.remove('pv-panning'); } });
   img.addEventListener('click', (e) => { if (!touch && !moved && e.button === 0 && !e.ctrlKey) step(e.clientX, e.clientY); });
   stage.addEventListener('wheel', (e) => {

@@ -141,16 +141,16 @@ async function runOn(engine) {
         say(lost.z === 2 && near(lost.r[0], m.r[0], 1), tag + ' Z2: a lost release does not keep panning', JSON.stringify({ from: lost.r[0], to: m.r[0] }));
         await open(IMG_ID); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); const r = i.getBoundingClientRect(); for (const d of [-80, 76]) i.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: d, clientX: r.left + 50, clientY: r.top + 50, bubbles: true, cancelable: true })); }); const mid = await st(); await pg.waitForTimeout(600); m = await st();
         say(mid.z > 1 && mid.z < 1.05 && m.z === 1, tag + ' Z9: a ctrl+wheel pinch let go near whole is whole', JSON.stringify({ mid: mid.z, after: m.z }));
-        await pg.evaluate(() => { const s = document.createElement('div'); s.id = 'zcard'; s.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;z-index:55;background:#fff'; s.appendChild(document.querySelector('a.att.att-image').cloneNode(true)); document.body.appendChild(s); pvClose(); });
-        await pg.waitForFunction(() => { const i = document.querySelector('#zcard img'); return i && i.complete && i.naturalWidth > 0; });
+        await pg.evaluate(() => { const s = document.createElement('div'); s.setAttribute('data-zcard', ''); s.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;z-index:55;background:#fff'; s.appendChild(document.querySelector('a.att.att-image').cloneNode(true)); document.body.appendChild(s); pvClose(); });
+        await pg.waitForFunction(() => { const i = document.querySelector('[data-zcard] img'); return i && i.complete && i.naturalWidth > 0; });
         // Zoomed after the picture is laid out and before the opening animation's own frame: that frame must leave the zoom alone.
         const early = await pg.evaluate(() => new Promise((done) => { const raf = window.requestAnimationFrame; const held = []; window.requestAnimationFrame = (f) => { held.push(f); return 1; };
-          pvOpen('a1'.repeat(12), document.querySelector('#zcard a.att')); const i = document.querySelector('#pv-preview img.pv-media');
+          pvOpen('a1'.repeat(12), document.querySelector('[data-zcard] a.att')); const i = document.querySelector('#pv-preview img.pv-media');
           const go = () => { document.getElementById('pv-preview').pvZoom.key(1); const z = document.getElementById('pv-preview').pvZoom.level(); window.requestAnimationFrame = raf; setTimeout(() => { for (const f of held) f(performance.now()); done({ z, held: held.length }); }, 50); };
           if (i.complete && i.naturalWidth) setTimeout(go, 0); else i.addEventListener('load', () => setTimeout(go, 0), { once: true }); }));
         await pg.waitForTimeout(500); m = await st();
         say(early.z === 2 && early.held > 0 && m.z === 2 && near(m.scale, 2, 0.02), tag + ' Z10: the opening animation leaves a zoom made before it alone', JSON.stringify({ early, z: m.z, scale: m.scale }));
-        await pg.evaluate(() => document.getElementById('zcard').remove());
+        await pg.evaluate(() => document.querySelector('[data-zcard]').remove());
         // A page that cannot be drawn does not zoom; the next one that can, does; a first page that cannot leaves the card.
         missing = '3'; await open(PDF_ID); await pg.waitForSelector('.pv-pager'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowRight'); await pg.waitForFunction(() => /could not draw page 3/.test((document.querySelector('#pv-preview .pv-note') || {}).textContent || '')); await pg.keyboard.press('+'); await settle(); const gone = await st(); await pg.keyboard.press('ArrowLeft'); await pg.waitForFunction(() => { const i = document.querySelector('#pv-preview img.pv-media'); return /page=2$/.test(i.getAttribute('src')) && i.complete && !i.style.opacity; }); await pg.keyboard.press('+'); await settle(); m = await st();
         say(gone.z === 1 && gone.cursor !== 'zoom-in' && m.z === 2, tag + ' Z12: a page that could not be drawn does not zoom, and the next one does', JSON.stringify({ gone: gone.z, cursor: gone.cursor, next: m.z }));
