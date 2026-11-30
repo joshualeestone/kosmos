@@ -8051,6 +8051,16 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-stage { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; padding: 64px 24px 12px; }
 .pv-media { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 4px; }
+/* kosmos#9470: a click on a picture or a page zooms it, 2x at a time to 8x, then back. Zoomed, it has the stage to itself. */
+.pv-media.pv-zoomable { cursor: zoom-in; touch-action: none; transform-origin: 0 0; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; }
+.pv-media.pv-zoommax { cursor: zoom-out; }
+.pv-media.pv-panning { cursor: grabbing; }
+.pv-stage.pv-zoomed { flex: 1 1 auto; overflow: hidden; }
+.pv-stage.pv-zoomed .pv-pager, .pv-stage.pv-zoomed .pv-note { position: relative; z-index: 1; }
+.pv-stage.pv-zoomed .pv-pager { padding: 4px 8px; border-radius: 26px; background: rgba(0, 0, 0, .72); }
+.pv-zoomlvl { position: absolute; top: 14px; left: 14px; z-index: 1; padding: 8px 14px; border-radius: 20px; background: rgba(0, 0, 0, .72); color: var(--gold-bright);
+  font: 600 14px/1.4 var(--font-ui); pointer-events: none; }
+.pv-zoomlvl:empty { display: none; }
 .pv-note { margin: 0; color: rgba(255, 255, 255, .62); font: var(--text-caption) var(--font-ui); }
 .pv-pager { display: flex; align-items: center; gap: 12px; }   /* kosmos#8637: a PDF's pages, flipped by arrow buttons, the keys, or a swipe */
 .pv-pg { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: #fff;
@@ -80509,6 +80519,7 @@ let PV_OPENER_ID = null;   // the card's attachment, so focus can find it again 
 const PV_HTML = '<div class="rm-back pv-back" id="pv-preview">'
   + '<div class="pv-box" role="dialog" aria-modal="true" aria-labelledby="pv-name" tabindex="-1">'
   + '<button type="button" class="pv-x" id="pv-x" aria-label="Close">&times;</button>'
+  + '<div class="pv-zoomlvl" id="pv-zoomlvl" role="status"></div>'
   + '<div class="pv-stage" id="pv-stage"></div>'
   + '<div class="pv-bar"><span class="pv-name" id="pv-name"></span><span class="pv-acts"><span id="pv-act"></span></span><span class="pv-msg" id="pv-msg" role="status"></span></div>'
   + '</div></div>';
@@ -80657,6 +80668,7 @@ function pvPdfPager(back, stage, img, note, a) {
     const show = (n) => {
       if (!Number.isInteger(n) || n < 1 || n > pages || n === at) return;
       at = n;
+      if (back.pvZoom) back.pvZoom.reset(false);   // kosmos#9470: each page opens whole
       note.textContent = 'Page ' + n + ' of ' + pages;
       img.style.opacity = '.4';   // review 9: the picture on screen is not page n yet; dimmed until page n loads
       /* The picture is asked for once the flipping pauses (review 5): a held arrow key flips the count at once but
@@ -80683,16 +80695,17 @@ function pvPdfPager(back, stage, img, note, a) {
     back.pvFlip = (by) => show(at + by);
     // A sideways swipe of a finger on the page (the phone, through Kosmos+): left for the next page, right for the one before.
     let from = null;
-    img.addEventListener('pointerdown', (e) => { from = e.pointerType === 'touch' ? { x: e.clientX, y: e.clientY } : null; });
+    // kosmos#9470: only one finger on a page at its own size; zoomed, or with two fingers, the finger pans or pinches.
+    img.addEventListener('pointerdown', (e) => { from = e.pointerType === 'touch' && e.isPrimary !== false && !(back.pvZoom && back.pvZoom.on()) ? { x: e.clientX, y: e.clientY } : null; });
     img.addEventListener('pointerup', (e) => {
       if (!from) return;
+      if (back.pvZoom && (back.pvZoom.on() || back.pvZoom.pinched())) { from = null; return; }
       const dx = e.clientX - from.x;
       const dy = e.clientY - from.y;
       from = null;
       if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) show(at + (dx < 0 ? 1 : -1));
     });
     img.addEventListener('pointercancel', () => { from = null; });
-    img.style.touchAction = 'pan-y pinch-zoom';
     img.addEventListener('load', () => { img.style.opacity = ''; });
   });
 }
@@ -80734,8 +80747,10 @@ function pvOpen(id, from) {
       if (img.dataset.pvPage && img.dataset.pvPage !== '1' && note) { img.style.opacity = '0'; note.textContent = 'Kosmos could not draw page ' + img.dataset.pvPage; return; }
       stage.textContent = ''; stage.appendChild(fileCard());
       delete back.pvFlip;   // kosmos#8637: the card has no pages to flip
+      if (back.pvZoom) { back.pvZoom.reset(false); delete back.pvZoom; }   // kosmos#9470: nor a picture to zoom
     });
     if (a.kind === 'pdf' && note) pvPdfPager(back, stage, img, note, a);
+    pvZoomable(back, stage, img);   // kosmos#9470
     pvZoomFrom(img, from);
   } else if (how === 'textOf' || how === 'snippet') {
     pvTextStage(stage, a, how, fileCard);
@@ -80781,14 +80796,14 @@ function pvOpen(id, from) {
     b.addEventListener('click', () => (typeof a.reveal === 'function' ? a.reveal() : pvReveal(a.id)));   // #4997: a Files-list file reveals through its own route (Mona's OK)
     act.replaceWith(b);
   }
-  back.querySelector('#pv-x').addEventListener('click', pvClose);
+  back.querySelector('#pv-x').addEventListener('click', pvBack);
   // A click on the dark closes it: anything but the file, the X, the action (its row, with #8120's Show in Finder), and the words a person may want to
   // select or copy (the name, a note, an error). Only when the press began on the dark too, so selecting a text
   // file's words and letting go past them does not close it.
   const onFile = (t) => !!(t && t.closest && t.closest('.pv-media, .pv-text, .pv-file, .pv-grid-wrap, .pv-tabs, .pv-pager, #pv-x, .pv-acts, .pv-name, .pv-msg, .pv-note'));
   let pressedOnFile = false;
   back.addEventListener('pointerdown', (e) => { pressedOnFile = onFile(e.target); });
-  back.addEventListener('click', (e) => { if (!pressedOnFile && !onFile(e.target)) pvClose(); pressedOnFile = false; });
+  back.addEventListener('click', (e) => { if (!pressedOnFile && !onFile(e.target)) pvBack(); pressedOnFile = false; });
   PV_OPENER = from || document.activeElement;
   PV_OPENER_ID = id;
   document.body.appendChild(back);
@@ -80837,6 +80852,129 @@ function pvTextInto(stage, of, fileCard) {
     pre.textContent = text;
     if (res.headers.get('x-kosmos-preview-cut') === '1') { const c = document.createElement('p'); c.className = 'pv-note'; c.textContent = 'The start of the file'; stage.appendChild(c); }
   }).catch(() => { if (document.contains(pre)) { stage.textContent = ''; stage.appendChild(fileCard()); } });
+}
+/* Escape, the X and a click on the dark: out of a zoom first (kosmos#9470), then out of the preview. */
+function pvBack() {
+  const back = document.getElementById('pv-preview');
+  if (back && back.pvZoom && back.pvZoom.on()) back.pvZoom.reset(true); else pvClose();
+}
+/* kosmos#9470 (Josh 11-30): "if I moused over it, I would get a magnifying glass plus. I could press or click to make it
+   zoom in ... 2, 2, 2, 2 times and then it would change to zoom back out". A click: 2x, 4x, 8x about the point clicked,
+   then back to whole. A drag or the wheel moves it. A finger: pinch, or a double tap steps. Keys: + - 0. */
+const PV_ZOOM_STEPS = [1, 2, 4, 8];
+function pvZoomable(back, stage, img) {
+  const MAX = PV_ZOOM_STEPS[PV_ZOOM_STEPS.length - 1];
+  const level = back.querySelector('#pv-zoomlvl');
+  let z = 1; let tx = 0; let ty = 0;
+  img.classList.add('pv-zoomable');
+  img.draggable = false;
+  const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  /* The picture's own box, as laid out with no zoom. */
+  const base = () => {
+    img.style.transition = 'none'; const was = img.style.transform; img.style.transform = 'none';
+    const b = img.getBoundingClientRect(); img.style.transform = was;
+    return b;
+  };
+  const apply = (b, smooth) => {
+    const v = stage.getBoundingClientRect();
+    const fit = (t, start, size, vs, ve) => (size <= ve - vs ? (vs + ve - size) / 2 - start : Math.min(vs - start, Math.max(ve - start - size, t)));
+    tx = fit(tx, b.left, b.width * z, v.left, v.right);
+    ty = fit(ty, b.top, b.height * z, v.top, v.bottom);
+    if (smooth && !still()) { img.getBoundingClientRect(); img.style.transition = 'transform 160ms ease-out'; }
+    img.style.transform = 'translate(' + tx + 'px,' + ty + 'px) scale(' + z + ')';
+  };
+  const marks = () => {
+    img.classList.toggle('pv-zoommax', z >= MAX - 0.01);
+    const n = Math.round(z * 10) / 10;
+    const said = z > 1 ? 'Zoom ' + n + 'x' : '';
+    if (level && level.textContent !== said) level.textContent = said;
+  };
+  const reset = (smooth) => {
+    if (z === 1 && !stage.classList.contains('pv-zoomed')) return;
+    z = 1; tx = 0; ty = 0;
+    stage.classList.remove('pv-zoomed');
+    img.style.transition = smooth && !still() ? 'transform 160ms ease-out' : 'none';
+    img.style.transform = '';
+    marks();
+  };
+  const to = (want, cx, cy, smooth) => {
+    const nz = Math.min(MAX, Math.max(1, want));
+    if (nz <= 1.001) { reset(smooth); return; }
+    let b = base();
+    if (!b.width || !b.height) return;
+    const u = Math.min(1, Math.max(0, (cx - b.left - tx) / (b.width * z)));
+    const v = Math.min(1, Math.max(0, (cy - b.top - ty) / (b.height * z)));
+    stage.classList.add('pv-zoomed');
+    b = base();
+    z = nz; tx = cx - b.left - u * b.width * z; ty = cy - b.top - v * b.height * z;
+    apply(b, smooth);
+    marks();
+  };
+  const pan = (dx, dy) => { const b = base(); tx += dx; ty += dy; apply(b, false); };
+  const step = (cx, cy) => {
+    const next = PV_ZOOM_STEPS.find((s) => s > z + 0.01);
+    if (next === undefined) reset(true); else to(next, cx, cy, true);
+  };
+  const fingers = new Map();
+  let drag = null; let moved = false; let touch = false; let pinch = null; let pinched = false; let tap = null;
+  img.addEventListener('dragstart', (e) => e.preventDefault());
+  img.addEventListener('pointerdown', (e) => {
+    touch = e.pointerType === 'touch';
+    if (e.isPrimary) { moved = false; pinched = false; fingers.clear(); pinch = null; }
+    if (!touch && e.button !== 0) return;
+    if (touch) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      pinched = true; drag = null;
+    } else drag = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY };
+    try { img.setPointerCapture(e.pointerId); } catch { /* not a live pointer (a test's) */ }
+  });
+  img.addEventListener('pointermove', (e) => {
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && fingers.size === 2) {
+      const [a, b] = [...fingers.values()];
+      const x = (a.x + b.x) / 2; const y = (a.y + b.y) / 2;
+      if (z > 1) pan(x - pinch.x, y - pinch.y);
+      pinch.x = x; pinch.y = y;
+      to(pinch.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d, x, y, false);
+      return;
+    }
+    if (!drag || drag.id !== e.pointerId) return;
+    if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) > (touch ? 10 : 4)) moved = true;
+    if (z > 1 && moved) { img.classList.add('pv-panning'); pan(e.clientX - drag.x, e.clientY - drag.y); }
+    drag.x = e.clientX; drag.y = e.clientY;
+  });
+  const up = (e) => {
+    fingers.delete(e.pointerId);
+    if (fingers.size < 2) pinch = null;
+    if (drag && drag.id === e.pointerId) drag = null;
+    img.classList.remove('pv-panning');
+    if (e.type !== 'pointerup' || e.pointerType !== 'touch' || moved || pinched) { if (e.pointerType === 'touch') tap = null; return; }
+    const now = Date.now();
+    if (tap && now - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 40) { tap = null; step(e.clientX, e.clientY); }
+    else tap = { at: now, x: e.clientX, y: e.clientY };
+  };
+  img.addEventListener('pointerup', up);
+  img.addEventListener('pointercancel', up);
+  img.addEventListener('click', (e) => { if (!touch && !moved && e.button === 0) step(e.clientX, e.clientY); });
+  stage.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) { e.preventDefault(); to(z * Math.exp(-e.deltaY / 120), e.clientX, e.clientY, false); return; }   // a trackpad pinch
+    if (z <= 1) return;
+    e.preventDefault();
+    const k = e.deltaMode === 1 ? 16 : 1;
+    pan(-e.deltaX * k, -e.deltaY * k);
+  }, { passive: false });
+  const onResize = () => { if (!document.contains(img)) { window.removeEventListener('resize', onResize); return; } reset(false); };
+  window.addEventListener('resize', onResize);
+  back.pvZoom = {
+    on: () => z > 1, level: () => z, pinched: () => pinched, reset,
+    key: (by) => {
+      const v = stage.getBoundingClientRect(); const x = (v.left + v.right) / 2; const y = (v.top + v.bottom) / 2;
+      const next = by > 0 ? PV_ZOOM_STEPS.find((s) => s > z + 0.01) : [...PV_ZOOM_STEPS].reverse().find((s) => s < z - 0.01);
+      if (next !== undefined) to(next, x, y, true);
+    },
+  };
 }
 /* The picture grows from the card it was clicked on, unless the person asked for less motion. */
 function pvZoomFrom(img, from) {
@@ -80954,7 +81092,12 @@ function pvCovered() { return !!document.querySelector('.fr-back:not([hidden]), 
 document.addEventListener('keydown', (e) => {
   const back = document.getElementById('pv-preview');
   if (!back || pvCovered()) return;
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pvClose(); return; }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); pvBack(); return; }
+  if (back.pvZoom && !e.altKey && !e.ctrlKey && !e.metaKey && ['+', '=', '-', '0'].includes(e.key)) {   // kosmos#9470: the keyboard's zoom
+    e.preventDefault(); e.stopPropagation();
+    if (e.key === '0') back.pvZoom.reset(true); else back.pvZoom.key(e.key === '-' ? -1 : 1);
+    return;
+  }
   /* kosmos#8637: left and right flip a PDF's pages, unless a modifier is held or the focus is on a spreadsheet's tabs
      (which are not shown beside a PDF, but the keys stay theirs). */
   if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && typeof back.pvFlip === 'function' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey

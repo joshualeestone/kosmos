@@ -166,7 +166,19 @@ test('pvPdfPager: a sideways touch swipe flips; a short, a mostly-vertical and a
   assert.equal(note.textContent, 'Page 1 of 3');
   img.fire('pointerdown', { pointerType: 'touch', clientX: 300, clientY: 100 }); img.fire('pointercancel'); img.fire('pointerup', { pointerType: 'touch', clientX: 100, clientY: 100 });
   assert.equal(note.textContent, 'Page 1 of 3', 'a cancelled touch flipped');
-  assert.equal(img.style.touchAction, 'pan-y pinch-zoom');
+  // kosmos#9470: the fingers are the zoom's (pinch, pan), so the browser's own gestures are off on the picture, by the stylesheet.
+  assert.equal(img.style.touchAction, undefined, 'an inline touch-action would beat .pv-zoomable');
+  assert.match(fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8'), /\.pv-media\.pv-zoomable \{[^}]*touch-action: none;/);
+  // A zoomed page pans: a swipe on it does not flip, nor does the end of a pinch; back to whole, it flips again.
+  let on = true; let pinched = false;
+  back.pvZoom = { on: () => on, pinched: () => pinched, reset() {} };
+  swipe('touch', 300, 100, 200, 100);
+  on = false; pinched = true;
+  swipe('touch', 300, 100, 200, 100);
+  assert.equal(note.textContent, 'Page 1 of 3', 'a swipe on a zoomed or pinched page flipped');
+  pinched = false;
+  swipe('touch', 300, 100, 200, 100);
+  assert.equal(note.textContent, 'Page 2 of 3', 'control: a swipe on a whole page did not flip');
 });
 
 test('pvPdfPager: a held arrow key flips the count through every page but asks for only the page it stops on', async () => {

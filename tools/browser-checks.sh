@@ -1113,6 +1113,9 @@ run_one "render-file-preview-4930" env ENGINES=chromium,webkit node docs/browser
 # and WebKit inside the check itself.
 run_one "render-files-preview-4997" node docs/browser-checks/render-files-preview-4997.js
 
+# --- #9470: the preview's click-to-zoom (no board: the page with its API stubbed) ---
+run_one "render-preview-zoom-9470" env ENGINES=chromium,webkit node docs/browser-checks/render-preview-zoom-9470.js
+
 # --- #718: the phone screenshot harness -----------------------------------
 # It boots its OWN throwaway board (temp HOME and data roots, fake tmux), so no
 # board above is needed. The slice is the frame, the accounts page and the
