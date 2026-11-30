@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
 # kosmos#9486: what a branch runs on this computer before its PR (`yarn test:pre-pr`): the repository guards and the
-# tests of what it changed (tools/pre-pr-tests.js), the shell guards and the browser-check gates, in one queue turn.
-# CI runs the whole suite, and a PR merges only on its green checks. `yarn test` is still the whole suite.
+# tests of what it changed (tools/pre-pr-tests.js), the shell guards, the changed shell scripts' parse and the
+# browser-check gates, in one queue turn. CI runs the whole suite, and a PR merges only on its green checks.
+# `yarn test` is still the whole suite.
 set -uo pipefail
 REPO="$(CDPATH= cd "$(dirname "$0")/.." && pwd)"
 
 if [ "${1:-}" != --in-turn ]; then
-  # Already inside a queue turn (its claim's cookie is in the environment): that turn is this run's.
-  [ -z "${KOSMOS_MACHINE_CLAIM_COOKIE:-}" ] || exec bash "$REPO/tools/pre-pr.sh" --in-turn
-  exec bash "$REPO/tools/queued-heavy.sh" "pre-pr $(git -C "$REPO" branch --show-current)" bash "$REPO/tools/pre-pr.sh" --in-turn
+  # Always through queued-heavy.sh, which runs at once inside a turn whose claim is still held. Never as a light run:
+  # run-tests.sh refuses inside a side turn.
+  KOSMOS_QUEUE_CLASS=heavy exec bash "$REPO/tools/queued-heavy.sh" "pre-pr $(git -C "$REPO" branch --show-current)" bash "$REPO/tools/pre-pr.sh" --in-turn
 fi
 
-NOTES="$(mktemp "${TMPDIR:-/tmp}/kosmos-prepr.XXXXXX")" || exit 2
-trap 'rm -f "$NOTES"' EXIT
-LIST="$(node "$REPO/tools/pre-pr-tests.js" 2>"$NOTES")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
+unset KOSMOS_AGENT_TOKEN KOSMOS_AGENT_SESSION KOSMOS_AGENT_TOKEN_ONLY   # as run-tests.sh
+LIST="$(node "$REPO/tools/pre-pr-tests.js")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
   && PARSE_LIST="$(node "$REPO/tools/pre-pr-tests.js" --parse)" \
-  || { cat "$NOTES" >&2; echo "pre-pr: could not work out which tests to run (it compares with origin/main)" >&2; exit 2; }
-cat "$NOTES" >&2
-LEFT="$(grep -c 'left to CI' "$NOTES")"
+  || { echo "pre-pr: could not work out which tests to run (it compares with origin/main)" >&2; exit 2; }
 FILES=()
 while IFS= read -r f; do [ -n "$f" ] && FILES+=("$f"); done <<< "$LIST"
 [ "${#FILES[@]}" -gt 0 ] || { echo "pre-pr: no test file was chosen, which cannot be right (the guards are always in it)" >&2; exit 2; }
@@ -39,4 +37,4 @@ if [ "${#red[@]}" -gt 0 ]; then
   for s in "${red[@]}"; do echo "pre-pr: RED: $s" >&2; done
   exit 1
 fi
-if [ "$LEFT" -gt 0 ]; then echo "pre-pr: PASSED, with $LEFT changed files not fully covered here and left to CI (named above)" >&2; else echo "pre-pr: PASSED" >&2; fi
+echo "pre-pr: PASSED what it runs (${#FILES[@]} test files and the gates). CI runs the rest." >&2

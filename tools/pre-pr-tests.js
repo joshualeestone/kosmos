@@ -9,7 +9,7 @@
  *   4. when it changes web/, the page tests (web*.test.js) that start nothing, except the slow ones (WEB_SLOW).
  *
  *   node tools/pre-pr-tests.js            print the test files, one a line (stderr says why each group was chosen)
- *   node tools/pre-pr-tests.js --shell    print the shell guards and changed shell tests, one a line
+ *   node tools/pre-pr-tests.js --shell    print the shell guards, one a line
  *   node tools/pre-pr-tests.js --parse    print the changed shell scripts, for bash -n
  */
 const fs = require('node:fs');
@@ -51,7 +51,7 @@ function choose({ changed, tests, guardList, read }) {
   notes.push('changed test files: ' + own.length);
   for (const file of changed) {
     const name = moduleName(file);
-    if (!name) { if (/\.(js|sh|ps1)$|^(install|bin)\//.test(file) && !all.has(file)) notes.push(file + ': left to CI'); continue; }
+    if (!name) { if (!all.has(file) && !file.startsWith('web/') && !file.startsWith('.claude/')) notes.push(file + ': no tests chosen'); continue; }
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const byName = new RegExp('(?:^|[.-])' + esc + '(?:[.-]|$)');
     const named = name.length < 5 ? [] : tests.filter((t) => byName.test(path.basename(t)));   // a short name is a word in other tests' names
@@ -59,32 +59,26 @@ function choose({ changed, tests, guardList, read }) {
     const requirers = file.endsWith('.js') ? tests.filter((t) => needle.test(read(t))) : [];
     const use = requirers.length <= MAX_REQUIRERS ? requirers : [];
     for (const t of [...named, ...use]) picked.add(t);
-    notes.push(file + ': ' + new Set([...named, ...use]).size + ' tests' + (use.length === requirers.length ? '' : ' by name; ' + requirers.length + ' more require it and are left to CI'));
+    notes.push(file + ': ' + new Set([...named, ...use]).size + ' tests' + (use.length === requirers.length ? '' : ' by name; not the ' + requirers.length + ' that require it'));
   }
   if (changed.some((f) => f.startsWith('web/'))) {
     const pages = tests.filter((t) => /^web[^/]*\.test\.js$/.test(t) && !WEB_SLOW.test(t) && !WEB_STARTS.test(read(t)));
     for (const t of pages) picked.add(t);
-    notes.push('web/: ' + pages.length + ' page tests');
+    notes.push('web/: ' + pages.length + ' page tests, not the slow ones or those that start something');
   }
   return { files: [...picked].sort(), notes };
-}
-
-/** The shell guards, and the tools/test-*.sh the branch changed that test:shell runs (a new one it does not is not run). */
-function shellTests(changed, guardList, testShell) {
-  const own = changed.filter((f) => /^tools\/test-[^/]+\.sh$/.test(f) && (' ' + testShell + ' ').includes(' ' + f + ' '));
-  return [...new Set([...guardList.filter((f) => f.endsWith('.sh')), ...own])];
 }
 
 function allTests(root) { return git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '*.test.js']).split('\0').filter((f) => f && fs.existsSync(path.join(root, f))); }
 
 function main() {
   const guardList = guards(fs.readFileSync(GUARDS, 'utf8'));
-  if (process.argv[2] === '--shell') { process.stdout.write(shellTests(changedFiles(ROOT), guardList, JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).scripts['test:shell']).map((f) => f + '\n').join('')); return; }
+  if (process.argv[2] === '--shell') { process.stdout.write(guardList.filter((f) => f.endsWith('.sh')).map((f) => f + '\n').join('')); return; }
   if (process.argv[2] === '--parse') { process.stdout.write(changedFiles(ROOT).filter((f) => f.endsWith('.sh') && fs.existsSync(path.join(ROOT, f))).map((f) => f + '\n').join('')); return; }
   const r = choose({ changed: changedFiles(ROOT), tests: allTests(ROOT), guardList, read: (f) => fs.readFileSync(path.join(ROOT, f), 'utf8') });
   for (const n of r.notes) console.error('pre-pr: ' + n);
   process.stdout.write(r.files.join('\n') + '\n');
 }
 
-module.exports = { shellTests, guards, moduleName, choose, changedFiles, allTests, MAX_REQUIRERS };
+module.exports = { guards, moduleName, choose, changedFiles, allTests, MAX_REQUIRERS };
 if (require.main === module) main();
