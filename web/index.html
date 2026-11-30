@@ -15537,10 +15537,15 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <div id="acct-flow" hidden style="margin:10px 0 0;">
         <p class="dhint" id="acct-flow-say" role="status" aria-live="polite" tabindex="-1" style="margin:0;"></p>
-        <!-- kosmos#4903 S5: on a cloud machine no browser opens on the board, so the sign-in page's link IS the way in. -->
+        <!-- kosmos#4903 S5: on a cloud machine no browser opens on the board, so the sign-in page's link IS the way in.
+             kosmos#9469: everywhere else it is the way out when the browser did not open (Windows, 11-30: no browser, no
+             link, nothing to press). The copy button is for a page opened in a browser the link does not reach. -->
+        <p class="dhint" id="acct-claude-open-hint" hidden style="margin:8px 0 0;">Browser did not open?</p>
         <div class="frow" id="acct-claude-open-row" hidden style="margin:8px 0 0;">
           <a class="btn uprime" id="acct-claude-open" href="#" target="_blank" rel="noopener">Open the Claude sign-in page</a>
+          <button class="btn" id="acct-claude-copy" type="button">Copy the link</button>
         </div>
+        <p class="dhint" id="acct-claude-copy-say" role="status" aria-live="polite" hidden style="margin:8px 0 0;"></p>
         <div class="frow" id="acct-code-row" hidden style="margin:8px 0 0;">
           <input type="text" id="acct-code" inputmode="numeric" autocomplete="one-time-code"
                aria-label="Sign-in code" placeholder="Sign-in code">
@@ -33369,8 +33374,24 @@ function acctFocusAfterFlow(startBtn) {
   const trig = sel && sel.parentElement && sel.parentElement.querySelector('.pcombo-trigger');
   if (trig && trig.getClientRects().length) trig.focus();
 }
-/* kosmos#4903 S5: Settings' Claude sign-in on a cloud machine shows the sign-in page's link (nothing opens a browser
-   there), once Claude has printed it, https only, and only while a sign-in is under way. Its own updater, run on every
+/* kosmos#9469: the Copy button beside Settings' sign-in link. The link it copies is the one the button beside it opens. */
+async function acctClaudeCopyLink() {
+  const btn = document.getElementById('acct-claude-copy');
+  const say = document.getElementById('acct-claude-copy-say');
+  const link = document.getElementById('acct-claude-open');
+  if (!btn || !say || !link || !/^https:\/\//.test(link.href)) return;
+  const text = link.href;
+  const row = document.getElementById('acct-claude-open-row');
+  const tell = (ok) => {
+    if (link.href !== text || (row && row.hidden)) return;   // the link has gone or changed since the press
+    say.hidden = false;
+    say.textContent = ok ? 'Copied. Paste it into your browser.'
+      : 'Kosmos could not copy it. Press the button beside it to open the page.';
+  };
+  tell(await copyTextOrdered(text, btn, () => tell(true)));
+}
+/* kosmos#4903 S5: Settings' Claude sign-in shows the sign-in page's link (kosmos#9469: on every computer; at first only
+   where nothing opens a browser), once Claude has printed it, https only, and only while a sign-in is under way. Its own updater, run on every
    poll (acctFlowPaint, before its repeat check), so a link that arrives or changes on the same phase still lands. */
 function acctClaudePaintUrl(st) {
   const openRow = document.getElementById('acct-claude-open-row');
@@ -33380,9 +33401,17 @@ function acctClaudePaintUrl(st) {
   /* Review 2: closed by default, and not while Claude is finishing: the screen says it is finishing, so the link (the
      primary button on a cloud machine) is no longer the next step. */
   const live = typeof frConnActive === 'function' && frConnActive(phase) && phase !== 'signin-completing';
-  const url = live && signinOpensNoBrowserHere(st)
-    && st && typeof st.url === 'string' && /^https:\/\//.test(st.url) ? st.url : '';
-  if (url && openA.href !== url) openA.href = url;
+  // kosmos#9469: on every computer. Where a browser should have opened the link is quieter, under "Browser did not open?".
+  const url = live && st && typeof st.url === 'string' && /^https:\/\//.test(st.url) ? st.url : '';
+  const here = signinOpensNoBrowserHere(st);
+  const moved = url && openA.href !== url;
+  if (moved) openA.href = url;
+  const cls = here ? 'btn uprime' : 'btn';
+  if (openA.className !== cls) { openA.className = cls; openA.textContent = here ? 'Open the Claude sign-in page' : 'Open the sign-in page'; }
+  const hint = document.getElementById('acct-claude-open-hint');
+  if (hint) hint.hidden = !url || here;
+  const copied = document.getElementById('acct-claude-copy-say');
+  if (copied && (!url || moved)) { copied.hidden = true; copied.textContent = ''; }   // what it says is about the link on screen
   const changed = openRow.hidden !== !url;
   openRow.hidden = !url;
   // S5 review: the link can arrive or go inside an unchanged phase (no repaint), so the sentence above it follows it.
@@ -39375,6 +39404,7 @@ document.getElementById('acct-code-go').addEventListener('click', async () => {
     say.textContent = 'We could not reach Kosmos to send that code. It is still waiting; try again.';
   }
 });
+document.getElementById('acct-claude-copy').addEventListener('click', acctClaudeCopyLink);
 document.getElementById('acct-cancel').addEventListener('click', async () => {
   const note = document.getElementById('acct-add-note');
   try {
