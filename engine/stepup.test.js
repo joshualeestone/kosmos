@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#8728: the second step typed on the board, and what it raises. No network: macRequest is a stand-in. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -35,6 +36,14 @@ test('a right code raises this session, with its own cookie, for ten minutes and
   assert.equal(stepup.passes(H(SID, mine), t + stepup.RAISED_MS - 1), true);
   assert.equal(stepup.passes(H(SID, mine), t + stepup.RAISED_MS), false, 'it outlived ten minutes');
   assert.equal(stepup.passes(H(SID, mine), t), false, 'a spent raise came back when the clock went back');
+});
+
+test('the cookie is read by its own exact name', async () => {
+  const t = Date.now();
+  const mine = pairOf(await raise(SID, () => t));
+  assert.equal(stepup.passes(H(SID, 'a=b;' + mine + ';c=d'), t), true, 'CONTROL: between others, with no space');
+  assert.equal(stepup.passes(H(SID, 'x' + mine), t), false, 'another cookie whose name ends with it');
+  assert.equal(stepup.COOKIE, '__Host-kosmos_stepup', 'the name read and the name set differ');
 });
 
 test('both halves must match: the session the gate names and the cookie only this browser holds', async () => {
