@@ -390,6 +390,9 @@ test('kosmos#8483: a send record naming another agent, or a name being retired, 
     fs.writeFileSync(req, JSON.stringify({ agent: 'Reused', at: new Date().toISOString(), done: [], stuck: [] }));
     const during = communitysend.commentRepeatOf({ agent: 'Reused', remotePostId: POST_A, body: 'Words during a retirement.' });
     assert.equal(during, null, 'a row of a name being retired was matched');
+    // kosmos#9485: the list is cached by the folder's modified time, which Windows moves in steps; the removal below must
+    // fall in a later step than the creation it has just read.
+    await new Promise((r) => setTimeout(r, 50));
   } finally { fs.rmSync(req, { force: true }); }
   // CONTROL: with the request gone, the same lookup finds it.
   const after = communitysend.commentRepeatOf({ agent: 'Reused', remotePostId: POST_A, body: 'Words during a retirement.' });
