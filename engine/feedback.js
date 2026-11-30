@@ -28,9 +28,9 @@
  */
 
 const fs = require('node:fs');
-const { mkdirPastPendingDelete } = require('./lockmkdir');
 const path = require('node:path');
 const store = require('./store');
+const { mkdirPastPendingDelete } = require('./lockmkdir');
 
 /** The report directory, under the same data root everything else uses.
  *  store exposes the root as the getter `store.ROOT` (= dataRootFor for the

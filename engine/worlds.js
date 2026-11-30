@@ -329,12 +329,12 @@ function preWorldEnv(env) {
  * slice 2). createWorld/setActiveWorld each read the registry, modify it, and write
  * it back; two boards on one machine doing that at once would lost-update (both read
  * the same file, both rename, last writer wins, the other's entry silently dropped
- * with its dir orphaned). mkdir is atomic on POSIX, so it is the lock. This does NOT
- * spin or block the event loop: the critical section is sub-millisecond, so on the
- * vanishingly rare live collision it throws a retryable "in progress" error rather
- * than waiting. (On Windows a delete of the lock still pending is waited out, up to
- * REGISTRY_LOCK_REFUSED_MS.) A stale lock (a crashed holder, mtime older than 10s) is broken. A
- * within-board race cannot happen: createWorld/setActiveWorld are synchronous, so
+ * with its dir orphaned). mkdir is atomic on POSIX, so it is the lock. It does not
+ * wait for a live holder: the critical section is sub-millisecond, so on the
+ * vanishingly rare live collision it throws a retryable "in progress" error. The one
+ * wait is on Windows, where a lock's delete still pending parks the thread for up to
+ * REGISTRY_LOCK_REFUSED_MS per mkdir (kosmos#9464). A stale lock (a crashed holder,
+ * mtime older than 10s) is broken. A within-board race cannot happen: createWorld/setActiveWorld are synchronous, so
  * Node's single thread already serializes them inside one process.
  */
 const REGISTRY_LOCK_STALE_MS = 10000;

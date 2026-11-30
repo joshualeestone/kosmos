@@ -16,6 +16,7 @@ const fs = require('node:fs');
 
 const REFUSED_MS = 500;
 const SPIN_MS = 10;
+// Only EPERM was seen; EACCES and EBUSY are the other ways Windows names a sharing or access refusal.
 const REFUSALS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 const PARK = new Int32Array(new SharedArrayBuffer(4));
 
