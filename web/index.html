@@ -4740,6 +4740,8 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
 .tsk-row .why { font-size: .8125rem; color: var(--k-ink-2); margin-top: 4px; }
 /* kosmos#4787 slice 2: a repeating task's line turns the error red while a run is missed (row and task page alike). */
 .tsk-row .why.tsk-repeat.missed, #tk-repeat-line.missed { color: var(--danger); }
+/* kosmos#9436 item 2: an open task's due date that has gone by, in the missed colour (row and task page alike). */
+.tsk-row .meta .tsk-duepast, #tk-due-past { color: var(--danger); }
 /* kosmos#9142: a repeating task's recent runs and misses; a missed or late one in the missed colour. */
 .tk-occ { margin: 8px 0 0; }
 .tk-occ-h { margin: 0; font-size: 12px; color: var(--k-ink-2); }
@@ -18513,6 +18515,7 @@ window.kosmosMeasureScrollbarWidth();
         <div class="tmeta"><span>Due</span>
           <input type="date" id="tk-due" class="tk-due-input" aria-label="Due date, optional">
         </div>
+        <p class="dhint" id="tk-due-past" hidden style="margin:2px 0 0;">This date has passed and the task is still open.</p>
         <p class="fmsg" id="tk-due-msg" aria-live="polite" style="margin:2px 0 0;"></p>
         <!-- #4771: on hold. Kosmos never nudges an agent about a held task or hands it out; it stays on its owner's list. -->
         <div class="tmeta" id="tk-hold-row"><span>On hold</span>
@@ -74555,6 +74558,27 @@ function tskToldSentence(t, now) {
   if (Date.parse(told.at || '') >= Date.parse(t.verified.at || '')) return ' You were last told \u201c' + told.value + '\u201d (' + when + '), after its latest check found \u201c' + v + '\u201d.';
   return ' Its latest check found \u201c' + v + '\u201d. You were last told \u201c' + told.value + '\u201d (' + when + ').';
 }
+/* kosmos#9436 item 2: whether an open task's due date (YYYY-MM-DD, a whole day) has gone by on this computer's calendar,
+   true only once that day has ended. The page's copy of engine/localstamp.js dayPassed; web.duepast-9436.test.js runs
+   both on the same dates, so the two cannot drift. `closed` is the caller's, since the row and the task card each read
+   closed their own way. */
+function tskDuePassed(day, closed, now) {
+  if (closed || typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return false;
+  const d = new Date(now == null ? Date.now() : now);
+  if (!Number.isFinite(d.getTime())) return false;
+  const two = (n) => String(n).padStart(2, '0');
+  return day < d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+}
+/* kosmos#9436 item 2 review 1: the task page's note under its Due field, shown on the same rule as the row. Review 2:
+   the date field is described by the note only while it shows, because a screen reader reads a described-by
+   element's text even when it is hidden. */
+function tkDuePastPaint(t, now) {
+  const past = document.getElementById('tk-due-past');
+  if (!past) return;
+  past.hidden = !tskDuePassed(t && t.dueDate, !!(t && (t.progress ? t.progress.closed : t.closedAt)), now);
+  const due = document.getElementById('tk-due');
+  if (due) { if (past.hidden) due.removeAttribute('aria-describedby'); else due.setAttribute('aria-describedby', 'tk-due-past'); }
+}
 /* slice 2: "Missed the run due today at 9am." or "Missed 3 runs, the latest due today at 9am.", or '' when none is. */
 function tskRepeatMissed(t) {
   const n = Number(t && t.repeatMissed);
@@ -74926,7 +74950,7 @@ function tskRow(t, at) {
     /* #1307: inline for the same reason as the task card's tkcard-from line. */
     + (t.addedVia === 'webhook' ? '<span class="tsk-from">' + (t.addedBy ? 'From ' + esc(t.addedBy) + ' (a webhook)' : 'From a webhook') + '</span>' : '')
     + (moved && moved !== added ? '<span>last activity ' + esc(moved) + '</span>' : '')
-    + (t.dueDate ? '<span>due ' + esc(t.dueDate) + '</span>' : '')
+    + (t.dueDate ? (typeof tskDuePassed === 'function' && tskDuePassed(t.dueDate, t.state === 'closed') ? '<span class="tsk-duepast">due ' + esc(t.dueDate) + ', passed</span>' : '<span>due ' + esc(t.dueDate) + '</span>') : '')   /* kosmos#9436 item 2; typeof: tests lift this function alone */
     + chip + allDone
     + '</div>' + cannot + waitLine + whoLine + forYouLine + repeatLine + wakeLine + whoLeftLine + checksLine + landedLine + builtLine + replacedLine + closedHowLine + '</div>'   /* kosmos#8158: the commit line first, so Undo cannot read as undoing it */
     + '<div class="tsk-side">' + whoHtml
@@ -75664,6 +75688,9 @@ function paintTaskPage() {
      Prompter interval paint checks it). Empty input means no due date. */
   const due = document.getElementById('tk-due');
   if (due && document.activeElement !== due) due.value = t.dueDate || '';
+  /* kosmos#9436 item 2: an open task whose date has gone by says so under the field, as the Tasks row does. Closed is
+     read as tkStateWord reads it (its parts' progress, else the task's own closedAt). */
+  if (typeof tkDuePastPaint === 'function') tkDuePastPaint(t);   // typeof: tests lift this function alone
   /* #4771: the hold control speaks its current state; a message from another task's hold does not follow it here. */
   { const hm = document.getElementById('tk-hold-msg');
     if (hm && hm.dataset.task !== p.id + '#' + t.number) { hm.textContent = ''; delete hm.dataset.nextSig; tkHoldChooseShow(false); }

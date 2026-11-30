@@ -35,4 +35,13 @@ function localDay(value) {
   return stamp ? stamp.slice(0, 10) : text.slice(0, 10);
 }
 
-module.exports = { localStamp, stampWords, localDay };
+/** kosmos#9436 item 2: whether a due date (YYYY-MM-DD, a whole day) has gone by on this computer's calendar. True only once
+ *  that day has ended, never on the day itself; false for anything that is not such a date. The page keeps its own copy
+ *  (web/index.html tskDuePassed), held to this one by web.duepast-9436.test.js. */
+function dayPassed(day, now = Date.now()) {
+  if (typeof day !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(day)) return false;
+  const today = localStamp(now);
+  return today !== null && day < today.slice(0, 10);
+}
+
+module.exports = { localStamp, stampWords, localDay, dayPassed };

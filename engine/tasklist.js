@@ -17,7 +17,7 @@
  * (GET /api/tasks?state=), so the rows are the board's, never filtered here.
  */
 
-const { localStamp } = require('./localstamp');
+const { localStamp, dayPassed } = require('./localstamp');
 
 /** The flags, and the board group each asks for. */
 const COMPACT = { open: 'open', blocked: 'held', built: 'built' };
@@ -192,7 +192,13 @@ function builtWaitPhrase(x) {
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
-  return '  (' + [activityWords(x.lastActivityAt, now), waitsWords(x, now)].filter(Boolean).join('; ') + ')';
+  return '  (' + [activityWords(x.lastActivityAt, now), waitsWords(x, now), dueWords(x, now)].filter(Boolean).join('; ') + ')';
+}
+/* kosmos#9436 item 2 (feedback: a task whose date had gone by still read as live): on an open task whose due date has
+   passed on this computer's calendar (localstamp.dayPassed), "due <date>, passed"; '' otherwise, so a row with no due
+   date or one still to come prints as before. */
+function dueWords(x, now = Date.now()) {
+  return x && !x.isClosed && dayPassed(x.dueDate, now) ? 'due ' + one(x.dueDate) + ', passed' : '';
 }
 /* kosmos#7151: ", left under closed task #N" for a task the board offers for retiring. */
 const leftWords = (x) => (Number.isSafeInteger(x.leftUnder) ? ', left under closed task #' + x.leftUnder : '');
@@ -480,7 +486,7 @@ function showLines(body, num, project) {
       + (x.landedBy ? ', recorded by ' + q(x.landedBy) : '') + (whenWords(x.landedAt) ? ' at ' + whenWords(x.landedAt) : ''));
   }
   field('Added', [whenWords(x.createdAt), x.addedVia === 'process' && x.addedBy ? 'by ' + q(x.addedBy) : x.addedVia === 'screen' ? 'by the person' : webhook ? 'by the webhook' : null].filter(Boolean).join(', '));
-  if (typeof x.dueDate === 'string' && x.dueDate) field('Due', one(x.dueDate));
+  if (typeof x.dueDate === 'string' && x.dueDate) field('Due', one(x.dueDate) + (dueWords(x) ? ' (the date has passed and the task is still open)' : ''));
   if (x.isClosed) {
     // Review 2: a task closed by all its parts finishing has no closedAt of its own: the latest part's, as the board's
     // closedAtOf reads it.
