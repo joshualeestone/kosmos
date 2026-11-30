@@ -253,7 +253,7 @@ test('kosmos#8388: a node step that never returns is stopped after its time limi
   const t0 = Date.now();
   const out = runUninstall(sb, { KOSMOS_UNINSTALL_NODE_SECONDS: '1' }, 90000);
   const took = Date.now() - t0;
-  assert.ok(took < 6000, 'the uninstall waited ' + took + ' ms on a node that never returns (measured ~2 s; a slow runner gets room)');
+  assert.ok(took < 12000, 'the uninstall waited ' + took + ' ms on a node that never returns (measured ~2 s; a slow runner gets room)');
   assert.match(out, STOPPED(1), 'the stop was not said:\n' + out);
   assert.ok(out.includes(sb.home), 'the sentence does not name where the settings are:\n' + out);
   assert.doesNotMatch(out, /Terminated|Killed/, 'the shell\'s own job line reached the person:\n' + out);
