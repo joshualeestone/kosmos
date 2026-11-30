@@ -35,17 +35,17 @@ const WROTE_WHY = {
    before the write (staleness through toldOverride). Called at run time, after `instructions` (below) is loaded. */
 function offWriteIsQuiet(why, prior) {
   if (why !== WROTE_WHY.off) return false;
-  if (prior && prior.state === instructions.STALENESS.STALE) return false;
-  return true;
+  return !changeWaits(prior);
+}
+/* kosmos#9466: whether a change other than a quiet write of ours is waiting for the agent's next start. A quiet write (a
+   refresh that changed no rule) reads STALE until then too, and hides nothing when replaced. */
+function changeWaits(prior) {
+  return !!prior && prior.state === instructions.STALENESS.STALE && !(prior.wroteBy && prior.wroteBy.quiet === true);
 }
 /* kosmos#9466: a board-start refresh that changed no standing rule owes no re-read, so it draws no stale triangle either,
-   unless something else is waiting, or we cannot tell (as above: its record would be replaced). A quiet write of an earlier
-   refresh is not waiting: the file reads as edited since the start until the agent's next one. */
+   unless something else is waiting, or we cannot tell (no verdict, or unknown). */
 function refreshIsQuiet(rulesChanged, prior) {
-  if (rulesChanged === true || !prior) return false;
-  const S = instructions.STALENESS;
-  if (prior.state === S.CURRENT || prior.state === S.TOLD) return true;
-  return prior.state === S.STALE && !!prior.wroteBy && prior.wroteBy.quiet === true;
+  return rulesChanged !== true && !!prior && prior.state !== instructions.STALENESS.UNKNOWN && !changeWaits(prior);
 }
 
 /**

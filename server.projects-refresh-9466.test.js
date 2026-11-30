@@ -92,7 +92,7 @@ test('#9466: a refresh writes the section and nothing else (a drifted colleagues
   assert.equal(read('pp-coll').includes(drifted), false, 'control: a membership write does heal it');
 });
 
-test('#9466: a project whose write failed is left to the retry, which announces it', () => {
+test('#9466: a project not in the section yet is left to the retry, which announces it', () => {
   const { roster } = onProject('pp-fail', 'Listed');
   const other = projects.create({ name: 'Not yet listed' }, roster);
   projects.addAgent(other.id, 'pp-fail', roster, { via: 'screen' });
@@ -159,6 +159,27 @@ test('#9466: a change already waiting is not hidden by a quiet write; one the ag
   assert.equal(quietWith({ state: S.CURRENT }), true, 'control: nothing waits');
   assert.equal(quietWith({ state: S.CURRENT }, RULE), false, 'a changed rule is never quiet');
   assert.deepEqual(asked, Array(4).fill(['pp-wait', 'pp-wait-discord']), 'dated from its own session, as the board dates it');
+});
+
+test('#9466 and #6180: taken off its last project after a quiet refresh is still quiet', () => {
+  const { roster, made } = onProject('pp-off', 'Last one');
+  const real = instructions.staleness;
+  const started = Date.now() - 3600e3;   // a running agent: every edit below is after its start
+  instructions.staleness = (n) => ({ ...instructions.compare(fs.statSync(fileOf(n)).mtimeMs, started),
+    editedAt: new Date(fs.statSync(fileOf(n)).mtimeMs).toISOString(), wroteBy: wroteBy(n) });
+  try {
+    /* The joining is long over: the agent has read its section, so nothing waits when the refresh comes. */
+    const current = instructions.staleness;
+    without('pp-off', 'A task for yourself:');
+    instructions.staleness = () => ({ state: instructions.STALENESS.CURRENT });
+    projects.refreshBlocks(roster);
+    assert.equal(wroteBy('pp-off').quiet, true, 'precondition: the refresh was quiet');
+    instructions.staleness = current;
+    assert.equal(instructions.staleness('pp-off').state, instructions.STALENESS.STALE, 'precondition: and reads stale until the next start');
+    projects.removeAgent(made.id, 'pp-off', roster, { via: 'screen' });
+    projects.syncAgent('pp-off', roster);
+    assert.deepEqual(wroteBy('pp-off'), { who: 'kosmos', because: projects.WROTE_WHY.off, quiet: true });
+  } finally { instructions.staleness = real; }
 });
 
 test('#9466: line ends a Windows editor changed are not a changed rule', () => {

@@ -22,12 +22,12 @@ other section but this one.
 That the first start after this ships is an acceptable moment to owe one re-read line to every agent whose rules are old
 (each once, when idle). The other sections already do so.
 
-## Mutants (each red): 23
-not-listed guard, older-format arm, heal in a refresh, no heal in a membership write, quiet ignoring rules, no prior,
-UNKNOWN as quiet, TOLD not quiet, an earlier quiet write as waiting, any STALE as quiet, no session passed, the
-rulesChanged input, quiet off, empty-store guard, the reason, syncAgent in its place, owing on any change, CRLF not
-normalised, boot call removed, re-read owe removed, null roster, a failed write
-refreshed in an older-format block, every write read as failed.
+## Mutants (each red)
+not-listed guard, older-format arm, a failed write refreshed in an older format, every write read as failed, heal in a
+refresh, no heal in a membership write, no session passed, the rulesChanged input, quiet off, empty-store guard, the reason,
+syncAgent in its place, owing on any change, CRLF not normalised, boot call removed, re-read owe removed, null roster; and,
+on the shared rule (changeWaits): off write without it, a quiet write as waiting, UNKNOWN as quiet, rules ignored, no prior
+as quiet, waiting ignored, any state as waiting.
 
 ## Review round 1 (sonnet)
 - WARNING, taken (measured: both wiring mutants stayed green): the prior verdict's wiring has its own arms now.
@@ -51,3 +51,8 @@ refreshed in an older-format block, every write read as failed.
 - NIT taken: the test title says what it exercises.
 - NITs not taken: a project the agent has left is dropped by a refresh (the file then matches the record); an agent not in
   the roster waits for a later start, as for the sibling sections.
+
+## Review round 4 (opus)
+- WARNING, taken (measured): after a quiet refresh, taking the agent off its last project was no longer quiet, against
+  #6180. Both readers share one rule now (changeWaits), and the sequence is a test.
+- NIT taken: a test title claimed a failed write it does not make.
