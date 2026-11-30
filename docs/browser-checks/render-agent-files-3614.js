@@ -92,6 +92,13 @@ function chk(ok, label, extra) {
     await page.waitForSelector('[data-agent="' + name + '"]', { timeout: 8000 });
     await page.click('[data-agent="' + name + '"]');
     await page.waitForSelector('#panel-detail:not([hidden])');
+    // #9499: between a phone and 56rem the panel is an icon rail: Files has its icon there, and the list is in the panel the
+    // chevron opens, which is what the cases below read.
+    const vw = page.viewportSize().width;
+    if (vw > 640 && vw <= 896) {
+      await page.waitForSelector('#d-rail-files', { state: 'visible', timeout: 8000 });
+      await page.click('#d-rail-fold');
+    }
     // #718: Talk deliberately hides the sidebar Files block on a phone so the conversation
     // starts first. Profile keeps the Files block on screen, which is the phone surface measured
     // in Raiden's table and lets this check exercise the real View All door.

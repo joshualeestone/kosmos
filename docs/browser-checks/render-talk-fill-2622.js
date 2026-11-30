@@ -93,7 +93,8 @@ async function measure(page) {
       headBottom: Math.round(document.querySelector('.apphead').getBoundingClientRect().bottom),
       backRight: back ? Math.round(back.getBoundingClientRect().right) : null,
       backBottom: back ? Math.round(back.getBoundingClientRect().bottom) : null,
-      identTop: (() => { const d = document.querySelector('#panel-detail .dleft'); const f = d && d.firstElementChild; return f ? Math.round(f.getBoundingClientRect().top) : null; })(),
+      identTop: (() => { const f = document.querySelector('#panel-detail .dleft > .dhead');   // by name: the icon rail's header is the first child now, and is not drawn here (#9499)
+      return f ? Math.round(f.getBoundingClientRect().top) : null; })(),
       composerLeft: cr ? Math.round(cr.left) : null,
       composerRight: cr ? Math.round(cr.right) : null,
       boxBottom: Math.round(br.bottom),
@@ -380,7 +381,8 @@ async function measure(page) {
       window.scrollTo(0, 0);
       const sec = document.getElementById('d-sec-model');
       const r = sec.getBoundingClientRect();
-      const d = document.querySelector('#panel-detail .dleft'); const f = d && d.firstElementChild;
+      const f = document.querySelector('#panel-detail .dleft > .dhead');   // by name: the icon rail's header is the first child now, and is not drawn here (#9499)
+     
       const head = document.querySelector('.apphead').getBoundingClientRect().bottom;
       return { innerHeight: window.innerHeight, secBottom: Math.round(r.bottom), secHeight: Math.round(r.height),
         identFromHead: f ? Math.round(f.getBoundingClientRect().top - head) : null };
