@@ -45,3 +45,10 @@ they cover the screens people spend time on, not every dialog.
 - Taken: the preview follows the browser's own size; the field assertion reads the whole line.
 - Not taken: opening the section again drops an unsaved choice (the preview is not a draft); a single-line task field's
   line height on a phone at 87.5%.
+
+## Design review (Mona Lisa, 2026-11-30 09:32)
+- Taken: the preview's agent bubble is the app's cream; names and the room's warning heading have a line height that grows
+  (a margin keeps a one-line name's box as it was); Save is 44px; "100% (default)".
+- The room opening scrolled was the screenshot tool (project-room scrolls its thread); the probe found the thread's 26rem
+  floor pushing the composer below an 800px window at 137.5%, now min(26rem, max(416px, 52vh)), 416px at the default.
+- Left: the archive link dropping before the title is cut; nothing under 11px at 87.5% (some sizes are 10px at the default).

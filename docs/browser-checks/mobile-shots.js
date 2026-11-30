@@ -3896,9 +3896,16 @@ const SCREENS = [
     await page.waitForFunction(() => document.getElementById('tsz-val').textContent === '137.5%', null, { timeout: 5000 });
   } },
 ];
+/* kosmos#9468: the room as a person finds it (project-room scrolls its thread to the top of the shot). */
+SCREENS.push({ name: 'project-room-open', owner: 'PigeonPete', go: async (page, data) => {
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+  await page.waitForTimeout(600);
+} });
 /* kosmos#9468: the screens a person spends their time on, at the smallest and the largest saved text size. The board's
    own setting is never written: each read of it answers this size, as a board with it saved would. */
-for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'projects', 'settings', 'settings-text', 'settings-advanced', 'nav-menu', 'nl-home', 'nl-project-room']) {
+for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'project-room-open', 'projects', 'settings', 'settings-text', 'settings-advanced', 'nav-menu', 'nl-home', 'nl-project-room']) {
   const b = SCREENS.find((s) => s.name === base);
   for (const [tag, pct] of [['small', 87.5], ['large', 137.5]]) {
     SCREENS.push({ ...b, name: base + '-text-' + tag, owner: 'PigeonPete', go: async (page, data) => {

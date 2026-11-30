@@ -77,7 +77,7 @@ const answer = (ok, body) => ({ ok, json: async () => body });
 test('#9468: the steps move the preview and nothing else until Save, and Save keeps what the board stored', async () => {
   const s = section((opt) => answer(true, { textSize: opt && opt.method === 'POST' ? JSON.parse(opt.body).textSize : 100 }));
   await s.paint();
-  assert.deepEqual([s.els['tsz-val'].textContent, s.els['tsz-save'].disabled, s.els['tsz-reset'].hidden], ['Default', true, true]);
+  assert.deepEqual([s.els['tsz-val'].textContent, s.els['tsz-save'].disabled, s.els['tsz-reset'].hidden], ['100% (default)', true, true]);
   s.step(1);
   assert.equal(s.els['tsz-prev'].style.vars['--tsz'], '1.125');
   assert.deepEqual([s.root, s.store, s.sent], [{}, {}, ['GET']], 'the page has not moved and nothing was sent');

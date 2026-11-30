@@ -402,10 +402,11 @@
 .tsz-prev { --tsz: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--k-rule); border-radius: 12px; background: var(--k-bg); min-height: 150px; }
 .tsz-row { display: flex; }
 .tsz-row.mine { justify-content: flex-end; }
-.tsz-b { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--k-sunk); color: var(--k-ink); font-size: calc(.9375rem / var(--text-scale, 1) * var(--tsz)); line-height: 1.45; overflow-wrap: anywhere; }
+.tsz-b { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--agent-msg); color: var(--k-ink); font-size: calc(.9375rem / var(--text-scale, 1) * var(--tsz)); line-height: 1.45; overflow-wrap: anywhere; }
 .tsz-row.mine .tsz-b { background: var(--k-surface); box-shadow: inset 0 0 0 1px var(--unread-edge); }
 .tsz-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .tsz-step { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
+.tsz-ctl .uprime { min-height: 44px; }
 .tsz-val { min-width: 4.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* kosmos#9468: Settings > Text Size. Every size in rem follows it. The px font sizes left are text drawn inside a
    fixed badge, avatar, chart or glyph button. Media queries in rem read the browser's own size, so breakpoints do not move. */
@@ -3332,7 +3333,8 @@ a.oa-card:hover, a.oa-card:focus-visible { border-color: var(--k-ink-2); }
 .gu { stroke: rgba(20,22,26,.22); stroke-dasharray: 3 5; }
 .acard .avatar-bg { fill: rgba(20,22,26,.06); stroke: var(--k-rule); stroke-width: 0.5; }
 .acard .avatar-initials { fill: var(--k-ink-2); letter-spacing: .02em; }
-.aname { font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em; }
+.aname { font-size: 1.125rem; font-weight: 600; letter-spacing: -.01em;
+  line-height: 1.2; margin-block: calc((1rem - 1.2em) / 2); }   /* #9468 (Mona Lisa): two lines do not touch; the margin gives a one-line name the height it had */
 /* ⚠️ THE KEYBOARD PATH INTO THE DETAIL PAGE. The retired pencil was the old
    card's only real button, and removing it removed the only focusable way
    to open an agent (round 1: fourteen cards, zero tab stops). The NAME is
@@ -4350,7 +4352,7 @@ button.boardname[aria-expanded="true"] { opacity: 1; color: var(--k-ink); border
    because the row builds the chip's INSIDE, not the chip). */
 .lavtint { width: 100%; height: 100%; display: grid; place-items: center; border-radius: 50%; }
 .lname b { display: block; font-size: 1rem; }
-.lname .namego { text-align: left; }   /* #9468: a name long enough to wrap starts at the left, like the rest */
+.lname .namego { text-align: left; line-height: 1.2; margin-block: calc((1rem - 1.2em) / 2); }   /* #9468: a name long enough to wrap starts at the left, like the rest */
 .lstate { display: flex; align-items: center; gap: 8px; font-size: .9375rem; font-weight: 600; }
 .ltask { font-size: .9375rem; color: var(--k-ink-2); overflow: hidden;
          text-overflow: ellipsis; white-space: nowrap; }
@@ -7226,7 +7228,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
    the original bound existed to prevent, and the reason it changed shape
    rather than being deleted. The two smaller columns keep their own scroll. */
 .thread { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px;
-          min-height: 26rem; max-height: min(62vh, 44rem); overflow-y: auto;
+          min-height: min(26rem, max(416px, 52vh)); max-height: min(62vh, 44rem); overflow-y: auto;   /* #9468: 416px at the default; a larger text size never pushes the composer below the window for it */
           border: 1px solid var(--k-rule); border-radius: 10px;
           background: var(--k-bg); }
 /* #3134-followup (Josh 6.72): the avatar is BOTTOM-aligned with the bubble (not
@@ -9018,7 +9020,7 @@ html:not([data-layout="consolidated"]) #pj-one-agents .pj-member .pj-face.pjd.pj
 .pnotice { display: flex; gap: 10px; align-items: flex-start; padding: 13px 15px; border-radius: 10px;
   background: var(--k-sunk, rgba(20,22,26,.05)); border: 1px solid var(--k-rule); margin: 0 0 12px; }
 .pn-b { flex: 1 1 auto; min-width: 0; }
-.pn-b > b { font-size: .9375rem; display: block; color: var(--k-ink); }
+.pn-b > b { font-size: .9375rem; display: block; color: var(--k-ink); line-height: 1.3; margin-block: calc((1rem - 1.3em) / 2); }   /* #9468, as .aname */
 .pnrow { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-top: 7px; }
 .pnrow + .pnrow { border-top: 1px solid var(--k-rule); padding-top: 7px; }
 .pnwho { flex: 0 0 auto; min-width: 3.5rem; font-size: .875rem; font-weight: 650; color: var(--k-ink); }
@@ -50413,7 +50415,7 @@ function drawTextSize() {
   const ready = TSZ_SAVED !== null;
   const at = TSZ_STEPS.indexOf(TSZ_PICK);
   document.getElementById('tsz-prev').style.setProperty('--tsz', String(TSZ_PICK / 100));
-  document.getElementById('tsz-val').textContent = ready ? (TSZ_PICK === 100 ? 'Default' : TSZ_PICK + '%') : '';
+  document.getElementById('tsz-val').textContent = ready ? (TSZ_PICK === 100 ? '100% (default)' : TSZ_PICK + '%') : '';
   document.getElementById('tsz-down').disabled = !ready || TSZ_BUSY || at <= 0;
   document.getElementById('tsz-up').disabled = !ready || TSZ_BUSY || at >= TSZ_STEPS.length - 1;
   document.getElementById('tsz-save').disabled = !ready || TSZ_BUSY || TSZ_PICK === TSZ_SAVED;
