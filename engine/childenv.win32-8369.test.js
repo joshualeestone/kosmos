@@ -117,7 +117,11 @@ test('kosmos#8369: the async form gives the same as the sync one once read (a st
   assert.deepEqual(await childenv.winPersonEnvAsync(BOARD), childenv.winPersonEnv(BOARD));
 });
 
-test('kosmos#8369: on a real Windows host the registry is read: the person TEMP folder exists, a registry-only name is there, and no board variable', { skip: process.platform === 'win32' ? false : 'needs a real Windows registry' }, async () => {
+test('kosmos#8369: on a real Windows host the registry is read: the person TEMP folder exists, a registry-only name is there, and no board variable', { skip: process.platform === 'win32' ? false : 'needs a real Windows registry' }, async (t) => {
+  /* kosmos#9440: 30 s for the read here (8 s for a person's open): a cold PowerShell on a loaded runner once took past
+     8 s, and this arm then read the list. Within the runner's 60 s per test. */
+  childenv.setPersonEnvReadTimeoutForTests(30000);
+  t.after(() => childenv.setPersonEnvReadTimeoutForTests(8000));
   const marker = 'KOSMOS_8369_BOARD_ONLY';
   const env = await childenv.winPersonEnvAsync({ ...process.env, [marker]: 'board', KOSMOS_AGENT_TOKEN: 'c'.repeat(32) });
   const get = (name) => { const k = Object.keys(env).find((x) => x.toLowerCase() === name.toLowerCase()); return k ? env[k] : undefined; };
@@ -125,7 +129,7 @@ test('kosmos#8369: on a real Windows host the registry is read: the person TEMP 
   assert.equal(get('KOSMOS_AGENT_TOKEN'), undefined, 'a board token reached the person environment');
   // CONTROL that the registry was read, not the list: PSModulePath is a system registry variable, and not in the list.
   assert.equal(childenv.WIN_OPENER_KEYS.some((k) => k.toLowerCase() === 'psmodulepath'), false, 'CONTROL: the list does not have it');
-  assert.ok(get('PSModulePath'), 'PSModulePath (from HKLM) is missing, so the registry was not read');
+  assert.ok(get('PSModulePath'), 'PSModulePath (from HKLM) is missing, so the registry was not read: ' + JSON.stringify(childenv.lastPersonEnvReadForTests()));
   const temp = get('TEMP');
   assert.ok(temp && !temp.includes('%'), 'TEMP (a REG_EXPAND_SZ in HKCU) was not expanded: ' + temp);
   assert.ok(fs.existsSync(temp), 'the person TEMP folder does not exist: ' + temp);
