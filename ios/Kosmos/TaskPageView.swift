@@ -846,6 +846,11 @@ struct TaskPageView: View {
                     .labelsHidden()
                     .disabled(model.dueSaving)
             }
+            // kosmos#9436: the stored date has gone by while the task is open, as the board's task page says it.
+            if case .stored(let d) = controls, Board.duePassed(d, closed: p.closed) {
+                Text("This date has passed and the task is still open.")
+                    .font(.footnote).foregroundColor(Palette.dangerWord).fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 12) {
                 switch controls {
                 case .choosing(let d):

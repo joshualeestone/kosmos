@@ -693,6 +693,14 @@ extension Board {
     }
     static func dueString(_ d: Date, calendar: Calendar = .current) -> String { dueFormatter(calendar).string(from: d) }
 
+    // kosmos#9436 item 2 slice 3: an open task whose due date has gone by on this phone's calendar, as the board says it
+    // (engine/localstamp.js dayPassed, the page's tskDuePassed). A date is a whole day: it has passed only once that day
+    // has ended, never on the day itself. A closed task, and a date this phone cannot read, never read as passed.
+    static func duePassed(_ day: String?, closed: Bool, now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard !closed, let day, dueDay(day, calendar: calendar) != nil else { return false }
+        return day < dueString(now, calendar: calendar)
+    }
+
     // The Due section's picker: a date being chosen is kept only while it differs from the one the Mac holds, so a
     // draft that came back to the stored day, or that the stored day moved to, is dropped rather than left to show
     // later as a change nobody is making.
