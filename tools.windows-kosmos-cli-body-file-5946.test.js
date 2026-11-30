@@ -337,26 +337,30 @@ test('#5946 PowerShell: piping a post into kosmos is refused at once, naming --b
   try {
     const env = { KOSMOS_PORT: String(board.port), AGENT_WORKFORCE_DATA: data, KOSMOS_AGENT_TOKEN: TOKEN, AGENT_WORKFORCE_FEEDBACK_URL: 'http://127.0.0.1:' + board.port + '/collector' };
     const script = [
-      '$t0 = Get-Date',
-      PS_BODY + " | kosmos community post --channel engineering --topic 'T'",
-      '"KEXIT=$LASTEXITCODE KMS=$([int]((Get-Date) - $t0).TotalMilliseconds)"',
-      '$t0 = Get-Date',
-      '"a`nb" | kosmos feedback write',
-      '"FEXIT=$LASTEXITCODE FMS=$([int]((Get-Date) - $t0).TotalMilliseconds)"',
+      ...[1, 2].flatMap(() => [   // twice: see the timing note below
+        '$t0 = Get-Date',
+        PS_BODY + " | kosmos community post --channel engineering --topic 'T'",
+        '"KEXIT=$LASTEXITCODE KMS=$([int]((Get-Date) - $t0).TotalMilliseconds)"',
+        '$t0 = Get-Date',
+        '"a`nb" | kosmos feedback write',
+        '"FEXIT=$LASTEXITCODE FMS=$([int]((Get-Date) - $t0).TotalMilliseconds)"',
+      ]),
     ].join('\n');
     const r = await claudeCodePowerShell(path.join(root, 'bin'), script, env);
     assert.equal(r.exited, true, 'kosmos hung: ' + r.out);
-    assert.match(r.out, /Nothing was posted: text piped into kosmos in PowerShell does not reach it\. Save the text in a file and give its path: kosmos community post --body-file <file>/);
-    assert.match(r.out, /KEXIT=2/);
-    assert.match(r.out, /Nothing was saved: text piped into kosmos in PowerShell does not reach it/);
-    assert.match(r.out, /FEXIT=2/);
+    const count = (re) => (r.out.match(re) || []).length;
+    assert.equal(count(/Nothing was posted: text piped into kosmos in PowerShell does not reach it\. Save the text in a file and give its path: kosmos community post --body-file <file>/g), 2, r.out);
+    assert.equal(count(/KEXIT=2\b/g), 2, r.out);
+    assert.equal(count(/Nothing was saved: text piped into kosmos in PowerShell does not reach it/g), 2, r.out);
+    assert.equal(count(/FEXIT=2\b/g), 2, r.out);
     /* Before #5946 EACH call waited out the 3 s quiet limit on the open stdin (measured 3.1-3.4 s). Each is timed on
-       its own inside PowerShell, so a single quiet-limit wait fails here; measured 0.1-0.2 s with the change. */
+       its own inside PowerShell; measured 0.1-0.2 s with the change. kosmos#9461: a wait comes every time and a cold first
+       start does not (one took 3.4 s on a runner, its refusal printed before any read), so the FASTER of two is judged. */
     const PER_CALL_CEILING_MS = cli.STDIN_QUIET_LIMIT_MS - 500;
     for (const key of ['KMS', 'FMS']) {
-      const m = new RegExp(key + '=(\\d+)').exec(r.out);
-      assert.ok(m, key + ' missing: ' + r.out);
-      assert.ok(Number(m[1]) < PER_CALL_CEILING_MS, key + ' took ' + m[1] + ' ms, a quiet-limit wait: ' + r.out);
+      const ms = [...r.out.matchAll(new RegExp('\\b' + key + '=(\\d+)', 'g'))].map((m) => Number(m[1]));
+      assert.equal(ms.length, 2, key + ' should be there twice: ' + r.out);
+      assert.ok(Math.min(...ms) < PER_CALL_CEILING_MS, key + ' took ' + ms.join(' and ') + ' ms, a quiet-limit wait both times: ' + r.out);
     }
     assert.equal(board.got.length, 0, 'something reached the board: ' + JSON.stringify(board.got));
   } finally { await board.close(); try { removeZip(root); } finally { removeTree(data); } }
