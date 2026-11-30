@@ -22,6 +22,7 @@ struct AccountView: View {
     // Bumped on every sign-in change (PushNotificationManager.accountChanges): the list is read again for the new one.
     var accountGeneration = 0
     var sample = false
+    var signOutFirst = false   // kosmos#9471: Settings > Sign out
 
     private enum Load: Equatable {
         case reading
@@ -114,13 +115,14 @@ struct AccountView: View {
 
     var body: some View {
         List {
+            if signOutFirst { signOutSection }   // kosmos#9471: opened by Settings > Sign out
             planSection
             nameSection
             computers
             secondSection
             passkeySection
             newPlacesSection
-            signOutSection
+            if !signOutFirst { signOutSection }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)

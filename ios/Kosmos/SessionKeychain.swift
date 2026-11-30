@@ -121,4 +121,43 @@ struct SessionKeychain: SessionStore {
     func delete() {
         SecItemDelete(baseQuery as CFDictionary)
     }
+
+    /// The item is there but cannot be read yet: the phone has not been unlocked since it started (kosmos#9471).
+    func locked() -> Bool {
+        var q = baseQuery
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
+        var out: CFTypeRef?
+        return SecItemCopyMatching(q as CFDictionary, &out) == errSecInteractionNotAllowed
+    }
+}
+
+/// kosmos#9471 (Josh 2026-11-30): iOS keeps an app's keychain items after the app is deleted, so a reinstalled app opened
+/// already signed in. iOS deletes UserDefaults with the app, so a launch with neither this flag nor the mark every earlier
+/// build left there at each launch (Board.resetOldAgentSort, since 2026-10-31) is the first after an install: the same two
+/// items a Sign out forgets are deleted (PushNotificationManager.take). An UPDATE has the mark, and stays signed in. Not
+/// deleted: a signed-out session that still owes an unregister, and the sign-in device key, as for a Sign out.
+enum FreshInstall {
+    static let key = "kosmos.installed9471"
+    enum Outcome: Equatable { case existing, cleared, locked, stillThere }
+
+    /// Before the first unlock UserDefaults also reads as empty, so a launch then must not be taken for a fresh install:
+    /// it changes nothing (`locked`). A delete that did not take (`stillThere`) sets no flag, so the next launch tries again.
+    static func check(_ d: UserDefaults, stores: [SessionStore], locked: Bool) -> Outcome {
+        if locked { return .locked }
+        if d.bool(forKey: key) { return .existing }
+        if d.bool(forKey: Board.agentSortResetKey) { d.set(true, forKey: key); return .existing }
+        stores.forEach { $0.delete() }
+        guard stores.allSatisfy({ $0.load() == nil }) else { return .stillThere }
+        d.set(true, forKey: key)
+        return .cleared
+    }
+
+    /// The app's own check, run before anything reads the session. Says whether the once-a-launch marks may be written: not
+    /// while locked or still there, where a mark would make the next launch read as an existing install.
+    static func run() -> Bool {
+        let stores = [SessionKeychain.live, SessionKeychain.macSession]
+        let got = check(.standard, stores: stores, locked: stores.contains { $0.locked() })
+        return got == .existing || got == .cleared
+    }
 }
