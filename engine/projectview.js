@@ -708,6 +708,42 @@ function renderList(payload) {
   return out;
 }
 
+/* What a stale summary's line adds about the work and the idleness since it was written. */
+function staleWhy(s) {
+  /* #6329: which rule fired, when it is known: reported work past the rhythm since it was written, or (a runner that
+     reports turn ends only) turns that have ended since. Otherwise the line says only what was measured, as before. */
+  return Number.isFinite(s.workedSince)
+    ? (s.workAllReported ? '; ' + span(s.workedSince) + ' of reported work since it was written'
+      : '; ' + span(s.workedSince) + ' counted as working or waiting since it was written')
+    : Number.isFinite(s.turnsSince) ? '; ' + (s.turnsSince === 1 ? '1 more turn has' : s.turnsSince + ' more turns have') + ' ended after the one that wrote it'
+      : s.waitedSince ? '; it reported working or a wait since it was written'
+        : s.untimed ? '; written more than ' + (TURN_ENDS_CAP_MS / 3600000) + ' hours ago, and this agent reports only when a turn ends, so the board no longer counts its turns'
+      : s.wallClock ? '; it is working now, and the summary is more than ' + SUMMARY_RHYTHM_HOURS + ' hours old by the clock' : '';
+}
+function staleIdle(s) {
+  return Number.isFinite(s.idleMinutes) ? (s.idleReported ? (s.idleKind === 'started' ? '; last reported starting ' : '; last reported idle ') : s.idleKind === 'started' ? '; idle since this session started ' : '; idle since ') + ago(s.idleMinutes) : '';   // review 3: as before for every runner
+}
+/* kosmos#9497: a project the person paused or archived, or whose unfinished tasks all wait, reads as resting, not as a
+   team neglecting its record: the same reasons activityOf gives for expecting quiet. A test or starter project is not
+   here: work in one is done as asked, and its summaries are read as any project's. */
+const RESTING = {
+  paused: 'the project is paused',
+  archived: 'the project is archived',
+  parked: 'every unfinished task here is on hold or built and waiting',
+};
+function restingWhy(activity) {
+  const e = activity && typeof activity === 'object' ? activity.expected : null;
+  return typeof e === 'string' && Object.prototype.hasOwnProperty.call(RESTING, e) ? RESTING[e] : null;
+}
+/* A stale summary in a resting project. The measured facts stay; what goes is the overdue reading. A member the board
+   reads working now is working on something (a summary is the agent's, not the project's), so its own line stays whole
+   and the project's rest is only added. */
+function staleResting(s, why, working) {
+  if (working) return SUMMARY_WORDS.stale(s) + '; ' + why;
+  return 'no update expected for this project, since ' + why + ' (last one ' + one(s.file) + ', ' + ago(s.ageMinutes)
+    + staleWhy(s) + staleIdle(s) + (s.limitedNow ? '; rate limited now' : '') + ')';
+}
+
 const SUMMARY_WORDS = {
   current: (s) => 'current (' + one(s.file) + ', ' + ago(s.ageMinutes) + ')',
   /* #5635 F2: a stale summary of a member idle now says so, so idle reads differently from overdue (idleNoted). */
@@ -722,17 +758,7 @@ const SUMMARY_WORDS = {
       return (s.idleKind === 'started' ? 'last written more than ' + SUMMARY_RHYTHM_HOURS + ' hours before this session started (' : 'last written more than ' + SUMMARY_RHYTHM_HOURS + ' hours before it went idle (') + one(s.file) + ', ' + ago(s.ageMinutes)
         + (s.idleKind === 'started' ? '; started ' + ago(s.idleMinutes) + ' and idle since then)' : '; idle since ' + ago(s.idleMinutes) + ')');
     }
-    /* #6329: which rule fired, when it is known: reported work past the rhythm since it was written, or (a runner that
-       reports turn ends only) turns that have ended since. Otherwise the line says only what was measured, as before. */
-    const why = Number.isFinite(s.workedSince)
-      ? (s.workAllReported ? '; ' + span(s.workedSince) + ' of reported work since it was written'
-        : '; ' + span(s.workedSince) + ' counted as working or waiting since it was written')
-      : Number.isFinite(s.turnsSince) ? '; ' + (s.turnsSince === 1 ? '1 more turn has' : s.turnsSince + ' more turns have') + ' ended after the one that wrote it'
-        : s.waitedSince ? '; it reported working or a wait since it was written'
-          : s.untimed ? '; written more than ' + (TURN_ENDS_CAP_MS / 3600000) + ' hours ago, and this agent reports only when a turn ends, so the board no longer counts its turns'
-        : s.wallClock ? '; it is working now, and the summary is more than ' + SUMMARY_RHYTHM_HOURS + ' hours old by the clock' : '';
-    return 'older than the ' + SUMMARY_RHYTHM_HOURS + '-hour rhythm (' + one(s.file) + ', ' + ago(s.ageMinutes) + why
-      + (Number.isFinite(s.idleMinutes) ? (s.idleReported ? (s.idleKind === 'started' ? '; last reported starting ' : '; last reported idle ') : s.idleKind === 'started' ? '; idle since this session started ' : '; idle since ') + ago(s.idleMinutes) : '') + ')';   // review 3: as before for every runner
+    return 'older than the ' + SUMMARY_RHYTHM_HOURS + '-hour rhythm (' + one(s.file) + ', ' + ago(s.ageMinutes) + staleWhy(s) + staleIdle(s) + ')';
   },
   // #4581 N10: the rhythm is while working; this one was current when the member went idle.
   idle: (s) => s.idleKind === 'started'
@@ -874,9 +900,12 @@ function renderShow(payload) {
   const members = Array.isArray(p.members) ? p.members : [];
   out.push('Members (' + members.length + '):' + (payload.agentsUnreadable ? '  (we could not read the agents on this computer just now, so their state is unknown)' : ''));
   if (!members.length) out.push('  nobody yet');
+  const resting = restingWhy(p.activity);   // kosmos#9497; an older board sends no activity, and the line is as before
   for (const m of members) {
     const fam = m.family ? one(m.family) + (m.model ? ', ' + one(m.model) : '') : 'family unknown';
-    const sum = (SUMMARY_WORDS[m.summary && m.summary.state] || SUMMARY_WORDS.unreadable)(m.summary || {});
+    const sum = resting && m.summary && m.summary.state === 'stale'
+      ? staleResting(m.summary, resting, !payload.agentsUnreadable && m.present && m.state === 'working')
+      : (SUMMARY_WORDS[m.summary && m.summary.state] || SUMMARY_WORDS.unreadable)(m.summary || {});
     /* Round 2: when the board could not read its agents, "not running" would be a claim nobody checked. */
     const where = payload.agentsUnreadable ? 'state unknown' : (m.present ? one(m.state).replace(/_/g, ' ') : 'not running');
     /* #4896: the board's own spelling of the role (an older board sends none: the role as stored), then (#5300) what
