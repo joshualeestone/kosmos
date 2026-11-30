@@ -33380,10 +33380,15 @@ async function acctClaudeCopyLink() {
   const say = document.getElementById('acct-claude-copy-say');
   const link = document.getElementById('acct-claude-open');
   if (!btn || !say || !link || !/^https:\/\//.test(link.href)) return;
-  const copied = await copyTextOrdered(link.href, btn, null);
-  say.hidden = false;
-  say.textContent = copied ? 'Copied. Paste it into your browser.'
-    : 'Kosmos could not copy it. Press the button beside it to open the page.';
+  const text = link.href;
+  const row = document.getElementById('acct-claude-open-row');
+  const tell = (ok) => {
+    if (link.href !== text || (row && row.hidden)) return;   // the link has gone or changed since the press
+    say.hidden = false;
+    say.textContent = ok ? 'Copied. Paste it into your browser.'
+      : 'Kosmos could not copy it. Press the button beside it to open the page.';
+  };
+  tell(await copyTextOrdered(text, btn, () => tell(true)));
 }
 /* kosmos#4903 S5: Settings' Claude sign-in shows the sign-in page's link (kosmos#9469: on every computer; at first only
    where nothing opens a browser), once Claude has printed it, https only, and only while a sign-in is under way. Its own updater, run on every
@@ -33399,13 +33404,14 @@ function acctClaudePaintUrl(st) {
   // kosmos#9469: on every computer. Where a browser should have opened the link is quieter, under "Browser did not open?".
   const url = live && st && typeof st.url === 'string' && /^https:\/\//.test(st.url) ? st.url : '';
   const here = signinOpensNoBrowserHere(st);
-  if (url && openA.href !== url) openA.href = url;
-  openA.className = here ? 'btn uprime' : 'btn';
-  openA.textContent = here ? 'Open the Claude sign-in page' : 'Open the sign-in page';
+  const moved = url && openA.href !== url;
+  if (moved) openA.href = url;
+  const cls = here ? 'btn uprime' : 'btn';
+  if (openA.className !== cls) { openA.className = cls; openA.textContent = here ? 'Open the Claude sign-in page' : 'Open the sign-in page'; }
   const hint = document.getElementById('acct-claude-open-hint');
   if (hint) hint.hidden = !url || here;
   const copied = document.getElementById('acct-claude-copy-say');
-  if (copied && !url) { copied.hidden = true; copied.textContent = ''; }
+  if (copied && (!url || moved)) { copied.hidden = true; copied.textContent = ''; }   // what it says is about the link on screen
   const changed = openRow.hidden !== !url;
   openRow.hidden = !url;
   // S5 review: the link can arrive or go inside an unchanged phase (no repaint), so the sentence above it follows it.

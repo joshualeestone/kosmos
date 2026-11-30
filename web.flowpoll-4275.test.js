@@ -185,6 +185,9 @@ test('kosmos#9469: a sign-in at the computer shows its link too, under "Browser 
   const odd = harness({ start: {}, connect: {}, words: true });
   odd.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: 'javascript:alert(1)' });
   assert.equal(get(odd, 'acct-claude-open-row').hidden, true, 'a non-https link was offered');
+  get(h, 'acct-claude-copy-say').hidden = false;
+  h.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: URL + '&again=1' });
+  assert.equal(get(h, 'acct-claude-copy-say').hidden, true, '"Copied" stayed beside a different link');
   for (const phase of ['signin-completing', 'connected', 'stuck', 'idle']) {
     h.page.acctFlowPaint({ phase, url: URL });
     assert.equal(get(h, 'acct-claude-open-row').hidden, true, phase + ' kept the link');
@@ -194,12 +197,12 @@ test('kosmos#9469: a sign-in at the computer shows its link too, under "Browser 
 
 test('kosmos#9469: Copy the link copies the link on screen and says so; a refusal says what to do', async () => {
   const run = async (answer, href) => {
-    const els = new Map(['acct-claude-copy', 'acct-claude-copy-say', 'acct-claude-open'].map((id) => [id, el(id)]));
+    const els = new Map(['acct-claude-copy', 'acct-claude-copy-say', 'acct-claude-open', 'acct-claude-open-row'].map((id) => [id, el(id)]));
     els.get('acct-claude-open').href = href;
     els.get('acct-claude-copy-say').hidden = true;
     const asked = [];
     const go = new Function('document', 'copyTextOrdered', lift(SCRIPT, 'acctClaudeCopyLink') + '\nreturn acctClaudeCopyLink;')(
-      { getElementById: (id) => els.get(id) }, async (text) => { asked.push(text); return answer; });
+      { getElementById: (id) => els.get(id) }, async (text, b, late) => { asked.push(text); if (typeof answer === 'function') return answer(els, late); return answer; });
     await go();
     return { asked, say: els.get('acct-claude-copy-say') };
   };
@@ -209,6 +212,11 @@ test('kosmos#9469: Copy the link copies the link on screen and says so; a refusa
   assert.equal(ok.say.hidden, false);
   assert.match((await run(false, 'https://claude.com/x')).say.textContent, /could not copy it/);
   assert.deepEqual((await run('exec', '#')).asked, [], 'nothing to copy before there is a link');
+  const gone = await run((els) => { els.get('acct-claude-open-row').hidden = true; return 'clip'; }, 'https://claude.com/x');
+  assert.equal(gone.say.hidden, true, 'a late answer wrote into a panel that had gone');
+  const late = await run((els, onLate) => { setImmediate(onLate); return false; }, 'https://claude.com/x');
+  await new Promise((r) => setImmediate(r));
+  assert.match(late.say.textContent, /^Copied\./, 'a copy that landed late kept the refusal');
 });
 
 test('kosmos#4903 S5 review 1: a link that arrives on the SAME phase still lands in Settings, and a changed one replaces it', () => {

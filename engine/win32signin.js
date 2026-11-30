@@ -470,7 +470,7 @@ function openInDefaultBrowser(link, said = null) {
     try {
       const child = spawn(...browserOpenCommand(link));
       child.on('error', (e) => { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ });
-      if (said) child.on('exit', (code) => said('the opener ended with code ' + code));
+      if (said) child.on('exit', (code) => said('the opener ended with code ' + code + ' (0 does not show that a browser appeared)'));
       child.unref();
     } catch (e) { if (said) said('the opener did not start (' + ((e && e.code) || 'unknown error') + ')'); /* the page's own link is the fallback */ }
   });
@@ -605,6 +605,7 @@ function createSigninHost() {
          device and pastes the code, and sendCode finishes it. claude's own opener is
          already the no-op, so with this set no tab opens at all. */
       noOpener: Boolean(spec.noOpener),
+      noLinkSaid: false,   // kosmos#9469: "no link recognised" was logged
     };
     const sentPieces = () => session.sentFragments;
     session.screen = createTextKeeper(SIGNIN_OUTPUT_LIMIT_CHARS, sentPieces);
