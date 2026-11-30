@@ -50429,6 +50429,7 @@ function drawTextSize() {
     const next = ['tsz-up', 'tsz-down'].find((id) => !document.getElementById(id).disabled);
     if (next) document.getElementById(next).focus();
   }
+  else if (!TSZ_BUSY && TSZ_FOCUS === 'tsz-save') document.getElementById('tsz-save').focus();   // a refused save: Save is on again
   if (!TSZ_BUSY) TSZ_FOCUS = '';
 }
 async function readTextSize() {

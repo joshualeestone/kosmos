@@ -57,3 +57,7 @@ they cover the screens people spend time on, not every dialog.
 - The list's new line height clipped names in the My Agents column by 1px at the default (that list has its own line
   height). The rule is the Agents list's alone now, and not the phone app's.
 - NITs taken: the same for the phone app; the layout rules of the design review are pinned.
+
+## Review round 5 (sonnet): NITs only, converged
+- Taken: a refused save gives the focus back to Save. Not taken: one more settings read per page load; a scrollbar where the
+  recovery code used to be cut.

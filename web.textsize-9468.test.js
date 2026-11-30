@@ -107,6 +107,7 @@ test('#9468: a refused save says why and moves nothing; a board that cannot say 
   s.step(1);
   await s.save();
   assert.deepEqual([s.els['tsz-msg'].textContent, s.root, s.els['tsz-save'].disabled], ['that is not a text size we offer', {}, false]);
+  assert.equal(s.focused(), 'tsz-save', 'a refused save gives the focus back to Save');
   for (const board of [() => answer(false, {}), () => { throw new TypeError('network'); }]) {
     const off = section(board);
     await off.paint();
