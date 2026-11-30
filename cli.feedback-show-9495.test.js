@@ -31,7 +31,7 @@ function makeHome() {
   fs.symlinkSync(path.join(__dirname, 'engine'), path.join(home, 'app', 'engine'));
   return home;
 }
-function spawn(file, args, tok, extra) {
+function cliRun(file, args, tok, extra) {
   const env = { ...process.env, KOSMOS_PORT: '9', AGENT_WORKFORCE_FEEDBACK_URL: 'http://127.0.0.1:9/api/feedback', TMUX: '', TMUX_PANE: '', KOSMOS_AGENT_TOKEN: tok, ...extra };
   return new Promise((resolve, reject) => {
     const child = execFile(file, args, { env, timeout: 60000 }, (err, stdout, stderr) => {
@@ -41,10 +41,10 @@ function spawn(file, args, tok, extra) {
     child.stdin.end();
   });
 }
-const CLIS = [['Windows', (args, tok) => spawn(process.execPath, [WIN_CLI, ...args], tok, {})]];
+const CLIS = [['Windows', (args, tok) => cliRun(process.execPath, [WIN_CLI, ...args], tok, {})]];
 if (process.platform !== 'win32') {
   const home = makeHome();
-  CLIS.unshift(['Mac', (args, tok) => spawn('bash', [path.join(__dirname, 'install', 'kosmos'), ...args], tok, { KOSMOS_HOME: home })]);
+  CLIS.unshift(['Mac', (args, tok) => cliRun('bash', [path.join(__dirname, 'install', 'kosmos'), ...args], tok, { KOSMOS_HOME: home })]);
 }
 function fresh() { fs.rmSync(fb.dir(), { recursive: true, force: true }); }
 
