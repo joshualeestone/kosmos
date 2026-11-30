@@ -16,6 +16,9 @@ const usagepoll = require('./usagepoll');
 
 const NOW = Date.parse('2026-11-21T04:45:43Z');
 const H = 3600000;
+/* kosmos#8378: a home holding every folder here: the temp folder's own drive root ('/' on the Mac). On Windows '/' is the
+   checkout's drive, and a temp folder on another drive is outside it. */
+const TMP_ROOT = path.parse(os.tmpdir()).root;
 const RESETS = '2026-11-22T21:59:59.823722+00:00';
 const REAL_LIMITS = [
   { kind: 'weekly_all', group: 'weekly', percent: 55, severity: 'normal', resets_at: '2026-11-22T21:59:59.823627+00:00', scope: null, is_active: false },
@@ -62,7 +65,7 @@ test('kosmos#8862: a reading kept through a failed read keeps its model limits',
     req.end = () => setImmediate(() => { const res = new EventEmitter(); res.statusCode = 503; res.setEncoding = () => {}; cb(res); res.emit('data', ''); res.emit('end'); });
     return req;
   };
-  await usagepoll.pollAll([{ dir: d, email: 'c@example.test' }], { now: NOW, platform: 'darwin', realHome: '/', identityOf: () => null,
+  await usagepoll.pollAll([{ dir: d, email: 'c@example.test' }], { now: NOW, platform: 'darwin', realHome: TMP_ROOT, identityOf: () => null,
     readCred: async () => JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: NOW + 10 * H } }), request });
   const rec = JSON.parse(fs.readFileSync(path.join(d, usagepoll.FILE), 'utf8'));
   assert.equal(rec.state, 'http-503', 'CONTROL: the read failed');
@@ -164,7 +167,7 @@ test('kosmos#8862: a successful read of the real answer writes its model limits 
     });
     return req;
   };
-  await usagepoll.pollAll([{ dir: d, email: 'c@example.test' }], { now: NOW, platform: 'darwin', realHome: '/', identityOf: () => null,
+  await usagepoll.pollAll([{ dir: d, email: 'c@example.test' }], { now: NOW, platform: 'darwin', realHome: TMP_ROOT, identityOf: () => null,
     readCred: async () => JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: NOW + 10 * H } }), request });
   const rec = JSON.parse(fs.readFileSync(path.join(d, usagepoll.FILE), 'utf8'));
   assert.equal(rec.state, 'ok', 'CONTROL: the read worked');

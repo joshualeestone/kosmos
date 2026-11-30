@@ -48,7 +48,7 @@ test('#3675: every browser check that boots or spawns the board requires lib-san
   assert.deepEqual(missing, [], 'these checks can read the host Mac\'s real accounts');
 });
 
-/* Run a fixture-shaped child with HOME pointed at a planted "real" home holding one
+/* Run a fixture-shaped child with HOME (and USERPROFILE, which Windows reads instead: kosmos#8378) pointed at a planted "real" home holding one
    Claude account, and report how many accounts the board would list. */
 function listedAccounts({ withLib, home }) {
   const code = `
@@ -66,7 +66,7 @@ function listedAccounts({ withLib, home }) {
     for (const d of [S, process.env.AGENT_WORKFORCE_WORKERS, process.env.AGENT_WORKFORCE_PROJECTS,
       process.env.AGENT_WORKFORCE_LAUNCH, process.env.AGENT_WORKFORCE_CONFIG_ROOT]) fs.rmSync(d, { recursive: true, force: true });
     process.stdout.write(JSON.stringify({ n, sub }));`;
-  const r = spawnSync(process.execPath, ['-e', code], { env: cleanEnv({ HOME: home }), encoding: 'utf8' });
+  const r = spawnSync(process.execPath, ['-e', code], { env: cleanEnv({ HOME: home, USERPROFILE: home }), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }

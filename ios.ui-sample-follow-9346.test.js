@@ -10,6 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { skipOnWin32 } = require('./test-support/skip-on-win32');
+const MAC_ONLY = { skip: skipOnWin32('it runs a piece of ios/tools/ui-sample.sh with /bin/bash, an absolute POSIX path; that script drives xcodebuild, which is only on a Mac') };   // kosmos#8378
 
 const SCRIPT = fs.readFileSync(path.join(__dirname, 'ios', 'tools', 'ui-sample.sh'), 'utf8');
 
@@ -54,7 +56,7 @@ function run(steps, { slowGrep = 0 } = {}) {
   return { out: r.stdout.split('\n').filter(Boolean), status: r.status, err: r.stderr };
 }
 
-test('#9346: each test case\'s start and end reaches the output as the log grows, once, in order, and nothing else', () => {
+test('#9346: each test case\'s start and end reaches the output as the log grows, once, in order, and nothing else', MAC_ONLY, () => {
   const r = run([
     ['Build settings from command line:\n', 0.15],
     [started('ConnUITests', 'testOne') + '\n', 0.3],
@@ -69,7 +71,7 @@ test('#9346: each test case\'s start and end reaches the output as the log grows
   ]);
 });
 
-test('#9346: a hang\'s last line is its "started" (the stuck test), printed WHILE the run goes on, not at its end', () => {
+test('#9346: a hang\'s last line is its "started" (the stuck test), printed WHILE the run goes on, not at its end', MAC_ONLY, () => {
   // The log stops growing after a start, as a hung test's does. The line must be out before the run ends (a job cancelled
   // at its limit never reaches the end): it comes before MID-RUN, which is printed while the run is still going.
   const r = run([[started('AutomationUITests', 'testStuck') + '\n', 0.6], [null, 0.1]]);
@@ -77,13 +79,13 @@ test('#9346: a hang\'s last line is its "started" (the stuck test), printed WHIL
     'the stuck test was only named after the run, or twice');
 });
 
-test('#9346: half a line is never printed; it is printed once it is whole', () => {
+test('#9346: half a line is never printed; it is printed once it is whole', MAC_ONLY, () => {
   const line = started('HalfUITests', 'testHalf');
   const r = run([[line.slice(0, 20), 0.4], [line.slice(20) + '\n', 0.3]]);
   assert.deepEqual(r.out, ['ui-sample: ' + line]);
 });
 
-test('#9366: the run ending while the follower is mid-print still prints each line once (it is stopped, not killed)', () => {
+test('#9366: the run ending while the follower is mid-print still prints each line once (it is stopped, not killed)', MAC_ONLY, () => {
   // The line is written, the follower starts a look (its grep takes 0.4 s), and the run ends once that grep has begun, mid-print. A
   // follower killed there would leave its count unsaved, and the drain would print the line again (#9366, seen once
   // under load). Several times, as the timing is the point.
@@ -95,7 +97,7 @@ test('#9366: the run ending while the follower is mid-print still prints each li
   }
 });
 
-test('#9346: a run that wrote no case at all prints nothing (and the drain does not fail)', () => {
+test('#9346: a run that wrote no case at all prints nothing (and the drain does not fail)', MAC_ONLY, () => {
   const r = run([['nothing to see\n', 0.2]]);
   assert.equal(r.status, 0, r.err);
   assert.deepEqual(r.out, []);

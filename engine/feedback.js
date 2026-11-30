@@ -30,6 +30,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const store = require('./store');
+const { mkdirPastPendingDelete } = require('./lockmkdir');
 
 /** The report directory, under the same data root everything else uses.
  *  store exposes the root as the getter `store.ROOT` (= dataRootFor for the
@@ -135,7 +136,7 @@ function withLock(dest, fn) {
   const lock = dest + '.lock';
   const until = Date.now() + 5000;
   for (;;) {
-    try { fs.mkdirSync(lock); break; } catch (err) {
+    try { mkdirPastPendingDelete(lock); break; } catch (err) {   // kosmos#9464: a release still pending on Windows is waited out
       if (!err || err.code !== 'EEXIST') throw err;
       if (Date.now() > until) throw new Error('feedback: another write of this report is still running');
       /* review 1: a stale lock (a writer that crashed) is taken over by renaming it first, so two waiters cannot both
