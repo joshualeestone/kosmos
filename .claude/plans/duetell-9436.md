@@ -40,8 +40,8 @@ already tells its owner (engine/holdstale.js). Slice 1 did the card; this does t
   visible "passed" on its own lists is the backstop.
 
 ## Tests
-engine/duepasttell-9436.test.js (10): told once with the words and the stored mark, never again after a fresh memory;
+engine/duepasttell-9436.test.js (12): told once with the words and the stored mark, never again after a fresh memory;
 the not-told cases beside a live control; held and held-for-person words; a moved date told again; held-not-spent
-cases; the recent-days window; the shared per-minute and hourly limits; three tries then not reached; not activity; the
+cases; the ask-the-person cases and a built mark per holder (review 3); the recent-days window; the shared per-minute and hourly limits; three tries then not reached; not activity; the
 server tick names every shared gate and has no Prompter skip. Perturbed: the date check, the window, the repeat skip, the
 once check, the switched-off filter and the closed filter each fail tests.
