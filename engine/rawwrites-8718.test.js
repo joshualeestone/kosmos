@@ -60,7 +60,7 @@ const BASELINE = {
   "engine/groklimits.js": 1,
   "engine/instructions.js": 2,
   "engine/invitestep.js": 1,
-  "engine/kosmos-report-hook.js": 6,
+  "engine/kosmos-report-hook.js": 7,   // kosmos#9422: the lost turn-end mark, a one-line best-effort note in the throttle folder (a torn one is read as text and deleted)
   "engine/kosmos-statusline.js": 1,
   "engine/linuxboard.js": 5,   // kosmos#8786: the Cloud nightly service and timer unit files, written as the pause check's are
   "engine/linuxjob.js": 1,

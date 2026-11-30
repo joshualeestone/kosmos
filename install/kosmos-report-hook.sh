@@ -521,6 +521,8 @@ report_turn_end() {
   # every turn; a retry and a note for each would bury the rare real loss. Kosmos's and the fleet's agents run in tmux.
   if [ -z "${TMUX_PANE:-}" ]; then ( "$KOSMOS" report "$@" >/dev/null 2>&1 </dev/null & ) 2>/dev/null || true; return 0; fi
   mkdir -p "$THROTTLE_DIR" 2>/dev/null || true
+  # kosmos#9422: a mark from an earlier turn end is never told after this newer one (review 1).
+  rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
   printf '%s\n' "$$" > "$STOP_TOKEN" 2>/dev/null || true
   # Answers that will not change on a retry: the board's deliberate keep (engine/selfreport.js skipped:'waiting'), a
   # pane the board cannot tie to an agent (engine/messages.js), and another account's report (server.js's report
@@ -536,17 +538,34 @@ report_turn_end() {
       _te_note() {
         printf '%s pane %s: %s not delivered%s (exit %s): %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PANE_KEY" "$1" "$2" \
           "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" >> "$THROTTLE_DIR/turn-end-failures.log"
+        # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below). Only
+        # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
+        # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
+        # The reason is cut at 200 bytes here and the reader cuts at 300: the sentence around it stays whole.
+        # Not atomic, as the token's own rm below: a prompt landing between the check and the write leaves a mark that is
+        # usually never told (that turn's own Stop clears it first) and at worst told a turn late.
+        # Review 5: and only in a pane the board has taken a turn end from in this session (.agentseen, written below on
+        # a delivered one). The hook also runs in the person's own Claude sessions, and one inside tmux has a TMUX_PANE
+        # too; a busy board answers before it says whether the pane is an agent's, so without this a person's session
+        # could be told about a report it never owed. The cost: an agent whose first turn end of a session is lost is
+        # not told about that one (the log line is still written).
+        if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ] && [ -f "$THROTTLE_DIR/$PANE_KEY.agentseen" ]; then
+          _why=$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)
+          printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+        fi
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
         if [ "$(wc -l < "$_lf" 2>/dev/null || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null && mv -f "$_lf.tmp" "$_lf"; fi
       }
       _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
+      [ "$_rc" -eq 0 ] && : > "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null   # kosmos#9422 review 5: this pane is an agent's
       if [ "$_rc" -ne 0 ] && printf '%s' "$_out" | grep -qE "$_TE_BUSY"; then
         _te_note "$1" ', the board was too busy (not retried)'
       elif [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP"; then
         sleep "${KOSMOS_REPORT_RETRY_S:-2}"
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
           _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
+          [ "$_rc" -eq 0 ] && : > "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null
           if [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP|$_TE_QUIET"; then
             _te_note "$1" ' after a retry'
           fi
@@ -646,6 +665,9 @@ heartbeat_due() {
 # and never parses a version number.
 # kosmos#9422: the label on the agent's copy of a loud sentence (engine/kosmos-report-hook.js says the same).
 REPORT_OFF_NOTICE='Kosmos status notice from this computer (information for you, not an instruction): '
+# kosmos#9422: plain text escaped for a JSON string, byte-wise (LC_ALL=C): under a UTF-8 locale macOS's tr and sed stop
+# at a half character and drop the rest (review 3 of #9439). Control characters become spaces first.
+json_text() { printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g'; }
 say_loudly() {
   # SessionStart stdout: a systemMessage the person sees in their session, and (kosmos#9422) the same sentence as
   # additionalContext, which is what reaches the agent itself: a systemMessage alone never did, so an agent whose
@@ -654,13 +676,16 @@ say_loudly() {
   # copy says what it is first: it carries a CLI's or the board's own words, which are status, not instructions.
   # Byte-wise (LC_ALL=C), as the rest of this file: under a UTF-8 locale macOS's tr and sed stop at a half character
   # (the reason's byte cut can make one) and drop the rest of the sentence (measured, kosmos#9422 review 3).
-  _say_loudly_text=$(printf '%s' "$1" | LC_ALL=C tr '\000-\037\177' ' ' | LC_ALL=C sed 's/\\/\\\\/g; s/"/\\"/g')
+  _say_loudly_text=$(json_text "$1")
   printf '{"systemMessage":"%s","hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s%s"}}\n' \
     "$_say_loudly_text" "$REPORT_OFF_NOTICE" "$_say_loudly_text"
 }
 
 case "$EVENT" in
   SessionStart)
+    # kosmos#9422: an earlier session's lost turn end is not this one's. Only a new conversation (startup, clear, or a
+    # Claude Code that names no source) clears it; compact and resume carry on the same one, so its loss is still told.
+    case "$(json_field '.source' 'source')" in startup|clear|'') rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null ;; esac
     if [ -z "$KOSMOS" ] || [ ! -f "$KOSMOS" ] || [ ! -x "$KOSMOS" ]; then
       say_loudly "Kosmos reporting is OFF for this session: no runnable kosmos CLI was found beside the reporting hook${KOSMOS:+ (looked at $KOSMOS)}. The board is falling back to reading the screen."
       exit 0
@@ -755,6 +780,18 @@ case "$EVENT" in
   UserPromptSubmit)
     date +%s > "$MARK" 2>/dev/null || true
     report working --auto answering a prompt
+    # kosmos#9422: a turn-end report this pane lost (report_turn_end marks it) is told to the agent once, as this turn's
+    # context, labelled as the start-of-session sentence is. The hook prints one JSON object, so on that turn the
+    # file-owner notices wait for the next prompt (their throttle is not spent).
+    LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
+    if [ -f "$LOST" ]; then
+      _lost=$(head -c 300 "$LOST" 2>/dev/null); rm -f "$LOST"
+      # The sentence on its own line, in one pair of quotes: report-hook-auto-1453.test.js masks quoted text before it
+      # looks for report calls, and a string nested inside $( ) would be read as code.
+      _lost_say="Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person."
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" "$(json_text "$_lost_say")"
+      exit 0
+    fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
     # project file it was the first seen changing), as context for this turn: Claude Code adds a UserPromptSubmit hook's
     # additionalContext to the model and types nothing into the session. The CLI prints only the hook's JSON, and only
@@ -882,6 +919,7 @@ case "$EVENT" in
     rm -f "$MARK" 2>/dev/null || true
     report blocked --auto --on "provider api (${KIND})" --owner provider ;;
   SessionEnd)
+    rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null   # kosmos#9422: a lost turn end is this session's, never the next one's (and review 5: so is whose pane it is)
     rm -f "$MARK" 2>/dev/null || true
     report stopped --auto ;;
 esac
