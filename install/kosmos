@@ -9389,6 +9389,7 @@ cmd_agent() {
       # kosmos#9496: the board asks every other running agent, and this reads what happened every 3 s until all have
       # answered (or cannot) or the wait is over. engine/answercheck.js has the words and the exit code, for both CLIs.
       local _ckid _ckpane _ckend _ckerr _ckout=""
+      [ -f "$(kosmos_engine_module answercheck).js" ] || { say "Kosmos could not find its own check reader; this install looks incomplete."; exit 1; }   # before any agent is asked
       _ckpane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
       body=$(printf '{"from_pane":"%s"}' "$_ckpane" | kosmos_curl "$_bt" "$_rtok" -sS -m 25 -X POST "$URL/api/agents/check" -H 'content-type: application/json' --data-binary @- 2>/dev/null) || rc=$?
       if [ "$rc" -eq 28 ]; then say "Kosmos was slow to answer. The check may have started: wait a few minutes before trying again."; exit 3; fi

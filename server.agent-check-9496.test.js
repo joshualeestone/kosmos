@@ -160,6 +160,7 @@ test('#9496 an agent that is not running, or is not ours, is not asked', async (
     for (const n of ['quit', 'sleeper']) assert.ok(names.includes(n), 'fixture: ' + n + ' has no card, so this proves nothing: ' + names.join(' '));
     const r = await post('/api/agents/check', 'writer', {});
     assert.equal(r.json.asked, 2, JSON.stringify(r.json));
+    await until(() => sentTo(r.json.id).length === 2);
     const v = (await post('/api/agents/check/status', 'writer', { id: r.json.id })).json;
     assert.deepEqual(v.agents.map((a) => a.session).sort(), ['kai', 'mara']);
   } finally { status.setCreatedSource(null); status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n'); }
@@ -173,6 +174,10 @@ test('#9496 a message sent back, or kept and typed now, is not an answer', async
   await post('/api/msg', 'mara', { to: 'writer', text: 'an older thought' });
   const v = (await post('/api/agents/check/status', 'writer', { id })).json;
   assert.equal(v.agents.find((a) => a.session === 'mara').kind, 'waiting', JSON.stringify(v));
+  // And it does not hide the answer that comes after it.
+  await turnOf('mara');
+  const w = (await post('/api/agents/check/status', 'writer', { id })).json;
+  assert.equal(w.agents.find((a) => a.session === 'mara').kind, 'answered', JSON.stringify(w));
 });
 
 test('#9496 the bash CLI waits, prints who answered, and exits 1 when one did not', { skip: process.platform === 'win32' }, async () => {

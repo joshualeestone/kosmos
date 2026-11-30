@@ -31,7 +31,7 @@ const ID_RE = /^c[0-9a-f]{8}$/;
 const checks = new Map();   // id -> { id, asker, at, rows, sending }
 let lastStart = 0;
 
-const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
 
 function pingText(id, askerName) {
   return 'Answer check ' + id + ', asked for by ' + oneLine(askerName) + ' with kosmos agent check, to see that every agent answers. '

@@ -7468,7 +7468,7 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
    service at most once (no cache, no valve, an 8 second limit): a looping token-only caller can do that as fast
    as any agent holding the board token already can. */
 const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
-  'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check a minute on a board; the read answers the asker only
+  'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check every five minutes on a board; the read answers the asker only
   'POST /api/post', 'POST /api/whoami', 'POST /api/react',
   'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
@@ -21715,7 +21715,7 @@ const server = http.createServer(async (req, res) => {
       const me = caller.card.sessionName;
       const answercheck = require('./engine/answercheck');
       if (pathname === '/api/agents/check') {
-        // Running: a pane Kosmos can type into (chat.addressable's own two facts). A stopped agent has none.
+        // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). A stopped agent has none.
         const targets = roster.filter((c) => c && c.isNamedOurs === true && c.target && c.isAgentPane === true && c.sessionName !== me)
           .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
         const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets,

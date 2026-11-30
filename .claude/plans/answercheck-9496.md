@@ -30,3 +30,5 @@ person's own page.
 blocked, which this reads as "cannot tell", not as an answer.
 
 **Left (review 2 nits):** a turn that ends in the moment between the send's time and the typing counts; a board too old to have the route answers with its own refusal.
+
+**Review 3:** kept, on purpose: a turn already running that ended after the message counts, marked "finished the turn it was in". msgstatus will not call that read; this asks only whether the agent still finishes turns. What would change it: an agent seen wedged right after one.
