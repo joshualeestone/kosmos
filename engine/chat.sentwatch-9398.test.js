@@ -147,7 +147,9 @@ test('kosmos#9398 slice 3: our words beside others, or a folded paste, are left,
     ['a piece missing from the middle', MSG.slice(0, 25) + MSG.slice(30), /its start 10 to 49, its end 10 to 49; other characters before those: none, between: none, after: none/],
     ['our start only', MSG.slice(0, 40), /its start 10 to 49, its end none; other characters before those: none, between: none, after: none/],
     ['a part of ours', MSG.slice(-40), /its start none, its end 10 to 49; other characters before those: none, between: none, after: none/],
+    ['one other row', 'abc', /left as it is; one row; folded pastes: 0 of one line, 0 of several; neither end of our line is readable in it; other characters: under 10/],
     ['a folded paste of several lines', '[Pasted text #1 +3 lines]', /folded pastes: 0 of one line, 1 of several; neither end of our line is readable in it; other characters: none/],
+    ['a fold inside ours', MSG.slice(0, 30) + '[Pasted text #1]' + MSG.slice(30), /folded pastes: 1 of one line, 0 of several; our line is not whole in it: its start 10 to 49, its end 10 to 49; other characters before those: none, between: none, after: none/],
     ['our words beside two folds', MSG + ' [Pasted text #1] [Pasted text #2 +9 lines]', /folded pastes: 1 of one line, 1 of several; our whole line is in it 1 time\(s\); other characters before it: none, between copies: none, after it: none/],
   ]) {
     await withAgent(async (roster) => {

@@ -1136,8 +1136,9 @@ function turnTaken(name) {
 const neverTurned = (name) => turnTaken(name) === false;
 /* kosmos#9398 slice 3: what a box that is not only our line looks like, in fixed words and size BANDS, never its text and
    never an exact length (it can hold a person's). Spaces are not counted. Folded pastes our own line does not mention
-   are counted apart, one-line ones (ours could be one) and ones of several lines (ours never is), and taken out before
-   anything else is measured. A part of our line counts from WATCH_PIECE_MIN characters. Only for the log: nothing
+   are counted apart, one-line ones (one could be our own line, folded) and ones of several lines (ours never is). A fold is
+   kept as a break in the text (so our line with one inside it is not whole) and is in no size. A part of our line counts
+   from WATCH_PIECE_MIN characters. Only for the log: nothing
    decides on it. */
 const WATCH_PIECE_MIN = 8;
 function sizeBand(n) { return n === 0 ? 'none' : n < 10 ? 'under 10' : n < 50 ? '10 to 49' : n < 200 ? '50 to 199' : '200 or more'; }
@@ -1145,36 +1146,43 @@ function watchedBoxShape(text, wire, rows) {
   const all = squash(text); const w = squash(wire);
   const chips = (all.match(ANY_CHIP) || []).filter((c) => !w.includes(c));
   const many = chips.filter((c) => c.includes('+')).length;
-  const t = chips.reduce((left, c) => left.replace(c, () => ''), all);
+  const t = chips.reduce((left, c) => left.replace(c, () => '\u0000'), all);
+  const size = (piece) => sizeBand(piece.split('\u0000').join('').length);
   const copies = w ? t.split(w) : [t];
   let ours;
   if (copies.length > 1) {
-    ours = 'our whole line is in it ' + (copies.length - 1) + ' time(s); other characters before it: ' + sizeBand(copies[0].length)
-      + ', between copies: ' + sizeBand(copies.slice(1, -1).join('').length) + ', after it: ' + sizeBand(copies[copies.length - 1].length);
+    ours = 'our whole line is in it ' + (copies.length - 1) + ' time(s); other characters before it: ' + size(copies[0])
+      + ', between copies: ' + size(copies.slice(1, -1).join('')) + ', after it: ' + size(copies[copies.length - 1]);
   } else {
-    const longest = (piece) => { let n = Math.min(w.length, t.length); while (n >= WATCH_PIECE_MIN && !t.includes(piece(n))) n -= 1; return n >= WATCH_PIECE_MIN ? n : 0; };
+    // Halved, not stepped: a piece that is there has every shorter one there too, and a box and a line can be long.
+    const longest = (piece) => {
+      let yes = 0; let no = Math.min(w.length, t.length) + 1;
+      while (no - yes > 1) { const n = (yes + no) >> 1; if (t.includes(piece(n))) yes = n; else no = n; }
+      return yes >= WATCH_PIECE_MIN ? yes : 0;
+    };
     const start = longest((n) => w.slice(0, n));
     const end = longest((n) => w.slice(w.length - n));
     const spans = [];
     if (start) { const i = t.indexOf(w.slice(0, start)); spans.push([i, i + start]); }
     if (end) { const i = t.lastIndexOf(w.slice(w.length - end)); spans.push([i, i + end]); }
-    if (!spans.length) ours = 'neither end of our line is readable in it; other characters: ' + sizeBand(t.length);
+    if (!spans.length) ours = 'neither end of our line is readable in it; other characters: ' + size(t);
     else {
       spans.sort((x, y) => x[0] - y[0]);
-      const gap = spans.length === 2 ? Math.max(0, spans[1][0] - spans[0][1]) : 0;
+      const gap = spans.length === 2 ? t.slice(spans[0][1], Math.max(spans[0][1], spans[1][0])) : '';
       ours = 'our line is not whole in it: its start ' + sizeBand(start) + ', its end ' + sizeBand(end) + '; other characters before those: '
-        + sizeBand(spans[0][0]) + ', between: ' + sizeBand(gap) + ', after: ' + sizeBand(t.length - Math.max(...spans.map((x) => x[1])));
+        + size(t.slice(0, spans[0][0])) + ', between: ' + size(gap) + ', after: ' + size(t.slice(Math.max(...spans.map((x) => x[1]))));
     }
   }
   const height = rows >= SCROLLED_ROWS ? 'tall enough to have scrolled' : rows > 1 ? 'several rows' : 'one row';
   return height + '; folded pastes: ' + (chips.length - many) + ' of one line, ' + many + ' of several; ' + ours;
 }
 /* kosmos#9398 slice 2: one board-log line for what a watch found. Only the agent's name, the line's own time and (slice
-   3) the box's shape above: never any text of the box (review rounds of slice 1). `what` may be a function, so that
-   nothing it does can break the look. */
-function noteSentWatch(kept, what) {
+   3) the box's shape above: never any text of the box (review rounds of slice 1). `shape` is a function, so that
+   nothing it does can break the look, or cost the line what it already said. */
+function noteSentWatch(kept, what, shape) {
   try {
-    const said = typeof what === 'function' ? what() : what;
+    let said = what;
+    if (shape) { try { said += '; ' + shape(); } catch { said += '; its shape could not be worked out'; } }
     const when = typeof kept.lineAt === 'string' && kept.lineAt ? ' (the line at ' + kept.lineAt + ')' : '';
     process.stderr.write('delivery: ' + kept.name + when + ' read as sent to an agent that had never taken a turn; ' + said + ' (kosmos#9398)\n');
   } catch { /* a log line never breaks anything */ }
@@ -1375,7 +1383,7 @@ async function pressRememberedNow(target, card, wide = false) {
   /* Wide only while the box is over STUCK_ROWS_MAX, at each read: a box cut down meanwhile is no longer ours. */
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
-    if (kept.sentWatch) noteSentWatch(kept, () => 'its input box does not hold our line alone, so it was left as it is; ' + watchedBoxShape(box.text, kept.wire, box.rows));
+    if (kept.sentWatch) noteSentWatch(kept, 'its input box does not hold our line alone, so it was left as it is', () => watchedBoxShape(box.text, kept.wire, box.rows));
     return 'changed';
   }
   /* Every hold an automatic sender passes (a menu up, a usage limit or sign-out, a quota) and every gate a delivery

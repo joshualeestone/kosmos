@@ -11,3 +11,5 @@
 **Weakest premise:** that bands are enough to decide the next step.
 
 **Review 2 (opus, 4 WARNINGs, 6 NITs), taken:** copies of our line are not counted as other text; a start of our line is looked for as well as its end; sizes before, between and after on every arm; every refused look carries the shape (the two old sentences are one); folds our own line mentions are not counted; the box's height in three words, not a number; the shape is worked out inside the log line's own catch.
+
+**Review 3 (sonnet, 2 WARNINGs, 5 NITs), taken:** the search for a piece of our line is halved instead of stepped (a long box could hold the board); a shape that cannot be worked out no longer costs the line; a fold is a break, so it cannot join our line across it. Left: a coincidental run of 8 characters counts as ours (stated), and one-line folds may be our own (stated).
