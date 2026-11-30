@@ -146,6 +146,11 @@ test('a screen we do not recognise is unknown, and carries what it said', () => 
   assert.match(got.tail, /entirely new/);
 });
 
+test('kosmos#9469: the short sign-in link Claude Code 2.1.332 prints is the link the page offers', () => {
+  const link = 'https://claude.ai/oauth/authorize?z-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+  assert.equal(connect.extractOauthUrl("Opening browser to sign in…\nIf the browser didn't open, visit:\n" + link + '\nPaste code here if prompted > '), link);
+});
+
 test('the wrapped OAuth URL is reassembled whole', () => {
   const url = connect.extractOauthUrl(SCREEN_PASTE);
   assert.ok(url.startsWith('https://claude.com/cai/oauth/authorize?'), url);
