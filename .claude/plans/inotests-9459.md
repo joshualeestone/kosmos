@@ -7,3 +7,7 @@ Card: https://github.com/joshualeestone/kosmos/issues/9459. TEST-ONLY.
 - subscription.test.js:267 LEFT: a setup check for a cache that itself compares the number id (subscription.js:482), so the
   exact id there would pass the setup when the cache cannot tell the files apart. Its false red needs a rounded collision.
 - Not measured: the exact ids on the red run. Product comparisons are not audited here.
+
+## Review round 1 (03:47 CST 11-30): 0 BLOCKER, 0 MAJOR (converged)
+- MINOR fixed: server.reply-file-6726's two `id` helpers (a folder not among another's ancestors) read exact ids.
+- NIT stated: the other direction, a test that asserts the SAME rounded id (remote.test.js, codexhooks-5812), can pass on a collision; not changed here.
