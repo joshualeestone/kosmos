@@ -37,3 +37,8 @@ nothing is kept after closing); a pinch let go near whole is whole; a lost relea
 pinch; a pinch may begin beside the picture; the level is said to a screen reader both ways; a page that failed to draw does not
 zoom. Check: 2% scale, far edge, resize, a drag let go on the dark, a lost release, ctrl+wheel, opening from a card, every page error.
 Kept: the stage's growth on the first zoom is not animated. Not checked: WebKit's gesture events (Playwright cannot send them).
+
+## Slice 1, review round 2 (11:49 CST 11-30): 0 BLOCKER, 0 MAJOR (converged); 4 MINOR, all on the check, 6 NIT
+Fixed: two cases that could not fail (ctrl+wheel rest, the opening animation), and cases for a pinch begun beside the picture, a
+pinch let go near whole, a tap on a phone's dark, and pages that cannot be drawn. NITs: the level is said once it rests; the X has
+a hover over a zoom; a long press is not a tap. Kept: no iOS long-press menu on the picture (Download is under it).
