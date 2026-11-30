@@ -149,10 +149,8 @@ test('kosmos#4903 S5: Settings\' Claude sign-in on a cloud machine shows the sig
   const odd = harness({ start: {}, connect: {}, cloud: true });
   odd.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: 'javascript:alert(1)' });
   assert.equal(odd.document.getElementById('acct-claude-open-row').hidden, true, 'a non-https link was offered');
-  // CONTROL: on a Mac the row stays hidden (the sign-in opens a browser there) and the words are the Mac's.
-  const mac = harness({ start: {}, connect: {} });
-  mac.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: URL });
-  assert.equal(mac.document.getElementById('acct-claude-open-row').hidden, true, 'the Mac Settings flow changed');
+  assert.equal(h.document.getElementById('acct-claude-open').className, 'btn uprime', 'the way in is the primary button');
+  assert.equal(h.document.getElementById('acct-claude-open-hint').hidden, true, 'nothing was to open here, so nothing failed to');
 });
 
 test('kosmos#8728: on a Mac, a Settings sign-in started from a remote session shows the link and says to open it; a local one does not', () => {
@@ -163,11 +161,54 @@ test('kosmos#8728: on a Mac, a Settings sign-in started from a remote session sh
   assert.equal(remote.document.getElementById('acct-claude-open').href, URL);
   assert.match(remote.document.getElementById('acct-flow-say').textContent, /Open the Claude sign-in page below/);
   assert.doesNotMatch(remote.document.getElementById('acct-flow-say').textContent, /just opened|has opened/);
-  // CONTROL: the same Mac, a sign-in started at the computer: no row (its browser opened), so the open-it words are absent.
+  // The same Mac, a sign-in started at the computer: the quiet fallback (kosmos#9469), and the open-it words are absent.
   const local = harness({ start: {}, connect: {}, words: true });
   local.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: URL, noOpener: false });
-  assert.equal(local.document.getElementById('acct-claude-open-row').hidden, true, 'a local sign-in got the remote link');
+  assert.equal(local.document.getElementById('acct-claude-open').className, 'btn', 'a local sign-in got the remote link');
   assert.doesNotMatch(local.document.getElementById('acct-flow-say').textContent, /Open the Claude sign-in page below/);
+});
+
+test('kosmos#9469: a sign-in at the computer shows its link too, under "Browser did not open?", until Claude is finishing', () => {
+  const URL = 'https://claude.com/cai/oauth/authorize?code=true';
+  const get = (h, id) => h.document.getElementById(id);
+  const h = harness({ start: {}, connect: {}, words: true });
+  h.page.acctFlowPaint({ phase: 'signin-browser-open', url: null });
+  assert.equal(get(h, 'acct-claude-open-row').hidden, true, 'a link row with no link');
+  assert.equal(get(h, 'acct-claude-open-hint').hidden, true);
+  for (const phase of ['signin-browser-open', 'signin-awaiting-code']) {
+    h.page.acctFlowPaint({ phase, url: URL });
+    assert.equal(get(h, 'acct-claude-open-row').hidden, false, phase + ': the browser did not open and there is nothing to press');
+    assert.equal(get(h, 'acct-claude-open-hint').hidden, false, phase);
+    assert.equal(get(h, 'acct-claude-open').href, URL);
+    assert.equal(get(h, 'acct-claude-open').className, 'btn', phase + ': a fallback is not the primary button');
+  }
+  const odd = harness({ start: {}, connect: {}, words: true });
+  odd.page.acctFlowPaint({ phase: 'signin-awaiting-code', url: 'javascript:alert(1)' });
+  assert.equal(get(odd, 'acct-claude-open-row').hidden, true, 'a non-https link was offered');
+  for (const phase of ['signin-completing', 'connected', 'stuck', 'idle']) {
+    h.page.acctFlowPaint({ phase, url: URL });
+    assert.equal(get(h, 'acct-claude-open-row').hidden, true, phase + ' kept the link');
+    assert.equal(get(h, 'acct-claude-open-hint').hidden, true, phase + ' kept the hint');
+  }
+});
+
+test('kosmos#9469: Copy the link copies the link on screen and says so; a refusal says what to do', async () => {
+  const run = async (answer, href) => {
+    const els = new Map(['acct-claude-copy', 'acct-claude-copy-say', 'acct-claude-open'].map((id) => [id, el(id)]));
+    els.get('acct-claude-open').href = href;
+    els.get('acct-claude-copy-say').hidden = true;
+    const asked = [];
+    const go = new Function('document', 'copyTextOrdered', lift(SCRIPT, 'acctClaudeCopyLink') + '\nreturn acctClaudeCopyLink;')(
+      { getElementById: (id) => els.get(id) }, async (text) => { asked.push(text); return answer; });
+    await go();
+    return { asked, say: els.get('acct-claude-copy-say') };
+  };
+  const ok = await run('exec', 'https://claude.com/x');
+  assert.deepEqual(ok.asked, ['https://claude.com/x']);
+  assert.match(ok.say.textContent, /^Copied\./);
+  assert.equal(ok.say.hidden, false);
+  assert.match((await run(false, 'https://claude.com/x')).say.textContent, /could not copy it/);
+  assert.deepEqual((await run('exec', '#')).asked, [], 'nothing to copy before there is a link');
 });
 
 test('kosmos#4903 S5 review 1: a link that arrives on the SAME phase still lands in Settings, and a changed one replaces it', () => {
