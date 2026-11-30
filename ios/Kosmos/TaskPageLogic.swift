@@ -520,6 +520,14 @@ extension Board {
         case "due-told":
             let who = nameOf("told") ?? "its holder"
             return ev["reached"] as? Bool == false ? "A run was due; Kosmos could not reach " + who : "A run was due; " + who + " was told"
+        // kosmos#9436: its holder was told the task's due date had passed (engine/duepasttell.js), as the page words it.
+        case "due-passed-told":
+            // In plain steps: an older Swift (CI's) can refuse one long chained expression that a newer one accepts.
+            let who: String = nameOf("told") ?? "its holder"
+            var said: String = "Its due date passed"
+            if let day = s("dueDate") { said = "Its due date, " + day + ", passed" }
+            if isFalse(ev["reached"]) { return said + "; Kosmos could not reach " + who }
+            return said + "; " + who + " was told"
         case "missed":
             let count = ev["count"].map { "\($0)" } ?? ""
             let runs = ev["more"] as? Bool == true ? "More than " + count + " runs missed" : (number(ev["count"]) ?? 0) > 1 ? count + " runs missed" : "A run was missed"
