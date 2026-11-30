@@ -30,14 +30,20 @@ const seenWorking = (name) => observed.saw(observed.PROVIDER.ANTHROPIC, name, ob
 
 test('reportsMissingOf: a launch and no turn on record, while the board has seen it working', () => {
   rows('quiet-worker', [{ state: 'started', by: 'auto' }]);
-  assert.equal(status.reportsMissingOf(pane('quiet-worker')), false, 'CONTROL: not seen working yet, so it may simply not have started');
+  assert.equal(status.reportsMissingOf(pane('quiet-worker'), IDLE), false, 'CONTROL: not seen working yet, so it may simply not have started');
   seenWorking('quiet-worker');
-  assert.equal(status.reportsMissingOf(pane('quiet-worker')), true);
+  assert.equal(status.reportsMissingOf(pane('quiet-worker'), IDLE), true);
   assert.equal(status.neverTurnedOf(pane('quiet-worker'), IDLE), false, 'it has worked, so never "Not started yet"');
+  // Review 1: only an idle card. A working card may be the first turn whose prompt report is still landing, and any
+  // other state's word says more.
+  for (const state of ['working', 'needs_you', 'auth_failed', 'restarting']) {
+    assert.equal(status.reportsMissingOf(pane('quiet-worker'), { state }), false, state + ' keeps its own word');
+  }
+  assert.equal(status.reportsMissingOf(pane('quiet-worker')), false, 'no card status, no answer');
 
   rows('reporting', [{ state: 'started', by: 'auto' }, { state: 'working', by: 'auto' }]);
   seenWorking('reporting');
-  assert.equal(status.reportsMissingOf(pane('reporting')), false, 'CONTROL: a turn on record, so its reports arrive');
+  assert.equal(status.reportsMissingOf(pane('reporting'), IDLE), false, 'CONTROL: a turn on record, so its reports arrive');
 
   rows('fresh', [{ state: 'started', by: 'auto' }]);
   assert.equal(status.neverTurnedOf(pane('fresh'), IDLE), true, 'CONTROL: launched, never seen working: still "Not started yet"');
@@ -47,29 +53,28 @@ test('reportsMissingOf: only Claude Code, only ours, and nothing from a record w
   for (const runner of ['grok', 'codex', 'gemini']) {
     rows('other-' + runner, [{ state: 'started', by: 'auto' }]);
     seenWorking('other-' + runner);
-    assert.equal(status.reportsMissingOf(pane('other-' + runner, { runner })), false, runner + ': this board records no observation that pairs with its hook');
+    assert.equal(status.reportsMissingOf(pane('other-' + runner, { runner }), IDLE), false, runner + ': this board records no observation that pairs with its hook');
   }
   rows('stranger', [{ state: 'started', by: 'auto' }]);
   seenWorking('stranger');
-  assert.equal(status.reportsMissingOf({ name: 'stranger', session: 'stranger', claim: '' }), false, 'not ours');
+  assert.equal(status.reportsMissingOf({ name: 'stranger', session: 'stranger', claim: '' }, IDLE), false, 'not ours');
   seenWorking('no-record');
-  assert.equal(status.reportsMissingOf(pane('no-record')), false, 'no record at all says nothing (turnTakenOf null)');
+  assert.equal(status.reportsMissingOf(pane('no-record'), IDLE), false, 'no record at all says nothing (turnTakenOf null)');
   observed.forgetAgent('stranger');
   rows('forgotten', [{ state: 'started', by: 'auto' }]);
   seenWorking('forgotten');
   observed.forgetAgent('forgotten');
-  assert.equal(status.reportsMissingOf(pane('forgotten')), false, 'an agent made again under the name starts with nothing seen');
+  assert.equal(status.reportsMissingOf(pane('forgotten'), IDLE), false, 'an agent made again under the name starts with nothing seen');
 });
 
-test('the card says "Not reporting", attn, on the page and in engine/cardlabel.js, ahead of the screen\'s word', () => {
+test('the card says "Not reporting", calm, on an idle card, on the page and in engine/cardlabel.js, ahead of the screen\'s word', () => {
   const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, '..', 'web', 'index.html'), 'utf8'));
   const src = page.lift(SCRIPT, 'stateCopyOf');
-  assert.match(src, /if \(a && a\.reportsMissing === true\) return \{ label: 'Not reporting', attn: true \};/);
+  assert.match(src, /if \(a && a\.state === 'idle' && a\.reportsMissing === true\) return \{ label: 'Not reporting', attn: false \};/);
   assert.ok(src.indexOf('a.reportsMissing === true') < src.indexOf('a.neverTurned === true'), 'ahead of "Not started yet"');
   assert.equal(typeof cardlabel.labelOf, 'function', 'CONTROL: the engine copy is reachable');
-  for (const state of ['idle', 'working']) {
-    assert.equal(cardlabel.labelOf({ state, running: true, reportsMissing: true }), 'Not reporting', state);
-    assert.notEqual(cardlabel.labelOf({ state, running: true }), 'Not reporting', 'CONTROL: ' + state + ' without it');
-  }
+  assert.equal(cardlabel.labelOf({ state: 'idle', running: true, reportsMissing: true }), 'Not reporting');
+  assert.notEqual(cardlabel.labelOf({ state: 'idle', running: true }), 'Not reporting', 'CONTROL: idle without it');
+  assert.notEqual(cardlabel.labelOf({ state: 'working', running: true, reportsMissing: true }), 'Not reporting', 'only an idle card says it');
   assert.equal(cardlabel.labelOf({ state: 'idle', running: true, neverTurned: true }), 'Not started yet', 'CONTROL: the #7786 word stands alone');
 });
