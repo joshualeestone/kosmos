@@ -72,6 +72,13 @@ test('the card says "Not reporting", calm, on an idle card, on the page and in e
   const src = page.lift(SCRIPT, 'stateCopyOf');
   assert.match(src, /if \(a && a\.state === 'idle' && a\.reportsMissing === true\) return \{ label: 'Not reporting', attn: false \};/);
   assert.ok(src.indexOf('a.reportsMissing === true') < src.indexOf('a.neverTurned === true'), 'ahead of "Not started yet"');
+  // Review 2: run the page's own function, not only read it. Its other branches reach helpers this test does not lift,
+  // so only cards that return before them are asked.
+  const stateCopyOf = new Function(src + '\nreturn stateCopyOf;')();
+  assert.deepEqual(stateCopyOf({ state: 'idle', reportsMissing: true }), { label: 'Not reporting', attn: false });
+  assert.deepEqual(stateCopyOf({ state: 'idle', reportsMissing: true, neverTurned: true }), { label: 'Not reporting', attn: false }, 'ahead of "Not started yet"');
+  assert.deepEqual(stateCopyOf({ state: 'idle', neverTurned: true }), { label: 'Not started yet', attn: false }, 'CONTROL: the #7786 word');
+  assert.deepEqual(stateCopyOf({ state: 'idle', reportsMissing: true, deliveryStall: { since: 1 } }), { label: 'Messages stuck', attn: true }, 'a stuck message still outranks it');
   assert.equal(typeof cardlabel.labelOf, 'function', 'CONTROL: the engine copy is reachable');
   assert.equal(cardlabel.labelOf({ state: 'idle', running: true, reportsMissing: true }), 'Not reporting');
   assert.notEqual(cardlabel.labelOf({ state: 'idle', running: true }), 'Not reporting', 'CONTROL: idle without it');
