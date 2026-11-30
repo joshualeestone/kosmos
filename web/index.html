@@ -21984,6 +21984,7 @@ function askStepUpCode() {
       msg.textContent = r.body.error || 'That code is not right.';
       if (r.body.over === true) { live = false; field.disabled = true; again.hidden = false; again.textContent = 'Ask for a new code'; again.focus(); return; }
       go.disabled = false;
+      field.focus();   // select alone does not move the focus in WebKit
       field.select();
     };
     // While this is open every key is its own: Escape must not also close the dialog under it, nor Tab be caught by that
