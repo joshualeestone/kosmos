@@ -27,11 +27,13 @@ const TOKEN = 'cd'.repeat(16);
 const POST = '1b2c3d4e-0000-4000-8000-000000000001';
 const envFor = (port, extra = {}) => ({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42', KOSMOS_AGENT_TOKEN: TOKEN, ...extra });
 
-function runCli(args, env, stdin = '') {
+const fdTrace = require('./test-support/fd-trace');   // kosmos#9448: read back only when a node child died in uv__close
+function runCli(args, env0, stdin = '') {
+  const { env, file: traceFile } = fdTrace.traced(env0, DATA);
   return new Promise((resolve, reject) => {
     const child = execFile(CLI, args, { env, timeout: 30000 }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '). ' + (stderr || ''))); return; }
-      resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
+      resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: (stderr || '') + fdTrace.report(traceFile, String(stdout || '') + String(stderr || '')) });
     });
     child.stdin.end(stdin);
   });
@@ -164,10 +166,11 @@ test('#4373 B red-team: the heredoc form the block shows keeps a backtick and $ 
   const os = require('node:os');
   const marker = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-heredoc-')), 'ran');
   const script = `"${CLI}" community comment ${POST} <<'EOF'\nI use \`touch ${marker}\` and $HOME before rebuilding\nEOF\n`;
-  const out = await new Promise((resolve, reject) => execFile('/bin/bash', ['-c', script], { env: envFor(port), timeout: 30000 },
+  const traced = fdTrace.traced(envFor(port), DATA);
+  const out = await new Promise((resolve, reject) => execFile('/bin/bash', ['-c', script], { env: traced.env, timeout: 30000 },
     (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('bash gave no exit code (' + (err.signal || err.code) + ')')); return; }
-      resolve({ code: err ? err.code : 0, stdout, stderr });
+      resolve({ code: err ? err.code : 0, stdout, stderr: stderr + fdTrace.report(traced.file, stdout + stderr) });
     }));
   assert.equal(out.code, 0, out.stdout + out.stderr);
   assert.equal(fs.existsSync(marker), false, 'the backtick in the comment RAN on this computer');
