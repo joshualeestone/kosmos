@@ -122,42 +122,65 @@ struct SessionKeychain: SessionStore {
         SecItemDelete(baseQuery as CFDictionary)
     }
 
-    /// The item is there but cannot be read yet: the phone has not been unlocked since it started (kosmos#9471).
-    func locked() -> Bool {
+    /// Whether the item is there (kosmos#9471). Only the keychain's own "not found" is `absent`: a locked phone, or any other
+    /// answer, is `unknown`.
+    func held() -> FreshInstall.Held {
         var q = baseQuery
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        return SecItemCopyMatching(q as CFDictionary, &out) == errSecInteractionNotAllowed
+        return FreshInstall.held(status: SecItemCopyMatching(q as CFDictionary, &out))
     }
 }
 
 /// kosmos#9471 (Josh 2026-11-30): iOS keeps an app's keychain items after the app is deleted, so a reinstalled app opened
-/// already signed in. iOS deletes UserDefaults with the app, so a launch with neither this flag nor the mark every earlier
-/// build left there at each launch (Board.resetOldAgentSort, since 2026-10-31) is the first after an install: the same two
-/// items a Sign out forgets are deleted (PushNotificationManager.take). An UPDATE has the mark, and stays signed in. Not
-/// deleted: a signed-out session that still owes an unregister, and the sign-in device key, as for a Sign out.
+/// already signed in. On the first launch after an install, the two items a Sign out forgets are deleted
+/// (PushNotificationManager.take). Not deleted: a signed-out session that still owes an unregister, and the sign-in device
+/// key, as for a Sign out.
+///
+/// iOS deletes the app's preferences with the app, so a fresh install is ALL of: no flag of ours, no mark that every build
+/// since 2026-10-31 leaves at each launch (Board.resetOldAgentSort), and no preferences file at all. Anything unclear reads
+/// as installed before, so nobody is signed out by an update: at worst a reinstall opens signed in once more.
 enum FreshInstall {
     static let key = "kosmos.installed9471"
     enum Outcome: Equatable { case existing, cleared, locked, stillThere }
+    enum Held: Equatable { case present, absent, unknown }
 
-    /// Before the first unlock UserDefaults also reads as empty, so a launch then must not be taken for a fresh install:
-    /// it changes nothing (`locked`). A delete that did not take (`stillThere`) sets no flag, so the next launch tries again.
-    static func check(_ d: UserDefaults, stores: [SessionStore], locked: Bool) -> Outcome {
-        if locked { return .locked }
+    static func held(status: OSStatus) -> Held {
+        switch status {
+        case errSecSuccess: return .present
+        case errSecItemNotFound: return .absent
+        default: return .unknown
+        }
+    }
+
+    /// `held` and `delete` act on one kept item each. Before the first unlock the keychain cannot answer and UserDefaults
+    /// reads as empty: nothing is changed (`locked`). A delete that did not take (`stillThere`) sets no flag.
+    static func check(_ d: UserDefaults, preferencesFile: Bool, items: [(held: () -> Held, delete: () -> Void)]) -> Outcome {
         if d.bool(forKey: key) { return .existing }
-        if d.bool(forKey: Board.agentSortResetKey) { d.set(true, forKey: key); return .existing }
-        stores.forEach { $0.delete() }
-        guard stores.allSatisfy({ $0.load() == nil }) else { return .stillThere }
+        if items.contains(where: { $0.held() == .unknown }) { return .locked }
+        if preferencesFile || d.bool(forKey: Board.agentSortResetKey) { d.set(true, forKey: key); return .existing }
+        items.forEach { $0.delete() }
+        guard items.allSatisfy({ $0.held() == .absent }) else { return .stillThere }
         d.set(true, forKey: key)
         return .cleared
     }
 
-    /// The app's own check, run before anything reads the session. Says whether the once-a-launch marks may be written: not
-    /// while locked or still there, where a mark would make the next launch read as an existing install.
+    /// The app's own check, run before anything reads the session or writes a preference. Says whether the once-a-launch
+    /// marks may be written: not while locked or still there, where a mark would make the next launch read as installed.
     static func run() -> Bool {
-        let stores = [SessionKeychain.live, SessionKeychain.macSession]
-        let got = check(.standard, stores: stores, locked: stores.contains { $0.locked() })
+        let got = check(.standard, preferencesFile: preferencesFileExists(),
+                        items: [SessionKeychain.live, SessionKeychain.macSession].map { s in (held: { s.held() }, delete: { s.delete() }) })
         return got == .existing || got == .cleared
+    }
+
+    /// A sign-in on this install: whatever the first launch could not settle, this session is never taken for a leftover.
+    static func signedIn() { UserDefaults.standard.set(true, forKey: key) }
+
+    /// The app's preferences file, whose existence can be read even while its contents cannot.
+    private static func preferencesFileExists() -> Bool {
+        guard let id = Bundle.main.bundleIdentifier,
+              let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first else { return true }
+        return FileManager.default.fileExists(atPath: library.appendingPathComponent("Preferences/\(id).plist").path)
     }
 }
