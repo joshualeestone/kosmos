@@ -544,7 +544,7 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
  * So every write starts from `partsOf`, which is the derived list, and the
  * legacy `who` is retired in the same edit rather than left to disagree.
  */
-function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
+function writeParts(projectId, n, fn, { dropBuilt = false, by = null } = {}) {
   let changed;
   let droppedForWork = false;
   let repeatDropped = false;
@@ -561,7 +561,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
     const closedNow = progressOf(changed).closed;
     const forWork = typeof dropBuilt === 'function' ? !!dropBuilt() : !!dropBuilt;
     if (closedNow && !progressOf(t).closed) setClosedHow(changed, t, p);   // kosmos#8552: as setClosed, before the mark goes
-    if (!closedNow) delete changed.closedHow;
+    if (!closedNow) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514
     if ((forWork || closedNow) && t.builtAt) {
       changed = withoutBuilt(changed);
       droppedForWork = forWork && !closedNow;
@@ -573,7 +573,7 @@ function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
        with the control hidden while it was closed). */
     if (closedNow && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 2: nor does a repeat rule, when the task closes because its last part did (as setClosed).
-    if (closedNow && changed.repeat) { delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (closedNow && changed.repeat) { markRepeatEnded(changed, t, by); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     /* ⚠️ `who` is DROPPED once parts are stored, not kept in step. Two fields
        answering "who is on this" is two things that disagree the first time
        one of them is edited, and every reader would then have to know which
@@ -875,7 +875,7 @@ function markMoveTold(projectId, n, partId, session) {
 }
 
 /** Finish a part, or put it back. The parent's state follows from its parts. */
-function setPartClosed(projectId, n, partId, closedAt) {
+function setPartClosed(projectId, n, partId, closedAt, { by = null } = {}) {
   let found = false;
   let partTransition = false;
   // #992: does closing/reopening THIS part flip the whole task's derived
@@ -905,7 +905,7 @@ function setPartClosed(projectId, n, partId, closedAt) {
       if (before !== after) taskTransition = after ? 1 : -1;
     }
     return next;
-  }, { dropBuilt: () => partTransition && !closedAt });   // #3951 (review round 1): a part put back is new work
+  }, { dropBuilt: () => partTransition && !closedAt, by });   // #3951 (review round 1): a part put back is new work
   if (!found) return { ok: false, because: 'there is no part by that number on this task' };
   if (partTransition) taskchat.record(projectId, Number(n), { kind: closedAt ? 'part-closed' : 'part-reopened', partId: Number(partId) });
   if (taskTransition) taskchat.record(projectId, Number(n), { kind: taskTransition > 0 ? 'closed' : 'reopened' });
@@ -1497,12 +1497,12 @@ function builtUnder(p, top) {
  * and every other caller cost what they did. A close as replaced
  * does neither: that round's work was superseded, not done. A subtask that cannot be closed stops the rest: the parent
  * is closed either way, and `closedWith` and `builtLeft` say how far it got. */
-function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false } = {}) {
+function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = false, notRun = false, closedBy = null } = {}) {
   const by = replacedByValue(replacedBy);
   const asked = by === null && (withBuilt === true || wantLeft === true);
   const snapshot = asked ? (projects.readAll() || []).find((x) => x && x.id === projectId) : null;   // raw: no claim join
   const built = snapshot ? builtUnder(snapshot, Number(n)) : [];
-  const closed = setClosed(projectId, n, new Date().toISOString(), {}, { replacedBy: by, notRun: notRun === true });
+  const closed = setClosed(projectId, n, new Date().toISOString(), { closedBy }, { replacedBy: by, notRun: notRun === true });
   // A close asked withBuilt always answers closedWith (empty when none went), so a CLI can tell a board that never read
   // the ask (older than #6923 ignores the body and closes it as done) from one that had nothing to take (round 6).
   const wb = by === null && withBuilt === true ? { closedWith: [] } : {};
@@ -1519,7 +1519,7 @@ function close(projectId, n, { replacedBy = null, withBuilt = false, wantLeft = 
     for (; at < built.length; at += 1) {
       if (kept.has(parentOf(built[at]))) { kept.add(built[at]); continue; }
       // Re-checked inside its own write: one that may no longer close with its parent is left as it is.
-      if (setClosed(projectId, built[at], new Date().toISOString(), { via: 'parent', parent: closed.number }, { onlyIfBuilt: true })) closedWith.push(built[at]);
+      if (setClosed(projectId, built[at], new Date().toISOString(), { via: 'parent', parent: closed.number, closedBy }, { onlyIfBuilt: true })) closedWith.push(built[at]);
       else kept.add(built[at]);
     }
   } catch (err) {
@@ -1542,6 +1542,15 @@ function reopen(projectId, n, { by = null, person = false, why = '' } = {}) {
   const isPerson = person === true;
   const who = !isPerson && typeof by === 'string' && by.trim() ? by.trim().slice(0, WHO_MAX) : null;
   return setClosed(projectId, n, null, { ...(who ? { by: who } : {}), ...(isPerson ? { person: true } : {}), ...(said ? { why: said } : {}) });
+}
+
+/* kosmos#9514: a close ended this task's repeat rule. Its holders are kept (`was`, the task as it stood) with who closed it
+   when that is known, so engine/repeatendtell.js can tell each one, once, what replaced it or that the watch has ended. */
+function markRepeatEnded(changed, was, by) {
+  const holders = [...new Set(partsOf(was).filter((x) => x && typeof x.who === 'string' && x.who && !x.closedAt).map((x) => x.who))];
+  if (!holders.length) return;
+  changed.repeatEnded = { at: new Date().toISOString(), words: require('./taskrepeat').describe(was.repeat), holders, told: [],
+    ...(typeof by === 'string' && by ? { by } : {}) };
 }
 
 function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyIfBuilt = false, notRun = false } = {}) {
@@ -1615,14 +1624,14 @@ function setClosed(projectId, n, closedAt, said = {}, { replacedBy = null, onlyI
     else if (after && replacedNew && t.closedUnrun !== true) changed.closedUnrun = false;
     if (!after || closedAt === null) delete changed.closedUnrun;   // a reopen clears it, also when the parts still read closed
     if (!before && after) setClosedHow(changed, t, p);   // kosmos#8552: read before the built mark goes (below)
-    if (!after) delete changed.closedHow;
+    if (!after) { delete changed.closedHow; delete changed.repeatEnded; }   // kosmos#9514: reopened, so nothing to tell about its end
     /* #3951: closing is the person's "it is live": the built mark goes with it, and a reopen does not restore it. */
     if (after) changed = withoutBuilt(changed);
     if (before && !after) changed = withoutResults(withoutLanded(changed));   // #7508: a reopen is new work, so the old commit goes (#8464: and the check reports)
     // #4771: nor does a hold: a reopen must not come back silently held, its control hidden while it was closed.
     if (after && isOnHold(t)) { delete changed.onHold; delete changed.onHoldByPerson; delete changed.onHoldUntil; delete changed.onHoldBecause; delete changed.onHoldSuggest; delete changed.onHoldConfirmedAt; delete changed.onHoldForPerson; dropHoldTold(changed); heldDropped = true; }
     // kosmos#4787 review 1: closing is how a recurring job ends; a reopen does not bring the rule back silently.
-    if (after && changed.repeat) { delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
+    if (after && changed.repeat) { markRepeatEnded(changed, t, said.closedBy); delete changed.repeat; delete changed.repeatByPerson; delete changed.repeatSetAt; dropRunStreak(changed); dropReviewer(changed); repeatDropped = true; }
     return {
       ...p,
       tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)),

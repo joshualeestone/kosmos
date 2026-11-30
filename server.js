@@ -1693,6 +1693,7 @@ const heartbeat = require('./engine/heartbeat');
 const roomarchive = require('./engine/roomarchive'); // kosmos#7365 slice 3: which part of a room is archived
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const repeatdue = require('./engine/repeatdue'); // kosmos#8581: a due repeat is told to its holder with the Prompter off
+const repeatendtell = require('./engine/repeatendtell'); // kosmos#9514: a repeat somebody else closed is told to its holder once
 const duepasttell = require('./engine/duepasttell'); // kosmos#9436: a passed due date is told to the task's holder once
 const missedtell = require('./engine/missedtell'); // kosmos#4787 slice 3: a repeating task's reviewer is told of a missed run
 /* kosmos#6894: when each task last put a run in its project room, so a task that changes every run says so at most hourly. */
@@ -28139,7 +28140,7 @@ const server = http.createServer(async (req, res) => {
       try {
         /* #6157: a reopen records who put it back (the person from the screen, or the agent its token named; an agent
            that sends no token stays unnamed, as above) and why. #6923: a close may name the task that replaced it. */
-        const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun })
+        const t = taskAct[3] === 'close' ? tasks.close(id, taskAct[2], { replacedBy, withBuilt, wantLeft: true, notRun, closedBy: actor })
           : tasks.reopen(id, taskAct[2], { by: actor, person: isViaScreen(req, {}), why });
         // Close and reopen change what the assignee's block should list, so
         // the block follows the record. Non-gating.
@@ -29601,15 +29602,15 @@ const server = http.createServer(async (req, res) => {
             return;
           }
         }
-        const out = tasks.setPartClosed(id, partAct[2], partAct[3], verb === 'close' ? new Date().toISOString() : null);
-        if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         const roster = safeRoster();
-        /* kosmos#8989: who closed or reopened the part, only to tell its other holders (owed a re-read). Read after the
-           change, and never refusing it: this route has never checked a caller here. It is named by its token or by its
+        /* kosmos#8989: who closed or reopened the part, only to tell its other holders (owed a re-read; kosmos#9514, the
+           end of a repeat). Never refusing it: this route has never checked a caller here. It is named by its token or by its
            pane claim (from_pane, advisory); a caller that cannot be named (the screen, neither, a refused token) is
            someone else to every holder. */
         let changedBy = null;
         if (!screen) { try { const c = processCaller(req, body, roster, false, 'the part was changed'); changedBy = !c.refusal && c.card ? c.card.sessionName : null; } catch { changedBy = null; } }
+        const out = tasks.setPartClosed(id, partAct[2], partAct[3], verb === 'close' ? new Date().toISOString() : null, { by: changedBy });
+        if (!out.ok) { sendJson(res, 400, { error: out.because }); return; }
         sendJson(res, 200, { task: taskForCaller(req, body, out.task), told: tellEveryoneOn(out.task, roster, { notice: { projectId: id, by: changedBy } }), heard: undefined });
       } catch (err) {
         const msg = String((err && err.message) || '');
@@ -32119,6 +32120,28 @@ function start(port = PORT) {
         } catch { /* best-effort, like the repeat-due tell */ }
       }, 60000);
       if (duePassedTick && typeof duePassedTick.unref === 'function') duePassedTick.unref();
+      /* kosmos#9514: a repeating task somebody else closed is told to each holder once (engine/repeatendtell.js). */
+      const REPEAT_END_BOOK = new Map();
+      const REPEAT_END_IDLE = new Map();
+      const repeatEndTick = setInterval(() => {
+        try {
+          const projs = projects.readAll();
+          const ended = repeatendtell.owed(projs);
+          if (!ended.length) return;
+          const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
+          const r = allowed && ended.some((x) => x.holders.some((h) => x.members.includes(h))) ? safeRoster() : null;
+          repeatendtell.sweep({
+            projects: projs, items: ended, roster: r, now: Date.now(), recentTyped: TELL_TYPED, allowed,
+            limit: (() => { try { return limits.read(); } catch { return limits.DEFAULTS; } })(),
+            sent: AGENT_NUDGE_SENT, book: REPEAT_END_BOOK, idleSeen: REPEAT_END_IDLE,
+            idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
+            deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
+            DELIVERY: chat.DELIVERY,
+            log: (x) => process.stdout.write(`repeat-end tell: task #${x.task} (${x.project}) to ${x.holder} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`),
+          });
+        } catch { /* best-effort, like the due-passed tell */ }
+      }, 60000);
+      if (repeatEndTick && typeof repeatEndTick.unref === 'function') repeatEndTick.unref();
       /* kosmos#8669: a task's wake (engine/taskwake.js). Every taskwake.TICK_MS the board looks at the wakes not yet met
          (taskwake.checkTick holds the limits) and stores what it found on the task; a holder of an open part is told
          once, with the repeat-due tell's gates. A tick that is still looking is not started again. */
