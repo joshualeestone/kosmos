@@ -43,10 +43,12 @@ const SCRIPT = [
   "  if (!(i >= 0 && i < n)) return 'ERR range';",
   // kosmos#9470: the zoom's larger picture. Two sizes only; anything else is the plain one.
   "  const side = argv[3] === '4096' ? 4096 : 1024;",
-  '  const img = doc.pageAtIndex(i).thumbnailOfSizeForBox($.NSMakeSize(side, side), $.kPDFDisplayBoxMediaBox);',
+  '  const img = doc.pageAtIndex(i).thumbnailOfSizeForBox($.NSMakeSize(side, side), side === 4096 && i === 0 ? $.kPDFDisplayBoxCropBox : $.kPDFDisplayBoxMediaBox);',
+  // ^ page 1's plain picture is Quick Look's, which draws the CropBox (measured: 739 x 1024 for a 468 x 648 crop of a Letter
+  //   page); the later pages' plain pictures are the MediaBox's. The larger one shows the same part of the page.
   "  if (!img || img.isNil()) return 'ERR draw';",
   '  const rep = $.NSBitmapImageRep.imageRepWithData(img.TIFFRepresentation);',
-  '  const png = rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());',
+  '  const png = side === 4096 ? rep.representationUsingTypeProperties($.NSBitmapImageFileTypeJPEG, $({ NSImageCompressionFactor: 0.82 })) : rep.representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $());',
   // Not atomically: an atomic write goes through a folder the sandbox refuses, and render() renames into place itself.
   "  if (!png || png.isNil() || !png.writeToFileAtomically(argv[2], false)) return 'ERR write';",
   "  return 'ok ' + n;",
@@ -54,9 +56,11 @@ const SCRIPT = [
 ].join('\n');
 
 /* kosmos#9470: a page for the viewer's zoom. Measured on this card: 3165 x 4096 from a Letter page in 0.2 s and under 1 MB for
-   a page of text, its letters drawn at that size rather than stretched. */
+   a page of text, its letters drawn at that size rather than stretched.
+   A JPEG: a page of pure noise is 14 MB as a PNG and 5 MB as this; a page of text is about 1 MB either way. */
 const PAGE_SIDE = 1024;
 const ZOOM_SIDE = 4096;
+const ZOOM_MAX_BYTES = 16 * 1024 * 1024;   // past this it is not kept, and the viewer keeps the page it has
 const ZOOM_KEEP = 8;   // at most this many are kept per PDF: each is several times a plain page
 
 /* The test seam: { count(file) -> number|null, render(file, index, out, side) -> boolean }, synchronous. */
@@ -146,6 +150,7 @@ function render(file, index, out, side = PAGE_SIDE) {
         if (process.platform !== 'darwin') return false;
         if (!/^ok \d+$/.test(await runScript([String(file), String(index), tmp, String(side)], path.dirname(String(file)), work))) return false;
       }
+      if (side === ZOOM_SIDE && fs.statSync(tmp).size > ZOOM_MAX_BYTES) return false;
       moveInto(tmp, out);
       return fs.existsSync(out);
     } catch { return false; } finally { if (work) { try { fs.rmSync(work, { recursive: true, force: true }); } catch { /* best effort */ } } }
@@ -195,4 +200,4 @@ function pageOf(raw) {
 /** True for the zoom's picture: exactly ?zoom=1. */
 function zoomOf(raw) { return String(raw === undefined || raw === null ? '' : raw) === '1'; }
 
-module.exports = { zoomOf, PAGE_SIDE, ZOOM_SIDE, ZOOM_KEEP, count, render, available, pageOf, keepNewestPages, failedRecently, noteFailed, setImplForTest, MAX_PAGES };
+module.exports = { zoomOf, PAGE_SIDE, ZOOM_SIDE, ZOOM_KEEP, ZOOM_MAX_BYTES, count, render, available, pageOf, keepNewestPages, failedRecently, noteFailed, setImplForTest, MAX_PAGES };

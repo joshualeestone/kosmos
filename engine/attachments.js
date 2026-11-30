@@ -98,7 +98,7 @@ function storedAsIs(name) {
   if (typeof name !== 'string' || !name || name.length > 640 || name === '.' || name === '..') return false;
   if (/[/\\\0\u0000-\u001f\u007f]/.test(name)) return false;
   const plain = foldName(name);
-  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain);   // kosmos#8637
+  return plain !== PART && !RESERVED.has(plain) && plain !== PAGES_FILE && !/^\.pdf-page-\d+\.png$/.test(plain) && !/^\.pdf-zoom-\d+\.jpg$/.test(plain);   // kosmos#8637, #9470
 }
 
 /** Where an owner's attachments live: ('project', id) or ('agent', name). */
@@ -119,7 +119,7 @@ const PART = '.upload.part';
    store an upload under them (a PDF uploaded as "pages.txt" must not be overwritten by its own count). */
 const PAGES_FILE = '.pdf-pages';
 function pageFile(page) { return '.pdf-page-' + page + '.png'; }
-function zoomFile(page) { return '.pdf-zoom-' + page + '.png'; }   // kosmos#9470: the same page, larger
+function zoomFile(page) { return '.pdf-zoom-' + page + '.jpg'; }   // kosmos#9470: the same page, larger
 
 /* kosmos#9016: whether a zip-based file is cut short. A zip ends with its End Of Central Directory record, which comes after the
    directory it points to and may be followed by a comment of up to 65,535 bytes (and, in some files, by data appended after
@@ -493,10 +493,14 @@ async function previewFile(rec, opts) {
     if (!pages || page > pages) return { ok: false, because: 'there is no such page' };
     const outZ = path.join(rec.dir, zoomFile(page));
     if (!fs.existsSync(outZ)) {
-      if (!(await pdfpages.render(rec.file, page - 1, outZ, pdfpages.ZOOM_SIDE))) return { ok: false, because: 'this computer could not draw that page larger' };
-      pdfpages.keepNewestPages(rec.dir, /^\.pdf-zoom-\d+\.png$/, pdfpages.ZOOM_KEEP);
+      const failKey = outZ;   // a page that would not draw larger is not tried again for a while (each try can hold a turn for ten seconds)
+      if (pdfpages.failedRecently(failKey) || !(await pdfpages.render(rec.file, page - 1, outZ, pdfpages.ZOOM_SIDE))) {
+        if (!pdfpages.failedRecently(failKey)) pdfpages.noteFailed(failKey);
+        return { ok: false, because: 'this computer could not draw that page larger' };
+      }
+      pdfpages.keepNewestPages(rec.dir, /^\.pdf-zoom-\d+\.jpg$/, pdfpages.ZOOM_KEEP);
     }
-    return { ok: true, type: 'image/png', file: outZ, unread: 'this computer could not draw that page larger', pages };
+    return { ok: true, type: 'image/jpeg', file: outZ, unread: 'this computer could not draw that page larger', pages };
   }
   // The viewer's HEAD and GET both reach page 1 below at once; renderPdf shares one drawing per `out`, so Quick Look runs once.
   if (page > 1) {

@@ -37,3 +37,14 @@ nothing is kept after closing); a pinch let go near whole is whole; a lost relea
 pinch; a pinch may begin beside the picture; the level is said to a screen reader both ways; a page that failed to draw does not
 zoom. Check: 2% scale, far edge, resize, a drag let go on the dark, a lost release, ctrl+wheel, opening from a card, every page error.
 Kept: the stage's growth on the first zoom is not animated. Not checked: WebKit's gesture events (Playwright cannot send them).
+
+## Slice 2, review round 1 (10:35 CST 11-30): 0 BLOCKER, 2 MAJOR, 8 MINOR; what was measured, and done
+- MAJOR, crop: MEASURED, Quick Look draws the CropBox (739 x 1024 for a 468 x 648 crop). Page 1's larger picture is the CropBox
+  too; the swap is refused when the shapes differ by over 1%.
+- MAJOR, disk: MEASURED, a page of noise is 14 MB as PNG, 5 MB as JPEG; text about 1 MB either way. JPEG, refused over 16 MB,
+  8 kept per PDF, 40 over all Files lists, apart from the plain pages' cap. Attachments have no cap across attachments (they
+  go with the attachment).
+- Fixed: the reserved name; no swap before the plain page is loaded and shown; a late larger picture does not end a flip's dim;
+  the pin is lifted when a plain page shows; px max-height; a larger picture that will not show puts the page back; a failed
+  drawing is remembered; asked from 1.2x.
+- Kept: a Files-list GET reads the picture whole, as its plain pages do; the swap's refit can cut the 160 ms zoom short.

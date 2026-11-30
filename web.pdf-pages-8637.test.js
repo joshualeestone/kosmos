@@ -117,6 +117,11 @@ test('pvPdfPager: three pages get arrows and "Page 1 of 3"; the arrows and pvFli
   img.fire('load');
   assert.equal(img.style.opacity, '', 'the next page stayed hidden after it loaded');
   assert.equal(img.src, ATT + '?page=2');
+  // kosmos#9470: the larger picture of a page, landing after a flip has dimmed it, does not undim it.
+  img.style.opacity = '.4'; img.src = ATT + '?page=2&zoom=1'; img.fire('load');
+  assert.equal(img.style.opacity, '.4', 'a late larger picture ended the dim');
+  img.src = ATT + '?page=2'; img.fire('load');
+  assert.equal(img.style.opacity, '', 'control: the plain page ends it');
   assert.equal(note.textContent, 'Page 2 of 3');
   assert.equal(img.alt, 'Page 2 of three.pdf');
   assert.equal(img.dataset.pvPage, '2');

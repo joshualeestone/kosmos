@@ -41,12 +41,13 @@ async function runOn(engine) {
       const ctx = await browser.newContext(opts); const pg = await ctx.newPage(); const errors = [];
       pg.on('pageerror', (e) => errors.push(String(e && e.message)));
       const blank = await ctx.newPage(); const PNG = await picture(blank); const BIG = await picture(blank, 2); await blank.close();
-      const zoomAsks = []; let refuse = false;
+      const zoomAsks = []; let refuse = false; let shape = null; const SQUARE = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 4800; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; }).then((b) => Buffer.from(b, 'base64'));
+      const SMALL = await (async () => { const q = await ctx.newPage(); const b = await picture(q, 0.4); await q.close(); return b; })();
       await pg.route('**/*', async (route) => {
         const u = new URL(route.request().url());
         if (u.pathname === '/') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
-        if (u.searchParams.has('zoom')) { zoomAsks.push(u.pathname.split('/')[3].slice(0, 2) + u.search); await new Promise((ok) => setTimeout(ok, 150)); return refuse ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: BIG }); }
-        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: u.pathname.includes(PDF_ID) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PNG });
+        if (u.searchParams.has('zoom')) { zoomAsks.push(u.pathname.split('/')[3].slice(0, 2) + u.search); await new Promise((ok) => setTimeout(ok, 150)); return refuse ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: shape || BIG }); }
+        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: u.pathname.includes(PDF_ID) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : u.pathname.includes(PDF_ID) ? SMALL : PNG });
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
         return route.fulfill({ status: 404, body: '' });
       });
@@ -116,9 +117,17 @@ async function runOn(engine) {
           await pg.mouse.click(640, 300); await settle(); await pg.keyboard.press('Escape'); await settle(); const whole = await pic();
           say(zoomAsks.length === 1 && whole.r.every((v, i) => Math.abs(v - p0.r[i]) <= 1), tag + ' Z11: whole again it is as large as the page was, and nothing is asked twice', JSON.stringify({ was: p0.r, now: whole.r, asks: zoomAsks.length }));
           await pg.click('.pv-pg[aria-label="Next page"]'); await pg.waitForTimeout(500); const flip = await pic();
-          say(/page=2$/.test(flip.src) && flip.nw === 2400 && flip.mw === '' && zoomAsks.length === 1, tag + ' Z11: a flip shows the plain page and asks for nothing', JSON.stringify({ flip, zoomAsks }));
+          say(/page=2$/.test(flip.src) && flip.nw === 960 && flip.mw === '' && zoomAsks.length === 1, tag + ' Z11: a flip shows the plain page and asks for nothing', JSON.stringify({ flip, zoomAsks }));
+          // A tall window, where a page is shown at its own size: the pin is what keeps the larger one from growing.
+          await pg.setViewportSize({ width: 1280, height: 2600 }); await open(PDF_ID); await pg.waitForSelector('.pv-pager'); const small = await pic(); const act = () => pg.evaluate(() => Math.round(document.getElementById('pv-do').getBoundingClientRect().top)); const act0 = await act();
+          await pg.keyboard.press('+'); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').naturalWidth > 2400); await pg.keyboard.press('0'); await settle(); const big = await pic(); const act1 = await act();
+          say(big.r.every((v, i) => Math.abs(v - small.r[i]) <= 1) && Math.abs(act1 - act0) <= 1, tag + ' Z11: in a tall window the larger picture is no larger on screen, and the action stays put', JSON.stringify({ was: small.r, now: big.r, act0, act1 }));
+          await pg.setViewportSize({ width: 1280, height: 800 }); await open(PDF_ID); await pg.waitForSelector('.pv-pager'); await pg.click('.pv-pg[aria-label="Next page"]'); await pg.waitForTimeout(500); zoomAsks.length = 1;
+          shape = SQUARE; await pg.keyboard.press('+'); await pg.waitForTimeout(600); const odd = await pic(); shape = null;
+          say(zoomAsks.length === 2 && odd.nw === flip.nw, tag + ' Z11: a larger picture of another shape is not swapped in', JSON.stringify(odd));
+          await open(PDF_ID); await pg.waitForSelector('.pv-pager'); await pg.click('.pv-pg[aria-label="Next page"]'); await pg.waitForTimeout(500); zoomAsks.length = 1;
           refuse = true; await pg.mouse.click(640, 300); await pg.waitForTimeout(600); const no = await pic(); const nz = await st(); refuse = false;
-          say(zoomAsks[1] === 'b2?page=2&zoom=1' && nz.open && nz.z === 2 && no.nw === 2400 && /page=2$/.test(no.src), tag + ' Z11: a refused larger picture leaves the page, zoomed', JSON.stringify({ no, z: nz.z, zoomAsks }));
+          say(zoomAsks[1] === 'b2?page=2&zoom=1' && nz.open && nz.z === 2 && no.nw === 960 && /page=2$/.test(no.src), tag + ' Z11: a refused larger picture leaves the page, zoomed', JSON.stringify({ no, z: nz.z, zoomAsks }));
         }
         await open(IMG_ID); await pg.mouse.click(x, y); await settle(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [t, b] of [['pointerdown', 1], ['pointermove', 1], ['pointermove', 0]]) i.dispatchEvent(new PointerEvent(t, { pointerId: 77, pointerType: 'mouse', isPrimary: true, button: 0, buttons: b, clientX: 600, clientY: 400, bubbles: true })); });
         const lost = await st(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); i.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: 300, clientY: 300, bubbles: true })); }); m = await st();

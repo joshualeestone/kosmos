@@ -80707,7 +80707,8 @@ function pvPdfPager(back, stage, img, note, a) {
       if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) show(at + (dx < 0 ? 1 : -1));
     });
     img.addEventListener('pointercancel', () => { from = null; });
-    img.addEventListener('load', () => { img.style.opacity = ''; });
+    // kosmos#9470: a larger picture landing late never ends the dim of the flip after it.
+    img.addEventListener('load', () => { if (!/[?&]zoom=1$/.test(String(img.src || ''))) img.style.opacity = ''; });
   });
 }
 function pvRevealWord() { return onWindows() ? 'Show in File Explorer' : 'Open in Finder'; }
@@ -80922,21 +80923,32 @@ function pvZoomable(back, stage, img, pdf) {
   };
   /* A PDF's page is a small picture, so the first zoom of it asks for the same page larger and swaps it in, where and as
      large as the page was. Anything else (still loading, another page by then, refused) leaves the page as it is. */
-  let sharpFor = 0;
+  let sharpFor = 0; let plain = null;   // plain: the page's own address, put back if the larger one will not show
+  const here = () => Number(img.dataset.pvPage || 1);
+  const wanted = (n) => { const u = pvPdfPageUrl(pdf, n); return img.getAttribute('src') === u && img.complete && img.naturalWidth > 0 && !img.style.opacity; };
   const sharpen = () => {
-    const n = Number(img.dataset.pvPage || 1);
-    if (!pdf || sharpFor === n || img.style.opacity) return;
+    const n = here();
+    if (!pdf || z < 1.2 || sharpFor === n || !wanted(n)) return;   // only on the plain page itself, loaded and shown
     sharpFor = n;
     const big = new Image();
     big.onload = () => {
-      if (sharpFor !== n || !document.contains(img) || Number(img.dataset.pvPage || 1) !== n || img.style.opacity) return;
-      if (!(big.naturalWidth > img.naturalWidth)) return;
-      img.style.maxWidth = 'min(100%, ' + img.naturalWidth + 'px)'; img.style.maxHeight = 'min(100%, ' + img.naturalHeight + 'px)';
+      if (sharpFor !== n || here() !== n || !document.contains(img) || !wanted(n)) return;
+      const w = img.naturalWidth; const h = img.naturalHeight;
+      // The same part of the page, or not at all: a picture of another shape would move what is under the pointer.
+      if (!(big.naturalWidth > w) || Math.abs((big.naturalWidth / big.naturalHeight) / (w / h) - 1) > 0.01) return;
+      plain = img.getAttribute('src');
+      img.style.maxWidth = 'min(100%, ' + w + 'px)'; img.style.maxHeight = h + 'px';   // no larger on screen than the page was; the stage still shrinks it
       img.src = big.src;
     };
     big.src = pvPdfZoomUrl(pdf, n);
   };
-  const turned = () => { sharpFor = 0; img.style.maxWidth = ''; img.style.maxHeight = ''; };
+  const turned = () => { sharpFor = 0; plain = null; };
+  // Capturing, so it answers before the viewer's own error (which would show the file's card): the page comes back.
+  stage.addEventListener('error', (e) => {
+    if (e.target !== img || !plain || img.getAttribute('src') === plain) return;
+    e.stopImmediatePropagation();
+    const back1 = plain; plain = null; img.src = back1;
+  }, true);
   /* A pinch let go near whole is whole (never a "Zoom 1x" that swallows the next Escape). */
   const rest = () => { if (z > 1 && z < 1.05) reset(true); };
   const fingers = new Map();
@@ -81011,7 +81023,11 @@ function pvZoomable(back, stage, img, pdf) {
   /* A picture that arrives in another shape, or a stage that changes size (the window, a line under the picture): fitted again. */
   const refit = () => { if (z > 1) apply(base(), false); };
   img.addEventListener('error', () => { reset(false); dead = true; img.classList.remove('pv-zoomable'); });   // a page that could not be drawn: nothing to zoom until one loads
-  img.addEventListener('load', () => { dead = false; img.classList.add('pv-zoomable'); refit(); });
+  img.addEventListener('load', () => {
+    dead = false; img.classList.add('pv-zoomable');
+    if (!/[?&]zoom=1$/.test(img.getAttribute('src') || '')) { img.style.maxWidth = ''; img.style.maxHeight = ''; }   // a plain page: its own size again, once it is the one shown
+    refit();
+  });
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => { const v = stage.getBoundingClientRect(); if (z > 1 && seen && (Math.abs(v.width - seen.w) > 1 || Math.abs(v.height - seen.h) > 1)) refit(); }).observe(stage);
   }

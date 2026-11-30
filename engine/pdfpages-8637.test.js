@@ -77,12 +77,23 @@ test('on a Mac: a real three-page PDF counts 3, and page 2 is drawn as an opaque
   const out3 = path.join(SB, 'real-p3.png');
   assert.equal(await pdfpages.render(pdf, 2, out3), true);
   assert.notDeepEqual(fs.readFileSync(out3), png);
-  // kosmos#9470: the zoom's picture of the same page, the same shape and four times as large.
-  const outZ = path.join(SB, 'real-p2z.png');
+  // kosmos#9470: the zoom's picture of the same page: a JPEG, the same shape, four times as large.
+  const outZ = path.join(SB, 'real-p2z.jpg');
   assert.equal(await pdfpages.render(pdf, 1, outZ, pdfpages.ZOOM_SIDE), true);
-  const big = fs.readFileSync(outZ);
-  assert.equal(big.readUInt32BE(20), 4096);
-  assert.ok(Math.abs(big.readUInt32BE(16) / 4 - png.readUInt32BE(16)) <= 1, big.readUInt32BE(16) + ' against ' + png.readUInt32BE(16));
+  const big = require('./attachments').imageFacts(fs.readFileSync(outZ));
+  assert.equal(big && big.type, 'image/jpeg');
+  assert.equal(big.height, 4096);
+  assert.ok(Math.abs(big.width / 4 - png.readUInt32BE(16)) <= 1, big.width + ' against ' + png.readUInt32BE(16));
+});
+
+test('#9470: a drawing over ZOOM_MAX_BYTES is not kept; a plain page of any size is', async () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-pdfbig-'));
+  pdfpages.setImplForTest({ count: () => 3, render: (f, i, out) => { fs.writeFileSync(out, Buffer.alloc(pdfpages.ZOOM_MAX_BYTES + 1)); return true; } });
+  try {
+    assert.equal(await pdfpages.render('/x.pdf', 0, path.join(d, 'a.jpg'), pdfpages.ZOOM_SIDE), false);
+    assert.equal(fs.existsSync(path.join(d, 'a.jpg')), false);
+    assert.equal(await pdfpages.render('/x.pdf', 0, path.join(d, 'a.png')), true);
+  } finally { pdfpages.setImplForTest(null); }
 });
 
 test('#9470: render takes 1024 or 4096 only, 1024 when not told; zoomOf is exactly 1', async () => {
