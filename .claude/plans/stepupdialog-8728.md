@@ -10,7 +10,7 @@ window is let in by a ticket, so the gate has no sign-in to vouch for, and no re
 - [x] server.js: REMOTE_STEP_UP_HERE and the two routes; never a time-bounded route.
 - [x] web/index.html: the code dialog, and the fetch wrapper repeats the refused request once.
 - [x] Tests and a browser check.
-- [ ] Review; design review (Mona Lisa); full validation; PR. Needs kosmos-relay stepup-8728 (deployed) and ticketsid-8728
+- [x] Review; design review (Mona Lisa); full validation (see the proof). [ ] PR. Needs kosmos-relay stepup-8728 (deployed) and ticketsid-8728
       (the connector: the header, its capability, the two mac-request routes) in the bundle.
 
 ## Decisions
