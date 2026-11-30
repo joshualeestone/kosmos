@@ -29406,8 +29406,15 @@ const server = http.createServer(async (req, res) => {
            task message is typed with later included: messages.spillLimit); only a longer one is cut to a 140-character
            preview, with the task transcript still the full record. Assignees reported that a cut task message, read
            back by hand, cost them handoffs. */
+        /* kosmos#9515 (feedback: a reply to a reviewer was recorded and reached nobody until a second message named it): the
+           reply this line gives names its author when the task would not tell that author anyway, an agent that is not
+           assigned. Never for the person, for a sender with no name, or for a name a shell would read as more than one
+           word (the line then reads as before). */
+        const author = !viaScreen && senderCard && senderCard.sessionName ? String(senderCard.sessionName) : '';
+        const answerTo = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(author) && !assignees.some((m) => sameAgentName(m, author, byKey))
+          ? ' --to ' + author : '';
         const lineFor = (p) => '[Kosmos task ' + t.number + ' - ' + projName + '] ' + who + ' said: "' + p
-          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + ' "..."';
+          + '" - reply in the task: kosmos task message ' + clean(id) + ' ' + t.number + answerTo + ' "..."';
         // kosmos#8259: the clause rides inside the same limit, so the whole line still fits what any path types.
         const clauseRoom = Math.max(0, ...others.map((m) => holdtold.clauseFor(answered, m).length));
         if (lineFor(rawPreview).length + clauseRoom > require('./engine/messages').spillLimit()) preview = rawPreview.slice(0, 140) + '...';
