@@ -18,3 +18,15 @@ Card: https://github.com/joshualeestone/kosmos/issues/9470 (Josh 11-30 08:41 CST
 - The system zoom-in / zoom-out cursors, which are the magnifier with + and - asked for.
 - A click on the dark while zoomed goes back to 1x too, as Escape does; it closed before, and losing the place by a slip is worse.
 - Weakest premise: that the browser's scaled image of a large photo stays smooth at 8x on an older Mac.
+
+## Slice 2, designed from the code (08:5x CST 11-30), own branch after slice 1
+- `pdfpages.render(file, index, out, side = 1024)`: the SCRIPT takes the side as an argument (a whole number, 1024 or 4096 only).
+  The drawing map is keyed by `out`, so the larger picture is its own drawing; MAX_AT_ONCE and the sandbox are unchanged.
+- Routes: `?page=N&zoom=1` on the three preview routes; anything but `zoom=1` is ignored. Page 1's larger picture comes from
+  PDFKit too (Quick Look's page 1 stays the plain one). Not a Mac, or it cannot be drawn: 404, and the viewer keeps the plain one.
+- Cached beside the pages as `<hash>-p<N>z.png`: kept by dropOtherStamps (same `<hash>-p` start), and its own keepNewestPages
+  pattern with a small keep (8), since each is several times a plain page. Attachments' previewFile needs the same, beside its own.
+- Viewer: on the first zoom of a page, load the larger picture off screen and swap `src` when it has loaded and the page is the same;
+  same shape, so nothing moves. A flip drops it. The pager's `load` handler must not clear a dim that belongs to a flip.
+- Images: the preview route serves the image file itself (attachments.previewFile, to 25 MB), so they are already full size (read,
+  to be shown by a test that the bytes served are the file's).
