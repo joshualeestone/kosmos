@@ -5,7 +5,7 @@ branch: fbshow-9495
 diff_hash: 4a0aa6bdb17ec3dcdbbdc100012a70e26f01c837d9da5e97d332fe81d0d171fc
 validation: focused tests and guards passed (51 files, 677 pass, 0 fail, 21 skipped); full suite left to CI (Splinter, #9486, 2026-11-30 13:26)
 subdir_audit: not run (no subdirectory CLAUDE.md changed)
-timestamp: 2026-11-30T20:32:23Z
+timestamp: 2026-11-30T20:53:19Z
 iterations: 2
 converged: true
 ---
@@ -51,3 +51,6 @@ converged: true
 
 ### Strengths
 - Both CLIs share one engine pair; the new test drives both real CLIs with two real agent tokens.
+
+### After the loop
+- CI (windows shard 3) found cli.exit-code-mapping-3628 red: the test file had a helper named spawn, which that audit reads as a call. Renamed; no product change, so not reviewed again. The audit and the test file pass locally.
