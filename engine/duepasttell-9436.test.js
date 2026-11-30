@@ -68,7 +68,7 @@ test('#9436: an open task past its due date is told to its holder once, with wha
   assert.equal(first.sent[0].s, REX, 'to the holder');
   assert.match(first.sent[0].text, new RegExp('^Kosmos: your task #' + n + ' in Books \\w+, "Send the November invoices", was due 2026-11-28, and that date has passed while it is still open\\. '));
   assert.match(first.sent[0].text, new RegExp('close it with kosmos task close ' + id + ' ' + n + ' \\(add --not-run'));
-  assert.match(first.sent[0].text, new RegExp('kosmos task message ' + id + ' ' + n + ' "<why>"; only your person can move the date'));
+  assert.match(first.sent[0].text, new RegExp('kosmos task message ' + id + ' ' + n + ' "<why>"; there is no kosmos command to move the date, your person moves it on the task page'));
   assert.match(first.sent[0].text, /Kosmos tells you this once for this date\.$/);
   assert.doesNotMatch(first.sent[0].text, /—/, 'no em dash');
   const s = stored(id, n);
@@ -94,6 +94,8 @@ test('#9436: today\'s date, a date to come, no date, a closed task, a paused or 
   ];
   const nobody = fixture({ parts: [{ n: 1, sentence: 'x', createdAt: new Date(NOW).toISOString() }] }, {}, ADA);
   quiet.push(fixture({}, { swarmOff: [ADA] }, ADA));   // a holder switched off in the project
+  quiet.push(fixture({ repeat: { every: 'day', at: '09:30' } }, {}, ADA));   // review 1: a repeat (repeatdue.js tells its runs)
+  quiet.push(fixture({ dueDate: '2026-11-25' }, {}, ADA));   // review 1: four days gone, older than RECENT_DAYS
   const live = fixture();
   const r = run([...quiet, nobody, live].map((x) => x.id));
   assert.deepEqual(r.sent.map((x) => x.s), [REX], 'only the live one: ' + JSON.stringify(r.r.results.map((x) => [x.n, x.act, x.because])));
@@ -109,6 +111,31 @@ test('#9436: a held task is told too (the reported case); one held waiting on th
   const toAda = r.sent.find((x) => x.s === ADA).text;
   assert.match(toRex, /that date has passed while it is still on hold\. If it is no longer wanted/);
   assert.match(toAda, /that date has passed while it is still on hold, waiting on your person\. Tell your person the date has passed, and ask whether it is still wanted\./);
+});
+
+test('#9436 review 1: a date is told for RECENT_DAYS days after it passes, and never once it is older (no burst on a first upgrade)', () => {
+  assert.equal(dp.RECENT_DAYS, 3);
+  const oldest = fixture({ dueDate: '2026-11-26' });   // three days gone: still told
+  assert.equal(run([oldest.id]).sent.length, 1, 'the oldest date still told');
+  const many = Array.from({ length: 5 }, (_, i) => fixture({ dueDate: '2026-10-0' + (i + 1) }));
+  assert.equal(dp.owed(only(...many.map((x) => x.id)), NOW).length, 0, 'weeks-old dates owe nobody a line');
+  const later = at(2026, 11, 30, 10, 0);
+  const one = fixture({ dueDate: '2026-11-26' });
+  assert.equal(dp.owed(only(one.id), later).length, 0, 'the same date a day later is past the window');
+});
+
+test('#9436 review 1: the one-line-per-minute rule shared with the other tells, and the hourly limit, hold the line back', () => {
+  const { id } = fixture();
+  let r = run([id], { recentTyped: new Map([[REX, NOW - 30000]]) });
+  assert.equal(r.sent.length, 0);
+  assert.equal(r.r.results[0].because, 'one line to an agent per minute');
+  r = run([id], { limit: { on: true, perHour: 1 }, sent: [NOW - 60000] });
+  assert.equal(r.sent.length, 0);
+  assert.match(r.r.results[0].because, /limit of 1 an hour is reached/);
+  const recent = new Map([[REX, NOW - 61000]]);
+  r = run([id], { recentTyped: recent, limit: { on: true, perHour: 2 }, sent: [NOW - 60000] });
+  assert.equal(r.sent.length, 1, 'CONTROL: told once a minute has gone and the hour has room');
+  assert.equal(recent.get(REX), NOW, 'and the shared map records it for the other tells');
 });
 
 test('#9436: a date moved after the line is told again once it too has passed; one moved into the future is not', () => {
@@ -170,5 +197,11 @@ test('#9436: the board runs the sweep on a timer, with the Prompter on or off', 
   assert.ok(block, 'the tick is in server.js');
   assert.match(block[1], /duepasttell\.owed\(projs\)/);
   assert.match(block[1], /duepasttell\.sweep\(\{/);
+  // Review 1: the gates the sibling tells share, by name, so dropping one fails here.
+  assert.match(block[1], /recentTyped: TELL_TYPED/);
+  assert.match(block[1], /sent: AGENT_NUDGE_SENT/);
+  assert.match(block[1], /const allowed = agentnudge\.nudgeEnabled\(liveExecution\.liveExecutionAllowed\(\), process\.env\);/);
+  assert.match(block[1], /limit: \(\(\) => \{ try \{ return limits\.read\(\); \}/);
+  assert.match(block[1], /TELL_TYPED\.set\(x\.holder, Date\.now\(\)\)/);
   assert.doesNotMatch(block[1], /heartbeatSetting/, 'not skipped when the Prompter is on: it says nothing about due dates');
 });

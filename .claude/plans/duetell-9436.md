@@ -15,7 +15,9 @@ already tells its owner (engine/holdstale.js). Slice 1 did the card; this does t
   task stores duePassedTold { date, at, who, reached }, so a restart does not repeat it; a new date is told when it
   passes.
 - Not told: a closed task, today's or a later date, no date, a paused or archived project, a holder switched off in
-  the project, a task nobody holds. A holder off the project is held, not spent.
+  the project, a task nobody holds, a repeating task (its runs are repeatdue.js's, and the person's repeat refuses an
+  agent's close), and a date more than RECENT_DAYS (3) days gone (review 1: no burst of lines about long-gone dates on
+  the first board to run this; slice 1 still shows them). A holder off the project is held, not spent.
 - The task's history says "Its due date, <date>, passed; <name> was told" (or "Kosmos could not reach <name>"), word
   for word the same on the page and in the CLI (engine/taskactphrase.test.js parity), and the row is not activity
   (tasks.lastActivityOf), so a quiet task keeps reading as quiet.
@@ -28,6 +30,8 @@ already tells its owner (engine/holdstale.js). Slice 1 did the card; this does t
 - The delivery loop is copied from taskwake.sweep, as each tell module copies the last (the file's stated convention);
   a shared loop is a refactor of four modules, not this card.
 - One holder per date (the first idle one), as the wake and repeat tells do: one close answers the task.
+- Three days, not one: a board that was off over a weekend still tells a Friday date on Monday. Rejected: one
+  combined line per holder for old dates (a second line shape for a one-time upgrade case).
 - Weakest premise: that once per date is enough. A holder told while busy with something else may forget; slice 1's
   visible "passed" on its own lists is the backstop.
 

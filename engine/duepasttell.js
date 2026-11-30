@@ -24,13 +24,27 @@
  * Communication limit, a busy or held delivery spends no try, a throw counts as reached). It is copied, as taskwake
  * copies repeatdue and repeatdue copies missedtell, because each loop's tuning belongs to its own case.
  */
-const { dayPassed } = require('./localstamp');
+const { dayPassed, localStamp } = require('./localstamp');
 
 const MAX_TRIES = 3;
 const SETTLED_MS = 50 * 1000;
 const SEEN_GAP_MS = 90 * 1000;
 const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
+/* Review 1: only a date that passed in the last RECENT_DAYS days is told. On the first board to run this, old open tasks
+   whose dates went by weeks ago would otherwise each send their holder a line, one a minute, about a date long gone,
+   and spend Agent Communication's hourly limit the other lines share. An older date is never told: slice 1 still shows
+   it as passed wherever the task is read. Three days covers a weekend the board was off. */
+const RECENT_DAYS = 3;
+
+/* The oldest date still told: RECENT_DAYS calendar days before today on this computer's calendar (a Date built from
+   the local day, so a daylight-saving day does not shift it). */
+function oldestTold(now) {
+  const d = new Date(now);
+  if (!Number.isFinite(d.getTime())) return null;
+  const s = localStamp(new Date(d.getFullYear(), d.getMonth(), d.getDate() - RECENT_DAYS, 12).getTime());
+  return s ? s.slice(0, 10) : null;
+}
 
 function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
 
@@ -44,6 +58,11 @@ function owed(projects, now = Date.now()) {
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (!t || typeof t.number !== 'number' || tasks.progressOf(t).closed) continue;
       if (!dayPassed(t.dueDate, now)) continue;
+      const oldest = oldestTold(now);
+      if (!oldest || t.dueDate < oldest) continue;
+      /* Review 1: not a repeating task. A repeat's runs are told by repeatdue.js, and a repeat the person set up refuses
+         an agent's close (server.js), so the line would ask for what the board refuses. */
+      if (t.repeat) continue;
       if (t.duePassedTold && t.duePassedTold.date === t.dueDate) continue;
       const holders = [...new Set(tasks.partsOf(t).filter((x) => x && x.who && !x.closedAt).map((x) => x.who))]
         .filter((who) => typeof who === 'string' && who && !P.isSwarmOff(p, who));
@@ -66,7 +85,7 @@ function tellText(item) {
     + item.dueDate + ', and that date has passed while it is still ' + state + '.'
     + (item.forPerson ? ' Tell your person the date has passed, and ask whether it is still wanted.' : '')
     + ' If it is no longer wanted, close it with kosmos task close ' + id + ' ' + item.n + ' (add --not-run if it never ran).'
-    + ' If it still is, say so with kosmos task message ' + id + ' ' + item.n + ' "<why>"; only your person can move the date, on the task page.'
+    + ' If it still is, say so with kosmos task message ' + id + ' ' + item.n + ' "<why>"; there is no kosmos command to move the date, your person moves it on the task page.'
     + ' Kosmos tells you this once for this date.';
 }
 
@@ -163,4 +182,4 @@ function sweep(o) {
   return { results };
 }
 
-module.exports = { owed, tellText, markTold, sweep, MAX_TRIES };
+module.exports = { owed, tellText, markTold, sweep, MAX_TRIES, RECENT_DAYS };
