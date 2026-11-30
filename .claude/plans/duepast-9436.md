@@ -25,6 +25,9 @@ schedules on it, and nothing read it after it was set except to print it. A hold
 ## Not in this slice (slice 2)
 - Telling the holder in its session when the date passes (a sweep like holdstale's met-hold line, told once per date,
   inside Agent Communication's limit). This slice makes the fact visible wherever the task is read; slice 2 pushes it.
+- The iPhone app's task page (ios/Kosmos/TaskPageView.swift dueBlock) shows the due date and does not say it has
+  passed (review 3). It needs a Swift copy of the rule and a LogicTests case, so it is its own slice, recorded on
+  kosmos#9436. The Android app does not show a due date.
 
 ## Decisions
 - Called "passed", not "overdue": a held task waiting on the person is not late through the agent's fault, and the

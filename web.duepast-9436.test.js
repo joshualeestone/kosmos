@@ -57,7 +57,7 @@ test('the Tasks row says "due <date>, passed" on an open task whose date has gon
 
 test('the task page has the note under its due field, hidden until the painter shows it, and the painter reads the date', () => {
   const html = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
-  assert.match(html, /<p class="why tsk-duepast" id="tk-due-past" hidden[^>]*>This date has passed and the task is still open\.<\/p>/);
+  assert.match(html, /<p class="dhint" id="tk-due-past" hidden[^>]*>This date has passed and the task is still open\.<\/p>/);
   assert.doesNotMatch(html, /id="tk-due"[^>]*aria-describedby/, 'review 2: not described in the markup, where the note starts hidden');
   assert.match(SCRIPT, /\n  if \(typeof tkDuePastPaint === 'function'\) tkDuePastPaint\(t\);/, 'the task page painter calls it');
   const el = { hidden: true };
@@ -76,7 +76,7 @@ test('the task page has the note under its due field, hidden until the painter s
   check({ dueDate: '2026-11-28', progress: { closed: false }, closedAt: 'x' }, true, 'parts: their progress decides');
   check({ dueDate: '2026-11-28', progress: { closed: true } }, false, 'parts all closed: hidden');
   check({}, false, 'no date: hidden');
-  assert.match(html, /#tk-due-past \{ color: var\(--danger\); \}/);
+  assert.match(html, /\.tsk-row \.meta \.tsk-duepast, #tk-due-past \{ color: var\(--danger\); \}/, 'review 3: the row and the page note both in the missed colour');
 });
 
 test('kosmos task show says the date has passed on an open task, and not on a closed one or a date to come', () => {
