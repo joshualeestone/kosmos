@@ -31,7 +31,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' || !process.env.HEADED });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    let raised = false, here = true, startRefuse = false, startAnswer = { ok: true, second: 'totp', sentTo: null };
+    let raised = false, here = true, startRefuse = false, startHold = null, startGo = null, startAnswer = { ok: true, second: 'totp', sentTo: null };
     const starts = [], codes = [], calls = [];
     const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     await page.route('**/api/connect/start', (route) => {
@@ -39,7 +39,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
       return raised ? json(route, 200, { phase: 'signin-launching' }) : json(route, 403, { code: 'remote_step_up', error: WORDS, ...(here ? { stepUpHere: true } : {}) });
     });
     await page.route('**/api/first-run', async (route) => (route.request().method() === 'GET' ? json(route, 200, { seen: true, connect: { willInstall: false } }) : route.continue()));
-    await page.route('**/api/remote/step-up/start', (route) => { starts.push(JSON.parse(route.request().postData())); return startRefuse ? json(route, 400, { error: 'Too many codes were asked for.', over: false }) : json(route, 200, startAnswer); });
+    await page.route('**/api/remote/step-up/start', async (route) => { if (startHold) await startHold; starts.push(JSON.parse(route.request().postData())); return startRefuse ? json(route, 400, { error: 'Too many codes were asked for.', over: false }) : json(route, 200, startAnswer); });
     await page.route('**/api/remote/step-up/verify', (route) => {
       const code = JSON.parse(route.request().postData()).code; codes.push(code);
       if (code === '111111') return json(route, 400, { error: 'That code is not right; 4 tries left.', over: false });
@@ -152,13 +152,32 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
       document.getElementById('firstrun').appendChild(t);
       t.focus();
     });
+    // First run focuses its own heading a moment after it opens, so the press waits until the button really has the focus.
+    await page.waitForTimeout(500);
+    await page.evaluate(() => document.querySelector('.check-8728').focus());
+    say(await page.evaluate(() => document.activeElement.className) === 'check-8728', 'first run: precondition, the pressed button has the focus');
     await page.keyboard.press('Enter');
     await box.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
     await page.waitForFunction(() => !document.getElementById('stepup-code-in').disabled, null, { timeout: 3000 }).catch(() => {});
     await page.keyboard.type('98');
-    say(await page.evaluate(() => document.getElementById('stepup-code-in').value) === '98', 'first run: the field takes what is typed, over the cover');
+    say(await page.evaluate(() => document.getElementById('stepup-code-in').value) === '98', 'first run: the field takes what is typed, over the cover', JSON.stringify(await page.evaluate(() => [document.getElementById('stepup-code').open, document.getElementById('stepup-code-in').value, document.activeElement && document.activeElement.id, document.getElementById('stepup-code').inert, document.getElementById('stepup-code-in').disabled, document.getElementById('stepup-code-msg').textContent])));
     await page.keyboard.press('Escape');
     await page.evaluate(() => { document.querySelector('.check-8728').remove(); frClose(); });   // eslint-disable-line no-undef
+
+    // ASKING: Escape while the code is still being asked for (the field is off, so nothing inside has the focus) closes the
+    // code dialog only. And after Not now a batch is not asked again for its next write.
+    startHold = new Promise((go) => { startGo = go; });
+    await openAcct();
+    await box.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(200);
+    const lost = await page.evaluate(() => document.getElementById('stepup-code-in').disabled);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    say(lost && !(await box.isVisible()) && await page.evaluate(() => !document.getElementById('acct-add-modal').hidden), 'asking: Escape closes the code dialog only', String(lost));
+    startGo(); startHold = null;
+    const next = page.evaluate(() => Promise.race([fetch('/api/connect/start', { method: 'POST', body: '{}' }).then((x) => x.status), new Promise((x) => setTimeout(() => x('asked'), 1500))]));
+    say(await next === 403, 'asking: after Not now the next write of a batch is not asked for', String(await next));
+    await closeAcct();
 
     // NO PRESS: a new page nobody has touched; the write is the page's own.
     const quiet = await browser.newPage();

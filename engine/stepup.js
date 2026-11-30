@@ -63,7 +63,8 @@ const UPDATE = 'Update Kosmos on this computer first: its Kosmos+ connector cann
 const NO_SECOND = 'Your Kosmos+ account has no second step yet, so there is no code to enter. Add one on your account page at login.kosmosplus.com, then try again.';
 const WAIT = 'A code is already being checked. Give it a moment.';
 /* Kosmos+'s words as a sentence of their own on the screen. */
-const sentence = (t) => t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
+// The sign-in page's "choose the authenticator app" is a choice this dialog does not have.
+const sentence = (t) => /choose the authenticator app/i.test(t) ? 'Texts cannot be sent or checked just now. Try again later, or do this at the computer itself.' : t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
 /* What a refused mac-request says to the person. A connector from before these routes refuses to sign them. */
 function refusedWords(r) {
   if (/does not sign/.test(String((r && r.because) || ''))) return UPDATE;

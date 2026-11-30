@@ -165,7 +165,7 @@ test('page: the repeat does not carry the caller\'s deadline, run out or nearly,
   for (const aborted of [true, false]) {
     const sent = [];
     await pageRepeat().run(refused(), POST({ signal: { aborted } }), async (...a) => { sent.push(a[1]); return { status: 200 }; });
-    assert.equal(sent[0].signal, undefined);
+    assert.equal(sent[0].signal, undefined, 'the sandbox has no AbortSignal, so no deadline at all; never the caller\'s');
     assert.equal(sent[0].body, '{"a":1}');
   }
 });
