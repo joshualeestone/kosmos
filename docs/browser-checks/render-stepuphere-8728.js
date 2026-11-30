@@ -187,6 +187,26 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     say(await next === 403, 'asking: after Not now the next write of a batch is not asked for', String(await next));
     await closeAcct();
 
+    // A browser that fails to open it once answers the refusal, and asks again at the next press.
+    await page.evaluate(() => { const real = HTMLDialogElement.prototype.showModal; HTMLDialogElement.prototype.showModal = function () { HTMLDialogElement.prototype.showModal = real; throw new Error('check 8728'); }; });
+    await openAcct();
+    await page.waitForTimeout(600);
+    say(calls.length === 1 && await box.count() === 0, 'failed open: the refusal stands and nothing is left on the page', String(calls.length));
+    await closeAcct();
+    await openAcct();
+    await box.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
+    say(await box.isVisible(), 'failed open: the next press asks again');
+    await page.locator('#stepup-code-no').click();
+    await closeAcct();
+    // Not over the update screen.
+    await page.evaluate(() => { const d = document.createElement('div'); d.className = 'upd-back'; d.style.pointerEvents = 'none'; document.body.appendChild(d); });
+    await page.evaluate(() => { openAcctReauth('/tmp/check-8728', 'her@example.com'); document.getElementById('acct-add').disabled = false; });   // eslint-disable-line no-undef
+    await page.locator('#acct-add').click({ force: true });
+    await page.waitForTimeout(600);
+    say(await box.count() === 0, 'under the update screen: it does not open');
+    await page.evaluate(() => document.querySelector('.upd-back').remove());
+    await closeAcct();
+
     // NO PRESS: a new page nobody has touched; the write is the page's own.
     const quiet = await browser.newPage();
     await quiet.route('**/api/connect/start', (route) => json(route, 403, { code: 'remote_step_up', error: WORDS, stepUpHere: true }));

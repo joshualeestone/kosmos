@@ -43,6 +43,7 @@ test('the cookie is read by its own exact name', async () => {
   const mine = pairOf(await raise(SID, () => t));
   assert.equal(stepup.passes(H(SID, 'a=b;' + mine + ';c=d'), t), true, 'CONTROL: between others, with no space');
   assert.equal(stepup.passes(H(SID, 'x' + mine), t), false, 'another cookie whose name ends with it');
+  assert.equal(stepup.passes(H(SID, mine + ' junk'), t), false, 'a value with more after it');
   assert.equal(stepup.COOKIE, '__Host-kosmos_stepup', 'the name read and the name set differ');
 });
 

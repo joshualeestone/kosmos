@@ -21920,7 +21920,8 @@ for (const type of ['pointerdown', 'keydown']) {
 let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
 function askStepUpCode() {
   if (STEPUP_CODE_OPEN) return STEPUP_CODE_OPEN;
-  if (typeof HTMLDialogElement !== 'function') return Promise.resolve(false);
+  // Not over the update or restart screen: the board is going away, and that screen would not cover this one.
+  if (typeof HTMLDialogElement !== 'function' || document.querySelector('body > .upd-back, body > .restart-back, body > .cswitch-back')) return Promise.resolve(false);
   // Made when it is asked for and removed when it closes: no code field sits on the page, and <body>'s layout, which
   // counts its children, gains none (a modal dialog is out of the flow). A modal <dialog> is in the top layer, over the account dialog or any other.
   const box = document.createElement('dialog');
@@ -21939,7 +21940,8 @@ function askStepUpCode() {
   document.body.appendChild(box);
   const $ = (id) => document.getElementById('stepup-code-' + id);
   const field = $('in'), go = $('go'), again = $('again'), msg = $('msg'), say = $('say');
-  STEPUP_CODE_OPEN = new Promise((settle) => {
+  let over = false;   // closed before the promise below was even kept (showModal threw)
+  const asked = new Promise((settle) => {
     let passed = false, closed = false, live = false, says = '';   // live: a code that can still be typed; says: what it is
     const post = (what, body) => fetch('/api/remote/step-up/' + what, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then((r) => r.json().then((b) => ({ ok: r.ok, body: b || {} }))).catch(() => ({ ok: false, body: { error: 'We could not reach Kosmos. Try again.' } }));
@@ -22007,7 +22009,11 @@ function askStepUpCode() {
       $('no').removeEventListener('click', onNo);
       box.remove();   // the code does not stay on the page
       STEPUP_CODE_OPEN = null;
+      over = true;
       if (!passed) STEPUP_PRESSED_AT = -Infinity;   // Not now is no press for the next one: a batch asks once
+      // Closed by a screen that came up over it: that screen's words are where the focus belongs.
+      const cover = document.querySelector('.restart-msg, .upd-msg');
+      if (cover && typeof cover.focus === 'function') cover.focus();
       settle(passed);
     });
     again.hidden = true;
@@ -22017,7 +22023,8 @@ function askStepUpCode() {
     if (watch) { watch.observe(box, { attributes: true, attributeFilter: ['inert'] }); box.addEventListener('close', () => watch.disconnect(), { once: true }); }
     begin(false);
   });
-  return STEPUP_CODE_OPEN;
+  if (!over) STEPUP_CODE_OPEN = asked;
+  return asked;
 }
 function showStepUpAsk(body, key) {
   if (!body || body.code !== 'remote_step_up' || body.signInAgain !== true || typeof body.error !== 'string') return;
