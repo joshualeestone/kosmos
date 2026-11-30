@@ -181,6 +181,7 @@ const youRow = (i, text) => ({ at: at(i), text, delivery: { state: 'placed', pan
       'J7 with no "Sending" bubble drawn, the reply\'s repaint still ends with their message in view', JSON.stringify({ firstUp, afterFirst, firstVisible }));
 
     // J8: in ONE task, so the pin's scroll event and the row's resize share a frame: the pin, then the row.
+    await page.evaluate(() => { DM_SPOKE_AT.clear(); });   // the agent spoke above, so a working sample older than that is dropped (#2660); these are new ones
     const oneFrame = (reading) => page.evaluate(async (reading) => {
       const el = document.getElementById('d-dmthread');
       paintBusy({ sessionName: 'april', name: 'April', state: 'idle' }, 'April');
