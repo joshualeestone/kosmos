@@ -218,10 +218,10 @@ function acrossLines(body, flag, opts = {}) {
   const older = (what) => ({ lines: ['This board is older than ' + what + ', so it did not list what was asked. Update Kosmos.'], rc: 1 });
   if (every && body.all !== true) return older('--all');
   /* kosmos#7992: --mine keeps the caller's own tasks; a board that ignored mine=1 sent everyone's, never shown as mine. */
-  /* kosmos#9477: --every-project marks the projects the caller is not on; a board from before it sent them unmarked. */
-  if (opts.every === true && body.every !== true) return older('--every-project');
   const mine = opts.mine === true;
   if (mine && body.mine !== true) return older('--mine');
+  /* kosmos#9477: --every-project marks the projects the caller is not on; a board from before it sent them unmarked. */
+  if (opts.every === true && body.every !== true) return older('--every-project');
   if (stale && body.quietDays !== days) return older('--stale');
   if (body.listState !== group) return older('--' + flag);
   const label = stale ? 'open' : flag;
@@ -232,10 +232,12 @@ function acrossLines(body, flag, opts = {}) {
   const what = n + ' ' + label + ' task' + (n === 1 ? '' : 's') + (mine ? ' of yours' : '') + (stale ? ' quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more' : '');
   if (every) {
     const p = new Set(tasks.map((x) => x.projectId)).size;
+    // An empty list of an agent's own projects is not "nothing open anywhere": it says how to look wider.
+    const elsewhere = body.member === true && opts.every !== true ? ' Every project: kosmos task list --every-project' : '';
     const on = body.member === true ? ' you are on' : '';   // kosmos#9477: the board kept the caller's own projects
     lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
       : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.')
-        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks in any project' + on + '.'));
+        : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + label + ' tasks in any project' + on + '.' + elsewhere));
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'

@@ -7255,7 +7255,7 @@ cmd_task() {
     # cmd_post and cmd_room use, so a malformed invocation is named even when the board is stopped
     # (rather than reporting "not running" and hiding the usage).
     list)
-      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, or --mine)"; exit 2; }
+      [ -n "${1:-}" ] || { say "Usage: kosmos task list <project-id> [--state open|built|held|done | --open | --blocked | --built | --stale [<days>]]   (or --all, --every-project or --mine)"; exit 2; }
       # kosmos#7992: --mine is --all kept to the tasks this agent holds. `--mine ...` and `--all --mine ...` are the same; the
       # word is taken out here, so the --all checks below read the rest exactly as they read --all's.
       # kosmos#9477: --every-project (also `--all --every-project`) is --all over every project; the word is taken out too.
@@ -7680,7 +7680,7 @@ cmd_task() {
     exit 1
   fi
   local _bt; _bt="$(agent_board_token || true)"   # #1946: board token for an enforcing board; inert when empty
-  # kosmos#7057: `task list --all [...]` (every project; on an agent's own token, the projects it is on) and `task list
+  # kosmos#7057: `task list --all [...]` (the projects the asking agent is on; --every-project, kosmos#9477, all of them) and `task list
   # <project> --stale [<days>]`, both printed by engine/tasklist.js (acrossLines), the one copy the Windows CLI runs too.
   if [ "$sub" = "list" ] && { [ "${1:-}" = "--all" ] || [ "${2:-}" = "--stale" ]; }; then
     local _xproj="" _xflag=open _xdays="" _xq _xtok="" _xbody _xrc=0 _xnode _xmod

@@ -349,8 +349,8 @@ test('Mac: the same forms print the same lines as Windows; without an agent toke
 });
 
 // ── kosmos#9477: --all is an agent's own projects; --every-project is all of them, marked ──────────────────────────
-/* Feedback: an agent took another project's open tasks for its own queue. No board token check is on in this file, so a
-   request here is the report's case: the board would list everything, and only the agent's own token says who asks. */
+/* Feedback: an agent took another project's open tasks for its own queue. This file's board does not enforce its token, so
+   an agent's request is not held to its own projects by that; server.tasks-across-7057.test.js sends both tokens to one that does. */
 const idOf = (pid, k) => pid + '  #' + N[k] + '  ';
 test('kosmos#9477 board: an agent\'s all=1 list is the projects it is on; every=1 is every project, the others marked', async () => {
   const otto = await get('all=1&order=state&state=open', asAgent('otto'));
@@ -378,7 +378,7 @@ test('kosmos#9477 engine: the printer says what was kept, marks the rest, and re
   const row = { projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'] };
   const run = (body, opts) => tasklist.acrossLines({ all: true, listState: 'open', count: body.tasks.length, ...body }, 'open', opts || {});
   assert.deepEqual(run({ member: true, tasks: [row] }).lines, ['web  #4  open  ada  Fix it', '1 open task across 1 project you are on.']);
-  assert.deepEqual(run({ member: true, tasks: [] }).lines, ['No open tasks in any project you are on.']);
+  assert.deepEqual(run({ member: true, tasks: [] }).lines, ['No open tasks in any project you are on. Every project: kosmos task list --every-project']);
   assert.deepEqual(run({ every: true, tasks: [{ ...row, notMember: true }, row] }, { every: true }).lines,
     ['web  #4  open  ada  Fix it  (not a member)', 'web  #4  open  ada  Fix it', '2 open tasks across 1 project.']);
   const old = run({ tasks: [row] }, { every: true });
@@ -404,6 +404,7 @@ test('kosmos#9477: on both CLIs --all omits a project the agent is not on, and -
     }
     const built = await run(['--every-project', '--built'], 'otto');
     assert.equal(built.code, 0, name + built.err);
+    assert.ok(built.lines.some((l) => l.startsWith(idOf(A, 'a-mara-ready')) && !l.includes('(not a member)')), name + built.lines.join('\n'));
     // Out of place it is refused, never dropped.
     for (const bad of [[A, '--every-project'], ['--all', '--built', '--every-project'], ['--mine', '--every-project']]) {
       const r = await run(bad, 'otto');

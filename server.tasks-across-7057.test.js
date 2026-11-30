@@ -193,3 +193,34 @@ test('quietDays refuses what is not 1 to 3650 whole days, and any group but open
   /* CONTROL: the edges themselves are taken. */
   for (const ok of ['1', '3650']) assert.equal((await call('/api/tasks?all=1&state=open&quietDays=' + ok, asBoard)).code, 200, ok);
 });
+
+/* kosmos#9477: the report's case. The board enforces its token, and the agent sends BOTH tokens, as an agent's commands do. */
+test('kosmos#9477: with the board token and an agent token, all=1 is that agent\'s projects, and every=1 marks the others', async (t) => {
+  withProjects(t);
+  const both = { ...asBoard, ...asAgent() };
+  const own = await call('/api/tasks?all=1&order=state&state=open', both);
+  assert.equal(own.json.member, true);
+  // The same rows its token alone reads: an id two records hold, only one of them listing it, is left out of both.
+  assert.deepEqual(said(own), said(await call('/api/tasks?all=1&order=state&state=open', asAgent())));
+  assert.ok(said(own).includes('old open') && !said(own).includes('not yours') && !said(own).includes('dup listing me'), String(said(own)));
+  const every = await call('/api/tasks?all=1&order=state&state=open&every=1', both);
+  const off = every.json.tasks.filter((x) => x.notMember === true).map((x) => x.sentence).sort();
+  assert.deepEqual(off, ['dup listing me', 'dup not listing me', 'not yours']);
+  assert.ok(said(every).includes('old open') && !said(every).includes('archived away'));
+  // The quiet list keeps and marks the same way.
+  const quiet = await call('/api/tasks?all=1&order=state&state=open&quietDays=7', both);
+  assert.ok(said(quiet).includes('old open') && !said(quiet).includes('not yours'), String(said(quiet)));
+  const quietEvery = await call('/api/tasks?all=1&order=state&state=open&quietDays=7&every=1', both);
+  assert.deepEqual(quietEvery.json.tasks.filter((x) => x.notMember === true).map((x) => x.sentence), ['not yours']);
+  // On its token alone, every=1 reads no further than its own projects, and says so.
+  const alone = await call('/api/tasks?all=1&order=state&state=open&every=1', asAgent());
+  assert.deepEqual(said(alone), said(own));
+  assert.equal(alone.json.every, true);
+  assert.equal(alone.json.member, true);
+  // A token that names nobody is refused beside the board token too, never given every project unmarked.
+  for (const q of ['', '&every=1']) {
+    const nobody = await call('/api/tasks?all=1&order=state&state=open' + q, { ...asBoard, 'x-kosmos-agent-token': 'ab'.repeat(32) });
+    assert.equal(nobody.code, 403, q + nobody.text.slice(0, 120));
+    assert.match(nobody.json.error, /could not tell which agent/);
+  }
+});

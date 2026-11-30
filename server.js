@@ -24801,7 +24801,7 @@ const server = http.createServer(async (req, res) => {
     let withArchived = null;
     let listOrder = false;   // #5705: `kosmos task list` asks for its rows grouped (open, built, held, done)
     let listOnly = null;     // #5705: and may keep one group (--state)
-    /* kosmos#7057 (feedback): `kosmos task list --all` reads every project at once (all=1), and `--stale` keeps the open
+    /* kosmos#7057 (feedback): `kosmos task list --all` reads many projects at once (all=1: an agent's own, or with every=1 all of them, kosmos#9477), and `--stale` keeps the open
        tasks with no activity for quietDays days. Both are the cheap list arm's; the Tasks view never sends them. */
     let allProjects = false;
     let quietRaw = null;
@@ -24885,6 +24885,12 @@ const server = http.createServer(async (req, res) => {
        (--every-project) keeps every project and marks the rows of those it is not on (notMember). The board token alone
        (a person) names nobody and is unchanged. */
     const listCaller = allProjects && listOrder && !mineCaller ? agentTokenCaller(req) : null;
+    /* An agent's token that names nobody is refused, as it is alone and for mine=1: with the board token beside it, it
+       would otherwise get every project unmarked (review 1). */
+    if (allProjects && listOrder && !mineCaller && !listCaller && req.headers['x-kosmos-agent-token']) {
+      sendJson(res, 403, { error: 'Kosmos could not tell which agent this token belongs to, so it cannot read its tasks' });
+      return;
+    }
     const listOn = listCaller ? (() => { const off = new Set(); const on = new Set();
       for (const x of everyProject || []) if (x && x.id) (tokenOnlyOnProject(x, listCaller) ? on : off).add(x.id);
       return new Set([...on].filter((id) => !off.has(id))); })() : null;
