@@ -46,6 +46,11 @@ function settle(n) { for (let i = 0; i < 160 && idle().length < n; i++) sleepMs(
 /* kosmos#9422 item 1 slice 2: a turn-end report this pane lost is told to the agent once, at its next prompt, as that
    turn's additionalContext (labelled as the start-of-session sentence is). Uses report-hook-turnend-7977's stub CLI. */
 const LOST = path.join(SB, 'kosmos-report-throttle', '_7.reportlost');
+/* Review 5: a mark is written only in a pane the board has taken a turn end from (an agent's, not the person's own
+   Claude in tmux). agent() makes this pane one the real way, with a turn end that lands; stranger() makes it none. */
+const SEEN = path.join(SB, 'kosmos-report-throttle', '_7.agentseen');
+function agent() { setup('0 unreached 0'); hook('Stop'); settle(1); assert.ok(fs.existsSync(SEEN), 'a landed turn end did not record the pane'); fs.rmSync(LOST, { force: true }); }
+function stranger() { fs.rmSync(SEEN, { force: true }); fs.rmSync(LOST, { force: true }); }
 const NOTICE = require('./engine/kosmos-report-hook').REPORT_OFF_NOTICE;
 function prompt() {
   const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: 's', cwd: '/w/a' }),
@@ -56,7 +61,7 @@ function prompt() {
 const told = (out) => { const l = out.split('\n').find((x) => x.includes('hookSpecificOutput')); return l ? JSON.parse(l).hookSpecificOutput : null; };
 
 test('a turn end lost twice is told to the agent at its next prompt, once, with the CLI\'s own words', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   setup('2 unsaved 0'); hook('Stop'); settle(2);
   assert.ok(fs.existsSync(LOST), 'no mark was left for the next prompt');
   const h = told(prompt());
@@ -70,27 +75,27 @@ test('a turn end lost twice is told to the agent at its next prompt, once, with 
 });
 
 test('CONTROL: a turn end that lands leaves no mark, and the next prompt tells nothing', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   setup('0 unreached 0'); hook('Stop'); settle(1);
   assert.equal(fs.existsSync(LOST), false);
   assert.equal(told(prompt()), null);
 });
 
 test('a deliberate keep ("did not overwrite") is not a loss: no mark', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   setup('2 waiting 0'); hook('Stop'); settle(1);
   assert.equal(fs.existsSync(LOST), false);
 });
 
 test('a board too busy to answer marks it at once (not retried), and the next prompt tells it', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   setup('1 busy 0'); hook('Stop'); settle(1);
   const h = told(prompt());
   assert.ok(h && /too busy/.test(h.additionalContext), JSON.stringify(h));
 });
 
 test('a later Stop clears an earlier lost one\'s mark', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   setup('2 unsaved 0'); hook('Stop'); settle(2);
   assert.ok(fs.existsSync(LOST), 'premise: a mark was left');
   setup('0 unreached 0'); hook('Stop'); settle(1);
@@ -102,6 +107,17 @@ test('a session with no TMUX_PANE (the person\'s own Claude) never gets a mark',
   fs.rmSync(nopane, { force: true });
   setup('2 unsaved 0'); hook('Stop', { TMUX_PANE: null }); settle(1);
   assert.equal(fs.existsSync(nopane), false);
+});
+
+test('review 5: a tmux pane the board never took a turn end from (the person\'s own Claude in tmux) gets no mark, even from a busy board', () => {
+  stranger();
+  setup('1 busy 0'); hook('Stop'); settle(1);
+  assert.ok(fs.existsSync(NOTE), 'premise: the loss was noted in the log');
+  assert.equal(fs.existsSync(LOST), false, 'a pane not known to be an agent\'s was marked');
+  assert.equal(told(prompt()), null);
+  stranger();
+  setup('2 unsaved 0'); hook('Stop'); settle(2);
+  assert.equal(fs.existsSync(LOST), false, 'nor after a retry');
 });
 
 test('a reason with quotes, backslashes, a tab and a cut multibyte character still gives one valid object, the sentence whole', () => {
@@ -116,7 +132,7 @@ test('a reason with quotes, backslashes, a tab and a cut multibyte character sti
 });
 
 test('a prompt that comes while the lost Stop is still sending stops its mark (the Stop is no longer the latest event)', () => {
-  fs.rmSync(LOST, { force: true });
+  agent();
   // The busy path notes straight after the first send (no retry, so no earlier token check): only the gate can stop it.
   setup('1 busy 2'); hook('Stop'); prompt(); settle(1); sleepMs(2500);
   assert.equal(fs.existsSync(LOST), false, 'a mark written after the next prompt looked would be told a turn late');
@@ -129,8 +145,10 @@ test('a new conversation (SessionStart startup) and SessionEnd clear a mark; a c
     setup('0 unreached 0');
     fs.mkdirSync(path.dirname(LOST), { recursive: true });
     fs.writeFileSync(LOST, 'idle not delivered: x');
+    fs.writeFileSync(SEEN, '');
     sess(event, source);
     assert.equal(fs.existsSync(LOST), kept, event + ' ' + source);
+    assert.equal(fs.existsSync(SEEN), kept, 'review 5: whose pane it is goes with the session too: ' + event + ' ' + source);
   }
   fs.rmSync(LOST, { force: true });
 });

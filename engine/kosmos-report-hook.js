@@ -675,7 +675,8 @@ async function main(io) {
   const evt = parseInput(o.input);
   const event = field(evt, 'hook_event_name');
   // kosmos#9422: a lost turn-end mark is the session's latest turn end only: a newer Stop (before it sends) and a session
-  // that starts or ends clear it, so it is never told after a newer report, nor to the next session on this key.
+  // that starts or ends clear it, so it is never told after a newer turn end, nor to the next session on this key.
+  // (The prompt's own working report goes out before the mark is read: "a later report" in the sentence means a turn end.)
   // compact and resume carry on the same conversation, so only startup and clear (or no source) clear it at SessionStart.
   if (event === 'Stop' || event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(lostMarkFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }

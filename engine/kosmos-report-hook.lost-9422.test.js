@@ -79,6 +79,30 @@ test('kosmos#9422: the supervisor\'s in-process idle (noRetry) leaves no mark: i
   assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), false);
 });
 
+test('kosmos#9422 review 5: an answer that was cut off leaves no mark (it may have recorded)', async () => {
+  const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+  const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
+  const cut = { ok: true, status: 200, text: async () => { throw abort; } };
+  await run('Stop', dir, [cut, cut]);
+  assert.ok(fs.existsSync(path.join(dir, 'turn-end-failures.log')), 'premise: the cut answer was noted');
+  assert.match(fs.readFileSync(path.join(dir, 'turn-end-failures.log'), 'utf8'), /unconfirmed/, 'premise: noted as a cut answer, not a loss');
+  assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), false);
+});
+
+test('kosmos#9422 review 5: SessionEnd clears a mark; a SessionStart that carries the conversation on (compact, resume) keeps it', async () => {
+  for (const [event, source, kept] of [['SessionEnd', null, false], ['SessionStart', 'startup', false], ['SessionStart', 'clear', false], ['SessionStart', 'compact', true], ['SessionStart', 'resume', true]]) {
+    const dir = fs.mkdtempSync(path.join(SANDBOX, 'thr-'));
+    await run('Stop', dir, [LOSS(), LOSS()]);
+    assert.ok(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), 'premise: a mark was left');
+    await hook.main({
+      input: JSON.stringify({ hook_event_name: event, session_id: 's', ...(source ? { source } : {}) }), env: ENV, uid: -1, url: 'http://127.0.0.1:1',
+      boardToken: BOARD, platform: 'win32', ppid: 4242, throttleDir: dir, now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {},
+      proveBoard: async () => true, fetchImpl: async () => reply('{"recorded":true}'),
+    });
+    assert.equal(fs.readdirSync(dir).some((f) => f.endsWith('.reportlost')), kept, event + ' ' + source);
+  }
+});
+
 test('kosmos#9422: the Mac hook and the Windows hook say the same sentence', () => {
   const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh'), 'utf8');
   const m = /"\$\(json_text "(Your last report to the board, at the end of a turn, did not reach it \()\$\{_lost:-no reason was given\}(\)\. [^"]*)"\)"/.exec(sh);
