@@ -17,3 +17,5 @@ runs (the line asks the holder to say so).
 holder that closed its own task that way is told about it.
 
 **Review 1 (opus, 6 WARNINGs, 5 NITs), taken:** only an open part makes the replacement the holder's; chains; a later replacement; a webhook's words left out; the routes and the tick pinned; the cases its titles claimed. Left: `repeatEnded` stays on a closed task (small, no secret); the part route reads the board before a 404.
+
+**Review 2 (2 WARNINGs, 4 NITs), taken:** a replacement the holder is not on is named by number only; both routes run with a real token (server.repeatclose-9514.test.js). Left: the bulk close is the screen's (no closer); told once of a replacement, not again when that one is replaced.

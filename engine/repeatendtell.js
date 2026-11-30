@@ -15,7 +15,8 @@
  *
  * Once: the task stores who it told and of which replacement (repeatEnded.told, [{ who, by }]), a board restart included.
  * A holder off the project is not spent: it is told if it is back within the three days.
- * A webhook's words are never put in the line (kosmos#1307): those tasks are named by number.
+ * Words the holder was never given stay out of the line: a replacement it has no open part of, and any webhook's task
+ * (kosmos#1307), are named by number.
  * The delivery loop is duepasttell.sweep's, with this module's items, words and mark.
  */
 const RECENT_DAYS = 3;
@@ -56,7 +57,7 @@ function owed(projects, now = Date.now()) {
           projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: wordsOf(t), again: before.length > 0,
           dueDate: e.at + '@' + who + '@' + (by ? by.number : ''),   // the delivery loop's key for this line
           endedAt: e.at, words: typeof e.words === 'string' ? e.words : '', by: typeof e.by === 'string' ? e.by : null,
-          replacedBy: by ? { n: by.number, sentence: wordsOf(by), mine: tasks.partsOf(by).some((x) => x && x.who === who && !x.closedAt), closed: tasks.progressOf(by).closed } : null,
+          replacedBy: by ? (() => { const mine = tasks.partsOf(by).some((x) => x && x.who === who && !x.closedAt); return { n: by.number, sentence: mine ? wordsOf(by) : '', mine, closed: tasks.progressOf(by).closed }; })() : null,
           holders: [who], members: Array.isArray(p.agents) ? p.agents.slice() : [],
         });
       }

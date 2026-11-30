@@ -76,7 +76,7 @@ test('a repeat that was replaced: the line names the task that replaced it, and 
     tasks.close(id, n, { replacedBy: m });
     const { sent } = run(id);
     assert.equal(sent.length, 1);
-    assert.match(sent[0].text, new RegExp('was closed, so it no longer repeats\\. Task #' + m + ', "Look at the new export", replaced it, and you are ' + (mine ? 'on it: go on there' : 'not on it')));
+    assert.match(sent[0].text, new RegExp('was closed, so it no longer repeats\\. Task #' + m + (mine ? ', "Look at the new export", replaced it, and you are on it: go on there' : ' replaced it, and you are not on it')));
     assert.match(sent[0].text, new RegExp('kosmos task message \\S+ ' + m + ' '));
   }
 });
@@ -143,7 +143,7 @@ test('a chain is followed to its last task, and only an OPEN part makes it the h
   tasks.close(id, n, { replacedBy: b, closedBy: ADA }); tasks.close(id, b, { replacedBy: c, closedBy: ADA });
   const { sent } = run(id);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, new RegExp('Task #' + c + ', "third", replaced it, and you are not on it'));
+  assert.match(sent[0].text, new RegExp('Task #' + c + ' replaced it, and you are not on it'));
 });
 
 test('a replacement that is closed too ends the watch', () => {
@@ -161,7 +161,7 @@ test('told that nothing replaced it, then something is named: told once more, an
   tasks.close(id, n, { replacedBy: b });
   const { sent } = run(id);
   assert.equal(sent.length, 1);
-  assert.match(sent[0].text, new RegExp('Something is named as replacing it now: task #' + b + ', "second", replaced it'));
+  assert.match(sent[0].text, new RegExp('Something is named as replacing it now: task #' + b + ' replaced it'));
   assert.equal(run(id).sent.length, 0);
 });
 
