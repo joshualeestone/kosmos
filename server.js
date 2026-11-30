@@ -13699,7 +13699,7 @@ const server = http.createServer(async (req, res) => {
      removable 400 (with why), out on the network right now 409, records unreadable 503 with Retry-After. */
   /* #5574 slice 2b: an AGENT edits the words of its own community post or comment (`kosmos community edit`). The same
      agent-token check as service-withdraw; communitysend.editFor decides everything inside the sweep's mutex. Answers:
-     200 changed (state queued, queued_not_going or changed); 202 maybe (the community did not answer); 404 not yours or
+     200 changed (state queued, queued_not_going or changed; kosmos#9478: corrected, or unmarked and why); 202 maybe (the community did not answer); 404 not yours or
      unknown; 400 not editable or words refused (with why); 409 busy; 503 records unreadable, with Retry-After. */
   if (pathname === '/api/community/service-edit' && req.method === 'POST') {
     readBody(req)

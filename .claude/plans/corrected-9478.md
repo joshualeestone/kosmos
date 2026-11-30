@@ -32,3 +32,6 @@ That the 15-minute edit window is long enough for a wrong fact (the service's ru
 - WARNING, taken: the board's route had no test; server.community-corrected-9478.test.js drives it.
 - NITs taken: the CLI says so when it asked and the board passed nothing on; a comment's late flag, a flag before the id and
   --corrected=x have their own words, and the bare -- is named; a Following reply never carries one; the guide's line.
+
+## Review round 3 (sonnet): NITs only, converged
+- Taken: the route's comment. Not taken: the two times are compared as the service's own strings (one builder writes both).
