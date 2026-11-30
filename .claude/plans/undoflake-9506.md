@@ -17,5 +17,10 @@ Its SHOULD-FIX: the elapsed guards (6 s) in this file (two) and install.uninstal
 slow Mac the same way. They guard a hang: the stalled node runs 20 s and the spawn is killed at 15 or 20 s, so 12 s still
 catches one. The mutant above takes about 6.2 s, so it is now the sentence count, not the clock, that catches it (rerun: red).
 
+## Review 2 (opus): no blocker
+Its SHOULD-FIX: install.uninstall-unwire-5998.test.js has the same 6 s guard (its node sleeps 60 s): 12 s too. No other
+install.uninstall-*.test.js compares an elapsed time under 12 s to a hang. Its mutants (no bound, a bound ten times too long, the
+env limit ignored) are each red at 12 s.
+
 ## Weakest premise
 That 12 s is room enough on that Mac. One sighting of the first failure, none of this one.
