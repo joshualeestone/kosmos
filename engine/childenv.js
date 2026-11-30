@@ -145,9 +145,9 @@ function readPersonEnvRegistry(src) {
         '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
       /* Its own environment is inherited, not narrowed to the list: without PSModulePath PowerShell cannot load
          ConvertTo-Json and every read failed on the Windows runner. It runs briefly and prints only registry rows. */
-      { encoding: 'utf8', timeout: personEnvReadMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+      { encoding: 'utf8', timeout: personEnvReadMs, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
         const took = Date.now() - t0;
-        if (err) { lastPersonEnvRead = { ok: false, took, why: err.killed ? 'timed out after ' + personEnvReadMs + ' ms' : String(err.code || err.message) }; return resolve(null); }
+        if (err) { lastPersonEnvRead = { ok: false, took, why: err.killed ? 'timed out after ' + personEnvReadMs + ' ms' : String(err.code || err.message) + ': ' + String(stderr || '').trim().split(/\r?\n/)[0].slice(0, 200) }; return resolve(null); }
         try { const v = JSON.parse(String(stdout || '').trim()); lastPersonEnvRead = { ok: true, took }; resolve(v); }
         catch { lastPersonEnvRead = { ok: false, took, why: 'its output was not JSON' }; resolve(null); }
       });
