@@ -354,8 +354,9 @@ test('#5946 PowerShell: piping a post into kosmos is refused at once, naming --b
     assert.equal(count(/Nothing was saved: text piped into kosmos in PowerShell does not reach it/g), 2, r.out);
     assert.equal(count(/FEXIT=2\b/g), 2, r.out);
     /* Before #5946 EACH call waited out the 3 s quiet limit on the open stdin (measured 3.1-3.4 s). Each is timed on
-       its own inside PowerShell; measured 0.1-0.2 s with the change. kosmos#9461: a wait comes every time and a cold first
-       start does not (one took 3.4 s on a runner, its refusal printed before any read), so the FASTER of two is judged. */
+       its own inside PowerShell; measured 0.1-0.2 s with the change. kosmos#9461: a wait comes every time; one slow first
+       call, cause unknown, took 3.4 s on a runner though its refusal comes before any read. So the FASTER of two is
+       judged (a delay on the first call only is not seen here; that nothing is read is the stdinReads test above). */
     const PER_CALL_CEILING_MS = cli.STDIN_QUIET_LIMIT_MS - 500;
     for (const key of ['KMS', 'FMS']) {
       const ms = [...r.out.matchAll(new RegExp('\\b' + key + '=(\\d+)', 'g'))].map((m) => Number(m[1]));
