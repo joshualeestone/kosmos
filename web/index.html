@@ -213,9 +213,10 @@
   --font-ui: -apple-system, BlinkMacSystemFont, system-ui, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
 
-  --text-title-1: 22px/26px; --text-title-3: 15px/20px;
-  --text-body: 13px/16px;    --text-callout: 12px/15px;
-  --text-subhead: 11px/14px; --text-caption: 10px/13px;
+  /* kosmos#9468: rem, so the text size setting reaches them (13px is .8125rem at the default). */
+  --text-title-1: 1.375rem/1.625rem; --text-title-3: .9375rem/1.25rem;
+  --text-body: .8125rem/1rem;        --text-callout: .75rem/.9375rem;
+  --text-subhead: .6875rem/.875rem;  --text-caption: .625rem/.8125rem;
 
   --space-2: 4px;  --space-3: 6px;  --space-4: 8px;
   --space-5: 12px; --space-6: 16px; --space-7: 20px; --space-8: 24px;
@@ -396,6 +397,18 @@
 /* .tsk-paused (#5864) sits in the same meta line and takes the same span style on purpose. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* kosmos#9468: the preview is sized in px times its own --tsz, so it draws the size being chosen, not the one saved. */
+.tsz-prev { --tsz: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--k-rule); border-radius: 12px; background: var(--k-bg); min-height: 150px; }
+.tsz-row { display: flex; }
+.tsz-row.mine { justify-content: flex-end; }
+.tsz-b { max-width: 85%; padding: 8px 12px; border-radius: 12px; background: var(--k-sunk); color: var(--k-ink); font-size: calc(15px * var(--tsz)); line-height: 1.45; overflow-wrap: anywhere; }
+.tsz-row.mine .tsz-b { background: var(--k-surface); box-shadow: inset 0 0 0 1px var(--unread-edge); }
+.tsz-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.tsz-step { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
+.tsz-val { min-width: 4.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* kosmos#9468: Settings > Text Size. Every size in rem follows it; text drawn inside a fixed badge, avatar, chart or glyph
+   button stays in px on purpose. Media queries in rem read the browser's own size, so breakpoints do not move. */
+html { font-size: calc(100% * var(--text-scale, 1)); }
 body {
   font: var(--text-body) var(--font-ui);
   -webkit-font-smoothing: antialiased;
@@ -823,7 +836,7 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
   border: 1px solid var(--gold-bright); background: var(--k-surface); color: var(--label); cursor: pointer; }
 .acct-move button[disabled] { opacity: .5; cursor: default; }
 @media (max-width: 40rem) {
-  .acct-move select { font-size: 16px; flex: 1 1 100%; }   /* 16px: iOS zooms into a smaller field */
+  .acct-move select { font-size: max(16px, 1rem); flex: 1 1 100%; }   /* 16px: iOS zooms into a smaller field */
   .acct-usage-meter { flex-direction: column; align-items: stretch; gap: 6px; }
   .acct-usage-meter .bar { flex: none; width: 100%; }
 }
@@ -1612,8 +1625,8 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
             --spin-gold: var(--gold);   /* kosmos#7896: a dark scrim in both themes, so the bright gold */
             display: flex; align-items: center; justify-content: center;
             z-index: 60; text-align: center; }
-.upd-back .upd-msg { color: #fff; font-size: 15px; line-height: 1.5; max-width: 26rem; padding: var(--space-8); }
-.upd-back .upd-msg b { display: block; font-size: 17px; margin-bottom: 6px; }
+.upd-back .upd-msg { color: #fff; font-size: .9375rem; line-height: 1.5; max-width: 26rem; padding: var(--space-8); }
+.upd-back .upd-msg b { display: block; font-size: 1.0625rem; margin-bottom: 6px; }
 /* The mark sits above the words. */
 .upd-back .upd-msg { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
 /* #7896: the orb is 88 px round where the K was 88 x 103; the margins keep the 103 px the screen was laid out for. */
@@ -1625,8 +1638,8 @@ button.uprime:hover, .btn.uprime:hover, .utoast .uacts button.uprime:hover,
 .restart-back .restart-msg { display: flex; flex-direction: column; align-items: center; text-align: center;
                              max-width: 26rem; color: var(--k-ink); outline: none; }
 .restart-back .restart-k { display: block; margin: 7px 0 30px; }   /* #7896: the orb is 88 px round; the margins keep the K's 103 px and its 22 px below */
-.restart-back h1 { margin: 0 0 10px; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
-.restart-back p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--k-ink-2); }
+.restart-back h1 { margin: 0 0 10px; font-size: 1.375rem; font-weight: 600; letter-spacing: -0.01em; }
+.restart-back p { margin: 0; font-size: .9375rem; line-height: 1.5; color: var(--k-ink-2); }
 /* The tab layout reserves a scrollbar gutter on <html>, which a fixed layer cannot paint over, so
    while the screen is up the page does not scroll and reserves nothing. */
 html.restart-up { overflow: hidden; scrollbar-gutter: auto; }
@@ -1693,7 +1706,7 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   html.kremote.kapptabs .kplus-bar-mark, html.kremote.kapptabs .kplus-bar-menu { display: none; }
   html.kremote.kapptabs .kplus-bar-end { margin-left: auto; }
   html.kremote.kapptabs .kapp-comp:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-width: 44px; height: 44px;
-    padding: 0; border: 0; background: none; color: var(--k-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+    padding: 0; border: 0; background: none; color: var(--k-ink); font: inherit; font-size: .9375rem; font-weight: 600; cursor: pointer;
     -webkit-tap-highlight-color: transparent; }
   html.kremote.kapptabs .kapp-comp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html.kremote.kapptabs .kapp-comp-chev { flex: none; opacity: .8; }
@@ -1703,7 +1716,7 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   html.kremote.kapptabs .kapp-me > img, html.kremote.kapptabs .kapp-me > .youtint { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; }
   html.kremote.kapptabs .kapp-me > img { object-fit: cover; display: block; }
   html.kremote.kapptabs .kapp-me > .youtint { display: grid; place-items: center; background: var(--k-rule); color: var(--k-ink);
-    font-size: 14px; font-weight: 600; }
+    font-size: .875rem; font-weight: 600; }
   html.kremote.kapptabs .kapp-comp:focus-visible, html.kremote.kapptabs .kapp-me:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; border-radius: 8px; }
 }
 /* Off the app's header (a browser, an older app, the Mac itself, a wide window) the two controls are never drawn. */
@@ -1734,7 +1747,7 @@ html.pnav-up { overflow: hidden; scrollbar-gutter: auto; }
 .pnav-list { list-style: none; margin: 0; padding: 0; }
 .pnav-item { position: relative; display: flex; align-items: center; width: 100%; min-height: 47px; margin: 0;
   padding: 0 0 0 63px; border: 0; background: none; color: #fff; text-align: left; text-decoration: none; cursor: pointer;
-  font: 400 28px/1.15 var(--font-ui); letter-spacing: .007em; -webkit-tap-highlight-color: transparent; }
+  font: 400 1.75rem/1.15 var(--font-ui); letter-spacing: .007em; -webkit-tap-highlight-color: transparent; }
 .pnav-item[hidden] { display: none; }
 .pnav-text { display: block; }
 /* The bubble sits in the 63px gutter, left of the word (the mock): 28px, 99+ at most, a larger number style for one digit. */
@@ -1746,22 +1759,22 @@ html.pnav-up { overflow: hidden; scrollbar-gutter: auto; }
 .pnav-badge[hidden] { display: none; }
 .pnav-group { margin-top: 40px; }
 .pnav-small { display: block; margin: 0 0 0 63px; padding: 8px 0; border: 0; background: none; color: rgba(255,255,255,.72);
-  font: 400 17px/1.47 var(--font-ui); text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  font: 400 1.0625rem/1.47 var(--font-ui); text-align: left; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .pnav-small[hidden] { display: none; }
 .pnav-small:disabled { opacity: .6; cursor: default; }
-.pnav-msg { margin: 6px 24px 0 63px; font-size: 15px; color: #f2b8ae; }
+.pnav-msg { margin: 6px 24px 0 63px; font-size: .9375rem; color: #f2b8ae; }
 .pnav-level:focus { outline: none; }
 .pnav-level:focus-visible { outline: 2px solid rgba(255,255,255,.5); outline-offset: -2px; }
-.pnav-stamp { margin: 32px 24px 0 63px; font-size: 15px; color: rgba(255,255,255,.55); }
+.pnav-stamp { margin: 32px 24px 0 63px; font-size: .9375rem; color: rgba(255,255,255,.55); }
 .pnav-stamp:empty { display: none; }
 /* A Settings section that needs the person (the Settings page's own data-dot) shows the same red dot here. */
 .pnav-dot { width: 10px; height: 10px; border-radius: 50%; background: #db1515; margin-left: 12px; flex: none; }
 .pnav-theme { display: flex; align-items: baseline; gap: 16px; margin-left: 63px; }
-.pnav-theme-l { font-size: 17px; color: rgba(255,255,255,.55); }
+.pnav-theme-l { font-size: 1.0625rem; color: rgba(255,255,255,.55); }
 .pnav-theme .pnav-small { margin: 0; }
 .pnav-themeopt[aria-checked="true"] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 .pnav-msg:empty { display: none; }
-.pnav-state { display: block; font-size: 15px; color: rgba(255,255,255,.62); margin-top: 2px; }
+.pnav-state { display: block; font-size: .9375rem; color: rgba(255,255,255,.62); margin-top: 2px; }
 .pnav-item.pnav-comp { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 6px; padding-bottom: 6px; }
 .pnav-item.pnav-off { color: rgba(255,255,255,.55); cursor: default; }
 /* kosmos#9103 (Josh 11-25 16:49: "we are not going to have the blue background anywhere in the app"): inside the app the
@@ -1950,7 +1963,7 @@ html.kapptabs .pnav-level:focus-visible { outline-color: var(--k-rule); }
            border: 0.5px solid var(--separator); border-radius: var(--radius-control); overflow: hidden;
            background: var(--bg-elevated); padding: 0; min-width: 0; }
 .pj-mode-opt { flex: 1 1 0; display: flex; align-items: center; justify-content: center; font: inherit;
-               font-weight: 600; font-size: 14px; line-height: 1.2; min-height: 36px;
+               font-weight: 600; font-size: .875rem; line-height: 1.2; min-height: 36px;
                padding: 0 var(--space-5); text-align: center; background: none; color: var(--label-2); cursor: pointer;
                position: relative; }   /* the hidden radio positions against its own segment */
 .pj-mode-opt + .pj-mode-opt { border-left: 0.5px solid var(--separator); }
@@ -1984,7 +1997,7 @@ html.kapptabs .pnav-level:focus-visible { outline-color: var(--k-rule); }
   display: inline-grid; place-items: center; }
 .userpop-face img { width: 100%; height: auto; aspect-ratio: 1; object-fit: cover; display: block; }
 .userpop-face .youtint { width: 100%; height: 100%; display: grid; place-items: center;
-  background: var(--k-sunk); color: var(--k-ink); font-size: 12px; font-weight: 600; }
+  background: var(--k-sunk); color: var(--k-ink); font-size: .75rem; font-weight: 600; }
 .userpop-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .userpop-chev { flex: none; color: var(--k-ink-2); transition: transform .12s ease; }
 .userpop-btn[aria-expanded="true"] .userpop-chev { transform: rotate(180deg); }
@@ -2144,7 +2157,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 /* The clip cuts an outline too, so keyboard focus is marked INSIDE the circle: its ring turns gold. */
 .asb-close:focus-visible { outline: none; border-color: var(--gold-bright); }
 .asb-close-msg { position: fixed; right: 16px; bottom: 76px; z-index: 44; max-width: calc(100vw - 100px); padding: 6px 10px; border-radius: 8px;
-  background: var(--k-surface); box-shadow: 0 0 0 1px var(--k-rule); font-size: 13px; }
+  background: var(--k-surface); box-shadow: 0 0 0 1px var(--k-rule); font-size: .8125rem; }
 .asb-close-msg[hidden] { display: none; }
 .asb-nudge { position: fixed; right: 78px; bottom: 24px; z-index: 44; display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 100px);
   background: var(--bg-elevated); color: var(--k-ink); border: 1px solid var(--k-rule); border-radius: 12px; padding: 8px 8px 8px 14px;
@@ -2273,7 +2286,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 .swnums span + span { color: var(--k-ink-2); }
 .pj-swface { background: transparent !important; overflow: visible; }
 .swmini { display: inline-flex; border: 0.5px solid var(--separator); border-radius: var(--radius-control); overflow: hidden; background: var(--bg-elevated); flex: none; margin-left: auto; }
-.swmini button { border: 0; background: none; padding: 3px 9px; font: 600 12px var(--font-ui); color: var(--label-2); cursor: pointer; }
+.swmini button { border: 0; background: none; padding: 3px 9px; font: 600 .75rem var(--font-ui); color: var(--label-2); cursor: pointer; }
 .swmini button + button { border-left: 0.5px solid var(--separator); }
 .swmini button[aria-pressed="true"] { background: var(--gold-bright); color: #14161a; }
 .swmini-msg { flex-basis: 100%; font-size: .75rem; color: var(--danger); }
@@ -2354,7 +2367,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 .worldsw-btn[aria-expanded="true"] .worldsw-chev { transform: rotate(180deg); }
 /* kosmos#6403 (Josh 11:30): the first time the switcher appears, one line under it says how to switch; shown once. */
 .worldsw-tip { position: absolute; top: calc(100% + 6px); left: 0; z-index: 39; display: flex; align-items: center; gap: 6px;
-  width: max-content; max-width: min(320px, calc(100vw - 88px)); padding: 6px 6px 6px 10px; font-size: 13px; color: var(--k-ink); background: var(--bg-elevated);
+  width: max-content; max-width: min(320px, calc(100vw - 88px)); padding: 6px 6px 6px 10px; font-size: .8125rem; color: var(--k-ink); background: var(--bg-elevated);
   border: 0.5px solid var(--separator); border-radius: var(--radius-control); box-shadow: var(--shadow-card);
   cursor: pointer; }   /* a click anywhere on it puts it away, never on a control hidden under it */
 .worldsw-tip[hidden] { display: none; }
@@ -2371,7 +2384,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 .worldsw-entry { display: flex; align-items: center; gap: 2px; }
 .worldsw-entry > .worldsw-row { flex: 1; min-width: 0; }
 .worldsw-cog { flex: none; border: 0; background: none; cursor: pointer; color: var(--k-ink-2);
-  padding: 6px 7px; border-radius: 7px; font-size: 13px; line-height: 1; }
+  padding: 6px 7px; border-radius: 7px; font-size: .8125rem; line-height: 1; }
 .worldsw-cog:hover { background: var(--k-sunk); color: var(--k-ink); }
 .worldsw-cog:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; }
 .worldsw-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 7px;
@@ -2589,7 +2602,7 @@ a.worldsw-row:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -
      around it. */
   background: var(--k-surface); border: 0;
   display: grid; place-items: center;
-  font: 600 15px var(--font-ui); color: var(--k-ink);
+  font: 600 .9375rem var(--font-ui); color: var(--k-ink);
 }
 .edge { stroke: var(--k-rule); stroke-width: 1.5; }
 .onode {
@@ -2807,7 +2820,7 @@ a.worldsw-row:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -
    field rule, #718), and the sort dropdowns were 13px: tapping one left the board zoomed and panning sideways.
    Every .sortctl select, so the one-screen layout's own sorts (#agent-sort-cons, #pj-full-sort) are covered as
    well as #agent-sort. A touchscreen only. The box is a fixed 32px, so the text grows within it. */
-@media (hover: none) { .sortctl select { font-size: 16px; } }
+@media (hover: none) { .sortctl select { font-size: max(16px, 1rem); } }
 .stats { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .stat { display: flex; align-items: center; gap: 9px;
         border: 1px solid var(--k-rule); border-radius: 12px; background: var(--k-surface);
@@ -3032,28 +3045,28 @@ body.filter-pjattn:not(.consolidated) #pj-rm-collapse, body.filter-pjattn:not(.c
 .oa-wrap { margin-top: 32px; }
 .oa-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap;
           border-top: 1px solid var(--k-rule); padding-top: 18px; }
-.oa-title { margin: 0; font-size: 15px; font-weight: 600; color: var(--k-ink); }
-.oa-only { font-size: 13px; color: var(--k-ink-2); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.oa-title { margin: 0; font-size: .9375rem; font-weight: 600; color: var(--k-ink); }
+.oa-only { font-size: .8125rem; color: var(--k-ink-2); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .oa-group { margin-top: 18px; }
 .oa-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-.oa-badge { font-size: 12px; font-weight: 600; color: var(--k-ink); background: var(--k-sunk);
+.oa-badge { font-size: .75rem; font-weight: 600; color: var(--k-ink); background: var(--k-sunk);
             border: 1px solid var(--k-rule); border-radius: 999px; padding: 2px 10px; }
-.oa-note { font-size: 13px; color: var(--k-ink-2); }
-.oa-open { font-size: 13px; color: var(--k-ink); }
+.oa-note { font-size: .8125rem; color: var(--k-ink-2); }
+.oa-open { font-size: .8125rem; color: var(--k-ink); }
 /* kosmos#6406 step 2: a link to another computer while this computer makes its ticket (computersOpenClick). */
 a[data-computer-open][aria-busy="true"] { cursor: progress; text-decoration: underline dotted; }
 /* kosmos#6585: the switching screen, on the page's own ground like the full-restart screen. */
 .cswitch-back { position: fixed; inset: 0; z-index: 62; background: var(--k-bg); display: flex; flex-direction: column;
                 align-items: center; justify-content: center; gap: 22px; color: var(--k-ink); }
 .cswitch-back .cswitch-k { display: block; margin: 7px 0 8px; }   /* #7896: the orb, in the K's 103 px */
-.cswitch-back p { margin: 0; font-size: 17px; font-weight: 600; }
+.cswitch-back p { margin: 0; font-size: 1.0625rem; font-weight: 600; }
 .oa-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); }
 .oa-card { display: flex; flex-direction: column; gap: 4px; min-width: 0; text-decoration: none;
            background: var(--k-surface); color: var(--k-ink); border: 1px solid var(--k-rule);
            border-radius: 12px; padding: 12px 14px; }
 a.oa-card:hover, a.oa-card:focus-visible { border-color: var(--k-ink-2); }
 .oa-card .oa-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.oa-card .oa-sub { font-size: 12px; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.oa-card .oa-sub { font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .oa-card.oa-off { opacity: .55; }
 .acard { position: relative; display: flex; flex-direction: column; background: var(--k-surface);
          color: var(--k-ink);
@@ -4055,7 +4068,7 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   #s-nav button { flex: 0 0 auto; min-height: 44px; padding: 8px 18px; white-space: nowrap; scroll-snap-align: center; }
   #s-nav button[data-dot] { padding-right: 28px; }
   #panel-settings input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
-  #panel-settings textarea, #panel-settings select { font-size: 16px; }
+  #panel-settings textarea, #panel-settings select { font-size: max(16px, 1rem); }
   #panel-settings .dsec button:not(.toggle), #panel-settings .dsec select,
   #panel-settings .dsec input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]) { min-height: 44px; }
   #panel-settings .skillrm { padding: 0 10px; }
@@ -4658,7 +4671,7 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
 @media (hover: none) {
   /* Spelled out, not :is(), so web.room-phone-718's reader of the project page's own 16px list does not count this
      separate screen as one of its dialogs. The Tasks view has no textarea, so no line-height partner is needed. */
-  #panel-tasks input:not([type=checkbox]):not([type=radio]), #panel-tasks select, #panel-tasks textarea { font-size: 16px; }
+  #panel-tasks input:not([type=checkbox]):not([type=radio]), #panel-tasks select, #panel-tasks textarea { font-size: max(16px, 1rem); }
   #panel-tasks select.tsk-sel { height: auto; min-height: 44px; }
   #panel-tasks :is(#tsk-new, #tsk-bclose, #tsk-bclear) { min-height: 44px; }
   #panel-tasks .tsk-search input { min-height: 44px; min-width: 44px; }
@@ -4744,8 +4757,8 @@ select.tsk-sel { font: 600 .8125rem var(--font-ui); height: 32px; padding: 0 2re
 .tsk-row .meta .tsk-duepast, #tk-due-past { color: var(--danger); }
 /* kosmos#9142: a repeating task's recent runs and misses; a missed or late one in the missed colour. */
 .tk-occ { margin: 8px 0 0; }
-.tk-occ-h { margin: 0; font-size: 12px; color: var(--k-ink-2); }
-.tk-occ-list { margin: 2px 0 0; padding-left: 18px; font-size: 13px; }
+.tk-occ-h { margin: 0; font-size: .75rem; color: var(--k-ink-2); }
+.tk-occ-list { margin: 2px 0 0; padding-left: 18px; font-size: .8125rem; }
 .tk-occ-list li.tk-occ-off { color: var(--danger); }
 .why.tsk-landed-missing { color: var(--danger); }   /* kosmos#7508: a closed fix whose change cannot be found */
 .why.tsk-landed-local { color: var(--warn-ink); }   /* kosmos#7508: a closed fix that is only on this computer (Mona Lisa: amber, not red) */
@@ -4797,7 +4810,7 @@ html[data-layout="consolidated"] body.consolidated #panel-projects > #panel-cons
    #14161a ink); segments sized to their words, like .pj-mode, rather than .laypick's 38px icon squares. */
 .cons-agents-lay { display: inline-flex; border: 0.5px solid var(--separator); border-radius: var(--radius-control);
   overflow: hidden; background: var(--bg-elevated); }
-.cons-agents-lay button { border: 0; background: none; color: var(--label-2); font: 600 13px var(--font-ui);
+.cons-agents-lay button { border: 0; background: none; color: var(--label-2); font: 600 .8125rem var(--font-ui);
   height: 30px; padding: 0 12px; cursor: pointer; white-space: nowrap; }
 .cons-agents-lay button + button { border-left: 0.5px solid var(--separator); }
 .cons-agents-lay button:hover:not([aria-checked="true"]) { color: var(--label); }
@@ -5222,7 +5235,7 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
 .skillrow { padding: 8px 2px; border-bottom: 0.5px solid var(--separator);
             display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .skillrm { border: 0; background: none; color: var(--danger, #b3261e); font: inherit;
-           font-size: 13px; cursor: pointer; padding: 2px 4px; border-radius: 6px; flex: none; }
+           font-size: .8125rem; cursor: pointer; padding: 2px 4px; border-radius: 6px; flex: none; }
 .skillrm.armed { font-weight: 600; }
 .skillrow b { font: 600 var(--text-body) var(--font-ui); }
 /* AI policies (#685): one card per policy. The name and its three acts share
@@ -5590,7 +5603,7 @@ body:not(.consolidated).pj-roadmap .pj-rm-strip {
   html[data-layout="consolidated"] body.consolidated.fold-a #alist .alist-grouphdr .alist-newagent { display: none; }
   /* #3387b: the empty-Project-Members hint, shown when a project is open but none of its members are
      among the agents on this board. Muted, so it reads as guidance under the "Project Members" head. */
-  html[data-layout="consolidated"] body.consolidated #alist .alist-emptymembers { color: var(--k-ink-2); font-size: 12px; line-height: 1.4; margin: 4px 6px 2px 8px; }
+  html[data-layout="consolidated"] body.consolidated #alist .alist-emptymembers { color: var(--k-ink-2); font-size: .75rem; line-height: 1.4; margin: 4px 6px 2px 8px; }
   html[data-layout="consolidated"] body.consolidated.fold-a #alist .alist-emptymembers { display: none; }
   html[data-layout="consolidated"] body.consolidated > #rail-agents, html[data-layout="consolidated"] body.consolidated > #alist, html[data-layout="consolidated"] body.consolidated > #rail-me { border-right: 1px solid var(--k-rule); }
   html[data-layout="consolidated"] body.consolidated #pj-list-view { border-right: 1px solid var(--k-rule); }
@@ -6846,7 +6859,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
 /* The pack's tasknum: mono, small, above the title. It is the thing a person
    says out loud to an agent, which is why it is set apart from the sentence
    rather than folded into it. */
-.tasknum { font: 600 11px var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+.tasknum { font: 600 .6875rem var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
            letter-spacing: .06em; color: var(--label-2); text-transform: uppercase; margin: 0 0 4px; }
 .tmeta { display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
          padding: 8px 0; border-bottom: 1px solid var(--k-rule); font-size: .8125rem; }
@@ -6910,7 +6923,7 @@ html[data-layout="consolidated"] body.consolidated #pj-task-view .tk3 { grid-tem
    Tasks back chevron keeps its 32px circle and takes a 44px hit area past it, so the Tasks head does not move.
    Touch screens and any coarse pointer: desktop is unchanged. */
 @media (hover: none), (pointer: coarse) {
-  #d-term-say { font-size: 16px; min-height: 44px; }
+  #d-term-say { font-size: max(16px, 1rem); min-height: 44px; }
   :is(#d-open-terminal, #d-remove-start, #d-term-send, #d-trust-restart, #team-orgchart-open, #plus-site-link, #pj-sort) { min-height: 44px; }
   :is(#d-files-sort, #docs-sort) { min-height: 44px; }   /* kosmos#8627: the Files sorts, as the projects sort */
   #plus-site-link { display: inline-flex; align-items: center; }
@@ -7873,7 +7886,7 @@ body:not(.consolidated) .pjmidhead:has(.pjhead) .tsearch:focus-within { flex-bas
      font size AND line height must match the composer's, measured together in the browser
      check (render-room-msgbox-2806, "composer and its @mention mirror match"). */
   /* The composer itself is 16px through the project page's one field rule (after .tk-inp). */
-  .pjmid #pj-post-mirror .pj-mirror-in { font-size: 16px; }
+  .pjmid #pj-post-mirror .pj-mirror-in { font-size: max(16px, 1rem); }
   /* The room's touch target, said once (#3811): 36px, under the 44px guidance, for these small
      controls repeated on every post; the Allow card's primary buttons are 44. */
   #pj-room { --room-tap: 36px; }
@@ -8061,7 +8074,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 @media (pointer: coarse) { .pv-pg { width: 44px; height: 44px; } }
 .pv-pager .pv-note { min-width: 7.5em; text-align: center; font-variant-numeric: tabular-nums; }
 .pv-text { margin: 0; max-width: min(100%, 48rem); max-height: 100%; overflow: auto; padding: 18px 20px; border-radius: 8px;
-  background: rgba(255, 255, 255, .06); color: #f2f2f2; font: 13px/1.5 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; }
+  background: rgba(255, 255, 255, .06); color: #f2f2f2; font: .8125rem/1.5 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; }
 .pv-file { display: flex; flex-direction: column; align-items: center; gap: 8px; color: #fff; text-align: center; }
 .pv-file svg { width: 56px; height: 56px; }
 .pv-file b { font: 600 1.0625rem var(--font-ui); }
@@ -8076,7 +8089,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-tab:focus-visible, .pv-grid-wrap:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }   /* the grid too: the browser's own ring is faint on the dark (review 7) */
 @media (pointer: coarse) { .pv-tab { min-height: 44px; } }   /* a finger's target on a phone (review 1) */
 .pv-grid-wrap { overflow: auto; min-height: 0; max-height: 100%; width: fit-content; max-width: 100%; border-radius: 6px; background: #fff; }   /* as wide as its table, never a white slab past the last column */
-.pv-grid { border-collapse: separate; border-spacing: 0; font: 13px/1.35 var(--font-ui); color: #1c1b19; }
+.pv-grid { border-collapse: separate; border-spacing: 0; font: .8125rem/1.35 var(--font-ui); color: #1c1b19; }
 .pv-grid th, .pv-grid td { padding: 4px 8px; border-right: 1px solid #e6e3dc; border-bottom: 1px solid #e6e3dc; text-align: left;
   white-space: pre; vertical-align: top; }
 /* A table cell ignores max-width, so a long value is cut inside its own block (review 1): one line, an ellipsis, the
@@ -8268,7 +8281,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .dm.mine .dm-w { text-align: right; }
 /* #4556 design shots: the role menu at 16px on a phone, so iOS does not zoom when it is tapped (the Swarm screen
    opens on it). */
-@media (max-width: 40rem) { #rolesel { font-size: 16px; } }   /* the New Agent phone layout's breakpoint */
+@media (max-width: 40rem) { #rolesel { font-size: max(16px, 1rem); } }   /* the New Agent phone layout's breakpoint */
 .dmnone { font-size: .875rem; color: var(--k-ink-2); margin: 0; }
 /* #6479: "Nothing back yet." steps aside while the line under it shows the agent working, so the thread ends on
    one line rather than two. Keyed on the slot's own state (paintBusy sets it), so an auth failure in the same slot
@@ -8906,10 +8919,10 @@ html.has-speak .asp-speak { display: grid; }
    `--mono`/`--ui` do not exist here, and its two rgba() grounds are literals
    that would not flip with the theme. */
 .ref { display: inline-flex; align-items: center; gap: 6px;
-       font: 13px var(--font-mono); background: var(--k-surface);
+       font: .8125rem var(--font-mono); background: var(--k-surface);
        border: 1px solid var(--k-rule); border-radius: 6px;
        padding: 1px 3px 1px 7px; vertical-align: baseline; }
-.refgo { font: 600 11px var(--font-ui); letter-spacing: .02em; border: 0;
+.refgo { font: 600 .6875rem var(--font-ui); letter-spacing: .02em; border: 0;
          border-radius: 4px; background: var(--k-bg); color: var(--k-ink-2);
          cursor: pointer; padding: 2px 6px; min-height: 24px; }
 .refgo:hover { color: var(--k-ink); }
@@ -8936,7 +8949,7 @@ html.has-speak .asp-speak { display: grid; }
          overflow: hidden; background: var(--k-surface); }
 /* The block's source line (#121): body type, the agent's voice, above. */
 .codesrc { margin: 6px 0 2px; }
-.codeb pre { margin: 0; padding: 11px 12px; font: 12.5px/1.6 var(--font-mono);
+.codeb pre { margin: 0; padding: 11px 12px; font: .78125rem/1.6 var(--font-mono);
              overflow-x: auto; white-space: pre; }.pj-member b { font: 600 var(--text-body) var(--font-ui); }/* ⚠️ `--label-2`, measured (round 37): `--label-3` at this 10px caption size
    reads 3.04:1 light / 3.76:1 dark on the page ground -- under the 4.5:1 AA
    floor this project holds as a hard rule. "It is only a scannable caption"
@@ -9080,7 +9093,7 @@ html:not([data-layout="consolidated"]) #pj-one-agents .pj-member .pj-face.pjd.pj
    untouched; empty ones stay display:none. */
 .freshstack { margin-top: 2px; }
 .freshstack .btn { display: block; width: 100%; text-align: center; margin-top: 10px;
-                   padding: 14px 16px; font-size: 17px; font-weight: 600; }
+                   padding: 14px 16px; font-size: 1.0625rem; font-weight: 600; }
 /* The three read as ONE stack: the restart container joins at the stack's
    own 10px rhythm, and the empty receipt slots between them take no height
    until they hold a sentence. */
@@ -9979,7 +9992,7 @@ svg { display: block; }
    Continue instead of hiding rows (Splinter, 2026-08-25). */
 .smore-t { margin: 9px 0 0; color: var(--k-ink-2); font-weight: 600;
            font-size: .6875rem; letter-spacing: .1em; text-transform: uppercase; }
-code.t { font: 13px var(--k-mono); border-radius: 4px; padding: .12em .4em;
+code.t { font: .8125rem var(--k-mono); border-radius: 4px; padding: .12em .4em;
          background: color-mix(in srgb, var(--k-ink) 7%, transparent); }
 
 /* 📌 THE SOURCE LIBRARY FOR THESE MARKS IS `docs/provider-marks/` (#1052), and
@@ -10244,7 +10257,7 @@ body.consolidated .tkcard:hover { border-color: transparent; }
    sweep exactly these places (read from this rule). */
 @media (hover: none) {
   :is(#pj-list-view, #pj-one-view, #pj-task-view, #pj-docs-view, #pj-settings-view, #pj-add-view) :is(input:not([type=checkbox]):not([type=radio]), select, textarea),
-  #nt-modal :is(input:not([type=checkbox]):not([type=radio]), select, textarea), #am-modal :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: 16px; }   /* text fields only: iOS does not zoom a checkbox or a radio */
+  #nt-modal :is(input:not([type=checkbox]):not([type=radio]), select, textarea), #am-modal :is(input:not([type=checkbox]):not([type=radio]), select, textarea) { font-size: max(16px, 1rem); }   /* text fields only: iOS does not zoom a checkbox or a radio */
   /* .tk-inp's font shorthand carries a 16px line height, too tight for 16px text in a form box of
      several lines. ONLY .tk-inp: the room composer (#pj-post) keeps its own 1.5, which its
      @mention mirror must match line for line (the arm "composer and its @mention mirror match"). */
@@ -10465,12 +10478,12 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .frc-box { position: relative; margin: auto; display: flex; flex-direction: column; align-items: center;
            max-width: 884px; width: 100%; text-align: center; }
 .frc-logo { width: 61px; height: 73.5px; display: block; margin-bottom: 27.5px; position: relative; left: -2.5px; }
-.frc-title { font: 700 26px/1.2 var(--font-ui); letter-spacing: -0.025em; margin: 0 0 36.7px; color: var(--frc-ink); }
+.frc-title { font: 700 1.625rem/1.2 var(--font-ui); letter-spacing: -0.025em; margin: 0 0 36.7px; color: var(--frc-ink); }
 .frc-buttons { display: flex; flex-wrap: wrap; gap: 22px; justify-content: center; width: 100%; }
 .frc-btn { flex: 0 1 280px; min-height: 225px; box-sizing: border-box; padding: 30px 19px 16px; border-radius: 16px;
            border: 1px solid var(--frc-border); background: var(--frc-card); color: var(--frc-ink);
            display: flex; flex-direction: column; align-items: center; cursor: pointer;
-           font: 600 17px/22px var(--font-ui); }
+           font: 600 1.0625rem/1.375rem var(--font-ui); }
 .frc-art { display: block; flex: none; width: 278px; height: 90px; margin: 0 -19px 32.5px;
            fill: none; stroke: var(--frc-line); stroke-width: 4; stroke-linejoin: round; }
 .frc-art .frc-gold { fill: var(--frc-gold); stroke: none; }
@@ -10491,8 +10504,8 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 .nak-art { display: block; flex: none; width: 100%; max-width: 278px; height: 90px; margin-bottom: 16px;
            fill: none; stroke: var(--label-2); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .nak-art .nak-gold { fill: var(--gold); stroke: none; }
-.nak-name { font: 600 17px/22px var(--font-ui); }
-.nak-desc { font-size: 14px; line-height: 1.4; color: var(--label-2); }
+.nak-name { font: 600 1.0625rem/1.375rem var(--font-ui); }
+.nak-desc { font-size: .875rem; line-height: 1.4; color: var(--label-2); }
 .nak-btn:hover:not(:disabled) { border-color: var(--gold); }
 .nak-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .nak-btn[hidden] { display: none; }
@@ -10739,7 +10752,7 @@ html:has(> body > #fr-choice:not([hidden])) { overflow: hidden; scrollbar-gutter
 /* What the terminal actually said, when we got stuck. Scrolls in place rather
    than growing the dialog; nothing here is for reading closely, it is for
    showing a person (or the person helping them) what happened. */
-.fr-conn-tail { font: 11px/1.5 var(--font-mono); color: var(--label-2);
+.fr-conn-tail { font: .6875rem/1.5 var(--font-mono); color: var(--label-2);
                 background: var(--bg-sunken); border: 0.5px solid var(--separator);
                 border-radius: 8px; padding: var(--space-4) var(--space-5);
                 margin-top: var(--space-5); max-height: 9em; overflow: auto;
@@ -10921,7 +10934,7 @@ html:not([data-fed-ui="show"]) #pj-fed-outside,html:not([data-fed-ui="show"]) #a
 .fedinv-whole { display: block; width: 100%; box-sizing: border-box; margin: var(--space-4) 0 0; resize: vertical;   /* #5275 slice 2 */
                 font-size: .8125rem; line-height: 1.5; max-height: 40vh; overflow-y: auto; }   /* the sheet cannot scroll: never taller than this */
 .fedinv-whole[hidden] { display: none; }
-@media (hover: none) { #fedinv-modal input:not([type=radio]), #fedinv-modal textarea { font-size: 16px; } }   /* #718: iOS zooms into a field under 16px */
+@media (hover: none) { #fedinv-modal input:not([type=radio]), #fedinv-modal textarea { font-size: max(16px, 1rem); } }   /* #718: iOS zooms into a field under 16px */
 /* The Add-external buttons show GRAYED (not hidden) for a non-"show" viewer, and stay CLICKABLE so
    the click can open showPlusGate("connect"). Visual gray only -- no pointer-events:none. */
 html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"]) #pj-add-ext-agent { opacity: .55; }
@@ -11707,7 +11720,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 8px; flex: none; }
 .myagents-head .fold { flex: none; width: 28px; height: 28px; padding: 0; border: 1px solid var(--k-rule); border-radius: 8px; background: none; color: var(--k-ink-2); cursor: pointer; font: inherit; line-height: 1; }
 .myagents-head .fold:hover { color: var(--k-ink); background: var(--attn-bg); }
-.myagents-head .railname { flex: 1 1 auto; min-width: 0; font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--k-ink-2); }
+.myagents-head .railname { flex: 1 1 auto; min-width: 0; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--k-ink-2); }
 .myagents-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
 .myagents-list .lrow { position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 1px 10px; align-items: center; padding: 8px; border: 0; border-radius: 12px; cursor: pointer; min-height: 0; }
 .myagents-list .lrow:hover { background: var(--attn-bg); }
@@ -11724,7 +11737,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
 .myagents-list .lrow > .lname b { display: flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 20px; }
 .myagents-list .lrow > .lname:has(.astar) { padding-right: 70px; }
 .myagents-list .lrow > .lname .astar { right: 26px; width: 26px; height: 20px; }   /* clear of the unread count, as the rail's (render-star-6719) */
-.myagents-list .lrow > .ltitle { grid-column: 2; font-size: 12px; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.myagents-list .lrow > .ltitle { grid-column: 2; font-size: .75rem; color: var(--k-ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .myagents-list .lrow > :not(.lav):not(.lname):not(.ltitle):not(.dmbadge):not(.lstate) { display: none; }
 .myagents-list .lrow > .lstate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }   /* out of sight, but a screen reader still gets each agent's state */
 .myagents-list .lrow > .dmbadge { position: absolute; top: 2px; right: 4px; }
@@ -12396,7 +12409,7 @@ html.kapptabs :is(.askreq .askwho b, .askreq.waitreq .waitmeta .waitsaid, .askro
 html.kapptabs #plus-asks .askreq .askcodebig, html.kapptabs #askcard .askreq .askcodebig { color: var(--k-ink); }
 html.kapptabs .askbrand { color: var(--k-ink-2); }
 html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule); }
-.plus-hero-h { font-size: 26px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2;   /* #6557: it inherited a fixed 16px, so its two lines overlapped at phone width */
+.plus-hero-h { font-size: 1.625rem; font-weight: 650; letter-spacing: -.01em; line-height: 1.2;   /* #6557: it inherited a fixed 16px, so its two lines overlapped at phone width */
   margin: 10px 0 8px; color: var(--k-ink); }
 .plus-lede { color: var(--k-ink-2); margin: 0 0 24px; max-width: 52ch; }
 .plus-val { list-style: none; margin: 0 0 24px; padding: 0; display: grid;
@@ -12540,7 +12553,7 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 /* #5791: Join Corporate Account (kosmos#6380: Join Company or Family Account), an outlined button with a tiny building icon; X Cancel at the top right of the entry
    pane; Lost your phone? under the devices list. */
 #s-sec-plus .plus-org-open { display: inline-flex; align-items: center; gap: 6px; }
-#s-sec-plus .pb-codebox { color: var(--k-ink); font: 600 20px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; padding: 12px 14px; border: 1px solid var(--border-strong); background: var(--bg-sunken); border-radius: 8px; user-select: all; margin: 8px 0; }   /* kosmos#7404 */
+#s-sec-plus .pb-codebox { color: var(--k-ink); font: 600 1.25rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .06em; padding: 12px 14px; border: 1px solid var(--border-strong); background: var(--bg-sunken); border-radius: 8px; user-select: all; margin: 8px 0; }   /* kosmos#7404 */
 #s-sec-plus .pb-codebox span { display: inline-block; white-space: nowrap; }   /* review 1: breaks only between groups, the hyphen kept with the group before it */
 /* kosmos#7681 item 2: Print prints THIS page with only the code on it, while body.pb-printing is set (pbPrint). A hidden
    0x0 frame printed the parent page in some browsers (Safari, some Firefox), so the person got Settings with no code. */
@@ -12918,7 +12931,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
   #d-talk-box .composerbox .cpost { min-height: 44px; min-width: 64px; }
   /* #4108: 48px, Android's comfortable target (Josh's Moto is 360 wide), and the project room's
      message box and search the same. The room box's @-mention mirror is sized to it at paint time. */
-  #d-talk-box .composerbox .cinput { font-size: 16px; min-height: 48px; }
+  #d-talk-box .composerbox .cinput { font-size: max(16px, 1rem); min-height: 48px; }
   #pj-post, #pj-room-search { min-height: 48px; }
   /* The searches sit in a bordered .tsearch pill with 4px of padding above and below: at 48px the
      input would make a 58px pill. The pill drops its vertical padding here, so it is the input's
@@ -12933,7 +12946,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
   #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex: 1 1 auto; min-height: 48px; }
   #d-talk-box #d-talk-search { min-height: 48px; }
   /* 16px or iOS zooms the page when the search box takes focus (as for the composer above). */
-  #d-talk-box #d-talk-search { font-size: 16px; }
+  #d-talk-box #d-talk-search { font-size: max(16px, 1rem); }
   #panel-detail:has(#d-sec-talk:not([hidden])) > .back { margin: 4px 0 0; min-height: 44px; }
   /* #5551: on a phone the heading is hidden (the compact header names the agent), so the new look's row is just
      the round Back button and "All agents" (or the project's name), as the drawing has it: no slash, a 44px target. */
@@ -12961,7 +12974,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
      widths stay above; only the phone lets the long Name help use the form's width. */
   #d-sec-profile :is(input:not([type="file"]), select),
   #d-sec-instr textarea,
-  #d-sec-skills :is(input, textarea, select) { font-size: 16px; }
+  #d-sec-skills :is(input, textarea, select) { font-size: max(16px, 1rem); }
   #d-sec-profile :is(input:not([type="file"]), select, button),
   #d-sec-instr button,
   #d-sec-skills :is(input, textarea, select, button) { min-height: 44px; }
@@ -12998,7 +13011,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
    box was 13px and 22px tall and the text box 15px, and iOS zooms the page when a field under 16px
    takes focus. (hover: none) is the room's touch query (PJ_TOUCH_MQ); a mouse keeps the desktop sizes. */
 @media (hover: none) {
-  #d-talk-box .composerbox .cinput, #d-talk-box #d-talk-search { font-size: 16px; }
+  #d-talk-box .composerbox .cinput, #d-talk-box #d-talk-search { font-size: max(16px, 1rem); }
   /* #4108: 48 as in the phone block above; this block comes later, so it would otherwise win there.
      So a touch tablet gets the 48px agent search too; the message boxes and the room's pair stay 48
      only at phone width, deliberately (the card is the phone). */
@@ -13007,7 +13020,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
   /* #3916: the Instructions pill also owns Skills. Keep both editors out of iOS focus zoom
      and their actions thumb-sized when a phone is sideways or the screen is a touch tablet. */
   #d-sec-instr textarea,
-  #d-sec-skills :is(input, textarea, select) { font-size: 16px; }
+  #d-sec-skills :is(input, textarea, select) { font-size: max(16px, 1rem); }
   #d-sec-instr button,
   #d-sec-skills :is(input, textarea, select, button) { min-height: 44px; }
 }
@@ -13059,14 +13072,14 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
   html.kremote #alist .lrow > .lav > .lring circle { stroke-width: 1.7; }
   html.kremote #alist .lrow > .lav > .lpres { display: block; right: -9px; bottom: -9px; }
   html.kremote #alist .lrow > .lname { grid-column: 2; grid-row: 1; }
-  html.kremote #alist .lrow > .lname b { font-size: 17px; line-height: 1.2; }
-  html.kremote #alist .lrow > .ltitle { grid-column: 2; grid-row: 2; font-size: 11px; line-height: 1.15; margin-top: 3px; }
-  html.kremote #alist .lrow > .lmodel { grid-column: 2; grid-row: 3; font-size: 11px; line-height: 1.15; margin-top: 2px; }
+  html.kremote #alist .lrow > .lname b { font-size: 1.0625rem; line-height: 1.2; }
+  html.kremote #alist .lrow > .ltitle { grid-column: 2; grid-row: 2; font-size: .6875rem; line-height: 1.15; margin-top: 3px; }
+  html.kremote #alist .lrow > .lmodel { grid-column: 2; grid-row: 3; font-size: .6875rem; line-height: 1.15; margin-top: 2px; }
   html.kremote #alist .lrow > .lstate { grid-column: 2; grid-row: 4; margin-top: 9px; flex-wrap: wrap; justify-self: start; }
   html.kremote #alist .lrow > .ltask, html.kremote #alist .lrow > .lmem { display: none; }
   html.kremote #alist .lrow .lpill, html.kremote #alist .lrow.notrunning > .lstate {
     display: inline-flex; align-items: center; gap: 8px; min-height: 30px; padding: 0 16px; box-sizing: border-box;
-    border: 1.5px solid #b8b8ba; border-radius: 999px; font-size: 15px; font-weight: 700; color: var(--k-ink); }
+    border: 1.5px solid #b8b8ba; border-radius: 999px; font-size: .9375rem; font-weight: 700; color: var(--k-ink); }
   html.kremote #alist .lrow.notrunning > .lstate { justify-self: start; }
 }
 /* The canvases honour prefers-reduced-motion in JS (a single static frame, no
@@ -13163,6 +13176,9 @@ html[data-kosmos-platform="win32"] #firstrun .llm.fr-qwen .pmark svg { filter: g
     var t = localStorage.getItem('kosmos-theme');
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
     tellAppTheme(t === 'dark' || t === 'light' ? t : 'system');
+    /* kosmos#9468: the text size, from this browser's copy, so the page does not jump when the board answers. */
+    var z = Number(localStorage.getItem('kosmos-text-size'));
+    if ([87.5, 112.5, 125, 137.5].indexOf(z) !== -1) document.documentElement.style.setProperty('--text-scale', String(z / 100));
   } catch (e) { /* private mode, a locked-down profile: the system theme is a fine answer */ }
 })();
 /* kosmos#9101 review: inside the iPhone app, the board's theme choice is told to the app (its kosmosTheme handler,
@@ -19341,6 +19357,7 @@ window.kosmosMeasureScrollbarWidth();
     <button type="button" data-go="mac" aria-controls="s-sec-mac">Computer</button>
     <button type="button" data-go="automation" aria-controls="s-sec-automation">Automation</button>
     <button type="button" data-go="usage" aria-controls="s-sec-usage">Token Usage</button>
+    <button type="button" data-go="text" aria-controls="s-sec-text">Text Size</button>
     <button type="button" data-go="updates" aria-controls="s-sec-updates">Updates</button>
     <button type="button" data-go="plus" aria-controls="s-sec-plus"><span>Kosmos+</span><span class="dot" aria-hidden="true"></span><span class="vh"> (needs you)</span></button>
     <button type="button" data-go="advanced" aria-controls="s-sec-advanced">Advanced</button>
@@ -20420,6 +20437,25 @@ window.kosmosMeasureScrollbarWidth();
            already shows in the column). Quiet: top hairline, muted, no callout, no
            left rule. The METR URL is verbatim from design/token-value.html. -->
       <p class="usage-method">How we estimate the value: each day's tokens, across all four classes, are valued at a blended knowledge-work rate. Framing informed by <a href="https://metr.org/time-horizons/" target="_blank" rel="noopener">METR's research</a> on how long AI can work unattended.</p>
+    </section>
+  </section>
+  <!-- kosmos#9468 (Josh 2026-11-30): the text size of the whole app, with a preview; nothing else moves until Save. -->
+  <section class="dsec" id="s-sec-text" data-sec="text" tabindex="-1" aria-label="Text Size" hidden>
+    <section class="dbox">
+      <h3 class="dlab">Text Size</h3>
+      <p class="dhint" style="margin:0 0 12px;">Make the text larger or smaller everywhere in Kosmos.</p>
+      <div class="tsz-prev" id="tsz-prev" role="group" aria-label="Preview">
+        <div class="tsz-row mine"><div class="tsz-b">Can you send me the notes from this morning?</div></div>
+        <div class="tsz-row"><div class="tsz-b">Yes. They are in your Files, with the three decisions at the top.</div></div>
+      </div>
+      <div class="tsz-ctl">
+        <button class="btn tsz-step" type="button" id="tsz-down" aria-label="Smaller text" disabled>&minus;</button>
+        <span class="tsz-val" id="tsz-val" role="status" aria-live="polite"></span>
+        <button class="btn tsz-step" type="button" id="tsz-up" aria-label="Larger text" disabled>+</button>
+        <button class="btn uprime" type="button" id="tsz-save" disabled>Save</button>
+        <button class="linkish" type="button" id="tsz-reset" hidden>Reset to default</button>
+      </div>
+      <p class="fmsg" id="tsz-msg" role="status" aria-live="polite"></p>
     </section>
   </section>
   <section class="dsec" id="s-sec-updates" data-sec="updates" tabindex="-1" aria-label="Updates" hidden>
@@ -49264,7 +49300,7 @@ document.getElementById('d-nav').addEventListener('click', (e) => {
    #2054: 'talking' removed -- the "Agents Talking" tab is deleted and its one
    block moved into 'automation'. A leftover 'talking' here would keep a dead
    section key reachable by URL that no nav pill points at. */
-const SETTINGS_SECTIONS = ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'automation', 'usage', 'updates', 'plus', 'advanced'];
+const SETTINGS_SECTIONS = ['you', 'accounts', 'connect', 'gskills', 'policy', 'mac', 'automation', 'usage', 'text', 'updates', 'plus', 'advanced'];
 /* #718 mobile: on a phone the Settings nav is one sideways-scrolling row, so the current pill
    is centred in it. Horizontal only (scrollLeft), so the page never jumps vertically. A no-op
    while the nav does not overflow, including while Settings is hidden, so it also runs when
@@ -50360,6 +50396,81 @@ async function paintUsage() {
     USAGE_BUSY = false;
   }
 }
+/* ---- Text Size (kosmos#9468). The board's setting is the truth; this browser keeps a copy that the head script applies
+   before the first paint. TSZ_PICK is the size in the preview, TSZ_SAVED the one saved (null until it has been read). ---- */
+const TSZ_STEPS = [87.5, 100, 112.5, 125, 137.5];
+let TSZ_SAVED = null, TSZ_PICK = 100, TSZ_BUSY = false, TSZ_EPOCH = 0;
+function applyTextSize(size) {
+  const root = document.documentElement;
+  if (size === 100) root.style.removeProperty('--text-scale'); else root.style.setProperty('--text-scale', String(size / 100));
+  try {
+    if (size === 100) localStorage.removeItem('kosmos-text-size'); else localStorage.setItem('kosmos-text-size', String(size));
+  } catch { /* private mode: it is read from the board on each load */ }
+}
+function drawTextSize() {
+  const ready = TSZ_SAVED !== null;
+  const at = TSZ_STEPS.indexOf(TSZ_PICK);
+  document.getElementById('tsz-prev').style.setProperty('--tsz', String(TSZ_PICK / 100));
+  document.getElementById('tsz-val').textContent = ready ? (TSZ_PICK === 100 ? 'Default' : TSZ_PICK + '%') : '';
+  document.getElementById('tsz-down').disabled = !ready || TSZ_BUSY || at <= 0;
+  document.getElementById('tsz-up').disabled = !ready || TSZ_BUSY || at >= TSZ_STEPS.length - 1;
+  document.getElementById('tsz-save').disabled = !ready || TSZ_BUSY || TSZ_PICK === TSZ_SAVED;
+  document.getElementById('tsz-reset').hidden = !ready || TSZ_PICK === 100;
+}
+async function readTextSize() {
+  const res = await fetch('/api/settings', { cache: 'no-store' });
+  if (!res.ok) throw new Error('not ok');
+  const out = await res.json();
+  if (!TSZ_STEPS.includes(out && out.textSize)) throw new Error('no size');   // an older board: leave the page as it is
+  return out.textSize;
+}
+async function paintTextSize() {
+  const mine = ++TSZ_EPOCH;
+  const msg = document.getElementById('tsz-msg');
+  try {
+    const size = await readTextSize();
+    if (mine !== TSZ_EPOCH) return;
+    TSZ_SAVED = TSZ_PICK = size;
+    msg.textContent = '';
+    applyTextSize(size);
+  } catch {
+    if (mine !== TSZ_EPOCH) return;
+    TSZ_SAVED = null;
+    msg.textContent = 'We could not read this setting just now.';
+  }
+  drawTextSize();
+}
+function stepTextSize(by) {
+  const to = TSZ_STEPS[TSZ_STEPS.indexOf(TSZ_PICK) + by];
+  if (to === undefined) return;
+  TSZ_PICK = to;
+  document.getElementById('tsz-msg').textContent = '';
+  drawTextSize();
+}
+async function saveTextSize() {
+  if (TSZ_BUSY || TSZ_SAVED === null) return;
+  const mine = ++TSZ_EPOCH;
+  const msg = document.getElementById('tsz-msg');
+  TSZ_BUSY = true;
+  drawTextSize();
+  try {
+    const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ textSize: TSZ_PICK }) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok || !TSZ_STEPS.includes(out.textSize)) throw new Error(out.because || '');
+    applyTextSize(out.textSize);   // what the board stored, not what was pressed
+    if (mine === TSZ_EPOCH) { TSZ_SAVED = TSZ_PICK = out.textSize; msg.textContent = 'Saved.'; }
+  } catch (err) {
+    if (mine === TSZ_EPOCH) msg.textContent = (err && err.name === 'Error' && err.message) || 'We could not save that.';
+  } finally {
+    TSZ_BUSY = false;
+    drawTextSize();
+  }
+}
+document.getElementById('tsz-down').addEventListener('click', () => stepTextSize(-1));
+document.getElementById('tsz-up').addEventListener('click', () => stepTextSize(1));
+document.getElementById('tsz-reset').addEventListener('click', () => { TSZ_PICK = 100; document.getElementById('tsz-msg').textContent = ''; drawTextSize(); document.getElementById('tsz-save').focus(); });
+document.getElementById('tsz-save').addEventListener('click', saveTextSize);
+readTextSize().then((size) => applyTextSize(size)).catch(() => { /* this browser's copy stays */ });
 /* One door for opening a Settings section by name: the nav click and the
    boot-time address (#725) both come through here, so a section's painter
    runs the same way whichever way it was reached. */
@@ -50369,6 +50480,7 @@ function settingsOpen(sec, opts) {
   if (sec === 'policy') paintPolicy();
   if (sec === 'connect') { paintConnLive(); paintConnShelf(); paintConnFound(); }
   if (sec === 'usage') paintUsage();
+  if (sec === 'text') paintTextSize();
 }
 /* #4979: the app header's height, for the sticky Settings nav's top, and whether the whole nav
    fits below it (see the #s-nav rules). Observers on the header's, the nav's and (#5018) the floating notice stack's
