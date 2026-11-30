@@ -69,8 +69,16 @@ test('the control: the old fallback red would still fail in dark', () => {
 test('the warning is carried by words, not only by the red', () => {
   assert.match(PAGE, /<span class="dwarn-m" aria-hidden="true">/,
     'the warning glyph is announced; it is decoration and should be aria-hidden');
-  assert.match(PAGE, /<b>First, sign in to the other Claude account in your browser\.<\/b>/,
+  assert.match(PAGE, /<b>First, sign in to the Claude account you want in your browser\.<\/b>/,
     'the step is no longer stated imperatively in the text, so only the colour marks it as required');
   assert.match(PAGE, /\.dwarn \{[^}]*color: var\(--k-ink\)/,
     'the warning line is muted again, which is what made it read as optional advice');
+});
+
+/* kosmos#9476: the dialog is over the page, so no account is above it, and on a first account there is none at all; and
+   Claude's subscription sign-in can show a code to paste (kosmos#9469). Neither may be said. */
+test('the Claude sign-in names no accounts "above", and never promises nothing to paste', () => {
+  assert.doesNotMatch(PAGE, /the accounts above stay connected/);
+  assert.doesNotMatch(PAGE, /A Claude subscription signs in through Anthropic, with nothing to paste/);
+  assert.equal(PAGE.split('any account you already have stays connected.').length - 1, 2, 'the page and the reset after Sign in again say the same');
 });

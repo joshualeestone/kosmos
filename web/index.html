@@ -15493,7 +15493,7 @@ window.kosmosMeasureScrollbarWidth();
       <!-- #2433 (#2420 UI slice; Josh's #2338 "follow suit on Claude too"): two ways
            to connect Claude, and they are DISTINCT connection types, not two
            dialects of one. A subscription signs in through Anthropic's own browser
-           flow, with nothing to paste; an API key is a pasted ANTHROPIC_API_KEY that
+           flow (a code is pasted only when Claude shows one, kosmos#9476); an API key is a pasted ANTHROPIC_API_KEY that
            bills per use and lives on this computer, read by the account's Claude Code
            via an apiKeyHelper pointer (engine #2420). This picker only decides which
            flow the person ENTERS. Mirrors the OpenAI #acct-openai-pick above.
@@ -15506,7 +15506,7 @@ window.kosmosMeasureScrollbarWidth();
           <button class="btn uprime" id="acct-claude-pick-sub" type="button">Sign in with your subscription</button>
           <button class="btn" id="acct-claude-pick-key" type="button">Use an API key</button>
         </div>
-        <p class="dhint" style="margin:8px 0 0;">A Claude subscription signs in through Anthropic, with nothing to paste. An API key is a string you create on Anthropic's site.</p>
+        <p class="dhint" style="margin:8px 0 0;">A Claude subscription signs in through Anthropic in your browser; if Claude shows you a code, you paste it here. An API key is a string you create on Anthropic's site.</p>
       </div>
       <!-- The subscription (browser-OAuth) sign-in: the existing flow, now behind the
            choice. Its controls keep their ids (acct-add, acct-add-confirm, acct-flow,
@@ -15522,7 +15522,7 @@ window.kosmosMeasureScrollbarWidth();
            decoration on top. Colour alone would be WCAG 1.4.1, and would say
            nothing at all to the person reading this in a screen reader -- who
            is exactly as able to skip the step. -->
-      <p class="dwarn" id="acct-claude-warn" style="margin:0 0 8px;"><span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the other Claude account in your browser.</b> Kosmos never sees your password, and the accounts above stay connected.</p>
+      <p class="dwarn" id="acct-claude-warn" style="margin:0 0 8px;"><span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the Claude account you want in your browser.</b> Kosmos never sees your password, and any account you already have stays connected.</p>
       <div class="frow"><button class="btn uprime" id="acct-add" type="button" aria-expanded="false" aria-controls="acct-add-confirm">Start the sign-in</button></div>
       <!-- #1587: the SAME install-confirm the first-run flow shows (#fr-claude-confirm),
            because this button is a second entry into /api/connect/start and starting
@@ -34211,7 +34211,7 @@ function acctReauthChrome(on, email) {
   } else {
     t.textContent = ACCT_ADD_TITLE;
     intro.textContent = ACCT_ADD_INTRO;
-    warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the other Claude account in your browser.</b> Kosmos never sees your password, and the accounts above stay connected.';
+    warn.innerHTML = '<span class="dwarn-m" aria-hidden="true">&#9888;</span><b>First, sign in to the Claude account you want in your browser.</b> Kosmos never sees your password, and any account you already have stays connected.';
     add.textContent = 'Start the sign-in';
   }
   /* Hidden rather than disabled: the provider is not a choice here, it is
