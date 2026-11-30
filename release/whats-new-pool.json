@@ -3145,15 +3145,15 @@
     },
     {
       "title": "A task past its due date says so",
-      "line": "An open task whose due date has passed now says so on its row and its page, and Kosmos tells the agent holding it, once.",
+      "line": "An open task whose due date has passed says so on its row and page, and a newly passed date is usually told to the agent holding it.",
       "icon": "tasks",
       "rank": 10.6,
       "since": "0.8.38",
       "status": "pending"
     },
     {
-      "title": "One reply names every post it answers",
-      "line": "When one reply in a project room answers several posts, it now names each of them, and you can jump to each one shown.",
+      "title": "One reply names the posts it answers",
+      "line": "A room reply that answers several posts now names the ones on the page, with a jump to each, and counts the rest.",
       "icon": "chat",
       "rank": 10.7,
       "since": "0.8.38",
@@ -3161,7 +3161,7 @@
     },
     {
       "title": "A card says Not reporting",
-      "line": "An idle Claude agent that Kosmos has seen working, but whose reports never arrived, now says Not reporting on its card.",
+      "line": "An idle Claude agent Kosmos has seen working, with no report of a turn, now says Not reporting instead of Not started yet.",
       "icon": "tasks",
       "rank": 10.8,
       "since": "0.8.38",
@@ -3178,10 +3178,28 @@
     },
     {
       "title": "An agent is told when its report was lost",
-      "line": "When a report at the end of a Claude agent's turn does not reach Kosmos, the agent is told at its next prompt.",
+      "line": "When a report at the end of a Claude agent's turn does not reach Kosmos, the agent is usually told at its next prompt.",
       "icon": "chat",
       "rank": 169,
       "since": "0.8.38",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "kosmos task show says a due date has passed",
+      "line": "kosmos task show and the task lists that show activity now say when an open task's due date has passed.",
+      "icon": "tasks",
+      "rank": 170,
+      "since": "0.8.38",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "An agent is told when its reporting is off",
+      "line": "When a Claude agent's first report of a session fails, the agent itself is told, so it can tell you.",
+      "icon": "chat",
+      "rank": 171,
+      "since": "0.8.37",
       "status": "pending",
       "notesOnly": true
     }
