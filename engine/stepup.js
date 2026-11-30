@@ -65,7 +65,7 @@ const WAIT = 'A code is already being checked. Give it a moment.';
 /* What a refused mac-request says to the person. A connector from before these routes refuses to sign them. */
 function refusedWords(r) {
   if (/does not sign/.test(String((r && r.because) || ''))) return UPDATE;
-  if (r && r.refusal && (r.refusal.status === 429 || r.refusal.status === 403) && r.because) return String(r.because);
+  if (r && r.refusal && [400, 403, 429].includes(r.refusal.status) && r.because) return String(r.because);
   return UNREACHED;
 }
 
