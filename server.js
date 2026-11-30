@@ -6314,12 +6314,13 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
   error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
   stepUpHere: true,
 });
-/* kosmos#9507: the same session on a time-bounded route, which the code never opens. Signing out of anything does not help
-   it (a window opened by a ticket has no sign-in of its own, and a new window from the same place has none either), so it
-   says what does. Names no button: nothing on the page does either of the two. */
+/* kosmos#9507: a window opened by a ticket (from another of the person's computers) on a time-bounded route, which the code
+   above never opens. Signing out of anything does not help it: it has no sign-in of its own, and a new window from the same
+   place has none either. So it says what does. No button: nothing on the page does either of the two. A browser this
+   computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". */
 const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
   code: 'remote_step_up',
-  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer itself. Or sign in to Kosmos+ in a web browser with your email code and authenticator code, open this computer there, and do it within 10 minutes.',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer itself. Or use a web browser this computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open this computer, and do it within 10 minutes.',
 });
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
@@ -6364,7 +6365,10 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
-  if (recentOnly !== undefined && !second && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers) && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;   // kosmos#9507
+  // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time.
+  const ticketWindow = iat === null && !second && req.headers['x-kosmos-session-device'] === undefined
+    && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers);
+  if (recentOnly !== undefined && ticketWindow && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the
      person put in front of the board, which never serves /_kosmos/signin (review iteration 3). A gate session from

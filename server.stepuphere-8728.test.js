@@ -70,11 +70,15 @@ test('a raised session never passes a time-bounded route', async () => {
 });
 
 test('kosmos#9507: a window with no sign-in of its own is told, on a time-bounded route, what does help', () => {
-  const plain = { ...ticket, 'x-kosmos-session-iat': String(now() - 30) };
-  for (const p of S.REMOTE_RECENT_ONLY) for (const h of [ticket, plain]) assert.equal(remoteStepUpRefusal(req(h), p, now(), CAPS), REMOTE_STEP_UP_ELSEWHERE, p);
+  for (const p of S.REMOTE_RECENT_ONLY) for (const caps of [CAPS, new Set([...CAPS, 'fresh-signin'])]) assert.equal(remoteStepUpRefusal(req(ticket), p, now(), caps), REMOTE_STEP_UP_ELSEWHERE, p);
+  // A sign-in is not a ticket: one kept from before the headers (a year's cookie), and one with no second step.
+  for (const own of [{ 'x-kosmos-session-device': 'd1' }, { 'x-kosmos-session-iat': String(now() - 30), 'x-kosmos-session-second': '0' }, { 'x-kosmos-session-second': '1' }]) {
+    const got = remoteStepUpRefusal(req({ ...ticket, ...own }), '/api/remote/forget', now(), CAPS);
+    assert.ok(got && got !== REMOTE_STEP_UP_ELSEWHERE, JSON.stringify(own));
+  }
   assert.equal(remoteStepUpRefusal(req(ticket), '/api/project/x/webhooks', now(), CAPS), REMOTE_STEP_UP_ELSEWHERE);
   assert.doesNotMatch(REMOTE_STEP_UP_ELSEWHERE.error, /sign out|log out|press /i, 'it names a way that does not help this window');
-  assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer itself.*web browser.*within 10 minutes/);
+  assert.match(REMOTE_STEP_UP_ELSEWHERE.error, /at the computer itself.*web browser this computer already lets in.*within 10 minutes/);
   assert.equal(REMOTE_STEP_UP_ELSEWHERE.code, 'remote_step_up');
   assert.equal(REMOTE_STEP_UP_ELSEWHERE.signInAgain, undefined, 'a button that cannot help this window');
   // A sign-in of its own with the second step, only too old, keeps its own button; a connector that names no session, the old words.
