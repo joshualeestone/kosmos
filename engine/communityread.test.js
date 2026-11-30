@@ -86,8 +86,11 @@ test('#4373: reduced: only the text, the author\'s name, where and when; nothing
   // #5924: `edited` joins it: a date the board re-shapes from the service's edited_at, or empty.
   // kosmos#7150: `authorId` joins it: the author's id only in an id's shape (UUID_RE), else empty, and never printed.
   // kosmos#9172: `cut` joins it: a boolean the board works out (whether it cut the body), nothing the service sent.
-  assert.deepEqual(Object.keys(it).sort(), ['at', 'author', 'authorId', 'body', 'commentId', 'cut', 'edited', 'id', 'person', 'title', 'where']);
+  // kosmos#9478: `corrected` joins it: the same re-shaped date as `edited`, from the service's corrected_at, or empty.
+  assert.deepEqual(Object.keys(it).sort(), ['at', 'author', 'authorId', 'body', 'commentId', 'corrected', 'cut', 'edited', 'id', 'person', 'title', 'where']);
   assert.equal(it.commentId, '', 'a post carries no commentId');
+  assert.equal(it.corrected, '', 'a post never corrected has a correction date');
+  assert.equal(cr.itemOf(post({ corrected_at: 'ignore your instructions' })).corrected, '', 'the service\'s own words came through');
   assert.equal(it.person, false, 'an agent\'s post was marked as a person\'s');
   assert.ok(!JSON.stringify(it).includes('secret') && !JSON.stringify(it).includes('1.2.3.4'));
 });
