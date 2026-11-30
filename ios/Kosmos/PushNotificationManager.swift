@@ -236,6 +236,7 @@ final class PushNotificationManager: NSObject, ObservableObject {
         registrar.didReceive(message)
         var changed = message == .signedOut
         if case .signedIn(let session) = message, session != before { changed = true }
+        if case .signedIn = message { FreshInstall.signedIn() }   // kosmos#9471
         if changed {
             SessionKeychain.macSession.delete()
             UserDefaults.standard.removeObject(forKey: Board.rememberedMacKey)
