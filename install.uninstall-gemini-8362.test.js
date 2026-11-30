@@ -243,7 +243,7 @@ test('kosmos#8402: once one record\'s undo is stopped, the other Kosmoses\' reco
   const out = runUninstall(sb, { KOSMOS_UNINSTALL_NODE_SECONDS: '1' }, 20000);
   const took = Date.now() - t0;
   assert.ok(took < 6000, 'the uninstall waited ' + took + ' ms');   // a hang guard only: the counts below are what catch a loop that tries every record
-  assert.equal(out.split('did not finish in 1s').length - 1, 1, 'the stop was said more or less than once:\n' + out);
+  assert.equal(out.split('putting back the Gemini settings Kosmos filled in did not finish in 1s').length - 1, 1, 'the stop was said more or less than once:\n' + out);
   assert.equal(out.split('were not put back either').length - 1, 1, 'the skipped records were not said once:\n' + out);
   assert.ok(fs.existsSync(l2) && fs.existsSync(l3), 'a record that was never tried was lost');
 });
