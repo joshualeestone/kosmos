@@ -17,9 +17,13 @@ which tells only the assignees, so its answer was recorded and reached nobody un
   two unassigned agents can, and each send is counted by the task-message valve (#7408).
 - Left: ask 2 (say who will be told before sending) and ask 3 (the reviewer's acceptance beside "waiting on a review"), and the
   `built` notice's own reply line (server.js, the holder is normally assigned).
+- Review 1 (opus, no blocker): the name is given only when --to would take it as exactly one member (two can share a store key);
+  and since a kept line can be read after its author left the project, a refused --to now says the message can be said without it.
+- Stated: two unassigned agents naming each other cost two of the fleet's 500 task messages an hour per send. A reply to a message
+  sent with several --to names only its author, so the others drop out of the thread, as they did before.
 - WEAKEST PREMISE: that the agent used the reply its line gave. An agent that writes its own command still tells only assignees.
 
 ## Checks
 tools.windows-kosmos-cli-verbs.test.js: the line's own command, run, reaches the author; CONTROL without it reaches nobody;
-the assigned author, the person and an unnamed sender unchanged. Two mutants red (never named; always named). The seven files that
-read this line: 87 pass.
+the assigned author, the person and an unnamed sender unchanged. Four mutants red (never named; always named; no
+member check; any name). The eight files that read this line or the --to refusal pass.

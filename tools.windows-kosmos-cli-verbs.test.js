@@ -62,13 +62,14 @@ test.before(async () => {
   await start(0);
   base = `http://127.0.0.1:${server.address().port}`;
   server.on('request', () => { requestsSeen += 1; });
-  const roster = fleet.install([fleet.agent('mona', { state: 'idle' }), fleet.agent('leo', { state: 'idle' })]).agents;
+  const roster = fleet.install([fleet.agent('mona', { state: 'idle' }), fleet.agent('leo', { state: 'idle' }), fleet.agent('max power', { state: 'idle' })]).agents;
   const alpha = projects.create({ name: 'Alpha' });
   projects.addAgent(alpha.id, 'mona', roster);
   projects.addAgent(alpha.id, 'leo', roster);
+  projects.addAgent(alpha.id, 'max power', roster);   // kosmos#9515: a name that is not one shell word
   projectId = alpha.id;
   taskNumber = tasks.create(alpha.id, { sentence: 'Ship the Windows verbs', who: 'mona' }, roster).number;
-  for (const name of ['mona', 'leo']) tokens[name] = sendertoken.mint(name).token;
+  for (const name of ['mona', 'leo', 'max power']) tokens[name] = sendertoken.mint(name).token;
   /* The typing boundary: record what each assignee would have been sent. */
   chat.deliverAsync = async (sessionName, line) => { typedInto.push({ sessionName, line }); return { state: 'placed' }; };
 });
@@ -108,6 +109,27 @@ test('task message from a Windows agent (token, no pane) is recorded, reaches th
   assert.match(typedInto[0].line, /leo said: "the verbs are in"/, 'the assignee cannot see which colleague spoke: ' + typedInto[0].line);
   // kosmos#9515: leo is not assigned, so the reply the line gives names leo; the task would not tell leo otherwise.
   assert.ok(typedInto[0].line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' --to leo "..."'), typedInto[0].line);
+});
+
+/* kosmos#9515 review 1: only a name --to would take as one agent on the project. */
+test('kosmos#9515: no name in the reply when --to would not take it: two members share it by key, or it is not one word; a refused --to says how to say it anyway', async () => {
+  const at = projects.readAll().find((p) => p.id === projectId).agents.slice();
+  const last = () => { const l = typedInto[0].line; return l.slice(l.lastIndexOf('reply in the task: ')); };
+  const sayAs = async (who) => { typedInto.length = 0; const r = await kosmos(['task', 'message', projectId, String(taskNumber), 'a word'], tokens[who]); assert.equal(r.code, 0, r.err); return last(); };
+  try {
+    assert.match(await sayAs('leo'), / --to leo "/, 'CONTROL: one member by that key is named');
+    const spaced = await sayAs('max power');
+    assert.match(typedInto[0].line, /max power said: "a word"/, 'premise: the sender was not named');
+    assert.doesNotMatch(spaced, /--to/, 'a name of two words was given');
+    projects.mutate(projectId, (p) => ({ ...p, agents: [...at, 'l.eo'] }));   // the same store key as leo
+    assert.doesNotMatch(await sayAs('leo'), /--to/, 'a name two members share by key was given');
+  } finally { projects.mutate(projectId, (p) => ({ ...p, agents: at })) }
+  // A name --to cannot take is refused with the way to say it anyway, and nothing is recorded.
+  const before = messagesOnTask();
+  const gone = await kosmos(['task', 'message', projectId, String(taskNumber), '--to', 'left', 'hello'], tokens.mona);
+  assert.equal(gone.code, 1);
+  assert.match(gone.err, /left is not on this project .* Without --to it is recorded, and the agents assigned to the task are told/);
+  assert.equal(messagesOnTask(), before);
 });
 
 /* kosmos#9515 (feedback: a reply to a reviewer was recorded and reached nobody until a second message named it). */
