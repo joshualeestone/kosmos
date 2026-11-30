@@ -20,8 +20,8 @@
  *   3. A NEW PICTURE IS DRAWN (run before arm 2): an uploaded avatar replaces the avatar element in the grid and the
  *      rail. The avatar URLs carry the picture's version (?v=), so a new picture is a change of markup (#2698's rule).
  *   4. A FAILED PICTURE IS ASKED FOR AGAIN, BY ITSELF: with alpha's avatar answering 500, the failed elements ask again
- *      (their URLs carry retry=N, so nothing else can be counted): retry=1 and retry=2 within 28 s and no retry=3 (the
- *      delays between tries are 5, 10, 20, 40 and then 60 s), and beta's avatar nodes are not replaced meanwhile.
+ *      (an SVG image's URL carries retry=N; an <img> is asked for again at its own address, kosmos#9498, so its errors
+ *      are counted): retry=1 and retry=2 within 28 s and no retry=3 (the delays between tries are 5, 10, 20, 40 and then 60 s), and beta's avatar nodes are not replaced meanwhile.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-avatar-steady-8990.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
@@ -175,6 +175,9 @@ const say = (n, cond, note) => {
     const onReq = (r) => { const m = /\/api\/agent\/alpha\/avatar\?[^#]*retry=(\d+)/.exec(r.url()); if (m) retried.push({ n: Number(m[1]), t: Date.now() }); };
     await p.route('**/api/agent/alpha/avatar*', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue()));
     p.on('request', onReq);
+    // The rail's <img> keeps its address (kosmos#9498), so its tries are counted by the errors its element raises.
+    await p.evaluate(() => { window.__railErr = []; document.addEventListener('error', (e) => { const t = e.target;
+      if (t && t.tagName === 'IMG' && t.closest('#alist') && /\/api\/agent\/alpha\/avatar/.test(t.getAttribute('src') || '')) window.__railErr.push(t); }, true); });
     await p.evaluate(() => { window.__preAlpha = [...document.querySelectorAll('#grid image, #alist img')].filter((n) => /\/api\/agent\/alpha\/avatar/.test(n.getAttribute('src') || n.getAttribute('href') || '')); });
     const put2 = await p.evaluate(async (bytes) => (await fetch('/api/agent/alpha/avatar', { method: 'PUT', headers: { 'content-type': 'image/png' },
       body: new Uint8Array(bytes) })).status, [...solidPng(200, 200, 20)]);
@@ -197,11 +200,13 @@ const say = (n, cond, note) => {
     // Each element's own address, so the grid's SVG <image> (whose href the retry special-cases) is pinned, not only the rail's <img>.
     const own = await p.evaluate(() => {
       const at = (sel) => { const n = [...document.querySelectorAll(sel)].find((x) => /\/api\/agent\/alpha\/avatar/.test(x.getAttribute('src') || x.getAttribute('href') || '')); return n ? (n.getAttribute('src') || n.getAttribute('href')) : null; };
-      return { grid: at('#grid image'), alist: at('#alist img') };
+      const rail = window.__railErr[window.__railErr.length - 1];
+      return { grid: at('#grid image'), alist: at('#alist img'), railErrors: window.__railErr.filter((x) => x === rail).length, railOnPage: !!(rail && rail.isConnected) };
     });
     say('fixture: the new picture was saved and drawn, and beta was captured in both places', put2 >= 200 && put2 < 300 && rebuiltFor && betaKept.n === 2, 'PUT ' + put2 + ' ' + JSON.stringify(betaKept));
     say('a failed avatar is asked for again, by itself, twice in 28 s (retry=1 and retry=2)', late.some((x) => x.n === 1) && late.some((x) => x.n === 2), JSON.stringify(late.map((x) => x.n)));
-    say('the grid\'s SVG image and the rail\'s img each retried twice (their own addresses carry retry=2)', /[?&]retry=2(&|$)/.test(own.grid || '') && /[?&]retry=2(&|$)/.test(own.alist || ''), JSON.stringify(own));
+    say('the grid\'s SVG image retried twice (its own address carries retry=2)', /[?&]retry=2(&|$)/.test(own.grid || ''), JSON.stringify(own));
+    say('the rail\'s img retried twice (three errors from the one element) at an address that did not change', own.railErrors === 3 && own.railOnPage && !/retry=/.test(own.alist || ''), JSON.stringify(own));
     say('with a backoff: no third retry within 28 s (every 5 s would have made four more)', !late.some((x) => x.n >= 3), JSON.stringify(late.map((x) => x.n)));
     say('the retry does not rebuild the container: beta\'s avatar nodes are the same ones', betaKept.kept, JSON.stringify(betaKept));
 

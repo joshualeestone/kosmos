@@ -43351,37 +43351,49 @@ function setGridHtml(html) {
   GRID_PARTS = patchBoardHtml(grid, html, GRID_HTML, GRID_PARTS);   // kosmos#9094: only the cards that changed
   GRID_HTML = html;
 }
-/* kosmos#8990: an agent avatar in the grid, the list or My Agents (all three skip identical markup) that fails to load
-   is asked for again, by itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Rebuilding every poll
-   used to retry a failed picture by accident (every 5 s, and every other picture with it); with the memos above it would
-   stay broken until the card changed. Only the failed element is retried, never the container, so one broken picture
-   cannot bring back the every-poll rebuild for everybody else. An error that arrives while a retry of that URL is
-   already waiting (the #8790 listener above re-sets a failed picture once) is not counted twice, and a picture that loads
-   meanwhile cancels its retry. A picture that stays broken costs one request a minute per element showing it (the grid,
-   the list and My Agents can each hold one). Captured, because load and error do not bubble. */
+/* kosmos#8990, widened by kosmos#9498: an agent's picture or the person's own, wherever the page draws it (the grid, the
+   list, My Agents, the org chart, swarm marks, rooms, the header, Settings), that fails to load is asked for again, by
+   itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Nothing else would: every one of these
+   surfaces skips markup it already wrote, so a picture asked for while the board was starting stayed broken. Only the
+   failed element is retried, never the container, so one broken picture cannot bring back the every-poll rebuild for
+   everybody else. An error that arrives while a retry is already waiting (the #8790 listener above re-sets a failed
+   picture once) is not counted twice, and a picture that loads meanwhile cancels its retry. A picture that stays broken
+   costs at most one request a minute per element showing it. Captured, because load and error do not bubble. */
 const AVATAR_RETRY_FIRST_MS = 5000;
 const AVATAR_RETRY_MAX_MS = 60000;
 const AVATAR_RETRY_PARAM = /([?&])retry=\d+/;
+const AVATAR_RETRY_ROUTE = /^\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
 document.addEventListener('error', (e) => {
   const t = e.target;
-  if (!t || typeof t.getAttribute !== 'function' || typeof t.closest !== 'function') return;
-  const attr = t.hasAttribute('src') ? 'src' : 'href';
+  if (!t || typeof t.getAttribute !== 'function') return;
+  const isImg = t.tagName === 'IMG';
+  const attr = isImg ? 'src' : 'href';
   const url = t.getAttribute(attr) || '';
-  if (!/^\/api\/agent\/[^/]+\/avatar(\?|$)/.test(url) || !t.closest('#grid, #alist, #my-agents-list')) return;
+  if (!AVATAR_RETRY_ROUTE.test(url)) return;
   if (t.__avatarRetryFor === url) return;
+  /* One <img> can be pointed at another picture (an agent's page, the guide's bubble): that one starts its own count. */
+  const base = url.replace(AVATAR_RETRY_PARAM, '');
+  if (t.__avatarRetryBase !== base) { t.__avatarRetryBase = base; t.__avatarRetries = 0; }
   t.__avatarRetryFor = url;
   const n = t.__avatarRetries || 0;
   t.__avatarRetries = n + 1;
-  /* A new URL each time (the retry count rides it), so an SVG <image>, which does not reload for the same href, loads too. */
-  const next = AVATAR_RETRY_PARAM.test(url) ? url.replace(AVATAR_RETRY_PARAM, '$1retry=' + (n + 1))
+  /* An <img> loads again when its own address is set again, so its markup stays what its painter wrote: some painters
+     compare the element with what they would write (asbPaint, kappHeadPaint). An SVG <image> does not reload for the
+     same href, so its address changes each time (the retry count rides it). */
+  const next = isImg ? url : AVATAR_RETRY_PARAM.test(url) ? url.replace(AVATAR_RETRY_PARAM, '$1retry=' + (n + 1))
     : url + (url.indexOf('?') > -1 ? '&' : '?') + 'retry=' + (n + 1);
   const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** n, AVATAR_RETRY_MAX_MS);
-  setTimeout(() => { if (t.isConnected && t.getAttribute(attr) === url && t.__avatarRetryFor === url) t.setAttribute(attr, next); }, wait);
+  clearTimeout(t.__avatarRetryTimer);   // at most one wait per element
+  t.__avatarRetryTimer = setTimeout(() => {
+    if (t.__avatarRetryFor !== url) return;
+    t.__avatarRetryFor = null;   // not waiting any more: the next failure of this same address is a new one
+    if (t.isConnected && t.getAttribute(attr) === url) t.setAttribute(attr, next);
+  }, wait);
 }, true);
 /* A picture that loads after all (the #8790 listener's second ask can succeed) cancels the retry waiting for it. */
 document.addEventListener('load', (e) => {
   const t = e.target;
-  if (t && t.__avatarRetryFor) { t.__avatarRetryFor = null; t.__avatarRetries = 0; }
+  if (t && t.__avatarRetries) { clearTimeout(t.__avatarRetryTimer); t.__avatarRetryFor = null; t.__avatarRetries = 0; }
 }, true);
 /* The grid and the list in the chosen order, now. Shared by the sort control, a star and the stars' reload, so they
    cannot disagree about what "the board's order" is. A focused star keeps its focus (keepStarFocus). */
