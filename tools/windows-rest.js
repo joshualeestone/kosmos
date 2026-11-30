@@ -21,9 +21,9 @@ const PER_FILE_MS = 240000;
 const START_BUDGET_MS = 40 * 60 * 1000;
 
 /* From tools/run-tests.sh: every dead address it sets, its other settings that mean something here, and the guards it
-   loads into every process. Left out: the stand-in gh and vercel (shell scripts, which Windows cannot run; the runner's
-   own gh holds no token here, and tool-guard.js names a file that calls it), the pre-push lock path (a POSIX path) and
-   the per-run temp folder (the runner is thrown away). */
+   loads into every process. Left out: the stand-in gh and vercel (shell scripts, which Windows cannot run; the hosted
+   runner's own gh holds no token, and tool-guard.js names a file that calls it), the pre-push lock path (a POSIX path),
+   and what only matters on a computer somebody uses: the per-run temp folder, the unsets and the time scale. */
 const ISOLATION = {
   KOSMOS_NO_LEGACY_MIGRATION: '1',
   AGENT_WORKFORCE_CREATED_URL: 'http://127.0.0.1:9/api/created',
@@ -103,7 +103,9 @@ function main() {
     console.log(`${r.ok ? 'PASS' : 'FAIL'} ${Math.round((Date.now() - t0) / 1000)}s ${file}${r.ok ? '' : ` (${r.why})`}${attempt === 2 ? ' second try' : ''}`);
     if (!r.ok) {
       for (const n of r.failing) console.log('    ✖ ' + n);
-      for (const l of wt.failureDetail(`${run.stdout || ''}\n${run.stderr || ''}`)) console.log('    ' + l);
+      // As windows-tests.js: stdout alone when it has the failing-tests section, so a file's stderr stays out of it.
+      const section = /^\s*✖ failing tests:\s*$/m.test(String(run.stdout || '').replace(/\r/g, ''));
+      for (const l of wt.failureDetail(section ? run.stdout : `${run.stdout || ''}\n${run.stderr || ''}`)) console.log('    ' + l);
     }
     return r;
   }, () => Date.now() - began > START_BUDGET_MS);

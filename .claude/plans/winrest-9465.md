@@ -8,6 +8,6 @@
 
 **Decided:** nightly, not per PR. It is ten hosted Windows jobs of under 9 minutes, no fleet runner, and the PR job already runs the files that speak about Windows. Rejected: selecting all 2,463 files in the PR job (it would add about 80 runner minutes to every PR).
 
-**After merge, by hand:** dispatch a throwaway branch with a planted failing file and `report: true`, see the card, dispatch main to see it close.
+**After merge, by hand:** dispatch a throwaway branch with a planted failing file and `report: true` and see its trial card; remove the plant, dispatch it again and see that card close. Main's own card goes through the same code with another label; its first real report is the first scheduled night, so read that run whatever its colour.
 
 **Weakest premise:** one retry is enough to keep runner flakes off the card.

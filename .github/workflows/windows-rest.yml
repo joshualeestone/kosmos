@@ -2,7 +2,8 @@
 # PR check: a first pass over them (kosmos#8378) took under 9 minutes on 10 runners and found 7 reds in 1,597 files.
 # A scheduled run that is not green files or comments on one card; a green one closes it (tools/windows-rest-card.js).
 # A dispatch reports only when asked (report: true), and from a branch other than main on a separate trial card
-# (its own label), which is how a planted red is checked.
+# (its own label), which is how a planted red is checked. Dispatch a commit that is no PR's head: check runs are kept
+# by commit, and a red one here would stop that PR's merge.
 # A run somebody cancels reports as not green too (always(): a shard that hits its time limit also reads as cancelled,
 # and that must not be silent). There is no known-red list: a file red every night keeps the card open until it is
 # fixed or skipped with its reason.

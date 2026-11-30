@@ -59,32 +59,36 @@ function lastRed(texts) {
 const some = (list, max, join) => list.slice(0, max).join(join) + (list.length > max ? `${join}+${list.length - max} more` : '');
 
 /* Capped throughout: GitHub refuses a body over 65,536 characters. */
-function body(v, { ref, sha, url, previous }) {
+function body(v, { ref, sha, url, previous, attempt = 1 }) {
   const fresh = previous && v.red.filter((f) => !previous.includes(f));
   return [
-    `The Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on ${ref} at ${sha}: ${url}`,
+    `The Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on ${ref} at ${sha}${attempt === 1 ? '' : ` (a re-run, attempt ${attempt}, of an earlier run)`}: ${url}`,
     ...(fresh ? [`NEW since the last red report: ${fresh.length ? some(fresh, 60, ', ') : 'none'}`] : []),
     '', MARK + some(v.red, 200, ' | '), '',
     ...v.lines.slice(0, 40), ...(v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
     ...(v.flaky.length ? ['', 'Red once, then green on a second try: ' + some(v.flaky, 40, ', ')] : []),
-    ...(previous ? [] : ['', 'Per file: a real Windows bug (its own card), a test to fix, or a Mac-only arm to skip with its reason (kosmos#8378). The first green night closes this card.']),
+    ...(previous ? [] : ['', 'Per file: a real Windows bug (its own card), a test to fix, or a Mac-only arm to skip with its reason (kosmos#8378).' + (ref === 'main' ? ' The first green night closes this card.' : ' A trial: a green report from this branch closes this card.')]),
   ].join('\n');
 }
 
-/* gh(args, input) -> stdout, throwing on failure. `ref` other than main is a trial: its own label, never main's card. */
+/* gh(args, input) -> stdout, throwing on failure. `ref` other than main is a trial: its own label, and only the card
+   whose title names that branch; never main's card. */
 function report(v, gh, { repo, ref, sha, url, attempt = 1 }) {
   const trial = ref !== 'main';
   const label = trial ? LABEL + '-trial' : LABEL;
+  const title = trial ? `${TITLE} (a trial on ${ref})` : TITLE;
   const rows = (p, q) => gh(['api', '--paginate', p, '-q', q]).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter(([who]) => BOT.test(who)).map(([, x]) => x);
-  const open = rows(`repos/${repo}/issues?state=open&labels=${label}&per_page=100`, '.[] | select(.pull_request == null) | [(.user.login // ""), (.number | tostring)] | @json');
+  const open = rows(`repos/${repo}/issues?state=open&labels=${label}&per_page=100`, '.[] | select(.pull_request == null) | [(.user.login // ""), [(.number | tostring), .title]] | @json')
+    .filter(([, t]) => !trial || t === title).map(([n]) => n);
   const comment = (n, text) => gh(['issue', 'comment', n, '--repo', repo, '--body-file', '-'], text);
   if (!v.red.length) {
     if (!open.length) return { did: 'nothing', cards: [] };
-    // A re-run of an older night must not close a card a newer night opened.
+    // A re-run of an older night must not close a card a newer night opened. (A dispatch on main that overlaps the
+    // night can still do so; the next night opens it again.)
     if (attempt !== 1) { comment(open[0], `A re-run (attempt ${attempt}) at ${sha} was green: ${url}. Not closed on a re-run; the next night decides.`); return { did: 'noted', cards: open }; }
     for (const n of open) {
       gh(['issue', 'close', n, '--repo', repo]);
-      comment(n, `Green on ${ref} at ${sha}: ${v.ran} files, none red: ${url}. Closed; the next red night opens a new card.`);
+      comment(n, `Green on ${ref} at ${sha}: ${v.ran} files, none red: ${url}. Closed; the next red run opens a new card.`);
     }
     return { did: 'closed', cards: open };
   }
@@ -92,11 +96,11 @@ function report(v, gh, { repo, ref, sha, url, attempt = 1 }) {
     const n = open[0];
     const texts = [...rows(`repos/${repo}/issues/${n}`, '[(.user.login // ""), .body] | @json'),
       ...rows(`repos/${repo}/issues/${n}/comments?per_page=100`, '.[] | [(.user.login // ""), .body] | @json')];
-    comment(n, body(v, { ref, sha, url, previous: lastRed(texts) || [] }));
+    comment(n, body(v, { ref, sha, url, previous: lastRed(texts) || [], attempt }));
     return { did: 'commented', cards: [n] };
   }
   gh(['label', 'create', label, '--repo', repo, '--color', 'B60205', '--force', '--description', 'The nightly Windows run of the unselected test files is not green (#9465)']);
-  gh(['issue', 'create', '--repo', repo, '--title', trial ? `${TITLE} (a trial on ${ref})` : TITLE, '--label', label, ...(trial ? [] : ['--label', 'windows']), '--body-file', '-'], body(v, { ref, sha, url }));
+  gh(['issue', 'create', '--repo', repo, '--title', title, '--label', label, '--body-file', '-'], body(v, { ref, sha, url, attempt }));
   return { did: 'filed', cards: [] };
 }
 
@@ -112,7 +116,7 @@ function retrying(once, wait) {
 
 function main() {
   const shards = Number(process.env.WINDOWS_REST_SHARDS);
-  if (!Number.isInteger(shards) || shards < 1 || !process.env.WINDOWS_REST_DIR) { console.log('windows-rest-card: WINDOWS_REST_SHARDS and WINDOWS_REST_DIR are needed'); return 2; }
+  if (!Number.isInteger(shards) || shards < 1 || !process.env.WINDOWS_REST_DIR || !process.env.WINDOWS_REST_JOBS) { console.log('windows-rest-card: WINDOWS_REST_SHARDS, WINDOWS_REST_DIR and WINDOWS_REST_JOBS are needed'); return 2; }
   const v = verdict(readResults(process.env.WINDOWS_REST_DIR), shards, process.env.WINDOWS_REST_JOBS);
   console.log(`windows-rest-card: ${v.ran} files ran, ${v.red.length} red, ${v.flaky.length} flaky`);
   const gh = retrying((args, input) => cp.execFileSync('gh', args, { encoding: 'utf8', input: input === undefined ? '' : input, stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 }),

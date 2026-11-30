@@ -105,7 +105,7 @@ function fakeGh(open, texts = []) {
     calls.push({ args, input });
     if (args[0] !== 'api') return '';
     const p = args.find((a) => a.startsWith('repos/'));
-    const rows = /issues\?/.test(p) ? open.map(([n, who]) => [who, n])
+    const rows = /issues\?/.test(p) ? open.map(([n, who, title]) => [who, [n, title || 'x']])
       : (/comments/.test(p) ? texts.slice(1) : texts.slice(0, 1)).map((t) => (Array.isArray(t) ? t : [BOT, t]));
     return rows.map((r) => JSON.stringify(r)).join('\n');
   };
@@ -158,6 +158,9 @@ test('#9465: a branch other than main has its own card and never touches main\'s
   const made = f.writes().find((c) => c.args[0] === 'issue');
   assert.ok(made.args.includes(card.LABEL + '-trial') && !made.args.includes(card.LABEL));
   assert.match(made.input, /not green on trial at abc/);
+  const title = made.args[made.args.indexOf('--title') + 1];
+  const both = fakeGh([['8', BOT, title.replace('trial)', 'other)')], ['9', BOT, title]]);
+  assert.deepEqual(card.report(greenV, both.gh, { ...CTX, ref: 'trial' }), { did: 'closed', cards: ['9'] }, 'another branch\'s trial card is left alone');
 });
 
 test('#9465: a night where everything is red still fits in a GitHub body, and the next night can read it', () => {
@@ -168,6 +171,15 @@ test('#9465: a night where everything is red still fits in a GitHub body, and th
     assert.ok(text.length < 60000, `${text.length}`);
     assert.equal(card.lastRed([text]).length, 200);
   }
+});
+
+test('#9465: a re-run says so, and the card job refuses to run without the shard jobs\' result', () => {
+  assert.match(card.body(redV, { ...CTX, attempt: 2 }), /a re-run, attempt 2/);
+  assert.doesNotMatch(card.body(redV, CTX), /re-run/);
+  const env = { ...process.env, WINDOWS_REST_SHARDS: '1', WINDOWS_REST_DIR: os.tmpdir() };
+  delete env.WINDOWS_REST_JOBS;
+  const r = spawnSync(process.execPath, [path.join(__dirname, 'tools', 'windows-rest-card.js')], { encoding: 'utf8', env, timeout: 30000 });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
 });
 
 test('#9465: a read is retried, and a comment or a new card is not', () => {
