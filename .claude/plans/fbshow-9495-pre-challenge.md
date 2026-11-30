@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: fbshow-9495
-diff_hash: 4a0aa6bdb17ec3dcdbbdc100012a70e26f01c837d9da5e97d332fe81d0d171fc
+diff_hash: ea77cadf127b1019123f70ea288b6efb73fabfecb31d3dfa6e5f297194ae8c58
 validation: focused tests and guards passed (51 files, 677 pass, 0 fail, 21 skipped); full suite left to CI (Splinter, #9486, 2026-11-30 13:26)
 subdir_audit: not run (no subdirectory CLAUDE.md changed)
 timestamp: 2026-11-30T20:53:19Z
