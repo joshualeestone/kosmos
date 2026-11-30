@@ -43353,47 +43353,62 @@ function setGridHtml(html) {
 }
 /* kosmos#8990, widened by kosmos#9498: an agent's picture or the person's own, wherever the page draws it (the grid, the
    list, My Agents, the org chart, swarm marks, rooms, the header, Settings), that fails to load is asked for again, by
-   itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Nothing else would: every one of these
-   surfaces skips markup it already wrote, so a picture asked for while the board was starting stayed broken. Only the
-   failed element is retried, never the container, so one broken picture cannot bring back the every-poll rebuild for
-   everybody else. An error that arrives while a retry is already waiting (the #8790 listener above re-sets a failed
-   picture once) is not counted twice, and a picture that loads meanwhile cancels its retry. A picture that stays broken
-   costs at most one request a minute per element showing it. Captured, because load and error do not bubble. */
+   itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Most of those surfaces skip markup they
+   already wrote, so nothing else would ask again, and a picture asked for while the board was starting stayed broken.
+   ONE element per address is asked each time (a room draws one picture many times), turn about; when any element loads
+   that address, the others waiting for it are asked once more. So a picture that stays broken costs at most one request
+   a minute, however many places show it. Only the elements are touched, never their container, so one broken picture
+   cannot bring back the every-poll rebuild for everybody else. An error for an address already waiting (the #8790
+   listener above re-sets a failed picture once) only adds its element. Captured, because load and error do not bubble. */
 const AVATAR_RETRY_FIRST_MS = 5000;
 const AVATAR_RETRY_MAX_MS = 60000;
 const AVATAR_RETRY_PARAM = /([?&])retry=\d+/;
 const AVATAR_RETRY_ROUTE = /^\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
-document.addEventListener('error', (e) => {
-  const t = e.target;
-  if (!t || typeof t.getAttribute !== 'function') return;
-  const isImg = t.tagName === 'IMG';
-  const attr = isImg ? 'src' : 'href';
-  const url = t.getAttribute(attr) || '';
-  if (!AVATAR_RETRY_ROUTE.test(url)) return;
-  if (t.__avatarRetryFor === url) return;
-  /* One <img> can be pointed at another picture (an agent's page, the guide's bubble): that one starts its own count. */
-  const base = url.replace(AVATAR_RETRY_PARAM, '');
-  if (t.__avatarRetryBase !== base) { t.__avatarRetryBase = base; t.__avatarRetries = 0; }
-  t.__avatarRetryFor = url;
-  const n = t.__avatarRetries || 0;
-  t.__avatarRetries = n + 1;
-  /* An <img> loads again when its own address is set again, so its markup stays what its painter wrote: some painters
-     compare the element with what they would write (asbPaint, kappHeadPaint). An SVG <image> does not reload for the
-     same href, so its address changes each time (the retry count rides it). */
-  const next = isImg ? url : AVATAR_RETRY_PARAM.test(url) ? url.replace(AVATAR_RETRY_PARAM, '$1retry=' + (n + 1))
-    : url + (url.indexOf('?') > -1 ? '&' : '?') + 'retry=' + (n + 1);
-  const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** n, AVATAR_RETRY_MAX_MS);
-  clearTimeout(t.__avatarRetryTimer);   // at most one wait per element
-  t.__avatarRetryTimer = setTimeout(() => {
-    if (t.__avatarRetryFor !== url) return;
-    t.__avatarRetryFor = null;   // not waiting any more: the next failure of this same address is a new one
-    if (t.isConnected && t.getAttribute(attr) === url) t.setAttribute(attr, next);
+const AVATAR_RETRIES = new Map();   // a picture's own address -> { n, els, timer }
+let AVATAR_RETRY_SEQ = 0;
+const avatarRetryAttr = (t) => (t.tagName === 'IMG' ? 'src' : 'href');
+/* The address its painter wrote, without this retry's own count; '' for anything that is not one of these pictures. */
+function avatarRetryBase(t) {
+  const url = t && typeof t.getAttribute === 'function' && /^(?:img|image)$/i.test(t.tagName) ? t.getAttribute(avatarRetryAttr(t)) || '' : '';
+  return AVATAR_RETRY_ROUTE.test(url) ? url.replace(AVATAR_RETRY_PARAM, '') : '';
+}
+/* An <img> loads again when its own address is set again, so its markup stays what its painter wrote: some painters
+   compare the element with what they would write (asbPaint, kappHeadPaint). An SVG <image> does not reload for the same
+   href, so its address changes each time. */
+function avatarAskAgain(t, base) {
+  if (t.tagName === 'IMG') { t.setAttribute('src', base); return; }
+  AVATAR_RETRY_SEQ += 1;
+  t.setAttribute('href', base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ);
+}
+function avatarRetrySoon(base, r) {
+  const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** r.n, AVATAR_RETRY_MAX_MS);
+  r.timer = setTimeout(() => {
+    for (const el of r.els) if (!el.isConnected || avatarRetryBase(el) !== base) r.els.delete(el);
+    const el = r.els.values().next().value;
+    if (!el) { AVATAR_RETRIES.delete(base); return; }
+    r.n += 1;
+    r.els.delete(el); r.els.add(el);   // to the back: the next ask is another element's turn
+    avatarRetrySoon(base, r);          // set before the ask, so an element whose ask never answers does not end it
+    avatarAskAgain(el, base);
   }, wait);
+}
+document.addEventListener('error', (e) => {
+  const base = avatarRetryBase(e.target);
+  if (!base) return;
+  let r = AVATAR_RETRIES.get(base);
+  if (r) { r.els.add(e.target); return; }
+  r = { n: 0, els: new Set([e.target]), timer: null };
+  AVATAR_RETRIES.set(base, r);
+  avatarRetrySoon(base, r);
 }, true);
-/* A picture that loads after all (the #8790 listener's second ask can succeed) cancels the retry waiting for it. */
 document.addEventListener('load', (e) => {
-  const t = e.target;
-  if (t && t.__avatarRetries) { clearTimeout(t.__avatarRetryTimer); t.__avatarRetryFor = null; t.__avatarRetries = 0; }
+  if (!AVATAR_RETRIES.size) return;
+  const base = avatarRetryBase(e.target);
+  const r = base && AVATAR_RETRIES.get(base);
+  if (!r) return;
+  clearTimeout(r.timer);
+  AVATAR_RETRIES.delete(base);
+  for (const el of r.els) if (el !== e.target && el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base);
 }, true);
 /* The grid and the list in the chosen order, now. Shared by the sort control, a star and the stars' reload, so they
    cannot disagree about what "the board's order" is. A focused star keeps its focus (keepStarFocus). */
@@ -44357,7 +44372,7 @@ function renderAvatar(a) {
       const size = Math.round((swEl.parentElement && swEl.parentElement.getBoundingClientRect().width) || 88);
       const html = swarmCluster(a, size);
       if (swEl.innerHTML !== html) swEl.innerHTML = html;
-      img.hidden = true; ini.hidden = true;
+      img.hidden = true; ini.hidden = true; img.removeAttribute('src');   // kosmos#9498: a hidden picture is not asked for again
       ini.parentElement.style.background = 'transparent';
       return;
     }
@@ -44374,6 +44389,7 @@ function renderAvatar(a) {
     ini.parentElement.style.background = '';
   } else {
     img.hidden = true;
+    img.removeAttribute('src');   // kosmos#9498, as above
     ini.hidden = false;
     // The fourth surface of the shared disc: the same tint and ink the
     // board, list, and project cards derive, so an agent's mark is one

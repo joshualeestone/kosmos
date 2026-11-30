@@ -37,16 +37,12 @@ test('neither container is written by getElementById', () => {
 
 test('a failed avatar is retried by itself, with a backoff that levels off at a minute', () => {
   assert.match(PAGE, /const AVATAR_RETRY_FIRST_MS = 5000;\s*const AVATAR_RETRY_MAX_MS = 60000;/, 'the retry delays changed; re-check the browser check\'s timing window');
-  assert.match(PAGE, /const wait = Math\.min\(AVATAR_RETRY_FIRST_MS \* 2 \*\* n, AVATAR_RETRY_MAX_MS\);/, 'the retry no longer backs off to a ceiling');
-  assert.match(PAGE, /if \(t\.__avatarRetryFor === url\) return;[\s\S]{0,400}?t\.__avatarRetryFor = url;/, 'a second error for a URL already waiting to be retried is counted twice');
+  assert.match(PAGE, /const wait = Math\.min\(AVATAR_RETRY_FIRST_MS \* 2 \*\* r\.n, AVATAR_RETRY_MAX_MS\);/, 'the retry no longer backs off to a ceiling');
   const at = PAGE.indexOf('const AVATAR_RETRY_FIRST_MS');
   const body = PAGE.slice(at, PAGE.indexOf('/* The grid and the list in the chosen order, now.', at));
   assert.ok(body.length > 1500, 'the end of the retry moved; re-check what this reads');
   assert.doesNotMatch(body, /GRID_HTML|ALIST_HTML|MY_AGENTS_HTML/, 'the retry touches a container memo, so one broken picture rebuilds the whole container every time');
-  // kosmos#9498: every place a picture is drawn, and the person's own; an <img> keeps its address (painters compare it).
-  assert.match(body, /const AVATAR_RETRY_ROUTE = \/\^\\\/api\\\/\(\?:agent\\\/\[\^\/\]\+\|you\)\\\/avatar\(\\\?\|\$\)\/;/, 'the retry no longer covers both picture routes');
-  assert.doesNotMatch(body, /\.closest\(/, 'the retry is limited to some containers again');
-  assert.match(body, /const next = isImg \? url : /, 'an <img> is asked for again at another address, so a painter that compares it rewrites it');
+  // What it does is run, not read, in web.avatar-retry-9498.test.js.
 });
 
 test('the list is written by paintAgentListNow (two memo-guarded writes and the empty board) and the failed-poll card', () => {

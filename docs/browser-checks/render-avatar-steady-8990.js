@@ -19,14 +19,14 @@
  *      showing it as running. A memo that never wrote again would pass arm 1 and fail here.
  *   3. A NEW PICTURE IS DRAWN (run before arm 2): an uploaded avatar replaces the avatar element in the grid and the
  *      rail. The avatar URLs carry the picture's version (?v=), so a new picture is a change of markup (#2698's rule).
- *   4. A FAILED PICTURE IS ASKED FOR AGAIN, BY ITSELF: with alpha's avatar answering 500, the failed elements ask again
- *      (an SVG image's URL carries retry=N; an <img> is asked for again at its own address, kosmos#9498, so its errors
- *      are counted): retry=1 and retry=2 within 28 s and no retry=3 (the delays between tries are 5, 10, 20, 40 and then 60 s), and beta's avatar nodes are not replaced meanwhile.
+ *   4. A FAILED PICTURE IS ASKED FOR AGAIN, BY ITSELF: with alpha's avatar answering 500, the address is asked for twice
+ *      within 28 s, at about 5 and 15 s (one request a try however many places draw it, kosmos#9498; the next would be
+ *      at 35 s), and beta's avatar nodes are not replaced meanwhile. Answering again, the grid and the rail both load.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-avatar-steady-8990.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
  */
-// Browser-check-surface: setGridHtml ALIST_HTML paintAgentListNow repaintAgentOrder AVATAR_RETRY_FIRST_MS AVATAR_RETRY_MAX_MS __avatarRetryFor
+// Browser-check-surface: setGridHtml ALIST_HTML paintAgentListNow repaintAgentOrder AVATAR_RETRY_FIRST_MS AVATAR_RETRY_MAX_MS avatarRetrySoon
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -166,18 +166,15 @@ const say = (n, cond, note) => {
     say('a new picture is drawn in the grid (its avatar element is replaced, with a new v=)', !!(pic && pic.grid), JSON.stringify(pic));
     say('a new picture is drawn in the rail (its avatar element is replaced, with a new v=)', !!(pic && pic.alist), JSON.stringify(pic));
 
-    // Arm 4: a picture that FAILS to load is asked for again by the failed element itself. Every alpha avatar GET now
-    // answers 500, and a new picture changes alpha's markup, so the grid and the rail are rebuilt once (beta's picture
-    // with them, legitimately) and alpha's new avatars load and fail. Only the page's retry puts retry=N on the URL, so
-    // those requests are counted and nothing else can be. After that one rebuild has painted, beta's avatar nodes are
-    // captured: a retry that rebuilt the container would replace them.
+    // Arm 4: a picture that FAILS to load is asked for again. Every alpha avatar GET now answers 500, and a new picture
+    // changes alpha's markup, so the grid and the rail are rebuilt once (beta's picture with them, legitimately) and
+    // alpha's new avatars load and fail. From two seconds after that rebuild, only the page's retry asks for alpha's
+    // picture, so those requests are counted. Beta's avatar nodes are captured then too: a retry that rebuilt the
+    // container would replace them.
     const retried = [];
-    const onReq = (r) => { const m = /\/api\/agent\/alpha\/avatar\?[^#]*retry=(\d+)/.exec(r.url()); if (m) retried.push({ n: Number(m[1]), t: Date.now() }); };
+    const onReq = (r) => { if (r.method() === 'GET' && /\/api\/agent\/alpha\/avatar\?/.test(r.url())) retried.push(Date.now()); };
     await p.route('**/api/agent/alpha/avatar*', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue()));
     p.on('request', onReq);
-    // The rail's <img> keeps its address (kosmos#9498), so its tries are counted by the errors its element raises.
-    await p.evaluate(() => { window.__railErr = []; document.addEventListener('error', (e) => { const t = e.target;
-      if (t && t.tagName === 'IMG' && t.closest('#alist') && /\/api\/agent\/alpha\/avatar/.test(t.getAttribute('src') || '')) window.__railErr.push(t); }, true); });
     await p.evaluate(() => { window.__preAlpha = [...document.querySelectorAll('#grid image, #alist img')].filter((n) => /\/api\/agent\/alpha\/avatar/.test(n.getAttribute('src') || n.getAttribute('href') || '')); });
     const put2 = await p.evaluate(async (bytes) => (await fetch('/api/agent/alpha/avatar', { method: 'PUT', headers: { 'content-type': 'image/png' },
       body: new Uint8Array(bytes) })).status, [...solidPng(200, 200, 20)]);
@@ -191,24 +188,29 @@ const say = (n, cond, note) => {
     }
     const t0 = Date.now();
     await p.evaluate(() => { window.__beta = [...document.querySelectorAll('#grid image, #alist img')].filter((n) => /\/api\/agent\/beta\/avatar/.test(n.getAttribute('src') || n.getAttribute('href') || '')); });
-    await p.waitForTimeout(28000);   // the delays are 5, then 10, then 20 s: retries at about 5, 15 and 35 s after the
-    // failure, so 28 s leaves retry=2 room for a loaded machine and still ends before retry=3
+    await p.waitForTimeout(28000);   // the tries are at about 5 and 15 s after the failure, so 28 s leaves the second room
+    // for a loaded machine and still ends before the third (35 s)
     p.off('request', onReq);
-    await p.unroute('**/api/agent/alpha/avatar*');
     const betaKept = await p.evaluate(() => ({ n: window.__beta.length, kept: window.__beta.every((x) => x.isConnected) }));
-    const late = retried.filter((x) => x.t >= t0);
-    // Each element's own address, so the grid's SVG <image> (whose href the retry special-cases) is pinned, not only the rail's <img>.
-    const own = await p.evaluate(() => {
-      const at = (sel) => { const n = [...document.querySelectorAll(sel)].find((x) => /\/api\/agent\/alpha\/avatar/.test(x.getAttribute('src') || x.getAttribute('href') || '')); return n ? (n.getAttribute('src') || n.getAttribute('href')) : null; };
-      const rail = window.__railErr[window.__railErr.length - 1];
-      return { grid: at('#grid image'), alist: at('#alist img'), railErrors: window.__railErr.filter((x) => x === rail).length, railOnPage: !!(rail && rail.isConnected) };
-    });
+    const late = retried.filter((t) => t >= t0 + 2000).map((t) => Math.round((t - t0) / 1000));
     say('fixture: the new picture was saved and drawn, and beta was captured in both places', put2 >= 200 && put2 < 300 && rebuiltFor && betaKept.n === 2, 'PUT ' + put2 + ' ' + JSON.stringify(betaKept));
-    say('a failed avatar is asked for again, by itself, twice in 28 s (retry=1 and retry=2)', late.some((x) => x.n === 1) && late.some((x) => x.n === 2), JSON.stringify(late.map((x) => x.n)));
-    say('the grid\'s SVG image retried twice (its own address carries retry=2)', /[?&]retry=2(&|$)/.test(own.grid || ''), JSON.stringify(own));
-    say('the rail\'s img retried twice (three errors from the one element) at an address that did not change', own.railErrors === 3 && own.railOnPage && !/retry=/.test(own.alist || ''), JSON.stringify(own));
-    say('with a backoff: no third retry within 28 s (every 5 s would have made four more)', !late.some((x) => x.n >= 3), JSON.stringify(late.map((x) => x.n)));
+    say('a failed avatar is asked for again, by itself, twice in 28 s and not a third time: one request a try for all its elements', late.length === 2, 'at ' + JSON.stringify(late) + ' s');
     say('the retry does not rebuild the container: beta\'s avatar nodes are the same ones', betaKept.kept, JSON.stringify(betaKept));
+    await p.evaluate(() => {
+      window.__alphaLoaded = new WeakSet();
+      document.addEventListener('load', (e) => { if (e.target && e.target.tagName) window.__alphaLoaded.add(e.target); }, true);
+    });
+    await p.unroute('**/api/agent/alpha/avatar*');
+    let both = null;
+    for (let i = 0; i < 60 && !(both && both.grid && both.alist); i++) {
+      await p.waitForTimeout(500);
+      both = await p.evaluate(() => {
+        const at = (sel) => [...document.querySelectorAll(sel)].find((x) => /\/api\/agent\/alpha\/avatar/.test(x.getAttribute('src') || x.getAttribute('href') || ''));
+        const g = at('#grid image'); const l = at('#alist img');
+        return { grid: !!g && window.__alphaLoaded.has(g), alist: !!l && l.naturalWidth > 0 };
+      });
+    }
+    say('once the picture answers, the grid\'s and the rail\'s both load', !!(both && both.grid && both.alist), JSON.stringify(both));
 
     // Arm 2: a real change still paints both. First, beta is drawn as running in both, so the arm can fail.
     const running = await p.evaluate(() => {

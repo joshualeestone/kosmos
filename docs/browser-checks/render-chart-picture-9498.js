@@ -8,14 +8,14 @@
  * route answers again. Every picture in the chart, and the person's in the header menu and the rail, must load within
  * RECOVER_MS, on the SAME elements (nothing rebuilt), the <img>s at the address their painter wrote.
  *
- * Control, in this file: the same page with the retry limited as it was before #9498 (agents only, three containers).
- * Every picture in the chart must still be broken after RECOVER_MS, and the grid's must have come right, so the control
- * page did retry.
+ * Control, in this file, in both browsers: the same page with the retry's scope as it was before #9498 (agents only,
+ * three containers). Every picture in the chart must still be broken after RECOVER_MS, and the grid's and list's must
+ * have come right, so the control page did retry.
  *
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-chart-picture-9498.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
  */
-// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS __avatarRetryFor youPicUrl youFaceHtml paintOrg swarmCircles
+// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS avatarRetrySoon avatarAskAgain youPicUrl youFaceHtml paintOrg swarmCircles
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -46,10 +46,10 @@ const PORT = Number(execFileSync(process.execPath,
   ['-e', "const s=require('node:net').createServer();s.listen(0,()=>{console.log(s.address().port);s.close();});"]).toString().trim());
 const RECOVER_MS = 25000;   // the tries are at about 5 and 15 s after the first failure
 const PIC = /\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
-/* The retry as it was before #9498. Both spellings must be found, or the control would test nothing. */
+/* The retry's scope as it was before #9498. Both spellings must be found, or the control would test nothing. */
 const NARROW = [
   ['const AVATAR_RETRY_ROUTE = /^\\/api\\/(?:agent\\/[^/]+|you)\\/avatar(\\?|$)/;', 'const AVATAR_RETRY_ROUTE = /^\\/api\\/agent\\/[^/]+\\/avatar(\\?|$)/;'],
-  ['if (!AVATAR_RETRY_ROUTE.test(url)) return;', "if (!AVATAR_RETRY_ROUTE.test(url) || !t.closest('#grid, #alist, #my-agents-list')) return;"],
+  ['  const base = avatarRetryBase(e.target);\n  if (!base) return;', "  const base = avatarRetryBase(e.target);\n  if (!base || !e.target.closest('#grid, #alist, #my-agents-list')) return;"],
 ];
 
 let failures = 0, ran = 0;
@@ -73,13 +73,13 @@ function watch() {
         shown: n.tagName === 'IMG' ? n.naturalWidth > 0 : window.__pic.get(n) === 'loaded' })); return els; };
     const els = [...at('person', '#orgmap .hub img'), ...at('agent', '#orgmap .onode[data-agent="alpha"] .face img'),
       ...at('swarm', '#orgmap .onode[data-agent="beta"] .face image'), ...at('headerMenu', '#userpop-face img'), ...at('rail', '#rail-me-face img')];
-    at('grid', '#grid image');
+    at('grid', '#grid image'); at('list', '#alist img, #alist image');
     return { out, els };
   };
 }
 
 async function run(engine, name, control, BASE) {
-  const label = name + (control ? ' (control, the retry as it was): ' : ': ');
+  const label = name + (control ? ' (control, the old scope): ' : ': ');
   const b = await engine.launch();
   /* serviceWorkers: 'block': page.route() does not see a request a service worker answers (as render-avatar-steady-8990). */
   const ctx = await b.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' });
@@ -114,11 +114,11 @@ async function run(engine, name, control, BASE) {
     for (let i = 0; i < 40; i++) {
       await p.waitForTimeout(250);
       broken = await p.evaluate(() => window.__pics().out);
-      if (['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid'].every((k) => broken[k].length && broken[k].every((x) => x.was === 'failed'))) break;
+      if (['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid', 'list'].every((k) => broken[k].length && broken[k].every((x) => x.was === 'failed'))) break;
     }
     const counts = Object.fromEntries(Object.entries(broken).map(([k, v]) => [k, v.length]));
-    say(label + 'fixture: every picture is drawn and failed (person, agent, swarm mark, header menu, rail, grid)',
-      ['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid'].every((k) => broken[k].length && broken[k].every((x) => x.was === 'failed')), JSON.stringify(broken));
+    say(label + 'fixture: every picture is drawn and failed (person, agent, swarm mark, header menu, rail, grid, list)',
+      ['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid', 'list'].every((k) => broken[k].length && broken[k].every((x) => x.was === 'failed')), JSON.stringify(broken));
     await p.evaluate(() => { window.__before = window.__pics().els; window.__urls = window.__before.map((n) => n.getAttribute('src')); });
     down = false;
     let now = null;
@@ -130,9 +130,9 @@ async function run(engine, name, control, BASE) {
     }
     if (control) {
       say(label + 'the chart\'s pictures and the person\'s are still broken', ['person', 'agent', 'swarm', 'headerMenu', 'rail'].every((k) => now[k].length && now[k].every((x) => !x.shown)), JSON.stringify(now));
-      say(label + 'the grid\'s came right, so that page did retry', now.grid.length > 0 && now.grid.every((x) => x.shown), JSON.stringify(now.grid));
+      say(label + 'the grid\'s and the list\'s came right, so that page did retry', ['grid', 'list'].every((k) => now[k].length > 0 && now[k].every((x) => x.shown)), JSON.stringify([now.grid, now.list]));
     } else {
-      for (const k of ['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid']) {
+      for (const k of ['person', 'agent', 'swarm', 'headerMenu', 'rail', 'grid', 'list']) {
         say(label + k + ': the picture came right by itself', now[k].length === counts[k] && now[k].every((x) => x.shown), JSON.stringify(now[k]));
       }
       const kept = await p.evaluate(() => {
@@ -177,6 +177,7 @@ async function run(engine, name, control, BASE) {
     await run(chromium, 'chromium', false, BASE);
     await run(webkit, 'webkit', false, BASE);
     await run(chromium, 'chromium', true, BASE);
+    await run(webkit, 'webkit', true, BASE);
   } finally {
     srv.kill();
     for (const k of Object.keys(roots)) { try { fs.rmSync(roots[k], { recursive: true, force: true }); } catch { /* left for the OS */ } }
