@@ -24,3 +24,7 @@ Card: https://github.com/joshualeestone/kosmos/issues/9499 (Josh 11-30 13:47 CST
 ## Decided
 - Below 40rem on a touch screen is unchanged: the card is about a desktop window beside others, and #718 was designed for phones.
 - Weakest premise: that the desktop app's window can be made narrower than 40rem at all (not checked).
+
+## The chevron (found 13:57)
+`#rail-agents-fold` (web/index.html ~21524): a `.fold` button, `data-fold="a"`, aria-label "Fold the agents column", aria-expanded;
+its twin for projects is in `#rail-projects` (~17721). Reuse the `.fold` class and its glyph; look up its click handler by `data-fold`.
