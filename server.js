@@ -6314,6 +6314,13 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
   error: 'You are using Kosmos from another computer, so this needs the code from your authenticator app, or a text. Press it again and enter the code. If nothing asks for one, reload the page.',
   stepUpHere: true,
 });
+/* kosmos#9507: the same session on a time-bounded route, which the code never opens. Signing out of anything does not help
+   it (a window opened by a ticket has no sign-in of its own, and a new window from the same place has none either), so it
+   says what does. Names no button: nothing on the page does either of the two. */
+const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
+  code: 'remote_step_up',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer itself. Or sign in to Kosmos+ in a web browser with your email code and authenticator code, open this computer there, and do it within 10 minutes.',
+});
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
 const REMOTE_STEP_UP_CLOCK = Object.freeze({
@@ -6357,6 +6364,7 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
+  if (recentOnly !== undefined && !second && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers) && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;   // kosmos#9507
   /* A UI hint, not a trust decision (anyone can write these headers; they only choose which sentence a refusal
      carries). The button only for a request the Kosmos+ gate forwarded (it wrote a session header), not one through a proxy the
      person put in front of the board, which never serves /_kosmos/signin (review iteration 3). A gate session from
@@ -33046,7 +33054,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload, // kosmos#7686: never a second head, for its test
   madeOnThisComputer, ticketCallerHere, boardCookieHere, // kosmos#6406: the ticket route's "on this computer" rule
   cameThroughForwarder, isRemoteRequest, REMOTE_NOT_ALLOWED, // kosmos#6595: a request through a forwarder, and the refusals
-  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
+  remoteSessionFresh, needsRemoteStepUp, remoteStepUpRefusal, REMOTE_STEP_UP, REMOTE_STEP_UP_CLOCK, REMOTE_STEP_UP_CONNECTOR, REMOTE_STEP_UP_STARTING /* kosmos#8728 */, REMOTE_STEP_UP_HERE /* kosmos#8728 */, REMOTE_STEP_UP_ELSEWHERE /* kosmos#9507 */, REMOTE_STEP_UP_SIGNIN, REMOTE_STEP_UP_LOGOUT, REMOTE_STEP_UP_RECENT, REMOTE_STEP_UP_RECENT_SIGNIN, REMOTE_RECENT_SECS, REMOTE_RECENT_ONLY, // kosmos#6595 R01 step-up, #6616, #7625, #8785
   nameCheckFleet, // #5957: the name check's fleet, so its Windows arm is tested on any computer
   claudeObservationsFor, overlayStuckCards, // #7212 slice 3 reviews 6-7: the badge's evidence and the route's step, for their test
   safeRoster, // #5811: its rows carry no geminiSeen, for its test
