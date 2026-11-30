@@ -159,6 +159,11 @@ test('#9466: a change already waiting is not hidden by a quiet write; one the ag
   assert.equal(quietWith({ state: S.STALE, editedAt: longAgo, wroteBy: { who: 'kosmos' } }), true, 'it was told on its screen after that edit');
   assert.equal(quietWith({ state: S.CURRENT }), true, 'control: nothing waits');
   assert.equal(quietWith({ state: S.CURRENT }, RULE), false, 'a changed rule is never quiet');
+  const store = path.join(require('./engine/store').ROOT, 'projects.json');
+  const kept = fs.readFileSync(store, 'utf8');
+  fs.writeFileSync(store, JSON.stringify(JSON.parse(kept).map((p) => (p.told && p.told['pp-wait'] ? { ...p, told: { 'pp-wait': { state: projects.TOLD.COULD_NOT } } } : p))));
+  assert.equal(quietWith({ state: S.CURRENT }), false, 'a write known to have failed may carry news: never quiet');
+  fs.writeFileSync(store, kept);
   assert.deepEqual(asked, Array(4).fill(['pp-wait', 'pp-wait-discord']), 'dated from its own session, as the board dates it');
 });
 
@@ -197,6 +202,13 @@ test('#9466: never added and never taken out: no section, or no project read, le
   const got = projects.refreshBlocks(roster);
   assert.equal(read('pp-none'), PROSE, 'a section somebody took out is not put back by a board start');
   assert.deepEqual(got.map((g) => [g.state, g.wrote, g.changed]), [[projects.TOLD.TOLD, false, false]]);
+
+  const noIds = path.join(require('./engine/store').ROOT, 'projects.json');
+  const withIds = fs.readFileSync(noIds, 'utf8');
+  fs.writeFileSync(noIds, JSON.stringify(JSON.parse(withIds).map(({ id, ...rest }) => rest)));
+  projects.refreshBlocks(roster);
+  assert.equal(read('pp-none'), PROSE, 'nor for a record with no id, which lists nothing and so reads as all listed');
+  fs.writeFileSync(noIds, withIds);
 
   projects.syncAgent('pp-none', roster);
   const old = without('pp-none', RULE);

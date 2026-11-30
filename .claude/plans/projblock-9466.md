@@ -66,3 +66,8 @@ as quiet, waiting ignored, any state as waiting.
 ## After round 5
 - fixture-discipline refused a hand-built roster row in the test; the rows are real ones from the fake tmux now. All 24 mutants
   were run again on them, each red.
+
+## Review round 6 (opus): two NITs, both taken (the run had not started)
+- A record with no id read as "all listed", so a refresh could add a section: a section must already be there.
+- A refresh after a write known to have failed is never quiet: what failed may be news to the agent.
+- 26 mutants, each red.

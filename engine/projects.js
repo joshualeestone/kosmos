@@ -4358,12 +4358,12 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     /* kosmos#9466: a board-start refresh only brings a block that is already there current. It never adds one, and never
        adds a PROJECT to one: a membership whose write failed is the retry's to write (retellMember), which types its line
        only for a project its own write added. A block whose projects cannot be read is an older format: refreshed, unless
-       a project's last write for this agent is known to have failed. */
+       a project's last write for this agent is known to have failed (and then never quiet: what failed may be news to it). */
+    const failed = refresh && projects.some((p) => ((p.told || {})[sessionName] || {}).state === TOLD.COULD_NOT);
     if (refresh) {
       const ids = projects.map((p) => p.id).filter((id) => id != null);
-      const failed = projects.some((p) => ((p.told || {})[sessionName] || {}).state === TOLD.COULD_NOT);
       const listed = projectsInBlock(current.text, ids).length === ids.length || (!failed && blockUnreadable(current.text, ids));
-      if (!listed) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
+      if (!found || !listed) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     }
     // ⚠️ An agent on NO projects gets the block REMOVED, not replaced with a
     // note saying it is on none. Removing a project must not leave residue in
@@ -4393,7 +4393,7 @@ function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
     let quiet = false;
     const rulesChanged = rulesChangedIn(current.text, withProjects, sessionName);
     if (refresh) {
-      try { quiet = refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName, undefined, (module.exports.ourCard(sessionName, roster) || {}).session), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
+      try { quiet = !failed && refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName, undefined, (module.exports.ourCard(sessionName, roster) || {}).session), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
     }
     if (why === WROTE_WHY.off) {
       try { quiet = offWriteIsQuiet(why, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
