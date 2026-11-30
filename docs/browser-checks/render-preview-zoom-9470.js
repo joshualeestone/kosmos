@@ -45,7 +45,7 @@ async function runOn(engine) {
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
         return route.fulfill({ status: 404, body: '' });
       });
-      await pg.goto('http://127.0.0.1:9/', { waitUntil: 'load' });
+      await pg.goto('http://kosmos.test/', { waitUntil: 'domcontentloaded' });
       await pg.waitForFunction(() => typeof pjAttachmentCard === 'function' && typeof pvZoomable === 'function');
       await pg.evaluate(({ IMG_ID, PDF_ID, TXT_ID }) => { const s = document.createElement('div'); s.hidden = true; s.innerHTML = pjAttachmentCards({ attachments: [
         { name: 'photo.png', type: 'image/png', size: 1, kind: 'image', url: '/api/attachment/' + IMG_ID, preview: '/api/attachment/' + IMG_ID + '/preview' },
@@ -81,10 +81,12 @@ async function runOn(engine) {
         await pg.mouse.wheel(40, 60); await settle(); const wh = await st();
         say(wh.z === 8 && wh.r[1] < m.r[1] - 30, tag + ' Z2: the wheel pans', JSON.stringify({ from: m.r, to: wh.r }));
         await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(x + 600, y + 200, { steps: 4 }); await pg.mouse.up();
-        for (let i = 0; i < 12; i++) await pg.mouse.wheel(-4000, -4000); await settle(); m = await st();
+        for (let i = 0; i < 12; i++) { await pg.mouse.move(x, y); await pg.mouse.wheel(-4000, -4000); } await settle(); m = await st();   // back over the picture first: the drag ended off the window
         say(m.z === 8 && covers(m) && near(m.r[0], m.s[0], 2) && near(m.r[1], m.s[1], 2), tag + ' Z2: panning stops at the picture\'s edge', JSON.stringify(m));
         const onTop = await pg.evaluate(() => ['pv-x', 'pv-do'].map((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(h && e.contains(h)); }));
         say(onTop.every(Boolean), tag + ' Z7: the X and the action take the click while zoomed', JSON.stringify(onTop));
+        const xbg = await pg.evaluate(() => getComputedStyle(document.getElementById('pv-x')).backgroundColor.match(/[\d.]+/g).map(Number));
+        say(xbg[0] + xbg[1] + xbg[2] < 90 && (xbg[3] === undefined || xbg[3] >= 0.6), tag + ' Z7: the X is on its own dark while zoomed, so it shows over a light picture', JSON.stringify(xbg));
         await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(8, 780, { steps: 5 }); await pg.mouse.up(); await settle(); m = await st();
         say(m.open && m.z === 8, tag + ' Z2: a drag let go on the dark neither closes nor steps', JSON.stringify({ open: m.open, z: m.z }));
         for (let i = 0; i < 12; i++) { await pg.mouse.move(x, y); await pg.mouse.wheel(4000, 4000); } await settle(); m = await st();

@@ -8072,6 +8072,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
 .pv-zoomlvl { position: absolute; top: 14px; left: 14px; z-index: 1; padding: 8px 14px; border-radius: 20px; background: rgba(0, 0, 0, .72); color: var(--gold-bright);
   font: 600 14px/1.4 var(--font-ui); pointer-events: none; }
 .pv-zoomlvl:empty { display: none; }
+.pv-box:has(.pv-zoomed) .pv-x { background: rgba(0, 0, 0, .72); }   /* over a light picture the white X needs its own dark */
 .pv-stage.pv-haszoom { touch-action: none; }   /* a pinch may begin beside the picture */
 .pv-note { margin: 0; color: rgba(255, 255, 255, .62); font: var(--text-caption) var(--font-ui); }
 .pv-pager { display: flex; align-items: center; gap: 12px; }   /* kosmos#8637: a PDF's pages, flipped by arrow buttons, the keys, or a swipe */
