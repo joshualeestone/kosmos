@@ -1693,6 +1693,7 @@ const heartbeat = require('./engine/heartbeat');
 const roomarchive = require('./engine/roomarchive'); // kosmos#7365 slice 3: which part of a room is archived
 const roomhold = require('./engine/roomhold'); // #4624: a colleague's un-addressed room post is held while the member works
 const repeatdue = require('./engine/repeatdue'); // kosmos#8581: a due repeat is told to its holder with the Prompter off
+const duepasttell = require('./engine/duepasttell'); // kosmos#9436: a passed due date is told to the task's holder once
 const missedtell = require('./engine/missedtell'); // kosmos#4787 slice 3: a repeating task's reviewer is told of a missed run
 /* kosmos#6894: when each task last put a run in its project room, so a task that changes every run says so at most hourly. */
 const ROOM_RUN_SAID = new Map();
@@ -32051,6 +32052,31 @@ function start(port = PORT) {
         } catch { /* best-effort, like the missed-run tell */ }
       }, 60000);
       if (repeatDueTick && typeof repeatDueTick.unref === 'function') repeatDueTick.unref();
+      /* kosmos#9436 item 2 slice 2: an open task whose due date has passed is told to its holder once per date
+         (engine/duepasttell.js holds the rules and is tested there). With the Prompter on too: prompterTick says
+         nothing about due dates. The roster is read only when Kosmos may type into agents and an owed holder is on
+         its project. */
+      const DUE_PASSED_BOOK = new Map();
+      const DUE_PASSED_IDLE = new Map();
+      const duePassedTick = setInterval(() => {
+        try {
+          const projs = projects.readAll();
+          const owedPassed = duepasttell.owed(projs);
+          if (!owedPassed.length) return;
+          const allowed = agentnudge.nudgeEnabled(liveExecution.liveExecutionAllowed(), process.env);
+          const r = allowed && owedPassed.some((x) => x.holders.some((h) => x.members.includes(h))) ? safeRoster() : null;
+          duepasttell.sweep({
+            projects: projs, items: owedPassed, roster: r, now: Date.now(), recentTyped: TELL_TYPED, allowed,
+            limit: (() => { try { return limits.read(); } catch { return limits.DEFAULTS; } })(),
+            sent: AGENT_NUDGE_SENT, book: DUE_PASSED_BOOK, idleSeen: DUE_PASSED_IDLE,
+            idleSince: (session) => { const sr = selfreport.read(session); const t = sr && sr.found && sr.state === 'idle' ? Date.parse(sr.at) : NaN; return Number.isFinite(t) ? t : null; },
+            deliver: (session, text, ro) => chat.deliverAutomatic(session, text, ro, undefined, undefined),
+            DELIVERY: chat.DELIVERY,
+            log: (x) => { TELL_TYPED.set(x.holder, Date.now()); process.stdout.write(`due-passed tell: task #${x.task} (${x.project}) to ${x.holder} reached=${x.reached} delivery=${x.delivery} try ${x.tries}\n`); },
+          });
+        } catch { /* best-effort, like the repeat-due tell */ }
+      }, 60000);
+      if (duePassedTick && typeof duePassedTick.unref === 'function') duePassedTick.unref();
       /* kosmos#8669: a task's wake (engine/taskwake.js). Every taskwake.TICK_MS the board looks at the wakes not yet met
          (taskwake.checkTick holds the limits) and stores what it found on the task; a holder of an open part is told
          once, with the repeat-due tell's gates. A tick that is still looking is not started again. */

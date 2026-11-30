@@ -75937,6 +75937,8 @@ function tkActPhrase(ev, p) {
     }
     /* kosmos#8581: its holder was told a run is due (engine/repeatdue.js), with the Prompter off. */
     case 'due-told': { const who = nameOf(ev.told) || 'its holder'; return ev.reached === false ? 'A run was due; Kosmos could not reach ' + who : 'A run was due; ' + who + ' was told'; }
+    // kosmos#9436 item 2 slice 2: the holder told that the task's due date had passed (engine/duepasttell.js).
+    case 'due-passed-told': { const who = nameOf(ev.told) || 'its holder'; return (ev.dueDate ? 'Its due date, ' + ev.dueDate + ', passed' : 'Its due date passed') + (ev.reached === false ? '; Kosmos could not reach ' + who : '; ' + who + ' was told'); }
     case 'missed': {
       const runs = ev.more === true ? 'More than ' + ev.count + ' runs missed' : Number(ev.count) > 1 ? ev.count + ' runs missed' : 'A run was missed';
       if (ev.person) return runs + '; you review it';

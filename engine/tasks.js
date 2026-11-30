@@ -3208,7 +3208,7 @@ function lastActivityOf(projectId, task) {
          happened for a day); one sent is, since work went out to an agent (confirmed or not). #6209: nor is its note that
          an owner was asked about a held task's hold (the task did not move). #8581: nor is its note that a holder was told
          a run is due (a stopped repeat must keep reading as stopped). */
-      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told'))) consider(e && e.at);   // kosmos#8669: the board's own wake rows
+      for (const e of events) if (!(e && (e.kind === 'missed' || e.kind === 'kept-dropped' || e.kind === 'hold-stale' || e.kind === 'due-told' || e.kind === 'wake-met' || e.kind === 'wake-told' || e.kind === 'due-passed-told'))) consider(e && e.at);   // kosmos#9436 too (a due date told as passed); kosmos#8669: the board's own wake rows
     }
   }
   return newest;
