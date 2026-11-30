@@ -61,3 +61,8 @@ they cover the screens people spend time on, not every dialog.
 ## Review round 5 (sonnet): NITs only, converged
 - Taken: a refused save gives the focus back to Save. Not taken: one more settings read per page load; a scrollbar where the
   recovery code used to be cut.
+
+## Browser checks (2026-11-30 10:59 to 11:25, head b7c64c6140, each alone, HEADED=0)
+The surface gate names 48. 47 passed. render-newlook-4470 failed 3 of 347, one assertion: it pinned the Agents list name
+button as centred in the current look. A wrapped name starts at the left on purpose here, so the assertion says left; rerun
+after the change.
