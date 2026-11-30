@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2]
+        machine: [1]
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -27,23 +27,23 @@ jobs:
           git worktree add -q /tmp/t-page 0a21a1c834
           cp /tmp/t-merge/web/index.html /tmp/t-page/web/index.html
           (cd /tmp/t-merge && git diff --stat 0a21a1c834)
-          for t in main merge page; do python3 - /tmp/t-$t <<'PY'
-          import sys
-          p=sys.argv[1]+'/docs/browser-checks/render-room-archive-7365.js'; t=open(p).read()
-          a="if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');"
-          assert t.count(a)==1
-          t=t.replace(a,"const T0=Date.now(); const v0=await p.isVisible('#firstrun'); if (v0) await p.keyboard.press('Escape'); const seen=[]; for (let k=0;k<40;k++){ seen.push((await p.isVisible('#firstrun'))?1:0); await p.waitForTimeout(50);} console.log('FRTIME first='+v0+' then='+seen.join('')+' fetches='+JSON.stringify(await p.evaluate(()=>performance.getEntriesByType('resource').filter(e=>/first-run/.test(e.name)).map(e=>[Math.round(e.startTime),Math.round(e.responseEnd)]))));")
-          open(p,'w').write(t)
+          for t in main; do for c in render-room-archive-7365 render-room-reply-3745; do python3 - /tmp/t-$t/docs/browser-checks/$c.js <<'PY'
+          import sys,re
+          p=sys.argv[1]; s=open(p).read()
+          n=len(re.findall(r"networkidle",s)); assert n>=1
+          # the page asks about first run LATE (a quiet network first), as a slow machine would
+          s=re.sub(r"(await (p|page)\.goto\()", r"await \2.addInitScript((ms) => { const f = window.fetch; window.fetch = async (u, o) => { if (String(u).includes('/api/first-run')) await new Promise((r) => setTimeout(r, ms)); return f(u, o); }; }, Number(process.env.LATE || 0)); \1", s, count=1)
+          assert 'process.env.LATE' in s
+          open(p,'w').write(s)
           PY
-          done
+          done; done
       - name: playwright
         run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.62.1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
       - name: run
         run: |
           brew list tmux >/dev/null 2>&1 || brew install tmux >/dev/null 2>&1
-          for i in 1 2 3 4; do for t in main merge page; do for c in render-room-archive-7365 render-room-reply-3745; do
-            cd /tmp/t-$t
-            HEADED=0 NODE_PATH=/tmp/pw/node_modules perl -e 'alarm 240; exec @ARGV' node docs/browser-checks/$c.js > /tmp/o.log 2>&1 && r=0 || r=$?
-            echo "ROW machine=${{ matrix.machine }} tree=$t check=$c try=$i rc=$r intercepts=$(grep -c 'intercepts pointer' /tmp/o.log)"
-            grep FRTIME /tmp/o.log | head -2 || true
+          cd /tmp/t-main
+          for i in 1 2 3; do for late in 0 2000; do for c in render-room-archive-7365 render-room-reply-3745; do
+            LATE=$late HEADED=0 NODE_PATH=/tmp/pw/node_modules perl -e 'alarm 240; exec @ARGV' node docs/browser-checks/$c.js > /tmp/o.log 2>&1 && r=0 || r=$?
+            echo "ROW tree=main late=$late check=$c try=$i rc=$r intercepts=$(grep -c 'intercepts pointer' /tmp/o.log) last=$(grep -E 'FAIL|Error|passed' /tmp/o.log | tail -1 | cut -c1-110)"
           done; done; done
