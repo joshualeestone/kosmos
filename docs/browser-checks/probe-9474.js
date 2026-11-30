@@ -25,11 +25,12 @@ async function one(engine, vp, layout, how, slow) {
     if (slow) await page.evaluate(() => { window.__slowPost = 900; });
     const before = await read();
     await page.fill('#d-say', LONG); await page.waitForTimeout(150); const typed = await read();
-    if (how === 'sameframe' || how === 'reading') {
+    if (how === 'sameframe' || how === 'reading' || how === 'justabove') {
       if (how === 'reading') { await page.evaluate(() => { const el = document.getElementById('d-dmthread'); el.scrollTop = Math.floor(el.scrollHeight * 0.35); }); await page.waitForTimeout(150); }
+      if (how === 'justabove') { await page.evaluate(() => { const el = document.getElementById('d-dmthread'); el.scrollTop = el.scrollHeight - el.clientHeight - 120; }); await page.waitForTimeout(150); }
       const was = await read();
       await page.evaluate(async (own) => { window.__fx = { messages: window.__fx.messages.concat([{ at: new Date().toISOString(), text: own, delivery: { state: 'placed', paneState: 'idle' } }]) }; await paintTalk('april', 'April'); if (window.__pin) pinToBottom(document.getElementById('d-dmthread')); paintBusy({ sessionName: 'april', name: 'April', state: 'working' }, 'April'); }, LONG);
-      await page.waitForTimeout(500); const w = await read(); await shot(how); const wrong = how === 'reading' ? Math.abs(w.gap - was.gap) < 200 ? false : w.gap < 50 : (w.ownHidden > 2 || w.gap > 4); n++; if (wrong) bad++;
+      await page.waitForTimeout(500); const w = await read(); await shot(how); const wrong = how === 'justabove' ? w.gap < 100 : how === 'reading' ? Math.abs(w.gap - was.gap) < 200 ? false : w.gap < 50 : (w.ownHidden > 2 || w.gap > 4); n++; if (wrong) bad++;
       console.log((wrong ? 'REPRO ' : 'fine  ') + tag + ' ' + JSON.stringify({ was: was.gap, floor: w.floor, gap: w.gap, own: w.ownHidden })); return;
     }
     if (how === 'enter') { await page.focus('#d-say'); await page.keyboard.press('Enter'); } else await page.click('#d-send');
@@ -43,6 +44,6 @@ async function one(engine, vp, layout, how, slow) {
   } catch (e) { console.log('ERR   ' + tag + ' ' + String(e && e.message).slice(0, 200)); } finally { await b.close(); }
 }
 (async () => {
-  for (const engine of ['chromium', 'webkit']) for (const vp of [[1440, 900], [1200, 620], [880, 700], [390, 844]]) for (const how of ['sameframe', 'reading']) for (const k of [0, 1, 2]) await one(engine, vp, 'tabs', how, k === 2);
+  for (const engine of ['chromium', 'webkit']) for (const vp of [[1440, 900], [1200, 620], [880, 700], [390, 844]]) for (const how of ['sameframe', 'reading', 'justabove']) for (const k of [0, 1, 2, 3]) await one(engine, vp, 'tabs', how, k === 2);
   console.log('cases ' + n + ' reproduced ' + bad);
 })();
