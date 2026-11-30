@@ -17,8 +17,9 @@ jobs:
       - name: run
         run: |
           export NODE_PATH=/tmp/pw/node_modules SHOTS=/tmp/shots
-          echo BEFORE; PAGEFILE=index.html node docs/browser-checks/probe-9474.js
-          echo AFTER; SHOTS=/tmp/shots/after PAGEFILE=fixed.html node docs/browser-checks/probe-9474.js
+          echo MAINPAGE; node docs/browser-checks/render-dm-sendjump-4639.js || true
+          echo FIXED; node fix/docs/browser-checks/render-dm-sendjump-4639.js || true
+          node docs/browser-checks/shots-9474.js
       - uses: actions/upload-artifact@v4
         if: always()
         with:
