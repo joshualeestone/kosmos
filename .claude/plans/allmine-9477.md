@@ -11,7 +11,8 @@ was read as the person: every project, with nothing on a row to say it is not a 
   row of one the caller is not on ending "(not a member)". Out of place it is refused, never dropped.
 - No agent token (a person): unchanged. One that names nobody is refused, as it is alone and for --mine (review 1: it failed
   open). On an agent token alone, --every-project still reads only
-  its projects (the board's rule), and the count line says so.
+  its projects (the board's rule), and the count line says so, and
+  a line says the others are not listed (review 2).
 - An older board that ignores every=1 is refused, not printed unmarked. A new command's plain --all against an older board
   still prints that board's list, without "you are on" (the two ship together; accepted). Help and `kosmos task --how` say which is which.
 
