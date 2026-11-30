@@ -14,7 +14,7 @@
  *   TEXT     a text-message step says where it was sent and offers a new one.
  *   FIRSTRUN over the first-run cover (the rest of the page inert) the field can be typed in.
  *   NO PRESS a refused write the page made by itself opens nothing.
- *   PHONE    at 390 px it fits inside the screen.
+ *   PHONE    at 375 px it fits inside the screen.
  *   CONTROL  the same 403 without stepUpHere opens nothing.
  *
  *   KOSMOS_URL=http://127.0.0.1:17372 NODE_PATH=~/work/pw-runtime/node_modules node docs/browser-checks/render-stepuphere-8728.js
@@ -42,7 +42,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     await page.route('**/api/remote/step-up/start', (route) => { starts.push(JSON.parse(route.request().postData())); return json(route, 200, startAnswer); });
     await page.route('**/api/remote/step-up/verify', (route) => {
       const code = JSON.parse(route.request().postData()).code; codes.push(code);
-      if (code === '111111') return json(route, 400, { error: 'that code is not right; 4 tries left', over: false });
+      if (code === '111111') return json(route, 400, { error: 'That code is not right; 4 tries left.', over: false });
       if (code === '222222') return json(route, 400, { error: 'too many wrong codes; ask for a new one', over: true });
       raised = true;
       return json(route, 200, { ok: true });
@@ -73,11 +73,19 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     const top = await page.evaluate(() => { const b = document.getElementById('stepup-code-in').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && e.id; });
     say(top === 'stepup-code-in', 'asked: the field is the topmost thing where it is drawn, over the account dialog', String(top));
     say(await page.evaluate(() => !document.getElementById('acct-add-modal').hidden), 'asked: the account dialog is still behind it');
-    if (process.env.SHOT_8728) await page.screenshot({ path: process.env.SHOT_8728 });
+    const shot = async (name) => { if (process.env.SHOT_8728) await page.screenshot({ path: process.env.SHOT_8728 + name + '.png' }); };
+    await shot('-light');
+    await page.emulateMedia({ colorScheme: 'dark' }); await shot('-dark'); await page.emulateMedia({ colorScheme: 'light' });
+    const look = await page.evaluate(() => { const c = getComputedStyle(document.getElementById('stepup-code-in')); const k = getComputedStyle(document.documentElement).getPropertyValue('--k-ink').trim();
+      const p = document.createElement('i'); p.style.color = k; document.body.appendChild(p); const ink = getComputedStyle(p).color; p.remove(); return { w: c.outlineWidth, c: c.outlineColor, ink }; });
+    const ground = await page.evaluate(() => { const bg = (id) => getComputedStyle(document.getElementById(id)).backgroundColor; return [bg('stepup-code-in'), document.getElementById('stepup-code-in').getBoundingClientRect().height]; });
+    say(ground[1] >= 30, 'look: the field is a Kosmos field, not a bare one', JSON.stringify(ground));
+    say(look.w === '2px' && look.c === look.ink, 'look: the focused field wears the ink ring', JSON.stringify(look));
 
     await page.locator('#stepup-code-in').fill('111111');
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => /4 tries left/.test(document.getElementById('stepup-code-msg').textContent), null, { timeout: 3000 }).catch(() => {});
+    await shot('-wrong');
     say(/4 tries left/.test(await page.locator('#stepup-code-msg').textContent()) && await box.isVisible() && calls.length === 1, 'wrong: it says so, stays open, and repeats nothing', String(calls.length));
     await page.locator('#stepup-code-in').fill('123456');
     await page.locator('#stepup-code-go').click();
@@ -116,9 +124,13 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     await box.waitFor({ state: 'visible', timeout: 4000 }).catch(() => {});
     await page.waitForFunction(() => /4567/.test(document.getElementById('stepup-code-say').textContent), null, { timeout: 3000 }).catch(() => {});
     say(/texted to .*4567/.test(await page.locator('#stepup-code-say').textContent()) && await page.locator('#stepup-code-again').isVisible(), 'text: it says where the text went and offers a new one');
-    await page.setViewportSize({ width: 390, height: 700 });
+    await shot('-text');
+    await page.setViewportSize({ width: 375, height: 700 });
+    await shot('-phone');
+    const tall = await page.evaluate(() => ['in', 'go', 'again', 'no'].map((id) => document.getElementById('stepup-code-' + id).getBoundingClientRect().height));
+    say(tall.every((h) => h >= 44) && await page.evaluate(() => getComputedStyle(document.getElementById('stepup-code-in')).fontSize) === '16px', 'phone: 44px targets and a 16px field', JSON.stringify(tall));
     const b = await box.boundingBox();
-    say(!!b && b.x >= 8 && b.x + b.width <= 382 && b.y >= 0 && b.y + b.height <= 700, 'phone: it fits inside the screen', JSON.stringify(b));
+    say(!!b && b.x >= 8 && b.x + b.width <= 367 && b.y >= 0 && b.y + b.height <= 700, 'phone: it fits inside the screen', JSON.stringify(b));
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.locator('#stepup-code-no').click();
     await closeAcct();

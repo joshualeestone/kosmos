@@ -59,13 +59,19 @@ function setCookie(value) {
 }
 
 const UNREACHED = 'Kosmos+ could not be reached to check a code. Try again in a minute.';
-const UPDATE = 'Update Kosmos on that computer first: the Kosmos+ it runs cannot check a code here yet.';
+const UPDATE = 'Update Kosmos on this computer first: its Kosmos+ connector cannot check a code here yet.';
 const NO_SECOND = 'Your Kosmos+ account has no second step yet, so there is no code to enter. Add one on your account page at login.kosmosplus.com, then try again.';
 const WAIT = 'A code is already being checked. Give it a moment.';
+/* Kosmos+'s words as a sentence of their own on the screen. */
+const sentence = (t) => t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
 /* What a refused mac-request says to the person. A connector from before these routes refuses to sign them. */
 function refusedWords(r) {
   if (/does not sign/.test(String((r && r.because) || ''))) return UPDATE;
-  if (r && r.refusal && [400, 403, 429].includes(r.refusal.status) && r.because) return String(r.because);
+  if (r && r.refusal && [400, 403, 429].includes(r.refusal.status) && r.because) {
+    // The connector's own line: "Error: Kosmos+ refused this computer: <the sentence> (HTTP 429 on /v1/...)".
+    const said = String(r.because).replace(/^Error:\s*/, '').replace(/^Kosmos\+ refused this \S+:\s*/, '').replace(/\s*\(HTTP \d{3} on [^)]*\)\s*$/, '').trim();
+    if (said) return sentence(said);
+  }
   return UNREACHED;
 }
 
@@ -85,6 +91,7 @@ async function start(headers, { macRequest, again = false, now = Date.now } = {}
     if ((d.second !== 'totp' && d.second !== 'sms') || typeof d.challenge !== 'string' || !d.challenge) return { ok: false, because: UNREACHED };
     const secs = Number.isSafeInteger(d.expires_in) && d.expires_in > 0 && d.expires_in <= 3600 ? d.expires_in : 600;
     const entry = { challenge: d.challenge, second: d.second, sentTo: typeof d.sent_to === 'string' ? d.sent_to.slice(0, 40) : null, until: now() + secs * 1000 };
+    pending.delete(sid);
     prune(pending, now());
     pending.set(sid, entry);
     return { ok: true, second: entry.second, sentTo: entry.sentTo };
@@ -106,7 +113,7 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
     const d = r.data || {};
     if (d.ok !== true) {
       if (d.over === true) pending.delete(sid);
-      return { ok: false, because: typeof d.because === 'string' && d.because ? d.because : 'That code is not right.', over: d.over === true };
+      return { ok: false, because: typeof d.because === 'string' && d.because ? sentence(d.because) : 'That code is not right.', over: d.over === true };
     }
     pending.delete(sid);
     const value = crypto.randomBytes(32).toString('base64url');
@@ -117,4 +124,4 @@ async function verify(headers, code, { macRequest, now = Date.now } = {}) {
 }
 function resetForTests() { raised.clear(); pending.clear(); busy.clear(); }
 
-module.exports = { SESSION_HEADER, CAPABILITY, COOKIE, RAISED_MS, sessionOf, passes, start, verify, resetForTests };
+module.exports = { SESSION_HEADER, CAPABILITY, UPDATE, COOKIE, RAISED_MS, sessionOf, passes, start, verify, resetForTests };

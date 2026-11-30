@@ -54,7 +54,7 @@ test('both halves must match: the session the gate names and the cookie only thi
 test('a wrong code raises nothing and says what Kosmos+ said; a finished challenge is dropped', async () => {
   const k = kosmosPlus({ start: STARTED, verify: { ok: true, data: { ok: false, because: 'that code is not right; 4 tries left', over: false } } });
   await stepup.start(H(SID), { macRequest: k.macRequest });
-  assert.deepEqual(await stepup.verify(H(SID), '000000', { macRequest: k.macRequest }), { ok: false, because: 'that code is not right; 4 tries left', over: false });
+  assert.deepEqual(await stepup.verify(H(SID), '000000', { macRequest: k.macRequest }), { ok: false, because: 'That code is not right; 4 tries left.', over: false });
   const over = kosmosPlus({ verify: { ok: true, data: { ok: false, because: 'too many', over: true } } });
   assert.equal((await stepup.verify(H(SID), '000000', { macRequest: over.macRequest })).over, true);
   const after = kosmosPlus({});
@@ -85,7 +85,10 @@ test('what cannot be asked is said: an old connector, no second step, too many, 
   const said = async (answer) => (await stepup.start(H(SID), { macRequest: async () => answer })).because;
   assert.match(await said({ ok: false, because: 'mac-request does not sign POST "/v1/mac/step-up/start"; it signs only: ...' }), /Update Kosmos/);
   assert.match(await said({ ok: true, data: { second: null } }), /no second step/);
-  assert.equal(await said({ ok: false, because: 'too many codes were asked for', refusal: { status: 429 } }), 'too many codes were asked for');
+  // The line the connector really prints (kosmos-relay refusal_error, then main's Error:), down to its sentence.
+  assert.equal(await said({ ok: false, because: 'Error: Kosmos+ refused this computer: too many codes were asked for; try again later (HTTP 429 on /v1/mac/step-up/start)', refusal: { status: 429 } }), 'Too many codes were asked for; try again later.');
+  assert.equal(await said({ ok: false, because: 'Error: Kosmos+ refused this computer: we could not text it. (HTTP 400 on /v1/mac/step-up/start)', refusal: { status: 400 } }), 'We could not text it.');
+  assert.match(await said({ ok: false, because: 'Error: x (HTTP 500 on /v1/mac/step-up/start)', refusal: { status: 500 } }), /could not be reached/);
   assert.match(await said({ ok: false, because: 'connection refused' }), /could not be reached/);
   assert.match((await stepup.start(H(SID), { macRequest: async () => { throw new Error('x'); } })).because, /could not be reached/);
   let asked = 0;

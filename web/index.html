@@ -1339,9 +1339,13 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 .stepup-code { margin: auto; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 1px solid var(--separator);
   border-radius: 12px; background: var(--bg-elevated); color: var(--label); box-shadow: var(--shadow-card); }
 .stepup-code::backdrop { background: rgba(0,0,0,.45); }
-.stepup-code h3 { margin: 0 0 8px; }
-.stepup-code .frow { margin-top: 10px; }
-.stepup-code input { min-width: 0; flex: 1 1 140px; }
+.stepup-code h2 { margin: 0 0 8px; font-size: 22px; line-height: 1.2; letter-spacing: -.02em; }
+.stepup-code .frow { margin-top: 14px; flex-wrap: wrap; }
+.stepup-code input { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; }
+.stepup-code input:focus-visible, .stepup-code .btn:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; border-color: var(--k-ink); box-shadow: none; }
+.stepup-code #stepup-code-msg { margin: 8px 0 0; min-height: 0; }
+.stepup-code #stepup-code-msg:empty { display: none; }   /* no space until there is something to say */
+@media (max-width: 720px) { .stepup-code input, .stepup-code .btn { min-height: 44px; } .stepup-code .frow input[type="text"] { font-size: 16px; } }
 /* ⚠️ THE UPDATE NOTICE, ported from the frozen pack. The decisions it
    carries are the pack's, recorded there and not re-opened here: RED
    (Josh's call, twice, wanting it unmissable), and #b3261e specifically
@@ -21639,12 +21643,12 @@ window.kosmosMeasureScrollbarWidth();
      account dialog or any other; a right code repeats the refused request by itself. -->
 <dialog class="stepup-code" id="stepup-code" aria-labelledby="stepup-code-t" aria-describedby="stepup-code-say">
   <form id="stepup-code-form" novalidate>
-    <h3 id="stepup-code-t" tabindex="-1">Enter your second step</h3>
+    <h2 id="stepup-code-t">Confirm it is you</h2>
     <p class="dhint" id="stepup-code-say"></p>
-    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-msg" placeholder="Code">
-      <button type="submit" class="btn uprime" id="stepup-code-go">Continue</button></div>
+    <div class="frow"><input type="text" id="stepup-code-in" inputmode="numeric" autocomplete="one-time-code" maxlength="12" aria-label="Code" aria-describedby="stepup-code-msg" placeholder="Code"></div>
     <p class="dhint" id="stepup-code-msg" role="alert"></p>
-    <div class="frow"><button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
+    <div class="frow"><button type="submit" class="btn uprime" id="stepup-code-go">Continue</button>
+      <button type="button" class="btn" id="stepup-code-again" hidden>Send a new code</button>
       <button type="button" class="btn" id="stepup-code-no">Not now</button></div>
   </form>
 </dialog>
@@ -21906,17 +21910,30 @@ function sameOriginReply(res) {
    body that is not text), hands back the refusal. Only right after a person's press: a refused write the page made by
    itself never opens a dialog. One dialog at a time: several refusals share it. */
 async function afterStepUpCode(res, args, send) {
+  let again = false;
   try {
     if (!res || res.status !== 403 || !sameOriginReply(res) || !writeRequest(args)) return res;
     const body = args[1] && args[1].body;
     if (typeof args[0] !== 'string' || !(body === undefined || body === null || typeof body === 'string')) return res;
     const said = await res.clone().json().catch(() => null);
     if (!said || said.code !== 'remote_step_up' || said.stepUpHere !== true) return res;
-    const pressed = typeof navigator !== 'undefined' && navigator.userActivation;
-    if (pressed && pressed.isActive === false && !STEPUP_CODE_OPEN) return res;
-    if (!(await askStepUpCode())) return res;
-    return await send.apply(window, args);
-  } catch { return res; }   // an abort or a lost network: the refusal stands, and says what to do
+    if (!STEPUP_CODE_OPEN && Date.now() - STEPUP_PRESSED_AT > STEPUP_PRESS_MS) return res;
+    again = await askStepUpCode();
+  } catch { return res; }
+  if (!again) return res;
+  /* Outside the catch: this one may act, so its own loss must reach whoever made it ("it may have happened"), never be
+     answered with the refusal that did not. Without the caller's abort signal when it ran out while the code was typed:
+     that deadline was for an answer, not for a person. */
+  let init = args[1];
+  if (init && init.signal && init.signal.aborted) init = Object.assign({}, init, { signal: undefined });
+  return send.apply(window, [args[0], init, ...args.slice(2)]);
+}
+/* The person's last press on this page. Longer than the browser's own activation (about 5 seconds), because a press can
+   read something slow first (Sign in again asks what is installed) before the write that is refused. */
+const STEPUP_PRESS_MS = 60 * 1000;
+let STEPUP_PRESSED_AT = -Infinity;
+for (const type of ['pointerdown', 'keydown']) {
+  document.addEventListener(type, (e) => { if (e.isTrusted) STEPUP_PRESSED_AT = Date.now(); }, { capture: true, passive: true });
 }
 let STEPUP_CODE_OPEN = null;   // the promise the open dialog answers: true once a right code was taken
 function askStepUpCode() {
@@ -21941,11 +21958,12 @@ function askStepUpCode() {
         msg.textContent = r.body.error || 'We could not ask for a code. Try again.';
         again.hidden = r.body.noSecond === true;
         again.textContent = 'Try again';
+        (again.hidden ? $('no') : again).focus();   // not left on the field, which is off
         return;
       }
       const text = r.body.second === 'sms';
-      say.textContent = text ? 'You are using this computer from another one. Enter the code we texted' + (r.body.sentTo ? ' to ' + r.body.sentTo : ' you') + '.'
-        : 'You are using this computer from another one. Enter the code your authenticator app shows for Kosmos.';
+      say.textContent = text ? 'You are using Kosmos from another computer. Enter the code we texted' + (r.body.sentTo ? ' to ' + r.body.sentTo : ' you') + '.'
+        : 'You are using Kosmos from another computer. Enter the code your authenticator app shows.';
       again.hidden = !text;
       again.textContent = 'Send a new code';
       go.disabled = field.disabled = false;
@@ -21987,7 +22005,10 @@ function askStepUpCode() {
     });
     again.hidden = true;
     box.inert = false;   // first run and the other covers make everything behind them inert; this opens over them
-    box.showModal();
+    try { box.showModal(); } catch { box.dispatchEvent(new Event('close')); return; }   // the close above tidies up and answers no
+    // Made inert while open (an update or restart screen came up): a dead dialog on top of it is worse than none.
+    const watch = typeof MutationObserver === 'function' ? new MutationObserver(() => { if (box.inert) box.close(); }) : null;
+    if (watch) { watch.observe(box, { attributes: true, attributeFilter: ['inert'] }); box.addEventListener('close', () => watch.disconnect(), { once: true }); }
     begin(false);
   });
   return STEPUP_CODE_OPEN;
