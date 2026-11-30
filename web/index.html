@@ -1336,7 +1336,7 @@ html { scroll-padding-top: calc(132px + var(--topnotes-h, 0px)); }   /* #5018: p
   box-shadow: 0 6px 22px rgba(20,22,26,.13); }
 body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display: none !important; }
 /* kosmos#8728: the second step's dialog. A modal <dialog>, so the top layer puts it over any other. */
-.stepup-code { width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: var(--space-5); border: 1px solid var(--separator);
+.stepup-code { margin: auto; width: min(420px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 1px solid var(--separator);
   border-radius: 12px; background: var(--bg-elevated); color: var(--label); box-shadow: var(--shadow-card); }
 .stepup-code::backdrop { background: rgba(0,0,0,.45); }
 .stepup-code h3 { margin: 0 0 8px; }
@@ -21965,6 +21965,9 @@ function askStepUpCode() {
       go.disabled = false;
       field.select();
     };
+    // A key pressed here is this dialog's: Escape must not also close the dialog under it, nor Tab be caught by its trap.
+    const onKey = (e) => e.stopPropagation();
+    box.addEventListener('keydown', onKey);
     const onAgain = () => begin(true);
     const onNo = () => box.close();
     const form = $('form');
@@ -21974,6 +21977,7 @@ function askStepUpCode() {
     box.addEventListener('close', function done() {   // Escape too
       closed = true;
       box.removeEventListener('close', done);
+      box.removeEventListener('keydown', onKey);
       form.removeEventListener('submit', onSubmit);
       again.removeEventListener('click', onAgain);
       $('no').removeEventListener('click', onNo);
@@ -21982,6 +21986,7 @@ function askStepUpCode() {
       settle(passed);
     });
     again.hidden = true;
+    box.inert = false;   // first run and the other covers make everything behind them inert; this opens over them
     box.showModal();
     begin(false);
   });
@@ -96601,7 +96606,7 @@ document.addEventListener('keydown', (e) => {
 document.addEventListener('focusin', (e) => {
   const overlay = document.getElementById('firstrun');
   if (overlay.hidden || overlay.contains(e.target)) return;
-  if (e.target && e.target.closest && e.target.closest('#stepup-ask')) return;   // kosmos#6616: the ask is reachable over first run
+  if (e.target && e.target.closest && e.target.closest('#stepup-ask, #stepup-code')) return;   // kosmos#6616: the ask is reachable over first run; kosmos#8728: so is the code dialog
   // install-flow-9screen: pull focus back to the ACTIVE pane's own <h2> (the
   // dialog's live accessible name), the shell #fr-title being retired.
   if (FR_ACTIVE_H2) FR_ACTIVE_H2.focus();
