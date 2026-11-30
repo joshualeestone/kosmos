@@ -679,8 +679,9 @@ check(Board.keptDraft("2026-10-30", stored: "2026-10-30") == nil && Board.keptDr
       "a draft is kept only while it is a real day that differs from the stored one")
 check(Board.dueControls(stored: "2026-10-30", draft: "2026-10-30") == .stored("2026-10-30"), "a draft back on the stored day: just the stored date (Clear)")
 check(Board.dueControls(stored: "2026-10-30", draft: "2026-11-02") == .choosing("2026-11-02"), "a different day being chosen: Set and Cancel")
-// kosmos#9436 slice 3: a due date has passed only once its whole day has ended, on this phone's calendar; the same
-// dates as web.duepast-9436.test.js runs on the board's rule and the page's.
+// kosmos#9436 slice 3: a due date has passed only once its whole day has ended, on this phone's calendar. The first
+// nine dates are web.duepast-9436.test.js's for the board's rule and the page's; 2026-02-30 is the phone's own (the
+// board refuses such a date when it is set, engine/tasks.js dueProblem, so only a hand-edited store holds one).
 do {
     var cal = Calendar(identifier: .gregorian)
     cal.timeZone = TimeZone(identifier: "America/Chicago")!
