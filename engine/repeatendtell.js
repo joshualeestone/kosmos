@@ -10,15 +10,26 @@
  * held an open part, and who closed it when that was named). Closed in the last RECENT_DAYS days and still closed, in a
  * live project. A stop of the rule on an open task is not this: the task stays in its holder's list and says so.
  * Who: each of those holders, each once, except the one who closed it and any switched off in the project.
- * What replaced it is read when the line is sent, not when the task closed.
+ * What replaced it is read when the line is sent: the last task of the chain, whether it is open, and whether this holder
+ * has an open part of it. A holder told that nothing replaced it is told once more if something is named later.
  *
- * Once: the task stores who it told (repeatEnded.told), a board restart included. A holder off the project is not spent.
+ * Once: the task stores who it told and of which replacement (repeatEnded.told, [{ who, by }]), a board restart included.
+ * A holder off the project is not spent: it is told if it is back within the three days.
+ * A webhook's words are never put in the line (kosmos#1307): those tasks are named by number.
  * The delivery loop is duepasttell.sweep's, with this module's items, words and mark.
  */
 const RECENT_DAYS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function plain(s, max) { return require('./agentnudge').plainWords(s, max); }
+/* What replaced `t`, at the end of the chain (tasks.setClosed refuses a loop), or null. */
+function replacedLast(p, t) {
+  const tasks = require('./tasks');
+  let last = null;
+  for (let at = t, seen = 0; at && Number.isInteger(at.replacedBy) && seen < 10000; seen += 1) { at = tasks.byNumber(p, at.replacedBy); if (at) last = at; }
+  return last;
+}
+const wordsOf = (t) => (t.addedVia === 'webhook' ? '' : t.sentence || '');
 function pasteId(id) { return /^[A-Za-z0-9._-]{1,80}$/.test(id) && /[^.]/.test(id) ? id : '<project-id>'; }
 
 /** One item per holder owed a line now. Pure: `projects` as projects.readAll() gives them. */
@@ -34,14 +45,18 @@ function owed(projects, now = Date.now()) {
       const at = Date.parse(e.at || '');
       if (!Number.isFinite(at) || now - at > RECENT_DAYS * DAY_MS) continue;
       const told = Array.isArray(e.told) ? e.told : [];
-      const by = Number.isInteger(t.replacedBy) ? tasks.byNumber(p, t.replacedBy) : null;
+      const by = replacedLast(p, t);
+      const toldOf = (who) => told.filter((x) => x && x.who === who);
       for (const who of e.holders) {
-        if (typeof who !== 'string' || !who || who === e.by || told.includes(who) || P.isSwarmOff(p, who)) continue;
+        if (typeof who !== 'string' || !who || who === e.by || P.isSwarmOff(p, who)) continue;
+        // Told already: again only when that line could name nothing and something is named now.
+        const before = toldOf(who);
+        if (before.length && !(by && before.every((x) => x.by === null))) continue;
         out.push({
-          projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: t.sentence || '',
-          dueDate: e.at + '@' + who,   // the delivery loop's key for this line
+          projectId: p.id, project: typeof p.name === 'string' && p.name ? p.name : p.id, n: t.number, sentence: wordsOf(t), again: before.length > 0,
+          dueDate: e.at + '@' + who + '@' + (by ? by.number : ''),   // the delivery loop's key for this line
           endedAt: e.at, words: typeof e.words === 'string' ? e.words : '', by: typeof e.by === 'string' ? e.by : null,
-          replacedBy: by ? { n: by.number, sentence: by.sentence || '', mine: tasks.whoOf(by).includes(who), closed: tasks.progressOf(by).closed } : null,
+          replacedBy: by ? { n: by.number, sentence: wordsOf(by), mine: tasks.partsOf(by).some((x) => x && x.who === who && !x.closedAt), closed: tasks.progressOf(by).closed } : null,
           holders: [who], members: Array.isArray(p.agents) ? p.agents.slice() : [],
         });
       }
@@ -54,12 +69,14 @@ function owed(projects, now = Date.now()) {
 function tellText(item) {
   const id = pasteId(item.projectId);
   const r = item.replacedBy;
-  return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + ', "' + plain(item.sentence, 160) + '"'
+  const quoted = (s) => (s ? ', "' + plain(s, 160) + '"' : '');
+  return 'Kosmos: your repeating task #' + item.n + ' in ' + plain(item.project, 80) + quoted(item.sentence)
     + (item.words ? ' (' + plain(item.words, 80) + ')' : '') + ', was closed' + (item.by ? ' by ' + plain(item.by, 80) : '') + ', so it no longer repeats. '
-    + (r ? 'Task #' + r.n + ', "' + plain(r.sentence, 160) + '", replaced it'
-        + (r.closed ? ', and that one is closed too.' : r.mine ? ', and you are on it: go on there.' : ', and you are not on it: what you watched is that task\'s now.')
+    + (item.again ? 'Something is named as replacing it now: ' : '')
+    + (r ? (item.again ? 'task #' : 'Task #') + r.n + quoted(r.sentence) + (r.sentence ? ', replaced it' : ' replaced it')
+        + (r.closed ? ', and that one is closed too, so your watch has ended.' : r.mine ? ', and you are on it: go on there.' : ', and you are not on it: what you watched is that task\'s now.')
       : 'Nothing is recorded as having replaced it, so your watch has ended.')
-    + ' If what it watched still needs you, say so: kosmos task message ' + id + ' ' + (r && !r.closed ? r.n : item.n) + ' "<why>". Kosmos tells you this once.';
+    + ' If what it watched still needs you, say so: kosmos task message ' + id + ' ' + (r && !r.closed ? r.n : item.n) + ' "<why>".' + (r ? ' Kosmos tells you this once.' : '');
 }
 
 /** Store that this holder was told (or could not be). Only for the close it was about. */
@@ -71,8 +88,8 @@ function markTold(item) {
     projects.mutate(item.projectId, (p) => {
       const x = (p.tasks || []).find((t) => t && t.number === item.n);
       const e = x && x.repeatEnded;
-      if (!e || e.at !== item.endedAt || (Array.isArray(e.told) && e.told.includes(who))) throw NONE;
-      return { ...p, tasks: p.tasks.map((t) => (t === x ? { ...x, repeatEnded: { ...e, told: [...(Array.isArray(e.told) ? e.told : []), who] } } : t)) };
+      if (!e || e.at !== item.endedAt ) throw NONE;
+      return { ...p, tasks: p.tasks.map((t) => (t === x ? { ...x, repeatEnded: { ...e, told: [...(Array.isArray(e.told) ? e.told : []), { who, by: item.replacedBy ? item.replacedBy.n : null }] } } : t)) };
     });
   } catch (err) {
     if (err !== NONE) throw err;

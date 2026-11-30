@@ -6,7 +6,7 @@ is sent one line: what replaced it and whether they are on that task, or that th
 **Decided**
 - The close stores who held it (`repeatEnded`); a sweep tells them when they are idle, through duepasttell's delivery loop
   (its items, words and mark passed in, not a fifth copy of the loop).
-- What replaced it is read when the line is sent, so a close that names it a moment later is still right.
+- What replaced it is read when the line is sent, at the end of the chain; named after the line went, the holder is told once more.
 - Three days: a board that was off a weekend still tells; old closes never do. A reopen forgets it.
 - No history line: the task already records that its repeat ended with the close, and the tell adds nothing to it there.
 - Not told: the closer (by its token, or a part's pane claim), an agent off the project (kept, told when back), a swarm
@@ -15,3 +15,5 @@ is sent one line: what replaced it and whether they are on that task, or that th
 runs (the line asks the holder to say so).
 **Weakest premise:** that the closer is known. A close with no token (the person's terminal, an older CLI) is nobody's, so a
 holder that closed its own task that way is told about it.
+
+**Review 1 (opus, 6 WARNINGs, 5 NITs), taken:** only an open part makes the replacement the holder's; chains; a later replacement; a webhook's words left out; the routes and the tick pinned; the cases its titles claimed. Left: `repeatEnded` stays on a closed task (small, no secret); the part route reads the board before a 404.

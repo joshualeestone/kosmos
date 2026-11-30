@@ -1547,7 +1547,7 @@ function reopen(projectId, n, { by = null, person = false, why = '' } = {}) {
 /* kosmos#9514: a close ended this task's repeat rule. Its holders are kept (`was`, the task as it stood) with who closed it
    when that is known, so engine/repeatendtell.js can tell each one, once, what replaced it or that the watch has ended. */
 function markRepeatEnded(changed, was, by) {
-  const holders = [...new Set(partsOf(was).filter((x) => x && typeof x.who === 'string' && x.who && !x.closedAt).map((x) => x.who))];
+  const holders = openHolders(was);
   if (!holders.length) return;
   changed.repeatEnded = { at: new Date().toISOString(), words: require('./taskrepeat').describe(was.repeat), holders, told: [],
     ...(typeof by === 'string' && by ? { by } : {}) };

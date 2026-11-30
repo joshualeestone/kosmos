@@ -123,7 +123,7 @@ function markTold(item, who, outcome, now = Date.now()) {
 
 /**
  * One telling pass, taskwake.sweep's delivery loop gate for gate. `o`: { projects, roster, now, allowed, limit, sent,
- * book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
+ * book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items, recentTyped, textOf (engine/repeatendtell.js's line) }. Never throws.
  */
 function sweep(o) {
   const results = [];
