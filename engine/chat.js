@@ -1136,16 +1136,19 @@ function turnTaken(name) {
 const neverTurned = (name) => turnTaken(name) === false;
 /* kosmos#9398 slice 2: one board-log line for what a watch found. Only the agent's name and the line's own time: never
    any text of the box (review rounds of slice 1). */
-/* kosmos#9398 slice 3: what a box that is not only our line looks like, in COUNTS and fixed words, never its text (it can
-   hold a person's). Spaces are not counted. It is what decides whether the next step may press such a box. */
-function watchedBoxCounts(text, wire) {
+/* kosmos#9398 slice 3: what a box that is not only our line looks like, in fixed words and size BANDS, never its text and
+   never an exact length (it can hold a person's). Spaces are not counted. `rows`: how many the box draws; from
+   SCROLLED_ROWS up it may have scrolled, so what stands before our line may be hidden. It is what decides whether the next step
+   may press such a box. */
+function sizeBand(n) { return n === 0 ? 'none' : n < 10 ? 'under 10' : n < 50 ? '10 to 49' : n < 200 ? '50 to 199' : '200 or more'; }
+function watchedBoxShape(text, wire, rows) {
   const t = squash(text); const w = squash(wire);
   const chips = (t.match(ANY_CHIP) || []).length;
   const at = w ? t.indexOf(w) : -1;
-  const ours = at >= 0 ? 'our whole line is in it, with ' + at + ' characters before and ' + (t.length - at - w.length) + ' after'
+  const ours = at >= 0 ? 'our whole line is in it ' + (t.split(w).length - 1) + ' time(s), non-space characters before it: ' + sizeBand(at) + ', after it: ' + sizeBand(t.length - at - w.length)
     : w && t && w.includes(t) ? 'it is a part of our line alone'
-      : seesOurs(text, wire) ? 'the end of our line is in it' : 'none of our line is readable in it';
-  return 'box ' + t.length + ' characters, our line ' + w.length + ', folded pastes ' + chips + '; ' + ours;
+      : seesOurs(text, wire) ? 'the end of our line is in it, not the whole' : 'none of our line is readable in it';
+  return 'rows ' + (rows || 0) + (rows >= SCROLLED_ROWS ? ' (may have scrolled)' : '') + ', folded pastes ' + chips + '; ' + ours;
 }
 function noteSentWatch(kept, what) {
   try {
@@ -1350,7 +1353,7 @@ async function pressRememberedNow(target, card, wide = false) {
   const wideAt = (b) => wide && (b.rows || 0) > STUCK_ROWS_MAX;
   if (!rememberedShows(box.text, kept, !wideAt(box), box.rows)) {
     if (kept.sentWatch) noteSentWatch(kept, seesOurs(box.text, kept.wire) || isChipBox(box.text, kept.wire)
-      ? 'its input box shows some of its words beside other text, or a folded paste, so it was left as it is; ' + watchedBoxCounts(box.text, kept.wire)
+      ? 'its input box shows some of its words beside other text, or a folded paste, so it was left as it is; ' + watchedBoxShape(box.text, kept.wire, box.rows)
       : 'its input box holds other text, so it was left as it is');
     return 'changed';
   }

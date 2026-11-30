@@ -135,12 +135,13 @@ test('kosmos#9398: other text in the box is never pressed, and the look says so'
   assert.ok(!lines[0].includes('person is typing'), 'no text of the box in the log');
 }));
 
-test('kosmos#9398 slice 3: our words beside others, or a folded paste, are left, and the look says the shape in counts and no words', async () => {
+test('kosmos#9398 slice 3: our words beside others, or a folded paste, are left, and the look says the shape in bands and no words', async () => {
   for (const [why, text, want] of [
-    ['after ours', MSG + ' ' + OTHER, /our whole line is in it, with 0 characters before and \d\d after/],
-    ['before ours', OTHER + ' ' + MSG, /our whole line is in it, with \d\d characters before and 0 after/],
-    ['twice', MSG + MSG, /our whole line is in it, with 0 characters before and \d\d after/],
-    ['our end only', OTHER + ' ' + MSG.slice(-40), /the end of our line is in it/],
+    ['after ours', MSG + ' ' + OTHER, /our whole line is in it 1 time\(s\), non-space characters before it: none, after it: 10 to 49/],
+    ['before ours', OTHER + ' ' + MSG, /before it: 10 to 49, after it: none/],
+    ['twice', MSG + MSG, /in it 2 time\(s\), .* before it: none, after it: 50 to 199/],
+    ['our end only', OTHER + ' ' + MSG.slice(-40), /the end of our line is in it, not the whole/],
+    ['a part of ours', MSG.slice(-40), /it is a part of our line alone/],
     ['a folded paste', '[Pasted text #1 +3 lines]', /folded pastes 1; none of our line is readable in it/],
   ]) {
     await withAgent(async (roster) => {
@@ -149,7 +150,7 @@ test('kosmos#9398 slice 3: our words beside others, or a folded paste, are left,
       const lines = await logLines(async () => { scheduled[0].fn(); await flush(); });
       assert.equal(t.enters(), 0, why + ': pressed');
       assert.equal(lines.length, 1, why);
-      assert.match(lines[0], /beside other text, or a folded paste, so it was left as it is; box \d+ characters, our line \d+, folded pastes \d; /, why);
+      assert.match(lines[0], /beside other text, or a folded paste, so it was left as it is; rows \d+(?: \(may have scrolled\))?, folded pastes \d; /, why);
       assert.match(lines[0], want, why);
       for (const word of ['person', 'typing', 'release', 'ready', 'Pasted']) assert.ok(!lines[0].includes(word), why + ': a word of the box in the log: ' + word);
     });
