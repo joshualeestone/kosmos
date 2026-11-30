@@ -49,3 +49,17 @@ its twin for projects is in `#rail-projects` (~17721). Reuse the `.fold` class a
 - A phone turned sideways (hover: none, landscape, 30rem high or less, up to 56rem wide) keeps the phone layout. The first draft's
   range covered it, so both layouts applied at once; the range now excludes it. Its check must include one such window.
 - Weakest premise: touch tablets between 40rem and 56rem get the rail too. Not seen on one yet.
+
+## Review 1 (blind, 2026-11-30 17:00, on 879df6b5e7): 1 BLOCKER, 4 MAJOR, 7 MINOR
+1. BLOCKER render-dm-chatfirst-718 (800x1000: page scrolls, DM button over 60 px) and render-dm-sideways-3969 (800x400 mouse: the back link) pin the old layout; update both with the reason.
+2. MAJOR start, sign in again, link lost, token, reply channel and the state are hidden in the rail with nothing pointing at them.
+3. MAJOR `.snav` unscoped: Settings' own nav (#s-nav) became one column. Delete the rule.
+4. MAJOR the memory ring and badge keep their full size round the 40 px avatar.
+5. MAJOR View All, the header, and opening another agent leave the panel open.
+6. MINOR Back always says All agents; it can go to a project.
+7. MINOR Escape takes the key from the burger, world and user menus and the guide; no input-method test.
+8. MINOR the keyboard can go under the open panel.
+9. MINOR name size and swarm cluster are measured while hidden, stale on open.
+10. MINOR banner gaps (#askcard, #conn) missing; guess: portrait tablet keyboard.
+11. MINOR the swarm's state is colour only in the rail.
+12. MINOR Escape-focus and name assertions cannot fail; no ring, dark, swarm, recovery, Settings or leaving-with-it-open cases.
