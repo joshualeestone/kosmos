@@ -101,6 +101,18 @@ test('#1556 THE POINT: a binary that EXISTS and does NOT run still needs an inst
     'a broken launcher was reported as installed, which is the unannounced-download case');
 });
 
+/* Windows can refuse to delete a program's file for a moment after it has run (kosmos#9518: EPERM on a hosted runner). Waited
+   out there for up to 5 s; anywhere else, and after that, the error is the test's. rmSync's maxRetries is for recursive deletes only. */
+async function rmJustRun(file) {
+  for (const until = Date.now() + 5000; ;) {
+    try { fs.rmSync(file); return; }
+    catch (err) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(err.code) || Date.now() > until) throw err;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+}
+
 test('#1556: the cache is ONE-SIDED, so a binary going missing is noticed at once', async () => {
   /* Cache a positive, then take the binary away WITHOUT clearing the cache. The cheap
      check must override it, because staying cached here is the harmful direction. */
@@ -108,7 +120,7 @@ test('#1556: the cache is ONE-SIDED, so a binary going missing is noticed at onc
   process.env.AGENT_WORKFORCE_CLAUDE_BIN = bin;
   connect.resetForTests();
   assert.equal(await connect.willInstall(), false, 'the fixture did not cache a positive');
-  fs.rmSync(bin);
+  await rmJustRun(bin);
   assert.equal(await connect.willInstall(), true,
     'a cached positive survived the binary being deleted, so we would download nothing and start nothing');
 });
