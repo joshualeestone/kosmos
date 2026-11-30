@@ -19,20 +19,28 @@ final class RoomAlsoAnswersUITests: XCTestCase {
         return app
     }
 
-    func testACombinedReplyNamesEveryPostItAnswers() throws {
-        let app = try open(also: true)
-        XCTAssertTrue(app.staticTexts["Also answers:"].waitForExistence(timeout: 10), "the 'Also answers:' line is not drawn")
-        let eli = app.buttons["room-also-m3"]
-        XCTAssertTrue(eli.exists, "Eli's post, loaded here, is not its own jump")
-        XCTAssertTrue(eli.label.hasSuffix(", also answered here. Go to it"), "the jump's label: " + eli.label)
-        XCTAssertTrue(app.staticTexts["and 1 more not shown here"].exists, "the post that is not loaded is not counted")
-        XCTAssertFalse(app.buttons["room-also-m90"].exists, "a post that is not loaded became a dead jump")
+    // The post bubble is one accessibility element (RoomView.swift, children: .combine), so the line is found in its
+    // label, the way VoiceOver reads it; each jump is an action on it, which XCUITest cannot list.
+    private func post(_ app: XCUIApplication, containing words: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch
     }
 
-    // Control: the same room without the setting has no such line, so the test above can fail.
+    func testACombinedReplyNamesEveryPostItAnswers() throws {
+        let app = try open(also: true)
+        let reply = post(app, containing: "9 to 12 when they land")
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "the person's last post is not in the room")
+        let label = reply.label
+        XCTAssertTrue(label.contains("Also answers:"), "the 'Also answers:' line is not read: " + label)
+        XCTAssertTrue(label.contains(", also answered here"), "Eli's post is not named as also answered: " + label)
+        XCTAssertTrue(label.contains("and 1 more not shown here"), "the post that is not loaded is not counted: " + label)
+    }
+
+    // Control: the same post in a room without the setting is found by the same query, and has no such line, so the
+    // test above can fail only on the line.
     func testAPlainRoomHasNoAlsoLine() throws {
         let app = try open(also: false)
-        XCTAssertFalse(app.staticTexts["Also answers:"].waitForExistence(timeout: 3), "a room with no combined reply drew the line")
-        XCTAssertFalse(app.buttons["room-also-m3"].exists, "a room with no combined reply drew a jump")
+        let reply = post(app, containing: "9 to 12 when they land")
+        XCTAssertTrue(reply.waitForExistence(timeout: 10), "the person's last post is not in the room")
+        XCTAssertFalse(reply.label.contains("Also answers"), "a post that answers one post drew the line: " + reply.label)
     }
 }
