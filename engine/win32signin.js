@@ -408,7 +408,7 @@ function setSpawn(fn) { spawnFn = typeof fn === 'function' ? fn : null; }
 const NO_OP_OPENER = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'where.exe');
 const SIGNIN_LINK_HOSTS = Object.freeze(['claude.com', 'claude.ai']);
 const FINISHES_BY_ITSELF = /[?&]redirect_uri=http%3A%2F%2Flocalhost%3A\d/i;
-const CATCH_WAIT_MS = 4000;   // kosmos#9481: how long after the printed link the opener's own link is waited for
+const CATCH_WAIT_MS = 8000;   // kosmos#9481: how long after the printed link the opener's own is waited for (a cold first one took 3.1 s on a hosted runner, a warm one 0.5 s)
 let catchWaitMs = CATCH_WAIT_MS;
 function setCatchWaitForTests(ms) { catchWaitMs = Number.isFinite(ms) ? ms : CATCH_WAIT_MS; }
 const CODE_PROMPT = /Paste code here/i;

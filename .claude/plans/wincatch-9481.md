@@ -4,7 +4,9 @@
 
 **Measured:** Claude starts the program in BROWSER with one argument, the full link with its own localhost callback (hosted Windows, 2026-11-30).
 
-**How:** BROWSER names the shipped, signed bin\\kosmos.exe, which forwards to kosmos-cli.js (#8770). With KOSMOS_SIGNIN_PIPE set and one https argument, the CLI writes it to a one-use named pipe; the sign-in host opens it if it is Claude's and names a localhost callback. Otherwise the printed link after 4 s. No new program.
+**How:** BROWSER names the shipped, signed bin\\kosmos.exe, which forwards to kosmos-cli.js (#8770). With KOSMOS_SIGNIN_PIPE set and one https argument, the CLI writes it to a one-use named pipe; the sign-in host opens it if it is Claude's and names a localhost callback. Otherwise the printed link after 8 s. No new program.
+
+**Measured with the real Claude 2.1.332 and the signed kosmos.exe in the zip's layout** (hosted Windows, run 46459171346): the full link opened in 3.1 s cold and 0.5 s warm; a remote-started sign-in opened nothing; with no kosmos.exe, or one that does nothing, the printed link opened; no argument file was left. Nothing was signed in.
 
 **Where the link is:** kosmos.exe's command line, its argument file until the CLI deletes it, the pipe. Never in a log.
 
