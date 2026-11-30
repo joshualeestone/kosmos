@@ -1,0 +1,34 @@
+name: m9504-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  pair:
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ['1b696d3f94', '0a21a1c834', '2c57ac31ca', 'merge']
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: pick the tree
+        run: |
+          git config user.email ci@example.invalid && git config user.name ci
+          git fetch -q origin typingrow-9474
+          if [ "${{ matrix.ref }}" = merge ]; then git checkout -q 0a21a1c834 && git merge -q --no-edit FETCH_HEAD; else git checkout -q "${{ matrix.ref }}"; fi
+          git log -1 --format='TREE %h %s'
+      - name: playwright
+        run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.62.1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
+      - name: run
+        run: |
+          brew list tmux >/dev/null 2>&1 || brew install tmux >/dev/null 2>&1
+          for i in 1 2 3; do for c in render-room-archive-7365 render-room-reply-3745; do
+            HEADED=0 NODE_PATH=/tmp/pw/node_modules perl -e 'alarm 300; exec @ARGV' node docs/browser-checks/$c.js > /tmp/o.log 2>&1 && r=0 || r=$?
+            echo "ROW ref=${{ matrix.ref }} check=$c try=$i rc=$r intercepts=$(grep -c 'intercepts pointer' /tmp/o.log) skip=$(grep -ci 'skip' /tmp/o.log) last=$(grep -vE '^ *$' /tmp/o.log | tail -1 | cut -c1-140)"
+          done; done
