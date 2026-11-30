@@ -679,6 +679,23 @@ check(Board.keptDraft("2026-10-30", stored: "2026-10-30") == nil && Board.keptDr
       "a draft is kept only while it is a real day that differs from the stored one")
 check(Board.dueControls(stored: "2026-10-30", draft: "2026-10-30") == .stored("2026-10-30"), "a draft back on the stored day: just the stored date (Clear)")
 check(Board.dueControls(stored: "2026-10-30", draft: "2026-11-02") == .choosing("2026-11-02"), "a different day being chosen: Set and Cancel")
+// kosmos#9436 slice 3: a due date has passed only once its whole day has ended, on this phone's calendar. The first
+// nine dates are web.duepast-9436.test.js's for the board's rule and the page's; 2026-02-30 is the phone's own (the
+// board refuses such a date when it is set, engine/tasks.js dueProblem, so only a hand-edited store holds one).
+do {
+    var cal = Calendar(identifier: .gregorian)
+    cal.timeZone = TimeZone(identifier: "America/Chicago")!
+    func at(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ mi: Int) -> Date { cal.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: mi))! }
+    let now = at(2026, 11, 29, 0, 5)
+    let cases: [(String?, Bool)] = [("2026-11-28", true), ("2026-11-29", false), ("2026-11-30", false), ("2025-12-31", true), ("2027-01-01", false),
+                                    ("2026-1-28", false), ("", false), (nil, false), ("2026-11-28T00:00", false), ("2026-02-30", false)]
+    for (day, want) in cases {
+        check(Board.duePassed(day, closed: false, now: now, calendar: cal) == want, "due passed: " + (day ?? "nil") + " is " + (want ? "passed" : "not passed"))
+    }
+    check(!Board.duePassed("2026-11-28", closed: false, now: at(2026, 11, 28, 23, 59), calendar: cal), "due passed: not a minute before its day ends")
+    check(Board.duePassed("2026-11-28", closed: false, now: at(2026, 11, 29, 0, 0), calendar: cal), "due passed: at the midnight that ends it")
+    check(!Board.duePassed("2026-11-28", closed: true, now: now, calendar: cal), "due passed: never on a closed task")
+}
 check(Board.dueControls(stored: nil, draft: "2026-12-01") == .choosing("2026-12-01"), "no stored date, a day being chosen: Set and Cancel")
 check(Board.dueControls(stored: nil, draft: nil) == .none, "no date at all: Set a due date")
 check(Board.dueControls(stored: "soon", draft: nil) == .unreadable("soon"), "a stored date that is not a day: said as kept")
