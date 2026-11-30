@@ -4023,6 +4023,9 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   /* The wide page's fill (the block above at 56.01rem), for the conversation here. */
   body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 0; }
   body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > .apphead { margin-bottom: 0; }
+  body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > #askcard:not([hidden]) { margin-bottom: var(--space-6); }
+  body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > #conn:not([hidden]) { margin-top: var(--space-6); }
+  body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > #askcard[hidden] + #conn:not([hidden]) { margin-top: calc(var(--space-6) + var(--topnotes-h, 0px)); }
   #panel-detail:has(#d-sec-talk:not([hidden])) { position: relative; flex: 1 1 auto; min-height: 0; height: auto; display: flex; flex-direction: column; margin-right: calc(-1 * var(--space-8)); }   /* the page's own side padding, as the wide page: to the window's right edge, as the wide page */
   #panel-detail:has(#d-sec-talk:not([hidden])) .dbody { flex: 1 1 auto; min-height: 0; }
   #panel-detail:has(#d-sec-talk:not([hidden])) #d-talk-box { height: auto; min-height: 0; padding-bottom: var(--space-6); }
@@ -4037,17 +4040,25 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
   #panel-detail:not(.drail-open) .dhead { margin: 0; gap: 0; }
   #panel-detail:not(.drail-open) .dhead > :not(.dav-wrap) { display: none; }
   #panel-detail:not(.drail-open) :is(.dav-wrap, .dav-wrap .detail-av) { width: 40px; height: 40px; flex-basis: 40px; }
+  /* The ring and badge are placed for the 88px avatar: sized with the 40px one, as on a phone. */
+  #panel-detail:not(.drail-open) :is(.dring, .dring svg) { width: 52px; height: 52px; }
+  #panel-detail:not(.drail-open) .dav-wrap { margin: 6px 0; }
+  #panel-detail:not(.drail-open) .dhead .membadge { top: -6px; right: -12px; transform: scale(.7); transform-origin: top right; }
+  #panel-detail:not(.drail-open) .dleft { overflow-x: hidden; }
+  /* Start, Sign in again and the like are behind the chevron here, so it says so (drailSay), with a dot. */
+  .drail-head .fold { position: relative; }
+  .drail-head .fold.needs::after { content: ""; position: absolute; top: -4px; right: -4px; width: 12px; height: 12px; border-radius: 50%; background: var(--k-gold, #e3b341); border: 2px solid var(--k-ground, var(--k-surface)); }
   #panel-detail:not(.drail-open) #d-nav.dnav-boxed { width: 48px; }
   #panel-detail:not(.drail-open) .dleft > * { flex: none; }   /* a short window scrolls the rail; it never squashes an icon */
   #panel-detail:not(.drail-open) #d-nav .dnav-pack { grid-template-columns: 1fr; }
   #panel-detail:not(.drail-open) #d-nav.dnav-boxed :is(button, button.dnav-dm, button.dnav-swarm) { width: 48px; height: 48px; padding: 0; }
-  /* Out of sight but still each button's name. */
-  #panel-detail:not(.drail-open) #d-nav :is(.dnav-lab, .swpill) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  /* Out of sight but still each button's name. A swarm's word stays: colour alone must not say it. */
+  #panel-detail:not(.drail-open) #d-nav .swpill { padding: 0; border: 0; background: none; font-size: 10px; white-space: normal; text-align: center; }
+  #panel-detail:not(.drail-open) #d-nav :is(.dnav-lab, .swpill i) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   #panel-detail:not(.drail-open) #d-rail-files.shown { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--k-rule); border-radius: 14px; background: none; color: var(--k-ink-2); cursor: pointer; }
   #panel-detail.drail-open .dleft { position: absolute; z-index: 6; top: 0; bottom: 0; left: 0; width: min(320px, calc(100% - 56px)); padding: 12px 16px 24px; align-items: stretch;
     background: var(--k-ground, var(--k-surface)); border-right: 1px solid var(--k-rule); box-shadow: 8px 0 24px rgba(0, 0, 0, .18); }
   #panel-detail.drail-open .drail-head { flex-direction: row; justify-content: space-between; }
-  .snav { flex-direction: column; flex-wrap: nowrap; }
 }
 /* #5303: the "More sections" chevron exists only on a phone (the #718 phone block below); a wider Settings nav is a column. */
 #s-nav .snav-more { display: none; }
@@ -48642,6 +48653,7 @@ function paintDetailState(card) {
 }
 
 function openDetail(sessionName, section, fromProject) {
+  drailSet(false, false);   // kosmos#9499: from one agent's page to another, the page never hides
   // #3050: opening ANY agent - INCLUDING one no longer in LAST (removed while its
   // Update reload was in flight), which is why this precedes the `if (!a) return`
   // below - clears a stranded update-in-progress indicator. The Update button's
@@ -53089,6 +53101,7 @@ function detailBackPaint() {
   document.getElementById('detail-back').textContent = '← ' + where;
   document.getElementById('d-crumb-root').textContent = where;
   document.getElementById('d-crumb-back').setAttribute('aria-label', 'Back to ' + where);
+  const rb = document.getElementById('d-rail-back'); rb.setAttribute('aria-label', where); rb.title = where;   // kosmos#9499
 }
 for (const id of ['d-crumb-back', 'd-crumb-root']) {
   document.getElementById(id).addEventListener('click', () => document.getElementById('detail-back').click());
@@ -57776,12 +57789,24 @@ document.getElementById('rail-agents-new').addEventListener('click', (e) => {
 /* kosmos#8303: My Agents' own controls. The + is the same New agent the board's button starts. */
 document.getElementById('my-agents-new').addEventListener('click', () => document.getElementById('new-agent').click());
 /* kosmos#9499: the rail's chevron. Nothing is remembered: an agent page always opens with its rail. */
+const DRAIL_NEEDS = ['d-start-wrap', 'd-reauth', 'd-linklost', 'd-tokenguard', 'd-replychan', 'd-instr-stale'];
+/* What the closed rail hides that a person may need: the chevron carries a dot for it, and its name says whose panel it is. */
+function drailSay() {
+  const b = document.getElementById('d-rail-fold');
+  const open = document.getElementById('panel-detail').classList.contains('drail-open');
+  const needs = DRAIL_NEEDS.some((id) => { const e = document.getElementById(id); return e && !e.hidden; });
+  const who = [document.getElementById('d-name').textContent.trim(), document.getElementById('d-state').textContent.trim()].filter(Boolean).join(', ');
+  const say = (open ? 'Close' : 'Open') + ' the agent panel' + (who ? ': ' + who : '') + (needs && !open ? '. Something here needs you' : '');
+  if (b.getAttribute('aria-label') !== say) { b.setAttribute('aria-label', say); b.title = say; }
+  b.classList.toggle('needs', needs && !open);
+}
 function drailSet(open, focus) {
   const p = document.getElementById('panel-detail'); const b = document.getElementById('d-rail-fold');
   if (p.classList.contains('drail-open') === open) return;
   p.classList.toggle('drail-open', open);
-  const say = open ? 'Close the agent panel' : 'Open the agent panel';
-  b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', say); b.title = say; b.innerHTML = open ? '&lsaquo;' : '&rsaquo;';
+  b.setAttribute('aria-expanded', String(open)); b.innerHTML = open ? '&lsaquo;' : '&rsaquo;';
+  drailSay();
+  if (open) { fitDetailName(); const a = LAST && CURRENT && LAST.find((x) => x && x.sessionName === CURRENT.sessionName); if (a) renderAvatarSwarmOnly(a); }   // both were measured while the panel was a rail
   if (focus) b.focus();
 }
 (() => {
@@ -57791,13 +57816,23 @@ function drailSet(open, focus) {
   document.getElementById('d-rail-files').addEventListener('click', () => document.getElementById('d-files-all').click());
   document.getElementById('d-nav').addEventListener('click', (e) => { if (e.target.closest('button')) drailSet(false, false); });
   p.querySelector('.dsecs').addEventListener('pointerdown', () => drailSet(false, false));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && p.classList.contains('drail-open') && !p.hidden && !document.querySelector('#pv-preview, dialog[open], .rm-back:not([hidden])')) { e.preventDefault(); e.stopPropagation(); drailSet(false, true); } }, true);
+  p.querySelector('.dsecs').addEventListener('focusin', () => drailSet(false, false));   // the keyboard never lands under it
+  document.querySelector('.apphead').addEventListener('pointerdown', () => drailSet(false, false));
+  for (const id of ['d-files-all', 'd-reauth']) { const e = document.getElementById(id); if (e) e.addEventListener('click', () => drailSet(false, false)); }
+  // Only a key pressed in the panel itself, so no other layer (a menu, the guide, a dialog) loses its Escape to this one.
+  document.getElementById('d-left').addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229 && p.classList.contains('drail-open')) { e.preventDefault(); e.stopPropagation(); drailSet(false, true); } });
   window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem) and (min-height: 30.01rem), (min-width: 40.01rem) and (max-width: 56rem) and (hover: hover), (min-width: 40.01rem) and (max-width: 56rem) and (orientation: portrait)').addEventListener('change', () => drailSet(false, false));
   // The icons' words as tooltips, and the Files icon only while there are files.
   for (const b of document.querySelectorAll('#d-nav button')) { const l = b.querySelector('.dnav-lab'); if (l && !b.title) b.title = l.textContent.trim(); }
   const files = () => document.getElementById('d-rail-files').classList.toggle('shown', !document.getElementById('d-files').hidden);
   new MutationObserver(files).observe(document.getElementById('d-files'), { attributes: true, attributeFilter: ['hidden'] });
   files();
+  const say = new MutationObserver(drailSay);
+  for (const id of DRAIL_NEEDS) { const e = document.getElementById(id); if (e) say.observe(e, { attributes: true, attributeFilter: ['hidden'] }); }
+  for (const id of ['d-name', 'd-state']) say.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
+  // Leaving the page by any route closes it: the next agent's page opens with its rail.
+  new MutationObserver(() => { if (p.hidden) drailSet(false, false); }).observe(p, { attributes: true, attributeFilter: ['hidden'] });
+  drailSay();
 })();
 document.getElementById('my-agents-fold').addEventListener('click', () => {
   MY_AGENTS_FOLDED = !myAgentsFolded();
