@@ -53,22 +53,25 @@ async function runOn(engine) {
         { name: 'notes.md', type: 'text/markdown', size: 1, kind: 'text', url: '/api/attachment/' + TXT_ID, preview: 'words' }] }); document.body.appendChild(s); }, { IMG_ID, PDF_ID, TXT_ID });
       const tag = engine + ' ' + label;
       const open = async (id) => { await pg.evaluate((id) => { pvClose(); pvOpen(id); }, id); if (id !== TXT_ID) await pg.waitForFunction(() => { const i = document.querySelector('#pv-preview img.pv-media'); return i && i.complete && i.naturalWidth > 0; }); await pg.waitForTimeout(120); };
-      const st = () => pg.evaluate(() => { const b = document.getElementById('pv-preview'); if (!b) return { open: false }; const i = b.querySelector('img.pv-media'); if (!i) return { open: true, img: false, zoom: !!b.pvZoom, chip: document.getElementById('pv-zoomlvl').textContent }; const r = i.getBoundingClientRect(); const s = document.getElementById('pv-stage').getBoundingClientRect(); return { open: true, z: b.pvZoom.level(), cursor: getComputedStyle(i).cursor, chip: document.getElementById('pv-zoomlvl').textContent, r: [r.left, r.top, r.width, r.height], s: [s.left, s.top, s.width, s.height], note: (b.querySelector('.pv-note') || {}).textContent }; });
+      const st = () => pg.evaluate(() => { const mx = (i) => { const t = getComputedStyle(i).transform; return t === 'none' ? 1 : new DOMMatrix(t).a; }; const b = document.getElementById('pv-preview'); if (!b) return { open: false }; const i = b.querySelector('img.pv-media'); if (!i) return { open: true, img: false, zoom: !!b.pvZoom, chip: document.getElementById('pv-zoomlvl').textContent }; const r = i.getBoundingClientRect(); const s = document.getElementById('pv-stage').getBoundingClientRect(); return { open: true, z: b.pvZoom.level(), scale: mx(i), said: document.getElementById('pv-zoomsaid').textContent, cursor: getComputedStyle(i).cursor, chip: document.getElementById('pv-zoomlvl').textContent, r: [r.left, r.top, r.width, r.height], s: [s.left, s.top, s.width, s.height], note: (b.querySelector('.pv-note') || {}).textContent }; });
       const settle = () => pg.waitForTimeout(260);
       const frac = (m, x, y) => [(x - m.r[0]) / m.r[2], (y - m.r[1]) / m.r[3]];
       const near = (a, b, t) => Math.abs(a - b) <= t;
       const covers = (m) => m.r[0] <= m.s[0] + 1 && m.r[0] + m.r[2] >= m.s[0] + m.s[2] - 1 && m.r[1] <= m.s[1] + 1 && m.r[1] + m.r[3] >= m.s[1] + m.s[3] - 1;
 
+      await pg.waitForTimeout(400); const loadErrors = errors.slice();
       await open(IMG_ID);
       let m = await st(); const w1 = m.r[2];
       say(m.z === 1 && m.cursor === 'zoom-in' && m.chip === '', tag + ' Z1: whole, the zoom-in cursor, no chip', JSON.stringify(m));
       if (process.env.SHOTS) await pg.screenshot({ path: path.join(process.env.SHOTS, `zoom-${engine}-${label}-1x.png`) });
       if (label === 'desktop') {
         const x = m.r[0] + m.r[2] * 0.6; const y = m.r[1] + m.r[3] * 0.55;
+        let lastW = w1;
         for (const want of [2, 4, 8]) {
           const before = frac(await st(), x, y);
           await pg.mouse.click(x, y); await settle(); m = await st(); const after = frac(m, x, y);
-          say(m.z === want && near(m.r[2] / w1, want, want * 0.35) && near(before[0], after[0], 0.012) && near(before[1], after[1], 0.012) && m.chip === 'Zoom ' + want + 'x' && m.cursor === (want === 8 ? 'zoom-out' : 'zoom-in'),
+          const ratio = m.r[2] / lastW; lastW = m.r[2];
+          say(m.z === want && near(m.scale, want, 0.02) && (want === 2 ? m.r[2] > w1 * 1.5 : near(ratio, 2, 0.02)) && m.said === 'Zoom ' + want + 'x' && near(before[0], after[0], 0.012) && near(before[1], after[1], 0.012) && m.chip === 'Zoom ' + want + 'x' && m.cursor === (want === 8 ? 'zoom-out' : 'zoom-in'),
             tag + ' Z1: a click zooms to ' + want + 'x about the point clicked', JSON.stringify({ z: m.z, before, after, cursor: m.cursor, chip: m.chip }));
           if (process.env.SHOTS && want !== 4) await pg.screenshot({ path: path.join(process.env.SHOTS, `zoom-${engine}-${label}-${want}x.png`) });
         }
@@ -82,8 +85,15 @@ async function runOn(engine) {
         say(m.z === 8 && covers(m) && near(m.r[0], m.s[0], 2) && near(m.r[1], m.s[1], 2), tag + ' Z2: panning stops at the picture\'s edge', JSON.stringify(m));
         const onTop = await pg.evaluate(() => ['pv-x', 'pv-do'].map((id) => { const e = document.getElementById(id); const r = e.getBoundingClientRect(); const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!(h && e.contains(h)); }));
         say(onTop.every(Boolean), tag + ' Z7: the X and the action take the click while zoomed', JSON.stringify(onTop));
+        await pg.mouse.move(x, y); await pg.mouse.down(); await pg.mouse.move(8, 780, { steps: 5 }); await pg.mouse.up(); await settle(); m = await st();
+        say(m.open && m.z === 8, tag + ' Z2: a drag let go on the dark neither closes nor steps', JSON.stringify({ open: m.open, z: m.z }));
+        for (let i = 0; i < 12; i++) { await pg.mouse.move(x, y); await pg.mouse.wheel(4000, 4000); } await settle(); m = await st();
+        say(near(m.r[0] + m.r[2], m.s[0] + m.s[2], 2) && near(m.r[1] + m.r[3], m.s[1] + m.s[3], 2), tag + ' Z2: panning stops at the far edge too', JSON.stringify(m));
+        await pg.setViewportSize({ width: 1000, height: 640 }); await pg.waitForTimeout(300); m = await st();
+        say(m.z === 8 && covers(m), tag + ' Z8: a smaller window keeps the zoom and is fitted again', JSON.stringify(m));
+        await pg.setViewportSize({ width: 1280, height: 800 }); await pg.waitForTimeout(300);
         await pg.mouse.click(x, y); await settle(); m = await st();
-        say(m.z === 1 && near(m.r[2], w1, 1) && m.cursor === 'zoom-in' && m.chip === '', tag + ' Z1: the click after 8x is whole again', JSON.stringify(m));
+        say(m.z === 1 && near(m.r[2], w1, 1) && m.cursor === 'zoom-in' && m.chip === '' && m.said === 'The whole picture', tag + ' Z1: the click after 8x is whole again', JSON.stringify(m));
         for (const [how, act] of [['Escape', () => pg.keyboard.press('Escape')], ['the X', () => pg.click('#pv-x')], ['a click on the dark', () => pg.mouse.click(6, 790)]]) {
           await open(IMG_ID); await pg.mouse.click(x, y); await settle(); const z = (await st()).z; await act(); await settle(); const one = await st(); await act(); await settle(); const two = await st();
           say(z === 2 && one.open && one.z === 1 && !two.open, tag + ' Z3: ' + how + ' goes back to whole, then closes', JSON.stringify({ z, one: one.z, stillOpen: two.open }));
@@ -92,6 +102,16 @@ async function runOn(engine) {
         say(JSON.stringify(ks) === '[2,4,2,1,1]', tag + ' Z5: + = - 0 step, step back and reset', JSON.stringify(ks));
         await open(PDF_ID); await pg.waitForSelector('.pv-pager'); m = await st(); await pg.mouse.click(m.r[0] + 50, m.r[1] + 50); await settle(); const z2 = (await st()).z; await pg.click('.pv-pg[aria-label="Next page"]'); await settle(); m = await st();
         say(z2 === 2 && m.z === 1 && m.note === 'Page 2 of 3', tag + ' Z4: the arrow flips while zoomed and the new page is whole', JSON.stringify({ z2, z: m.z, note: m.note }));
+        await open(IMG_ID); await pg.mouse.click(x, y); await settle(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [t, b] of [['pointerdown', 1], ['pointermove', 1], ['pointermove', 0]]) i.dispatchEvent(new PointerEvent(t, { pointerId: 77, pointerType: 'mouse', isPrimary: true, button: 0, buttons: b, clientX: 600, clientY: 400, bubbles: true })); });
+        const lost = await st(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); i.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: 300, clientY: 300, bubbles: true })); }); m = await st();
+        say(lost.z === 2 && near(lost.r[0], m.r[0], 1), tag + ' Z2: a lost release does not keep panning', JSON.stringify({ from: lost.r[0], to: m.r[0] }));
+        await open(IMG_ID); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); const r = i.getBoundingClientRect(); for (const d of [-80, 70]) i.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: d, clientX: r.left + 50, clientY: r.top + 50, bubbles: true, cancelable: true })); }); const mid = await st(); await pg.waitForTimeout(600); m = await st();
+        say(mid.z > 1 && mid.z < 1.15 ? (mid.z < 1.05 ? m.z === 1 : true) : false, tag + ' Z9: a ctrl+wheel pinch let go near whole is whole', JSON.stringify({ mid: mid.z, after: m.z }));
+        await pg.evaluate(() => { const s = document.createElement('div'); s.id = 'zcard'; s.style.cssText = 'position:fixed;left:8px;top:8px;width:300px;z-index:55;background:#fff'; s.appendChild(document.querySelector('a.att.att-image').cloneNode(true)); document.body.appendChild(s); pvClose(); });
+        await pg.waitForFunction(() => { const i = document.querySelector('#zcard img'); return i && i.complete && i.naturalWidth > 0; });
+        await pg.evaluate(() => { pvOpen('a1'.repeat(12), document.querySelector('#zcard a.att')); document.getElementById('pv-preview').pvZoom.key(1); }); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').complete); await pg.waitForTimeout(500); m = await st();
+        say(m.z === 1 || near(m.scale, m.z, 0.02), tag + ' Z10: zoomed while opening from a card, what is shown is what the level says', JSON.stringify({ z: m.z, scale: m.scale }));
+        await pg.evaluate(() => document.getElementById('zcard').remove());
         await open(TXT_ID); m = await st(); say(m.open && m.img === false && m.zoom === false && m.chip === '', tag + ' Z7: a text preview has no zoom', JSON.stringify(m));
       } else {
         const touch = (seq) => pg.evaluate((seq) => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [type, id, x, y] of seq) i.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: id === 1, clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true })); }, seq);
@@ -107,7 +127,7 @@ async function runOn(engine) {
         await touch([['pointerdown', 1, cx, cy], ['pointermove', 1, cx - 60, cy], ['pointerup', 1, cx - 60, cy]]); await settle(); m = await st();
         say(zb.z === 2 && m.z === 2 && m.note === 'Page 2 of 3' && m.r[0] < zb.r[0] - 20, tag + ' Z6: a swipe on a zoomed page pans and does not flip', JSON.stringify({ z: m.z, note: m.note, from: zb.r[0], to: m.r[0] }));
       }
-      const mine = errors.filter((e) => /pv|zoom|transform/i.test(e)); say(mine.length === 0, tag + ': no page errors from the zoom', JSON.stringify(mine));
+      const before = new Set(loadErrors); const mine = errors.filter((e) => !before.has(e)); say(mine.length === 0, tag + ': no page errors the page did not already have before the first preview', JSON.stringify(mine));
       await ctx.close();
     }
   } finally { await browser.close(); }

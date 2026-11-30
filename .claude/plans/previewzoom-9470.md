@@ -30,3 +30,10 @@ Card: https://github.com/joshualeestone/kosmos/issues/9470 (Josh 11-30 08:41 CST
   same shape, so nothing moves. A flip drops it. The pager's `load` handler must not clear a dim that belongs to a flip.
 - Images: the preview route serves the image file itself (attachments.previewFile, to 25 MB), so they are already full size (read,
   to be shown by a test that the bytes served are the file's).
+
+## Review round 1 (09:05 CST 11-30): 0 BLOCKER, 0 MAJOR; 9 MINOR and 3 on the check, NITs
+Fixed: the opening animation cannot undo a zoom; a picture or stage that changes size is fitted again (no window listener, so
+nothing is kept after closing); a pinch let go near whole is whole; a lost release or Ctrl+click does not pan; WebKit's trackpad
+pinch; a pinch may begin beside the picture; the level is said to a screen reader both ways; a page that failed to draw does not
+zoom. Check: 2% scale, far edge, resize, a drag let go on the dark, a lost release, ctrl+wheel, opening from a card, every page error.
+Kept: the stage's growth on the first zoom is not animated. Not checked: WebKit's gesture events (Playwright cannot send them).
