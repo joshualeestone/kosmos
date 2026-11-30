@@ -33,18 +33,20 @@ const projects = require('./engine/projects');
 
 const PROSE = '# I am an agent\n\nSome prose of its own that must survive every write.\n';
 const RULE = 'If you only review on a project, make that the whole role';
-const card = (n) => ({ sessionName: n, name: n, isNamedOurs: true });
+/* Real roster rows, from the fake tmux: never a row built by hand. */
+const rosterOf = (spec) => fleet.install([spec]).roster;
+test.after(() => fleet.restore());
 const fileOf = (n) => path.join(SB, 'workers', n, 'CLAUDE.md');
 const wroteBy = (n) => instructions.wroteBy(n, fs.statSync(fileOf(n)).mtimeMs);
 const read = (n) => fs.readFileSync(fileOf(n), 'utf8');
 function agent(n) {
   fs.mkdirSync(path.dirname(fileOf(n)), { recursive: true });
   fs.writeFileSync(fileOf(n), PROSE);
-  return card(n);
+  return rosterOf(fleet.agent(n));
 }
 /* Made through the product, so the section is the one it writes; then one line is taken out, as an older build's was. */
 function onProject(n, name) {
-  const roster = [agent(n)];
+  const roster = agent(n);
   const made = projects.create({ name }, roster);
   projects.addAgent(made.id, n, roster, { via: 'screen' });
   assert.equal(projects.syncAgent(n, roster).state, projects.TOLD.TOLD, 'precondition: the product wrote the section');
@@ -145,7 +147,6 @@ test('#9466: a change already waiting is not hidden by a quiet write; one the ag
   const { roster } = onProject('pp-wait', 'Waiting');
   const real = instructions.staleness;
   const asked = [];
-  roster[0].session = 'pp-wait-discord';
   const quietWith = (verdict, line = 'A task for yourself:') => {
     without('pp-wait', line);
     instructions.staleness = (name, seen, session) => { asked.push([name, session]); return verdict; };
@@ -227,10 +228,10 @@ test('#9466: a refresh refused (two sections in one file) says so and leaves the
 });
 
 test('#9466: an unreadable roster, or a window that is not our agent, is left alone', () => {
-  const { roster } = onProject('pp-notours', 'Not ours');
+  onProject('pp-notours', 'Not ours');
   const old = without('pp-notours', RULE);
   assert.deepEqual(projects.refreshBlocks(null), []);
-  assert.deepEqual(projects.refreshBlocks([{ ...roster[0], isNamedOurs: false }]), []);
+  assert.deepEqual(projects.refreshBlocks(rosterOf(fleet.stranger('pp-notours'))), []);
   assert.equal(read('pp-notours'), old);
 });
 

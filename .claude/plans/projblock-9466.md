@@ -62,3 +62,7 @@ as quiet, waiting ignored, any state as waiting.
   (as it already is for #6180's write).
 - Not taken: a later syncAgent stamps TOLD, so a refresh's triangle can clear before its re-read line lands. Every Kosmos
   write has this today, and the re-read stays owed.
+
+## After round 5
+- fixture-discipline refused a hand-built roster row in the test; the rows are real ones from the fake tmux now. All 24 mutants
+  were run again on them, each red.
