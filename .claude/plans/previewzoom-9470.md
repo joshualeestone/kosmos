@@ -48,3 +48,8 @@ Kept: the stage's growth on the first zoom is not animated. Not checked: WebKit'
   the pin is lifted when a plain page shows; px max-height; a larger picture that will not show puts the page back; a failed
   drawing is remembered; asked from 1.2x.
 - Kept: a Files-list GET reads the picture whole, as its plain pages do; the swap's refit can cut the 160 ms zoom short.
+
+## Slice 1, review round 2 (11:49 CST 11-30): 0 BLOCKER, 0 MAJOR (converged); 4 MINOR, all on the check, 6 NIT
+Fixed: two cases that could not fail (ctrl+wheel rest, the opening animation), and cases for a pinch begun beside the picture, a
+pinch let go near whole, a tap on a phone's dark, and pages that cannot be drawn. NITs: the level is said once it rests; the X has
+a hover over a zoom; a long press is not a tap. Kept: no iOS long-press menu on the picture (Download is under it).
