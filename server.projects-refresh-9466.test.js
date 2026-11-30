@@ -1,0 +1,169 @@
+'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9466: a standing rule changed in the "Your projects" section reaches an agent that was already on a project, at
+ * the next board start. Measured on 0.8.37 before this: the newest rule was in 0 of 10 agents' files. The boot arm runs
+ * the REAL server as a child (as server.dmfiles-refresh-3614.test.js does); the rest call projects.refreshBlocks.
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-projblock-9466-'));
+const ENV = {
+  AGENT_WORKFORCE_DATA: path.join(SB, 'data'),
+  AGENT_WORKFORCE_WORKERS: path.join(SB, 'workers'),
+  AGENT_WORKFORCE_LAUNCH: path.join(SB, 'launch'),
+  AGENT_WORKFORCE_PROJECTS: path.join(SB, 'projects'),
+  AGENT_WORKFORCE_TMUX_BIN: path.join(__dirname, 'test-support', 'fake-tmux.sh'),
+  AGENT_WORKFORCE_FAKE_PANES: path.join(SB, 'panes.txt'),
+  AGENT_WORKFORCE_DRY_RUN: '1',
+};
+Object.assign(process.env, ENV);
+for (const d of ['data', 'workers', 'launch', 'projects']) fs.mkdirSync(path.join(SB, d), { recursive: true });
+
+const fleet = require('./test-support/fleet');
+const { runUntilBanner } = require('./test-support/board-child');
+const instructions = require('./engine/instructions');
+const projects = require('./engine/projects');
+
+const PROSE = '# I am an agent\n\nSome prose of its own that must survive every write.\n';
+const RULE = 'If you only review on a project, make that the whole role';
+const card = (n) => ({ sessionName: n, name: n, isNamedOurs: true });
+const fileOf = (n) => path.join(SB, 'workers', n, 'CLAUDE.md');
+const wroteBy = (n) => instructions.wroteBy(n, fs.statSync(fileOf(n)).mtimeMs);
+const read = (n) => fs.readFileSync(fileOf(n), 'utf8');
+function agent(n) {
+  fs.mkdirSync(path.dirname(fileOf(n)), { recursive: true });
+  fs.writeFileSync(fileOf(n), PROSE);
+  return card(n);
+}
+/* Made through the product, so the section is the one it writes; then one line is taken out, as an older build's was. */
+function onProject(n, name) {
+  const roster = [agent(n)];
+  const made = projects.create({ name }, roster);
+  projects.addAgent(made.id, n, roster, { via: 'screen' });
+  assert.equal(projects.syncAgent(n, roster).state, projects.TOLD.TOLD, 'precondition: the product wrote the section');
+  assert.ok(read(n).includes(RULE), 'precondition: the current section carries the rule this file takes out');
+  return { roster, made };
+}
+function without(n, needle) {
+  const before = read(n);
+  const after = before.split('\n').filter((l) => !l.includes(needle)).join('\n');
+  assert.notEqual(after, before, 'precondition: the line was there to take out');
+  fs.writeFileSync(fileOf(n), after);
+  return after;
+}
+
+test('#9466: a section written with older rules is brought current, owes a re-read, and says the true reason', () => {
+  const { roster } = onProject('pp-old', 'Older rules');
+  const whole = read('pp-old');
+  without('pp-old', RULE);
+  const got = projects.refreshBlocks(roster);
+  assert.equal(read('pp-old'), whole, 'the section reads as the product writes it today, and nothing else moved');
+  assert.deepEqual(got, [{ agent: 'pp-old', state: projects.TOLD.TOLD, because: null, wrote: true, changed: true }]);
+  assert.deepEqual(wroteBy('pp-old'), { who: 'kosmos', because: projects.WROTE_WHY.refreshed }, 'not "Kosmos put it on ...": nothing joined; and not quiet');
+});
+
+test('#9466: a current section is not written, and owes nothing', () => {
+  const { roster } = onProject('pp-cur', 'Current rules');
+  const at = fs.statSync(fileOf('pp-cur')).mtimeMs;
+  const got = projects.refreshBlocks(roster);
+  assert.deepEqual(got.map((g) => [g.wrote, g.changed]), [[false, false]]);
+  assert.equal(fs.statSync(fileOf('pp-cur')).mtimeMs, at);
+});
+
+test('#9466: a drifted colleagues block alone is not a refresh; it heals only with a section that changed', () => {
+  const { roster } = onProject('pp-coll', 'Colleagues');
+  const mm = require('./engine/messages');
+  const drifted = mm.START + '\nolder words about colleagues\n' + mm.END;
+  fs.writeFileSync(fileOf('pp-coll'), read('pp-coll') + '\n' + drifted + '\n');
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, false);
+  assert.ok(read('pp-coll').includes(drifted), 'nothing about its projects changed, so nothing is written');
+  without('pp-coll', RULE);
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, true);
+  assert.equal(read('pp-coll').includes(drifted), false, 'control: the heal does run with a write');
+});
+
+test('#9466: a changed project line alone is brought current and owes no re-read', () => {
+  const { roster } = onProject('pp-line', 'Older line');
+  const whole = read('pp-line');
+  without('pp-line', 'A task for yourself:');
+  const got = projects.refreshBlocks(roster);
+  assert.equal(read('pp-line'), whole);
+  assert.deepEqual(got.map((g) => [g.wrote, g.changed]), [[true, false]]);
+  assert.deepEqual(wroteBy('pp-line'), { who: 'kosmos', because: projects.WROTE_WHY.refreshed, quiet: true }, 'so no stale triangle either');
+});
+
+test('#9466: quiet only when no rule changed and nothing else is waiting', () => {
+  const S = instructions.STALENESS;
+  assert.equal(projects.refreshIsQuiet(false, { state: S.CURRENT }), true);
+  assert.equal(projects.refreshIsQuiet(false, null), true);
+  assert.equal(projects.refreshIsQuiet(true, { state: S.CURRENT }), false, 'a changed rule is owed a re-read, and shows');
+  assert.equal(projects.refreshIsQuiet(false, { state: S.STALE }), false, 'a quiet write would hide the change already waiting');
+});
+
+test('#9466: never added and never taken out: no section, or no project read, leaves the file alone', () => {
+  const { roster, made } = onProject('pp-none', 'Section removed');
+  fs.writeFileSync(fileOf('pp-none'), PROSE);
+  const got = projects.refreshBlocks(roster);
+  assert.equal(read('pp-none'), PROSE, 'a section somebody took out is not put back by a board start');
+  assert.deepEqual(got.map((g) => [g.state, g.wrote, g.changed]), [[projects.TOLD.TOLD, false, false]]);
+
+  projects.syncAgent('pp-none', roster);
+  const old = without('pp-none', RULE);
+  const store = path.join(require('./engine/store').ROOT, 'projects.json');
+  assert.ok(fs.existsSync(store), 'precondition: the store this arm empties is the one the product reads');
+  const kept = fs.readFileSync(store);
+  try {
+    fs.writeFileSync(store, '[]');
+    assert.deepEqual(projects.refreshBlocks(roster), [], 'no project, nothing to bring current');
+    assert.equal(read('pp-none'), old, 'and the section it has is not taken out');
+    fs.writeFileSync(store, 'not json');
+    assert.throws(() => projects.refreshBlocks(roster), /cannot make sense of it/);
+    assert.equal(read('pp-none'), old);
+  } finally { fs.writeFileSync(store, kept); }
+  assert.equal(projects.refreshBlocks(roster)[0].wrote, true, 'control: with the store back, the same section is brought current');
+  assert.ok(made.id);
+});
+
+test('#9466: a refresh that cannot write says so and leaves the told record alone', () => {
+  const { roster, made } = onProject('pp-stuck', 'Two sections');
+  const store = path.join(require('./engine/store').ROOT, 'projects.json');
+  const before = fs.readFileSync(store, 'utf8');
+  fs.writeFileSync(fileOf('pp-stuck'), read('pp-stuck') + '\n' + read('pp-stuck'));
+  const got = projects.refreshBlocks(roster);
+  assert.equal(got[0].state, projects.TOLD.COULD_NOT);
+  assert.match(got[0].because, /2 Kosmos project blocks/);
+  assert.equal(fs.readFileSync(store, 'utf8'), before, 'the member row still says it was told');
+  assert.ok(made.id);
+});
+
+test('#9466: an unreadable roster, or a window that is not our agent, is left alone', () => {
+  const { roster } = onProject('pp-notours', 'Not ours');
+  const old = without('pp-notours', RULE);
+  assert.deepEqual(projects.refreshBlocks(null), []);
+  assert.deepEqual(projects.refreshBlocks([{ ...roster[0], isNamedOurs: false }]), []);
+  assert.equal(read('pp-notours'), old);
+});
+
+test('#9466: a plain board start does it, and owes the running agent the re-read', async () => {
+  onProject('pp-boot', 'Boot');
+  const whole = read('pp-boot');
+  without('pp-boot', RULE);
+  fs.writeFileSync(ENV.AGENT_WORKFORCE_FAKE_PANES, fleet.line({ session: 'pp-boot-discord' }) + '\n');
+  const child = spawn(process.execPath, [...require('./test-support/faketmux-win').childArgs(), path.join(__dirname, 'server.js')], {   // kosmos#8378
+    env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  const r = await runUntilBanner(child, { settleMs: 300 });
+  assert.equal(r.dead, true, 'the board was still running, so deleting its sandbox now would race it');
+  const block = (t) => t.slice(t.indexOf(projects.BLOCK_START), t.indexOf(projects.BLOCK_END));
+  assert.ok(block(read('pp-boot')).includes(RULE), 'the rule reached the agent with nobody touching its projects');
+  assert.equal(block(read('pp-boot')), block(whole));
+  const owed = require('./engine/instructionreread').readOwedStrict();
+  assert.ok(owed && owed['pp-boot'] && owed['pp-boot'].sections.includes('projects'), 'and it is owed the re-read: ' + JSON.stringify(owed));
+});

@@ -26,6 +26,7 @@ const WROTE_WHY = {
   on: (names) => `Kosmos put it on ${names}`,
   off: 'Kosmos took it off its last project',
   colleagues: 'Kosmos updated the list of agents it can message',
+  refreshed: 'Kosmos updated what it is told about its projects',   // kosmos#9466: the board-start refresh
 };
 /* #6180 (Josh, 10-14): an agent need not be on a project, so the write that takes it off its last one is marked quiet
    and the board draws no stale triangle for it. Only when nothing else is waiting: if the agent already runs on older
@@ -36,6 +37,11 @@ function offWriteIsQuiet(why, prior) {
   if (why !== WROTE_WHY.off) return false;
   if (prior && prior.state === instructions.STALENESS.STALE) return false;
   return true;
+}
+/* kosmos#9466: a board-start refresh that changed no standing rule owes no re-read, so it draws no stale triangle either,
+   unless something else is already waiting (as above: its record would be replaced). */
+function refreshIsQuiet(rulesChanged, prior) {
+  return rulesChanged !== true && !(prior && prior.state === instructions.STALENESS.STALE);
 }
 
 /**
@@ -4273,7 +4279,7 @@ function heldExactly(sessionName, roster) {
  * rather than fatal. Recording membership and telling the agent are two
  * different acts, and the second one failing must not undo the first.
  */
-function tellAgent(sessionName, projects, roster) {
+function tellAgent(sessionName, projects, roster, { refresh = false } = {}) {
   try {
     // ⚠️ EXACT MATCH TO PERMIT, and this gate was MISSING while every sibling
     // route that touches an instruction file has one. `instructions.fileFor`
@@ -4345,6 +4351,8 @@ function tellAgent(sessionName, projects, roster) {
         because: `its instructions contain ${found.pairs} Kosmos project blocks, so we cannot tell which is ours and did not change anything`,
       };
     }
+    // kosmos#9466: a board-start refresh only brings a block that is already there current. It never adds one.
+    if (refresh && !found) return { state: TOLD.TOLD, because: null, changed: false };
     // ⚠️ An agent on NO projects gets the block REMOVED, not replaced with a
     // note saying it is on none. Removing a project must not leave residue in
     // somebody's instruction file, and "Kosmos has not put this agent on a
@@ -4358,18 +4366,23 @@ function tellAgent(sessionName, projects, roster) {
     // writers). It is spliced at birth and nothing else refreshed it, so
     // a corrected command (the PATH fix) would otherwise reach only
     // newborn agents. The heal itself is in healColleagues below.
-    const next = healColleagues(withProjects);
+    // A refresh that finds the section current writes nothing (the heal alone is not its business).
+    const next = refresh && withProjects === (current.text || '') ? withProjects : healColleagues(withProjects);
     if (next === current.text) return { state: TOLD.TOLD, because: null, changed: false, added: [] };
     /* Why, in the reader's words, for the stale marker (#323): the projects
        changed, or only the colleagues list was healed. Never the two fused. */
     const why = withProjects !== (current.text || '')
       ? (projects.length
-        ? WROTE_WHY.on(andList(projects.map((p) => oneLine(p.name))))
+        ? refresh ? WROTE_WHY.refreshed : WROTE_WHY.on(andList(projects.map((p) => oneLine(p.name))))
         : WROTE_WHY.off)
       : WROTE_WHY.colleagues;
     /* #6180 (Josh, 10-14): an agent need not be on a project, so being taken off its last one is never a warning: the
        write is marked quiet and the board draws no stale triangle for it (it still re-reads at its next restart). */
     let quiet = false;
+    const rulesChanged = rulesChangedIn(current.text, withProjects, sessionName);
+    if (refresh) {
+      try { quiet = refreshIsQuiet(rulesChanged, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
+    }
     if (why === WROTE_WHY.off) {
       try { quiet = offWriteIsQuiet(why, toldOverride(instructions.staleness(sessionName), sessionName)); } catch { quiet = false; }   // cannot tell: not quiet
     }
@@ -4386,7 +4399,7 @@ function tellAgent(sessionName, projects, roster) {
     // project the agent has been on for weeks is worse than saying nothing).
     const added = blockUnreadable(current.text, ids) ? [] : projectsInBlock(next, ids).filter((id) => !had.includes(id));
     return { state: TOLD.TOLD, because: null, changed: withProjects !== (current.text || ''), added,
-      rulesChanged: rulesChangedIn(current.text, withProjects, sessionName) };
+      rulesChanged };
   } catch (err) {
     // ⚠️ A length refusal is OUR doing here, not the person's. Taking our block
     // back out can push a file under the editor's minimum, and forwarding that
@@ -4556,6 +4569,26 @@ function syncAgent(sessionName, roster, { byOther = false } = {}) {
   return verdict;
 }
 
+/* kosmos#9466: every agent's projects section, brought current at board start. syncAgent runs only when an agent's own
+   membership or tasks change, so a standing rule changed in an update never reached an agent already on a project (0.8.37:
+   the newest rule was in 0 of 10). Only a section already in the file is rewritten (tellAgent's `refresh`). It writes no
+   `told` record: that says whether the agent was told it is ON a project, and a refresh that failed must not turn a true
+   one into "could not". Answers one verdict per agent of ours on a project; `changed` here means "owed a re-read", which
+   only a changed standing rule is (syncAgent's rule). Throws only what readAll throws. */
+function refreshBlocks(roster) {
+  if (!Array.isArray(roster)) return [];
+  const all = readAll();
+  const out = [];
+  for (const a of roster) {
+    if (!a || !a.sessionName || a.isNamedOurs !== true) continue;
+    const mine = all.filter((p) => p && (p.agents || []).includes(a.sessionName));
+    if (!mine.length) continue;   // a projects file that reads empty must not strip an agent's section
+    const v = tellAgent(a.sessionName, mine, roster, { refresh: true });
+    out.push({ agent: a.sessionName, state: v.state, because: v.because, wrote: v.changed === true, changed: v.rulesChanged === true });
+  }
+  return out;
+}
+
 /** The staleness verdict, with the screen's word in it (#732). A membership
  * change rewrites the agent's instruction file (a real edit after its start)
  * AND tells the agent on its screen; the page then said "Restart it so it knows"
@@ -4596,7 +4629,7 @@ function toldOverride(verdict, sessionName, known) {
 module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFolderOk, exactOpenedStat, exactOpenedStatAsync,
   NOTIFY_LEVELS, notifyLevel,
   changedFileTimes,
-  offWriteIsQuiet, WROTE_WHY,
+  offWriteIsQuiet, refreshIsQuiet, WROTE_WHY, refreshBlocks,
   joinTaskClaims, swarmOffIn, swarmOffSet, isPaused, isTestOnly, isStarter, isStarterGoal, STARTER_PROJECT_LINE, isSwarmOff, setSwarmOn, SWARM_OFF_SENTENCE, memberValve, processMemberChanges, ageMemberChangesForTests, MEMBERS_PER_HOUR, toldOverride, tellWriteBecause,
   FILE, FOLDER, TOLD, BLOCK_START, BLOCK_END, YOU_START, YOU_END, REPORTS_START, REPORTS_END, CONNECTIONS_START, CONNECTIONS_END, DMFILES_START, DMFILES_END, DMFILES_TOP_START, DMFILES_TOP_END, SWARM_START, SWARM_END, POLICY_START, POLICY_END, DOCTRINE_START, DOCTRINE_END, COMMUNITY_START, COMMUNITY_END, LANGUAGE_START, LANGUAGE_END, TEAM_START, TEAM_END, CARRIED_NOTES_START, CARRIED_NOTES_END, teamBlockState, ALL_MARKERS, neutralise,
   file, readAll, writeAll, idFor, folderState, describe, needsYouReason, needsYouReasonPastUsage, dismissNeeds, NEEDS_REASONS, andList, setRoleHere, ROLE_HERE_MAX, roleHereOf, reviewOnlyHere, mentionsReview,

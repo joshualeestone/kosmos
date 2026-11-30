@@ -32846,6 +32846,18 @@ if (require.main === module) {
   } catch (err) {
     process.stderr.write(`Kosmos could not bring agents' working rules up to date: ${String(err && err.message)}\n`);
   }
+  /* kosmos#9466: the projects section of each agent on one, for the reason the sweeps above give: a rule changed in an
+     update reached only an agent whose membership or tasks happened to change. Never adds or removes the section. */
+  try {
+    const done = projects.refreshBlocks(safeRoster());
+    instructionRereadOweEach(done, 'projects');
+    const stuck = done.filter((t) => t.state !== projects.TOLD.TOLD);
+    if (stuck.length) {
+      process.stderr.write(`Kosmos could not refresh the projects section of ${stuck.length} of ${done.length} agent(s); they keep the text they have. First: ${stuck[0].agent} - ${stuck[0].because || 'no reason given'}\n`);
+    }
+  } catch (err) {
+    process.stderr.write(`Kosmos could not refresh what agents are told about their projects: ${String(err && err.message)}\n`);
+  }
   /* kosmos#5297: the re-read lines owed (engine/instructionreread.js), a pass every INSTRUCTION_REREAD_MS from boot (it
      returns at once when nothing is owed). A line goes only to an agent idle at two passes running, so the first lands
      two intervals after boot at the earliest. */

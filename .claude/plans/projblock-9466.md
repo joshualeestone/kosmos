@@ -1,0 +1,28 @@
+# projblock-9466: the "Your projects" section is brought current at board start
+
+Card: kosmos#9466. On 0.8.37 the newest standing rule of the section was in 0 of 10 agents' files; a new agent has it.
+`projects.syncAgent` runs only when an agent's own membership or tasks change, and the board-start pass refreshed every
+other section but this one.
+
+## Change
+- engine/projects.js `refreshBlocks(roster)`: for each agent of ours on a project, `tellAgent(..., { refresh: true })`.
+  Rewrites only a section already in the file; never adds one (a person may have taken it out) and never removes one (a
+  projects file that reads empty must not strip it). Writes no `told` record. Reason recorded: WROTE_WHY.refreshed.
+- A changed standing rule owes the re-read line (syncAgent's own rule); a project line alone does not, and is quiet (no
+  stale triangle) unless something else is already waiting.
+- server.js boot: calls it after the working rules, owes the re-reads, says failures, never fatal.
+
+## Rejected
+- `syncAgent` per agent at boot: it stores `told`, so a boot failure would turn a true "told" into "could not", and its
+  recorded reason ("Kosmos put it on ...") would be false.
+- Owing a re-read for any change: costs a turn per agent for text whose change is announced elsewhere.
+- Adding a missing section: autoretell and Try again own that.
+
+## Weakest premise
+That the first start after this ships is an acceptable moment to owe one re-read line to every agent whose rules are old
+(each once, when idle). The other sections already do so.
+
+## Mutants (each red): 14
+missing-section guard, empty-store guard, the reason, the rulesChanged input, quiet off, quiet ignoring rules, quiet
+ignoring a pending change, syncAgent in its place, owing on any change, not-ours, null roster, boot call removed, re-read
+owe removed, heal without a section change.
