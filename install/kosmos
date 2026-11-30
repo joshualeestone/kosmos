@@ -7004,16 +7004,15 @@ cmd_feedback() {
       exit 0
       ;;
     show)
-      KOSMOS_FEEDBACK_DATE="${1:-}" "$NODE" -e '
+      # kosmos#9495: the asking agent's own report, and its first line says whose it is; --all prints every agent's.
+      "$NODE" -e '
         const fb = require(process.argv[1] + "/engine/feedback");
-        const d = process.env.KOSMOS_FEEDBACK_DATE || fb.today();
-        if (!fb.isDateKey(d)) { console.error("that date must be a real day, as YYYY-MM-DD"); process.exit(2); }
-        const b = fb.readBody(d);
+        const a = fb.showArgs(process.argv.slice(2));
+        if (a.error) { console.error(a.error); process.exit(2); }
         /* kosmos#8260, kosmos#8462: no report yet is an answer, not a failure: the sentence on stdout, exit 0 (PowerShell
            shows the stderr of a native command as a red error record). Agents are told to check with this before writing. */
-        if (b == null) { console.log(fb.noReportWords(d)); process.exit(0); }
-        process.stdout.write(b);
-      ' "$KOSMOS_HOME/app"
+        process.stdout.write(fb.showText(a.date, fb.writer(process.env), a.all));
+      ' "$KOSMOS_HOME/app" "$@"
       exit $?
       ;;
     day)
@@ -7129,7 +7128,7 @@ cmd_feedback() {
       say "Usage: kosmos feedback write [--body-file <file>] [text]      (or pipe the report in on stdin)"
       say "       kosmos feedback write --unchanged [text]  (nothing new since your last report; a line, as words or piped in, is added to it)"
       say "       kosmos feedback note [--date YYYY-MM-DD] [--body-file <file>] [text]  (add a note to a report you already wrote, marked as added later)"
-      say "       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)"
+      say "       kosmos feedback show [YYYY-MM-DD] [--all]  (your own report, today's unless a day is given; with none yet, a sentence saying so on stdout, exit 0; --all: every agent's)"
       say "       kosmos feedback list [--mine]      (--mine: only the days holding your own report)"
       say "       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"

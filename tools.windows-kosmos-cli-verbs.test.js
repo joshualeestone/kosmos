@@ -341,7 +341,7 @@ test('feedback write saves today\'s report in THIS Kosmos\'s store; show reads i
   const day = days[0].replace(/\.md$/, '');
   const show = feedbackCli(['feedback', 'show']);
   assert.equal(show.code, 0, show.err);
-  assert.equal(show.out, 'The task verbs were missing.');
+  assert.match(show.out, /^(Your|Every) product-feedback report[^\n]*:\n\n(## From [^\n]*\n\n)?The task verbs were missing\.$/);   // kosmos#9495: whose it is comes first
   const listed = feedbackCli(['feedback', 'list']);   // kosmos#8462: the dates, a blank line, then the note, all on stdout
   const parts = listed.out.split('\n\n');
   assert.equal(parts[0], day, 'the dates before the blank line');
@@ -362,7 +362,7 @@ test('feedback write saves today\'s report in THIS Kosmos\'s store; show reads i
 test('feedback write with no text reads piped stdin, non-ASCII intact; with neither it writes nothing and exits 2', () => {
   const piped = feedbackCli(['feedback', 'write'], 'Piped in é ✓\nsecond line\n');
   assert.equal(piped.code, 0, piped.err);
-  assert.equal(feedbackCli(['feedback', 'show']).out, 'Piped in é ✓\nsecond line');
+  assert.match(feedbackCli(['feedback', 'show']).out, /\n\nPiped in é ✓\nsecond line$/);
   const empty = feedbackCli(['feedback', 'write'], '  \n');
   assert.equal(empty.code, 2);
   assert.match(empty.err, /^Nothing to write/);

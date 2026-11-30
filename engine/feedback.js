@@ -332,6 +332,39 @@ function readBody(date) {
   // review 1: the marker lines are storage, never shown: two writers read as their headings and text.
   return secs.map((x) => sectionHeading(x.key) + '\n\n' + x.text + '\n').join('\n');
 }
+/** kosmos#9495: what `feedback show` prints (both CLIs, on stdout). One agent's report must never read as another's, so
+ *  the first line always says whose it is. With a known writer it is that writer's own report, or a sentence saying there
+ *  is none of theirs, even when other agents wrote that day. `all`, or a caller nobody can name (a person in Terminal),
+ *  gets every report of the day, each under its writer's heading. */
+function showText(date, from, all) {
+  const raw = read(date);
+  const secs = raw == null ? [] : sections(stripFrontmatter(raw)).filter((x) => x.text.trim());
+  const key = writerKey(from).toLowerCase();
+  if (all || key === '') {
+    if (!secs.length) return noReportWords(date) + '\n';
+    return 'Every product-feedback report on this computer for ' + date + ':\n\n'
+      + secs.map((x) => sectionHeading(x.key) + '\n\n' + x.text + '\n').join('\n');
+  }
+  const mine = secs.find((x) => x.key.toLowerCase() === key);
+  const cmd = 'kosmos feedback show ' + date + ' --all';
+  if (mine) return 'Your product-feedback report for ' + date + ':\n\n' + mine.text + '\n';
+  if (!secs.length) return noReportWords(date) + '\n';
+  return 'No product-feedback report of yours for ' + date + ' yet. Another report was saved on this computer that day, and it does not count as yours. To read it: ' + cmd + '\n';
+}
+/** kosmos#9495: `feedback show`'s arguments: [YYYY-MM-DD] and --all, in either order. Returns { date, all } or { error }. */
+const SHOW_USAGE = 'Usage: kosmos feedback show [YYYY-MM-DD] [--all]';
+function showArgs(args) {
+  let date = null;
+  let all = false;
+  for (const a of args) {
+    if (a === '') continue;   // an empty argument was always today
+    if (a === '--all') { all = true; continue; }
+    if (a.startsWith('--') || date != null) return { error: SHOW_USAGE };
+    date = a;
+  }
+  if (date != null && !isDateKey(date)) return { error: 'that date must be a real day, as YYYY-MM-DD' };
+  return { date: date || today(), all };
+}
 /** kosmos#5317: what leaves the computer for a day, built from the STORED sections (never from a rendered body, so a
  *  heading an agent pasted back into its own report is just its text). */
 function sendBody(date) {
@@ -553,4 +586,4 @@ function mineLines(from) {
   const mine = daysOf(from);
   return mine.length ? mine : [noneOfYoursWords()];
 }
-module.exports = { replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
+module.exports = { showText, showArgs, replacedNotesLine, noReportsWords, noneOfYoursWords, unreadableWords, mineLines, daysOf, listNote, dir, dateKey, isDateKey, today, pathFor, write, note, writer, unchanged, sections, forSend, sendBody, read, readBody, noReportWords, stripFrontmatter, frontmatterDate, has, list, reportsForTriage, samePath, shellArg };
