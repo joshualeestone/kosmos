@@ -54,6 +54,11 @@ test('as shipped (no recovery key pinned) the real answer is off', () => {
 });
 
 /* kosmos#6587 (S-7a slice 3): a setup or sign-in run hands the connector the verified keys, or inherits as before. */
+/* kosmos#8378: a copied environment keeps Windows' own spelling (Path), and only process.env reads it in any case. */
+function pathOf(env) {
+  const k = Object.keys(env).find((n) => (process.platform === 'win32' ? n.toUpperCase() : n) === 'PATH');
+  return k === undefined ? undefined : env[k];
+}
 function spawnOpts(answer) {
   const { EventEmitter } = require('node:events');
   const real = check.expectedCoordinatorKeys;
@@ -74,7 +79,7 @@ test('with verified keys, the connector run gets KOSMOS_EXPECT_COORDINATOR_KEYS 
     await remote.setupStart('a@example.com');
     const opts = w.seen.find((s) => s.spawned).spawned;
     assert.equal(opts.env.KOSMOS_EXPECT_COORDINATOR_KEYS, 'MCowBQYDK2VwAyEAkey1,MCowBQYDK2VwAyEAkey2');
-    assert.equal(opts.env.PATH, process.env.PATH, 'the rest of the environment is kept');
+    assert.equal(pathOf(opts.env), process.env.PATH, 'the rest of the environment is kept');
     assert.equal(w.seen[0].production, true, 'asked for the production coordinator');
   } finally { w.done(); }
 });
@@ -107,7 +112,7 @@ test('a KOSMOS_EXPECT_COORDINATOR_KEYS inherited from the launcher is removed wh
     const opts = w.seen.find((s) => s.spawned).spawned;
     assert.ok(opts.env, 'a copy of the environment is passed so the stale one can be left out');
     assert.equal(Object.keys(opts.env).some((k) => k.toUpperCase() === 'KOSMOS_EXPECT_COORDINATOR_KEYS'), false, 'in any spelling');
-    assert.equal(opts.env.PATH, process.env.PATH, 'the rest is kept');
+    assert.equal(pathOf(opts.env), process.env.PATH, 'the rest is kept');
   } finally { w.done(); delete process.env.Kosmos_Expect_Coordinator_Keys; }
 });
 

@@ -64,8 +64,10 @@ const cp = require('node:child_process');
 // are named bare; root ones carry no prefix. Since kosmos#9286 a file whose text speaks about Windows
 // (speaksWindows) is selected without a line here, so many entries below are now redundant and kept
 // for their notes. A line is NEEDED for a file with no Windows signal in its text: 23 such files on
-// 2026-11-28 (24 with kosmos#9422's), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
+// 2026-11-28 (24 with kosmos#9422's, 28 with kosmos#8378's last four), pinned by engine/windows-tests-1777.test.js so none is dropped as redundant.
 const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on a real Windows runner (its chmod arms skip by skipOnWin32)
+  // kosmos#8378: the last files the Windows job did not select that were red there, fixed (no Windows signal in their text)
+  'autobalance-scoped-8862.test.js', 'automove-default-8846.test.js', 'backupstate-7746.test.js',
   'kosmos-report-hook.lost-9422.test.js',   // kosmos#9422: the Windows hook tells a lost turn end at the next prompt (no Windows signal in its text)
   // kosmos#8378 cluster 3: fixed to hold on Windows and measured green on its runner, so the job keeps them green there
   'reporthook.test.js', 'trust.canonical-spelling-2129c.test.js', 'pdfpreview-9218.test.js', 'receipt-5153.test.js', 'usageagy-5158.test.js', 'remove.redisable-7409.test.js',
@@ -205,6 +207,7 @@ const ALSO = ['projects.test.js',   // kosmos#9267: the temp-folder refusal, on 
 // test-support.remove-tree.test.js (#5074): the shared win32 cleanup retry's own tests, which ran here inside the
 // shims file before the helper moved.
 const ALSO_ROOT = ['engine.live-execution-1598.test.js', 'bridges.board-proof-1765.test.js', 'tools.plus-signin-2036.test.js', 'test-support.tool-guard-4326.test.js',   // kosmos#8378 cluster 3, measured green on Windows
+  'tools.browser-checks-home-3675.test.js',   // kosmos#8378: its planted home is USERPROFILE too, which Windows reads
   'engine.runnable-not-directory.test.js',   // kosmos#8378: its .exe stand-in and the tmux-less installedCheck keys, on a real Windows runner
   'test-support.fds-on-9276.test.js',   // kosmos#9276: the descriptor counter the attachment tests use, its probe path where /dev/fd is absent
   'teamcreate-structure-4557.test.js',   // kosmos#9272: making a team on Windows (where.exe binaries, the win32job seams, an empty roster)

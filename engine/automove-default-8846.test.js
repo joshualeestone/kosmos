@@ -149,7 +149,7 @@ test('kosmos#8846: a 401, 403 or 429 holds the account for six hours, is said on
     fs.mkdirSync(a.dir);
     let sent = 0; const said = [];
     const deps = {
-      now: NOW, platform: 'darwin', realHome: '/',
+      now: NOW, platform: 'darwin', realHome: path.parse(os.tmpdir()).root,   // kosmos#8378: the temp folder's drive; '/' on Windows is the checkout's
       readCred: async () => JSON.stringify({ claudeAiOauth: { accessToken: 'tok', expiresAt: NOW + 86400000 } }),
       request: (opts, cb) => {   // https.request's shape, as usagepoll-7152.test.js fakes it
         const { EventEmitter } = require('node:events');
