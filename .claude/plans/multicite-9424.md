@@ -30,3 +30,9 @@ Stacked on Angel's #9422 (reportnote-9422 at 3835b4c4ac, validated 15:2x, PR #94
 - MINOR, decided: "N more not shown here" is ONE wording for every reason a post is not loaded, where the first
   header has four (could not be read just now, further back, may be in the archive, unavailable). Kept: it is true in
   all four, never claims a post is gone, and is never a dead link; the first header stays the precise one.
+
+## Review round 2 (19:17 CST): no BLOCKER, no MAJOR (converged)
+Its three MINORs fixed: each extra post's VoiceOver action carries the gist (two posts by one sender differ) and says
+"your post" for the person's own; a post whose only loaded answers are the others gets the do-nothing default
+(ReplyJumpDefault's preview arm), so a double-tap cannot hit an also-button by position. NITs kept: "Also answers"
+without a colon when none is loaded matches the page (pinned); `em` vs `rem` on .msg-alsoans is harmless.

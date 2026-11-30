@@ -1774,7 +1774,9 @@ struct RoomBubble: View {
         .accessibilityElement(children: .combine)
         // kosmos#7101 review 2: a reply's double-tap goes to the post it answers, as its label says. Only on a reply,
         // so every other post keeps the double-tap it had.
-        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil))
+        // kosmos#9424 review 2: a post whose only loaded answers are the others gets the do-nothing default too, so a
+        // double-tap never lands on one of their buttons by position; each is its own action instead.
+        .modifier(ReplyJumpDefault(on: replied != nil, jump: jump, hasPreview: row.preview != nil || !alsoReplied.isEmpty))
         .accessibilityActions {
             if answerable {
                 // React, Reply, Copy (the spec): each reaction pill is merged into the post, so each one is an action.
@@ -1789,7 +1791,9 @@ struct RoomBubble: View {
             Button("Copy") { UIPasteboard.general.string = Board.roomWords(row) }   // kosmos#7419 review 3: the words shown, as the sheet
             // kosmos#9424 review 1: each other post a combined reply answers is its own action, as the page's buttons are.
             ForEach(alsoReplied, id: \.id) { other in
-                Button("Go to " + nameOf(other) + "'s post, also answered here") { jumpAlso(other.id) }
+                // Review 2: with the gist, so two posts by one sender are told apart; the person's own is "your post".
+                Button("Go to " + (other.byPerson ? "your post" : nameOf(other) + "'s post") + ": "
+                       + Board.replyGist(other, shownName: nameOf(other)) + ", also answered here") { jumpAlso(other.id) }
             }
             if replied != nil {
                 Button(Board.replyJumpAction, action: jump)
