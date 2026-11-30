@@ -63,7 +63,7 @@ const LOCK_SPIN_MS = 20;
 /* kosmos#9427: on Windows a mkdir of the lock can be refused while the previous holder's delete of that same path is
    still pending (the stat below has the same note, #5997). Those refusals are waited out like a held lock, but only
    this long in a row, so a folder that really refuses us is still answered, and soon. */
-const WIN_REFUSED_MS = 1000;
+const WIN_REFUSED_MS = 500;   // the longest unbroken run measured was 31 ms, and callers run on the board's thread
 const WIN_REFUSALS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /* A bounded pause without a busy-loop where SharedArrayBuffer exists, and a bounded

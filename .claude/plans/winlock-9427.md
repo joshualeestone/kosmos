@@ -40,3 +40,11 @@ The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), dele
 - Not taken: a bound under 1 s (31 ms was a clean cloud machine; antivirus can hold a delete longer, and a folder that
   always refuses is already broken: the cost is 1 s per lock call there); a monotonic clock (the lock used wall time
   before); the error code for revoke and win32sessions.rewrite (other callers, not this card).
+
+## Review round 2 (sonnet)
+- WARNING: 1 s per call on the board's thread for a folder that always refuses. Two reviewers asked, so WIN_REFUSED_MS is
+  now 500 ms (16 times the longest measured run). 250 was suggested; kept at twice that for antivirus-held deletes.
+- Added after it (Mona Lisa's full Windows pass, run 46425838072): engine/trust-lock-3088.test.js met the same refusal
+  (3 of 12 children), and no Windows job selected it. It is in ALSO now, so this PR's own Windows run exercises it.
+- Filed, not built: feedback.js and worlds.js have their own locks with the same throw (kosmos#9464).
+- Anywhere above that says 1 s or 1000 ms, read 500 ms.
