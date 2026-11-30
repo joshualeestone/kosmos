@@ -213,7 +213,10 @@ test('msg, post and react: never exempt for a network peer or with NO credential
   /* kosmos#9488 added GET /api/find, a READ of file names and places: its handler names a token-only caller
      (agentTokenOnlyCaller) and gives it only its own Files and the projects it is on (tokenOnlyOnProject), refuses one
      it cannot name, and is closed to remote sessions and other sites; measured in server.find-9488.test.js. */
-  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/find', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/connections/found', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
+  /* kosmos#9496 added POST /api/agents/check, a WRITE that sends each other running agent one FYI in the caller's own name,
+     and POST /api/agents/check/status, a READ for that caller only: the handler resolves the caller with resolveAgentSender,
+     token first; measured in server.agent-check-9496.test.js. */
+  assert.deepEqual(routes, ['GET /api/agents/list', 'GET /api/community/read', 'GET /api/connections/found', 'GET /api/find', 'GET /api/heavy', 'GET /api/project-file/who', 'GET /api/projects/overview', 'GET /api/roles', 'GET /api/tasks', 'GET /api/tasks/mine', 'POST /api/agent/reply-channel', 'POST /api/agents/check', 'POST /api/agents/check/status', 'POST /api/connections/found', 'POST /api/heavy', 'POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/undo/keep', 'POST /api/whoami'],
     'AGENT_TOKEN_ROUTES changed: every write added here must be checked to identify its caller from the header token');
   /* #4491 slice 3: the parameterized routes, pinned exactly like the set. */
   const patterns = (src.match(/const AGENT_TOKEN_ROUTE_PATTERNS = \[[^\n]*\];/) || [''])[0];

@@ -1,0 +1,125 @@
+'use strict';
+
+/**
+ * kosmos#9496: engine/answercheck.js alone: what is sent, what counts as an answer, the words and the exit code.
+ *
+ *   node --test engine/answercheck-9496.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ac = require('./answercheck');
+
+const T0 = Date.parse('2026-11-30T20:00:00.000Z');
+const at = (s) => new Date(T0 + s * 1000).toISOString();
+const targets = (...names) => names.map((n) => ({ session: n, name: n }));
+async function begun(names, send, now) {
+  ac.resetForTests();
+  const out = ac.start({ asker: 'writer', askerName: 'Writer', targets: targets(...names), send, now: now || T0 });
+  assert.equal(out.ok, true, out.because);
+  for (let i = 0; i < 50; i += 1) await null;
+  return out;
+}
+const row = (id, st) => ac.view(id, 'writer', () => st).agents[0];
+
+test('every target is sent one message that says nothing need be done, and a refusal is that agent\'s outcome', async () => {
+  const sent = [];
+  let busy = 0; let most = 0;
+  const out = await begun(['a', 'b', 'c', 'd', 'e', 'f'], async (to, text) => {
+    busy += 1; most = Math.max(most, busy); await null; await null; busy -= 1;
+    sent.push([to, text]);
+    if (to === 'b') return { state: 'could_not', because: 'it is signed out', id: 'm2' };
+    if (to === 'c') throw new Error('secret');
+    if (to === 'd') return { state: 'placed', id: 'm1', duplicate: true };   // another message's id: never read as this one's
+    return { state: 'placed', id: 'm' + sent.length };
+  });
+  assert.equal(out.asked, 6);
+  assert.deepEqual(sent.map((x) => x[0]).sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.ok(most > 1 && most <= 4, 'sends at once: ' + most);
+  assert.ok(sent.every(([, t]) => t === sent[0][1]));
+  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*just end your turn\.$/);
+  const v = ac.view(out.id, 'writer', (id) => ({ found: true, status: 'read_no_answer', at: at(0), turnEndedAt: at(4), id }));
+  assert.equal(v.done, true);
+  const by = Object.fromEntries(v.agents.map((x) => [x.name, x]));
+  assert.deepEqual([by.b.kind, by.b.words], ['no', 'not reached: it is signed out']);
+  assert.deepEqual([by.c.kind, by.c.words], ['no', 'not reached: Kosmos could not send to it']);
+  assert.equal(by.d.kind, 'no');
+  assert.deepEqual([by.a.kind, by.a.secs], ['answered', 4]);
+});
+
+test('two checks never use the same words, even across a board restart', async () => {
+  const texts = [];
+  for (let i = 0; i < 2; i += 1) await begun(['a'], async (to, text) => { texts.push(text); return { state: 'placed', id: 'm1' }; });
+  assert.notEqual(texts[0], texts[1]);
+});
+
+test('only a turn started after the message and finished, or a message back, is an answer', async () => {
+  const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
+  const s = (status, more) => ({ found: true, status, at: at(0), ...more });
+  const want = [
+    [s('read_no_answer', { turnStartedAt: at(1), turnEndedAt: at(9) }), 'answered', /^answered$/, 9],
+    [s('answered', { answeredAt: at(7) }), 'answered', /^answered$/, 7],
+    [s('reading', { turnStartedAt: at(3) }), 'waiting', /started its turn after 3 s and has not finished it/],
+    [s('maybe_read', { turnEndedAt: at(3) }), 'waiting', /finished a turn that was already running/],
+    [s('in_turn'), 'waiting', /was already in a turn/],
+    [s('not_yet'), 'waiting', /no answer: it has not started a turn/],
+    [s('not_yet', { unsubmitted: true }), 'waiting', /left unsent in its input box/],
+    [s('session_ended', { sessionAt: at(2) }), 'no', /session stopped or restarted/],
+    [s('not_delivered', { delivery: 'held' }), 'no', /kept the message for later/],
+    [s('not_delivered', { delivery: 'could_not' }), 'no', /could not type the message/],
+    [s('unknown', { because: 'no turn reports are recorded' }), 'no', /cannot tell: no turn reports are recorded/],
+    [{ found: false, because: 'gone' }, 'no', /cannot tell: gone/],
+    [null, 'no', /cannot tell: the message record could not be read/],
+  ];
+  for (const [st, kind, words, secs] of want) {
+    const r = row(id, st);
+    assert.equal(r.kind, kind, JSON.stringify(st));
+    assert.match(r.words, words);
+    if (secs !== undefined) assert.equal(r.secs, secs);
+    assert.equal(ac.view(id, 'writer', () => st).done, kind !== 'waiting', JSON.stringify(st));
+  }
+  assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'no');
+});
+
+test('not done while messages are still being sent; a second check waits for it, and for a minute', async () => {
+  ac.resetForTests();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const first = ac.start({ asker: 'writer', targets: targets('a'), send: () => gate.then(() => ({ state: 'placed', id: 'm1' })), now: T0 });
+  assert.equal(ac.view(first.id, 'writer', () => null).done, false);
+  assert.equal(ac.view(first.id, 'writer', () => null).agents[0].words, 'being sent');
+  const again = { asker: 'kai', targets: targets('a'), send: async () => ({ state: 'placed', id: 'm2' }) };
+  assert.equal(ac.start({ ...again, now: T0 + 120000 }).status, 409);
+  release();
+  for (let i = 0; i < 50; i += 1) await null;
+  assert.equal(ac.start({ ...again, now: T0 + 59000 }).status, 429);
+  assert.equal(ac.start({ ...again, now: T0 + 60000 }).ok, true);
+});
+
+test('only the agent that started a check reads it, and it is forgotten after half an hour', async () => {
+  const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
+  assert.equal(ac.view(id, 'kai', () => null).status, 404);
+  assert.equal(ac.view('c9', 'writer', () => null).status, 404);
+  assert.equal(ac.view('<x>', 'writer', () => null).status, 404);
+  ac.start({ asker: 'writer', targets: targets('a'), send: async () => null, now: T0 + 31 * 60000 });
+  assert.equal(ac.view(id, 'writer', () => null).status, 404);
+  ac.resetForTests();
+  assert.equal(ac.start({ asker: 'writer', targets: [], send: async () => null, now: T0 }).status, 400);
+});
+
+test('the words, and an exit of 0 only when every agent answered', () => {
+  const yes = { name: 'Mara', session: 'mara', kind: 'answered', secs: 12, words: 'answered' };
+  const fast = { name: 'kai', session: 'kai', kind: 'answered', secs: 3, words: 'answered' };
+  const no = { name: 'al', session: 'al', kind: 'waiting', words: 'no answer: it\nhas not started a turn' };
+  assert.deepEqual(ac.lines([yes, fast, no], 60), { code: 1, lines: ['Answered:', '  kai  3 s', '  Mara (mara)  12 s',
+    'Did not answer within 60 s:', '  al  no answer: it has not started a turn',
+    '2 of 3 running agents answered. An agent that is not running is not asked: kosmos agent list shows those.'] });
+  assert.equal(ac.lines([yes, fast], 60).code, 0);
+  assert.equal(ac.lines([], 60).code, 1);
+});
+
+test('--wait: a whole number from 10 to 600, 120 when not given', () => {
+  for (const [v, want] of [[undefined, 120], ['', 120], ['10', 10], ['600', 600], ['9', null], ['601', null], ['1e2', null], ['-5', null], ['12s', null]]) {
+    assert.equal(ac.waitSeconds(v), want, String(v));
+  }
+});

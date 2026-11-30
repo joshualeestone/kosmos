@@ -21,10 +21,11 @@ const SEND_AT_ONCE = 4;
 const WAIT_DEFAULT_S = 120;
 const WAIT_MIN_S = 10;
 const WAIT_MAX_S = 600;
-const ID_RE = /^c[1-9][0-9]{0,9}$/;
+/* Random, never a count: a count starts again when the board does, and the same words inside a few minutes are folded
+   into the first message (engine/messages.js), so a check run just after a restart would read the OLD message's answer. */
+const ID_RE = /^c[0-9a-f]{8}$/;
 
 const checks = new Map();   // id -> { id, asker, at, rows, sending }
-let seq = 0;
 let lastStart = 0;
 
 const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
@@ -47,9 +48,8 @@ function start(o) {
     return { ok: false, status: 429, because: 'an answer check was started less than a minute ago, and each one costs every agent a turn; try again in a minute' };
   }
   if (!o.targets.length) return { ok: false, status: 400, because: 'there is no other running agent to check' };
-  seq += 1;
   lastStart = now;
-  const c = { id: 'c' + seq, asker: o.asker, at: now, sending: true,
+  const c = { id: 'c' + require('node:crypto').randomBytes(4).toString('hex'), asker: o.asker, at: now, sending: true,
     rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), msg: null, refused: null })) };
   checks.set(c.id, c);
   const text = pingText(c.id, o.askerName || o.asker);
@@ -58,7 +58,7 @@ function start(o) {
     for (let row = queue.shift(); row; row = queue.shift()) {
       let d = null;
       try { d = await o.send(row.session, text); } catch { d = null; }
-      if (d && d.id && d.state !== 'could_not') row.msg = d.id;
+      if (d && d.id && d.state !== 'could_not' && d.duplicate !== true) row.msg = d.id;
       else row.refused = oneLine(d && d.because) || 'Kosmos could not send to it';
     }
   };
@@ -123,6 +123,6 @@ function waitSeconds(v) {
   return n >= WAIT_MIN_S && n <= WAIT_MAX_S ? n : null;
 }
 
-function resetForTests() { checks.clear(); seq = 0; lastStart = 0; }
+function resetForTests() { checks.clear(); lastStart = 0; }
 
 module.exports = { start, view, lines, waitSeconds, pingText, resetForTests, WAIT_DEFAULT_S, WAIT_MIN_S, WAIT_MAX_S };
