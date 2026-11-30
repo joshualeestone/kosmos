@@ -1,0 +1,36 @@
+name: m9470-measure
+# kosmos#9470 one-off: the preview zoom's browser checks (every API call stubbed, no board). Never merged.
+on: push
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [s1-zoom, s2-zoom, s1-4930, main-4930]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: playwright
+        run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
+      - name: run
+        run: |
+          export NODE_PATH=/tmp/pw/node_modules HEADED=0 ENGINES=chromium,webkit SHOTS=/tmp/shots; mkdir -p /tmp/shots
+          case "${{ matrix.what }}" in
+            s1-zoom) node s1/docs/browser-checks/render-preview-zoom-9470.js ;;
+            s2-zoom) node docs/browser-checks/render-preview-zoom-9470.js ;;
+            s1-4930) node s1/docs/browser-checks/render-file-preview-4930.js ;;
+            main-4930) node ctl/docs/browser-checks/render-file-preview-4930.js ;;
+          esac
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.what }}
+          path: /tmp/shots
+          if-no-files-found: ignore
+          retention-days: 1
