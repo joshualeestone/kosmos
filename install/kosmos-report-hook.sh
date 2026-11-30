@@ -542,9 +542,11 @@ report_turn_end() {
         # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
         # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
         # The reason is cut at 200 bytes here and the reader cuts at 300: the sentence around it stays whole.
+        # Not atomic, as the token's own rm below: a prompt landing between the check and the write leaves a mark told a
+        # turn late; the next Stop or session start clears it, so it never outlives that.
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
-          printf '%s not delivered%s: %s' "$1" "$2" "$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)" \
-            > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+          _why=$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)
+          printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
         fi
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
