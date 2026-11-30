@@ -105,7 +105,7 @@ test('kosmos#9422 review 5: SessionEnd clears a mark; a SessionStart that carrie
 
 test('kosmos#9422: the Mac hook and the Windows hook say the same sentence', () => {
   const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh'), 'utf8');
-  const m = /"\$\(json_text "(Your last report to the board, at the end of a turn, did not reach it \()\$\{_lost:-no reason was given\}(\)\. [^"]*)"\)"/.exec(sh);
+  const m = /_lost_say="(Your last report to the board, at the end of a turn, did not reach it \()\$\{_lost:-no reason was given\}(\)\. [^"]*)"/.exec(sh);
   assert.ok(m, 'the Mac hook\'s sentence was not found');
   assert.equal(m[1] + 'X' + m[2], hook.lostSentence('X'));
 });

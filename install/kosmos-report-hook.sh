@@ -786,8 +786,10 @@ case "$EVENT" in
     LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
     if [ -f "$LOST" ]; then
       _lost=$(head -c 300 "$LOST" 2>/dev/null); rm -f "$LOST"
-      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" \
-        "$(json_text "Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person.")"
+      # The sentence on its own line, in one pair of quotes: report-hook-auto-1453.test.js masks quoted text before it
+      # looks for report calls, and a string nested inside $( ) would be read as code.
+      _lost_say="Your last report to the board, at the end of a turn, did not reach it (${_lost:-no reason was given}). The board may show you as still working, or as unknown, until a later report lands. If this keeps happening, tell your person."
+      printf '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"%s%s"}}\n' "$REPORT_OFF_NOTICE" "$(json_text "$_lost_say")"
       exit 0
     fi
     # kosmos#7989 slice 3: hand this agent the file-owner notices Kosmos kept for it (another agent was about to change a
