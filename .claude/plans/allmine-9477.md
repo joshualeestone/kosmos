@@ -30,3 +30,7 @@ now in markwords.js, so a title carrying them prints quoted, and the fixtures se
 
 ## Left
 A non-hex agent token is dropped by both commands before the board sees it (existing), so that shell reads as a person's.
+
+## Folded in
+engine/fedseal.compare-4658.test.js: 400 draws become 900. The first full validation was green but for that test, by chance
+(about 1 run in 1,600); a rerun is a full suite either way.
