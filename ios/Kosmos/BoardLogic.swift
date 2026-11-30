@@ -1502,42 +1502,57 @@ enum Board {
     }
 
     /* kosmos#9490 (Josh, 2026-11-30): iOS reads a pair of SINGLE tildes as strikethrough, so "at ~20% of it (~$65k)" showed half a
-       recommendation crossed out. Only ~~ strikes, as on the board (web/index.html pjInlineMd). Each lone ~ goes to the
-       parser as a private-use character the message does not hold, and is put back after, in the words and in any
-       address, so code, links and ~~ are read exactly as before. An escaped one (\\~) is left for the parser. */
+       recommendation crossed out. Only ~~ strikes, as on the board (web/index.html pjRichSpans). iOS never strikes a run of
+       three or more, so each lone ~ goes to it as a longer run than the message could hold, and is one ~ again after, in the
+       words and in any address. It stays a tilde to the reader throughout, so the bold, code and links beside it are read as
+       before (review 1: a stand-in character was not punctuation, and "~**$65k**" showed its asterisks). */
     static func inlineMarkdown(_ s: String) -> AttributedString {
         let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
         let tilde: Unicode.Scalar = "~"
+        let slash: Unicode.Scalar = "\\"
         let u: [Unicode.Scalar] = Array(s.unicodeScalars)
-        var lone: [Int] = []
+        // A tilde iOS reads as a mark: not one escaped by an odd number of backslashes.
+        var live = [Bool](repeating: false, count: u.count)
+        var slashes = 0
+        var chain = 0      // the longest stretch of tildes and backslashes: no run made below can be mistaken for what was there
+        var stretch = 0
         for i in u.indices {
-            guard u[i] == tilde else { continue }
-            if i > 0 && u[i - 1] == tilde { continue }
-            if i + 1 < u.count && u[i + 1] == tilde { continue }
-            var slashes = 0
-            while i - slashes > 0 && u[i - slashes - 1] == "\\" { slashes += 1 }
-            if slashes % 2 == 0 { lone.append(i) }
+            if u[i] == tilde && slashes % 2 == 0 { live[i] = true }
+            slashes = u[i] == slash ? slashes + 1 : 0
+            stretch = (u[i] == slash || u[i] == tilde) ? stretch + 1 : 0
+            chain = max(chain, stretch)
         }
-        // A private-use character the message does not hold (there are 6,400; a message is at most 10,000 long).
-        let held = Set(u)
-        var mark: Unicode.Scalar?
-        if !lone.isEmpty { for v in UInt32(0xE000)...UInt32(0xF8FF) { if let c = Unicode.Scalar(v), !held.contains(c) { mark = c; break } } }
-        guard let mark else {
+        var lone: Set<Int> = []
+        for i in u.indices where live[i] {
+            if i > 0 && live[i - 1] { continue }
+            if i + 1 < u.count && live[i + 1] { continue }
+            lone.insert(i)
+        }
+        let long = chain + 3
+        // A message made to be slow is read as iOS reads it.
+        guard lone.count >= 2, lone.count * long <= 100_000 else {
             return (try? AttributedString(markdown: s, options: options)) ?? AttributedString(s)
         }
-        var hidden = u
-        for i in lone { hidden[i] = mark }
         var text = String.UnicodeScalarView()
-        text.append(contentsOf: hidden)
+        for i in u.indices {
+            if lone.contains(i) { text.append(contentsOf: repeatElement(tilde, count: long)) } else { text.append(u[i]) }
+        }
         guard let read = try? AttributedString(markdown: String(text), options: options) else { return AttributedString(s) }
-        // Put back run by run, so a message full of them costs one pass.
-        func back(_ v: String) -> String { String(String.UnicodeScalarView(v.unicodeScalars.map { $0 == mark ? "~" : $0 })) }
-        let coded = String(Character(mark)).utf8.map { String(format: "%%%02X", $0) }.joined()
+        // Every `long` in a run is one lone tilde; what is left over was always there.
+        func back(_ v: String) -> String {
+            var out = String.UnicodeScalarView()
+            var run = 0
+            func close() { if run > 0 { out.append(contentsOf: repeatElement(tilde, count: run / long + run % long)); run = 0 } }
+            for c in v.unicodeScalars { if c == tilde { run += 1 } else { close(); out.append(c) } }
+            close()
+            return String(out)
+        }
         var out = AttributedString()
         for run in read.runs {
             var marks = run.attributes
-            if let url = marks.link { marks.link = URL(string: back(url.absoluteString).replacingOccurrences(of: coded, with: "~")) }
-            out.append(AttributedString(back(String(read[run.range].characters)), attributes: marks))
+            if let url = marks.link { marks.link = URL(string: back(url.absoluteString)) ?? url }
+            // By code point: by character, an accent after a link or code takes the last letter out of it.
+            out.append(AttributedString(back(String(String.UnicodeScalarView(read.unicodeScalars[run.range]))), attributes: marks))
         }
         return out
     }

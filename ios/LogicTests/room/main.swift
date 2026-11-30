@@ -2278,6 +2278,23 @@ let homes = Board.messageText("see https://x.com/~me and <https://x.com/~you> an
 check(Board.links(in: homes).map(\.absoluteString) == ["https://x.com/~me", "https://x.com/~you", "https://x.com/~z"] && said(homes).hasSuffix("a ~b"), "addresses keep their tildes")
 let oddTildes = "\u{E000}~a~\u{E001} e~\u{0301}x~"
 check(Array(said(Board.messageText(oddTildes)).unicodeScalars) == Array(oddTildes.unicodeScalars), "a message that holds private-use characters, or an accent on a tilde, is unchanged")
+func kinds(_ a: AttributedString) -> [String] { a.runs.map { r in var p = r.inlinePresentationIntent ?? []; p.remove(.strikethrough); return "\(p.rawValue):\(String(a[r.range].characters)):\(r.link?.absoluteString ?? "")" } }
+// Review 1: the marks beside a lone tilde are read exactly as iOS reads them when the tilde has no partner.
+for s in ["costs ~**$65k**.", "~**$65k** a year", "**(x)**~", "~_about_ 20", "_about_~", "~*(x)*", "a**~b**c", "~`code`~ no", "x <me~you@x.com> y", "[a](https://x.com/~me) b", "e\u{0301}~ x", "~5 \\~~x", "https://x.com/%EE%80%80 ~1"] {
+    let two = Board.inlineMarkdown(s + " and then ~ alone")   // a second lone tilde, so it goes the long way round
+    let apple = appleReads(s + " and then \\~ alone")         // the same words, the second one escaped: no pair to strike
+    check(kinds(two) == kinds(apple) || s.filter { $0 == "~" }.count > 1, "beside a tilde, as iOS reads it: \(s)")
+    check(struck(two).isEmpty, "nothing struck: \(s)")
+}
+check(struck(Board.messageText("~5 \\~~x \\~~ y")).isEmpty && said(Board.messageText("~5 \\~~x \\~~ y")) == "~5 ~~x ~~ y", "an escaped tilde beside a live one does not make a pair")
+check(said(Board.messageText("~~a~b~~ ~c ~")) == "a~b ~c ~" && struck(Board.messageText("~~a~b~~ ~c ~")).joined() == "a~b", "a lone tilde inside ~~ stays in the strike")
+check(said(Board.messageText("~~~ ~a~ ~~~~ \\~~b~")) == "~~~ ~a~ ~~~~ ~~b~", "longer runs and escaped ones keep their count")
+let homeTwo = Board.messageText("[a](https://x.com/~z/~q) <https://x.com/~you> <me~you@x.com> ~ and ~")
+check(Board.links(in: homeTwo).map(\.absoluteString) == ["https://x.com/~z/~q", "https://x.com/~you"] && said(homeTwo) == "a https://x.com/~you me~you@x.com ~ and ~", "addresses in a message with lone tildes, and an email one: \(said(homeTwo)) \(Board.links(in: homeTwo))")
+check(Board.links(in: Board.inlineMarkdown("[x](https://y.z/~q)\u{0301} ~ ~")).map(\.absoluteString) == ["https://y.z/~q"], "an accent right after a link does not take the link away")
+check(struck(Board.messageText("~~old ~5 and ~6~~ new")).joined() == "old ~5 and ~6" , "a ~~ strike with single tildes inside is one strike")
+let slow = String(repeating: "~\\", count: 2500)
+check(said(Board.messageText(slow)).isEmpty == false, "a message made to be slow is still read")
 for s in ["plain words", "**b** `c` _d_ ~~e~~ [f](https://g.h)", "a\n\n~~b~~  c", "~~~", "~~~a~~~"] { check(Board.inlineMarkdown(s) == appleReads(s), "with no single tilde, exactly Apple's reading: \(s.replacingOccurrences(of: "\n", with: "/"))") }
 check(Board.inlineMarkdown("**b** `c` ~~e~~ ~1").runs.map(\.inlinePresentationIntent) == appleReads("**b** `c` ~~e~~ 1").runs.map(\.inlinePresentationIntent), "the other marks are read the same beside one")
 
