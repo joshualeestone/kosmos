@@ -22,3 +22,14 @@ That the errno is one of the three (measured below on the hosted Windows runner,
 ## Mutants (each red)
 no retry, retry on every platform, no bound, ignores the caller's wait, held does not restart the bound, no busy
 answer, drops EBUSY, no code, mint drops the code.
+
+## Measured on GitHub's hosted Windows runner (node 26.13.1, run 46426577347, 2026-11-30)
+12 processes taking and releasing one lock, 12000 sections a run, main's lock and this one alternating in one job.
+| lock | runs | EPERM from mkdir | sections lost (cannot access) | counter |
+|---|---|---|---|---|
+| main | 4 | 117 | 117 | short by exactly those |
+| this branch | 4 | 134 | 0 | 12000 every run |
+Every non-EEXIST code was EPERM (no EACCES or EBUSY seen; they stay in the set as the same Windows refusal, unmeasured).
+Longest unbroken refusal: 31 ms, against the 1000 ms bound. An earlier short run (46426234497) is NOT evidence for the
+fix: the branch met no EPERM in it.
+The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), deleted after.
