@@ -1146,6 +1146,14 @@ extension Board {
         return uploadHeaders(r, name: name, type: type)
     }
 
+    // kosmos#9424: one of the other answered posts, as VoiceOver reads it in the post, and the action that goes to it.
+    // Functions, not expressions in the view: CI's compiler could not type-check the joined words there in time.
+    static func alsoJumpLabel(who: String, gist: String) -> String { "\(who): \(gist), also answered here" }
+    static func alsoJumpAction(who: String, byPerson: Bool, gist: String) -> String {
+        let whose: String = byPerson ? "your post" : "\(who)'s post"
+        return "Go to \(whose): \(gist), also answered here"
+    }
+
     /* kosmos#9424: the words under a combined reply's first header, as the page's (web/index.html, msg-alsoans):
        "Also answers:" when at least one of the others is loaded here (each then drawn as its own jump), "Also answers"
        with no colon when none is, and the ones not loaded counted ("and 2 more not shown here", or "2 more ..." alone). */

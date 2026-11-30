@@ -1792,8 +1792,9 @@ struct RoomBubble: View {
             // kosmos#9424 review 1: each other post a combined reply answers is its own action, as the page's buttons are.
             ForEach(alsoReplied, id: \.id) { other in
                 // Review 2: with the gist, so two posts by one sender are told apart; the person's own is "your post".
-                Button("Go to " + (other.byPerson ? "your post" : nameOf(other) + "'s post") + ": "
-                       + Board.replyGist(other, shownName: nameOf(other)) + ", also answered here") { jumpAlso(other.id) }
+                let who = nameOf(other)
+                let gist = Board.replyGist(other, shownName: who)
+                Button(Board.alsoJumpAction(who: who, byPerson: other.byPerson, gist: gist)) { jumpAlso(other.id) }
             }
             if replied != nil {
                 Button(Board.replyJumpAction, action: jump)
@@ -1866,7 +1867,7 @@ struct RoomBubble: View {
                     }
                     .buttonStyle(.plain)
                     // Read as words in the post (the bubble is one element); each jump is an action on it (below).
-                    .accessibilityRepresentation { Text(nameOf(other) + ": " + gist + ", also answered here") }
+                    .accessibilityRepresentation { Text(Board.alsoJumpLabel(who: nameOf(other), gist: gist)) }
                 }
                 if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
