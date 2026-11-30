@@ -20,13 +20,18 @@ agents); the hook carrying its lost-report mark on the next report (a CLI flag, 
 slice, and it only works once one report gets through).
 
 ## Finished looks like
-- The card's pill says "Not reporting" (attn) in place of the screen's word, on the page (stateCopyOf) and in the engine
-  copy (engine/cardlabel.js labelOf, which the phone and the CLI read), and "Not started yet" never shows for such an
-  agent (neverTurnedOf defers to it).
-- Not said: before the board has seen it working; once any turn row exists; for runners other than Claude Code; for an
-  agent not ours; for a record with no launch row; after the name is forgotten.
+- On an IDLE card, the pill says "Not reporting" where "Not started yet" would be, calm like that word, on the page
+  (stateCopyOf) and in the engine copy (engine/cardlabel.js labelOf, which the phone and the CLI read); neverTurnedOf
+  defers to it.
+- Not said: on a card in any other state (review 1: a permission prompt, a sign-in problem, a rate limit or a restart
+  says more; and a working card may be a first turn whose prompt report is still landing); before the board has seen
+  it working; once any turn row exists; for runners other than Claude Code; for an agent not ours; for a record with no
+  launch row; after the name is forgotten.
 
 ## Decisions and premises
+- Calm, not attn (review 1): the page's pill colour, the Issue count and the phone's tone read other fields
+  (cardStOf, needsPerson, agentNeedsAttention, toneOf), so an attn flag on the label alone would have been attn on paper
+  only. Making it an alert is its own slice; the agent itself is told (#9439, #9446).
 - Claude Code only: the only runner whose turns that hook reports and this board also observes. Grok's hook reports turns,
   but no Grok observation is recorded here.
 - Weakest premise: that the Claude observation arm (a scrape of WORKING now) never fires for an agent that has not had a
@@ -35,9 +40,12 @@ slice, and it only works once one report gets through).
 - Not covered: an agent whose reports never reached the board even at launch (no launch row: turnTakenOf null), and an
   agent whose reports stop after its first turn (a turn row exists). The latter needs a different signal (the
   carried-mark design on the card).
+- Not verified live: whether Claude Code draws a timer spinner while its SessionStart hook runs. If it does, a new
+  agent's sweep could see WORKING before the started row, and the card would read "Not reporting" until its first turn.
 
 ## Tests
 engine/reportsmissing-9422.test.js: the rule with controls (not yet seen, a turn on record, a plain fresh agent), runners,
 not ours, no record, a forgotten name; the label on the page (lifted from source) and in engine/cardlabel.js, with
 controls. Perturbing the rule, the page label and the engine label each fail it. Neighbours: neverturned-7786,
-cardlabel-5959, server.neverturned-roster-7786.
+cardlabel-5959, server.neverturned-roster-7786. server.reportsmissing-roster-9422.test.js drives the real snapshot and
+safeRoster (review 1: the card's field was wired by nothing a test ran); with the field forced false it fails.
