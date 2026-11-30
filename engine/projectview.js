@@ -904,7 +904,7 @@ function renderShow(payload) {
   for (const m of members) {
     const fam = m.family ? one(m.family) + (m.model ? ', ' + one(m.model) : '') : 'family unknown';
     const sum = resting && m.summary && m.summary.state === 'stale'
-      ? staleResting(m.summary, resting, !payload.agentsUnreadable && m.present && m.state === 'working')
+      ? staleResting(m.summary, resting, m.state === 'working')
       : (SUMMARY_WORDS[m.summary && m.summary.state] || SUMMARY_WORDS.unreadable)(m.summary || {});
     /* Round 2: when the board could not read its agents, "not running" would be a claim nobody checked. */
     const where = payload.agentsUnreadable ? 'state unknown' : (m.present ? one(m.state).replace(/_/g, ' ') : 'not running');

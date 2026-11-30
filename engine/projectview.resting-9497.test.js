@@ -37,8 +37,9 @@ function folderWith(name, ageMin) {
 }
 const OPEN = { number: 1, sentence: 'open' };
 const HELD = { number: 2, sentence: 'held', onHold: true };
+const BUILT = { number: 3, sentence: 'built', builtAt: '2026-11-29T12:00:00Z', builtBy: 'ida' };
 /* The member's line of `project show`, for a project that is `over`, with a summary `ageMin` minutes old. */
-function line(name, over, { ageMin = 2 * 24 * 60, activity, agentsUnreadable, member } = {}) {
+function line(name, over, { ageMin = 2 * 24 * 60, activity, member } = {}) {
   const raw = { id: 'pp', name: 'Pp', folder: '/p/pp', createdAt: '2026-09-01T00:00:00Z', agents: [name], tasks: [OPEN], ...over };
   const described = projects.describe(raw, BOARD.agents, [raw]);
   const folder = folderWith(name, ageMin);
@@ -46,7 +47,7 @@ function line(name, over, { ageMin = 2 * 24 * 60, activity, agentsUnreadable, me
     readReport: () => ({ found: false }), allProjects: [raw], lastPostAt: () => null, lastActivityOf: () => null });
   if (activity !== undefined) view.activity = activity;
   if (member) Object.assign(view.members[0], { summary: { ...view.members[0].summary, ...member } });
-  const l = v.renderShow({ project: view, agentsUnreadable }).find((x) => x.includes('| summary: '));
+  const l = v.renderShow({ project: view }).find((x) => x.includes('| summary: '));
   return { text: l.slice(l.indexOf('| summary: ') + 11), state: view.members[0].summary.state, expected: view.activity && view.activity.expected };
 }
 
@@ -62,6 +63,7 @@ for (const [what, over, why] of [
   ['paused', { paused: true }, 'the project is paused'],
   ['archived', { archived: true }, 'the project is archived'],
   ['all on hold', { tasks: [HELD] }, 'every unfinished task here is on hold or built and waiting'],
+  ['one on hold and one built', { tasks: [HELD, BUILT] }, 'every unfinished task here is on hold or built and waiting'],
 ]) {
   test(`#9497: ${what}: the line says why no update is expected, keeps the age, and does not read as overdue`, () => {
     const r = line('ida', over);
@@ -87,6 +89,11 @@ test('#9497: a member working now keeps its own line whole, with the rest added:
   const r = line('mark', { paused: true });
   assert.match(r.text, /^older than the 4-hour rhythm \(/, r.text);
   assert.match(r.text, /; the project is paused$/, r.text);
+});
+
+test('#9497: a member that is not running gets the resting line too', () => {
+  assert.match(line('gone', { paused: true }).text, /^no update expected for this project, since the project is paused /);
+  assert.match(line('gone', {}).text, /^older than the/, 'CONTROL: with open work it reads as before');
 });
 
 test('#9497: a summary that is current says so, paused or not', () => {
