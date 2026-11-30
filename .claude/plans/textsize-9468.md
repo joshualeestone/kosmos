@@ -6,7 +6,8 @@ Card: kosmos#9468 (Josh 2026-11-30). A control with a live preview, minus, plus,
 - engine/textsize.js: the steps, validity, and the stored size (anything that is not a step reads as the default).
 - server.js /api/settings: `textSize` on GET and POST, merged like the other settings.
 - web/index.html: the root font is 100% times --text-scale. The --text-* tokens and the px text a person reads moved to rem,
-  same size at the default. Phone fields are max(16px, 1rem), so iOS never zooms and they still grow. Text drawn in a fixed
+  same size at the default where the browser's own size is 16px (they now follow a person's browser setting, as the rem
+  text always did). Phone fields are max(16px, 1rem), so iOS never zooms and they still grow. Text drawn in a fixed
   badge, avatar, chart or glyph button stays px. The head script applies this browser's copy before the first paint; the
   board's answer wins. The preview has its own --tsz, so nothing else moves until Save.
 - The header tabs keep their height at every size (the underline stays on the header's edge).
@@ -23,7 +24,7 @@ CSS zoom (scales images and breaks code that measures); per-component sizes; sca
 Fixed px heights around text hold at 137.5%. The shots at the largest step, desktop and phone, light and dark, flag 0 overflow;
 they cover the screens people spend time on, not every dialog.
 
-## Mutants (each red): 16 (10 before review 1, 6 after)
+## Mutants (each red): 21 (10 before review 1, 6 after it, 5 after review 2)
 
 ## Review round 1 (sonnet)
 - WARNING, taken: an older board left a kept size with no way to change it.
@@ -31,3 +32,11 @@ they cover the screens people spend time on, not every dialog.
 - NITs taken: Reset's focus and its state during a save; the token values and the wiring are pinned.
 - NITs not taken: the tab padding is exact for this line height (1rem, inherited), as the shots show; scroll-padding and the
   donut label are fixed on purpose; the wrapped-name alignment is this feature's (it shows only when a name wraps).
+
+## Review round 2 (opus)
+- BLOCKER, taken: the screenshot routes are in a try (#6022).
+- WARNING, taken (measured by the reviewer): opening the section during a save lost it; the boot read gives way to the section.
+- WARNING, taken: the Agents list row's minimums are px, so a window above the 56rem breakpoint never overflows.
+- WARNING, taken: the recovery code field's height follows its text, and scrolls rather than hides a further line.
+- NITs taken: first run's field on a phone, focus when + - or Save goes off, three untrue comments, the preview's own shot.
+- NIT not taken: badges already in rem grow slightly inside their px boxes; cosmetic, and the shots show none clipped.

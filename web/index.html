@@ -406,8 +406,8 @@
 .tsz-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
 .tsz-step { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
 .tsz-val { min-width: 4.5em; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
-/* kosmos#9468: Settings > Text Size. Every size in rem follows it; text drawn inside a fixed badge, avatar, chart or glyph
-   button stays in px on purpose. Media queries in rem read the browser's own size, so breakpoints do not move. */
+/* kosmos#9468: Settings > Text Size. Every size in rem follows it. The px font sizes left are text drawn inside a
+   fixed badge, avatar, chart or glyph button. Media queries in rem read the browser's own size, so breakpoints do not move. */
 html { font-size: calc(100% * var(--text-scale, 1)); }
 body {
   font: var(--text-body) var(--font-ui);
@@ -4275,7 +4275,7 @@ button.boardname[aria-expanded="true"] { opacity: 1; color: var(--k-ink); border
    off/notrunning one) were updated together, not just the one that
    prompted this. */
 .lrow { display: grid; align-items: center; gap: 14px;
-        grid-template-columns: 34px minmax(7rem, 1fr) minmax(6rem, .7fr) minmax(6rem, .8fr) minmax(7rem, 1.3fr) minmax(5rem, .6fr) 8.5rem;
+        grid-template-columns: 34px minmax(112px, 1fr) minmax(96px, .7fr) minmax(96px, .8fr) minmax(112px, 1.3fr) minmax(80px, .6fr) 8.5rem;   /* #9468: px minimums (7, 6, 6, 7 and 5rem at the default): the 56rem breakpoint does not move with the text size */
         background: var(--k-surface); color: var(--k-ink);
         border: 1px solid var(--k-rule); border-radius: 12px;
         padding: 12px 16px; cursor: pointer; position: relative; }
@@ -11446,7 +11446,7 @@ html:not([data-fed-ui="show"]) #pj-add-ext-person,html:not([data-fed-ui="show"])
    Now: the container's `--field-fill` (paper inside this subtree, so a field is
    never the card's own white), and `--border-strong`, which composites to
    1.77:1 against the card where `--k-rule` gives 1.31:1. */
-#firstrun .inp { width: 100%; box-sizing: border-box; font: inherit; font-size: 1rem;
+#firstrun .inp { width: 100%; box-sizing: border-box; font: inherit; font-size: max(16px, 1rem);
                  padding: .6em .9em; border-radius: 10px; border: 1px solid var(--border-strong);
                  background: var(--field-fill); color: var(--k-ink); }
 #firstrun .inp:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 1px; }
@@ -12593,8 +12593,8 @@ a.plus-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 #s-sec-plus #pb-restore-hint { margin-top: 12px; }   /* its own line, not a caption on Turn on */
 #s-sec-plus .pb-codein { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; text-transform: uppercase; }   /* shown as the code was shown; the value stays as typed (the engine reads either case) */
 #s-sec-plus .pb-codein::placeholder { text-transform: none; }
-#s-sec-plus textarea.pb-codein { display: block; width: 100%; box-sizing: border-box; resize: none; height: 46px; line-height: 1.5; overflow: hidden; }
-@media (max-width: 480px) { #s-sec-plus textarea.pb-codein { height: 76px; } }   /* review 3: two rows; the code wraps after a hyphen at 16px */
+#s-sec-plus textarea.pb-codein { display: block; width: 100%; box-sizing: border-box; resize: none; height: calc(1.5 * max(16px, 1rem) + 22px); line-height: 1.5; overflow-x: hidden; overflow-y: auto; }   /* 46px at the default */
+@media (max-width: 480px) { #s-sec-plus textarea.pb-codein { height: calc(3 * max(16px, 1rem) + 28px); } }   /* review 3: two rows; the code wraps after a hyphen at 16px */
 /* Review 3: the Kosmos+ field error colour (#E8705E, the --danger the dark field sets, #plus-org .tk-inp), not a new red. */
 #s-sec-plus #pb-restore-msg { color: #E8705E; margin-top: var(--space-3); }
 #s-sec-plus #pb-job { color: #E8705E; }
@@ -50400,7 +50400,7 @@ async function paintUsage() {
 /* ---- Text Size (kosmos#9468). The board's setting is the truth; this browser keeps a copy that the head script applies
    before the first paint. TSZ_PICK is the size in the preview, TSZ_SAVED the one saved (null until it has been read). ---- */
 const TSZ_STEPS = [87.5, 100, 112.5, 125, 137.5];
-let TSZ_SAVED = null, TSZ_PICK = 100, TSZ_BUSY = false, TSZ_EPOCH = 0;
+let TSZ_SAVED = null, TSZ_PICK = 100, TSZ_BUSY = false, TSZ_EPOCH = 0, TSZ_FOCUS = '';
 function applyTextSize(size) {
   const root = document.documentElement;
   if (size === 100) root.style.removeProperty('--text-scale'); else root.style.setProperty('--text-scale', String(size / 100));
@@ -50418,6 +50418,12 @@ function drawTextSize() {
   document.getElementById('tsz-save').disabled = !ready || TSZ_BUSY || TSZ_PICK === TSZ_SAVED;
   document.getElementById('tsz-reset').hidden = !ready || TSZ_PICK === 100;
   document.getElementById('tsz-reset').disabled = TSZ_BUSY;
+  /* A control that went off while it had the focus hands it to one that is on (a save in flight hands it on at its end). */
+  if (!TSZ_BUSY && TSZ_FOCUS && document.getElementById(TSZ_FOCUS).disabled) {
+    const next = ['tsz-up', 'tsz-down'].find((id) => !document.getElementById(id).disabled);
+    if (next) document.getElementById(next).focus();
+  }
+  if (!TSZ_BUSY) TSZ_FOCUS = '';
 }
 async function readTextSize() {
   const res = await fetch('/api/settings', { cache: 'no-store' });
@@ -50426,6 +50432,7 @@ async function readTextSize() {
   return TSZ_STEPS.includes(out && out.textSize) ? out.textSize : null;   // null: the board answered and has no text size (an older one)
 }
 async function paintTextSize() {
+  if (TSZ_BUSY) { drawTextSize(); return; }   // a save is on its way: its answer is newer than a read started now
   const mine = ++TSZ_EPOCH;
   const msg = document.getElementById('tsz-msg');
   try {
@@ -50446,6 +50453,7 @@ function stepTextSize(by) {
   const to = TSZ_STEPS[TSZ_STEPS.indexOf(TSZ_PICK) + by];
   if (to === undefined) return;
   TSZ_PICK = to;
+  TSZ_FOCUS = by > 0 ? 'tsz-up' : 'tsz-down';
   document.getElementById('tsz-msg').textContent = '';
   drawTextSize();
 }
@@ -50454,6 +50462,7 @@ async function saveTextSize() {
   const mine = ++TSZ_EPOCH;
   const msg = document.getElementById('tsz-msg');
   TSZ_BUSY = true;
+  TSZ_FOCUS = 'tsz-save';
   drawTextSize();
   try {
     const res = await fetch('/api/settings', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ textSize: TSZ_PICK }) });
@@ -50472,7 +50481,8 @@ document.getElementById('tsz-down').addEventListener('click', () => stepTextSize
 document.getElementById('tsz-up').addEventListener('click', () => stepTextSize(1));
 document.getElementById('tsz-reset').addEventListener('click', () => { TSZ_PICK = 100; document.getElementById('tsz-msg').textContent = ''; drawTextSize(); document.getElementById('tsz-up').focus(); });   // Reset hides itself; + is never off here
 document.getElementById('tsz-save').addEventListener('click', saveTextSize);
-readTextSize().then((size) => applyTextSize(size === null ? 100 : size)).catch(() => { /* this browser's copy stays */ });
+const bootTextSize = TSZ_EPOCH;   // the section opened or saved meanwhile: its answer is the newer one
+readTextSize().then((size) => { if (bootTextSize === TSZ_EPOCH) applyTextSize(size === null ? 100 : size); }).catch(() => { /* this browser's copy stays */ });
 /* One door for opening a Settings section by name: the nav click and the
    boot-time address (#725) both come through here, so a section's painter
    runs the same way whichever way it was reached. */

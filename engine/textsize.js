@@ -2,8 +2,8 @@
 
 /**
  * kosmos#9468 (Josh 2026-11-30): the text size of the whole app, a percent of the default, one field of settings.json.
- * The page scales its root font by it (web/index.html, --text-scale). The same five steps are in the page's boot script
- * and its Text Size section; web.textsize-9468.test.js holds them together.
+ * The page scales its root font by it (web/index.html, --text-scale). The same steps are in the page's Text Size section,
+ * and all but the default in its boot script; web.textsize-9468.test.js holds them together.
  */
 const STEPS = Object.freeze([87.5, 100, 112.5, 125, 137.5]);
 const DEFAULT = 100;

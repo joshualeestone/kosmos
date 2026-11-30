@@ -55,10 +55,11 @@ test('#9468: the root follows the scale, and the tokens the body text uses are r
 /* The section, run: a page with the elements it names, and a board that answers what it is told to. */
 function section(board) {
   const els = {};
-  const el = (id) => (els[id] = els[id] || { id, disabled: undefined, hidden: undefined, textContent: '', style: { vars: {}, setProperty(k, v) { this.vars[k] = v; } }, focus() {} });
+  const el = (id) => (els[id] = els[id] || { id, disabled: undefined, hidden: undefined, textContent: '', style: { vars: {}, setProperty(k, v) { this.vars[k] = v; } }, focus() { focused = id; } });
   const root = { vars: {}, setProperty(k, v) { this.vars[k] = v; }, removeProperty(k) { delete this.vars[k]; } };
   const store = {};
   const sent = [];
+  let focused = '';
   const ctx = {
     document: { getElementById: el, documentElement: { style: root } },
     localStorage: { setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } },
@@ -68,7 +69,7 @@ function section(board) {
   const names = ['applyTextSize', 'drawTextSize', 'readTextSize', 'paintTextSize', 'stepTextSize', 'saveTextSize'];
   vm.runInNewContext(SCRIPT.match(/const TSZ_STEPS = [^\n]+\nlet TSZ_SAVED[^\n]+/)[0] + '\n' + names.map((n) => lift(SCRIPT, n)).join('\n')
     + '\nthis.api = { paint: paintTextSize, step: stepTextSize, save: saveTextSize };', ctx);
-  return { ...ctx.api, els, root: root.vars, store, sent };
+  return { ...ctx.api, els, root: root.vars, store, sent, focused: () => focused };
 }
 const answer = (ok, body) => ({ ok, json: async () => body });
 
@@ -137,6 +138,33 @@ test('#9468: Reset is off while a save is on its way', async () => {
 
 test('#9468: the section is painted when it opens, the page reads the size when it loads, and every control is on the page', () => {
   assert.match(SCRIPT, /if \(sec === 'text'\) paintTextSize\(\);/);
-  assert.match(SCRIPT, /\nreadTextSize\(\)\.then\(\(size\) => applyTextSize\(size === null \? 100 : size\)\)/);
+  assert.match(SCRIPT, /\nreadTextSize\(\)\.then\(\(size\) => \{ if \(bootTextSize === TSZ_EPOCH\) applyTextSize\(size === null \? 100 : size\); \}\)/);
   for (const id of ['tsz-prev', 'tsz-down', 'tsz-val', 'tsz-up', 'tsz-save', 'tsz-reset', 'tsz-msg']) assert.equal(PAGE.split('id="' + id + '"').length, 2, id);
+});
+
+test('#9468: opening the section again while a save is on its way neither reads nor loses the save', async () => {
+  let land;
+  const s = section((opt) => (opt && opt.method === 'POST' ? new Promise((r) => { land = () => r(answer(true, { textSize: 125 })); }) : answer(true, { textSize: 100 })));
+  await s.paint();
+  s.step(1); s.step(1);
+  const saving = s.save();
+  await s.paint();
+  assert.deepEqual(s.sent, ['GET', { textSize: 125 }], 'no read that could answer with the old size');
+  land();
+  await saving;
+  assert.deepEqual([s.els['tsz-val'].textContent, s.els['tsz-msg'].textContent, s.root], ['125%', 'Saved.', { '--text-scale': '1.25' }]);
+});
+
+test('#9468: a control that goes off while it has the focus hands it on', async () => {
+  const s = section((opt) => answer(true, { textSize: opt && opt.method === 'POST' ? JSON.parse(opt.body).textSize : 100 }));
+  await s.paint();
+  s.step(1); s.step(1);
+  assert.equal(s.focused(), '', 'CONTROL: a step with room left keeps its focus');
+  s.step(1);
+  assert.equal(s.focused(), 'tsz-down', 'at the largest, + is off');
+  await s.save();
+  assert.equal(s.focused(), 'tsz-down', 'after a save, Save is off');
+  s.step(-1);
+  await s.save();
+  assert.equal(s.focused(), 'tsz-up');
 });

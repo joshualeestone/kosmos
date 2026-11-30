@@ -3884,10 +3884,16 @@ const SCREENS = [
     await page.waitForSelector('#plus-waiting [data-wait="ctack"]', { state: 'visible', timeout: 8000 });
     await page.evaluate(() => { const el = document.getElementById('plus-waiting'); if (el) el.scrollIntoView({ block: 'start' }); });
   } },
-  /* kosmos#9468: Settings > Text Size, at the smallest, default and largest step (the choice in the preview, not saved). */
+  /* kosmos#9468: Settings > Text Size as it opens, and with the largest step chosen in the preview and not saved. */
   { name: 'settings-text', owner: 'PigeonPete', go: async (page) => {
     await at(page, '?tab=settings&sec=text');
     await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+  } },
+  { name: 'settings-text-chosen', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+    for (let i = 0; i < 3; i++) await page.click('#tsz-up', { timeout: 3000 });
+    await page.waitForFunction(() => document.getElementById('tsz-val').textContent === '137.5%', null, { timeout: 5000 });
   } },
 ];
 /* kosmos#9468: the screens a person spends their time on, at the smallest and the largest saved text size. The board's
@@ -3897,9 +3903,11 @@ for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'projec
   for (const [tag, pct] of [['small', 87.5], ['large', 137.5]]) {
     SCREENS.push({ ...b, name: base + '-text-' + tag, owner: 'PigeonPete', go: async (page, data) => {
       await page.route('**/api/settings', async (route) => {
-        if (route.request().method() !== 'GET') return route.continue();
-        const r = await route.fetch();
-        return route.fulfill({ response: r, json: { ...(await r.json()), textSize: pct } });
+        try {
+          if (route.request().method() !== 'GET') { await route.continue(); return; }
+          const r = await route.fetch();
+          await route.fulfill({ response: r, json: { ...(await r.json()), textSize: pct } });
+        } catch { /* #6022: the page closed while this was in flight */ }
       });
       await at(page, '');
       await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
