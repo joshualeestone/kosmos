@@ -24,7 +24,7 @@ CSS zoom (scales images and breaks code that measures); per-component sizes; sca
 Fixed px heights around text hold at 137.5%. The shots at the largest step, desktop and phone, light and dark, flag 0 overflow;
 they cover the screens people spend time on, not every dialog.
 
-## Mutants (each red): 21 (10 before review 1, 6 after it, 5 after review 2)
+## Mutants (each red): 25 (10 before review 1, 6 after it, 5 after review 2; 4 more after review 4, 25 in all)
 
 ## Review round 1 (sonnet)
 - WARNING, taken: an older board left a kept size with no way to change it.
@@ -52,3 +52,8 @@ they cover the screens people spend time on, not every dialog.
 - The room opening scrolled was the screenshot tool (project-room scrolls its thread); the probe found the thread's 26rem
   floor pushing the composer below an 800px window at 137.5%, now min(26rem, max(416px, 52vh)), 416px at the default.
 - Left: the archive link dropping before the title is cut; nothing under 11px at 87.5% (some sizes are 10px at the default).
+
+## Review round 4 (opus): one WARNING, taken
+- The list's new line height clipped names in the My Agents column by 1px at the default (that list has its own line
+  height). The rule is the Agents list's alone now, and not the phone app's.
+- NITs taken: the same for the phone app; the layout rules of the design review are pinned.

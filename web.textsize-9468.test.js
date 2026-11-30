@@ -169,3 +169,12 @@ test('#9468: a control that goes off while it has the focus hands it on', async 
   await s.save();
   assert.equal(s.focused(), 'tsz-up');
 });
+
+test('#9468: a wrapped name has room, only where the line box is the page\'s own 1rem', () => {
+  const rules = PAGE.split('\n').filter((l) => /margin-block: calc\(\(1rem - /.test(l));
+  assert.equal(rules.length, 3, rules.map((l) => l.slice(0, 60)).join(' | '));
+  assert.match(PAGE, /\.aname \{ font-size: 1\.125rem;[^}]*line-height: 1\.2; margin-block: calc\(\(1rem - 1\.2em\) \/ 2\); \}/);
+  assert.match(PAGE, /\.pn-b > b \{[^}]*line-height: 1\.3; margin-block: calc\(\(1rem - 1\.3em\) \/ 2\); \}/);
+  assert.match(PAGE, /\nhtml:not\(\.kremote\) #alist \.lname \.namego \{ line-height: 1\.2;/, 'not the My Agents column, and not the phone app\'s list');
+  assert.match(PAGE, /\.thread \{[^}]*min-height: min\(26rem, max\(416px, 52vh\)\)/, 'the composer stays in the window at the largest size');
+});
