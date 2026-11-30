@@ -13,11 +13,14 @@
  * so the caller passes only the ping's own row.
  *
  * Checks are kept in memory only, for CHECK_KEEP_MS: a board restart forgets them, and the asker runs it again.
- * START_GAP_MS between starts on a board, and never while one is still being sent: each one costs every agent a turn.
+ * START_GAP_MS between starts on a board, STARTS_AN_HOUR an hour, and never while one is still being sent: each one costs
+ * every agent a turn.
  */
 
 const CHECK_KEEP_MS = 30 * 60 * 1000;
-const START_GAP_MS = 5 * 60 * 1000;   // at most 12 an hour, so a pair's hourly message limit (20 by default) is not spent on checks
+const START_GAP_MS = 60 * 1000;   // soon enough to ask again once the last agents of a restart are up
+const STARTS_AN_HOUR = 8;          // so a pair's hourly message limit (20 by default) is not spent on checks
+const HOUR_MS = 60 * 60 * 1000;
 const SEND_AT_ONCE = 4;
 const SEND_MAX_MS = 60 * 1000;   // a send that never settles must not keep every later check out
 // Under Claude Code's own 120 s limit on a command, with the start and the last read inside it.
@@ -29,7 +32,7 @@ const WAIT_MAX_S = 600;
 const ID_RE = /^c[0-9a-f]{8}$/;
 
 const checks = new Map();   // id -> { id, asker, at, rows, sending }
-let lastStart = 0;
+let starts = [];   // when checks were started, the last hour's
 
 const oneLine = (s) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
 
@@ -47,12 +50,16 @@ function start(o) {
   for (const [id, c] of checks) if (now - c.at > CHECK_KEEP_MS) checks.delete(id);
   const running = [...checks.values()].find((c) => c.sending);
   if (running) return { ok: false, status: 409, because: 'another answer check is still being sent; try again in a moment' };
-  if (lastStart && now >= lastStart && now - lastStart < START_GAP_MS) {
-    return { ok: false, status: 429, because: 'an answer check was started less than 5 minutes ago, and each one costs every agent a turn; try again in a few minutes' };
+  starts = starts.filter((t) => t <= now && now - t < HOUR_MS);   // a clock set back forgets them
+  if (starts.length && now - starts[starts.length - 1] < START_GAP_MS) {
+    return { ok: false, status: 429, because: 'an answer check was started less than a minute ago, and each one costs every agent a turn; try again in a minute' };
+  }
+  if (starts.length >= STARTS_AN_HOUR) {
+    return { ok: false, status: 429, because: STARTS_AN_HOUR + ' answer checks were started in the last hour, and each one costs every agent a turn; try again later' };
   }
   if (!o.targets.length) return { ok: false, status: 400, because: 'there is no other running agent to check' };
-  lastStart = now;
-  const c = { id: 'c' + require('node:crypto').randomBytes(4).toString('hex'), asker: o.asker, at: now, sending: true,
+  starts.push(now);
+  const c = { id: 'c' + require('node:crypto').randomBytes(4).toString('hex'), asker: o.asker, at: now, sending: true, stopped: (o.stopped || []).map(oneLine),
     rows: o.targets.map((t) => ({ session: t.session, name: oneLine(t.name || t.session), msg: null, refused: null })) };
   checks.set(c.id, c);
   const text = pingText(c.id, o.askerName || o.asker);
@@ -106,19 +113,22 @@ function view(id, asker, statusOf) {
     if (row.msg) { try { s = statusOf(row.msg); } catch { s = null; } }
     return { name: row.name, session: row.session, ...outcome(row, s) };
   });
-  return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents };
+  return { ok: true, id: c.id, done: !c.sending && agents.every((a) => a.kind !== 'waiting'), agents, stopped: c.stopped };
 }
 
-/* What both CLIs print, and the exit code: 0 only when every agent answered. */
-function lines(agents, waitS) {
+/* What both CLIs print, and the exit code: 0 only when every running agent answered. Agents that are not running are
+   named (a crash can have ended one) and do not count: many are stopped on purpose. */
+function lines(agents, waitS, stopped) {
   const rows = (Array.isArray(agents) ? agents : []).filter((a) => a && typeof a.name === 'string');
   const yes = rows.filter((a) => a.kind === 'answered').sort((a, b) => (a.secs || 0) - (b.secs || 0));
   const not = rows.filter((a) => a.kind !== 'answered');
   const label = (a) => oneLine(a.name) + (a.session && a.session !== a.name ? ' (' + oneLine(a.session) + ')' : '');
   const out = [];
   if (yes.length) out.push('Answered:', ...yes.map((a) => '  ' + label(a) + '  ' + (a.secs || 0) + ' s' + (a.words && a.words !== 'answered' ? ' (' + oneLine(a.words) + ')' : '')));
-  if (not.length) out.push('Did not answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
-  out.push(yes.length + ' of ' + rows.length + ' running agents answered. An agent that is not running is not asked: kosmos agent list shows those.');
+  if (not.length) out.push('No answer' + (waitS ? ' within ' + waitS + ' s' : '') + ':', ...not.map((a) => '  ' + label(a) + '  ' + oneLine(a.words)));
+  out.push(yes.length + ' of ' + rows.length + ' running agents answered.');
+  const off = (Array.isArray(stopped) ? stopped : []).map(oneLine).filter(Boolean);
+  if (off.length) out.push('Not running, so not asked: ' + off.join(', ') + '. If one of those should be running, start it.');
   return { lines: out, code: rows.length && !not.length ? 0 : 1 };
 }
 
@@ -130,6 +140,6 @@ function waitSeconds(v) {
   return n >= WAIT_MIN_S && n <= WAIT_MAX_S ? n : null;
 }
 
-function resetForTests() { checks.clear(); lastStart = 0; }
+function resetForTests() { checks.clear(); starts = []; }
 
 module.exports = { start, view, lines, waitSeconds, pingText, resetForTests };

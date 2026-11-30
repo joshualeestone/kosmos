@@ -112,7 +112,7 @@ test('#9496 every other running agent is asked, once, as an FYI from the asker; 
   await turnOf('kai');
   v = (await post('/api/agents/check/status', 'writer', { id })).json;
   assert.equal(v.done, true, JSON.stringify(v));
-  // Only the asker reads it, and a second check within five minutes is refused.
+  // Only the asker reads it, and a second check within a minute is refused.
   assert.equal((await post('/api/agents/check/status', 'kai', { id })).status, 404);
   assert.equal((await post('/api/agents/check', 'kai', {})).status, 429);
 });
@@ -163,6 +163,7 @@ test('#9496 an agent that is not running, or is not ours, is not asked', async (
     await until(() => sentTo(r.json.id).length === 2);
     const v = (await post('/api/agents/check/status', 'writer', { id: r.json.id })).json;
     assert.deepEqual(v.agents.map((a) => a.session).sort(), ['kai', 'mara']);
+    assert.deepEqual(v.stopped.slice().sort(), ['quit', 'sleeper'], 'the agents that are not running are not named');
   } finally { status.setCreatedSource(null); status.setPaneSource(() => NAMES.map((n) => fleet.line({ session: n, claim: n })).join('\n') + '\n'); }
 });
 
@@ -202,11 +203,11 @@ test('#9496 the bash CLI waits, prints who answered, and exits 1 when one did no
   assert.match(r.text, /Answered:\s+(?:kai|mara)\s+\d+ s\s+(?:kai|mara)\s+\d+ s\s+2 of 2 running agents answered\./);
   r = await cli([]);
   assert.equal(r.code, 1, r.text);
-  assert.match(r.text, /Kosmos did not start the check: an answer check was started less than 5 minutes ago/);
+  assert.match(r.text, /Kosmos did not start the check: an answer check was started less than a minute ago/);
   answercheck.resetForTests();
   r = await cli(['--wait=10']);
   assert.equal(r.code, 1, r.text);
-  assert.match(r.text, /Did not answer within 10 s:[\s\S]*no answer: it has not started a turn[\s\S]*0 of 2 running agents answered\./);
+  assert.match(r.text, /No answer within 10 s:[\s\S]*no answer: it has not started a turn[\s\S]*0 of 2 running agents answered\./);
 });
 
 test('#9496 the Windows CLI does the same', async () => {
@@ -228,11 +229,11 @@ test('#9496 the Windows CLI does the same', async () => {
   });
   assert.equal(yes.code, 0, yes.out + yes.err);
   assert.match(yes.out, /Asking 2 running agents[\s\S]*2 of 2 running agents answered\./);
-  assert.match((await winRun([])).err, /did not start the check: an answer check was started less than 5 minutes ago/);
+  assert.match((await winRun([])).err, /did not start the check: an answer check was started less than a minute ago/);
   answercheck.resetForTests();
   const no = await winRun(['--wait', '10']);
   assert.equal(no.code, 1, no.out + no.err);
-  assert.match(no.out, /Did not answer within 10 s:/);
+  assert.match(no.out, /No answer within 10 s:/);
 });
 
 // Last: it leaves a kept message for kai, which every later send to kai would wait behind.

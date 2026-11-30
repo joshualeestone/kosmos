@@ -81,7 +81,7 @@ test('only a turn that ended after the message is an answer; only an agent nothi
   assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
 });
 
-test('not done while messages are still being sent; a second check waits for it, and for five minutes', async () => {
+test('not done while messages are still being sent; a second check waits for it, and for a minute', async () => {
   ac.resetForTests();
   let release;
   const gate = new Promise((r) => { release = r; });
@@ -92,9 +92,17 @@ test('not done while messages are still being sent; a second check waits for it,
   assert.equal(ac.start({ ...again, now: T0 + 120000 }).status, 409);
   release();
   for (let i = 0; i < 50; i += 1) await null;
-  assert.equal(ac.start({ ...again, now: T0 + 299000 }).status, 429);
+  assert.equal(ac.start({ ...again, now: T0 + 59000 }).status, 429);
   assert.notEqual(ac.start({ ...again, targets: [], now: T0 - 5000 }).status, 429, 'a clock set back refused the check');
-  assert.equal(ac.start({ ...again, now: T0 + 300000 }).ok, true);
+  assert.equal(ac.start({ ...again, now: T0 + 120000 }).ok, true);
+});
+
+test('eight checks an hour at most', async () => {
+  ac.resetForTests();
+  const go = (now) => { const r = ac.start({ asker: 'writer', targets: targets('a'), send: async () => null, now }); return r.ok ? 'ok' : r.status; };
+  for (let i = 0; i < 8; i += 1) { assert.equal(go(T0 + i * 60000), 'ok', 'check ' + i); for (let k = 0; k < 50; k += 1) await null; }
+  assert.equal(go(T0 + 9 * 60000), 429);
+  assert.equal(go(T0 + 60 * 60000 + 1), 'ok');
 });
 
 test('a send that never settles is given up, so later checks still start', async (t) => {
@@ -104,7 +112,7 @@ test('a send that never settles is given up, so later checks still start', async
   t.mock.timers.tick(60000);
   for (let i = 0; i < 50; i += 1) await null;
   assert.equal(ac.view(c.id, 'writer', () => null).agents[0].words, 'not reached: the send did not finish in a minute');
-  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 300000 }).ok, true);
+  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 120000 }).ok, true);
 });
 
 test('only the agent that started a check reads it, and it is forgotten after half an hour', async () => {
@@ -122,10 +130,13 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   const yes = { name: 'Mara', session: 'mara', kind: 'answered', secs: 12, words: 'answered' };
   const fast = { name: 'kai', session: 'kai', kind: 'answered', secs: 3, words: 'answered' };
   const no = { name: 'al', session: 'al', kind: 'waiting', words: 'no answer: it\nhas not started a turn' };
-  assert.deepEqual(ac.lines([yes, fast, no], 60), { code: 1, lines: ['Answered:', '  kai  3 s', '  Mara (mara)  12 s',
-    'Did not answer within 60 s:', '  al  no answer: it has not started a turn',
-    '2 of 3 running agents answered. An agent that is not running is not asked: kosmos agent list shows those.'] });
+  assert.deepEqual(ac.lines([yes, fast, no], 60, ['Zed', 'al2']), { code: 1, lines: ['Answered:', '  kai  3 s', '  Mara (mara)  12 s',
+    'No answer within 60 s:', '  al  no answer: it has not started a turn',
+    '2 of 3 running agents answered.',
+    'Not running, so not asked: Zed, al2. If one of those should be running, start it.'] });
   assert.equal(ac.lines([yes, fast], 60).code, 0);
+  assert.equal(ac.lines([yes, fast], 60, ['Zed']).code, 0, 'an agent that is stopped on purpose failed the check');
+  assert.equal(ac.lines([yes, fast], 60).lines.length, 4);
   assert.deepEqual(ac.lines([{ ...yes, words: 'finished the turn it was in' }], 60).lines[1], '  Mara (mara)  12 s (finished the turn it was in)');
   assert.equal(ac.lines([], 60).code, 1);
 });

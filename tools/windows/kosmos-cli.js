@@ -176,7 +176,7 @@ const USAGE = {
   agent: [
     'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
-    '  kosmos agent check [--wait <seconds>]           ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
+    '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
     '  kosmos agent create "<name>" --new-role "<label>" --from <file> ["<why>"]',
     '                                                  make one with a role you wrote, when none fits',
@@ -3248,7 +3248,7 @@ async function agentCheck(ctx, args) {
   const wait = ac.waitSeconds(given);
   if (wait === null) { ctx.err(usage); return 2; }
   const r = await ctx.call('POST', '/api/agents/check', { from_pane: '' }, { timeoutMs: 25000 });
-  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a few minutes before trying again.') : ctx.unreachable('start the check');
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
   if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }
   const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
   if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
@@ -3267,7 +3267,7 @@ async function agentCheck(ctx, args) {
   }
   if (!got) { ctx.err('Kosmos did not answer while waiting, so who answered is not known.'); return 1; }
   if (stale) ctx.out('Kosmos stopped answering while this waited, so this is what it last said:');
-  const out = ac.lines(got.agents, wait);
+  const out = ac.lines(got.agents, wait, got.stopped);
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }

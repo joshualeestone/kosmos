@@ -7468,7 +7468,7 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
    service at most once (no cache, no valve, an 8 second limit): a looping token-only caller can do that as fast
    as any agent holding the board token already can. */
 const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
-  'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check every five minutes on a board; the read answers the asker only
+  'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check a minute and 8 an hour on a board; the read answers the asker only
   'POST /api/post', 'POST /api/whoami', 'POST /api/react',
   'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
@@ -21715,10 +21715,12 @@ const server = http.createServer(async (req, res) => {
       const me = caller.card.sessionName;
       const answercheck = require('./engine/answercheck');
       if (pathname === '/api/agents/check') {
-        // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). A stopped agent has none.
-        const targets = roster.filter((c) => c && c.isNamedOurs === true && c.target && c.isAgentPane === true && c.sessionName !== me)
+        // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). The rest are named, not asked.
+        const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
+        const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
+        const targets = others.filter(runs)
           .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
-        const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets,
+        const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
           send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
         if (!out.ok) sendJson(res, out.status, { error: out.because });
         else sendJson(res, 200, { ok: true, id: out.id, asked: out.asked });
