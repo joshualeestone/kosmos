@@ -173,7 +173,7 @@ test('an adversarial body round-trips verbatim and executes NOTHING (the injecti
   assert.doesNotMatch(w.both, /not running/, 'the write path must not touch the board');
   const s = await run(['feedback', 'show'], h);
   assert.equal(s.code, 0);
-  assert.equal(s.out.replace(/^[^\n]*\n\n(## From [^\n]*\n\n)?/, ''), evil + '\n', 'the body must round-trip byte-for-byte (only the engine trailing newline added)');
+  assert.equal(s.out.replace(/^(Your|Every) product-feedback report[^\n]*:\n\n(## From [^\n]*\n\n)?/, ''), evil + '\n', 'the body must round-trip byte-for-byte (only the engine trailing newline added)');
   assert.equal(fs.existsSync(sentinel), false, 'no command substitution in the body may execute');
 });
 

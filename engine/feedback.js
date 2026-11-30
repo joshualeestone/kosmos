@@ -109,6 +109,17 @@ function sections(body) {
 function neutral(text) {
   return String(text).split('\n').map((l) => (SECTION_RE.test(l) ? ' ' + l : l)).join('\n');
 }
+/* kosmos#9495: the line `show` prints above a report (showText). It is not part of the report, so write() drops it, with
+   this writer's own heading under it, from a body made by editing what `show` printed. */
+const MINE_LINE = (date) => 'Your product-feedback report for ' + date + ':';
+const ALL_LINE = (date) => 'Every product-feedback report on this computer for ' + date + ':';
+const SHOW_LINE_RE = new RegExp('^\\s*(?:' + MINE_LINE('\\d{4}-\\d{2}-\\d{2}') + '|' + ALL_LINE('\\d{4}-\\d{2}-\\d{2}') + ')\\r?\\n(?:[ \\t]*\\r?\\n)*');
+function withoutShowLine(body, key) {
+  if (!SHOW_LINE_RE.test(body)) return body;
+  const rest = body.replace(SHOW_LINE_RE, '');
+  const head = sectionHeading(key);
+  return rest.startsWith(head + '\n') || rest.startsWith(head + '\r\n') ? rest.slice(head.length).replace(/^(?:[ \t]*\r?\n)+/, '') : rest;
+}
 function writerKey(from) {
   if (from == null) return '';
   return String(from).replace(/[\r\n]/g, ' ').replace(/-->/g, '').trim().slice(0, 64);
@@ -189,7 +200,7 @@ function write(body, opts) {
     try { prior = sections(stripFrontmatter(fs.readFileSync(dest, 'utf8'))); } catch (err) {
       if (!err || err.code !== 'ENOENT') throw err;
     }
-    const mine = { key, text: neutral(String(body == null ? '' : body).replace(/\s*$/, '')) };
+    const mine = { key, text: neutral(withoutShowLine(String(body == null ? '' : body), key).replace(/\s*$/, '')) };
     const at = prior.findIndex((x) => x.key.toLowerCase() === key.toLowerCase());   // review 1: Mara and mara are one agent
     // kosmos#8919: the notes the replaced section carried (kosmos feedback note) that the new text does not carry, so
     // the CLIs can say they went with it. Review 1: a rewrite made by editing what `show` printed keeps them.
@@ -342,14 +353,13 @@ function showText(date, from, all) {
   const key = writerKey(from).toLowerCase();
   if (all || key === '') {
     if (!secs.length) return noReportWords(date) + '\n';
-    return 'Every product-feedback report on this computer for ' + date + ':\n\n'
+    return ALL_LINE(date) + '\n\n'
       + secs.map((x) => sectionHeading(x.key) + '\n\n' + x.text + '\n').join('\n');
   }
   const mine = secs.find((x) => x.key.toLowerCase() === key);
-  const cmd = 'kosmos feedback show ' + date + ' --all';
-  if (mine) return 'Your product-feedback report for ' + date + ':\n\n' + mine.text + '\n';
+  if (mine) return MINE_LINE(date) + '\n\n' + mine.text + '\n';
   if (!secs.length) return noReportWords(date) + '\n';
-  return 'No product-feedback report of yours for ' + date + ' yet. Another report was saved on this computer that day, and it does not count as yours. To read it: ' + cmd + '\n';
+  return 'No product-feedback report of yours for ' + date + ' yet. What was saved on this computer for that day does not count as yours. To read it: kosmos feedback show ' + date + ' --all\n';
 }
 /** kosmos#9495: `feedback show`'s arguments: [YYYY-MM-DD] and --all, in either order. Returns { date, all } or { error }. */
 const SHOW_USAGE = 'Usage: kosmos feedback show [YYYY-MM-DD] [--all]';
