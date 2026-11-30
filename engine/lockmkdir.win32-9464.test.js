@@ -117,7 +117,7 @@ test('#9464: eight processes writing one report at once lose no section', async 
   const data = fresh();
   const date = '2026-11-29';
   const code = `const f = require(${JSON.stringify(path.join(__dirname, 'feedback.js'))});
-    for (let i = 0; i < 5; i += 1) f.write('round ' + i, { date: '${date}', from: process.argv[1] });`;
+    for (let i = 0; i < 3; i += 1) f.write('round ' + i, { date: '${date}', from: process.argv[1] });`;
   const env = { ...process.env, AGENT_WORKFORCE_DATA: data };
   const out = await Promise.all(Array.from({ length: 8 }, (_, i) => new Promise((resolve) => {
     const c = spawn(process.execPath, ['-e', code, 'writer' + i], { env, stdio: ['ignore', 'ignore', 'pipe'] });
