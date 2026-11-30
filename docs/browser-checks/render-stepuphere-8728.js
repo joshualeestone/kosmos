@@ -31,7 +31,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
   const browser = await chromium.launch({ headless: process.env.HEADED === '0' || !process.env.HEADED });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
-    let raised = false, here = true, startAnswer = { ok: true, second: 'totp', sentTo: null };
+    let raised = false, here = true, startRefuse = false, startAnswer = { ok: true, second: 'totp', sentTo: null };
     const starts = [], codes = [], calls = [];
     const json = (route, status, body) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
     await page.route('**/api/connect/start', (route) => {
@@ -39,7 +39,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
       return raised ? json(route, 200, { phase: 'signin-launching' }) : json(route, 403, { code: 'remote_step_up', error: WORDS, ...(here ? { stepUpHere: true } : {}) });
     });
     await page.route('**/api/first-run', async (route) => (route.request().method() === 'GET' ? json(route, 200, { seen: true, connect: { willInstall: false } }) : route.continue()));
-    await page.route('**/api/remote/step-up/start', (route) => { starts.push(JSON.parse(route.request().postData())); return json(route, 200, startAnswer); });
+    await page.route('**/api/remote/step-up/start', (route) => { starts.push(JSON.parse(route.request().postData())); return startRefuse ? json(route, 400, { error: 'Too many codes were asked for.', over: false }) : json(route, 200, startAnswer); });
     await page.route('**/api/remote/step-up/verify', (route) => {
       const code = JSON.parse(route.request().postData()).code; codes.push(code);
       if (code === '111111') return json(route, 400, { error: 'That code is not right; 4 tries left.', over: false });
@@ -69,6 +69,7 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     say(await box.isVisible(), 'asked: the code dialog opens');
     await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'stepup-code-in', null, { timeout: 3000 }).catch(() => {});
     say(await page.evaluate(() => document.activeElement && document.activeElement.id) === 'stepup-code-in', 'asked: the field has the focus');
+    say(await page.evaluate(() => getComputedStyle(document.getElementById('stepup-code-msg')).display !== 'none'), 'asked: the empty alert is rendered, so a wrong code is announced');
     say(/authenticator app/.test(await page.locator('#stepup-code-say').textContent()), 'asked: it names the authenticator app');
     const top = await page.evaluate(() => { const b = document.getElementById('stepup-code-in').getBoundingClientRect(); const e = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2); return e && e.id; });
     say(top === 'stepup-code-in', 'asked: the field is the topmost thing where it is drawn, over the account dialog', String(top));
@@ -132,6 +133,12 @@ const WORDS = 'From another computer this needs your second step. (check 8728)';
     const b = await box.boundingBox();
     say(!!b && b.x >= 8 && b.x + b.width <= 367 && b.y >= 0 && b.y + b.height <= 700, 'phone: it fits inside the screen', JSON.stringify(b));
     await page.setViewportSize({ width: 1280, height: 800 });
+    // A refused new code leaves the one already texted usable.
+    startRefuse = true;
+    await page.locator('#stepup-code-again').click();
+    await page.waitForFunction(() => /asked for/.test(document.getElementById('stepup-code-msg').textContent), null, { timeout: 3000 }).catch(() => {});
+    say(await page.locator('#stepup-code-in').isEnabled() && await page.locator('#stepup-code-go').isEnabled() && /4567/.test(await page.locator('#stepup-code-say').textContent()), 'text: a new one that is refused leaves the first usable, and says so');
+    startRefuse = false;
     await page.locator('#stepup-code-no').click();
     await closeAcct();
 
