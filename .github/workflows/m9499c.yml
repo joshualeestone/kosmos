@@ -1,0 +1,32 @@
+name: m9499c-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        page: [branch, main]
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: playwright
+        run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
+      - name: run
+        run: |
+          mkdir -p /tmp/shots
+          if [ "${{ matrix.page }}" = main ]; then git show origin/main:web/index.html > web/index.html; fi
+          SHOTS=/tmp/shots ENGINES=chromium,webkit HEADED=0 NODE_PATH=/tmp/pw/node_modules node docs/browser-checks/render-agent-rail-9499.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.page }}
+          path: /tmp/shots
+          retention-days: 1
