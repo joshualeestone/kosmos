@@ -18,4 +18,4 @@ window is let in by a ticket, so the gate has no sign-in to vouch for, and no re
   body, only after a press, once.
 - The cookie is bound to the gate's per-session id (Baron Draxum's condition), in memory, ten minutes, not sliding.
 - Time-bounded routes keep their own answer; their old words for a ticket session are a follow-up.
-- Weakest premise: that Josh's window was a ticket session (read, not measured).
+- Weakest premise: that Josh's window was a ticket session (read, not measured). An account with no second step at all is told so in the dialog.

@@ -161,11 +161,12 @@ test('page: a repeat that is refused again is handed back, not asked about in a 
   assert.equal(p.asked(), 1);
 });
 
-test('page: a caller\'s deadline that ran out while the code was typed does not kill the repeat; a live one is kept', async () => {
+test('page: the repeat does not carry the caller\'s deadline, run out or nearly, and keeps the rest', async () => {
   for (const aborted of [true, false]) {
     const sent = [];
-    await pageRepeat().run(refused(), POST({ signal: { aborted } }), async (...a) => { sent.push(a[1].signal); return { status: 200 }; });
-    assert.equal(sent[0] === undefined, aborted);
+    await pageRepeat().run(refused(), POST({ signal: { aborted } }), async (...a) => { sent.push(a[1]); return { status: 200 }; });
+    assert.equal(sent[0].signal, undefined);
+    assert.equal(sent[0].body, '{"a":1}');
   }
 });
 
