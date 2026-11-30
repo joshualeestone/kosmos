@@ -33,3 +33,10 @@ Every non-EEXIST code was EPERM (no EACCES or EBUSY seen; they stay in the set a
 Longest unbroken refusal: 31 ms, against the 1000 ms bound. An earlier short run (46426234497) is NOT evidence for the
 fix: the branch met no EPERM in it.
 The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), deleted after.
+
+## Review round 1 (opus): NITs only
+- Taken: accounts.wiredefaulthooks-5612's comment says "off Windows"; the busy comment names both ways in; the 100 ms row
+  counts tries instead of wall time (a loaded runner could exceed 1 s with correct code).
+- Not taken: a bound under 1 s (31 ms was a clean cloud machine; antivirus can hold a delete longer, and a folder that
+  always refuses is already broken: the cost is 1 s per lock call there); a monotonic clock (the lock used wall time
+  before); the error code for revoke and win32sessions.rewrite (other callers, not this card).

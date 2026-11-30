@@ -108,7 +108,8 @@ function withFileLock(file, fn, opts = {}) {
           const now = Date.now();
           if (refusedSince === null) refusedSince = now;
           if (now < until && now - refusedSince < WIN_REFUSED_MS) { pauseMs(LOCK_SPIN_MS); continue; }
-          // Out of time on a lock that others were taking: that is busy, not a folder we cannot use.
+          // The caller's wait or the bound ran out, and a lock stood here earlier in this wait: busy, not a folder we
+          // cannot use.
           if (sawHeld) return { ok: false, because: msgOf(opts.busy, 'the file is locked by another writer') };
         }
         return { ok: false, because: msgOf(opts.cannotAccess, 'we could not get exclusive access'), code };

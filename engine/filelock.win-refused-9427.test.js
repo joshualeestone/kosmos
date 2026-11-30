@@ -69,9 +69,11 @@ test('win32: a folder that always refuses is answered cannot-access after the bo
 
 test('win32: the caller\'s own wait still ends it, and waitMs 0 never retries', () => {
   assert.equal(locked(() => 'EPERM', { platform: 'win32', waitMs: 0 }).n, 1);
-  const { r, ms } = locked(() => 'EPERM', { platform: 'win32', waitMs: 100 });
+  // Counted in tries, not time: 100 ms of 20 ms pauses is about 6, the whole bound about 50, and a loaded machine only
+  // makes it fewer.
+  const { r, n } = locked(() => 'EPERM', { platform: 'win32', waitMs: 100 });
   assert.equal(r.code, 'EPERM');
-  assert.ok(ms < WIN_REFUSED_MS, `a 100 ms wait took ${ms} ms`);
+  assert.ok(n >= 2 && n < 15, `a 100 ms wait made ${n} tries`);
 });
 
 test('win32: a lock held in between restarts the bound, and running out of time after one is busy, not cannot-access', () => {
