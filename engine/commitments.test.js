@@ -421,7 +421,7 @@ test('a reader never observes a torn record while writers are racing', async (t)
       // A record that exists but reads back unknown, or reads back short, is a
       // torn write observed in flight. With rename it is impossible: the reader
       // sees either the old file or the new one, never a partial one.
-      if (got.state === c.STATE.UNKNOWN && !/never reported/.test(got.because)) { torn++; note('unknown: ' + got.because, got.because); }
+      if (got.state === c.STATE.UNKNOWN && !/never reported/.test(got.because)) { torn++; note('unknown: ' + got.because, ''); }
       else if (got.state !== c.STATE.UNKNOWN && got.commitments.length !== 150) { torn++; note('short list', got.commitments.length + ' of 150 commitments'); }
       await new Promise((r) => setImmediate(r));
     }
@@ -440,7 +440,7 @@ test('a reader never observes a torn record while writers are racing', async (t)
      it could not sample, it says so as a skip, which the runner shows apart
      from failures, and a torn record seen in the few reads it got still
      fails, because that is never inconclusive. */
-  const what = [...seen.entries()].map(([kind, x]) => kind + ' (x' + x.n + '; ' + x.detail + '; the file: ' + x.after + ')').join('; ');
+  const what = [...seen.entries()].map(([kind, x]) => kind + ' (x' + x.n + (x.detail ? '; ' + x.detail : '') + '; the file: ' + x.after + ')').join('; ');
   assert.equal(torn, 0, `reader observed ${torn} torn records out of ${reads} reads on ${process.platform}: ${what}`);
   if (reads <= 50) {
     t.skip(`inconclusive: the reader only sampled ${reads} times under load, so this proves nothing either way`);
