@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
  * kosmos#9498: the retry of a picture that failed to load, lifted from the page and run against a small stand-in for the
