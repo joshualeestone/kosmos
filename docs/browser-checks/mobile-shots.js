@@ -3884,7 +3884,30 @@ const SCREENS = [
     await page.waitForSelector('#plus-waiting [data-wait="ctack"]', { state: 'visible', timeout: 8000 });
     await page.evaluate(() => { const el = document.getElementById('plus-waiting'); if (el) el.scrollIntoView({ block: 'start' }); });
   } },
+  /* kosmos#9468: Settings > Text Size, at the smallest, default and largest step (the choice in the preview, not saved). */
+  { name: 'settings-text', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+  } },
 ];
+/* kosmos#9468: the screens a person spends their time on, at the smallest and the largest saved text size. The board's
+   own setting is never written: each read of it answers this size, as a board with it saved would. */
+for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'projects', 'settings', 'settings-text', 'settings-advanced', 'nav-menu', 'nl-home', 'nl-project-room']) {
+  const b = SCREENS.find((s) => s.name === base);
+  for (const [tag, pct] of [['small', 87.5], ['large', 137.5]]) {
+    SCREENS.push({ ...b, name: base + '-text-' + tag, owner: 'PigeonPete', go: async (page, data) => {
+      await page.route('**/api/settings', async (route) => {
+        if (route.request().method() !== 'GET') return route.continue();
+        const r = await route.fetch();
+        return route.fulfill({ response: r, json: { ...(await r.json()), textSize: pct } });
+      });
+      await at(page, '');
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+      await b.go(page, data);
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+    }, noServiceWorker: true });
+  }
+}
 
 /* ------------------------------------------------------------------ args */
 function parseArgs(argv) {
