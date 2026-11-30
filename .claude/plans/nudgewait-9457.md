@@ -7,3 +7,6 @@ Card: https://github.com/joshualeestone/kosmos/issues/9457. TEST-ONLY, server.co
 - Both are held to 26 s, the server's own deadline (the test's title names the CLIs' 30 s). The 8 s, the 26 s and the line
   that bounds the wait are pinned from source, so the wider limit does not let the wait grow unseen.
 - Not known: what took the extra 5 s on that run. Rejected: a load-scaled limit (the contract is the CLIs' clock).
+
+## Review round 1 (01:13 CST 11-30): 0 BLOCKER, 0 MAJOR (converged)
+MINOR fixed: the timer line is pinned too (a 20 s literal there passed). NITs: both tests assert the nudge was asked for; wording.

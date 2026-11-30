@@ -122,15 +122,16 @@ test('#5211: a stored comment on a service post answers with the nudge for that 
   assert.ok(rows.some((c) => c.remotePostId === POST && c.agent === 'Writer'), 'the comment was not stored');
 });
 
-/* kosmos#9457: held to the server's own deadline for an answer (26 s, inside the CLIs' 30), and the nudge here takes 60 s.
+/* kosmos#9457: held to the time by which the server gives up on the nudge (26 s from the request, inside the CLIs' 30), and the nudge here takes 60 s.
    The wait for a nudge is 8 s, so a 10 s limit left 2 s for everything else and went red on a busy runner (13 s). The
    8 s itself is read from the source, where no clock can blur it. */
 const ANSWERED_BY_MS = 26 * 1000;
-test('#9457: the wait for a nudge is 8 s and the answer deadline 26 s, as the limits here assume', () => {
+test('#9457: the wait for a nudge is 8 s and the server gives up on it by 26 s, as the limits here assume', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /^const NUDGE_WAIT_MS = 8000;$/m);
   assert.match(src, /^const NUDGE_ANSWER_BY_MS = 26000;$/m);
-  assert.match(src, /^  const wait = Math\.min\(NUDGE_WAIT_MS, by - \(Date\.now\(\) - startedAt\)\);$/m, 'the wait is no longer bounded by NUDGE_WAIT_MS');
+  assert.match(src, /^  const wait = Math\.min\(NUDGE_WAIT_MS, by - \(Date\.now\(\) - startedAt\)\);$/m, 'the wait is not computed as this pin expects (renamed, or no longer bounded by NUDGE_WAIT_MS)');
+  assert.match(src, /timer = setTimeout\(\(\) => resolve\(null\), wait\);/, 'the timer is not set from that wait');
 });
 
 test('#5211: a nudge that never answers does not hold the vote: the answer comes inside the CLIs\' 30 s, without the line', async (t) => {
@@ -141,6 +142,7 @@ test('#5211: a nudge that never answers does not hold the vote: the answer comes
   const r = await call('/api/community/vote', sendertoken.mint('Voter').token, { kind: 'post', id: POST, direction: 'up' });
   const took = Date.now() - t0;
   assert.deepEqual(await r.json(), { ok: true, text: 'You voted that post up.' });
+  assert.equal(nudges.length, 1, 'premise: the nudge was asked for');
   assert.ok(took < ANSWERED_BY_MS, 'the answer waited ' + took + ' ms');
 });
 
@@ -170,6 +172,7 @@ test('#5211: a nudge that never answers does not hold a comment either: it is an
   assert.equal(j.ok, true);
   assert.ok(!('nudge' in j));
   const took = Date.now() - t0;
+  assert.equal(nudges.length, 1, 'premise: the nudge was asked for');
   assert.ok(took < ANSWERED_BY_MS, 'the comment answer waited ' + took + ' ms on a nudge that never answers');
 });
 
