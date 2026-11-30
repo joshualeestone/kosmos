@@ -66,3 +66,7 @@ they cover the screens people spend time on, not every dialog.
 The surface gate names 48. 47 passed. render-newlook-4470 failed 3 of 347, one assertion: it pinned the Agents list name
 button as centred in the current look. A wrapped name starts at the left on purpose here, so the assertion says left; rerun
 after the change.
+
+## After main moved (2026-11-30 15:3x)
+PR CI went red on this branch's own guard: #8728's step-up dialog, new on main, had a phone field fixed at 16px. It is
+max(16px, 1rem) now, and the dialog's 22px heading is 1.375rem, the same size at the default.
