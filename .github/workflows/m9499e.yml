@@ -1,0 +1,42 @@
+name: m9499e-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [branch]
+    runs-on: macos-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: tree
+        run: |
+          if [ "${{ matrix.tree }}" = base ]; then git checkout -q c2f69094f2; fi
+          git log -1 --format='TREE %h %s'
+      - name: provision
+        run: bash tools/provision-pw.sh
+      - name: tmux
+        run: brew install tmux
+      - name: run
+        shell: bash
+        env:
+          SHOTS: /tmp/shots
+        run: |
+          mkdir -p /tmp/shots
+          N="render-talk-fill-2622 render-agent-files-3614"
+          if [ "${{ matrix.tree }}" = branch ]; then N="$N render-agent-rail-9499"; fi
+          KOSMOS_BC_CI_ALLOWLIST="$N" HEADED=0 bash tools/browser-checks.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.tree }}
+          path: /tmp/shots
+          retention-days: 1
