@@ -227,7 +227,8 @@ then run `/challenge-loop` (the pre-PR gate) and `/create-pr`.
 Kosmos is plain JavaScript on Node (`node >=26`): no TypeScript, no build step, no database
 server, no cloud runtime. It runs entirely on the end user's own Mac, from source, packaged
 with a pinned Node runtime. So there are no compile/type-check/migration pre-PR steps; the
-one pre-PR gate is `yarn test` (which runs `bash tools/run-tests.sh`).
+one pre-PR gate is `yarn test:pre-pr` (`tools/pre-pr.sh`, #9486: the repository guards and the tests of what the
+branch changed, in one queue turn). CI runs the whole suite on every PR; `yarn test` is still the whole suite.
 
 ## Repo-Specific Conventions
 

@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "bash tools/run-tests.sh",
+    "test:pre-pr": "bash tools/pre-pr.sh",
     "type-check": "echo 'plain JavaScript, nothing to type-check'",
     "lint-fix": "echo 'no linter configured'",
     "build": "echo 'no build step for the app: it runs from source. Release bundles: tools/build-*-bundle.sh'",
