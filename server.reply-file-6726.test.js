@@ -719,7 +719,7 @@ test('#6726 r5-1: a project at a folder that holds home through another spelling
   fs.symlinkSync(path.join(vol, 'Users'), path.join(sys, 'Users'));
   const home = path.join(sys, 'Users', 'me');
   const plan = write(path.join(vol, 'Users', 'me', 'Documents', 'plan.txt'), 'private');
-  const id = (p) => { const st = fs.statSync(p); return st.dev + ':' + st.ino; };
+  const id = (p) => { const st = fs.statSync(p, { bigint: true }); return st.dev + ':' + st.ino; };   // exact ids (kosmos#9459)
   const spelledAbove = [];
   for (let cur = home; ; cur = path.dirname(cur)) { spelledAbove.push(id(cur)); if (path.dirname(cur) === cur) break; }
   assert.ok(!spelledAbove.includes(id(vol)), 'vol6 must not be an ancestor of home\'s spelling, or this arm proves nothing');
@@ -825,7 +825,7 @@ test('#6726 r6-1: a project at a volume root that holds home through another spe
   const home = path.join(sys, 'Users', 'me');
   const shared = write(path.join(vol, 'Users', 'Shared', 'everyone.txt'), 'not home');
   const etc = write(path.join(vol, 'private', 'etc', 'hosts'), '127.0.0.1');
-  const id = (p) => { const st = fs.statSync(p); return st.dev + ':' + st.ino; };
+  const id = (p) => { const st = fs.statSync(p, { bigint: true }); return st.dev + ':' + st.ino; };   // exact ids (kosmos#9459)
   const spelledAbove = [];
   for (let cur = home; ; cur = path.dirname(cur)) { spelledAbove.push(id(cur)); if (path.dirname(cur) === cur) break; }
   assert.ok(!spelledAbove.includes(id(vol)), 'the volume root must not be an ancestor of home\'s spelling, or this arm proves nothing');
