@@ -22,3 +22,9 @@ converged: true
 
 #### Not proven here
 - The real-registry arm runs only on Windows; this PR's Windows CI is its run. The root cause (timeout, not a hung PowerShell) is read from the failure's 8 s, not measured; the new failure message tells the two apart on the next red.
+
+#### Local runs before validation
+- The 8 files that name childenv or its reader seam, plus engine.reachable, tmpscope-first-9104, windows-tests-1777 and the win32 separator and coupling guards: 315 tests, 0 fail (after excusing the two new seams; before that, engine.reachable reddened on them, as it should).
+- After the stderr fix: childenv.win32-8369, childenv.win32-5895 and engine.reachable: 26 tests, 0 fail.
+- The reviewer separately ran engine.reachable and childenv.win32-8369 (19 pass, the Windows arm skipped off Windows) and checked tools/windows-tests.js PER_TEST_TIMEOUT_MS = 60000.
+- Other callers of setPersonEnvReaderForTests (childenv.win32-5895, remote.test) checked unaffected: the reader seam behaves the same.
