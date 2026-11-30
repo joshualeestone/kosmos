@@ -24805,10 +24805,12 @@ const server = http.createServer(async (req, res) => {
        tasks with no activity for quietDays days. Both are the cheap list arm's; the Tasks view never sends them. */
     let allProjects = false;
     let quietRaw = null;
+    let every = false;   // kosmos#9477: with all=1, an agent's list is every project, the ones it is not on marked
     let mine = false;   // kosmos#7992: with all=1, only the tasks the calling agent holds, across the projects it is on
     try {
       const q = new URL(req.url, ROUTING_BASE).searchParams;
       mine = q.get('mine') === '1';
+      every = q.get('every') === '1';
       listOrder = q.get('order') === 'state';
       listOnly = q.get('state') || null;
       allProjects = q.get('all') === '1';
@@ -24827,6 +24829,7 @@ const server = http.createServer(async (req, res) => {
     /* kosmos#7992: mine=1 is an agent's own list across its projects, so it goes with all=1 and needs a token that names
        an agent (the board token alone names nobody). Refused rather than ignored, so it is never read as the whole list.
        kosmos#8867: or with one project=, for that project's tasks the caller holds (`kosmos task list <project-id> --mine`). */
+    if (every && (!allProjects || mine)) { sendJson(res, 400, { error: 'every goes with all: the tasks of every project' }); return; }
     let mineCaller = null;
     if (mine) {
       if (!allProjects && !projectScope) { sendJson(res, 400, { error: 'mine goes with all, or with one project: the tasks you hold there' }); return; }
@@ -24876,6 +24879,19 @@ const server = http.createServer(async (req, res) => {
       scoped = scoped.filter((t) => onIds.has(t.projectId)
         && Array.isArray(t.whoNames) && t.whoNames.some((n) => heldByCaller(n, mineCaller)));
     }
+    /* kosmos#9477 (feedback: an agent took another project's open tasks for its own queue): on the list both CLIs print for
+       --all (all=1 with order=state), a caller whose own token names it gets the projects it is on, by the rule its token
+       alone is held to (every stored record with the id lists it), even when the board token is sent too. every=1
+       (--every-project) keeps every project and marks the rows of those it is not on (notMember). The board token alone
+       (a person) names nobody and is unchanged. */
+    const listCaller = allProjects && listOrder && !mineCaller ? agentTokenCaller(req) : null;
+    const listOn = listCaller ? (() => { const off = new Set(); const on = new Set();
+      for (const x of everyProject || []) if (x && x.id) (tokenOnlyOnProject(x, listCaller) ? on : off).add(x.id);
+      return new Set([...on].filter((id) => !off.has(id))); })() : null;
+    if (listOn && !every) scoped = scoped.filter((t) => listOn.has(t.projectId));
+    const memberMark = listOn && every ? (t) => (listOn.has(t.projectId) ? t : Object.assign({}, t, { notMember: true })) : (t) => t;
+    // What was kept, so the list never claims more than it holds: `member`, only the caller's projects.
+    const keptSaid = { ...(listOrder && allProjects && every ? { every: true } : {}), ...((listOn && !every) || (tokenProjects && listOrder && !mineCaller) ? { member: true } : {}) };
     /* kosmos#9177: and its groups are the caller's: a task another holder marked built is still open for it. */
     const mineWho = mineCaller ? (n) => heldByCaller(n, mineCaller) : null;
     /* kosmos#9177: a row that carries a mark which does not cover the caller (another holder's, while the caller's own
@@ -24907,7 +24923,7 @@ const server = http.createServer(async (req, res) => {
           .map((x) => ({ ...x, ms: x.at ? Date.parse(x.at) : NaN }))
           .filter((x) => !Number.isFinite(x.ms) || x.ms <= cutoff)
           .sort((a, b) => (Number.isFinite(a.ms) ? a.ms : -Infinity) - (Number.isFinite(b.ms) ? b.ms : -Infinity))
-          .map((x) => Object.assign({}, mineMark(withWakeWords(withRepeatWords(x.t))), { lastActivityAt: x.at || null }));
+          .map((x) => Object.assign({}, memberMark(mineMark(withWakeWords(withRepeatWords(x.t)))), { lastActivityAt: x.at || null }));
         /* kosmos#7151 (feedback): a quiet task an agent left under work that has since finished is OFFERED for retiring
            (`leftUnder`, the closed parent's number); nothing is retired here. The rule is tasks.retireOffers'. The
            roster (a board snapshot) and each candidate's transcript are read only when some row would be offered. */
@@ -24917,7 +24933,7 @@ const server = http.createServer(async (req, res) => {
           tasks.retireOffers(quiet, everyProject, () => safeRoster(), (pid, num) => taskchat.read(pid, num))
             .forEach((parent, i) => { quiet[i].leftUnder = parent; });
         } catch { /* no offers */ }
-        sendJson(res, 200, { tasks: quiet, count: quiet.length, project: projectScope, listState: 'open', quietDays: days, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });
+        sendJson(res, 200, { tasks: quiet, count: quiet.length, project: projectScope, listState: 'open', quietDays: days, ...(allProjects ? { all: true } : {}), ...keptSaid, ...(mineCaller ? { mine: true } : {}) });
         return;
       }
       const rows = listOrder || listOnly ? tasks.inListOrder(scoped, listOnly, mineWho) : scoped;   // #5705
@@ -24958,7 +24974,7 @@ const server = http.createServer(async (req, res) => {
         }
         return Object.assign({}, t, extra);
       } : (t) => t;
-      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
+      sendJson(res, 200, { tasks: rows.map(withRepeatWords).map(withWakeWords).map(mineMark).map(memberMark).map(taskseen ? seenOf : (t) => t).map(activityOf), count: rows.length, project: projectScope, ...(listOnly ? { listState: listOnly } : {}), ...keptSaid, ...(allProjects ? { all: true } : {}), ...(mineCaller ? { mine: true } : {}) });   // kosmos#4787, kosmos#7992
       return;
     }
     /* #3559: the Tasks view groups by WHERE THE WORK IS, and the engine derives

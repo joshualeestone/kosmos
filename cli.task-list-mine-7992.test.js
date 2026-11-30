@@ -347,3 +347,68 @@ test('Mac: the same forms print the same lines as Windows; without an agent toke
   assert.match(winHelp.out.join('\n') + winHelp.err, /kosmos task list --mine/, 'the Windows help names --mine too');
   assert.match(winHelp.out.join('\n') + winHelp.err, /kosmos task list <project-id> --mine/, 'and the one-project form (kosmos#8867)');
 });
+
+// ── kosmos#9477: --all is an agent's own projects; --every-project is all of them, marked ──────────────────────────
+/* Feedback: an agent took another project's open tasks for its own queue. No board token check is on in this file, so a
+   request here is the report's case: the board would list everything, and only the agent's own token says who asks. */
+const idOf = (pid, k) => pid + '  #' + N[k] + '  ';
+test('kosmos#9477 board: an agent\'s all=1 list is the projects it is on; every=1 is every project, the others marked', async () => {
+  const otto = await get('all=1&order=state&state=open', asAgent('otto'));
+  assert.equal(otto.json.member, true);
+  assert.deepEqual([...new Set(otto.json.tasks.map((t) => t.projectId))].sort(), [A, C].sort());
+  assert.equal(otto.json.count, otto.json.tasks.length);
+  const every = await get('all=1&order=state&state=open&every=1', asAgent('otto'));
+  assert.equal(every.json.every, true);
+  assert.equal(every.json.member, undefined);
+  for (const t of every.json.tasks) assert.equal(t.notMember, t.projectId === B ? true : undefined, t.projectId);
+  assert.ok(every.json.tasks.some((t) => t.projectId === B), 'premise: Beta, which otto is not on, has open tasks');
+  // --stale takes the same rule (quietDays has its own answer). A day, so nothing made in this run is in it: only the words.
+  const quiet = await get('all=1&order=state&state=open&quietDays=1', asAgent('otto'));
+  assert.equal(quiet.json.member, true);
+  assert.equal((await get('all=1&order=state&state=open&quietDays=1&every=1', asAgent('otto'))).json.every, true);
+  // Controls: a request that names no agent (a person) is every project, unmarked; the files list is not touched.
+  const person = await get('all=1&order=state&state=open');
+  assert.ok(person.json.tasks.some((t) => t.projectId === B) && person.json.tasks.some((t) => t.projectId === C));
+  assert.ok(person.json.tasks.every((t) => t.notMember === undefined));
+  assert.equal(person.json.member, undefined);
+  assert.equal((await get('all=1&state=built', asAgent('otto'))).json.member, undefined);
+  for (const q of ['every=1&order=state', 'all=1&order=state&mine=1&every=1']) assert.equal((await get(q, asAgent('otto'))).code, 400, q);
+});
+test('kosmos#9477 engine: the printer says what was kept, marks the rest, and refuses an older board\'s unmarked list', () => {
+  const row = { projectId: 'web', number: 4, sentence: 'Fix it', whoNames: ['ada'] };
+  const run = (body, opts) => tasklist.acrossLines({ all: true, listState: 'open', count: body.tasks.length, ...body }, 'open', opts || {});
+  assert.deepEqual(run({ member: true, tasks: [row] }).lines, ['web  #4  open  ada  Fix it', '1 open task across 1 project you are on.']);
+  assert.deepEqual(run({ member: true, tasks: [] }).lines, ['No open tasks in any project you are on.']);
+  assert.deepEqual(run({ every: true, tasks: [{ ...row, notMember: true }, row] }, { every: true }).lines,
+    ['web  #4  open  ada  Fix it  (not a member)', 'web  #4  open  ada  Fix it', '2 open tasks across 1 project.']);
+  const old = run({ tasks: [row] }, { every: true });
+  assert.equal(old.rc, 1);
+  assert.match(old.lines[0], /older than --every-project/);
+  assert.deepEqual(run({ tasks: [row] }).lines, ['web  #4  open  ada  Fix it', '1 open task across 1 project.']);   // control
+});
+test('kosmos#9477: on both CLIs --all omits a project the agent is not on, and --every-project lists it as (not a member)', async () => {
+  const clis = [['Windows', async (args, who) => { const r = await win(['task', 'list', ...args], who); return { code: r.code, lines: r.out, err: r.err }; }]];
+  if (!SKIP_POSIX_SHELL) clis.push(['Mac', async (args, who) => { const r = await mac(['task', 'list', ...args], who); return { code: r.code, lines: r.out.trimEnd().split('\n'), err: r.out }; }]);
+  for (const [name, run] of clis) {
+    const all = await run(['--all'], 'otto');
+    assert.equal(all.code, 0, name + all.err);
+    assert.ok(all.lines.some((l) => l.startsWith(idOf(C, 'c-otto'))), name + ' lost its own: ' + all.lines.join('\n'));
+    assert.ok(!all.lines.some((l) => l.startsWith(B + '  ')), name + ' listed Beta: ' + all.lines.join('\n'));
+    assert.match(all.lines.at(-1), /^\d+ open tasks across 2 projects you are on\.$/, name);
+    for (const form of [['--every-project'], ['--all', '--every-project'], ['--every-project', '--state', 'open']]) {
+      const every = await run(form, 'otto');
+      assert.equal(every.code, 0, name + every.err);
+      const beta = every.lines.filter((l) => l.startsWith(B + '  '));
+      assert.ok(beta.length >= 1 && beta.every((l) => l.endsWith('  (not a member)')), name + ': ' + every.lines.join('\n'));
+      assert.ok(!every.lines.some((l) => !l.startsWith(B + '  ') && l.includes('(not a member)')), name + ' marked its own');
+    }
+    const built = await run(['--every-project', '--built'], 'otto');
+    assert.equal(built.code, 0, name + built.err);
+    // Out of place it is refused, never dropped.
+    for (const bad of [[A, '--every-project'], ['--all', '--built', '--every-project'], ['--mine', '--every-project']]) {
+      const r = await run(bad, 'otto');
+      assert.equal(r.code, 2, name + ' ' + bad.join(' '));
+      assert.match(r.err, /--every-project takes the place of --all/, name);
+    }
+  }
+});
