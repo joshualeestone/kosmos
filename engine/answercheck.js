@@ -130,8 +130,4 @@ function waitSeconds(v) {
 
 function resetForTests() { checks.clear(); lastStart = 0; }
 
-/* The CLIs' first line. */
-function askingLine(asked, wait) { return 'Asking ' + asked + ' running agent' + (asked === 1 ? '' : 's') + ' to answer; waiting up to ' + wait + ' s.'; }
-const STALE_LINE = 'Kosmos stopped answering while this waited, so this is what it last said:';
-
-module.exports = { askingLine, STALE_LINE, start, view, lines, waitSeconds, pingText, resetForTests, WAIT_DEFAULT_S, WAIT_MIN_S, WAIT_MAX_S };
+module.exports = { start, view, lines, waitSeconds, pingText, resetForTests };

@@ -3251,7 +3251,7 @@ async function agentCheck(ctx, args) {
   if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
   const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
   if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
-  ctx.out(ac.askingLine(r.json.asked, wait));
+  ctx.out('Asking ' + r.json.asked + ' running agent' + (r.json.asked === 1 ? '' : 's') + ' to answer; waiting up to ' + wait + ' s.');
   let got = null; let stale = false;
   for (const end = Date.now() + wait * 1000; ;) {
     await ctx.sleep(3000);
@@ -3264,7 +3264,7 @@ async function agentCheck(ctx, args) {
     if ((got && got.done === true) || Date.now() >= end) break;
   }
   if (!got) { ctx.err('Kosmos did not answer while waiting, so who answered is not known.'); return 1; }
-  if (stale) ctx.out(ac.STALE_LINE);
+  if (stale) ctx.out('Kosmos stopped answering while this waited, so this is what it last said:');
   const out = ac.lines(got.agents, wait);
   for (const l of out.lines) ctx.out(l);
   return out.code;

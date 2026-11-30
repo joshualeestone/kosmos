@@ -126,7 +126,6 @@ test('the words, and an exit of 0 only when every agent answered', () => {
   assert.equal(ac.lines([yes, fast], 60).code, 0);
   assert.deepEqual(ac.lines([{ ...yes, words: 'finished the turn it was in' }], 60).lines[1], '  Mara (mara)  12 s (finished the turn it was in)');
   assert.equal(ac.lines([], 60).code, 1);
-  assert.match(ac.askingLine(1, 90), /^Asking 1 running agent to answer; waiting up to 90 s\.$/);
 });
 
 test('--wait: a whole number from 10 to 600, 90 when not given', () => {
