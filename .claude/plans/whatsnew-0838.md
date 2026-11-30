@@ -18,7 +18,8 @@
 ## Rejected
 - The room's reply-header words and the phone's reader changes (#9424) as their own lines: the App Store ships them.
 - Lines for test-only fixes (#9459, #9461, #8378, #9450), and #9444 (Windows: a slow registry read no longer loses the
-  person's environment when a browser opens; rare, not seen).
+  person's environment when a browser opens; rare, not seen), with #9440 (a failed registry read names PowerShell's
+  first error line; a diagnostic).
 - #9451, the iPhone task page's half of #9449: the App Store ships it.
 
 ## Checks
