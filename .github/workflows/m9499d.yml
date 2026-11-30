@@ -8,31 +8,26 @@ jobs:
       fail-fast: false
       matrix:
         tree: [branch, base]
-    runs-on: macos-26
-    timeout-minutes: 60
+    runs-on: macos-latest
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-      - name: playwright
-        run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1.62.1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
+          node-version: '26'
+      - name: tree
+        run: |
+          if [ "${{ matrix.tree }}" = base ]; then git checkout -q c2f69094f2; fi
+          git log -1 --format='TREE %h %s'
+      - name: provision
+        run: bash tools/provision-pw.sh
+      - name: tmux
+        run: brew install tmux
       - name: run
         shell: bash
         run: |
-          set +e
-          brew list tmux >/dev/null 2>&1 || brew install tmux >/dev/null 2>&1
-          git config core.hooksPath /dev/null
-          grep -E '^run_one "(render-dm-sideways-3969|render-files-preview-4997|render-talk-fill-2622|render-dialog-gutter-4506|render-detail-signedout-8662|render-nav-files-4961|render-dsec-ring-4961|render-newlook-4470|render-agentpage-fullwidth-2012|render-dm-chatfirst-718|render-plus-bar-3837|render-files-sort-8627|render-signin-visible-3892|render-agentdm-3414|render-phone-taps-5218|render-agent-files-3614|render-agent-rail-9499)"' tools/browser-checks.sh > /tmp/lines.sh
-          if [ "${{ matrix.tree }}" = base ]; then git checkout -q c2f69094f23ba7a2386992288c556d19c4293ff5; fi
-          export HEADED=0 NODE_PATH=/tmp/pw/node_modules SHOTS=/tmp/shots; mkdir -p /tmp/shots
-          run_one() { n=$1; shift; for try in 1 2; do perl -e 'alarm 420; exec @ARGV' "$@" > /tmp/o.log 2>&1 </dev/null; r=$?; echo "ROW tree=${{ matrix.tree }} check=$n try=$try rc=$r pass=$(grep -cE 'PASS|^ok' /tmp/o.log) fail=$(grep -cE 'FAIL|not ok' /tmp/o.log)"; [ $r = 0 ] && break; grep -E 'FAIL|Error|not ok' /tmp/o.log | head -6 | cut -c1-300 | sed 's/^/  DET /'; done; }
-          . /tmp/lines.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: shots-${{ matrix.tree }}
-          path: /tmp/shots
-          retention-days: 1
+          N="render-dm-sideways-3969 render-files-preview-4997 render-talk-fill-2622 render-dialog-gutter-4506 render-detail-signedout-8662 render-nav-files-4961 render-dsec-ring-4961 render-newlook-4470 render-agentpage-fullwidth-2012 render-dm-chatfirst-718 render-plus-bar-3837 render-files-sort-8627 render-signin-visible-3892 render-agentdm-3414 render-phone-taps-5218 render-agent-files-3614"
+          if [ "${{ matrix.tree }}" = branch ]; then N="$N render-agent-rail-9499"; fi
+          KOSMOS_BC_CI_ALLOWLIST="$N" HEADED=0 bash tools/browser-checks.sh
