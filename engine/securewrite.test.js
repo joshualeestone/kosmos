@@ -48,12 +48,12 @@ test('#1787: writeSecret REPLACES a pre-existing loose file rather than rewritin
     fs.chmodSync(f, 0o644);
     assert.equal(modeOf(f), 0o644, 'the loose plant did not take, so this arm would pass without the fix');
   }
-  const inodeBefore = fs.statSync(f).ino;
-  assert.ok(inodeBefore > 0, 'CONTROL: this file system reports an inode, so the comparison below can fail');
+  const inodeBefore = fs.statSync(f, { bigint: true }).ino;   // exact: an NTFS id past 2^53 rounds as a number, and two files can read the same (kosmos#9459)
+  assert.ok(inodeBefore > 0n, 'CONTROL: this file system reports an inode, so the comparison below can fail');
 
   securewrite.writeSecret(f, 'NEW-SECRET', 0o600);
 
-  assert.notEqual(fs.statSync(f).ino, inodeBefore,
+  assert.notEqual(fs.statSync(f, { bigint: true }).ino, inodeBefore,
     'the secret was written IN PLACE: same inode means no rename, so the bytes were '
     + 'on disk at 0644 before any chmod');
   if (!WIN) assert.equal(modeOf(f), 0o600, 'the file was left loose');
@@ -939,8 +939,9 @@ test('#9268: a temp name that is a second hard link to the opened file is refuse
   assert.ok(planted, 'the plant never happened, so this tests nothing');
   assert.equal(fs.readFileSync(elsewhere, 'utf8'), '', 'the secret was written into the file the attacker holds a name for');
   assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268c', 'the save did not land');
-  assert.notEqual(fs.statSync(file).ino, fs.statSync(elsewhere).ino, 'the config is a second name of the attacker\'s file');
-  assert.equal(fs.statSync(planted).ino, fs.statSync(elsewhere).ino, 'the planted second name was removed or replaced, which is not ours to do (kosmos#9285)');
+  const exact = (p) => fs.statSync(p, { bigint: true }).ino;   // exact: an NTFS id past 2^53 rounds as a number, and two files can read the same (kosmos#9459)
+  assert.notEqual(exact(file), exact(elsewhere), 'the config is a second name of the attacker\'s file');
+  assert.equal(exact(planted), exact(elsewhere), 'the planted second name was removed or replaced, which is not ours to do (kosmos#9285)');
 });
 
 /* kosmos#9268 review 3: the planted link is RE-POINTED after the open, at somebody's existing file. The cleanup must

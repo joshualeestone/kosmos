@@ -239,7 +239,7 @@ test('#1787: a pre-existing loose token file is REPLACED, not rewritten in place
       assert.equal(fs.statSync(gd.FILE).mode & 0o777, 0o644,
       'the loose plant did not take, so this arm would pass without the fix');
     }
-    const inodeBefore = fs.statSync(gd.FILE).ino;
+    const inodeBefore = fs.statSync(gd.FILE, { bigint: true }).ino;   // exact: an NTFS id past 2^53 rounds as a number, and two files can read the same (kosmos#9459)
 
     answers = [{ access_token: 'tok-1787', token_type: 'bearer', scope: 'repo' }];
     const started = await gd.start();
@@ -256,7 +256,7 @@ test('#1787: a pre-existing loose token file is REPLACED, not rewritten in place
 
     assert.equal(fs.readFileSync(gd.FILE, 'utf8').trim(), 'tok-1787',
     'the new token was not stored, so this arm is not testing the write');
-    assert.notEqual(fs.statSync(gd.FILE).ino, inodeBefore,
+    assert.notEqual(fs.statSync(gd.FILE, { bigint: true }).ino, inodeBefore,
     'the credential was written IN PLACE into the pre-existing loose file: same inode '
     + 'means no rename, so the access_token bytes were on disk at 0644 before the chmod');
     if (!NO_POSIX_MODES) assert.equal(fs.statSync(gd.FILE).mode & 0o777, 0o600, 'the credential was left loose');
