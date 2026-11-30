@@ -24,9 +24,9 @@ test('#9448: a traced child is named, records fds 0 to 2 at each step, and answe
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, 'answer');
   assert.equal(r.stderr, '', 'the trace reached stderr');
-  assert.match(r.trace, /^fd-trace \d+ start "process\.stdin\.on/m);
+  assert.match(r.trace, /^fd-trace \d+ of \d+ start "process\.stdin\.on/m);
   for (const step of ['before destroy of fd 0', 'after destroy of fd 0', 'process.exit', 'exit']) {
-    assert.match(r.trace, new RegExp('^fd-trace \\d+ ' + step.replace('.', '\\.') + ' \\| 0:\\S+ 1:\\S+ 2:\\S+$', 'm'), step + ': ' + r.trace);
+    assert.match(r.trace, new RegExp('^fd-trace \\d+ of \\d+ ' + step.replace('.', '\\.') + ' \\| 0:\\S+ 1:\\S+ 2:\\S+$', 'm'), step + ': ' + r.trace);
   }
 });
 
@@ -35,6 +35,10 @@ test('#9448 CONTROL: a child that closes fd 0 is seen to have moved it, and one 
   assert.match(moved.trace, /start .*\| 0:(?!EBADF)/, moved.trace);
   assert.match(moved.trace, /process\.exit \| 0:EBADF /, moved.trace);
   assert.doesNotMatch(go('process.exit(0);').trace, /0:EBADF/);
+  // The trace's own file is already open above fd 2, so the freed number stays free through a traced step.
+  const kept = go("const fs = require('fs'); fs.closeSync(0); const s = new (require('stream').Readable)(); s.on('error', () => {}); s.fd = 0; s.destroy(); process.exitCode = fs.openSync(process.execPath, 'r') === 0 ? 0 : 9;");
+  assert.match(kept.trace, /before destroy of fd 0 \| 0:EBADF /, 'premise: no traced step while fd 0 was free: ' + kept.trace);
+  assert.equal(kept.status, 0, 'the trace held the freed fd 0: ' + kept.trace + kept.stderr);
 });
 
 test('#9448: the trace is read back only for the uv__close abort', () => {
@@ -42,6 +46,6 @@ test('#9448: the trace is read back only for the uv__close abort', () => {
   assert.equal(fdTrace.report(r.file, 'Nothing was posted: the piped post could not be read.'), '');
   const out = fdTrace.report(r.file, 'Assertion failed: (fd > STDERR_FILENO), function uv__close, file core.c, line 646.');
   assert.match(out, /kosmos#9448 fd trace/);
-  assert.match(out, /fd-trace \d+ start/);
+  assert.match(out, /fd-trace \d+ of \d+ start/);
   assert.match(fdTrace.report(r.file + '.gone', 'Assertion failed: (fd > STDERR_FILENO)'), /none \(ENOENT\)/);
 });

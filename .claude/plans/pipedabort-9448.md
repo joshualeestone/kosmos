@@ -17,3 +17,9 @@ Card: https://github.com/joshualeestone/kosmos/issues/9448. TEST-ONLY. This does
 - The reader keeps its `destroy()` for now: removing it would hide the step this watches. Hardening (no destroy; a crash
   named as a crash) waits for one traced abort.
 - Weakest premise: that a traced CI run still aborts; the trace's file writes shift timing a little.
+
+## Review round 1 (23:06 CST): 0 BLOCKER, 0 MAJOR (converged); 5 MINOR, 3 NIT
+- Fixed: full inodes with dev (a pipe's is past 2^53); the trace file is opened once above fd 2; the second heredoc run and
+  the reject paths carry the trace; ppid on each line; a throwing fd getter.
+- Corrected claim: an abort in teardown comes after every `exit` line, so the trace does not always name the dead child.
+- Limits kept: the words-and-piped peek runs with its stderr dropped, so an abort there is not seen. No abort has been traced.
