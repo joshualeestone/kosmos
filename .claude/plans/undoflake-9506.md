@@ -12,5 +12,10 @@ One assertion counts "putting back the Gemini settings Kosmos filled in did not 
 - setup.sh never marking the stop (`_gw_stopped`): this test red.
 - The Claude sentence said as well: the new test green, the old test red (the CI failure).
 
+## Review 1 (sonnet): no blocker
+Its SHOULD-FIX: the elapsed guards (6 s) in this file (two) and install.uninstall-geminihooks-8364.test.js (one) can go red on a
+slow Mac the same way. They guard a hang: the stalled node runs 20 s and the spawn is killed at 15 or 20 s, so 12 s still
+catches one. The mutant above takes about 6.2 s, so it is now the sentence count, not the clock, that catches it (rerun: red).
+
 ## Weakest premise
-The test also asserts the whole uninstall takes under 6 s; on a slow enough Mac that could go red too. Not seen; not changed.
+That 12 s is room enough on that Mac. One sighting of the first failure, none of this one.
