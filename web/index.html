@@ -21771,7 +21771,9 @@ window.addEventListener('unhandledrejection', (e) => {
     askedAgain.add(el);
     setTimeout(() => {
       forgetPreviewFailure(raw);
-      if (el.isConnected && el.getAttribute(attr) === raw) el.setAttribute(attr, raw);
+      if (!el.isConnected || el.getAttribute(attr) !== raw) return;
+      if (el.tagName === 'IMG') el.setAttribute(attr, '');   // kosmos#9498: WebKit asks nothing for the same address again (measured)
+      el.setAttribute(attr, raw);
     }, 0);
   };
   const isBoardPic = (el) => {

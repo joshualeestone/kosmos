@@ -48,3 +48,5 @@ the person's initial, not a broken picture, until the next load.
 - Chromium fires no load event for an SVG `<image>`, drawn or retried (it IS drawn: pixels equal), so a try made by one of
   them could not be seen to succeed, and the hidden grid's took the visible chart's turns.
 - So the try is now an off-page `Image` per address, at its own new address; its load asks every waiting element once.
+
+- The #8790 second ask (same address) has the same flaw in WebKit, the browser it was made for: it now empties an `<img>` first too (kosmos#8790, mine).
