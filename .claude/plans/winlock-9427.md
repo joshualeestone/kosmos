@@ -6,7 +6,7 @@ mkdir branch gives that answer, and it gives it at once.
 
 ## Change
 - engine/filelock.js: on win32, EPERM / EACCES / EBUSY from the lock's mkdir is waited out (20 ms spins), bounded by
-  the caller's wait and by WIN_REFUSED_MS (1 s) of UNBROKEN refusals; a held lock (EEXIST) restarts that bound. Out
+  the caller's wait and by WIN_REFUSED_MS (500 ms) of UNBROKEN refusals; a held lock (EEXIST) restarts that bound. Out
   of time after a lock was seen held answers busy; otherwise cannotAccess. cannotAccess now carries `code`.
 - engine/sendertoken.js: mint's refusal says that code, as its write refusal already does.
 - Every other platform and code: answered at once, as before.
@@ -17,7 +17,8 @@ mkdir branch gives that answer, and it gives it at once.
 - Counting the refusal as busy in the test only: a real launch loses its mint on Windows.
 
 ## Weakest premise
-That the errno is one of the three (measured below on the hosted Windows runner, or not, see there).
+That a real PC (antivirus holding a delete) never refuses for 500 ms unbroken; the cloud runner's longest was 31 ms. Past it,
+the answer is the old one, now with its code.
 
 ## Mutants (each red)
 no retry, retry on every platform, no bound, ignores the caller's wait, held does not restart the bound, no busy
@@ -30,7 +31,7 @@ answer, drops EBUSY, no code, mint drops the code.
 | main | 4 | 117 | 117 | short by exactly those |
 | this branch | 4 | 134 | 0 | 12000 every run |
 Every non-EEXIST code was EPERM (no EACCES or EBUSY seen; they stay in the set as the same Windows refusal, unmeasured).
-Longest unbroken refusal: 31 ms, against the 1000 ms bound. An earlier short run (46426234497) is NOT evidence for the
+Longest unbroken refusal: 31 ms, against the 500 ms bound. An earlier short run (46426234497) is NOT evidence for the
 fix: the branch met no EPERM in it.
 The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), deleted after.
 
@@ -47,4 +48,10 @@ The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), dele
 - Added after it (Mona Lisa's full Windows pass, run 46425838072): engine/trust-lock-3088.test.js met the same refusal
   (3 of 12 children), and no Windows job selected it. It is in ALSO now, so this PR's own Windows run exercises it.
 - Filed, not built: feedback.js and worlds.js have their own locks with the same throw (kosmos#9464).
-- Anywhere above that says 1 s or 1000 ms, read 500 ms.
+
+## Review round 3 (opus)
+- CONVENTION, fixed: trust-lock-3088 is pinned in windows-tests-1777's onlyByLine, so its ALSO line cannot be dropped
+  unseen; the count comment is 25.
+- NITs taken: the 100 ms row has no lower count (load could break it; the retry itself is held by the three code rows);
+  the long row alternates refusal and held; this plan's numbers are edited in place.
+- Not taken: callers that pass waitMs 0 answer the refusal at once, as before (they chose not to wait).
