@@ -23,7 +23,7 @@ jobs:
           git fetch -q origin typingrow-9474
           git worktree add -q /tmp/t-main 0a21a1c834
           git worktree add -q /tmp/t-merge 0a21a1c834
-          (cd /tmp/t-merge && git merge -q --no-edit FETCH_HEAD)
+          (cd /tmp/t-merge && git merge -q --no-edit 9f54a9d21a)
           git worktree add -q /tmp/t-page 0a21a1c834
           cp /tmp/t-merge/web/index.html /tmp/t-page/web/index.html
           (cd /tmp/t-merge && git diff --stat 0a21a1c834)
