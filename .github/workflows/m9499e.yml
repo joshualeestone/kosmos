@@ -32,7 +32,7 @@ jobs:
         run: |
           mkdir -p /tmp/shots
           N="render-tokenguard-5668 render-plus-panel-3829 render-connect-sheet-4637 render-plus-asks-signin-4610 render-plus-paused-6666 render-agent-pill-3958 render-conn-top-3708 render-reauth-reach-1918 render-rename-4421 render-typed-allow-6590"
-          if [ "${{ matrix.tree }}" = branch ]; then N="$N render-talk-fill-2622 render-agent-files-3614 render-agent-rail-9499"; fi
+          if [ "${{ matrix.tree }}" = branch ]; then N="$N render-talk-fill-2622 render-agent-files-3614 render-agent-rail-9499 render-dm-chatfirst-718 render-dm-sideways-3969 render-newlook-4470 render-detail-signedout-8662 render-nav-files-4961"; fi
           KOSMOS_BC_CI_ALLOWLIST="$N" HEADED=0 bash tools/browser-checks.sh
       - uses: actions/upload-artifact@v4
         if: always()

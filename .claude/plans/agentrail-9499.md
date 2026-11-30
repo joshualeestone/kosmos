@@ -63,3 +63,10 @@ its twin for projects is in `#rail-projects` (~17721). Reuse the `.fold` class a
 10. MINOR banner gaps (#askcard, #conn) missing; guess: portrait tablet keyboard.
 11. MINOR the swarm's state is colour only in the rail.
 12. MINOR Escape-focus and name assertions cannot fail; no ring, dark, swarm, recovery, Settings or leaving-with-it-open cases.
+
+## Review 2 (blind, 2026-11-30 17:46, on f0238f699a): 2 BLOCKER, 0 MAJOR, 6 MINOR, 2 NIT, all FIXED
+BLOCKERs: web.settings-width and web.agent-head-5551 pinned markup this changed (the id dropped; the stub and its expectations
+extended). MINORs: the swarm picture is measured again on closing; the dot no longer shows for a reply channel; the state shows in
+the rail; real colour tokens; the new look's column rules do not reach the rail; View All, Sign in again and another agent, dark and
+the new look are now asserted. NITs: labels and comments. Not done: the new look's own Back on Talk beside the rail's; a swarm arm in
+the check; the portrait tablet keyboard (a guess in both reviews, not measured).
