@@ -55,3 +55,8 @@ The measurement ran from a throwaway branch (winlockdiag-9427-never-merge), dele
 - NITs taken: the 100 ms row has no lower count (load could break it; the retry itself is held by the three code rows);
   the long row alternates refusal and held; this plan's numbers are edited in place.
 - Not taken: callers that pass waitMs 0 answer the refusal at once, as before (they chose not to wait).
+
+## Review round 4 (sonnet): nothing new (converged)
+- "Busy" when the 500 ms bound runs out after a lock was seen held: round 1's point, kept. A lock stood there in this
+  wait, and callers treat busy as retryable, which is the safe answer; its code is not said. Wall clock and the cost
+  per call: decided in rounds 1 and 2.
