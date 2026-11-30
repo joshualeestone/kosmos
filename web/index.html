@@ -34188,9 +34188,8 @@ function acctAddIntroWin(text) {
   return String(text).replace('Google Gemini, xAI Grok and Alibaba Qwen', 'Google Gemini and xAI Grok')
     .replace('xAI Grok, Alibaba Qwen and Meta Muse', 'xAI Grok and Meta Muse');
 }
-/* The stock warning says to sign in to the OTHER Claude account first, which is
-   the correct instruction for a second account and the wrong one here: the
-   account you want IS this one. */
+/* The stock warning says to sign in to the Claude account you WANT, which is the
+   correct instruction when adding one and too loose here: it must be this one. */
 function acctReauthChrome(on, email) {
   const t = document.getElementById('acct-add-t');
   const intro = document.getElementById('acct-add-in');
