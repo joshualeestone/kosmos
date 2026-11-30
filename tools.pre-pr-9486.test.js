@@ -45,6 +45,11 @@ test('#9486: a hyphenated module finds its tests by name; a file with no rule is
   assert.deepEqual(r.notes.filter((n) => /left to CI/.test(n)), ['server.js: left to CI', 'install/kosmos: left to CI']);
 });
 
+test('#9486: a short module name is matched by require only, and a path.join require counts', () => {
+  const text = { 'web.pty.test.js': '', 'a.test.js': "require('./engine/pty')", 'b.test.js': "require(path.join(__dirname, 'engine', 'pty.js'))", 'c.test.js': "require('./engine/emptypty')" };
+  assert.deepEqual(choose({ changed: ['engine/pty.js'], tests: Object.keys(text), guardList: [], read: (f) => text[f] }).files, ['a.test.js', 'b.test.js']);
+});
+
 test('#9486: shellTests is the shell guards and the changed shell tests that test:shell runs', () => {
   assert.deepEqual(shellTests(['tools/test-a.sh', 'tools/test-b.sh', 'tools/c.sh'], ['g.test.js', 'tools/test-g.sh'], 'bash -n tools/test-a.sh && bash tools/test-a.sh && bash tools/test-bb.sh'), ['tools/test-g.sh', 'tools/test-a.sh']);
 });
@@ -69,8 +74,13 @@ test('#9486: pre-pr.sh passes only when the tests, the shell guards, the parse a
   assert.equal(ok.code, 0, ok.out);
   assert.match(ok.out, /QUEUED pre-pr/);
   assert.match(ok.out, /RAN --only a\.test\.js/);
-  assert.match(ok.out, /pre-pr: PASSED/);
-  assert.doesNotMatch(run({ cookie: 'x' }).out, /QUEUED/, 'inside a turn it does not queue again');
+  assert.match(ok.out, /pre-pr: PASSED$/m);
+  const left = run({ 'tools/pre-pr-tests.js': "console.error('pre-pr: server.js: left to CI'); console.log(process.argv[2] ? '' : 'a.test.js')" });
+  assert.equal(left.code, 0, left.out);
+  assert.match(left.out, /PASSED, with 1 changed files not fully covered here and left to CI/);
+  const inTurn = run({ cookie: 'x' });
+  assert.doesNotMatch(inTurn.out, /QUEUED/, 'inside a turn it does not queue again');
+  assert.match(inTurn.out, /RAN --only a\.test\.js[\s\S]*PASSED/);
   for (const [f, text] of [['tools/run-tests.sh', 'exit 1'], ['tools/g.sh', 'exit 1'], ['tools/h.sh', 'exit 1'], ['tools/p.sh', 'if'], ['tools/lib/browser-check-gate.sh', 'kosmos_browser_check_gate() { false; }'], ['tools/lib/browser-check-surface-gate.sh', 'kosmos_browser_check_surface_gate() { false; }']]) {
     const r = run({ [f]: text });
     assert.equal(r.code, 1, f + ': ' + r.out);
@@ -83,7 +93,7 @@ test('#9486: pre-pr.sh passes only when the tests, the shell guards, the parse a
 test('#9486: moduleName is an engine, tools or test-support file with a name long enough to search by', () => {
   assert.equal(moduleName('engine/feedback.js'), 'feedback');
   assert.equal(moduleName('tools/windows/kosmos-cli.js'), 'kosmos-cli');
-  for (const f of ['engine/feedback.test.js', 'server.js', 'engine/a.js', 'docs/engine/feedback.md']) assert.equal(moduleName(f), null, f);
+  for (const f of ['engine/feedback.test.js', 'server.js', 'docs/engine/feedback.md']) assert.equal(moduleName(f), null, f);
 });
 
 test('#9486: the real list for this checkout is non-empty, and test:pre-pr runs the script', () => {

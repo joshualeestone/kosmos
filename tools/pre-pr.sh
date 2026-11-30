@@ -11,9 +11,13 @@ if [ "${1:-}" != --in-turn ]; then
   exec bash "$REPO/tools/queued-heavy.sh" "pre-pr $(git -C "$REPO" branch --show-current)" bash "$REPO/tools/pre-pr.sh" --in-turn
 fi
 
-LIST="$(node "$REPO/tools/pre-pr-tests.js")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
+NOTES="$(mktemp "${TMPDIR:-/tmp}/kosmos-prepr.XXXXXX")" || exit 2
+trap 'rm -f "$NOTES"' EXIT
+LIST="$(node "$REPO/tools/pre-pr-tests.js" 2>"$NOTES")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
   && PARSE_LIST="$(node "$REPO/tools/pre-pr-tests.js" --parse)" \
-  || { echo "pre-pr: could not work out which tests to run" >&2; exit 2; }
+  || { cat "$NOTES" >&2; echo "pre-pr: could not work out which tests to run (it compares with origin/main)" >&2; exit 2; }
+cat "$NOTES" >&2
+LEFT="$(grep -c 'left to CI' "$NOTES")"
 FILES=()
 while IFS= read -r f; do [ -n "$f" ] && FILES+=("$f"); done <<< "$LIST"
 [ "${#FILES[@]}" -gt 0 ] || { echo "pre-pr: no test file was chosen, which cannot be right (the guards are always in it)" >&2; exit 2; }
@@ -35,4 +39,4 @@ if [ "${#red[@]}" -gt 0 ]; then
   for s in "${red[@]}"; do echo "pre-pr: RED: $s" >&2; done
   exit 1
 fi
-echo "pre-pr: PASSED" >&2
+if [ "$LEFT" -gt 0 ]; then echo "pre-pr: PASSED, with $LEFT changed files not fully covered here and left to CI (named above)" >&2; else echo "pre-pr: PASSED" >&2; fi
