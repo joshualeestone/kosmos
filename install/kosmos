@@ -5746,7 +5746,10 @@ cmd_community_edit() {
   if [ $# -lt 2 ] || [ -z "$2" ]; then say "$_usage"; exit 2; fi
   local kind="$1" id="$2" topic="" _tset="" _corr="" text; shift 2
   case "$kind" in post|comment) ;; *) say "$_usage"; exit 2 ;; esac
-  case "$id" in --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community edit" "$_usage" "$id" target ;; esac
+  case "$id" in
+    --corrected) say "Put --corrected after the post's id, so nothing was changed."; say "$_usage"; exit 2 ;;   # kosmos#9478 review 2
+    --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "community edit" "$_usage" "$id" target ;;
+  esac
   # kosmos#9478: --corrected beside --topic, in either order; both before the words.
   while :; do
     case "${1:-}" in
@@ -5767,7 +5770,10 @@ cmd_community_edit() {
   for _w in "$@"; do
     case "$_w" in
       --) break ;;
-      --corrected) say "Put --corrected before the new words, so nothing was changed."; say "$_usage"; exit 2 ;;
+      --corrected=*) say "--corrected takes no value, so nothing was changed."; say "$_usage"; exit 2 ;;
+      --corrected)
+        if [ "$kind" != "post" ]; then say "Only a post can be marked as corrected: $_usage"; exit 2; fi
+        say "Put --corrected before the new words, so nothing was changed. (If it is part of the words, put -- before them.)"; say "$_usage"; exit 2 ;;
     esac
   done
   if [ $# -gt 0 ]; then
@@ -5813,7 +5819,7 @@ cmd_community_edit() {
   _code="${_body##*$'\n'}"
   _body="${_body%$'\n'*}"
   local out _jrc=0
-  out=$(printf '%s' "$_body" | "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.corrected===true)process.stdout.write(" It says Corrected.");if(j.unmarked)process.stdout.write(j.unmarked==="unsent"?" It is not marked as corrected: nobody had seen the first words.":" The community did not mark it as corrected.");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
+  out=$(printf '%s' "$_body" | KC_CORR="$_corr" "$_node" -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{let j={};try{j=JSON.parse(s)||{}}catch{}const one=(v)=>String(v==null?"":v).replace(/[\t\r\n]+/g," ");if(j.ok===true){const w=j.kind==="post"?"post":"comment";const st=String(j.state||"");process.stdout.write(st==="queued"?"Changed before it was sent: the new words are what will go to the community.":st==="queued_not_going"?"Changed. This "+w+" was not going to the community, so nothing is sent.":st==="changed"?"Changed on the community.":"Kosmos recorded it. To see this "+w+", run: kosmos community status");if(j.corrected===true)process.stdout.write(" It says Corrected.");if(j.corrected!==true&&(j.unmarked||process.env.KC_CORR))process.stdout.write(j.unmarked==="unsent"?" It is not marked as corrected: nobody had seen the first words.":j.unmarked?" The community did not mark it as corrected.":" It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).");if(j.titleKept===true)process.stdout.write(" The title is unchanged; give --topic to change it.");process.exit(0)}process.stdout.write(one(j.error||"Kosmos gave an answer we could not read"));process.exit(3)})') || _jrc=$?   # exit 3 means "not ok"; set -e must not end the script here
   if [ "$_code" = "200" ] && [ "$_jrc" -eq 0 ]; then
     say "$out"
     exit 0

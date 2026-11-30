@@ -91,7 +91,7 @@ test('#9478: --corrected, as on the Mac', async () => {
     assert.equal(await cli.main(['community', 'edit', ...bad], h.io), 2, bad.join(' ') + ': ' + h.all());
     assert.equal(h.sent.length, 0);
   }
-  for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.']]) {
+  for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.'], [undefined, 'It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).']]) {
     const h = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed', unmarked }] });
     await cli.main(['community', 'edit', 'post', ID, '--corrected', 'x'], h.io);
     assert.deepEqual(h.lines.out, ['Changed on the community. ' + words]);
@@ -103,6 +103,13 @@ test('#9478 review 1: --corrected after the words is refused with where it goes,
   assert.equal(await cli.main(['community', 'edit', 'post', ID, 'fixed', 'words', '--corrected'], late.io), 2);
   assert.match(late.all(), /Put --corrected before the new words, so nothing was changed\./);
   assert.doesNotMatch(late.all(), /is not an option/);
+  for (const [args, words] of [[['post', '--corrected', ID, 'x'], /Put --corrected after the post's id/], [['post', ID, '--corrected=true', 'x'], /--corrected takes no value/], [['comment', ID, 'x', '--corrected'], /Only a post can be marked as corrected/]]) {
+    const h = harness();
+    assert.equal(await cli.main(['community', 'edit', ...args], h.io), 2, args.join(' '));
+    assert.match(h.all(), words);
+    assert.equal(h.sent.length, 0);
+  }
+  assert.match(late.all(), /put -- before them/);
   assert.equal(late.sent.length, 0);
   const words = harness({ answer: () => [200, { ok: true, kind: 'post', state: 'changed', corrected: true }] });
   assert.equal(await cli.main(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], words.io), 0, words.all());

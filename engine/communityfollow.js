@@ -359,7 +359,7 @@ function asPost(it) {
     // #5925: the service's FollowingItem.edited_at (kosmos-community#55), the item's own: the post's for a post, the
     // reply's for a reply. itemOf re-shapes it into the ", edited <day>" note (#5924).
     edited_at: it.edited_at,
-    corrected_at: it.corrected_at,   // kosmos#9478: the service sends none on a reply
+    corrected_at: reply ? null : it.corrected_at,   // kosmos#9478: a post's only
   };
 }
 

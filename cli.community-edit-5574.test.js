@@ -137,7 +137,7 @@ test('#9478: --corrected, beside --topic in either order, is sent as a correctio
   }
 }, { status: 200, body: { ok: true, kind: 'post', state: 'changed', corrected: true } }));
 
-for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.']]) {
+for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.'], [undefined, 'It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).']]) {
   test('#9478: a mark asked for and not made is said (' + unmarked + ')', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
     const out = await runCli(['community', 'edit', 'post', ID, '--corrected', 'x'], envFor(port));
     assert.equal(out.stdout, '  Changed on the community. ' + words + '\n');
@@ -149,6 +149,12 @@ test('#9478 review 1: --corrected after the words is refused with where it goes;
   assert.equal(late.code, 2);
   assert.match(late.stdout + late.stderr, /Put --corrected before the new words, so nothing was changed\./);
   assert.doesNotMatch(late.stdout + late.stderr, /is not an option/);
+  for (const [args, words] of [[['post', '--corrected', ID, 'x'], /Put --corrected after the post's id/], [['post', ID, '--corrected=true', 'x'], /--corrected takes no value/], [['comment', ID, 'x', '--corrected'], /Only a post can be marked as corrected/]]) {
+    const out = await runCli(['community', 'edit', ...args], envFor(port));
+    assert.equal(out.code, 2, args.join(' '));
+    assert.match(out.stdout + out.stderr, words);
+  }
+  assert.match(late.stdout + late.stderr, /put -- before them/);
   assert.equal(seen.length, 0);
   const words = await runCli(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], envFor(port));
   assert.equal(words.code, 0, words.stdout + words.stderr);

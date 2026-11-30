@@ -4276,6 +4276,7 @@ async function communityEdit(ctx, args) {
   if (args.length < 2 || !args[1] || (args[0] !== 'post' && args[0] !== 'comment')) { ctx.err(EDIT_USAGE); return 2; }
   const kind = args[0];
   const id = args[1];
+  if (id === '--corrected') { ctx.err("Put --corrected after the post's id, so nothing was changed."); ctx.err(EDIT_USAGE); return 2; }   // kosmos#9478 review 2
   if (/^--[A-Za-z]/.test(id)) { refuseOption(ctx, 'community edit', EDIT_USAGE, id, 'target'); return 2; }
   args = args.slice(2);
   let topic = null;
@@ -4297,7 +4298,12 @@ async function communityEdit(ctx, args) {
   }
   /* After the words it would be refused as no option, with advice (a bare --) that publishes it as words (review 1). */
   const bare = args.indexOf('--');
-  if ((bare === -1 ? args : args.slice(0, bare)).includes('--corrected')) { ctx.err('Put --corrected before the new words, so nothing was changed.'); ctx.err(EDIT_USAGE); return 2; }
+  for (const w of bare === -1 ? args : args.slice(0, bare)) {
+    if (w.startsWith('--corrected=')) { ctx.err('--corrected takes no value, so nothing was changed.'); ctx.err(EDIT_USAGE); return 2; }
+    if (w !== '--corrected') continue;
+    if (kind !== 'post') { ctx.err('Only a post can be marked as corrected: ' + EDIT_USAGE); return 2; }
+    ctx.err('Put --corrected before the new words, so nothing was changed. (If it is part of the words, put -- before them.)'); ctx.err(EDIT_USAGE); return 2;
+  }
   if (args.length) {
     const t = textArgs(ctx, 'community edit', EDIT_USAGE, args);
     if (!t) return 2;
@@ -4336,7 +4342,8 @@ async function communityEdit(ctx, args) {
         : st === 'changed' ? 'Changed on the community.'
           : 'Kosmos recorded it. To see this ' + w + ', run: kosmos community status')
       + (r.json.corrected === true ? ' It says Corrected.' : '')
-      + (r.json.unmarked ? (r.json.unmarked === 'unsent' ? ' It is not marked as corrected: nobody had seen the first words.' : ' The community did not mark it as corrected.') : '')
+      + (r.json.corrected !== true && (r.json.unmarked || corrected) ? (r.json.unmarked === 'unsent' ? ' It is not marked as corrected: nobody had seen the first words.'
+        : r.json.unmarked ? ' The community did not mark it as corrected.' : ' It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).') : '')
       + (r.json.titleKept === true ? ' The title is unchanged; give --topic to change it.' : ''));
     return 0;
   }
