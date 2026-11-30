@@ -1,0 +1,28 @@
+name: m9499f-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [branch, base]
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: run
+        shell: bash
+        run: |
+          if [ "${{ matrix.tree }}" = base ]; then git checkout -q c2f69094f2; fi
+          brew list tmux >/dev/null 2>&1 || brew install tmux >/dev/null 2>&1
+          ls web.*.test.js browser-checks*.test.js | wc -l
+          node --test web.*.test.js browser-checks*.test.js server.test.js > /tmp/o.log 2>&1 </dev/null; echo "ENDRC $?"
+          grep -E '^ℹ (tests|pass|fail|cancelled) ' /tmp/o.log | sed 's/^/ROW /'
+          grep -E '^✖' /tmp/o.log | sort -u | cut -c1-200 | sed 's/^/ROW /'
