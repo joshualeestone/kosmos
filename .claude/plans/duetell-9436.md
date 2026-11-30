@@ -15,11 +15,12 @@ already tells its owner (engine/holdstale.js). Slice 1 did the card; this does t
   task stores duePassedTold { date, at, who, reached }, so a restart does not repeat it; a new date is told when it
   passes.
 - Not told: a closed task, today's or a later date, no date, a paused or archived project, a holder switched off in
-  the project, a task nobody holds, a repeating task (its runs are repeatdue.js's, and the person's repeat refuses an
+  the project, a task nobody holds, a task its holder marked built (review 2: nothing left for it to do), a repeating task (its runs are repeatdue.js's, and the person's repeat refuses an
   agent's close), and a date more than RECENT_DAYS (3) days gone (review 1: no burst of lines about long-gone dates on
   the first board to run this; slice 1 still shows them). A holder off the project is held, not spent.
 - The task's history says "Its due date, <date>, passed; <name> was told" (or "Kosmos could not reach <name>"), word
-  for word the same on the page and in the CLI (engine/taskactphrase.test.js parity), and the row is not activity
+  for word the same on the page, in the CLI (engine/taskactphrase.test.js parity) and on the iPhone task page
+  (ios/Kosmos/TaskPageLogic.swift, ios/LogicTests/taskpage), and the row is not activity
   (tasks.lastActivityOf), so a quiet task keeps reading as quiet.
 - The board runs it every minute, with the Prompter on or off (the Prompter says nothing about due dates).
 
