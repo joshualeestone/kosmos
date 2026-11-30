@@ -1,0 +1,52 @@
+name: m8667-measure
+# kosmos#8667 one-off: the no-model line's link, followed on the served prod Linux build. Never merged (reuses #8662's recipe).
+on: push
+permissions:
+  contents: read
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+  KOSMOS_PORT: '16180'
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: tmux, user session, playwright
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq tmux >/dev/null
+          sudo loginctl enable-linger "$USER" || true
+          sudo systemctl start user@"$(id -u)".service || true
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+      - name: Install the served prod build
+        run: |
+          export KOSMOS_RELEASE_BASE=https://installkosmos.com/dist
+          curl -fsSL https://installkosmos.com/setup | sh > /tmp/install.log 2>&1 || { tail -30 /tmp/install.log; exit 1; }
+          grep -o '"version": *"[^"]*"' "$HOME/.local/share/kosmos/app/package.json" | head -1
+          for i in $(seq 1 30); do curl -fsS -m 5 "http://127.0.0.1:$KOSMOS_PORT/" >/dev/null && break; sleep 2; done
+      - name: Three agents: no model, a model, no launch unit
+        run: |
+          K="$HOME/.local/share/kosmos"
+          printf '#!/bin/bash\nwhile true; do sleep 1; done\n' > /tmp/mock-claude; chmod +x /tmp/mock-claude
+          export AGENT_WORKFORCE_TMUX_BIN="$(command -v tmux)"
+          for n in ada8667 mod8667 old8667; do
+            "$K/runtime/bin/node" -e '
+              process.chdir(process.argv[1] + "/app");
+              require(process.argv[1] + "/app/engine/live-execution").allowLiveExecution();
+              const create = require(process.argv[1] + "/app/engine/create");
+              const model = process.argv[2] === "mod8667" ? "opus" : undefined;
+              const c = create.createAgent({ name: process.argv[2], role: "pm", model, claudeBin: "/tmp/mock-claude", tmuxBin: process.argv[3], platform: "linux" });
+              console.log(process.argv[2], c.outcome, c.because || "");
+              if (process.argv[2] === "old8667") { const f = require(process.argv[1] + "/app/engine/linuxjob").unitPath("old8667"); try { require("fs").unlinkSync(f); console.log("old8667 unit removed"); } catch (x) { console.log("unit", x.code); } }
+            ' "$K" "$n" "$AGENT_WORKFORCE_TMUX_BIN" || true
+          done
+          sleep 6; tmux list-sessions || true
+      - name: Measure
+        run: NODE_PATH=/tmp/pw/node_modules node tools/m8667.js
