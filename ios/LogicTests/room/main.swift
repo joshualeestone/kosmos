@@ -2283,7 +2283,7 @@ func kinds(_ a: AttributedString) -> [String] { a.runs.map { r in var p = r.inli
 for s in ["costs ~**$65k**.", "~**$65k** a year", "**(x)**~", "~_about_ 20", "_about_~", "~*(x)*", "a**~b**c", "~`code`~ no", "x <me~you@x.com> y", "[a](https://x.com/~me) b", "e\u{0301}~ x", "~5 \\~~x", "https://x.com/%EE%80%80 ~1"] {
     let two = Board.inlineMarkdown(s + " and then ~ alone")   // a second lone tilde, so it goes the long way round
     let apple = appleReads(s + " and then \\~ alone")         // the same words, the second one escaped: no pair to strike
-    check(kinds(two) == kinds(apple) || s.filter { $0 == "~" }.count > 1, "beside a tilde, as iOS reads it: \(s)")
+    check(!struck(apple).isEmpty || kinds(two) == kinds(apple), "beside a tilde, as iOS reads it: \(s)")
     check(struck(two).isEmpty, "nothing struck: \(s)")
 }
 check(struck(Board.messageText("~5 \\~~x \\~~ y")).isEmpty && said(Board.messageText("~5 \\~~x \\~~ y")) == "~5 ~~x ~~ y", "an escaped tilde beside a live one does not make a pair")
@@ -2293,6 +2293,14 @@ let homeTwo = Board.messageText("[a](https://x.com/~z/~q) <https://x.com/~you> <
 check(Board.links(in: homeTwo).map(\.absoluteString) == ["https://x.com/~z/~q", "https://x.com/~you"] && said(homeTwo) == "a https://x.com/~you me~you@x.com ~ and ~", "addresses in a message with lone tildes, and an email one: \(said(homeTwo)) \(Board.links(in: homeTwo))")
 check(Board.links(in: Board.inlineMarkdown("[x](https://y.z/~q)\u{0301} ~ ~")).map(\.absoluteString) == ["https://y.z/~q"], "an accent right after a link does not take the link away")
 check(struck(Board.messageText("~~old ~5 and ~6~~ new")).joined() == "old ~5 and ~6" , "a ~~ strike with single tildes inside is one strike")
+// Review 2: iOS reads tildes a hundred at a time, so a message holding that many in a row is left to it, never made worse.
+for n in [94, 96, 97, 98, 99, 198, 199, 300] {
+    let m = String(repeating: "~", count: n) + "\nat ~20% of it (~$65k) a year"
+    check(said(Board.messageText(m)).filter { $0 == "~" }.count <= n + 2, "\(n) tildes in a row: none is added")
+    check(n < 97 || Board.inlineMarkdown(m) == appleReads(m), "\(n) tildes in a row: read as iOS reads it")
+}
+check(struck(Board.messageText(String(repeating: "~", count: 96) + "\nat ~20% of it (~$65k)")).isEmpty, "CONTROL: 96 in a row, the longest handled, and nothing is struck")
+check(said(Board.messageText("~ a ~ &#126;&#126;&#126;&#126;&#126;&#126;")) == "~ a ~ ~~~~~~", "tildes written as entities keep their count")
 let slow = String(repeating: "~\\", count: 2500)
 check(said(Board.messageText(slow)).isEmpty == false, "a message made to be slow is still read")
 for s in ["plain words", "**b** `c` _d_ ~~e~~ [f](https://g.h)", "a\n\n~~b~~  c", "~~~", "~~~a~~~"] { check(Board.inlineMarkdown(s) == appleReads(s), "with no single tilde, exactly Apple's reading: \(s.replacingOccurrences(of: "\n", with: "/"))") }

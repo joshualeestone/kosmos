@@ -21,3 +21,7 @@ Card: https://github.com/joshualeestone/kosmos/issues/9490 (Josh 11-30 12:47 CST
 
 ## Review round 1 (12:57 CST 11-30): 0 BLOCKER, 1 MAJOR (emphasis beside a tilde), 4 MINOR, NITs
 All answered by the change of method above (email autolinks, percent bytes, escaped neighbours), plus reading by code point.
+
+## Review round 2 (13:05 CST 11-30): 0 BLOCKER, 1 MAJOR, 2 MINOR, 2 NIT
+- MAJOR fixed: iOS reads tildes a hundred at a time, so a run of 101 can strike; a message whose run would reach 100 is left to iOS.
+- MINOR fixed: entity tildes counted. Accepted: 101 tildes in a row and one lone one can strike, as before; `~~~[](u)~~~` joins.

@@ -1503,7 +1503,7 @@ enum Board {
 
     /* kosmos#9490 (Josh, 2026-11-30): iOS reads a pair of SINGLE tildes as strikethrough, so "at ~20% of it (~$65k)" showed half a
        recommendation crossed out. Only ~~ strikes, as on the board (web/index.html pjRichSpans). iOS never strikes a run of
-       three or more, so each lone ~ goes to it as a longer run than the message could hold, and is one ~ again after, in the
+       three to a hundred, so each lone ~ goes to it as a longer run than the message could hold, and is one ~ again after, in the
        words and in any address. It stays a tilde to the reader throughout, so the bold, code and links beside it are read as
        before (review 1: a stand-in character was not punctuation, and "~**$65k**" showed its asterisks). */
     static func inlineMarkdown(_ s: String) -> AttributedString {
@@ -1528,9 +1528,11 @@ enum Board {
             if i + 1 < u.count && live[i + 1] { continue }
             lone.insert(i)
         }
-        let long = chain + 3
-        // A message made to be slow is read as iOS reads it.
-        guard lone.count >= 2, lone.count * long <= 100_000 else {
+        // (A tilde written as an entity, &#126;, becomes one only after reading, so each "&#" counts as one more.)
+        let long = chain + 3 + (s.components(separatedBy: "&#").count - 1)
+        // Read as iOS reads it: fewer than two lone tildes (one has no partner), a message made to be slow, and one whose run
+        // would reach 100, since iOS reads tildes a hundred at a time and what is left over of a longer run can strike (review 2).
+        guard lone.count >= 2, long < 100, lone.count * long <= 100_000 else {
             return (try? AttributedString(markdown: s, options: options)) ?? AttributedString(s)
         }
         var text = String.UnicodeScalarView()
