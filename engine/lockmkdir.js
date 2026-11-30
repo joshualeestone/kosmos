@@ -7,7 +7,7 @@
  * Windows runner (kosmos#9427): 117 times in 48000 sections by 12 processes, the longest unbroken run 31 ms.
  *
  * This is for the locks that keep their own rules (engine/feedback.js, engine/worlds.js); the shared lock,
- * engine/filelock.js, is kosmos#9427's. EEXIST, and every error off Windows, is thrown at once, as fs.mkdirSync does.
+ * engine/filelock.js, is kosmos#9427's. engine/agytrust.js keeps a lock FILE and takes only the two constants (kosmos#9491). EEXIST, and every error off Windows, is thrown at once, as fs.mkdirSync does.
  *   opts.waitMs    how long an unbroken run of refusals is waited out before the refusal is thrown
  *   opts.platform  process.platform (a test's seam)
  */

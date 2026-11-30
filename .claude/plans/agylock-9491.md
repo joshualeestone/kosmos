@@ -1,6 +1,8 @@
 # agylock-9491: agy's trust lock waits out Windows' pending delete (kosmos#9491)
 
-**Done means:** on Windows, an Antigravity agent whose lock create is refused while another start's lock delete is pending waits and records its folder, instead of going on untrusted to agy's "trust this folder?" prompt. Off Windows nothing changes. A folder that really refuses is still answered with its code, within 500 ms.
+**Done means:** on Windows, a create of agy's trust lock refused while another start's lock delete is pending is waited out, instead of the folder going unrecorded. Off Windows nothing changes. A folder that really refuses is still answered with its code, in about 500 ms.
+
+**Who meets it:** today, the required Windows check, which goes red on unrelated PRs. In the shipped Windows path each agent has its own agy home (`engine/win32agy.js` agentHome), so two agents do not share this lock; one agent's starts overlapping would. Many agents on one home is the Mac path, where this refusal does not happen. The card first said a person's agent could be left untrusted: that was read from this file alone and is corrected there.
 
 **Seen:** Ice Cream Kitty, PR #9489 windows shard 1: 7 of 8 folders recorded, all children exit 0, the reason thrown away by the test.
 
