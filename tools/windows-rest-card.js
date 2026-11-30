@@ -3,8 +3,8 @@
  * kosmos#9465: turn the shards' JSON (tools/windows-rest.js) into one card. Run by .github/workflows/windows-rest.yml.
  * Red and no open card: file one. Red and an open card: comment, leading with what is NEW. Green: close it, with a
  * comment. A shard that gave no result is red, so a night that did not finish is never green.
- * WINDOWS_REST_DIR: the folder of JSON files. WINDOWS_REST_SHARDS: how many there must be. GH_TOKEN, GITHUB_REPOSITORY,
- * GITHUB_SHA and RUN_URL as the workflow sets them.
+ * WINDOWS_REST_DIR: the folder of JSON files. WINDOWS_REST_SHARDS: how many there must be. WINDOWS_REST_JOBS: the shard
+ * jobs' result. GH_TOKEN, RUN_URL and GitHub's own GITHUB_* as the workflow has them.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,76 +28,100 @@ function readResults(dir) {
   return out;
 }
 
-/* { red: [names], lines: [detail], flaky: [names], ran } */
-function verdict(results, shards) {
+/* { red: [names], lines: [detail], flaky: [names], ran }. `jobs` is the shard jobs' result: not success with no red
+   named is red too (an older attempt's JSON can stand in for a shard that then died). */
+function verdict(results, shards, jobs = 'success') {
   const red = []; const lines = []; const flaky = []; let ran = 0;
+  const usable = (x, k) => x && x.shard === k && x.shards === shards && x.ran > 0 && Array.isArray(x.red)
+    && x.red.every((f) => f && typeof f.file === 'string');
   for (let k = 1; k <= shards; k += 1) {
-    const r = results.find((x) => x && x.shard === k && x.shards === shards && Array.isArray(x.red) && x.ran > 0);
+    const r = results.find((x) => usable(x, k));
     if (!r) { red.push(`shard ${k} of ${shards}`); lines.push(`- shard ${k} of ${shards}: no result (see the run)`); continue; }
     ran += r.ran;
     flaky.push(...(r.flaky || []));
     for (const f of r.red) {
       red.push(f.file);
-      lines.push(`- ${f.file} (${f.why})${(f.failing || []).length ? ': ' + f.failing.slice(0, 3).map((n) => '`' + String(n).replace(/`/g, "'").slice(0, 160) + '`').join('; ') : ''}`);
+      const names = (f.failing || []).slice(0, 2).map((n) => '`' + String(n).replace(/`/g, "'").slice(0, 120) + '`');
+      lines.push(`- ${f.file} (${f.why})${names.length ? ': ' + names.join('; ') : ''}`);
     }
   }
+  if (!red.length && jobs !== 'success') { red.push('the shard jobs'); lines.push(`- the shard jobs ended "${jobs}" though no file was named red (see the run)`); }
   return { red, lines, flaky, ran };
 }
 
-/* The red names in the last report on a card, from its body and comments oldest first. */
+/* The red names in the last report among `texts`, oldest first. null when there is none. */
 function lastRed(texts) {
   let last = null;
-  for (const t of texts) for (const l of String(t || '').split(/\r?\n/)) if (l.startsWith(MARK)) last = l.slice(MARK.length).split(' | ').filter(Boolean);
+  for (const t of texts) for (const l of String(t || '').split(/\r?\n/)) if (l.startsWith(MARK)) last = l.slice(MARK.length).split(' | ').filter((n) => n && !n.startsWith('+'));
   return last;
 }
 
-function body(v, { sha, url, previous }) {
-  const fresh = previous ? v.red.filter((f) => !previous.includes(f)) : null;
-  const shown = v.lines.slice(0, 60);
+const some = (list, max, join) => list.slice(0, max).join(join) + (list.length > max ? `${join}+${list.length - max} more` : '');
+
+/* Capped throughout: GitHub refuses a body over 65,536 characters. */
+function body(v, { ref, sha, url, previous }) {
+  const fresh = previous && v.red.filter((f) => !previous.includes(f));
   return [
-    `The nightly Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on main at ${sha}: ${url}`,
-    ...(fresh ? [`NEW since the last red night: ${fresh.length ? fresh.join(', ') : 'none'}`] : []),
-    '', ...shown, ...(v.lines.length > shown.length ? [`- and ${v.lines.length - shown.length} more (see the run)`] : []), '',
-    MARK + v.red.join(' | '),
-    ...(v.flaky.length ? ['Red once, then green on a second try: ' + v.flaky.slice(0, 40).join(', ')] : []),
+    `The Windows run of the test files the Windows job does not select (windows-rest.yml, kosmos#9465) is not green on ${ref} at ${sha}: ${url}`,
+    ...(fresh ? [`NEW since the last red report: ${fresh.length ? some(fresh, 60, ', ') : 'none'}`] : []),
+    '', MARK + some(v.red, 200, ' | '), '',
+    ...v.lines.slice(0, 40), ...(v.lines.length > 40 ? [`- and ${v.lines.length - 40} more (see the run)`] : []),
+    ...(v.flaky.length ? ['', 'Red once, then green on a second try: ' + some(v.flaky, 40, ', ')] : []),
     ...(previous ? [] : ['', 'Per file: a real Windows bug (its own card), a test to fix, or a Mac-only arm to skip with its reason (kosmos#8378). The first green night closes this card.']),
   ].join('\n');
 }
 
-/* gh(args, input) -> stdout, throwing on failure. */
-function report(v, gh, { repo, sha, url }) {
-  const api = (p, q) => gh(['api', '--paginate', p, '-q', q]);
-  const open = api(`repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100`, '.[] | select(.pull_request == null) | [.number, .user.login] | @tsv')
-    .split('\n').map((l) => l.split('\t')).filter(([n, who]) => n && BOT.test(who || '')).map(([n]) => n);
+/* gh(args, input) -> stdout, throwing on failure. `ref` other than main is a trial: its own label, never main's card. */
+function report(v, gh, { repo, ref, sha, url, attempt = 1 }) {
+  const trial = ref !== 'main';
+  const label = trial ? LABEL + '-trial' : LABEL;
+  const rows = (p, q) => gh(['api', '--paginate', p, '-q', q]).split('\n').filter(Boolean).map((l) => JSON.parse(l)).filter(([who]) => BOT.test(who)).map(([, x]) => x);
+  const open = rows(`repos/${repo}/issues?state=open&labels=${label}&per_page=100`, '.[] | select(.pull_request == null) | [(.user.login // ""), (.number | tostring)] | @json');
+  const comment = (n, text) => gh(['issue', 'comment', n, '--repo', repo, '--body-file', '-'], text);
   if (!v.red.length) {
+    if (!open.length) return { did: 'nothing', cards: [] };
+    // A re-run of an older night must not close a card a newer night opened.
+    if (attempt !== 1) { comment(open[0], `A re-run (attempt ${attempt}) at ${sha} was green: ${url}. Not closed on a re-run; the next night decides.`); return { did: 'noted', cards: open }; }
     for (const n of open) {
-      gh(['issue', 'comment', n, '--repo', repo, '--body-file', '-'], `Green at ${sha}: ${v.ran} files, none red: ${url}. Closed; the next red night opens a new card.`);
       gh(['issue', 'close', n, '--repo', repo]);
+      comment(n, `Green on ${ref} at ${sha}: ${v.ran} files, none red: ${url}. Closed; the next red night opens a new card.`);
     }
-    return { did: open.length ? 'closed' : 'nothing', cards: open };
+    return { did: 'closed', cards: open };
   }
   if (open.length) {
     const n = open[0];
-    const texts = [gh(['api', `repos/${repo}/issues/${n}`, '-q', '.body']),
-      ...api(`repos/${repo}/issues/${n}/comments?per_page=100`, `.[] | select(.user.login | test("^(app/)?github-actions")) | .body`).split('\n')];
-    gh(['issue', 'comment', n, '--repo', repo, '--body-file', '-'], body(v, { sha, url, previous: lastRed(texts) || [] }));
+    const texts = [...rows(`repos/${repo}/issues/${n}`, '[(.user.login // ""), .body] | @json'),
+      ...rows(`repos/${repo}/issues/${n}/comments?per_page=100`, '.[] | [(.user.login // ""), .body] | @json')];
+    comment(n, body(v, { ref, sha, url, previous: lastRed(texts) || [] }));
     return { did: 'commented', cards: [n] };
   }
-  gh(['label', 'create', LABEL, '--repo', repo, '--color', 'B60205', '--force', '--description', 'The nightly Windows run of the unselected test files is not green (#9465)']);
-  gh(['issue', 'create', '--repo', repo, '--title', TITLE, '--label', LABEL, '--label', 'windows', '--body-file', '-'], body(v, { sha, url }));
+  gh(['label', 'create', label, '--repo', repo, '--color', 'B60205', '--force', '--description', 'The nightly Windows run of the unselected test files is not green (#9465)']);
+  gh(['issue', 'create', '--repo', repo, '--title', trial ? `${TITLE} (a trial on ${ref})` : TITLE, '--label', label, ...(trial ? [] : ['--label', 'windows']), '--body-file', '-'], body(v, { ref, sha, url }));
   return { did: 'filed', cards: [] };
+}
+
+/* A read, a label and a close can be done twice; a comment or a new card cannot, so only those are not retried. */
+function retrying(once, wait) {
+  return (args, input) => {
+    const again = args[0] === 'api' || args[0] === 'label' || args[1] === 'close';
+    for (let i = 1; ; i += 1) {
+      try { return once(args, input); } catch (err) { if (!again || i === 3) throw err; wait(i * 10000); }
+    }
+  };
 }
 
 function main() {
   const shards = Number(process.env.WINDOWS_REST_SHARDS);
   if (!Number.isInteger(shards) || shards < 1 || !process.env.WINDOWS_REST_DIR) { console.log('windows-rest-card: WINDOWS_REST_SHARDS and WINDOWS_REST_DIR are needed'); return 2; }
-  const v = verdict(readResults(process.env.WINDOWS_REST_DIR), shards);
+  const v = verdict(readResults(process.env.WINDOWS_REST_DIR), shards, process.env.WINDOWS_REST_JOBS);
   console.log(`windows-rest-card: ${v.ran} files ran, ${v.red.length} red, ${v.flaky.length} flaky`);
-  const gh = (args, input) => cp.execFileSync('gh', args, { encoding: 'utf8', input: input === undefined ? '' : input, stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 });
-  console.log('windows-rest-card: ' + JSON.stringify(report(v, gh, { repo: process.env.GITHUB_REPOSITORY, sha: process.env.GITHUB_SHA, url: process.env.RUN_URL })));
+  const gh = retrying((args, input) => cp.execFileSync('gh', args, { encoding: 'utf8', input: input === undefined ? '' : input, stdio: ['pipe', 'pipe', 'inherit'], maxBuffer: 16 * 1024 * 1024 }),
+    (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms));
+  console.log('windows-rest-card: ' + JSON.stringify(report(v, gh, { repo: process.env.GITHUB_REPOSITORY, ref: process.env.GITHUB_REF_NAME, sha: process.env.GITHUB_SHA,
+    url: process.env.RUN_URL, attempt: Number(process.env.GITHUB_RUN_ATTEMPT || 1) })));
   return 0;
 }
 
-module.exports = { readResults, verdict, lastRed, body, report, LABEL, MARK };
+module.exports = { readResults, verdict, lastRed, body, report, retrying, LABEL, MARK };
 
 if (require.main === module) process.exitCode = main();

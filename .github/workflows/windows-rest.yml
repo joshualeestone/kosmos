@@ -1,7 +1,8 @@
 # kosmos#9465: every test file the Windows job (windows.yml) does not select, on hosted Windows, nightly on main. Not a
 # PR check: a first pass over them (kosmos#8378) took under 9 minutes on 10 runners and found 7 reds in 1,597 files.
 # A scheduled run that is not green files or comments on one card; a green one closes it (tools/windows-rest-card.js).
-# A dispatch touches the card only when asked (report: true), which is how a planted red is checked.
+# A dispatch reports only when asked (report: true), and from a branch other than main on a separate trial card
+# (its own label), which is how a planted red is checked.
 # GitHub disables a schedule after 60 days without repository activity, so silence is not green: read the run list.
 name: windows-rest
 
@@ -11,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       report:
-        description: 'Also file, comment on or close the card'
+        description: 'Also file, comment on or close the card (a trial card when not on main)'
         type: boolean
         default: false
 
@@ -71,6 +72,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@v4
+        continue-on-error: true   # a shard with no file counts as red below, so the card is still written
         with:
           path: ${{ runner.temp }}/rest
           pattern: windows-rest-*
@@ -79,5 +81,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           WINDOWS_REST_DIR: ${{ runner.temp }}/rest
           WINDOWS_REST_SHARDS: '10'
+          WINDOWS_REST_JOBS: ${{ needs.rest.result }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node tools/windows-rest-card.js
