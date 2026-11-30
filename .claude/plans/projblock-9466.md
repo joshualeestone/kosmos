@@ -56,3 +56,9 @@ as quiet, waiting ignored, any state as waiting.
 - WARNING, taken (measured): after a quiet refresh, taking the agent off its last project was no longer quiet, against
   #6180. Both readers share one rule now (changeWaits), and the sequence is a test.
 - NIT taken: a test title claimed a failed write it does not make.
+
+## Review round 5 (sonnet): converged, NITs only
+- Not taken: engine/handoff.js calls a quiet-written file STALE. It was edited since the start, which is what that line says
+  (as it already is for #6180's write).
+- Not taken: a later syncAgent stamps TOLD, so a refresh's triangle can clear before its re-read line lands. Every Kosmos
+  write has this today, and the re-read stays owed.
