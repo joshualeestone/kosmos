@@ -14,9 +14,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const nodePath = require('node:path');
-
+/* kosmos#9269: the fake claude below is a node script (claude-fake.js). The probe starts a .js path through this node
+   (engine/tunnelcommand.js), and Windows counts a .js as runnable by its extension, so every arm runs on every platform. */
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'create-claude-probe-1916-'));
-const BIN = nodePath.join(SANDBOX, 'claude-fake');
+const BIN = nodePath.join(SANDBOX, 'claude-fake.js');
 process.env.AGENT_WORKFORCE_HOME = nodePath.join(SANDBOX, 'home');
 fs.mkdirSync(process.env.AGENT_WORKFORCE_HOME, { recursive: true });
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = BIN;
@@ -26,16 +27,28 @@ const sub = require('./subscription');
 
 // A fake `claude` whose behaviour is set per-test via env, so one script covers
 // success, a real 401 exit, and a hang that prints its 401 before being killed.
-fs.writeFileSync(BIN, `#!/bin/sh
-case "$FAKE_MODE" in
-  ok)   echo ok; exit 0;;
-  dead) echo 'Please run /login · API Error: 401 OAuth access token has expired.' >&2; exit 1;;
-  hang) echo 'API Error: 401 OAuth access token has expired.'; sleep 5; exit 1;;
-  flagcheck) case "$*" in *--strict-mcp-config*) echo ok; exit 0;; *) echo 'MISSING --strict-mcp-config'; exit 1;; esac;;
-  configdir) [ "$CLAUDE_CONFIG_DIR" = "$FAKE_EXPECT_CONFIGDIR" ] && { echo ok; exit 0; } || { echo "WRONG CONFIGDIR: got [$CLAUDE_CONFIG_DIR] want [$FAKE_EXPECT_CONFIGDIR]"; exit 1; };;
-  *)    exit 0;;
-esac
+fs.writeFileSync(BIN, `#!/usr/bin/env node
+'use strict';
+const out = (t) => process.stdout.write(t + '\\n');
+const err = (t) => process.stderr.write(t + '\\n');
+const args = process.argv.slice(2).join(' ');
+switch (process.env.FAKE_MODE) {
+  case 'ok': out('ok'); process.exitCode = 0; break;
+  case 'dead': err('Please run /login · API Error: 401 OAuth access token has expired.'); process.exitCode = 1; break;
+  case 'hang': out('API Error: 401 OAuth access token has expired.'); setTimeout(() => process.exit(1), 5000); break;
+  case 'flagcheck':
+    if (args.includes('--strict-mcp-config')) { out('ok'); process.exitCode = 0; } else { out('MISSING --strict-mcp-config'); process.exitCode = 1; }
+    break;
+  case 'configdir': {
+    const got = process.env.CLAUDE_CONFIG_DIR || '';
+    const want = process.env.FAKE_EXPECT_CONFIGDIR || '';
+    if (got === want) { out('ok'); process.exitCode = 0; } else { out('WRONG CONFIGDIR: got [' + got + '] want [' + want + ']'); process.exitCode = 1; }
+    break;
+  }
+  default: process.exitCode = 0;
+}
 `, { mode: 0o755 });
+fs.chmodSync(BIN, 0o755);   // the umask can take bits writeFileSync's mode asked for
 
 test.after(() => {
   create.setClaudeProbe(null);
@@ -57,10 +70,12 @@ test('#1916 probe: a real non-zero exit printing a 401 is NONE', async () => {
 
 test('#1916 probe: a HUNG probe is killed at the timeout, and its already-printed 401 still reads NONE', async () => {
   /* Proves the timeout + SIGKILL path AND partial-output survival: the fake
-     prints its 401 then sleeps 5s; with a 600ms timeout it is killed, and the
-     captured stdout still classifies as dead rather than being discarded. */
+     prints its 401 then sleeps 5s; with a 2s timeout it is killed, and the
+     captured stdout still classifies as dead rather than being discarded.
+     kosmos#9269: 2s, not 600ms: the fake is a node script now, and node must start and print inside the timeout (a slow
+     Windows start can take more than 600ms). Still below the 4s bound, and the fake exits by itself only at 5s. */
   process.env.FAKE_MODE = 'hang';
-  process.env.AGENT_WORKFORCE_CLAUDE_PROBE_TIMEOUT_MS = '600';
+  process.env.AGENT_WORKFORCE_CLAUDE_PROBE_TIMEOUT_MS = '2000';
   const started = Date.now();
   const state = await create.claudeAccountLive(null);
   const elapsed = Date.now() - started;

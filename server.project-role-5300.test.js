@@ -7,6 +7,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.project-role-5300.test.js
  */
+const SKIP_POSIX_MODES = require('./test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or unwritable with chmod, which Windows does not enforce, so the failing read or write cannot be made there');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,6 +25,7 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: fake tmux's reads, served in process on Windows
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
@@ -145,7 +147,7 @@ test('#5300 review 9: the pane path (no token, as a Mac agent without its token 
   } finally { board.restore(); }
 });
 
-test('#5300 review 13: a write that fails for a reason of the board\'s own is a 500 with a fixed sentence, not a 400 with its details', async () => {
+test('#5300 review 13: a write that fails for a reason of the board\'s own is a 500 with a fixed sentence, not a 400 with its details', { skip: SKIP_POSIX_MODES }, async () => {
   const { board, ada } = twoAgents();
   const dir = path.dirname(projects.file());
   try {
@@ -170,7 +172,13 @@ test('#7429: the answer says when a role reads as review only; a role that also 
     assert.equal(minted.ok, true, 'fixture: no token was minted');
     const r = await asAgent(p.id, minted.token, { role: 'Review only' });
     assert.deepEqual(await r.json(), { ok: true, role: 'Review only', reviewOnly: true });
+    // #9171: a role that names review but is not review only says the member still gets tasks.
     const c = await asAgent(p.id, minted.token, { role: 'builds and reviews' });
-    assert.deepEqual(await c.json(), { ok: true, role: 'builds and reviews' });
+    assert.deepEqual(await c.json(), { ok: true, role: 'builds and reviews', stillAssigned: true });
+    const q = await asAgent(p.id, minted.token, { role: 'QA only on mobile' });
+    assert.deepEqual(await q.json(), { ok: true, role: 'QA only on mobile', stillAssigned: true });
+    // CONTROL: a role that names neither carries no flag.
+    const b = await asAgent(p.id, minted.token, { role: 'Builder' });
+    assert.deepEqual(await b.json(), { ok: true, role: 'Builder' });
   } finally { board.restore(); }
 });

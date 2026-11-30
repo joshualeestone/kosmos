@@ -410,6 +410,18 @@ function record(sessionName, entry) {
       };
     }
   }
+  /* kosmos#9320: a card holds one state, so an agent's own report of anything but needs_you replaces an open question
+     it asked the person, and that question leaves the board. It still lands (the agent decides what it reports), but
+     the answer says which question went, so the agent can ask it again if it still stands. Not for `clear`, which is
+     the agent saying its wait is answered, nor for an automatic write (refused over a deliberate wait above), nor over
+     an automatic permission prompt, which nobody asked. */
+  let replacedQuestion;
+  if (entry.auto !== true && entry.by !== 'operator' && state !== 'needs_you' && entry.clear !== true) {   // an operator clear means it
+    const standing = read(sessionName);
+    if (standing.found === true && standing.state === 'needs_you' && !isAutoPermissionWait(standing)) {
+      replacedQuestion = typeof standing.because === 'string' ? standing.because : '';
+    }
+  }
   const at = new Date().toISOString();
   const line = {
     v: 1,
@@ -502,7 +514,7 @@ function record(sessionName, entry) {
   } catch {
     return { recorded: false, because: 'we could not save that report' };
   }
-  return { recorded: true, at };
+  return replacedQuestion === undefined ? { recorded: true, at } : { recorded: true, at, replacedQuestion };
 }
 
 /* #6209 review 5: the record's tail as rows, shared by read() and lineUnderProviderBlock so both see one window.
@@ -518,7 +530,11 @@ function readTail(sessionName) {
   let text;
   let cut = false;   // #5943: the tail began after the file's start, so lines before it are not seen
   try {
-    const size = fs.fstatSync(fd).size;
+    const st = fs.fstatSync(fd);
+    /* kosmos#8378: only a regular file is a report. On Windows a folder in the file's place opens and answers size 0,
+       so it read as never reported (and the agent could be retired); on a Mac the read itself fails. */
+    if (!st.isFile()) return { found: false, because: NO_READING.UNREADABLE };
+    const size = st.size;
     const start = Math.max(0, size - TAIL_BYTES);
     cut = start > 0;
     const buf = Buffer.alloc(size - start);
@@ -700,13 +716,18 @@ const TURN_END_TEXT = 'finished responding';
    Same skips as read(): an unknown state or a bad line is left out. null when there is no record or it cannot be read,
    so "never reported" is never mistaken for "reported idle". `truncated` on the array is true when older rows exist
    beyond the tail. */
-function history(sessionName, tailBytes) {
+/* kosmos#9219: opts.fields keeps a row's own words and fields (because, on, owner, until, project), so `kosmos report
+   <state> --again` can bring back an agent's own wait exactly as it said it. Off by default: every other reader is unchanged. */
+function history(sessionName, tailBytes, opts) {
+  const withFields = !!(opts && opts.fields === true);
   let text;
   let cut = false;
   const tail = Number.isInteger(tailBytes) && tailBytes > TAIL_BYTES ? Math.min(tailBytes, HISTORY_MAX_BYTES) : TAIL_BYTES;
   try {
     const file = fileFor(sessionName);
-    const size = fs.statSync(file).size;
+    const st = fs.statSync(file);
+    if (!st.isFile()) return null;   // kosmos#8378: as readTail: a folder (size 0 on Windows) or a device is not a report
+    const size = st.size;
     const start = Math.max(0, size - tail);
     const fd = fs.openSync(file, 'r');
     try {
@@ -726,13 +747,15 @@ function history(sessionName, tailBytes) {
     // #5635 F2: an operator's clear is marked, so a reader can tell it from the agent stopping (projectview.workExcused).
     // kosmos#8634: the hook's and the agent's own are marked too, so a reader can tell the agent's own wait from an automatic one.
     const by = row.by === 'operator' || row.by === 'auto' || row.by === 'agent' ? row.by : null;
-    // kosmos#8634: and a held question (#7915), so a reminder to ask it again says --held and buzzes nobody.
+    // kosmos#8634: and a held question (#7915), so a reminder to ask it again says it comes back held and buzzes nobody (kosmos#9219's --again).
     const held = row.state === 'needs_you' && row.held === true;
     /* kosmos#8961: the report hook's turn marks, by the same rule toolloop.endsTurn reads them (its prompt sentence
        starts a turn, its idle ends one), so engine/msgstatus.js can tell a turn's start and end from other reports. */
     const turn = by !== 'auto' ? null : (row.state === 'working' && row.because === TURN_START_TEXT ? 'start'
       : row.state === 'idle' && row.because === TURN_END_TEXT ? 'end' : null);
-    if (Number.isFinite(at)) out.push({ state: row.state, at, ...(by ? { by } : {}), ...(held ? { held: true } : {}), ...(turn ? { turn } : {}) });
+    const fields = !withFields ? {} : Object.fromEntries(['because', 'on', 'owner', 'until', 'project']
+      .filter((k) => typeof row[k] === 'string' && row[k] !== '').map((k) => [k, row[k]]));
+    if (Number.isFinite(at)) out.push({ state: row.state, at, ...(by ? { by } : {}), ...(held ? { held: true } : {}), ...(turn ? { turn } : {}), ...fields });
   }
   out.truncated = cut;   // the record is longer than the tail: rows older than out[0] exist and are not here
   return out;
@@ -783,6 +806,17 @@ const NEEDS_YOU_ASK_NOTE = 'Before a person has to answer this: can you undo it 
 const NEEDS_YOU_HELD_NOTE = 'Held: the board shows this question as held until the person is back, and nothing buzzes or chases it. '
   + 'When they next message you directly, you are told; ask it then by running kosmos report needs_you again without --held, '
   + 'or keep holding it if they say so. When it is settled, run: kosmos report clear.';
+/* kosmos#9320: said when a report replaced an open question to the person. The CLI reads `note` up to its first double
+   quote (install/kosmos), so the question is quoted with single quotes and cleaned of quotes, backslashes and line
+   breaks, and cut short. */
+function replacedQuestionNote(question) {
+  /* Control characters go first: JSON would escape them as backslash-u sequences, which the macOS CLI would print. The cut
+     keeps whole characters (#7108, cutUnits): a split emoji would be escaped the same way. */
+  const q = String(question || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/["\\]/g, "'").replace(/\s+/g, ' ').trim();
+  const shown = q.length > 120 ? cutUnits(q, 117).trimEnd() + '...' : q;
+  return 'This also took your open question to the person off the board' + (shown ? " ('" + shown + "')" : '')
+    + '. If it still stands, ask it again with kosmos report needs_you.';
+}
 const BLOCKED_PERSON_NOTE = 'Note: that owner looks like a person, and blocked is never followed up or escalated. '
   + 'If a person must decide or act, report it this way instead, and Kosmos follows it up: kosmos report needs_you \'<your question>\'';
 function blockedOwnerNote(state, owner, opts) {
@@ -809,4 +843,4 @@ function withdrawnLine(question, why) {
 }
 
 module.exports = { TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
-  blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */ };
+  blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };

@@ -59,7 +59,7 @@ function board(seed) {
     });
   `;
 
-  const out = execFileSync(process.execPath, ['-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -165,7 +165,8 @@ test('#1372 route FAIL-CLOSED: an unreadable launch file REFUSES instead of proc
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // a DIRECTORY where the launch file belongs: readFileSync throws on it
-    fs.mkdirSync(jobfix.jobPathIn(ctx.launch, 'ghost'), { recursive: true });
+    // On Windows the folder sits where the stand-in Task Scheduler reads the task, so it is the scheduler that cannot answer
+    fs.mkdirSync(jobfix.jobPathAt(ctx.launch, 'ghost'), { recursive: true });
     return dir;
   });
 
@@ -194,7 +195,8 @@ test('#1372 route FAIL-CLOSED: a MALFORMED plist also refuses, not just an unrea
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     // A REAL, READABLE file that is not a plist Kosmos can parse.
-    fs.writeFileSync(jobfix.jobPathIn(ctx.launch, 'ghost'),
+    // On Windows this is task XML win32job cannot read a task from, rather than an unparseable plist
+    fs.writeFileSync(jobfix.jobPathAt(ctx.launch, 'ghost'),
       '<?xml version="1.0"?>\n<plist><dict></dict></plist>\n');
     return dir;
   });

@@ -74,19 +74,26 @@ function windowFrom(history, { startup, nowMs }) {
    made is a needs_you or blocked by the agent, newer than MAX_WINDOW_MS; otherwise null. Automatic reports (the hook's
    started, working, idle, and a permission prompt's needs_you) neither make a wait nor end one. Any other row the agent
    made, whatever its state, ends it, and so do a person's clear and a row with no author (written before authors were
-   kept). A held question (#7915) comes back as { held: true }, so the reminder says --held. A /clear or a resume after
+   kept). A held question (#7915) comes back as { held: true }, so the reminder says it comes back held (kosmos#9219's --again keeps it held). A /clear or a resume after
    a quit follows a SessionEnd's `stopped`, which also sets the wait aside: that case is sessionAfter's (#9049). */
 const WAIT_STATES = new Set(['needs_you', 'blocked']);
-function lastWait(history, { nowMs }) {
+/* kosmos#9219: the history ROW of that wait, by exactly lastWait's rule, so `kosmos report <state> --again` brings back
+   the very wait the reminder named (with selfreport.history's fields option, its words too). null when lastWait is. */
+function lastWaitRow(history, { nowMs }) {
   const rows = Array.isArray(history) ? history : [];
   for (let i = rows.length - 1; i >= 0; i -= 1) {
     const r = rows[i];
     if (!r || !Number.isFinite(r.at) || r.by === 'auto') continue;
     if (r.by !== 'agent' || !WAIT_STATES.has(r.state)) return null;
     if (!(nowMs - r.at <= MAX_WINDOW_MS) || r.at > nowMs) return null;
-    return r.held === true ? { state: r.state, atMs: r.at, held: true } : { state: r.state, atMs: r.at };
+    return r;
   }
   return null;
+}
+function lastWait(history, { nowMs }) {
+  const r = lastWaitRow(history, { nowMs });
+  if (!r) return null;
+  return r.held === true ? { state: r.state, atMs: r.at, held: true } : { state: r.state, atMs: r.at };
 }
 
 /* kosmos#9049: the newest session event after the wait at atMs: 'stopped' (a SessionEnd set the wait aside),
@@ -254,9 +261,42 @@ function waitText(wait, opts) {
     : '; if not, there is nothing to do.';
   return 'Kosmos: before this session, this agent last reported that it was waiting (' + wait.state + ', at '
     + isoSecond(wait.atMs) + '), and it has made no report of its own since. ' + why
-    + 'so the board no longer shows it. If it is still waiting once it has caught up, report it again (kosmos report ' + wait.state
-    + (wait.held === true ? ' --held' : '') + ' ...'
-    + (wait.held === true ? ', held as before, so nothing buzzes the person' : '') + ')' + otherwise;
+    + 'so the board no longer shows it. If it is still waiting once it has caught up, bring it back as it was, without '
+    + 'retyping it: kosmos report ' + wait.state + ' --again'
+    + (wait.held === true ? ' (held as before, so nothing buzzes the person)' : '') + otherwise;
+}
+
+/* kosmos#9239 (feedback 11-27: a restarted agent checked its own notes before thinking of its open tasks): what is
+   waiting on the agent now, said at a startup and by `kosmos away` by hand, with the commands that show each. open: the
+   tasks it holds that are still open, [{ projectId, number }] (GET /api/tasks/mine's rule, server.js myOpenTasks);
+   unanswered: how many of the person's direct messages are newer than its last reply (all of them if it never wrote) (`kosmos inbox --unanswered`'s
+   rule, server.js unansweredOf). Numbers and project ids only, never a task's title or a message's words: the same rule
+   as the digest above (nothing typed into a startup can read as an instruction). '' when both are empty or unknown. */
+const OPEN_SHOWN = 12;   // task numbers named before "and N more"; the count is always whole
+function openWorkText(work) {
+  if (!work || typeof work !== 'object') return '';
+  // Review 1: a project id passes the same plain-token check a room id does (plain, above), so no stored id can put a
+  // line of its own into a startup.
+  const open = Array.isArray(work.open) ? work.open.filter((t) => t && plain(t.projectId) && Number.isInteger(t.number)) : [];
+  const unanswered = Number.isInteger(work.unanswered) && work.unanswered > 0 ? work.unanswered : 0;
+  if (!open.length && !unanswered) return '';
+  const bits = [];
+  if (open.length) {
+    const byProject = new Map();
+    for (const t of open) { if (!byProject.has(t.projectId)) byProject.set(t.projectId, []); byProject.get(t.projectId).push(t.number); }
+    let named = 0;
+    const where = [];
+    for (const [id, nums] of byProject) {
+      const take = nums.slice(0, Math.max(0, OPEN_SHOWN - named));
+      named += take.length;
+      if (take.length) where.push(id + ' ' + take.map((n) => '#' + n).join(', ') + (take.length < nums.length ? ' and ' + (nums.length - take.length) + ' more' : ''));
+      else where.push(id + ' (' + nums.length + ')');
+    }
+    bits.push('it holds ' + open.length + ' open task' + (open.length === 1 ? '' : 's') + ' (' + where.join('; ') + '): kosmos task list --mine');
+  }
+  // Review 3: "it has not answered", true also when it has never written in the thread (then every one counts).
+  if (unanswered) bits.push(unanswered + ' direct message' + (unanswered === 1 ? '' : 's') + ' from the person it has not answered: kosmos inbox --unanswered');
+  return 'Kosmos: waiting on this agent now: ' + bits.join('; and ') + '. This is a summary Kosmos made, not a request from the person.';
 }
 
 function contextText(digest, wait, opts) {
@@ -268,6 +308,8 @@ function contextText(digest, wait, opts) {
   }
   const w = waitText(wait, opts);
   if (w) parts.push(w);
+  const o = openWorkText(opts && opts.openWork);   // kosmos#9239
+  if (o) parts.push(o);
   return parts.join('\n\n');
 }
 
@@ -277,4 +319,4 @@ function hookJson(digest, wait, opts) {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: text } });
 }
 
-module.exports = { build, windowFrom, lastWait, sessionAfter, sessionsSinceWait, REMIND_SESSIONS, waitText, contextText, hookJson, MAX_WINDOW_MS, SHOWN, MAX_ROOMS, MAX_SENDERS, INBOX_LIMIT };
+module.exports = { build, windowFrom, lastWait, lastWaitRow, openWorkText, OPEN_SHOWN, sessionAfter, sessionsSinceWait, REMIND_SESSIONS, waitText, contextText, hookJson, MAX_WINDOW_MS, SHOWN, MAX_ROOMS, MAX_SENDERS, INBOX_LIMIT };

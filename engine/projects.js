@@ -515,18 +515,24 @@ function canonicalPath(p) {
 }
 
 /**
- * Is `folder` the system temp directory or inside it? Compared on canonical
- * paths and on a PATH BOUNDARY, so `/var/folders/…/T` does not match a sibling
- * `…/Tea`, and a folder symlinked into temp is caught by its resolved target.
- * `os.tmpdir()` plus `/tmp` cover the roots a fixture or sandbox actually uses.
+ * Is `folder` the system temp directory or inside it? Compared on a PATH
+ * BOUNDARY, so `/var/folders/…/T` does not match a sibling `…/Tea`, and a folder
+ * symlinked into temp is caught by its resolved target. The roots are
+ * `os.tmpdir()`, plus `/tmp` off Windows, each in its given and its canonical
+ * spelling; on Windows the comparison is case-blind (kosmos#9267).
  */
 function isUnderTmpDir(folder) {
-  const target = canonicalPath(folder);
+  // kosmos#9267: case-blind on Windows, as its file system is (a folder typed in lower case that does not exist yet).
+  const fold = (p) => (p && process.platform === 'win32' ? p.toLowerCase() : p);
+  const target = fold(canonicalPath(folder));
   if (!target) return false;
-  const roots = new Set([os.tmpdir(), '/tmp'].map(canonicalPath).filter(Boolean));
+  /* kosmos#9267: each root in its given spelling too (a folder not yet made cannot be resolved, and Windows can give
+     TEMP as an 8.3 name). /tmp only off Windows: there it resolves to C:\tmp, a person's own folder Windows never clears. */
+  const bases = process.platform === 'win32' ? [os.tmpdir()] : [os.tmpdir(), '/tmp'];
+  const roots = new Set(bases.flatMap((r) => [path.resolve(r), canonicalPath(r)]).filter(Boolean).map(fold));
   for (const root of roots) {
     if (target === root) return true;
-    const withSep = root.endsWith('/') ? root : root + '/';
+    const withSep = root.endsWith(path.sep) ? root : root + path.sep;   // kosmos#9267: a backslash on Windows
     if (target.startsWith(withSep)) return true;
   }
   return false;
@@ -710,6 +716,12 @@ function reviewOnlyHere(p, key) {
   if (r === null) return false;
   const words = r.trim().replace(/[.!]+$/, '').replace(/-/g, ' ').replace(/\s+/g, ' ').trim();
   return REVIEW_ONLY.test(words);
+}
+/* #9171: does a role NAME review or QA at all? With reviewOnlyHere false, such a role ("QA only on mobile", "reviews
+   the builders' work") keeps the member in the Assigner's hand-outs, and `kosmos project role` says so. */
+const NAMES_REVIEW = /\b(?:review\w*|qa)\b/i;
+function mentionsReview(role) {
+  return typeof role === 'string' && NAMES_REVIEW.test(role);
 }
 
 /* #4557: the profile's reportsTo, read like profileRole (the profile is a bag; an absent key means none). */
@@ -4061,7 +4073,22 @@ function blockBody(projects, sessionName) {
       if (T.isOnHold(t) && t.onHoldForPerson === true) return ' [on hold' + waits + ', waiting on your person: do not start it until they answer and it is taken off hold. When you ask them, name task ' + Number(t.number) + ', so Kosmos shows them you asked]';
       return ' [on hold' + waits + ': do not start it until it is taken off hold]';
     };
-    return [head, ...mine.map((t) => `  - task ${Number(t.number)} of ${oneLine(p.name)}: ${oneLine(require('./tasks').forAgent(t))}${held(t)}`)].join('\n');
+    /* kosmos#9176: a task marked built by the person (builtFreesAll) or by this agent (builtWho) is listed with a mark.
+       Another holder's mark alone leaves it unmarked. A hold or a paused project is named first (held, as #5864). */
+    // kosmos#9177: the shared rule (tasks.builtFor), the one the Assigner reads.
+    const built = (t) => (typeof t.builtAt === 'string' && t.builtAt && require('./tasks').builtFor(t, sessionName)
+      ? (p.id ? ` [built: done and waiting; \`${cliShown} task show ${oneLine(String(p.id))} ${Number(t.number)}\` has the rest]` : ' [built: done and waiting]') : '');
+    /* kosmos#9179: a task's own words cannot pass for a mark of the board's: a title that uses a mark word at all is
+       printed quoted, said to be the task's own words, so its words never end the line in a forged mark (the rule, its
+       folding and its stated residual are in engine/markwords.js, which the task list is meant to share, #9188). A
+       webhook task is already quoted by forAgent (#1307), so it is not quoted twice. */
+    const words = (t) => {
+      const w = oneLine(require('./tasks').forAgent(t));
+      if (t && t.addedVia === 'webhook') return w;
+      const mw = require('./markwords');
+      return mw.usesMarkWord(w) ? mw.quoteOwnWords(w) : w;
+    };
+    return [head, ...mine.map((t) => `  - task ${Number(t.number)} of ${oneLine(p.name)}: ${words(t)}${held(t) || built(t)}`)].join('\n');
   });
   const rules = blockRules(sessionName, cliShown);
   return [
@@ -4128,12 +4155,24 @@ function blockRules(sessionName, cliShown) {
       /* kosmos#8395: an answer suggested beside the question lets the person answer in a word. */
       'If you know the answer you would give, add it: `--suggest "<your answer>"`. It shows beside your question, so they',
       'can answer in a word.',
-      /* kosmos#9096 item 3 (an agent's feedback, 11-25): a delivery test or a "thanks, nothing needed" note arrived with
-         the usual answer command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
+      /* kosmos#9096 item 3 (an agent's feedback, 11-25): a "thanks, nothing needed" note arrived with the usual answer
+         command, which costs a round trip. --no-reply exists on both (#2908, #7893) and is never
          inferred from the words, so the sender is taught it where it writes the closing note. */
-      'When a post or message only closes a thread or tests delivery (thanks, nothing needed), put --no-reply first:',
+      'When a post or message only closes a thread (thanks, nothing needed), put --no-reply first:',
       `\`${cliShown} post --no-reply <project-id> ...\` or \`${cliShown} msg --no-reply <agent> ...\`. It arrives marked no reply`,
       'requested: it still reaches whoever it names, but nobody is asked to answer it, so name only who must see it.',
+      /* kosmos#9240: delivery-check probes, even marked, still landed in the receiver's pane and cost it a turn (this
+         rule above used to name a delivery test too). The receipt already exists (msg --status, #8961), so the check
+         sends nothing, and a not-read-yet answer is no reason to send again. --status reads direct messages only; a room
+         post's own command already says whom it woke or reached (install/kosmos, the "Posted to" lines).
+         kosmos#9243: "Kosmos cannot tell" (msgstatus's own answer) is no reason either; with nothing to send yet, agent
+         list shows each agent's state; a post that did not reach everyone says what happened (could not post, or still delivering). */
+      'Do not send a test message to see if your direct messages reach someone: send the real one, then run',
+      `\`${cliShown} msg --status <id>\` with the id your send printed. It says whether it reached them and, when Kosmos`,
+      'can tell, whether they read or answered it; that they have not read it yet, may read it later, or that Kosmos',
+      'cannot tell, is no reason to send it again. With nothing real to send yet, there is no test message to send:',
+      `\`${cliShown} agent list\` shows each agent's state now. A room post needs no test either: the post command says`,
+      'whom it reached, or what happened to it.',
       /* #5300: every member showed its agent's one role (five Project Managers on one project). */
       '',
       `Say in a few words what you do on each project, so \`${cliShown} project show <project-id>\` lists it beside you:`,
@@ -4149,8 +4188,8 @@ function blockRules(sessionName, cliShown) {
    listed? `oldText` and `newText` are the file before and after the write. Only added rules count: a rule taken out
    needs no re-read, except a project's test-project line (kosmos#8236), whose removal lifts a limit. False when there was no block (joining is announced by its own line, membershipLine) or none is
    left (nothing to read). A task arriving or closing is not a change here (the agent's own task close changes those
-   lines). A pause or hold set or lifted on the screen is: the room is not told of a screen pause, so the re-read is how
-   a running agent learns it. The tasks rules count only when the old block listed a task in today's spelling
+   lines). A pause or hold set or lifted is (on the screen, or by an agent; every form held() prints, kosmos#9187): the
+   room is not told of a screen pause, so the re-read is how a running agent learns it. The tasks rules count only when the old block listed a task in today's spelling
    (`task <n> of`, #779): a first task is announced where it is assigned. */
 function rulesChangedIn(oldText, newText, sessionName) {
   if (!sessionName) return false;
@@ -4200,7 +4239,10 @@ function holdsOf(block) {
   for (const line of String(block).split('\n')) {
     const task = /^ {2}- (task \d+ of .*?): /.exec(line);
     if (!task) continue;
-    const m = / \[on hold: [^\]]*\]$/.exec(line);
+    /* kosmos#9187: every hold mark held() prints, not only the plain one: "[on hold: ...]", "[on hold until <what it
+       waits for>: ...]" (#7180) and "[on hold, waiting on your person: ...]" (#7788). Matching only the first meant a
+       hold that waits, or one that waits on the person, set or lifted on a task an agent holds owed it no re-read. */
+    const m = / \[on hold(?:[:,]| until )[^\]]*\]$/.exec(line);
     out.set(task[1], [...(out.get(task[1]) || []), m ? m[0] : ''].sort());
   }
   return out;
@@ -4557,7 +4599,7 @@ module.exports = { heldOwnQuestion /* #7916 */, exactPathStat, windowsProjectFol
   offWriteIsQuiet, WROTE_WHY,
   joinTaskClaims, swarmOffIn, swarmOffSet, isPaused, isTestOnly, isStarter, isStarterGoal, STARTER_PROJECT_LINE, isSwarmOff, setSwarmOn, SWARM_OFF_SENTENCE, memberValve, processMemberChanges, ageMemberChangesForTests, MEMBERS_PER_HOUR, toldOverride, tellWriteBecause,
   FILE, FOLDER, TOLD, BLOCK_START, BLOCK_END, YOU_START, YOU_END, REPORTS_START, REPORTS_END, CONNECTIONS_START, CONNECTIONS_END, DMFILES_START, DMFILES_END, DMFILES_TOP_START, DMFILES_TOP_END, SWARM_START, SWARM_END, POLICY_START, POLICY_END, DOCTRINE_START, DOCTRINE_END, COMMUNITY_START, COMMUNITY_END, LANGUAGE_START, LANGUAGE_END, TEAM_START, TEAM_END, CARRIED_NOTES_START, CARRIED_NOTES_END, teamBlockState, ALL_MARKERS, neutralise,
-  file, readAll, writeAll, idFor, folderState, describe, needsYouReason, needsYouReasonPastUsage, dismissNeeds, NEEDS_REASONS, andList, setRoleHere, ROLE_HERE_MAX, roleHereOf, reviewOnlyHere,
+  file, readAll, writeAll, idFor, folderState, describe, needsYouReason, needsYouReasonPastUsage, dismissNeeds, NEEDS_REASONS, andList, setRoleHere, ROLE_HERE_MAX, roleHereOf, reviewOnlyHere, mentionsReview,
   list, get, projectsFor, namesFor, create, edit, moveFolder, renameFolderToName, folderRenameTarget, rename, addAgent, removeAgent, remove, mutate,
   WELCOME_NAME, WELCOME_DESCRIPTION, WELCOME_ROOM_NOTE, welcomeSeeded, markWelcomeSeeded, seedWelcomeHome, homeForFirstAgent,
   BRIEF_STUB_FILENAME, BRIEF_GOAL_PLACEHOLDER, briefStubContent, seedBriefStub, briefIsPending, BRIEF_PENDING_NOTE, BRIEF_PENDING_NOTES_BEFORE_AUDIENCE,

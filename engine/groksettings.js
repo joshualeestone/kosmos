@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * Prepare a Grok agent's report hooks, at birth (#3391) and before every launch (#7976): the lifecycle hooks that
- * make the agent self-report to the board with NO pane scraping. This is the Grok
+ * Prepare a Grok agent's report hooks, at birth (#3391) and before every launch (#7976; on Windows at each
+ * supervisor start, kosmos#8348): the lifecycle hooks that make the agent self-report to the board with NO pane scraping. This is the Grok
  * analog of engine/geminisettings.js, with two grok-specific simplifications
  * measured against grok 1.0.41 on 2026-09-23:
  *
@@ -51,8 +51,10 @@ const HOOK_EVENTS = Object.freeze([
    grok 1.0.41 (card comment 6222103286, and the anchored form in review 1): the matcher is a regex over the tool name;
    anchored, it fires for write and search_replace and not for read_file (a "" matcher fires for read_file, the
    control). Anchored, so a tool whose name merely contains these does not start the bridge.
-   NOT on win32 (review 1): the payload of a Windows grok was never measured, so the Windows form of the file carries
-   the lifecycle hooks only, as before. */
+   kosmos#8348: on win32 too, in the same unquoted `<node> <bridge>` form the lifecycle hooks already run there (#4010,
+   measured under Git Bash, powershell.exe and cmd). The bridge's Windows arm (keepRequestFor) resolves a Windows path and
+   refuses a UNC or device one. Not measured on a REAL Windows grok: its payload, and what it does with a tool hook that
+   fails to start. kosmos#8348 names that check. */
 const TOOL_EVENT = 'PreToolUse';
 const TOOL_MATCHER = '^(search_replace|write)$';
 /* The dedup key: any command containing this stem is "ours". Same doctrine as
@@ -114,12 +116,12 @@ function definitionFor(bridgePath, opts, matcher) {
 
 /* The full desired content of our hook file: the top-level `hooks` object grok reads
    from a `$GROK_HOME/hooks/*.json` file, with every event in HOOK_EVENTS wired to the
-   bridge, and (#5812, not on win32) the PreToolUse tool hook. This fully defines our file (no merge), so equality against it is the
+   bridge, and (#5812; kosmos#8348 on win32 too) the PreToolUse tool hook. This fully defines our file (no merge), so equality against it is the
    idempotence test. Exported for the test. */
 function desiredContent(bridgePath, opts) {
   const hooks = {};
   for (const event of HOOK_EVENTS) hooks[event] = [definitionFor(bridgePath, opts)];
-  if (((opts && opts.platform) || process.platform) !== 'win32') hooks[TOOL_EVENT] = [definitionFor(bridgePath, opts, TOOL_MATCHER)];
+  hooks[TOOL_EVENT] = [definitionFor(bridgePath, opts, TOOL_MATCHER)];
   return { hooks };
 }
 
@@ -130,9 +132,9 @@ function entryIsOurs(entry) {
 
 /**
  * Ensure our grok report-hook file at hookFilePath wires every lifecycle event to
- * the bridge, and (#5812, not on win32) the PreToolUse tool hook. Idempotent by content (we own the file). Returns { prepared:true,
+ * the bridge, and (#5812; kosmos#8348 on win32 too) the PreToolUse tool hook. Idempotent by content (we own the file). Returns { prepared:true,
  * changed } or { prepared:false, because } in a sentence -- never throws for an
- * expected shape, because both callers (create.js, the supervisor) fail soft: a hook file it
+ * expected shape, because every caller (create.js, the supervisor, and on Windows win32keyed.turnEnv) fails soft: a hook file it
  * could not prepare costs the agent a self-report, not its existence, which is the
  * pre-#3391 world, not a corruption.
  * `opts` ({ platform, node }) picks the command form, see commandFor; both default

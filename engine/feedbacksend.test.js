@@ -108,8 +108,11 @@ test('scrub covers an exotic own-home (custom $HOME) with a boundary - the fallb
   // arm, so the own-home fallback (the sole de-identifier for an exotic home
   // like /var/root or a custom $HOME) is otherwise never executed. Force it:
   // node's os.homedir() honors $HOME on POSIX.
+  // kosmos#8378: and USERPROFILE beside it, which is what os.homedir() reads on Windows (HOME is not asked there).
   const orig = process.env.HOME;
+  const origProfile = process.env.USERPROFILE;
   process.env.HOME = '/opt/exotic-home';
+  process.env.USERPROFILE = '/opt/exotic-home';
   try {
     assert.equal(feedbacksend.scrub('/opt/exotic-home/work/x'), '~/work/x');
     // A home that PREFIXES another dir must NOT be half-rewritten (the bounded
@@ -118,6 +121,7 @@ test('scrub covers an exotic own-home (custom $HOME) with a boundary - the fallb
     assert.equal(feedbacksend.scrub('at /opt/exotic-home end'), 'at ~ end');
   } finally {
     if (orig === undefined) delete process.env.HOME; else process.env.HOME = orig;
+    if (origProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = origProfile;
   }
 });
 
@@ -884,7 +888,7 @@ test('#5294 review 2: a retry under a minute after a FAILED send is "soon", and 
   assert.equal(calls, 2);
 });
 
-test('#5294 review 2: a data root under the temp directory counts as a test, even without the runner', () => {
+test('#5294 review 2: a data root under the temp directory counts as a test, even without the runner', { skip: require('../test-support/skip-on-win32').skipOnWin32('it checks the fixed POSIX temp roots (/tmp, /var/folders); feedbacksend.sandboxed() has none on Windows by design, never os.tmpdir() (#5294 review 3), so only the runner signal applies there') }, () => {
   // This file's data root is a mkdtemp sandbox, like every fixture's. With the runner signal removed, the temp-folder
   // rule alone must still say sandboxed, so a CLI test file run directly cannot reach installkosmos.com.
   const prev = process.env.NODE_TEST_CONTEXT;
@@ -1038,6 +1042,24 @@ test('#5317 review 3: a re-send still in flight is not sent again by the next da
   assert.deepEqual(sent, ['2026-11-01', '2026-11-01', '2026-11-02'], 'the changed day went out twice in one tick');
 });
 
+/* kosmos#9269: the mark's folder is made unwritable with chmod 0500 on the Mac and Linux. Windows does not enforce
+   chmod, so there the call the chmod makes fail, writeSecret's fs.openSync of its temp beside the mark (securewrite
+   reaches fs through the module object at call time; the mark is saved atomic-only, so there is no other way in), is
+   made to fail instead with the code the chmod gives it (EACCES), for a file created in that folder only. The arm
+   asserts the same outcome either way. KOSMOS_TEST_CHMOD_STUB=1 takes the Windows path on any platform, so it can be
+   run (and broken) on the Mac. */
+const UNSAVED_MARK_VIA_STUB = process.platform === 'win32' || process.env.KOSMOS_TEST_CHMOD_STUB === '1';
+function unwritableFolder(dir) {
+  if (!UNSAVED_MARK_VIA_STUB) { fs.chmodSync(dir, 0o500); return () => fs.chmodSync(dir, 0o700); }
+  const locked = nodePath.resolve(dir);
+  const orig = fs.openSync;
+  const creates = (flags) => (typeof flags === 'string' ? /[wa]/.test(flags) : typeof flags === 'number' && (flags & fs.constants.O_CREAT) !== 0);
+  fs.openSync = function openSync(p, flags) {
+    if (creates(flags) && nodePath.dirname(nodePath.resolve(String(p))) === locked) throw Object.assign(new Error('EACCES: permission denied, open (a stand-in for chmod 0500, kosmos#9269)'), { code: 'EACCES' });
+    return orig.apply(this, arguments);
+  };
+  return () => { fs.openSync = orig; };
+}
 test('#5317 review 3: when the new day\'s mark cannot be saved, the day before is NOT posted (no flood)', async () => {
   feedbacksend.setOn(true);
   const sent = [];
@@ -1049,9 +1071,9 @@ test('#5317 review 3: when the new day\'s mark cannot be saved, the day before i
   feedback.write('the second report', { date: '2026-11-05', from: 'mara' });
   feedback.write('the new day', { date: '2026-11-06', from: 'leo' });
   const file = feedbacksend.FILE;
-  fs.chmodSync(nodePath.dirname(file), 0o500);
+  const unlock = unwritableFolder(nodePath.dirname(file));
   try {
     for (const h of ['00:10', '00:20', '00:30']) await feedbacksend.sendNow('2026-11-06', at('2026-11-06T' + h + ':00'));
-  } finally { fs.chmodSync(nodePath.dirname(file), 0o700); }
+  } finally { unlock(); }
   assert.deepEqual(sent, ['2026-11-05'], 'an unsaved mark still posted the day before');
 });

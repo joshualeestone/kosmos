@@ -2055,14 +2055,17 @@ function runCompanyOpener(url) {
   /* kosmos#5889: on macOS and Linux the opener gets only what a desktop needs (engine/childenv.js), never the board's
      whole environment (its tokens among it), since the child can be a browser that runs for a long time. On Linux
      with nothing that can show a page (childenv.hasDesktop) it is not started, and the answer is "use the link" at
-     once. kosmos#5895: Windows gets its own measured list (childenv.winOpenerEnv, case-insensitive): rundll32
-     hands the URL to a program that inherits rundll32's environment, and that list is what it needs. Two callers:
+     once. kosmos#5895: rundll32 hands the URL to a program that inherits rundll32's environment, so Windows gets the
+     person's own environment from the registry (childenv.winPersonEnv, kosmos#8369), or the measured list
+     (childenv.winOpenerEnv, case-insensitive) when that cannot be read. Two callers:
      companyOpen (the company sign-in) and vouchTick (connecting this computer's browser), whose existing "could not
      open the browser" branch is what a Linux board with no display now reaches at once. */
   const src = companyOpenSourceForTests || { platform: process.platform, env: process.env };
   if (src.platform === 'linux' && !childenv.hasDesktop(src.env)) return Promise.resolve(false);
-  const env = src.platform === 'win32' ? childenv.winOpenerEnv(src.env) : childenv.openerEnv(src.env);
-  return new Promise((resolve) => {
+  // kosmos#8369: on Windows the person's own environment, from the registry (the list if it cannot be read), read
+  // without blocking the board (winPersonEnvAsync caches it).
+  const ready = src.platform === 'win32' ? childenv.winPersonEnvAsync(src.env) : Promise.resolve(childenv.openerEnv(src.env));
+  return ready.then((env) => new Promise((resolve) => {
     const [cmd, args] = companyOpenCommand(url);
     let done = false;
     const end = (ok) => { if (!done) { done = true; clearTimeout(t); resolve(ok); } };
@@ -2071,17 +2074,25 @@ function runCompanyOpener(url) {
     try { ch = spawn(cmd, args, { stdio: 'ignore', env }); } catch { end(false); return; }
     ch.on('error', () => end(false));
     ch.on('exit', (code) => end(code === 0));
-  });
+  }));
 }
 let companyOpenedAt = 0;
+let companyOpenInFlight = false;   // kosmos#8369
 async function companyOpen() {
   const c = companySetup;
   // Review 2: the setup's own expiry rule (the grace before approval), as status uses.
   if (!c || !c.url || companyExpired(c)) return { ok: false, because: 'that company sign-in has expired; start again' };
   // Review 2: a page cannot open a tab a second at a time; the link is there for another.
   if (Date.now() - companyOpenedAt < 3000) return { ok: false, because: 'your company\'s sign-in was just opened; use the link below' };
+  // kosmos#8369: an open still running (reading the Windows environment can take seconds) refuses a second one too.
+  if (companyOpenInFlight) return { ok: false, because: 'your company\'s sign-in was just opened; use the link below' };
   companyOpenedAt = Date.now();
-  return (await runCompanyOpener(c.url)) ? { ok: true, because: null }
+  companyOpenInFlight = true;
+  let opened = false;
+  try { opened = await runCompanyOpener(c.url); } finally { companyOpenInFlight = false; }
+  // Stamped again once a page opened, so a slow opener cannot shorten the window in which a second open is refused.
+  if (opened) companyOpenedAt = Date.now();
+  return opened ? { ok: true, because: null }
     : { ok: false, because: 'Kosmos could not open your browser; use the link below' };
 }
 
@@ -4539,7 +4550,7 @@ module.exports = {
   standingQuietForTests: () => !standingRefreshInFlight && !flipPending,   // kosmos#4743: tests wait on it
   standingOutForTests: () => standingRefreshInFlight,   // kosmos#4743: a test waits out a refresh another left
   bumpSelfEpochForTests: () => { selfEpoch += 1; },
-  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
+  resetForTests: () => { acceptedKey = null; lastOffered = null; tlsPinCache.clear(); tlsPinInFlight.clear(); tlsPinWarmQuiet.clear(); tlsPinSaidAt.clear(); vouchAllowingId = ''; notMeDuringVouch.clear(); lastVouched = null; flipPending = false; standingRefreshInFlight = false; lastTunnelFailure = null; dialingSince = null; notEnrolledReportAt = 0; notEnrolledReportInFlight = false; notEnrolledLastLogged = null; setupSpawn = spawn; companySetup = null; companyFinishing = null; companyOpenCommandForTests = null; companyOpenSourceForTests = null; companyOpenedAt = 0; companyOpenInFlight = false; companySecondInFlight = null; companyStartInFlight = null; companyStatusInFlight = null; managedReader = defaultManagedReader; managedCache = null; signinSession = null; mintedDeviceId = null; heldIdentity = null; registerInFlight = null; addressesInFlight = null; forgetInFlight = null; forgetting = false; signedInFlight.clear(); resetSelfGrant(); stopVouch(); vouchOpenedUrl = ''; flushWaiting(); waitingInFlight = null; stopChild(); },
   vouchTickForTests: () => vouchTick(),
   vouchSecretForTests: () => (vouchState ? vouchState.secret : null),
   vouchOpenedUrlForTests: () => vouchOpenedUrl,

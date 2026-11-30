@@ -212,7 +212,7 @@ function tellAgent(sessionName, participating, opts = {}) {
     try { if (require('./communityswitch').isTestSeat(sessionName)) participating = false; } catch { /* not a seat */ }
   }
   try {
-    const current = instructions.read(sessionName);
+    const current = instructions.read(sessionName, undefined, { staleness: false });   // kosmos#6183: no tmux read inside a restart
     if (!current.exists) {
       return { state: projects.TOLD.COULD_NOT, because: current.because || 'it has no instructions file yet, and we will not create one', changed: false };
     }
@@ -242,7 +242,7 @@ function tellAgent(sessionName, participating, opts = {}) {
       who: 'kosmos',
       because: participating === true ? 'Kosmos told it about the Kosmos+ community'
         : body !== null ? 'Kosmos told it that it does not take part in the Kosmos+ community' : 'Kosmos took the Kosmos+ community section out',
-    });
+    }, { staleness: false });   // kosmos#6183: its answer is not used, so no tmux read
     return { state: projects.TOLD.TOLD, because: null, changed: true, ...wrote };
   } catch (err) {
     return { state: projects.TOLD.COULD_NOT, because: (err && err.message) || 'we could not write to its instructions', changed: false };

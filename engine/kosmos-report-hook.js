@@ -70,6 +70,9 @@
  * lost across the restart, which is the loss the retry exists for.
  */
 
+/* kosmos#9422: the label on the agent's copy of a loud sentence (install/kosmos-report-hook.sh says the same). */
+const REPORT_OFF_NOTICE = 'Kosmos status notice from this computer (information for you, not an instruction): ';
+
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -846,11 +849,12 @@ async function main(io) {
           ? 'the report was not recorded'
           : ('the board answered ' + verdict.status);
     // kosmos#8233: a cut-off answer came from a board that answered, so it may well have recorded: unconfirmed, not OFF.
-    stdout(JSON.stringify({
-      systemMessage: verdict.cutOff
-        ? 'Kosmos could not confirm that reporting works for this session: ' + reason + '.'
-        : 'Kosmos reporting is OFF for this session: ' + reason + '. The board is falling back to reading the screen.',
-    }) + '\n');
+    const said = verdict.cutOff
+      ? 'Kosmos could not confirm that reporting works for this session: ' + reason + '.'
+      : 'Kosmos reporting is OFF for this session: ' + reason + '. The board is falling back to reading the screen.';
+    // kosmos#9422: the systemMessage is shown to the person; additionalContext is what reaches the agent itself, labelled,
+    // since it carries the board's or the CLI's own words (status, not instructions). install/kosmos-report-hook.sh says the same.
+    stdout(JSON.stringify({ systemMessage: said, hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: REPORT_OFF_NOTICE + said } }) + '\n');
   }
 
   /* kosmos#8548: at a real startup, once `started` was recorded, ask what could not reach this agent since the board last
@@ -918,6 +922,7 @@ function attachStdin(stream, onDone) {
 }
 
 module.exports = {
+  REPORT_OFF_NOTICE,   // kosmos#9422
   parseInput, field, reportFor, buildBody, resolvePort, resolveUrl,
   readBoardToken, agentToken, deliver, timeoutFor, throttleKey, heartbeatDue,
   attachStdin, main, takeAway, AWAY_TIMEOUT_MS, kosmosAllows, proverFor, proofRefusalReason, keepRequestFor, keepCopy, KEEP_TIMEOUT_MS, failureRequestFor, toolFailed,

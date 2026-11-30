@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const carry = require('./accountcarry');
+const NO_FIFO = require('../test-support/skip-on-win32').skipOnWin32('it makes a named pipe (mkfifo), which Windows does not have');   // kosmos#8378
 
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-carry-8048-'));
 test.after(() => fs.rmSync(TMP, { recursive: true, force: true }));
@@ -193,6 +194,49 @@ test('kosmos#8048 review 6: a skill is its whole folder; other hook types, match
     fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
   }
   assert.deepEqual(carry.losses(a, b, { home }).hooks, [], 'the folder spelled ~/.claude-a and $CLAUDE_CONFIG_DIR read as different');
+  // kosmos#9273 CONTROL: one spelling for the separators must not make every argument the same: another file is a loss.
+  const c = path.join(home, '.claude-c');
+  fs.mkdirSync(c, { recursive: true });
+  fs.writeFileSync(path.join(c, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo $CLAUDE_CONFIG_DIR/other' }] }] } }));
+  assert.deepEqual(carry.losses(a, c, { home }).hooks, ['echo ~/.claude-a/state'], 'CONTROL: a hook naming another file read as the same');
+  // kosmos#9273: the same in the exec form (command plus args, a script that is there in both accounts).
+  const a2 = path.join(home, '.claude-a2'); const b2 = path.join(home, '.claude-b2');
+  for (const [d, arg] of [[a2, '~/.claude-a2/state'], [b2, '$CLAUDE_CONFIG_DIR/state']]) {
+    fs.mkdirSync(path.join(d, 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'hooks', 'g.js'), '// the same script in both\n');
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node', args: ['$CLAUDE_CONFIG_DIR/hooks/g.js', arg] }] }] } }));
+  }
+  assert.deepEqual(carry.losses(a2, b2, { home }).hooks, [], 'an exec hook spelling its folder ~/ and $CLAUDE_CONFIG_DIR read as different');
+  // kosmos#9337: the folder is one spelling only as a whole path segment. ~/.claude-pq/state in account .claude-p and
+  // ${CLAUDE_CONFIG_DIR}q/state in account .claude-q are two different files, not one hook spelled two ways.
+  const pp = path.join(home, '.claude-p'); const qq = path.join(home, '.claude-q');
+  for (const [d, arg] of [[pp, '~/.claude-pq/state'], [qq, '${CLAUDE_CONFIG_DIR}q/state']]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
+  }
+  assert.deepEqual(carry.losses(pp, qq, { home }).hooks, ['echo ~/.claude-pq/state'], 'a longer folder name inside the argument read as the account folder');
+  // kosmos#9337 CONTROL: a quote right after the folder ("$CLAUDE_CONFIG_DIR"/state) is still the folder: one hook.
+  const qa = path.join(home, '.claude-qa'); const qb = path.join(home, '.claude-qb');
+  for (const d of [qa, qb]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo "$CLAUDE_CONFIG_DIR"/state' }] }] } }));
+  }
+  assert.deepEqual(carry.losses(qa, qb, { home }).hooks, [], 'CONTROL: a quoted folder variable read as another folder');
+  // kosmos#9337: any name character continues a longer name, not only letters, "." and "-" (here "+").
+  const pl = path.join(home, '.claude-l'); const pm = path.join(home, '.claude-m');
+  for (const [d, arg] of [[pl, '~/.claude-l+x/s'], [pm, '$CLAUDE_CONFIG_DIR+x/s']]) {
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: `echo ${arg}` }] }] } }));
+  }
+  assert.deepEqual(carry.losses(pl, pm, { home }).hooks, ['echo ~/.claude-l+x/s'], 'a folder name continued by + read as the account folder');
+  // kosmos#9337: the same longer-name case in the exec form (command plus args, a script that is there in both).
+  const ep = path.join(home, '.claude-e'); const eq = path.join(home, '.claude-f');
+  for (const [d, arg] of [[ep, '~/.claude-ef/state'], [eq, '${CLAUDE_CONFIG_DIR}f/state']]) {
+    fs.mkdirSync(path.join(d, 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(d, 'hooks', 'g.js'), '// the same script in both\n');
+    fs.writeFileSync(path.join(d, 'settings.json'), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'node', args: ['$CLAUDE_CONFIG_DIR/hooks/g.js', arg] }] }] } }));
+  }
+  assert.deepEqual(carry.losses(ep, eq, { home }).hooks, ['g.js'], 'an exec hook naming a longer folder read as the account folder');
   // A source script that is there but cannot be read is "cannot tell", not "does not run here".
   if (process.getuid && process.getuid() !== 0) {
     const s = folder({ hooks: ['bash $CLAUDE_CONFIG_DIR/hooks/locked.sh'] });
@@ -374,7 +418,7 @@ test('kosmos#8063 review 3: a script found only through the agent folder must be
   assert.deepEqual(carry.losses(w('bash /nonexistent-8063/g.sh'), none, P), { ok: true, skills: [], changed: [], hooks: [], hooksChanged: [] });
 });
 
-test('kosmos#8063 review 4: a named pipe in a skill or as a hook script is never opened', { timeout: 15000 }, () => {
+test('kosmos#8063 review 4: a named pipe in a skill or as a hook script is never opened', { timeout: 15000, skip: NO_FIFO }, () => {
   const { execFileSync } = require('node:child_process');
   const d = folder({ skills: ['piped'], settings: JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'bash $CLAUDE_CONFIG_DIR/hooks/pipe.sh' }] }] } }) });
   try { execFileSync('mkfifo', [path.join(d, 'skills', 'piped', 'pipe')]); } catch { return; }   // no mkfifo here: nothing to show

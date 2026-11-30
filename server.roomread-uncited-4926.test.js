@@ -5,6 +5,7 @@
  * after moves off the list onto its own line, by id, and `kosmos room` says the same under the post.
  */
 require('./test-support/tmpscope');
+const SKIP_POSIX_MODES = require('./test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or unwritable with chmod, which Windows does not enforce, so the failing read or write cannot be made there');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const os = require('node:os');
@@ -208,7 +209,7 @@ test('review 6: the line says what clears an ask the list keeps, and that an ask
   own(pid);
   const lines = (await read(pid)).split('\n');
   const under = (id) => lines.find((l) => l.includes('after [' + id + '] without citing it.')) || '';
-  const KEEP = 'cite it with --in-reply-to to take it off your list.';
+  const KEEP = 'cite it with --in-reply-to to take it off your list (one reply can cite several: --in-reply-to m12,m15; only the first one\'s author is told).';   // kosmos#9422
   const DONE = 'it needs nothing more.';
   for (const id of [person, claimedByMe]) { assert.ok(under(id).endsWith(KEEP), id + ': ' + under(id)); }
   for (const id of [moved, claimedByOther]) { assert.ok(under(id).endsWith(DONE), id + ': ' + under(id)); }
@@ -352,7 +353,7 @@ test('review 1: with --all an old ask the reader posted after is named on the li
   assert.ok(!t.includes('more than 3 days ago'), 't: ' + t);
 });
 
-test('review 1: an unreadable room names nothing as covered and says it may be wrong', async () => {
+test('review 1: an unreadable room names nothing as covered and says it may be wrong', { skip: SKIP_POSIX_MODES }, async () => {
   const pid = newRoom('Uncited4926p');
   ask(pid);
   own(pid);

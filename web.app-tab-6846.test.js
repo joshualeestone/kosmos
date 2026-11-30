@@ -42,7 +42,8 @@ function run(name, { tabs = ['agents', 'projects', 'tasks'], profile = true, ine
       throw new Error('unexpected id ' + id);
     },
   };
-  new Function('window', 'document', 'pnavClose', BLOCK[0])(win, doc, (r) => calls.push('pnavClose ' + r));
+  new Function('window', 'document', 'pnavClose', 'settingsOpen', BLOCK[0])(win, doc, (r) => calls.push('pnavClose ' + r),
+    (sec) => calls.push('open settings ' + sec));
   return { answer: win.kosmosAppTab(name), calls };
 }
 
@@ -65,8 +66,22 @@ test('#6846: Settings, which has no tab, is the user menu\'s Your Profile press,
   assert.match(PAGE, /<button class="userpop-item" id="userpop-go-you" type="button">/, 'the board has no Your Profile item to press');
 });
 
+test('#8959 D2c: settings-plus opens Settings as Your Profile does, then its Kosmos+ section', () => {
+  const { answer, calls } = run('settings-plus');
+  assert.equal(answer, true);
+  assert.deepEqual(calls, ['press your profile', 'open settings plus'], 'not the Profile press followed by the Kosmos+ section');
+  assert.deepEqual(run('settings-plus', { menuOpen: true }).calls, ['pnavClose true', 'press your profile', 'open settings plus']);
+  // CONTROL: without the Profile item it is refused and nothing moves, as settings is.
+  const none = run('settings-plus', { profile: false });
+  assert.equal(none.answer, false);
+  assert.deepEqual(none.calls, []);
+  // The section it opens is a real one on the board.
+  assert.match(PAGE, /<section class="dsec" id="s-sec-plus" data-sec="plus"/, 'the board has no Kosmos+ section for the iPhone row to open');
+  assert.match(SCRIPT, /^function settingsOpen\(sec, opts\) \{$/m, 'the board no longer has settingsOpen');
+});
+
 test('#6846: a name the board has no section for answers false and changes nothing', () => {
-  for (const name of ['detail', 'create', 'joint', 'nope', '', 'agents"]', undefined, null, 7]) {
+  for (const name of ['detail', 'create', 'joint', 'nope', '', 'agents"]', undefined, null, 7, 'settings-nope', 'settings-mac']) {
     const { answer, calls } = run(name);
     assert.equal(answer, false, String(name) + ' was answered as opened');
     assert.deepEqual(calls, [], String(name) + ' moved the board');

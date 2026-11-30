@@ -23,6 +23,7 @@ const path = require('node:path');
 
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-disconnect-'));
 process.env.HOME = path.join(SB, 'home');
+process.env.USERPROFILE = process.env.HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, where HOME is not asked
 process.env.AGENT_WORKFORCE_WORKERS = path.join(SB, 'workers');
 process.env.AGENT_WORKFORCE_DATA = path.join(SB, 'data');
 process.env.AGENT_WORKFORCE_LAUNCH = path.join(SB, 'launch');
@@ -41,7 +42,8 @@ fs.mkdirSync(process.env.AGENT_WORKFORCE_WORKERS, { recursive: true });
    reason. They are never executed: the runner below intercepts. */
 const BIN = path.join(SB, 'bin');
 fs.mkdirSync(BIN, { recursive: true });
-for (const b of ['claude', 'tmux']) fs.writeFileSync(path.join(BIN, b), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+// kosmos#8378: writeRunnerStub, so Windows counts them as runnable too (there a file runs by its extension).
+for (const b of ['claude', 'tmux']) require('../test-support/runnerstub').writeRunnerStub(BIN, b);
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(BIN, 'claude');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(BIN, 'tmux');
 
@@ -49,8 +51,13 @@ const create = require('./create');
 const removal = require('./remove');
 /* ⚠️ The seam is launchctl and tmux, nothing else. Every command answers the way
    a working machine answers; the files these engines write are real. */
+/* kosmos#8378: on Windows the job is a Scheduled Task. useJobStore installs the stand-in Task Scheduler there (the
+   job's own files, in the sandbox), and win32Step answers the schtasks and taskkill steps a Windows act hands to this
+   runner from that same stand-in; on the Mac and Linux it answers nothing and the runner answers as before. */
+const jobfix = require('../test-support/jobfixture');
+jobfix.useJobStore();
 const RAN = [];
-const runner = (file, args) => { RAN.push([file, ...args].join(' ')); return { ok: true, stdout: '' }; };
+const runner = (file, args) => { RAN.push([file, ...args].join(' ')); return jobfix.win32Step(file, args) || { ok: true, stdout: '' }; };
 create.setRunner(runner); create.setDryRun(false);
 removal.setRunner(runner); removal.setDryRun(false);
 const discover = require('./discover');
@@ -164,6 +171,50 @@ test('a name that could escape its own folder is refused', () => {
   for (const bad of ['../elsewhere', 'a/b', '', '.']) {
     const out = discover.disconnect(bad);
     assert.equal(out.ok, false, `${JSON.stringify(bad)} was accepted`);
+  }
+});
+
+/* kosmos#9271: the same rule for a Windows Scheduled Task (jobFor's win32 shape: a task label, no plist, no unit). Runs on
+   every platform: remove's teardown is stubbed and win32job's runner records the schtasks calls, so what is measured is
+   disconnect's own rule, as the #5432 arm below does for Linux. The real Windows path runs in this file on the Windows job. */
+test('#9271 an undo on Windows deletes the agent\'s Scheduled Task, only after the teardown landed, by its clean name', () => {
+  const discover = require('./discover');
+  const removal = require('./remove');
+  const store = require('./store');
+  const win32job = require('./win32job');
+  const name = 'taskundo';
+  const folder = path.join(SB, 'taskundo-folder');
+  const saved = { jobFor: removal.jobFor, remove: removal.remove, forget: removal.forget };
+  const calls = [];
+  let outcome;
+  try {
+    removal.jobFor = () => ({ label: win32job.taskName(name, 'w9271'), plist: null, ours: true, worldId: 'w9271' });
+    removal.remove = () => ({ outcome });
+    removal.forget = () => true;
+    win32job.setRunner((args) => { calls.push(args); return { ok: true, out: '' }; });
+    const undo = (o, as) => {
+      outcome = o;
+      calls.length = 0;
+      fs.mkdirSync(folder, { recursive: true });
+      store.writeProfile(name, { dir: folder });
+      return discover.disconnect(as || name);
+    };
+    const deletes = () => calls.filter((a) => a[0] === '/Delete');
+
+    // CONTROL: a teardown that did not fully land keeps the task (deleting it under a live job is worse).
+    assert.equal(undo(removal.OUTCOME.PARTIAL).ok, true);
+    assert.deepEqual(deletes(), [], 'a partial teardown deleted the task');
+
+    assert.equal(undo(removal.OUTCOME.REMOVED).ok, true);
+    assert.deepEqual(deletes(), [['/Delete', '/F', '/TN', win32job.taskName(name, 'w9271')]], 'the undo left the Scheduled Task, so the row cannot be added again');
+
+    // Spaces around the name: the task deleted is the one teardown acted on (create.cleanName), not a name that misses it.
+    assert.equal(undo(removal.OUTCOME.REMOVED, '  ' + name + ' ').ok, true);
+    assert.deepEqual(deletes(), [['/Delete', '/F', '/TN', win32job.taskName(name, 'w9271')]], 'a padded name aimed the delete at a task that is not there');
+  } finally {
+    Object.assign(removal, saved);
+    win32job.setRunner(null);
+    jobfix.useJobStore();   // back to the file's stand-in Task Scheduler on Windows (setRunner(null) dropped it)
   }
 });
 

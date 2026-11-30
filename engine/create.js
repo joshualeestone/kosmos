@@ -1710,6 +1710,9 @@ function trustAgentFolder(name, opts) {
      under WORKERS and the trust writers always have a folder to key on. */
   const folder = workerDir(clean);
   if (job.runner === 'codex') {
+    /* kosmos#9419: a default-account agent off Windows has nothing written here: its trust goes into its private home
+       when the restart launches it (the supervisor), so the route says so rather than report a write that did not happen. */
+    if (personCodexHomeSkipped(job.configDir, !job.configDir)) return { wrote: false, runner: 'codex', because: 'its folder trust is written into its own Codex home when it starts' };
     try { trustCodexFolder(folder, job.configDir, !job.configDir); return { wrote: true, runner: 'codex' }; }
     catch (err) { return { wrote: false, runner: 'codex', because: String((err && err.message) || err) }; }
   }
@@ -3351,6 +3354,28 @@ function modelTarget(name, platform) {
   return { clean, spoken, job, agentProvider };
 }
 
+/* kosmos#9374: point an agent's launch job at another runner program, every other field kept (read through readJob
+   and written by rewriteAgentJob, as setModel does). The supervisor runs the program its job names, and a restart
+   reloads the job as written, so this is what moves an agent off a person's older Codex onto the pinned one. Refused,
+   with nothing written, for an agent setModel refuses (not started by Kosmos, Qwen, a vendor account, Muse), for a
+   job whose runner is not `runner`, and for a path that is not absolute. { outcome, because, unchanged? }. */
+function setRunnerBin(name, bin, opts) {
+  const platform = opts && opts.platform;
+  const t = modelTarget(name, platform);
+  if (t.refused) return t.refused;
+  const { clean, spoken, job } = t;
+  const want = (opts && opts.runner) || 'codex';
+  if (job.runner !== want) return { outcome: OUTCOME.REFUSED, because: `${spoken} does not run on ${want}, so its runner was not changed` };
+  if (typeof bin !== 'string' || !path.isAbsolute(bin)) return { outcome: OUTCOME.REFUSED, because: 'the runner path is not absolute, so nothing was changed' };
+  // Already there (a retry after a refused restart): nothing to write, and the caller may go on.
+  if (job.claude === bin) return { outcome: OUTCOME.CREATED, because: null, unchanged: true };
+  const unwritten = rewriteAgentJob(clean, spoken, {
+    runnerBin: bin, tmux: job.tmux, model: job.model, configDir: job.configDir, runner: job.runner,
+  }, platform);
+  if (unwritten) return unwritten;
+  return { outcome: OUTCOME.CREATED, because: null };
+}
+
 /* kosmos#8666: what `kosmos agent model "<name>"` lists. { ok: false, because } when no model can be chosen (setModel's
    own refusal). Otherwise { ok: true, provider, set, kind, models?, vendorLabel?, accountDir? }: `set` is the model its
    job starts it on ('' for the runner's own default); kind 'menu' is Claude's list, less any model the company policy
@@ -3426,10 +3451,39 @@ function setModel(name, modelKey, opts) {
     if (!allowed.ok) return { outcome: OUTCOME.REFUSED, because: allowed.because };
   }
   const unwritten = rewriteAgentJob(clean, spoken, {
-    runnerBin: job.claude, tmux: job.tmux, model: m.arg, configDir: job.configDir, runner: job.runner,
+    runnerBin: codexRunnerForSwitch(job, platform), tmux: job.tmux, model: m.arg, configDir: job.configDir,
+    runner: job.runner,
   }, platform);
   if (unwritten) return unwritten;
   return { outcome: OUTCOME.CREATED, because: null, model: m };
+}
+
+/* kosmos#9421: the runner a model switch writes into a Codex agent's job. The switch restarts the agent, and the
+   supervisor runs the program its job names, so a job left naming a person's older Codex came back on it after the pin
+   was installed beside it (measured 2026-11-29: a switch to gpt-6-astra was refused, "requires a newer version of
+   Codex"). It moves the job onto the managed Codex in that case only: the job's own Codex is not the managed one and its
+   version reads OLDER than the installed pin, and resolveBin answers the managed Codex present, not stale, an absolute
+   path, with nothing installing. Stricter than binPaths (a new agent), which takes resolveBin's answer as it comes: a
+   working agent on a person's Codex at or past the pin, or one whose version cannot be read, keeps its own.
+   It moves on ANY model switch, not only to a model that Codex refuses as the restart sweep's legacyPassOnce does: the
+   switch restarts the agent anyway, so the move costs nothing. Not on Windows, where Kosmos never
+   installs a Codex beside a person's own (the resolveBin rung is Mac and Linux): the guard reads `platform`, and the
+   pin is read for the host. */
+function codexRunnerForSwitch(job, platform) {
+  const plat = platform || process.platform;
+  if (!job || job.runner !== 'codex' || plat === 'win32') return job && job.claude;
+  try {
+    // One test of "the pin is ready", shared with the restart sweep: present, not stale, nothing installing.
+    // Required here, not at the top: only a Codex job's switch needs it. A failed require keeps the job's path.
+    const pin = require('./runnerrestart').pinnedState(runners);
+    if (!pin || job.claude === pin.bin) return job.claude;
+    // Only an absolute path is read for a version, as the sweep does: a bare name would resolve against the board's
+    // own folder. A relative job keeps its path.
+    if (typeof job.claude !== 'string' || !path.isAbsolute(job.claude)) return job.claude;
+    const theirs = runners.legacyCodexVersion(job.claude);
+    if (theirs && runners.olderVersion(theirs, pin.version)) return pin.bin;
+  } catch { /* keep the job's own path */ }
+  return job.claude;
 }
 
 /**
@@ -3605,6 +3659,28 @@ function flushStaged(p) {
  * into the same CODEX_HOME codexsession.js reads. Shared by creation and
  * the provider switch, one definition.
  */
+/* kosmos#9419: where a default-account agent's folder trust must ALSO go into the person's own ~/.codex. Only Windows:
+   there each `codex exec` turn runs with CODEX_HOME set to the account home itself (win32codexsup.js, win32launch
+   childEnv), and a turn without autonomy may lean on the project's trust level. On a Mac and on Linux every Kosmos
+   Codex agent boots a private home (#4592, bin/agent-supervisor.sh), and the supervisor writes the trust entry THERE
+   at every launch, so a write into the person's file never helps the agent: it only added a line to their own Codex
+   setup for every agent ever made (#1414). Entries already written stay (removing lines from someone's config is its
+   own decision); forgetCodexFolder still takes back the ones Kosmos wrote. */
+function personCodexTrustNeeded() { return process.platform === 'win32'; }
+/* kosmos#9419: true when a trust write for (home, agentDefaultAccount) would land in the person's own default Codex home
+   where it is not needed, so it is not made. One test for every caller, so a caller that reports what it wrote (the
+   trust route below) and the writer cannot disagree. */
+function personCodexHomeSkipped(home, agentDefaultAccount) {
+  if (personCodexTrustNeeded()) return false;
+  const codexHome = path.resolve(home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir()));
+  /* kosmos#9429: the person's Codex home has two spellings: ~/.codex (defaultAgentCodexHome), and, when the board's own
+     environment carries CODEX_HOME, that folder (codexHomeDir; openaiaccounts lists it as the default account's).
+     A set one is usually the person's (it comes from the launch environment); a board started from an agent's own pane
+     would carry that agent's private home instead (review 1), and skipping that write is harmless, since the
+     supervisor writes each private home's trust itself. A Kosmos-made account home is skipped only if it is that folder. */
+  return [defaultAgentCodexHome(), codexHomeDir()].some((h) => codexHome === path.resolve(h));
+}
+
 function trustCodexFolder(dir, home, agentDefaultAccount) {
   // The account's own home when the agent runs on one (#540): codex reads
   // config.toml from CODEX_HOME, so the trust must be written where the
@@ -3612,6 +3688,10 @@ function trustCodexFolder(dir, home, agentDefaultAccount) {
   // #2129: for a DEFAULT-account agent (no home), that is ~/.codex -- NOT the
   // engine's own CODEX_HOME, which codexHomeDir() would follow.
   const codexHome = home || (agentDefaultAccount ? defaultAgentCodexHome() : codexHomeDir());
+  /* kosmos#9419: never the person's own default Codex home off Windows, however a caller names it (a default-account
+     create passes no home; a switch passes that account's folder, which is this same ~/.codex). The supervisor's write
+     into an agent's private home is a different path and is never stopped here. */
+  if (personCodexHomeSkipped(home, agentDefaultAccount)) return;
   const cfg = path.join(codexHome, 'config.toml');
   /* #5434 slice 8: the read and the append run under the lock forgetCodexFolder takes on the
      same file, so an append cannot land between a forget's read and its rename and be lost
@@ -5693,7 +5773,10 @@ function defaultClaudeProbe(configDir) {
        as a dead sign-in and false-refusing the create. This flag uses only MCP
        servers from --mcp-config (none given), ignoring all others, so the probe
        measures the ACCOUNT's own auth and nothing else. */
-    execFile(bin, ['-p', '--strict-mcp-config', 'reply with the single word ok'],
+    /* kosmos#9269: through tunnelCommand (#8449's seam), so a node stand-in runs on Windows: a .js path starts as this node
+       with the script first, and a real claude (an executable) starts exactly as before. */
+    const probeCmd = require('./tunnelcommand').tunnelCommand(bin, ['-p', '--strict-mcp-config', 'reply with the single word ok']);
+    execFile(probeCmd.file, probeCmd.args,
       { env, timeout, maxBuffer: 1 << 20, killSignal: 'SIGKILL' },
       (err, stdout, stderr) => {
         // On timeout, err.killed is true and partial stdout/stderr survive -- the
@@ -7775,7 +7858,7 @@ function createAgentInner(opts) {
        run the person's Claude Code or Cursor hooks. (Hooks configured in the grok home itself still run; for a
        default-account agent that home is the person's ~/.grok.)
        #7976: on a Mac or Linux, a WIPED ~/.grok no longer loses the hook file: the supervisor puts it back before every
-       launch. Windows still has this residual, and so does Gemini (#3136). */
+       launch. kosmos#8348: on Windows its supervisor start does (win32keyed.turnEnv). Gemini still has this residual (#3136). */
     if (provider === 'xai') {
       try {
         const groksettings = require('./groksettings');
@@ -8146,6 +8229,8 @@ function win32HeldTaskWords(name, shown, leftovers) {
 }
 
 module.exports = {
+  codexRunnerForSwitch,   // kosmos#9421: exported for its tests; setModel is the caller
+  setRunnerBin,
   boardPort,            // #4918 review 29: linuxjob's unit reads the port from here (one derivation, as plistFor does)
   DEFAULT_BOARD_PORT,
   linuxRun,   // #4918 review 10: worldstarts' Linux arm runs through create's seam too
@@ -8169,6 +8254,7 @@ module.exports = {
      asserted at runtime from a Mac because it reads process.platform. */
   supportDir,
   geminiBridgePath,
+  grokBridgePath,   // kosmos#8348: win32keyed.turnEnv puts the hook file back on Windows
   /* #1315: exported so the fix that unblocks a codex agent's first launch
      can be tested directly, rather than only through a full creation. */
   dismissCodexUpdateNotice,

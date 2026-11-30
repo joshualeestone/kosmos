@@ -31,12 +31,13 @@ const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-projects-'));
 // ⚠️ HOME IS SANDBOXED TOO, and it is not a nicety. `/api/folders` is rooted at
 // `os.homedir()`, which on POSIX reads `$HOME` — so without this the folder
 // tests built their fixtures in the OPERATOR'S REAL HOME, including a symlink
-// pointing at `/etc`. A crash between creating that and the `finally` would
+// pointing outside home. A crash between creating that and the `finally` would
 // leave it sitting there. The plan's own rule is to sandbox every root the
 // code writes to, and this route reads one the others do not.
 const HOME = path.join(SANDBOX, 'home');
 fs.mkdirSync(HOME, { recursive: true });
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 // #2724: SEAL THE ENGINE'S HOME SEAM TOO, not only the OS home. `accounts.js`
 // resolves `AGENT_WORKFORCE_HOME || os.homedir()`, so sealing `$HOME` alone
 // leaves the account lookup steerable by an ambient `AGENT_WORKFORCE_HOME` --
@@ -53,7 +54,7 @@ process.env.AGENT_WORKFORCE_HOME = HOME;
 // (accountConnectable, the sibling of #1903's dead-account gate). The #166/#732
 // seed tests below create the first agent over the wire and mean to SUCCEED, so
 // name the account a real machine would have. The liveness probe runs the fake
-// claude bin (AGENT_WORKFORCE_CLAUDE_BIN=/bin/echo) -> not a dead sign-in -> the
+// claude bin (AGENT_WORKFORCE_CLAUDE_BIN, a test-support/runnerstub stub) -> not a dead sign-in -> the
 // create proceeds. accounts.js reads the default account at <HOME>/.claude.json.
 fs.writeFileSync(path.join(HOME, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'route-test@example.com' } }));
 fs.mkdirSync(path.join(HOME, '.claude', 'projects'), { recursive: true });
@@ -65,7 +66,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
 // leave real directories in the operator's home, named after test fixtures. The
 // rule is every root the code writes to, and the code grew one.
 process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'kosmos-projects');
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // kosmos#9262: runnable on Windows too
 
 /* ⚠️ A FAKE TMUX, NOT /bin/echo (#332). echo stubbed the writes and printed
    its arguments to the reads, which the parser refused, so every read fell
@@ -99,6 +100,12 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = require('node:path').join(require('n
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler, so a create
+   registers its task in the sandbox (the launch folder is made everywhere; the other two do nothing off Windows).
+   After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+fs.mkdirSync(process.env.AGENT_WORKFORCE_LAUNCH, { recursive: true });
+require('./test-support/jobfixture').useJobStore();
 const { start, server, setAgentRunawayLimitForTests } = require('./server');
 const projects = require('./engine/projects');
 /* win32-board-copy: the reveal routes below assert the Mac opener (/usr/bin/open), so
@@ -409,7 +416,11 @@ test('a SYMLINK inside home pointing outside it is refused', async () => {
   // link is inside home by every prefix test there is.
   const link = path.join(HOME, 'escape-hatch');
   fs.rmSync(link, { force: true });
-  fs.symlinkSync('/etc', link);
+  // kosmos#8378: a real folder beside home on every platform (Windows has no /etc); a junction needs no privilege
+  // there, and the type is ignored elsewhere.
+  const outside = path.join(SANDBOX, 'outside-home');
+  fs.mkdirSync(outside, { recursive: true });
+  fs.symlinkSync(outside, link, 'junction');
   const res = await req(`/api/folders?path=${encodeURIComponent(link)}`);
   assert.equal(res.status, 403, res.body);
   assert.ok(!/"folders"/.test(res.body), 'and nothing outside home was listed');
@@ -2877,7 +2888,7 @@ test('the room serves a plain-text tail for `kosmos room`, and says so when it c
   });
 });
 
-test('#3745: a room post can reply to another post in the same room, and only that', async () => {
+test('#3745: a room post can reply to another post in the same room, and only that', async (t) => {
   reset();
   await withThread(fleet.agent('zeta', { state: 'idle' }), [], async ({ project }) => {
     const first = await post(`/api/project/${project.id}/room`, { text: 'trial length is 14 days' });
@@ -2917,7 +2928,10 @@ test('#3745: a room post can reply to another post in the same room, and only th
     messages.resetForTests();
     let blind;
     try { blind = await post(`/api/project/${project.id}/room`, { text: 'while unreadable', reply_to: firstId }); }
-    finally { fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests(); }
+    finally {
+      fs.rmSync(messages.LOG, { recursive: true, force: true }); fs.renameSync(aside, messages.LOG); messages.resetForTests();
+      require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: resetForTests drops its Windows runner; nothing off Windows
+    }
     assert.equal(blind.status, 200, blind.body);
     assert.equal(JSON.parse(blind.body).delivery.state, 'could_not', blind.body);
     assert.match(JSON.parse(blind.body).delivery.because, /could not check/);

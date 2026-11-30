@@ -39,6 +39,7 @@ const unhandled = [];
 process.on('unhandledRejection', (e) => { unhandled.push(e); });
 process.on('uncaughtException', (e) => { unhandled.push(e); });
 
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
 const { start, server, _sendJsonForTest: sendJson, _sendTextForTest: sendText, _refuseDownloadForTest: refuseDownload } = require('./server');
 const attachments = require('./engine/attachments');
 const projects = require('./engine/projects');
@@ -59,14 +60,7 @@ async function until(fn, ms = 2000) {
   return fn();
 }
 /** How many of this process's open descriptors are on `file` (as server.attachment-stream-6734.test.js counts). */
-function fdsOn(file) {
-  const st = fs.statSync(file);
-  let n = 0;
-  for (const name of fs.readdirSync('/dev/fd')) {
-    try { const f = fs.fstatSync(Number(name)); if (f.dev === st.dev && f.ino === st.ino) n += 1; } catch { /* closed meanwhile */ }
-  }
-  return n;
-}
+const { fdsOn } = require('./test-support/fds-on');   // kosmos#9276: counts descriptors on every host, Windows included
 
 /** GET a path; resolves with the status, 'cut' when the connection ended without a full answer, or 'hung' when
  *  nothing ended it within 5 s (a head sent with its body never finished, and the socket left open). */

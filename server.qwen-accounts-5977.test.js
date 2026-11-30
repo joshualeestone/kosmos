@@ -25,6 +25,7 @@ process.env.AGENT_WORKFORCE_LAUNCH = mkTemp('aw-qwen-launch-');
 process.env.AGENT_WORKFORCE_GEMINI_HOME = nodePath.join(SANDBOX, '.gemini');
 process.env.AGENT_WORKFORCE_GROK_HOME = nodePath.join(SANDBOX, '.grok');
 process.env.AGENT_WORKFORCE_TMUX_BIN = nodePath.join(__dirname, 'test-support', 'fake-tmux.sh');
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: fake tmux's reads, served in process on Windows
 
 const qwen = require('./engine/qwenaccounts');
 const runners = require('./engine/runners');
@@ -79,7 +80,8 @@ test('add: the local endpoint with its model is stored as "local", connected, wi
   assert.equal(b.account.name, 'Qwen on this Mac');
   assert.equal(b.account.connection.state, 'connected');
   const dir = nodePath.join(SANDBOX, qwen.DIR_PREFIX + 'local');
-  assert.equal(fs.statSync(qwen.endpointFile(dir)).mode & 0o777, 0o600);
+  // kosmos#8378: Windows keeps no POSIX mode bits (a file reads 0o666 there), so owner-only is checked only off Windows.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(qwen.endpointFile(dir)).mode & 0o777, 0o600);
   assert.equal(qwen.readEndpoint(dir).endpoint.contextWindow, 16384, 'the measured context is the default');
 });
 

@@ -2227,6 +2227,13 @@ do {
     check(!P.tapAnswerStands(epochAtTap: 3, epochNow: 3, unlocked: false), "review 1: locked while reading: nothing opens over the lock")
 }
 
+// kosmos#9212: the open names no anchor over a re-opened list's estimated rows (the app froze): it scrolls to the end and
+// the end marker's appearance names "end"; until then goNewest only scrolls.
+check(chatSource.contains("if anchorOnEndAppear { anchorOnEndAppear = false; if positionId != \"end\", !personScrolling, !scrollBox.underFinger, !searchMode { positionId = \"end\" } }")
+      && chatSource.contains("if anchorOnEndAppear { proxy.scrollTo(\"end\", anchor: .bottom); return }")
+      && chatSource.contains("appMoves &+= 1; proxy.scrollTo(\"end\", anchor: .bottom)\n                        if endSeen { positionId = \"end\" } else { anchorOnEndAppear = true }"),
+      "kosmos#9212: a re-opened chat's anchor is named by its end appearing, never in the update that builds the list")
+
 print("")
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

@@ -616,9 +616,9 @@ fi
 # queue; the claim came after it. In between, the next waiter saw nobody ahead and no claim, and passed too: two
 # light runs got one turn at 16:31:53 and refused each other. Now the last check and the claim happen together under
 # a mkdir lock, and a run that finds the box taken goes back to waiting.
-_qh_take() {
-  local lock ; lock="$(_kosmos_marker_dir)/queued-heavy-take.lock"
-  local i=0 op
+# The take lock (also held to break a dead beside slot, kosmos#9139 review 6). Returns once this script holds it.
+_qh_take_lock() {   # <lock dir>
+  local lock="$1" i=0 op
   mkdir -p "$(_kosmos_marker_dir)" 2>/dev/null
   until mkdir "$lock" 2>/dev/null; do
     op="$(cat "$lock/pid" 2>/dev/null)"
@@ -630,6 +630,10 @@ _qh_take() {
     sleep 0.5
   done
   echo "$$" > "$lock/pid"
+}
+_qh_take() {
+  local lock ; lock="$(_kosmos_marker_dir)/queued-heavy-take.lock"
+  _qh_take_lock "$lock"
   local rc=1
   if [ "${KOSMOS_WAIT_LANE:-main}" = side ]; then
     # Asked again under the lock (the wait asked outside it, and a main-lane light take holds this lock too), then
@@ -661,10 +665,191 @@ _qh_take() {
 # had no marker (it cleared on its first pass, or a lib older than #5332 unmarked it): it cannot stop a later joiner
 # passing in the gap before it (perturbed with the kept marker removed and the re-mark left in: the #5064 arm went red
 # in one of two runs, a race, which is why the kept marker exists and why no arm can pin that variant).
+# kosmos#9139: QUEUED_HEAVY_CAP_S=<seconds> caps the wait for a MAIN turn (relay CI on Mortals sets 900). When the cap
+# runs out, the run first looks again for a free turn; then, while a release cut's claim holds the machine, it keeps
+# waiting (a cut holds Mortals for about two hours, and a suite beside one slows the cut's own steps: Baron); otherwise
+# it runs BESIDE the holder, with no claim and no renewer, says so, and notes its start and end with
+# kosmos_note_beside_run, so the holder's red run-tests.sh summary names it (a red in that window reads as contention,
+# not as the change: PigeonPete). Unset, empty or not a number: no cap, the queue as before. A --light run ignores
+# it, even one sent to an ordinary turn, and so does KOSMOS_NO_WAIT=1 (it still refuses at once, review 2).
+# LIMIT, stated (review 7): "never beside a release cut" is checked when a run goes beside, not while it runs. A beside
+# run holds no claim and no marker any gate reads (only the holder's run-tests.sh summary reads its note), so once the
+# ordinary holder ends, a cut, or the next main turn, can start while the beside run is still going. No worse than
+# before this cap (relay CI ran outside the queue entirely); making a live slot read busy is a change of its own.
+# Review 2: the cap is a DEADLINE from when the run joined, not a fresh wait each time: each wait gets what is left,
+# and past it one lost take (an earlier waiter took the free turn) sends the run beside. The cut wait has NO bound of
+# its own: the caller's own timeout ends it (relay CI's job limit). Across a cut the run may keep its join time or
+# take a new one, whichever the wait that ends it gives; neither moves it ahead of a waiter that joined earlier.
+QH_CAP_S="${QUEUED_HEAVY_CAP_S:-}"
+case "$QH_CAP_S" in ''|*[!0-9]*) QH_CAP_S="" ;; esac
+while [ "${#QH_CAP_S}" -gt 1 ] && [ "${QH_CAP_S#0}" != "$QH_CAP_S" ]; do QH_CAP_S="${QH_CAP_S#0}"; done   # review 6: 000900 is 900, not a day
+case "$QH_CAP_S" in ??????*) QH_CAP_S=86400 ;; esac   # review 4: six digits or more is a day (no 64-bit overflow)
+[ -n "$QH_CAP_S" ] && QH_CAP_S=$((10#$QH_CAP_S))
+[ "${KOSMOS_QUEUE_CLASS:-heavy}" = light ] && QH_CAP_S=""
+[ "${KOSMOS_NO_WAIT:-0}" = 1 ] && QH_CAP_S=""
+if [ -n "$QH_CAP_S" ] && ! command -v kosmos_machine_claim_status >/dev/null 2>&1; then   # review 1: or a cut reads as free
+  echo "QUEUED-HEAVY: this lib has no kosmos_machine_claim_status, so QUEUED_HEAVY_CAP_S is ignored (the queue as before)" >&2
+  QH_CAP_S=""
+fi
+QH_CAP_END=""; QH_CAP_TRIED=0
+if [ -n "$QH_CAP_S" ]; then
+  QH_CAP_END=$(( $(date +%s) + QH_CAP_S ))
+  export KOSMOS_WAIT_QUEUE_CEIL_S="$QH_CAP_S"
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') waits at most ${QH_CAP_S}s for an ordinary holder, then runs beside it; a release cut is waited out (QUEUED_HEAVY_CAP_S, kosmos#9139): $WHAT"
+fi
+# Review 1: a cut with no claim (or a lapsed one) counts too when deciding to go BESIDE: kosmos_refuse_if_cut_live sees
+# the cut's own process. Review 3: it does not stop an ordinary TAKE on an otherwise free box (_qh_clear does not ask),
+# which is what the queue has always done; only running beside is held back by it.
+_qh_cut_holds() {
+  case "$(kosmos_machine_claim_status 2>/dev/null)" in *"reserved for a release"*) return 0 ;; esac
+  if command -v kosmos_refuse_if_cut_live >/dev/null 2>&1; then kosmos_refuse_if_cut_live "$WHAT" >/dev/null 2>&1 || return 0; fi
+  return 1
+}
+# Review 1: a free turn found after the cap is taken IN ORDER: the wait dropped this run's place when it gave up, and
+# _qh_take checks earlier waiters only for a run that holds one, so the place (its join time) is put back first.
+_qh_free_now() {
+  _qh_clear >/dev/null 2>&1 || return 1
+  [ -e "$(_kosmos_suite_waiter_file "$$")" ] || kosmos_mark_suite_waiting "$QH_JOINED"
+  return 0
+}
+# Review 3: a beside run goes through the SAME run code as a main turn (its own process group, the #9118 TERM
+# forwarding and grace, the watcher for a killed wrapper, the bg/fg label --withdraw reads, the END line), with no take,
+# no claim and no renewer. It used to run its command in the foreground here, so --withdraw or a TERM did nothing until
+# the command ended, and the command's exit code was lost (the class #9118 fixed for main turns).
+QH_BESIDE=""; QH_BESIDE_ID=""; QH_SLOT=""; QH_HOLD_PASSES=0
+# Review 5 (round 5): ONE beside run at a time. Two capped runs both went beside one holder (reproduced: three heavy runs
+# on the box). A check of the beside log cannot do it (the start is noted later), so a beside run takes a SLOT, an mkdir
+# lock naming this script's pid, held to its end. A slot whose holder is gone is broken only while a second read still
+# names that holder (a dead holder cannot release); one with no pid only past 300 s, judged again after that read.
+_qh_slot_dir() { printf '%s/queued-heavy-beside.slot' "$(_qh_marker_dir_raw)"; }
+_qh_mtime() { local m; m="$(stat -c %Y "$1" 2>/dev/null)" || m="$(stat -f %m "$1" 2>/dev/null)" || m=""; case "$m" in ''|*[!0-9]*) date +%s ;; *) printf '%s' "$m" ;; esac; }
+# Review 6: the slot file is "<wrapper pid> [<command's process group>]": the group is added once the command starts,
+# so a SIGKILLed wrapper's slot stays held while its command still runs (until the watcher has stopped it). Not covered,
+# stated: a beside run started from a terminal (QH_FG) runs its command in the foreground and records no group.
+# Review 7: each number is checked with its START TIME too (pstart, gstart, written before the number they describe), so a
+# slot left by a run killed with its watcher (a CI cancel, a reboot) cannot be held for ever by an unrelated process that
+# was later given the same pid or group number (reproduced: every capped run waited past its cap). A start that cannot be
+# read (no file yet, or ps fails) keeps the number counted, the safe side. LIMITS, stated (review 8): a zombie wrapper
+# reads live until its parent reaps it, and the gaps between reading a slot and removing it (a release, a break) are
+# builtin-wide, not closed by a rename.
+# Review 8: gone means kill says "No such process" and nothing else. EPERM (a waiter in a sandbox, or another user) is a
+# LIVE process, as _qh_wrapper_gone and the lib's _kosmos_pid_gone read it; reading it as gone broke a live slot.
+_qh_gone() {   # <pid>: 0 only when no such process exists
+  local e; e="$(LC_ALL=C kill -0 -- "$1" 2>&1)" && return 1
+  case "$e" in *"No such process"*) return 0 ;; *) return 1 ;; esac
+}
+_qh_slot_live() {   # <slot dir>: 0 while its holder (or its command) lives, or it is under 300 s old with no pid
+  local h g st now
+  { read -r h g < "$1/pid"; } 2>/dev/null || h=""   # review 8: a slot with no pid file yet says nothing on stderr
+  case "$h" in ''|*[!0-9]*) [ $(( $(date +%s) - $(_qh_mtime "$1") )) -le 300 ]; return ;; esac
+  if ! _qh_gone "$h"; then
+    st="$(cat "$1/pstart" 2>/dev/null)"; now="$(_qh_pid_start "$h")"
+    { [ -z "$st" ] || [ -z "$now" ] || [ "$now" = "$st" ]; } && return 0
+  fi
+  case "$g" in ''|*[!0-9]*) return 1 ;; esac
+  # Review 8: the command counts only while its LEADER (pid g, the command itself) lives with the recorded start. A group
+  # whose leader is gone is either this run's leftovers, which its watcher stops, or an unrelated group that took the
+  # number after its own leader exited (reproduced: such a group held the slot for ever).
+  _qh_gone "$g" && return 1
+  st="$(cat "$1/gstart" 2>/dev/null)"; now="$(_qh_pid_start "$g")"
+  [ -z "$st" ] || [ -z "$now" ] || [ "$now" = "$st" ]
+}
+_qh_slot_held() {   # 0 when a live run holds the beside slot; a dead holder's slot is broken here
+  local d l; d="$(_qh_slot_dir)"; [ -d "$d" ] || return 1
+  _qh_slot_live "$d" && return 0
+  # Review 6: broken only UNDER THE TAKE LOCK, judged again there. Two waiters that both judged it dead used to race: one
+  # broke it and took a new slot, then the other's rm removed that live one and it took the slot too (reproduced).
+  l="$(_kosmos_marker_dir)/queued-heavy-take.lock"; _qh_take_lock "$l"
+  if [ -d "$d" ] && ! _qh_slot_live "$d"; then rm -f "$d/pid" "$d/pstart" "$d/gstart" 2>/dev/null; rmdir "$d" 2>/dev/null || true; fi
+  rm -rf "$l"
+  [ -d "$d" ]   # broken (or released meanwhile): free; taken again by another run meanwhile: held
+}
+_qh_slot_take() {
+  local d; d="$(_qh_slot_dir)"
+  mkdir "$d" 2>/dev/null || return 1
+  { _qh_pid_start "$$" > "$d/pstart"; } 2>/dev/null || true   # review 7: before the pid it describes
+  # A write that fails leaves a dir with no pid, which reads live for 300 s and then is broken (it holds beside runs
+  # back for that long, the safe side); this run does not go beside on it.
+  { echo "$$" > "$d/pid"; } 2>/dev/null || return 1
+  QH_SLOT="$d"; return 0
+}
+_qh_slot_release() {   # only a slot that still names this script ($$ is this script's pid in the watcher too)
+  local h=""; [ -n "${QH_SLOT:-}" ] && { read -r h _ < "$QH_SLOT/pid"; } 2>/dev/null
+  if [ -n "${QH_SLOT:-}" ] && [ "$h" = "$$" ]; then
+    rm -f "$QH_SLOT/pid" "$QH_SLOT/pstart" "$QH_SLOT/gstart" 2>/dev/null; rmdir "$QH_SLOT" 2>/dev/null || true
+  fi
+  return 0
+}
+_qh_go_beside() { _qh_slot_take || return 1; QH_BESIDE=1; return 0; }
+# What holds a beside run back (printed), or 1 when nothing does.
+_qh_beside_blocker() {
+  if _qh_cut_holds; then echo "a release cut holds the machine"; return 0; fi
+  if _qh_slot_held; then echo "another run is already beside the holder"; return 0; fi
+  return 1
+}
+# The wait gave up. With no cap, as before: refused. With a cap: a free turn now (in order), the cut waited out, or
+# beside. Review 1: the cut re-wait sleeps between passes and does not honour KOSMOS_NO_WAIT, so a wait that gives up
+# at once (a cap of 0, or KOSMOS_NO_WAIT=1) cannot spin beside a cut for its two hours.
+_qh_after_bound() {
+  if [ -z "$QH_CAP_S" ]; then echo "QUEUED-HEAVY $(date '+%H:%M:%S') REFUSED (the queue's bound ran out): $WHAT"; exit 4; fi
+  # A wait that gave up early (KOSMOS_WAIT_MAX_S below the cap): wait out what is left of the deadline. Review 7: one poll
+  # first, since a wait of KOSMOS_WAIT_MAX_S=0 gives up before it sleeps (reproduced: 113 rounds in 10 s).
+  if [ $(( QH_CAP_END - $(date +%s) )) -gt 0 ]; then
+    _qh_ev="${KOSMOS_WAIT_EVERY_S:-30}"; case "$_qh_ev" in ''|*[!0-9]*|0) _qh_ev=30 ;; esac
+    [ "$_qh_ev" -gt $(( QH_CAP_END - $(date +%s) )) ] && _qh_ev=$(( QH_CAP_END - $(date +%s) ))
+    [ "$_qh_ev" -gt 0 ] && sleep "$_qh_ev"
+    return 1
+  fi
+  export KOSMOS_WAIT_QUEUE_CEIL_S=0
+  # Past the deadline: one free turn is taken in order; a lost take after that goes beside (review 2: it used to start
+  # a fresh cap each time, so "at most Ns" did not hold behind a waiter that never took).
+  if [ "$QH_CAP_TRIED" = 0 ] && _qh_free_now; then QH_CAP_TRIED=1; return 0; fi
+  _qh_cut_or_beside "$@"
+}
+# Past the deadline with no turn: a cut is waited out (sleeping between passes); then a free turn, or beside.
+_qh_cut_or_beside() {
+  local every="${KOSMOS_WAIT_EVERY_S:-30}" waited=0 why
+  case "$every" in ''|*[!0-9]*|0) every=30 ;; esac
+  while why="$(_qh_beside_blocker)"; do
+    waited=1; QH_HOLD_PASSES=$((QH_HOLD_PASSES + 1))
+    # Review 3: said on the first pass and every tenth, not on every pass of a two-hour cut. Review 5: the count is kept
+    # across calls (a local restarted at 1 on every return here, so every pass printed "pass 1").
+    [ $(( (QH_HOLD_PASSES - 1) % 10 )) = 0 ] && echo "QUEUED-HEAVY $(date '+%H:%M:%S') the cap (${QH_CAP_S}s) ran out while $why; waiting past the cap (pass $QH_HOLD_PASSES, kosmos#9139): $WHAT"
+    # Review 5: every pass after the first SLEEPS first. A free turn taken below can be lost to an earlier waiter, and
+    # that came straight back here with no sleep anywhere in the cycle (reproduced: 22 loops in 12 s beside a cut).
+    [ "$QH_HOLD_PASSES" -gt 1 ] && sleep "$every"
+    # Review 4: no kosmos_wait_until_clear here. With a ceiling of 0 it gave up at once and dropped this run's place
+    # every pass, so a run that joined DURING the cut took the turn when it ended and this one went beside it; and each
+    # pass printed the lib's refusal. The place (its join time) is kept instead, and a free turn is tried quietly, in
+    # order (_qh_take checks earlier waiters against the kept place).
+    [ -e "$(_kosmos_suite_waiter_file "$$")" ] || kosmos_mark_suite_waiting "$QH_JOINED"
+    _qh_free_now && return 0
+  done
+  # Review 1: the cut may have ended between the last check and the loop's test. Review 2: only after a cut was waited
+  # out; a free box with no cut here is the one this run just lost a take on, and taking it again would only lose again.
+  [ "$waited" = 1 ] && _qh_free_now && return 0
+  _qh_go_beside && return 0
+  # Review 6: a slot that cannot be made (an unwritable marker dir, a full disk) and is not held sends this back with
+  # no sleep anywhere in the cycle; one poll here, as a lost slot race costs the same.
+  sleep "$every"; return 1
+}
 QH_JOINED="$(date +%s)"
 export KOSMOS_WAIT_KEEP_MARK=1   # #5332, see _qh_take. Read only by a main-lane wait (a side wait returns first; the renewer never waits).
-until { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_ARGS[@]}"} _qh_clear || { echo "QUEUED-HEAVY $(date '+%H:%M:%S') REFUSED (the queue's bound ran out): $WHAT"; exit 4; }; _qh_take; }; do
+# kosmos#9139 review 2: `&&`, so a capped wait that _qh_after_bound sends round again does not take. Without a cap the
+# two forms are the same (_qh_after_bound exits 4 there, or returns 0).
+until { { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_ARGS[@]}"} _qh_clear || _qh_after_bound "$@"; } && { [ -n "$QH_BESIDE" ] || _qh_take; }; }; do
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') did not get the turn (another run took it, or is ahead in the queue); waiting again: $WHAT"
+  # kosmos#9139 review 2: with a cap, the next wait gets only what is left of it. Review 3: no pause here (it cost the
+  # run its place for one poll and overshot the deadline); the wait polls on its own, and past the deadline
+  # QH_CAP_TRIED, not a pause, is what stops a second take of the same free box.
+  if [ -n "$QH_CAP_S" ] && [ "${KOSMOS_WAIT_LANE:-main}" != side ]; then
+    _qh_left=$(( QH_CAP_END - $(date +%s) )); [ "$_qh_left" -gt 0 ] || _qh_left=0
+    export KOSMOS_WAIT_QUEUE_CEIL_S="$_qh_left"
+    # Past the deadline the next wait has a ceiling of 0, so it gives up at once and _qh_after_bound decides (a cut
+    # waited out, or beside). That holds when only the TAKE lost (an earlier waiter on a free box) too: the wait sees
+    # the waiter ahead and gives up. Review 2's 169-take spin was _qh_cut_or_beside retaking that same free box; review
+    # 5's was the same cycle beside a claimless cut, closed by the sleep at the top of each later pass there.
+  fi
   # Only when the place is gone (review 3): a lost take that kept its marker needs no re-mark.
   if [ "${KOSMOS_WAIT_LANE:-main}" != side ] && [ ! -e "$(_kosmos_suite_waiter_file "$$")" ]; then
     kosmos_mark_suite_waiting "$QH_JOINED"
@@ -680,6 +865,10 @@ until { kosmos_wait_until_clear "$WHAT" --suite-queue ${SIDE_ARGS[@]+"${SIDE_ARG
   # a later joiner past it.
   [ "${KOSMOS_WAIT_LANE:-main}" = side ] && sleep "${KOSMOS_WAIT_EVERY_S:-30}"
 done
+if [ -n "$QH_BESIDE" ]; then   # kosmos#9139: no claim was taken; leave the queue, say so, note the start
+  kosmos_unmark_suite_waiting
+  unset QUEUED_HEAVY_CAP_S   # a queued-heavy inside a beside run has no claim to inherit, and would wait the cap again
+fi
 RENEWER=""
 QH_STOPPED=""
 QH_DESC=""
@@ -784,9 +973,15 @@ _qh_end() {
   _qh_stop_capper
   # Review 4: the stop file too, once the capper is gone (a yield in the window before could write it again).
   rm -f ${QH_STOPPED:+"$QH_STOPPED"} ${QH_DESC:+"$QH_DESC"}
-  if [ "$LANE" = side ]; then kosmos_release_light_side; else kosmos_release_machine; fi
+  if [ "$LANE" = side ]; then kosmos_release_light_side; else kosmos_release_machine; fi   # a beside run holds no cookie: frees nothing
   [ -n "${QH_LABEL:-}" ] && rm -f "$QH_LABEL"   # #9118 item 1: the label goes with the claim
-  echo "QUEUED-HEAVY $(date '+%H:%M:%S') claim released"
+  if [ -n "${QH_BESIDE_ID:-}" ]; then   # kosmos#9139: after the command group is stopped, so the end is the real end
+    command -v kosmos_note_beside_run >/dev/null 2>&1 && kosmos_note_beside_run end "$QH_BESIDE_ID"
+    _qh_slot_release
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') ran beside the queue; no claim to release"
+  else
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') claim released"
+  fi
 }
 trap _qh_end EXIT
 # A signal exits through the EXIT trap, so a killed script still stops its command (in its own process group, out of
@@ -822,10 +1017,97 @@ QH_FGSIG=""
 [ -n "$QH_FG" ] || { trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP; }
 if [ "$LANE" = side ]; then
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') SIDE TURN: running $WHAT beside the heavy holder (#4911; stopped if it runs past ${SIDE_MIN} min)"
+elif [ -n "$QH_BESIDE" ]; then
+  # Review 4: the start is noted here, after `trap _qh_end EXIT`, so every exit from now on writes the end too.
+  QH_BESIDE_ID="queued-heavy-$$-$(date +%s)"
+  command -v kosmos_note_beside_run >/dev/null 2>&1 && kosmos_note_beside_run start "$QH_BESIDE_ID" "$WHAT" \
+    || echo "QUEUED-HEAVY: this lib has no kosmos_note_beside_run, so the holder's summary will not name this run" >&2
+  echo "QUEUED-HEAVY $(date '+%H:%M:%S') RUNNING BESIDE the queue: the cap (${QH_CAP_S}s) ran out and no release cut holds the machine, so this shares the box with whatever holds it; no claim is taken (kosmos#9139): $WHAT"
 else
   echo "QUEUED-HEAVY $(date '+%H:%M:%S') TURN: running $WHAT (machine claimed, renewed every ${RENEW_SEC}s while it runs)"
 fi
-if [ "$LANE" != side ]; then
+# kosmos#9246: the run's name as text the board accepts in a label (engine/heavyjobs.js normalizeLabel): what it
+# refuses (the C1 controls, U+061C, U+200B/E/F, U+2028/9, the direction marks U+202A-E and U+2066-9, the BOM) and the
+# spaces it trims or collapses (NBSP, U+1680, U+2000-200A, U+202F, U+205F, U+3000) become plain spaces, so the empty
+# and leading - checks below see them and the likeliest refusal no longer hides behind "asked the board". Matched as
+# UTF-8 bytes, so a C locale (a tmux run-shell or launchd job) does it too and bash 3.2 needs no \u; each is a whole
+# sequence from its lead byte, and a UTF-8 lead byte never appears inside another character, so no valid letter is
+# cut. Then the ASCII controls. tools/test-queued-heavy-4977.sh checks every such character against normalizeLabel
+# itself. (An emoji that takes a name past 80 UTF-16 units can still be refused.)
+_qh_board_text() {
+  local t="$1" q
+  for q in \
+    $'\xc2\x80' $'\xc2\x81' $'\xc2\x82' $'\xc2\x83' $'\xc2\x84' $'\xc2\x85' $'\xc2\x86' $'\xc2\x87' $'\xc2\x88' \
+    $'\xc2\x89' $'\xc2\x8a' $'\xc2\x8b' $'\xc2\x8c' $'\xc2\x8d' $'\xc2\x8e' $'\xc2\x8f' $'\xc2\x90' $'\xc2\x91' \
+    $'\xc2\x92' $'\xc2\x93' $'\xc2\x94' $'\xc2\x95' $'\xc2\x96' $'\xc2\x97' $'\xc2\x98' $'\xc2\x99' $'\xc2\x9a' \
+    $'\xc2\x9b' $'\xc2\x9c' $'\xc2\x9d' $'\xc2\x9e' $'\xc2\x9f' $'\xd8\x9c' $'\xe2\x80\x8b' $'\xe2\x80\x8e' \
+    $'\xe2\x80\x8f' $'\xe2\x80\xa8' $'\xe2\x80\xa9' $'\xe2\x80\xaa' $'\xe2\x80\xab' $'\xe2\x80\xac' $'\xe2\x80\xad' \
+    $'\xe2\x80\xae' $'\xe2\x81\xa6' $'\xe2\x81\xa7' $'\xe2\x81\xa8' $'\xe2\x81\xa9' $'\xef\xbb\xbf' $'\xc2\xa0' \
+    $'\xe1\x9a\x80' $'\xe2\x80\x80' $'\xe2\x80\x81' $'\xe2\x80\x82' $'\xe2\x80\x83' $'\xe2\x80\x84' $'\xe2\x80\x85' \
+    $'\xe2\x80\x86' $'\xe2\x80\x87' $'\xe2\x80\x88' $'\xe2\x80\x89' $'\xe2\x80\x8a' $'\xe2\x80\xaf' $'\xe2\x81\x9f' \
+    $'\xe3\x80\x80'; do
+    t="${t//"$q"/ }"
+  done
+  printf '%s' "${t//[[:cntrl:]]/ }"
+}
+# kosmos#9217: say on the board that a heavy job runs on this computer (`kosmos heavy start`), tied to this script's own
+# process, so the board's line clears itself when this script's process is gone (no end call in _qh_end): a zombie
+# wrapper counts as alive until reaped, and a call that lands after the script exited is refused unless the number was
+# already reused (then the 12 h ceiling bounds it). A heavy run only: a --light run is not announced, whichever lane it
+# gets, unless it was made an ordinary turn because it runs a suite, a page layer, an install harness or a cut
+# (QH_RUNS_BC). Best-effort and detached: the run starts at once and never waits on the board (a busy one is given 2 s,
+# KOSMOS_BUSY_WAIT), and the call's own output and exit status are discarded. One line says whether the board was asked,
+# so a run whose PATH has no kosmos (a tmux run-shell or launchd job) shows it; it cannot tell a refusal from success
+# (nor a kosmos too old to have the verb), since nothing waits to hear.
+# On or off: QUEUED_HEAVY_ANNOUNCE=1 turns it on and any other value off. Unset (or empty), it is on only when the run markers are the real ones
+# (KOSMOS_RUN_MARKER_DIR unset, or set to the real folder): every test points them at a private folder, so a test's queued-heavy never writes to a
+# real board, run by tools/run-tests.sh or on its own. The label is the run's own name, cut to 80 characters (bash's
+# count: a name with non-ASCII letters can be cut mid-letter under a C locale, or refused when it holds an emoji).
+# kosmos#9246: a caller that names the real folder itself (a launchd job, a pinning wrapper) is on the real markers
+# too, so it announces: the folder is compared with the real one as physical paths (so a trailing slash, `..` or a
+# symlink does not matter); this script made the folder near its start (mkdir -p "$(_qh_marker_dir_raw)"), so it
+# normally exists; where that failed (it says so, except when it has no git), only the exact spelling or unset announces.
+# Any other folder is a private one, and stays quiet as before. "Real" is $HOME's folder, as queued-heavy itself uses:
+# a sandbox HOME that names its own folder explicitly counts as real too (as unset markers under a sandbox HOME
+# already did), so a test still sets QUEUED_HEAVY_ANNOUNCE=0, as run-tests.sh and test-queued-heavy-4977.sh do.
+_qh_real_markers() {
+  local m="${KOSMOS_RUN_MARKER_DIR:-}" real="${HOME:-/tmp}/.cache/kosmos-run-markers" pm pr
+  [ -z "$m" ] && return 0
+  [ "$m" = "$real" ] && return 0
+  pm=$(CDPATH= cd -P -- "$m" 2>/dev/null && pwd -P) || return 1
+  pr=$(CDPATH= cd -P -- "$real" 2>/dev/null && pwd -P) || return 1
+  [ -n "$pm" ] && [ "$pm" = "$pr" ]
+}
+qh_announce="${QUEUED_HEAVY_ANNOUNCE:-}"
+[ -n "$qh_announce" ] || { _qh_real_markers && qh_announce=1 || qh_announce=0; }
+[ "$qh_announce" = 1 ] || qh_announce=0
+# LANE != side is defensive: a side turn is a --light run with QH_RUNS_BC=0, which the class test already leaves out.
+if [ "$LANE" != side ] && { [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] || [ "$QH_RUNS_BC" = 1 ]; } \
+  && [ "$qh_announce" = 1 ]; then
+  # The label goes into the argv of the detached call (and its node child), where #5467 took the run's name OUT of argv:
+  # a check that matches a script path in argv (heavy-gate.sh's script_of, a cut wrapper's pgrep) must never read a
+  # name like "cut tools/release.sh" as a live run. So no word of it can be a script path: / and .sh are broken up, and
+  # so are the hyphenated script names an unanchored pgrep -f might look for (run-tests, browser-checks, test-install).
+  # A plain word such as "release" is left as it is: breaking it would garble ordinary names.
+  qh_label="$(_qh_board_text "$WHAT")"
+  qh_label="${qh_label//\// }"; qh_label="${qh_label//.sh/ sh}"; qh_label="${qh_label//run-tests/run tests}"
+  qh_label="${qh_label//browser-checks/browser checks}"; qh_label="${qh_label//test-install/test install}"
+  qh_label="${qh_label:0:80}"
+  qh_lead="${qh_label#"${qh_label%%[![:space:]]*}"}"
+  if [ -z "$qh_lead" ]; then
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: its name leaves no usable label"
+  elif [ "${qh_lead#-}" != "$qh_lead" ]; then
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: a name starting with - cannot be a label"
+  elif [ -z "${KOSMOS_AGENT_TOKEN:-}" ] && [ -z "${TMUX_PANE:-}" ]; then
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: nothing here names the agent (no agent token or tmux pane)"
+  elif command -v kosmos >/dev/null 2>&1; then
+    ( KOSMOS_BUSY_WAIT=2 kosmos heavy start "$qh_label" --pid "$$" </dev/null >/dev/null 2>&1 & )
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') asked the board to show this run as a heavy job (kosmos heavy start, kosmos#9217; best-effort: it can still refuse, and nothing here waits to hear)"
+  else
+    echo "QUEUED-HEAVY $(date '+%H:%M:%S') the board was not told about this run: no kosmos command on this PATH"
+  fi
+fi
+if [ "$LANE" != side ] && [ -z "$QH_BESIDE" ]; then
 (
   # The renewer (a main turn only: a side turn is capped, above). $$ here is still the main script's pid, so the claim keeps naming the main script as its holder.
   trap - EXIT
@@ -934,6 +1216,7 @@ else
   set -m; "$@" & CMD=$!
   trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP; trap - ALRM USR1 USR2
   [ -n "$QH_PEND" ] && { set +m; exit "$QH_PEND"; }
+  [ -n "${QH_SLOT:-}" ] && { _qh_pid_start "$CMD" > "$QH_SLOT/gstart"; printf '%s %s\n' "$$" "$CMD" > "$QH_SLOT/pid"; } 2>/dev/null   # review 6: and its group (review 7: with its start, first)
   # The watcher, in its own process group too (so a KILL to this script's group does not reach it), stopped by
   # _qh_stop_capper like a side turn's capper. Every 5 s: once the command's GROUP has gone it exits; once THIS script
   # is gone (SIGKILLed, so no trap ran) it stops the command's group as _qh_end would, and exits. $$ is this script's
@@ -948,7 +1231,11 @@ else
       if _qh_wrapper_gone "$$"; then
         kill -TERM -- "-$CMD" 2>/dev/null; end=$(( $(date +%s) + STOP_GRACE_S ))   # review 7: a clock deadline
         while kill -0 -- "-$CMD" 2>/dev/null && [ "$(date +%s)" -lt "$end" ]; do sleep 0.5; done
-        kill -KILL -- "-$CMD" 2>/dev/null; exit 0
+        kill -KILL -- "-$CMD" 2>/dev/null
+        # kosmos#9139 review 4: a beside run's end, which the killed wrapper could not write.
+        [ -n "$QH_BESIDE_ID" ] && command -v kosmos_note_beside_run >/dev/null 2>&1 && kosmos_note_beside_run end "$QH_BESIDE_ID"
+        _qh_slot_release   # review 5: the killed wrapper's slot (it names the wrapper's pid, which is $$ here too)
+        exit 0
       fi
     done ) </dev/null >/dev/null 2>&1 &
   CAPPER=$!; set +m
@@ -956,5 +1243,6 @@ else
   wait "$CMD"; rc=$?; QH_DONE=1   # the command ended on its own (a trapped signal exits from inside the wait instead)
   _qh_stop_capper
 fi
-echo "QUEUED-HEAVY $(date '+%H:%M:%S') END rc=$rc: $WHAT"
+if [ -n "$QH_BESIDE" ]; then echo "QUEUED-HEAVY $(date '+%H:%M:%S') END (ran beside the queue) rc=$rc: $WHAT"
+else echo "QUEUED-HEAVY $(date '+%H:%M:%S') END rc=$rc: $WHAT"; fi
 exit $rc

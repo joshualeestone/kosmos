@@ -24,6 +24,9 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-confi
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
+/* kosmos#9262: on Windows fake tmux's reads served in process (the script cannot run there), so a test that installs no
+   fleet still reads an empty board, as it does here; elsewhere nothing. After every variable above. */
+require('./test-support/faketmux-win').serveOnWindows();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -257,7 +260,7 @@ test('#7968 a stopped agent living in the folder refuses it too, which the board
   assert.equal(stored(p.id).folder, path.join(KEEP, 'Stopped Home'));
 });
 
-test('#7968 a member waiting on a question refuses, a stopped one does not, and a running Gemini member refuses', async (t) => {
+test('#7968 a member waiting on a question refuses, a stopped one does not, and a running Gemini member refuses off Windows', async (t) => {
   const b = fleet.install([fleet.agent('quin', { state: 'needs_you' }), fleet.agent('sol', { state: 'stopped' }), fleet.agent('gem', { state: 'idle', runner: 'gemini' })]);
   t.after(() => b.restore());
   const asks = renamed('Asks Start', 'Asks Other');
@@ -269,8 +272,17 @@ test('#7968 a member waiting on a question refuses, a stopped one does not, and 
   const gem = renamed('Gem Start', 'Gem Other');
   projects.addAgent(gem.id, 'gem');
   const r3 = await put(gem.id, { renameFolder: true }, SCREEN);
-  assert.equal(r3.status, 409);
-  assert.match((await r3.json()).error, /gem runs on Gemini/);
+  if (process.platform === 'win32') {
+    /* kosmos#9262: on Windows a Gemini agent reads its folders at every turn (engine/geminidirs.js), so the board does not
+       hold the rename for it (server.js's stuckOnOldFolder is empty there). */
+    assert.equal(r3.status, 200, JSON.stringify(await r3.clone().json()));
+    assert.equal(stored(gem.id).folder, path.join(KEEP, 'Gem Other'), 'the folder did not move');
+    assert.equal(fs.readFileSync(path.join(KEEP, 'Gem Other', 'work.txt'), 'utf8'), 'mine');
+    assert.equal(fs.existsSync(path.join(KEEP, 'Gem Start')), false, 'the old folder is still there');
+  } else {
+    assert.equal(r3.status, 409);
+    assert.match((await r3.json()).error, /gem runs on Gemini/);
+  }
 
   const stopped = renamed('Stops Start', 'Stops Other');
   projects.addAgent(stopped.id, 'sol');
@@ -280,7 +292,8 @@ test('#7968 a member waiting on a question refuses, a stopped one does not, and 
 
 test('#7968 a name Windows cannot hold is not offered there', () => {
   const p = renamed('Starter Win', 'What? Plan');
-  assert.equal(offered(p.id), 'What? Plan', 'CONTROL: this disk can hold it');
+  // kosmos#8378: off Windows the name is offered; on Windows it is refused (the arm below), so the control is not run there.
+  if (process.platform !== 'win32') assert.equal(offered(p.id), 'What? Plan', 'CONTROL: this disk can hold it');
   const real = Object.getOwnPropertyDescriptor(process, 'platform');
   Object.defineProperty(process, 'platform', { value: 'win32' });
   try {

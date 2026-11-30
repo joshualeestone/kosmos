@@ -515,7 +515,9 @@ test('#1761: the secret never occupies the loose file, because the write is temp
   sendertoken.mint('no-window');
   const file = path.join(sendertoken.DIR, 'no-window.json');
   fs.chmodSync(file, 0o644);
-  const before = fs.statSync(file).ino;
+  /* #9437: bigint, because an NTFS file id past 2^53 rounds as a number, so the temp file's id and the old file's could
+     read as equal (#7229) and this arm reddened once on the Windows runner with the write correct. */
+  const before = fs.statSync(file, { bigint: true }).ino;
   if (!NO_POSIX_MODES) {
     assert.equal(fs.statSync(file).mode & 0o777, 0o644,
       'the loose mode was not planted, so this arm cannot fail for the right reason');
@@ -529,7 +531,7 @@ test('#1761: the secret never occupies the loose file, because the write is temp
      A temp-then-rename REPLACES the inode, so the target is never briefly loose and
      never partially written. Asserting the mode alone cannot tell those apart: both
      end at 0600. */
-  assert.notEqual(fs.statSync(file).ino, before,
+  assert.notEqual(fs.statSync(file, { bigint: true }).ino, before,
     'the token was written in place, so the secret sat in the pre-existing loose file until the chmod');
   if (!NO_POSIX_MODES) assert.equal(fs.statSync(file).mode & 0o777, 0o600);
   /* 🛑 `endsWith('.tmp')`, NOT `includes('.tmp-')`. The old temp name was
@@ -1052,7 +1054,7 @@ test('#1761: a chmod failure on the temp costs ZERO retries, because it is not f
 test('#1761: a planted temp is retried on a fresh name, not dropped to the fallback', () => {
   sendertoken.mint('retry-eexist');
   const file = path.join(sendertoken.DIR, 'retry-eexist.json');
-  const inodeBefore = fs.statSync(file).ino;
+  const inodeBefore = fs.statSync(file, { bigint: true }).ino;
 
   let planted = null;
   const realOpen = fs.openSync;
@@ -1070,7 +1072,7 @@ test('#1761: a planted temp is retried on a fresh name, not dropped to the fallb
   assert.notEqual(planted, null,
     'no temp write was attempted, so this arm proves nothing');
   assert.equal(res.ok, true, 'the mint failed outright, which is not what this arm is about');
-  assert.notEqual(fs.statSync(file).ino, inodeBefore,
+  assert.notEqual(fs.statSync(file, { bigint: true }).ino, inodeBefore,
     'an EEXIST on the temp dropped the mint onto the in-place fallback instead of retrying '
     + 'a fresh name: same inode means no rename happened, and the fallback is the path that '
     + 'destroys existing tokens when it fails');
@@ -1259,11 +1261,30 @@ test('#1782: N CONCURRENT PROCESSES minting the same agent lose NO token', async
      not the lost update #1782 fixed. Counting only exits made the two look alike:
      a refused child exited 0, so a loaded run read "12 minted, 7 stored" as a lost
      token. Exit 3 = refused busy; anything else non-zero is a real failure. */
-  const script = `const r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)});
-    process.exit(r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1));`;
+  /* kosmos#9427: each child also PRINTS what mint answered (its `because`) or what it threw, so a real failure says
+     why. On the Windows runner a child exited 1 under load, and the red named no reason, because stdio was ignored.
+     exitCode, not process.exit(): a pipe write is asynchronous on macOS, and the answer is the line a forced exit drops.
+     An unref'd timer bounds the wait, should anything mint loads ever keep the event loop open. */
+  const script = `setTimeout(() => process.exit(process.exitCode), 2000).unref();
+    let r; let answer; let code;
+    try {
+      r = require(${JSON.stringify(mod)}).mint(${JSON.stringify(session)});
+      answer = { ok: !!(r && r.ok), because: r && r.because ? String(r.because) : null };
+      code = r && r.ok ? 0 : (r && /ELOCKBUSY/.test(String(r.because)) ? 3 : 1);
+    } catch (e) {
+      answer = { threw: String((e && e.code) || ''), message: String((e && e.message) || e), at: String((e && e.stack) || '').split('\\n')[1] || null };
+      code = 1;
+    }
+    process.stdout.write(JSON.stringify(answer));
+    process.exitCode = code;`;
   const codes = await Promise.all(Array.from({ length: N }, () => new Promise((resolve, reject) => {
-    const c = nodeCP.spawn(process.execPath, ['-e', script], { env, stdio: 'ignore' });
-    c.on('exit', (code) => (code === 0 || code === 3 ? resolve(code) : reject(new Error('child mint exited ' + code))));
+    const c = nodeCP.spawn(process.execPath, ['-e', script], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = ''; let err = '';
+    c.stdout.setEncoding('utf8'); c.stderr.setEncoding('utf8');
+    c.stdout.on('data', (d) => { out += d; });
+    c.stderr.on('data', (d) => { err += d; });
+    c.on('close', (code, signal) => (code === 0 || code === 3 ? resolve(code)
+      : reject(new Error(`child mint exited ${code === null ? 'by signal ' + signal : code}: ${out.trim().slice(0, 400) || '(no answer printed)'}${err.trim() ? ' | stderr: ' + err.trim().slice(0, 400) : ''}`))));
     c.on('error', reject);
   })));
   const minted = codes.filter((c) => c === 0).length;

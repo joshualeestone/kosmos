@@ -34,6 +34,13 @@ process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+/* kosmos#9347: a built row says since when it waited, a local minute the board stamped during this run. Assert it is a
+   real time from this run (within 60 minutes, as a loaded Mac can be slow), then compare the rest exactly with the minute as <T>. */
+const unstamp = (lines) => lines.map((l) => l.replace(/ since (\d{4}-\d\d-\d\d \d\d:\d\d)\)/, (m, t) => {
+  const ms = Date.parse(t.replace(' ', 'T'));
+  assert.ok(Number.isFinite(ms) && Math.abs(Date.now() - ms) < 60 * 60000, 'a built time that is not from this run: ' + t);
+  return ' since <T>)';
+}));
 const { start, server } = require('./server');
 const projects = require('./engine/projects');
 const tasks = require('./engine/tasks');
@@ -47,12 +54,12 @@ test.before(async () => {
   await start(0);
   projectId = projects.create({ name: 'Compact' }).id;
   projects.mutate(projectId, (p) => ({ ...p, agents: ['mara', 'otto'] }));
-  for (const [k, who] of [['done', 'mara'], ['held', 'otto'], ['open1', 'mara'], ['built', 'mara'], ['open2', null]]) {
+  for (const [k, who] of [['done', 'mara'], ['held', 'otto'], ['open1', 'mara'], ['ready', 'mara'], ['open2', null]]   /* kosmos#9188: 'ready', a title with no list mark word */) {
     const t = tasks.create(projectId, { sentence: 'Task ' + k + (k === 'open1' ? '\nwith a second line' : ''), ...(who ? { who } : {}) });
     assert.ok(t && Number.isInteger(t.number), JSON.stringify(t));
     N[k] = t.number;
   }
-  assert.ok(tasks.setBuilt(projectId, N.built, { by: 'mara' }).ok);
+  assert.ok(tasks.setBuilt(projectId, N.ready, { by: 'mara' }).ok);
   tasks.setOnHold(projectId, N.held, true);
   tasks.close(projectId, N.done);
 });
@@ -64,7 +71,7 @@ test.after(() => {
 const WANT = {
   open: () => ['#' + N.open2 + '  open  nobody  Task open2', '#' + N.open1 + '  open  mara  Task open1 with a second line', '2 open tasks in ' + projectId + '.'],
   blocked: () => ['#' + N.held + '  blocked  otto  Task held', '1 blocked task in ' + projectId + '.'],
-  built: () => ['#' + N.built + '  built  mara  Task built  (not seen by the person since built)', '1 built task in ' + projectId + '.'],
+  built: () => ['#' + N.ready + '  built  mara  Task ready  (waits on a review and close since <T>)  (not seen by the person since built)', '1 built task in ' + projectId + '.'],
 };
 
 // ── the renderer, on its own ────────────────────────────────────────────────
@@ -75,8 +82,13 @@ test('engine: one line per task (#, state, owner, title), the title whole on its
   const long = 'x'.repeat(5000);
   assert.ok(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 1, sentence: long }] }, 'open', 'p').lines[0].endsWith(long), 'a long title was cut');
   assert.deepEqual(tasklist.compactLines({ listState: 'open', count: 0, tasks: [] }, 'open', 'p').lines, ['0 open tasks in p.']);
-  // Owned through its tree (#5678), as the long list says.
-  assert.equal(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 2, sentence: 's', ownerNames: ['mara'], ownerFrom: 1 }] }, 'open', 'p').lines[0], '#2  open  mara (through #1)  s');
+  // Owned through its tree (#5678), said as nobody first (kosmos#9237): nobody took it, and who to ask.
+  assert.equal(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 2, sentence: 's', ownerNames: ['mara'], ownerFrom: 1 }] }, 'open', 'p').lines[0], '#2  open  nobody (mara holds #1)  s');
+  // task show says it the same way (kosmos#9237): its Held by line is the same owner words.
+  const shown = tasklist.showLines({ tasks: [{ number: 2, sentence: 's', ownerNames: ['mara'], ownerFrom: 1 }] }, 2, 'p').lines.join('\n');
+  assert.match(shown, /Held by:\s+nobody \(mara holds #1\)/, 'task show names the tree holder as the owner: ' + shown);
+  // Several holders of the tree's task: joined with "and", and the verb agrees.
+  assert.equal(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 2, sentence: 's', ownerNames: ['mara', 'otto', 'ada'], ownerFrom: 1 }] }, 'open', 'p').lines[0], '#2  open  nobody (mara, otto and ada hold #1)  s');
   // #4887, iteration 3: an agent who added it and is not its owner is named, as the long list names them.
   assert.equal(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 7, sentence: 'mona: ship the build', addedVia: 'process', addedBy: 'otto', whoNames: [] }] }, 'open', 'p').lines[0], '#7  open  nobody  mona: ship the build [added by otto]');
   assert.equal(tasklist.compactLines({ listState: 'open', count: 1, tasks: [{ number: 8, sentence: 'mine', addedVia: 'process', addedBy: 'mara', whoNames: ['mara'] }] }, 'open', 'p').lines[0], '#8  open  mara  mine', 'CONTROL: its owner adding it is not marked');
@@ -110,7 +122,7 @@ test('Windows: --open, --blocked and --built print the group compactly from the 
   for (const f of ['open', 'blocked', 'built']) {
     const r = await win(['task', 'list', projectId, '--' + f]);
     assert.equal(r.code, 0, r.err);
-    assert.deepEqual(r.out, WANT[f](), f);
+    assert.deepEqual(unstamp(r.out), WANT[f](), f);
   }
   const extra = await win(['task', 'list', projectId, '--open', 'x']);
   assert.equal(extra.code, 2);
@@ -139,7 +151,7 @@ test('Mac: --open, --blocked and --built print the same lines as Windows, from t
   for (const f of ['open', 'blocked', 'built']) {
     const r = await mac(['task', 'list', projectId, '--' + f]);
     assert.equal(r.code, 0, r.out);
-    assert.deepEqual(r.out.trimEnd().split('\n'), WANT[f](), f);
+    assert.deepEqual(unstamp(r.out.trimEnd().split('\n')), WANT[f](), f);
   }
   const extra = await mac(['task', 'list', projectId, '--built', 'more']);
   assert.equal(extra.code, 2);

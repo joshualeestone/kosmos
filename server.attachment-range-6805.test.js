@@ -27,6 +27,7 @@ process.env.AGENT_WORKFORCE_WORKERS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-
 process.env.AGENT_WORKFORCE_LAUNCH = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-attach-range-launch-'));
 process.on('exit', () => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
 const { start, server, parseByteRange } = require('./server');
 const attachments = require('./engine/attachments');
 
@@ -42,14 +43,7 @@ async function until(fn, ms = 3000) {
   while (Date.now() < end) { if (fn()) return true; await wait(20); }
   return fn();
 }
-function fdsOn(file) {
-  const st = fs.statSync(file);
-  let n = 0;
-  for (const name of fs.readdirSync('/dev/fd')) {
-    try { const f = fs.fstatSync(Number(name)); if (f.dev === st.dev && f.ino === st.ino) n += 1; } catch { /* closed meanwhile */ }
-  }
-  return n;
-}
+const { fdsOn } = require('./test-support/fds-on');   // kosmos#9276: counts descriptors on every host, Windows included
 function stored(bytes, name = 'file.bin', type = 'application/octet-stream') {
   return attachments.save('agent', 'ava', { name, type, bytes });
 }

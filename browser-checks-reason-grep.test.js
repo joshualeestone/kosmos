@@ -113,9 +113,14 @@ test('the runner\'s reason pattern is readable, and can say both yes and no', ()
    holding the machine's test queue) can be stopped by nothing in this file but this
    timeout. A stall now costs seconds and a red that says so. */
 const GREP_TIMEOUT_MS = require('./test-support/eventually').scaleBudget(10000);
+/* kosmos#8378: on Windows the real grep is Git for Windows' MSYS grep. An MSYS program started by a Windows process
+   (node here) globs its own command line, and globbing treats a backslash as an escape, so the pattern's \s reached
+   grep as a bare s and the FAIL branch could no longer match an indented line. noglob turns that off; the runner's
+   own grep is started by bash, which hands it the pattern untouched, so this is what the runner's grep sees. */
+const GREP_ENV_WIN = { ...process.env, MSYS: ((process.env.MSYS || '') + ' noglob').trim() };
 function quotableByRealGrep(pattern, line) {
   const r = require('node:child_process').spawnSync(
-    'grep', ['-E', pattern], { input: line + '\n', encoding: 'utf8', timeout: GREP_TIMEOUT_MS },
+    'grep', ['-E', pattern], { input: line + '\n', encoding: 'utf8', timeout: GREP_TIMEOUT_MS, ...(process.platform === 'win32' ? { env: GREP_ENV_WIN } : {}) },
   );
   assert.ok(!(r.error && r.error.code === 'ETIMEDOUT'),
     `grep did not answer within ${GREP_TIMEOUT_MS / 1000} s (cause unknown; when run through tools/run-tests.sh, the ` +
@@ -421,6 +426,7 @@ const SITE_COUNTS = {
   'render-gutter-return-4506.js': [2, 0],
   'render-handoff-restart-3492.js': [1, 1],
   'render-head-row.js': [1, 0],
+  'render-heavy-9217.js': [1, 0],
   'render-home-discovery-removed-3048.js': [2, 2],
   'render-home-phone-718.js': [1, 0],
   'render-import-add-inplace-2419.js': [1, 0],
@@ -500,6 +506,7 @@ const SITE_COUNTS = {
   'render-remove-force-2651.js': [1, 1],
   'render-rename-4421.js': [1, 1],
   'render-rename-followups-4423.js': [1, 1],
+  'render-replykeep-9157.js': [1, 0],
   'render-restart-kloader-2831.js': [1, 1],
   'render-restart-screen-4343.js': [3, 2],
   'render-restore-dircheck-2615.js': [1, 1],

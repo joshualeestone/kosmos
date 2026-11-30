@@ -1,0 +1,297 @@
+import XCTest
+
+// kosmos#9002: on an unfolded iPhone Duo (both size classes regular) the Agents list and the open chat are side by side, and
+// a fold or an unfold keeps the chat and the words typed into it. Sample agents, with KOSMOS_SAMPLE_REGULAR standing in for
+// Duo (this Mac's Xcode has no Duo simulator). Sideways, for a width two panes need. Opt-in with TEST_RUNNER_KOSMOS_UI_PLUS=1.
+class DuoPanesCase: XCTestCase {
+    override func setUp() { super.setUp(); continueAfterFailure = false }
+    override func tearDown() { XCUIDevice.shared.orientation = .portrait; super.tearDown() }
+
+    func launch(_ regular: String?, _ env: [String: String] = ["KOSMOS_SAMPLE_OPEN": "dana"]) throws -> XCUIApplication {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1"].merging(env) { $1 }
+        UIKitListArm.set(app)
+        if let regular { app.launchEnvironment["KOSMOS_SAMPLE_REGULAR"] = regular }
+        app.launch()
+        return app
+    }
+    func box(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+    }
+    func row(_ app: XCUIApplication) -> XCUIElement { app.staticTexts["Cleo"].firstMatch }
+    // Beside: the message box starts right of the list's row. Judged by frames, never by isHittable: asking that of a row a
+    // fold is taking away fails the test by itself.
+    func beside(_ app: XCUIApplication) -> Bool {
+        guard box(app).exists, row(app).exists else { return false }
+        let b = box(app).frame, r = row(app).frame
+        return b.width > 0 && r.width > 0 && r.maxX > 0 && b.minX > r.maxX
+    }
+    // Alone: the box starts near the left edge, so the chat has the whole width.
+    func alone(_ app: XCUIApplication) -> Bool { box(app).exists && box(app).frame.width > 0 && box(app).frame.minX < app.frame.width * 0.25 }
+    // The most of that pane a bubble's text may take. The app allows 0.78 of its own measure of the pane, which is wider than
+    // the navigation bar read here; a bubble sized to the whole screen still fails it.
+    let bubbleShare: CGFloat = 0.85
+    // The chat's pane: the right-most navigation bar (the list has its own in two panes; folded there is one).
+    func chatPane(_ app: XCUIApplication) -> CGRect {
+        let bars = app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.width > 0 }
+        return bars.max { $0.minX < $1.minX } ?? app.frame
+    }
+    // The widest message text inside that pane.
+    func widestMessage(_ app: XCUIApplication, in pane: CGRect) -> CGFloat {
+        app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).allElementsBoundByIndex
+            .map(\.frame).filter { $0.width > 0 && $0.minX >= pane.minX - 1 && $0.maxX <= pane.maxX + 1 }.map(\.width).max() ?? 0
+    }
+    // Folds or unfolds by the app's own control, then waits for the control to show its new state. The checks that follow
+    // are what show the layout moved.
+    func fold(_ app: XCUIApplication, _ want: String) {
+        let c = app.descendants(matching: .any).matching(identifier: "duo-sample-fold").firstMatch
+        XCTAssertTrue(c.waitForExistence(timeout: 10), "CONTROL: the sample fold control is not there")
+        c.tap()
+        XCTAssertTrue(holds(10) { c.label == want }, "the sample did not become \(want) (it reads \(c.label))")
+    }
+    func shot(_ app: XCUIApplication, _ name: String) {
+        // The app's own picture of a sideways window is cut off, so the whole screen.
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        a.name = name; a.lifetime = .keepAlways; add(a)
+    }
+    // Polled, since the fold (a timer, or the test's own tap) takes effect a moment later: true as soon as it holds, false at the end of the wait.
+    func holds(_ seconds: TimeInterval, _ what: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end { if what() { return true }; usleep(300_000) }
+        return what()
+    }
+    // For a "never shows" check (review 23): true within `seconds`, then still true on every sample for `settle` more, so a
+    // first sample taken mid-transition cannot pass it.
+    func stays(_ seconds: TimeInterval, settle: TimeInterval = 2, _ what: () -> Bool) -> Bool {
+        guard holds(seconds, what) else { return false }
+        let end = Date().addingTimeInterval(settle)
+        while Date() < end { if !what() { return false }; usleep(300_000) }
+        return true
+    }
+
+    // Back belongs to one column: beside its list there is nothing to go back to.
+    func backShows(_ app: XCUIApplication) -> Bool {
+        app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).allElementsBoundByIndex.contains { $0.frame.width > 0 }
+    }
+
+    func back(_ app: XCUIApplication) {
+        app.navigationBars.buttons.matching(NSPredicate(format: "identifier == 'BackButton' OR label == 'Back'")).firstMatch.tap()
+    }
+
+    // The tabs show beside a list and never over an open page on one column.
+    func tabsShow(_ app: XCUIApplication) -> Bool {
+        let b = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Settings'")).firstMatch
+        return b.exists && b.frame.width > 0 && b.frame.maxY <= app.frame.height && b.frame.minY >= 0
+    }
+    func words(_ app: XCUIApplication, _ text: String) -> XCUIElement { app.staticTexts[text].firstMatch }
+    func labelled(_ app: XCUIApplication, _ format: String, _ arg: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: format, arg)).firstMatch
+    }
+    func pastMiddle(_ app: XCUIApplication, _ e: XCUIElement) -> Bool { e.exists && e.frame.width > 0 && e.frame.minX > app.frame.width * 0.25 }
+    func atLeft(_ app: XCUIApplication, _ e: XCUIElement) -> Bool { e.exists && e.frame.width > 0 && e.frame.minX < app.frame.width * 0.25 }
+}
+
+final class DuoPanesUITests: DuoPanesCase {
+    // CONTROL: an upright phone with no stand-in (regular height, compact width) is one column, with its back button.
+    func testAnUprightPhoneIsOneColumn() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        XCUIDevice.shared.orientation = .portrait
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana"]
+        UIKitListArm.set(app)
+        app.launch()
+        XCTAssertTrue(box(app).waitForExistence(timeout: 40), "Dana's chat did not open")
+        sleep(2)
+        shot(app, "control, upright")
+        XCTAssertTrue(alone(app) && !beside(app), "an upright phone is not one column (box \(box(app).frame))")
+        XCTAssertFalse(tabsShow(app), "an upright phone shows the tabs over an open chat")
+        XCTAssertTrue(backShows(app), "an upright phone has no back button on an open chat")
+    }
+
+    // CONTROL: the same phone, sideways, with no stand-in, keeps its one column.
+    func testSidewaysWithoutTheStandInIsOneColumn() throws {
+        let app = try launch(nil)
+        XCTAssertTrue(box(app).waitForExistence(timeout: 40), "Dana's chat did not open")
+        sleep(2)
+        shot(app, "control, one column")
+        XCTAssertTrue(alone(app) && !beside(app), "without the stand-in the chat does not have the whole width (box \(box(app).frame))")
+    }
+
+    func testTheListIsBesideTheChatAndAFoldKeepsTheChatAndTheDraft() throws {
+        let app = try launch("fold:40")
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
+        XCTAssertTrue(holds(5) { self.tabsShow(app) }, "CONTROL: unfolded, no tabs beside the chat")
+        // Beside its list the tabs show, so the message box must sit above them, not under (#7847's 170 pt stacking).
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(box(app).frame.maxY <= bar.frame.minY + 1, "unfolded, the message box is under the tab bar (box \(box(app).frame), bar \(bar.frame))")
+        XCTAssertFalse(backShows(app), "unfolded, the chat has a back button with no list under it")
+        shot(app, "unfolded")
+        XCTAssertTrue(holds(8) { self.beside(app) }, "unfolded, the list is not beside the chat (row \(row(app).frame), box \(box(app).frame))")
+        box(app).tap()
+        box(app).typeText("kept words")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "CONTROL: the words were not typed")
+        XCTAssertTrue(holds(50) { self.alone(app) }, "the fold never came, or Dana's chat is gone (box exists \(box(app).exists))")
+        XCTAssertTrue(holds(5) { self.backShows(app) }, "folded, the open chat has no back button to its list")
+        XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "folded, the tab bar is over the chat")
+        shot(app, "folded")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "folded, the draft is gone (the box reads \((box(app).value as? String ?? "").debugDescription))")
+        XCTAssertTrue(holds(60) { self.beside(app) }, "the unfold never came, or Dana's chat is gone (box exists \(box(app).exists))")
+        XCTAssertTrue(((box(app).value as? String) ?? "").contains("kept words"), "unfolded again, the draft is gone")
+        shot(app, "unfolded again")
+    }
+
+
+    // A reader higher up a long chat is still looking at the same message after a fold and after the unfold.
+    func testAFoldKeepsTheReadersPlaceInALongChat() throws {
+        let app = try launch("fold:50", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "1"])
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30), "Dana's chat did not open")
+        XCTAssertTrue(holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
+        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
+        XCTAssertTrue(newest.waitForExistence(timeout: 15), "CONTROL: the chat did not open at its newest message")
+        for _ in 0..<3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.65)))
+        }
+        sleep(3)
+        XCTAssertFalse(newest.exists && newest.frame.minY < app.frame.height && newest.isHittable, "CONTROL: the drags did not move the reader up")
+        let rows = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message ' AND label CONTAINS ' of 260'")).allElementsBoundByIndex
+        let middle = app.frame.height * 0.35
+        guard let held = rows.filter({ $0.frame.minY > 60 && $0.frame.maxY < app.frame.height * 0.7 }).min(by: { abs($0.frame.midY - middle) < abs($1.frame.midY - middle) })?.label
+        else { XCTFail("CONTROL: no message in the middle of the screen"); return }
+        let row = app.staticTexts.matching(NSPredicate(format: "label == %@", held)).firstMatch
+        let y0 = row.frame.midY
+        shot(app, "scrolled, unfolded")
+        func kept(_ when: String) {
+            sleep(2)
+            shot(app, "scrolled, " + when)
+            XCTAssertTrue(row.exists && row.frame.minY > 0 && row.frame.maxY < app.frame.height, "\(when): '\(held)' is no longer on screen (exists \(row.exists))")
+            print("UI-NOTE kosmos#9002 \(when): '\(held)' moved \(Int((row.exists ? row.frame.midY : 9999) - y0)) pt")
+            if row.exists { XCTAssertLessThan(abs(row.frame.midY - y0), 130, "\(when): '\(held)' moved") }
+        }
+        XCTAssertTrue(holds(60) { self.alone(app) }, "the fold never came, or the chat is gone")
+        kept("folded")
+        XCTAssertTrue(holds(70) { self.beside(app) }, "the unfold never came, or the chat is gone")
+        kept("unfolded again")
+    }
+
+    // A project's room beside its list, then its info page: a fold and an unfold keep the page; another project picked in the
+    // list while that page is open shows that project's room, with the page gone.
+    func testAProjectsPagesStayThroughAFoldAndAnotherProjectReplacesThem() throws {
+        let app = try launch("fold:40", ["KOSMOS_SAMPLE_TAB": "projects", "KOSMOS_SAMPLE_PROJECT": "springcatalogue"])
+        let info = app.buttons["room-info"]
+        XCTAssertTrue(info.waitForExistence(timeout: 30), "the room did not open")
+        XCTAssertTrue(holds(8) { self.pastMiddle(app, app.buttons["Add a file to this conversation"]) }, "unfolded, the room is not beside the list")
+        shot(app, "project, unfolded")
+        info.tap()
+        let about = words(app, "What it is for")
+        XCTAssertTrue(about.waitForExistence(timeout: 10) && holds(5) { self.pastMiddle(app, about) }, "the project's page is not beside the list")
+        XCTAssertTrue(holds(50) { self.atLeft(app, about) }, "folded, the project's page is gone (exists \(about.exists))")
+        XCTAssertTrue(stays(5) { !self.tabsShow(app) }, "folded, the tab bar is over the project's page")
+        shot(app, "project page, folded")
+        XCTAssertTrue(holds(60) { self.pastMiddle(app, about) }, "unfolded again, the project's page is gone")
+        XCTAssertTrue(holds(5) { self.tabsShow(app) }, "unfolded again, the tabs are gone beside the project's page")
+        shot(app, "project page, unfolded again")
+        let other = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Website'")).firstMatch
+        XCTAssertTrue(other.exists, "CONTROL: no Website row in the list")
+        other.tap()
+        XCTAssertTrue(holds(10) { !about.exists && self.pastMiddle(app, app.buttons["Add a file to this conversation"]) },
+                      "another project did not replace the page (page still there \(about.exists))")
+        sleep(2)
+        shot(app, "another project")
+    }
+
+    // A task's page beside the list, kept through a fold; an agent's Answer in the list then takes its place.
+    func testATaskStaysThroughAFoldAndAnswerReplacesIt() throws {
+        let app = try launch("fold:40", ["KOSMOS_SAMPLE_TAB": "tasks"])
+        let task = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Choose the cover photo'")).firstMatch
+        XCTAssertTrue(task.waitForExistence(timeout: 30), "no tasks")
+        XCTAssertTrue(words(app, "Choose a task").waitForExistence(timeout: 10), "unfolded, nothing says to choose a task")
+        shot(app, "tasks, nothing open")
+        task.tap()
+        sleep(3)
+        shot(app, "task, unfolded")
+        // The page's own bar title, so this does not depend on the sample task's contents.
+        let bar = app.navigationBars.matching(identifier: "Task 7").firstMatch
+        print("UI-NOTE kosmos#9002 bars: \(app.navigationBars.allElementsBoundByIndex.map(\.identifier))")
+        XCTAssertTrue(pastMiddle(app, bar) && !words(app, "Choose a task").exists, "the task is not beside the list")
+        XCTAssertTrue(holds(50) { self.atLeft(app, bar) }, "folded, the task is gone")
+        shot(app, "task, folded")
+        XCTAssertTrue(holds(60) { self.pastMiddle(app, bar) }, "unfolded again, the task is gone")
+        let answer = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Answer'")).firstMatch
+        XCTAssertTrue(answer.exists, "CONTROL: no Answer in the list")
+        answer.tap()
+        let cleo = labelled(app, "label == %@", "Message Cleo")
+        XCTAssertTrue(holds(10) { self.pastMiddle(app, cleo) && !bar.exists }, "Answer did not put Cleo's chat in the task's place")
+        sleep(2)
+        shot(app, "answer")
+    }
+
+    // A long message's bubble is sized to its pane, not the screen, on both chat lists (run on the UIKit arm too).
+    func testALongBubbleIsSizedToItsPane() throws {
+        let app = try launch("1", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
+        UIKitListArm.assertDrawn(app)
+        sleep(3)
+        shot(app, "long bubbles")
+        let pane = chatPane(app)
+        let widest = widestMessage(app, in: pane)
+        print("UI-NOTE kosmos#9002 widest bubble text \(Int(widest)) in a pane of \(Int(pane.width)), window \(Int(app.frame.width))")
+        XCTAssertGreaterThan(widest, 0, "CONTROL: no messages drawn in the chat's pane")
+        XCTAssertLessThan(pane.width, app.frame.width * 0.9, "CONTROL: the chat's navigation bar spans the window, so the pane was not measured")
+        let limit = pane.width * bubbleShare
+        print("UI-NOTE kosmos#9002 bound \(Int(limit))")
+        XCTAssertLessThanOrEqual(widest, limit, "a bubble's text is wider than its pane's share")
+    }
+
+    // The tab bar floats over the list: its last row can still be read above it.
+    func testTheListsLastRowClearsTheTabBar() throws {
+        let app = try launch("1")
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: the list is not beside the chat")
+        for _ in 0..<4 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.2)))
+        }
+        sleep(2)
+        shot(app, "list's end")
+        // The lowest row drawn in the list's own pane (the chat is another list), and the list is at its end: nothing is under it.
+        let pane = app.collectionViews.allElementsBoundByIndex.flatMap { $0.cells.allElementsBoundByIndex }.filter { $0.frame.maxX < app.frame.width * 0.5 && $0.frame.width > 0 }
+        let last = pane.max { $0.frame.maxY < $1.frame.maxY }
+        let bar = app.tabBars.firstMatch
+        print("UI-NOTE kosmos#9002 last row \(String(describing: last?.frame)), tab bar \(bar.exists ? String(describing: bar.frame) : "none"), buttons \(app.tabBars.buttons.allElementsBoundByIndex.map(\.frame))")
+        XCTAssertTrue(bar.exists, "CONTROL: no tab bar beside the chat")
+        guard let last else { XCTFail("CONTROL: no rows in the list's pane"); return }
+        XCTAssertTrue(last.staticTexts["Ivy"].exists, "CONTROL: the drags did not reach the list's last row (\(last.staticTexts.allElementsBoundByIndex.map(\.label)))")
+        // Only where they share a column: a bar narrower than the window covers nothing beside it.
+        let covered = app.tabBars.buttons.allElementsBoundByIndex.contains { $0.frame.intersects(last.frame) }
+        XCTAssertFalse(covered, "the tab bar covers the list's last row (\(last.frame))")
+    }
+
+    // By hand, not in CI (kosmos#9002, 11-26): on CI's iPhone 17e with iOS 26.5 it timed out reading the screen at the
+    // first fold with this long chat open, 3 runs of 3; it passes on iOS 27 on both chat lists.
+    // A long bubble follows its pane: bounded beside the list, wider when folded alone, bounded again on the unfold.
+    func testALongBubbleFollowsItsPaneThroughAFoldAndAnUnfold() throws {
+        let app = try launch("tap", ["KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied"])
+        XCTAssertTrue(box(app).waitForExistence(timeout: 30) && holds(8) { self.beside(app) }, "CONTROL: unfolded, the list is not beside the chat")
+        UIKitListArm.assertDrawn(app)
+        func widest() -> (text: CGFloat, pane: CGFloat) { let p = chatPane(app); return (widestMessage(app, in: p), p.width) }
+        sleep(3)
+        let open = widest()
+        XCTAssertGreaterThan(open.text, 0, "CONTROL: no messages drawn in the chat's pane")
+        XCTAssertLessThan(open.pane, app.frame.width * 0.9, "CONTROL: unfolded, the chat's pane was not measured apart from the list")
+        XCTAssertLessThanOrEqual(open.text, open.pane * bubbleShare, "unfolded, a bubble's text is wider than its pane's share")
+        fold(app, "sample folded")
+        XCTAssertTrue(holds(10) { self.alone(app) }, "CONTROL: folded, the chat is not alone")
+        sleep(3)
+        let folded = widest()
+        print("UI-NOTE kosmos#9002 widest bubble text unfolded \(Int(open.text)) of \(Int(open.pane)), folded \(Int(folded.text)) of \(Int(folded.pane))")
+        XCTAssertGreaterThan(folded.text, open.text + 20, "folded, the bubbles kept the narrow pane's width")
+        shot(app, "long bubbles folded")
+        fold(app, "sample unfolded")
+        XCTAssertTrue(holds(10) { self.beside(app) }, "CONTROL: unfolded again, the list is not beside the chat")
+        sleep(3)
+        let again = widest()
+        XCTAssertGreaterThan(again.text, 0, "CONTROL: no messages drawn after the unfold")
+        XCTAssertLessThanOrEqual(again.text, again.pane * bubbleShare, "unfolded again, the bubbles kept the whole screen's width")
+        shot(app, "long bubbles unfolded again")
+    }
+}

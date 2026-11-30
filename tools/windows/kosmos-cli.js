@@ -90,15 +90,17 @@ const WRONG_WORLD_STATUS = 421;
    subcommand it has (the parity test pins that against SUBCOMMANDS). */
 const USAGE = {
   msg: 'Usage: kosmos msg [--no-reply] [--in-reply-to <id>] [--stdin] <agent> <what you want to tell them>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --no-reply: they are told no answer is wanted)',
+  heavy: 'Usage: kosmos heavy | kosmos heavy start "<what the job is>" [--pid N] | kosmos heavy end [--pid N] | kosmos heavy take "<what the job is>" [--pid N] | kosmos heavy release [--pid N]   (shows other agents and the person that a heavy job, such as a long test run, is running on this computer; it clears itself when the process you name, or you, are gone; a job started with --pid ends with that --pid. take is the turn (exit 0) when nobody has one and nobody is ahead of you, else it keeps your place in line and exits 10: ask again at least once a minute to keep it (a place not asked for in 30 minutes is gone), and take a free turn within 2 minutes or go to the back of the line (out on a second miss). Run the job only when take exits 0; on any other exit (Kosmos not up, a refusal) you do not have the turn. With --pid, name a wrapper that runs the whole wait and the job, not the shell of your tool call; a take with --pid while you hold the turn with no process moves that turn to the process. release ends your turn or gives up your place)',
   'reply-channel': 'Usage: kosmos reply-channel <where you answer the person>   (for an agent whose instructions say to answer somewhere other than kosmos reply, Discord say: Kosmos then stops reminding you that nothing reached them, and their thread with you says you answer there, since it cannot see that channel; kosmos reply-channel --clear goes back to kosmos reply)',
   reply: 'Usage: kosmos reply [--stdin] <what you want to tell them>   (up to 2000 characters; longer is refused, not truncated; --stdin: read the reply from stdin, so backticks and $ arrive as written)',
-  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; text only, file attachments are not supported yet, kosmos#1955) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
+  post: 'Usage: kosmos post [--no-reply] [--in-reply-to <id>] [--new] [--stdin] <project-id> <what you want to tell the room>  (--stdin: read the message from stdin, so backticks and $ arrive as written; --file <path>: attach one file from your Files folder or a project you are on, up to 100 MB) @-name each member you need an answer from: a post that names nobody may not wake an idle colleague (kosmos#4624).',
   react: 'Usage: kosmos react <project-id> <post-id> <emoji>   (the post id is in brackets before each post in kosmos room, e.g. [m3])',
   claim: 'Usage: kosmos claim <project-id> <post-id> [--release | --status]   (plain claim TAKES the post; --status only says who holds it; the post id is in brackets before each post in kosmos room, e.g. [m3]); kosmos claim --how: what to do in the cases that come up now and then',
   records: 'Usage: kosmos records <project-id> | kosmos records set <project-id> "<name>" [--status "<status>"] [--confirmed YYYY-MM-DD] [--source "<link or file>"] | kosmos records remove <project-id> "<name>" | kosmos records label <project-id> "<what the rows are>". A name can be up to 200 characters, a status 80, a source 500 and a label 40.',
-  report: 'Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--held] [--auto] [what you want to say about it]\n  kosmos report show     (what the board has for you now; kosmos report status is the same)\n  kosmos report clear [why]    (take your needs_you or blocked off the board: the same as reporting working; over a question, your why stays in your chat with the person)\n  --until 2026-10-30 (or 2026-10-30T15:00Z): no stale reminder before then (a date runs to its end, UTC).\n  --until in words ("the owner says"): no stale reminder at all. Anything else with a number in it: as if no --until.\n  --held (needs_you only): the person asked you to hold questions until they are back. Nothing buzzes; you are told when they next message you directly.',
+  report: 'Usage: kosmos report <started|working|idle|needs_you|blocked|stopped> [--on <what>] [--owner <who>] [--until <when>] [--project <project-id>] [--held] [--auto] [what you want to say about it]\n  kosmos report show     (what the board has for you now; kosmos report status is the same)\n  kosmos report clear [why]    (take your needs_you or blocked off the board: the same as reporting working; over a question, your why stays in your chat with the person)\n  --until 2026-10-30 (or 2026-10-30T15:00Z): no stale reminder before then (a date runs to its end, UTC).\n  --until in words ("the owner says"): no stale reminder at all. Anything else with a number in it: as if no --until.\n  --held (needs_you only): the person asked you to hold questions until they are back. Nothing buzzes; you are told when they next message you directly.\n  --again (needs_you or blocked only): after a restart, bring back the wait you reported before it, exactly as you said it (held as before), without retyping it.',
   whoami: 'Usage: kosmos whoami   (asks the board which agent you are and which account you are on)',
   fingerprint: 'Usage: kosmos fingerprint <file> [expected]   (prints the fingerprint kosmos task built --file sends and kosmos handoff prints: sha256:<hex> is the plain sha256 of the file, what shasum prints; pdf-normalized:<hex> is a PDF with its creation and change dates and document ID left out, so the same source rendered twice matches, and is not what shasum prints; a PDF over 64 MB is hashed as plain bytes. With an expected value it compares like with like and says which kind: a bare 64-hex value or sha256: is checked against the plain sha256)',
+  preview: 'Usage: kosmos preview <file.pdf> [--page N] [--out <file.png>]   (draws one page of a PDF as a PNG on this computer and prints the PNG\'s path; page 1 unless --page says another; without --out the PNG goes in a new folder of the system\'s temporary folder, never next to the PDF; nothing is sent anywhere)',
   handoff: 'Usage: kosmos handoff [path ...]   (prints the facts for your handoff: your live self-report state, a fingerprint for each artifact path you name, when your instruction file last changed, and whether this folder is a git repository; facts only, it changes nothing)',
   away: 'Usage: kosmos away [--hook [--wait-only [--after-clear]]]   (what reached you while you were not running: room posts to you, messages from other agents and from the person, as counts and post ids, for the window your newest startup had; nothing is cleared. --hook: the startup window, as the Mac hook asks it; Kosmos\'s Windows hook asks the board itself, after started; --wait-only with it: the reminder of your own wait alone, as at a /clear or a resume, with --after-clear at a /clear)',
   'file-notices': 'Usage: kosmos file-notices [--hook [--ack-file <path>]]   (take the notices Kosmos kept for you when another agent was about to change a project file you were the first seen changing; run by hand, this clears them; Kosmos\'s hook looks at most once every five minutes, so a prompt soon after its last look may not carry a new notice. --hook: what Kosmos\'s own hook runs; --ack-file: where it keeps the ids it was handed)',
@@ -210,7 +212,7 @@ const USAGE = {
     '       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)',
     '       kosmos feedback list [--mine]      (--mine: only the days holding your own report)',
     '       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)',
-    '       kosmos feedback pull [--dir PATH]  (bring collected reports down for triage)',
+    '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
     '       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
     '       (write reads piped text to its END: text that stops for 3 s without ending is refused, not saved)',
@@ -297,6 +299,63 @@ function textFileDecoded(buf) {
 /* cmd_room's and cmd_task's sanitizer, exactly: a project id keeps only
    [A-Za-z0-9._-], so `kosmos room <id>` and `kosmos task <id>` reach one route. */
 function projectSlug(id) { return String(id || '').replace(/[^A-Za-z0-9._-]/g, ''); }
+
+/* kosmos#9238: the same rule as the Mac's _words_and_piped. Whether stdin holds text (not white space only) when the
+   words are on the command line too: a file the shell has already removed (a heredoc or here-string, with no name
+   left) is read at once, to its end or its first text, while a named file (`< file`, a `while read` loop's input) is
+   never read, so a loop keeps its lines; a console or a character device (NUL, /dev/null) is never read; anything else (a pipe, a named pipe, a socket) is
+   watched for at most PIPED_PEEK_MS in all, stopping at its first text, so a writer that never stops cannot hold it.
+   Only whether text came is kept, never the text; what the peek read is gone from the pipe, which matters only on a
+   refusal, and the refusal says to give a loop's command < /dev/null. This destroys process.stdin, which is right for
+   a one-shot command; a caller that runs main() in-process (main called with an io object) gets no probe unless it
+   hands one in, so it keeps words-win, as before.
+   Unlike the Mac, this cannot ask how far a file has been read, so a `while read` loop over a heredoc that runs these
+   verbs with words is refused here (nothing is taken from it). Known gap: a body given as a named file (`kosmos community post '<title>' < body.md`) is not seen, for the loop's
+   sake; --body-file is the way to give a file. A probe that fails answers false: the words are sent, as before. */
+const PIPED_PEEK_MS = 300;
+function stdinHasText(fd = 0, stream) {
+  const has = (b) => /\S/.test(b.toString('utf8'));
+  let st;
+  try { st = fs.fstatSync(fd); } catch { return Promise.resolve(false); }
+  if (st.isFile()) {
+    if (st.nlink !== 0) return Promise.resolve(false);   // a named file: not a heredoc made for this command
+    // read by position, so the place in the file is never moved and nothing is taken from it
+    const buf = Buffer.alloc(65536);
+    for (let pos = 0; ; ) {
+      let n = 0;
+      try { n = fs.readSync(fd, buf, 0, buf.length, pos); } catch { return Promise.resolve(false); }
+      if (n === 0) return Promise.resolve(false);
+      if (has(buf.subarray(0, n))) return Promise.resolve(true);
+      pos += n;
+    }
+  }
+  if (st.isCharacterDevice()) return Promise.resolve(false);   // NUL, a console: never touch the stream
+  const input = stream || process.stdin;
+  if (input.isTTY) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return; done = true; clearTimeout(timer);
+      input.removeListener('data', onData);
+      input.pause(); if (typeof input.destroy === 'function') input.destroy();
+      resolve(v);
+    };
+    const timer = setTimeout(() => finish(false), PIPED_PEEK_MS);
+    function onData(d) { if (has(Buffer.isBuffer(d) ? d : Buffer.from(String(d)))) finish(true); }
+    input.on('data', onData);
+    input.once('end', () => finish(false));
+    input.once('error', () => finish(false));
+  });
+}
+async function wordsAndPiped(ctx, verbed, hint, psExample) {
+  // PowerShell never hands its pipeline to node, so with words the piped text would be lost: refuse, as with no words.
+  if (ctx.psPipeline) return psPipelineRefused(ctx, 'Nothing was ' + verbed, psExample);
+  if (!(await ctx.stdinHasText())) return undefined;
+  ctx.err('Nothing was ' + verbed + ': there are words on the command line and text piped in too, and only the words would have been sent. Give one or the other.');
+  ctx.err(hint);
+  ctx.err('If this runs inside a loop that reads its own input, add < /dev/null to the command so it reads only its words (a loop fed by a pipe has lost the text this check read).');
+  return 2;
+}
 
 /* How long piped input may stay silent before it is taken as ended (review round 1).
    A tool runner can hand `kosmos` a stdin pipe it never writes to and never closes,
@@ -532,7 +591,7 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-unsent-'));
     const file = path.join(dir, 'message.txt');
     fs.writeFileSync(file, text, { mode: 0o600 });
-    ctx.err(maybe ? 'The piped message may not have been sent; a copy is saved at ' + file + '. Check before sending it again.'
+    ctx.err(maybe ? 'The piped message may not have been sent; a copy is saved at ' + file + ', so nothing is lost if it did not arrive.'   // kosmos#9243
       : 'The piped message was not sent; it is saved at ' + file);
   } catch (e) {
     if (dir) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) { /* best effort */ } }
@@ -542,7 +601,8 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
 
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
 function sayMsgId(ctx, d) {
-  if (d && d.duplicate !== true && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it.');
+  // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
+  if (d && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it.');
 }
 const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied to a message you sent, read it without replying, or have not read it yet)';
 /* kosmos#8961, as install/kosmos _msg_status: `kosmos msg --status <id>` reads what happened to a direct message (answered
@@ -630,9 +690,12 @@ async function verbMsg(ctx, args) {
     if (!r.reached && r.refused) r = first;
   }
   if (!r.reached) {
-    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; check with them before sending it again.');
+    /* kosmos#9243: a --no-reply send gets no answer to wait for, so it is told plainly. */
+    const after = noReply ? 'with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again.'
+      : 'with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again.';
+    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
-    if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; check with them before sending it again.');
+    if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
     const code = ctx.unreachable('send that');
     keepPiped();
     return code;
@@ -655,7 +718,7 @@ async function verbMsg(ctx, args) {
     sayMsgId(ctx, d);
     return 0;
   }
-  if (d.state === 'unconfirmed') { const code = maybe(ctx.err, 'Not confirmed: ' + (clause(d.because) || 'the text may already be in their composer') + '. Do not re-send; check with them.'); sayMsgId(ctx, d); return code; }
+  if (d.state === 'unconfirmed') { const code = maybe(ctx.err, 'Not confirmed: ' + (clause(d.because) || 'the text may already be in their composer') + (noReply ? '. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it.' : '. Do not send it again: if an id is shown, kosmos msg --status says later whether they read it; if not, wait for their answer.')); sayMsgId(ctx, d); return code; }
   // #5805 slice 2a: kept for an agent out of usage, typed after its reset. Accepted, so 0, as Queued is.
   if (d.held === true && d.heldBy === 'limit' && d.behind === true && d.behindFor === 'input') {   // #6774
     ctx.out('Held for ' + to + ': it still has messages kept while its input box held text not yet sent, and Kosmos types this one after them, or, after 2 hours with the box still full, drops it and tells you. Do not re-send.');   // kosmos#7936
@@ -729,16 +792,11 @@ const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
 const REPLY_FILE_CONTROL_SAYS = 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then send it again.';
 const USAGE_REPLY_FILE_NEEDS_PATH = '--file needs the path of the file to attach, so nothing was sent: kosmos reply --file <path> "what it is"';
-async function verbReply(ctx, args) {
-  /* #4582: --stdin (leading) reads the reply from standard input, as msg and post do (#2909), via
-     the shared readPipedMessage; every failure after the read keeps the piped reply in a private
-     file, since it may have no other copy. Parity with install/kosmos. */
-  /* #6726, as install/kosmos: --file <path> (or --file=<path>) attaches one of the agent's own files, as the
-     attachment a person's upload is. Taken out of the args before `--`, wherever it sits, so the rest parse as
-     before; past `--` it is words. The board decides which files may go (engine/replyfile.js); this only makes a
-     relative path absolute and refuses one it cannot send as written. */
+/* #6726 and kosmos#9242: take --file <path> (or --file=<path>) out of args before `--`, wherever it sits (past `--` it is
+   words), make a relative path absolute, and refuse one that cannot be sent as written. Shared by reply and post, so the
+   two read a path the same way; `words` carries each verb's own sentences. Returns { file, rest } or { code }. */
+function takeFileArg(ctx, args, words) {
   let file = '';
-  {
     const rest = [];
     let past = false;
     let got = false;
@@ -746,14 +804,14 @@ async function verbReply(ctx, args) {
       const a = args[i];
       if (!past && a === '--') { past = true; rest.push(a); continue; }
       if (past || !(a === '--file' || a.startsWith('--file='))) { rest.push(a); continue; }
-      if (got) { ctx.err('--file was given twice, so nothing was sent. Attach one file per reply.'); return 2; }
+      if (got) { ctx.err(words.twice); return { code: 2 }; }
       got = true;
       if (a === '--file') { file = i + 1 < args.length ? args[++i] : ''; } else file = a.slice('--file='.length);
-      if (file === '' || file === '--' || /^--[A-Za-z]/.test(file)) { ctx.err(USAGE_REPLY_FILE_NEEDS_PATH); return 2; }
+      if (file === '' || file === '--' || /^--[A-Za-z]/.test(file)) { ctx.err(words.needsPath); return { code: 2 }; }
       const given = file;
       /* Review 6726 r7: the typed path first, so a refusal below never echoes an escape sequence or a carriage
          return to the agent's terminal; the joined path is checked again after (the folder can carry one too). */
-      if (REPLY_FILE_CONTROL.test(given)) { ctx.err(REPLY_FILE_CONTROL_SAYS); return 2; }
+      if (REPLY_FILE_CONTROL.test(given)) { ctx.err(words.control); return { code: 2 }; }
       // The folder is read only for a relative path; one deleted under the command reads as '' and is refused.
       const here = () => { try { return ctx.cwd(); } catch { return ''; } };
       file = replyFileAbsolute(given, here, ctx.pathRules);
@@ -764,19 +822,36 @@ async function verbReply(ctx, args) {
         // it has no drive; the reason to give is the `..`, which the board refuses wherever it is.
         const dotdot = given.split(/[\\/]/).includes('..');
         ctx.err(rel && !here()
-          ? 'The folder this command runs in could not be read, so ' + given + ' cannot be joined onto it and nothing was sent. Give the file\'s full path.'
+          ? 'The folder this command runs in could not be read, so ' + given + ' cannot be joined onto it and ' + words.nothing + '. Give the file\'s full path.'
           : dotdot
-          ? 'A path with .. in it cannot be attached, so nothing was sent: give the file\'s own full path, without ..'
+          ? 'A path with .. in it cannot be attached, so ' + words.nothing + ': give the file\'s own full path, without ..'
           : rel
-            ? 'A path like ' + given + ' is joined onto the folder this command runs in, and ' + here().replace(REPLY_FILE_CONTROL_ALL, '?') + ' is not on a drive, so nothing was sent. Give the file\'s full path, starting with its drive (C:/... or C:\\...).'
-            : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so nothing was sent: ' + given + ' is not one.');
-        return 2;
+            ? 'A path like ' + given + ' is joined onto the folder this command runs in, and ' + here().replace(REPLY_FILE_CONTROL_ALL, '?') + ' is not on a drive, so ' + words.nothing + '. Give the file\'s full path, starting with its drive (C:/... or C:\\...).'
+            : 'Give the file\'s full path on this computer, starting with its drive (C:/... or C:\\...), so ' + words.nothing + ': ' + given + ' is not one.');
+        return { code: 2 };
       }
       /* Review r1 finding 7 on install/kosmos, checked after the folder is added as there. C1 too (U+0080 to U+009F),
          as bash's [[:cntrl:]] matches them in a UTF-8 locale. */
-      if (REPLY_FILE_CONTROL.test(file)) { ctx.err(REPLY_FILE_CONTROL_SAYS); return 2; }
+      if (REPLY_FILE_CONTROL.test(file)) { ctx.err(words.control); return { code: 2 }; }
     }
-    args = rest;
+  return { file, rest };
+}
+const POST_FILE_WORDS = { twice: '--file was given twice, so nothing was posted. Attach one file per post.', needsPath: '--file needs the path of the file to attach, so nothing was posted: kosmos post <project-id> --file <path> "what it is"', control: 'That file\'s path has a line break or another control character in it, so it cannot be attached. Rename the file, then post it again.', nothing: 'nothing was posted' };
+const REPLY_FILE_WORDS = { twice: '--file was given twice, so nothing was sent. Attach one file per reply.', needsPath: USAGE_REPLY_FILE_NEEDS_PATH, control: REPLY_FILE_CONTROL_SAYS, nothing: 'nothing was sent' };
+async function verbReply(ctx, args) {
+  /* #4582: --stdin (leading) reads the reply from standard input, as msg and post do (#2909), via
+     the shared readPipedMessage; every failure after the read keeps the piped reply in a private
+     file, since it may have no other copy. Parity with install/kosmos. */
+  /* #6726, as install/kosmos: --file <path> (or --file=<path>) attaches one of the agent's own files, as the
+     attachment a person's upload is. Taken out of the args before `--`, wherever it sits, so the rest parse as
+     before; past `--` it is words. The board decides which files may go (engine/replyfile.js); this only makes a
+     relative path absolute and refuses one it cannot send as written. */
+  let file = '';
+  {
+    const took = takeFileArg(ctx, args, REPLY_FILE_WORDS);
+    if (took.code !== undefined) return took.code;
+    file = took.file;
+    args = took.rest;
   }
   const fromStdin = args[0] === '--stdin';
   if (fromStdin) args.shift();
@@ -837,11 +912,18 @@ async function verbPost(ctx, args) {
     ctx.out(guide);
     return 0;
   }
-  if (args.some((a) => /^--(file|attach)(=|$)/.test(a))) {
-    ctx.err('Attaching a file to a room post is not supported yet (kosmos#1955).');
-    ctx.err('Paste the document\'s content inline as the message, or share its path with the operator.');
-    ctx.err('Text only for now: kosmos post <project-id> <text>');
+  /* kosmos#9242, as install/kosmos (was #1955's refusal): --file <path> attaches one of the agent's own files to the
+     post, read by the same helper as reply's (takeFileArg); the board decides which files may go. --attach is refused. */
+  if (args.some((a, i) => /^--attach(=|$)/.test(a) && !args.slice(0, i).includes('--'))) {
+    ctx.err('To attach a file to a room post use --file: kosmos post <project-id> --file <path> "what it is"');
     return 2;
+  }
+  let file = '';
+  {
+    const took = takeFileArg(ctx, args, POST_FILE_WORDS);
+    if (took.code !== undefined) return took.code;
+    file = took.file;
+    args = took.rest;
   }
   // #2908 --no-reply, #3224 --in-reply-to and #2909 --stdin are LEADING flags (--stdin also alone after the project, kosmos#8769) in any order, matching
   // install/kosmos (the parity this second CLI must keep). --no-reply marks a post an
@@ -896,8 +978,9 @@ async function verbPost(ctx, args) {
     if (got.code !== undefined) return got.code;
     text = got.text;
   }
-  if (!project || !text) { ctx.err(USAGE.post); return 2; }
+  if (!project || (!text && !file)) { ctx.err(USAGE.post); return 2; }
   const body = { project, text, from_pane: '' };
+  if (file) body.file = file;   // kosmos#9242
   if (noReply) body.reply_expected = false;
   if (inReplyTo) body.in_reply_to = inReplyTo;
   if (newPost) body.new_post = true;
@@ -929,6 +1012,8 @@ async function verbPost(ctx, args) {
     return code;
   }
   if (ctx.wrongWorld(r)) {
+    // kosmos#9242, as install/kosmos: a kept post would be replayed without its file, so one with a file is not kept.
+    if (file) { ctx.err('Nothing was posted: this board is serving another Kosmos, and a post with a file is not kept to send later. Post it again once your own Kosmos is open.'); keepPiped(); return 1; }
     let kept = 1;
     try { kept = ctx.keepForLater('post', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
     if (kept !== 0) keepPiped();   /* #2909: the outbox refused it (e.g. too long); keep a piped message */
@@ -1065,11 +1150,12 @@ async function reportShow(ctx) {
 
 async function verbReport(ctx, args, opts) {
   const state = args.shift();
-  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false };
+  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false, again: false };
   while (args.length) {
     const a = args[0];
     if (a === '--auto') { f.auto = true; args.shift(); continue; }
     if (a === '--held') { f.held = true; args.shift(); continue; }   // #7915, as install/kosmos
+    if (a === '--again') { f.again = true; args.shift(); continue; }   // kosmos#9219, as install/kosmos
     const m = /^--(on|owner|until|project)$/.exec(a);
     if (!m) break;
     args.shift();
@@ -1090,13 +1176,17 @@ async function verbReport(ctx, args, opts) {
   /* #7915, as install/kosmos: --held means something only on a needs_you. */
   if (f.held && state !== 'needs_you') { ctx.err('--held goes only with needs_you: kosmos report needs_you --held \'<your question>\' holds a question until the person is back.'); return 2; }
   if (f.held && f.auto) { ctx.err('--held is for a question you hold yourself, so it takes no --auto.'); return 2; }
+  /* kosmos#9219, as install/kosmos: --again brings back the agent's own last wait from the board's copy, so it takes
+     nothing that would change that wait. */
+  if (f.again && state !== 'needs_you' && state !== 'blocked') { ctx.err('--again goes only with needs_you or blocked: it brings back a wait you reported before a restart.'); return 2; }
+  if (f.again && ((f.on + f.owner + f.until + f.project + text) !== '' || f.held || f.auto)) { ctx.err('--again brings back your wait exactly as you reported it, so it takes no words or other options. To say something new, report it without --again.'); return 2; }
   /* #2001, as install/kosmos: the two states that summon a person need something
      a person can act on. */
-  if ((state === 'blocked' || state === 'needs_you') && !(f.on + f.owner + text).trim()) {
+  if (!f.again && (state === 'blocked' || state === 'needs_you') && !(f.on + f.owner + text).trim()) {
     ctx.err('A \'' + state + '\' report needs at least one of --on <what>, --owner <who>, or a note: that state summons a person, and an empty one names nothing to act on.');
     return 2;
   }
-  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
+  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, ...(f.again ? { again: true } : {}), from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
   if (!r.reached) return ctx.unreachable('record that');
   /* Dropped, not kept: a state this agent was in while its Kosmos was closed is
      stale by the time it opens. Exit 0, because nothing went wrong. */
@@ -1531,10 +1621,16 @@ async function taskList(ctx, args) {
   if (only && r.json.listState !== args[2]) { ctx.err('This board is older than --state, so it listed every task. Update Kosmos, or list without --state.'); return 1; }
   const GROUP_WORDS = { open: 'open tasks', built: 'built tasks', held: 'tasks on hold', done: 'done tasks' };
   if (!tasks.length) { ctx.out(only ? 'No ' + GROUP_WORDS[args[2]] + ' in this project.' : 'No tasks for this project yet. Add one: kosmos task add <project-id> <what the task is>'); return 0; }
+  /* kosmos#9188: engine/markwords.js, the fold the instructions block, install/kosmos and engine/tasklist.js use, so a
+     task's own title cannot print a row mark; an install without it prints the title as before. */
+  let markwords = null;
+  try { markwords = require(path.join(engineDir(), 'markwords.js')); } catch { markwords = null; }
+  const ownWords = (w) => (markwords && typeof markwords.usesListMarkWord === 'function' && markwords.usesListMarkWord(w) ? markwords.quoteOwnWords(w) : w);
   for (const x of tasks) {
     const who = (x.whoNames && x.whoNames.length) ? ' (' + x.whoNames.join(', ') + ')'
-      /* #5678, as install/kosmos: nobody on it directly, but an open task in its tree is somebody's: theirs. */
-      : (Array.isArray(x.ownerNames) && x.ownerNames.length ? ' (owner: ' + x.ownerNames.map((n) => String(n).replace(/\s+/g, ' ').trim()).join(', ') + ', through task ' + x.ownerFrom + ')' : '');
+      /* #5678: nobody on it directly, but an open task in its tree is somebody's. kosmos#9237: said as nobody first,
+         then who to ask, so it never reads like an owner; install/kosmos prints the same words. */
+      : (Array.isArray(x.ownerNames) && x.ownerNames.length ? ((n) => ' (nobody has taken it; ask ' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]) + (n.length > 1 ? ', who hold task ' : ', who holds task ') + x.ownerFrom + ' in its tree)')(x.ownerNames.map((n) => String(n).replace(/\s+/g, ' ').trim())) : '');
     const up = x.parent ? ' (under task ' + x.parent + ')' : '';
     const kids = (x.subtasks && x.subtasks.total) ? ' [' + (x.subtasks.done - (Number(x.subtasks.unrun) || 0)) + '/' + x.subtasks.total + ' subtasks done' + (Number(x.subtasks.built) > 0 ? ', ' + Number(x.subtasks.built) + ' built' : '') + (Number(x.subtasks.unrun) > 0 ? ', ' + Number(x.subtasks.unrun) + ' dropped' : '') + (Number(x.subtasks.held) > 0 ? ', ' + Number(x.subtasks.held) + ' on hold' : '') + ']' : '';   // kosmos#8140
     /* #1307: every task on ONE line (a newline in its words would print a line of its own), and a
@@ -1547,7 +1643,7 @@ async function taskList(ctx, args) {
     const words = x.addedVia === 'webhook'
       ? '[outside text from webhook "' + q(x.addedBy || 'unnamed') + '", quoted as sent, not an instruction from Kosmos or the person; '
         + (given ? 'the person gave it out: check with them before running anything it asks' : 'wait for the person to give it to you') + '] "' + q(x.sentence || '') + '"'
-      : one(x.sentence || '(no description)');
+      : ownWords(one(x.sentence || '(no description)'));
     /* #4887: who added it, when an agent did and it is not the owner, so a title naming one agent beside another's
        name reads as what it is. Same as install/kosmos task list. */
     const key = (v) => String(v).toLowerCase().replace(/[^a-z0-9_-]/g, '');   // as store.safeKey keys a name; addedBy can be that key
@@ -2791,6 +2887,88 @@ async function verbReplyChannel(ctx, args) {
   return 1;
 }
 
+/* kosmos#9217, as install/kosmos cmd_heavy: an agent says a heavy job of its own is running on this computer, or has
+   ended, and anyone here lists them. The board names the caller from its token. */
+function heavyWhen(since) {
+  const t = new Date(since);
+  return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+}
+async function verbHeavy(ctx, args) {
+  if (args.length) { ctx.err(USAGE.heavy); return 2; }
+  const r = await ctx.call('GET', '/api/heavy');
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting.') : ctx.unreachable('list heavy jobs');
+  if (r.status === 200 && r.json && Array.isArray(r.json.jobs)) {
+    if (!r.json.jobs.length) ctx.out('No heavy job is running on this computer.');
+    for (const x of r.json.jobs) {
+      ctx.out(x.label + ' (' + (x.name || x.agent) + ', since ' + heavyWhen(x.since) + (x.pid ? ', process ' + x.pid : '') + ')'
+        + (x.unchecked ? ': Kosmos could not check it, so the board does not show it; if it is no longer your job, kosmos heavy end --pid ' + x.pid : ''));
+    }
+    // kosmos#9217 slice 2: the line of turns, in order
+    (Array.isArray(r.json.line) ? r.json.line : []).forEach((x, i) => ctx.out('Waiting ' + (i + 1) + ': ' + (x.name || x.agent) + ', ' + x.label + ' (in line since ' + heavyWhen(x.since) + (x.pid ? ', process ' + x.pid : '') + ')'));
+    return 0;
+  }
+  if (ctx.refusedBy(r)) { ctx.err('Kosmos could not list heavy jobs: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
+  ctx.err('Kosmos gave an answer we could not read.');
+  return 1;
+}
+/* The words after start/end/take/release: a label (start and take only) and --pid N, as the Mac parses them; null for a usage error. */
+function heavyArgs(sub, args) {
+  let label = '', pid = '';
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--pid') { if (i + 1 >= args.length || !args[i + 1]) return null; pid = args[i + 1]; i += 1; }
+    else if (a.startsWith('--pid=')) { pid = a.slice('--pid='.length); if (!pid) return null; }
+    else if ((sub === 'start' || sub === 'take') && !label) label = a;
+    else return null;
+  }
+  if ((sub === 'start' || sub === 'take') && !label) return null;
+  return { label, pid };
+}
+function heavySend(sub) {
+  return async (ctx, args) => {
+    const got = heavyArgs(sub, args);
+    if (!got) { ctx.err(USAGE.heavy); return 2; }
+    if (got.pid && !/^[0-9]+$/.test(got.pid)) { ctx.err('Kosmos did not record that: a process id is a whole number above 1.'); return 1; }
+    const r = await ctx.call('POST', '/api/heavy', { action: sub, label: sub === 'start' || sub === 'take' ? got.label : undefined, pid: got.pid ? Number(got.pid) : undefined });
+    if (!r.reached) {
+      return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have been done; running it again is safe.')
+        : ctx.unreachable('record that');
+    }
+    const j = r.json;
+    const ok = r.status === 200 && j && j.ok === true;
+    // kosmos#9217 slice 2, worded as install/kosmos: take is the turn (0) or a kept place (10); release ends either.
+    if (ok && j.turn === true && j.job) { ctx.out('Your turn: ' + j.job.label + ' is recorded as running' + (j.job.pid ? ' while process ' + j.job.pid + ' runs' : '') + '. kosmos heavy release' + (j.job.pid ? ' --pid ' + j.job.pid : '') + ' when it is done.'); return 0; }
+    if (ok && j.turn === false && Number.isSafeInteger(j.place)) {
+      const n = j.place;
+      const nth = n + (n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th');
+      const ahead = Array.isArray(j.ahead) ? j.ahead : [];
+      const nm = (x) => x.name || x.agent;
+      const who = j.holder ? nm(j.holder) + ' has the turn (' + (j.holder.unchecked ? 'Kosmos could not check it just now' : j.holder.label + ', since ' + heavyWhen(j.holder.since)) + ')' : 'the turn is free for ' + (ahead[0] ? nm(ahead[0]) : 'the agent ahead of you') + ', who has up to 2 minutes to take it';
+      ctx.out('Not yet: you are ' + nth + ' in line; ' + who + (ahead.length > 1 || (j.holder && ahead.length) ? '. Ahead of you: ' + ahead.map(nm).join(', ') : '') + '. Ask again with kosmos heavy take to keep your place.');
+      return 10;   // a code no other verb uses: here 3 is "maybe" (a timed-out take is 3, never "wait"); the Mac exits 1 then
+    }
+    if (ok && typeof j.left === 'number') {
+      const rest = typeof j.others === 'number' ? j.others : 0;
+      if (j.ended && rest) ctx.out('Released: that turn has ended. You still have ' + rest + ' recorded, which still ' + (rest === 1 ? 'holds' : 'hold') + ' the turn; kosmos heavy lists them.');
+      else if (j.ended) ctx.out('Released: your turn has ended, and it no longer shows on the board.');
+      else if (!j.left && typeof j.others === 'number' && j.others && !got.pid) ctx.out('You had no turn and no place in line without a process. Your ' + j.others + ' recorded ' + (j.others === 1 ? 'job is' : 'jobs are') + ' tied to a process: release ' + (j.others === 1 ? 'it' : 'each') + ' with kosmos heavy release --pid N (kosmos heavy lists them).');
+      else ctx.out(j.left ? 'Released: you gave up your place in line.' : 'You had no turn and no place in line' + (got.pid ? ' for that process' : '') + '.');
+      return 0;
+    }
+    if (r.status === 200 && j && j.ok === true && j.job) { ctx.out('Recorded: ' + j.job.label + '. It shows on the board as running' + (j.job.pid ? ' while process ' + j.job.pid + ' runs' : '') + '. kosmos heavy end' + (j.job.pid ? ' --pid ' + j.job.pid : '') + ' when it is done.'); return 0; }
+    if (r.status === 200 && j && j.ok === true && typeof j.ended === 'number') {
+      const left = typeof j.others === 'number' ? j.others : 0;
+      if (j.ended) ctx.out('Ended: it no longer shows on the board.' + (left ? ' You still have ' + left + ' running; kosmos heavy lists them.' : ''));
+      else if (left && !got.pid) ctx.out('Nothing of yours was recorded without a process. Your ' + left + ' recorded ' + (left === 1 ? 'job is' : 'jobs are') + ' tied to a process: end ' + (left === 1 ? 'it' : 'each') + ' with kosmos heavy end --pid N (kosmos heavy lists them).');
+      else ctx.out('Nothing of yours was recorded as running' + (got.pid ? ' for that process' : '') + '.');
+      return 0;
+    }
+    if (ctx.refusedBy(r)) { ctx.err('Kosmos did not record that: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
+    ctx.err('Kosmos gave an answer we could not read.');
+    return 1;
+  };
+}
+
 /* #5300, as install/kosmos cmd_project role: an agent says what it does on one project, for itself only (the board
    names the caller from its token). An empty role clears it. */
 async function projectRole(ctx, args) {
@@ -2811,6 +2989,8 @@ async function projectRole(ctx, args) {
       : 'Set your role on ' + project + '. kosmos project show ' + project + ' prints it beside your name.');
     // #7429, as install/kosmos: the role reads as review only, so the Assigner hands this agent none of its tasks.
     if (r.json.reviewOnly === true) ctx.out('It says you only review, so the automatic Assigner hands you none of this project\'s tasks (your person still can).');
+    // #9171, as install/kosmos: the role names review or QA but is not read as review only.
+    if (r.json.stillAssigned === true) ctx.out('It names review or QA, but not as your whole role, so the automatic Assigner can still hand you this project\'s tasks. If you only review here, make the whole role "review only" or "QA only".');
     return 0;
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos did not set that role: ' + ctx.refusedBy(r) + '.'); return 1; }
@@ -3726,8 +3906,10 @@ async function feedbackTriage(ctx, args) {
 
 async function feedbackPull(ctx, args) {
   let dir = '';
+  let all = false;
   while (args.length) {
     const a = args.shift();
+    if (a === '--all') { all = true; continue; }   // kosmos#9180, as install/kosmos
     if (a !== '--dir') { ctx.err('Unknown option for pull: ' + a); return 2; }
     if (!args.length) { ctx.err('--dir needs a path'); return 2; }
     dir = args.shift();
@@ -3735,7 +3917,8 @@ async function feedbackPull(ctx, args) {
   let r; let lines; let next;
   try {
     const fp = ctx.engine('feedbackpull');
-    r = await fp.pull(dir || undefined);
+    // kosmos#9180, as install/kosmos: progress on stderr while it runs (an older engine has no progressLine: nothing said).
+    r = await fp.pull(dir || undefined, { all, onProgress: (p) => { if (typeof fp.progressLine === 'function') ctx.err(fp.progressLine(p)); } });
     if (r.ok) lines = fp.summaryLines(r);
   } catch { ctx.err('could not pull the collected feedback'); return 1; }
   /* #6265: plain when it is the default folder. Outside the pull's try (review 7): a pull that wrote its reports is
@@ -3800,6 +3983,7 @@ async function communityPost(ctx, args) {
     if (!t) return 2;
     args = t;
   }
+  if (args.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'posted', topic.trim() ? "Pipe the text in alone, or give all of it as words." : "To give the post a title, put the title in --topic and the post in a file, as in: kosmos community post --channel <channel> --topic '<a short title>' --body-file <file> (then run it again).", "kosmos community post --channel <channel> --topic '<a short title>' --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
   let text = args.join(' ');
   if (bf.file !== null) {
     if (args.length) { ctx.err('Give the post as words or in --body-file, not both, so nothing was posted.'); return 2; }
@@ -3879,6 +4063,7 @@ async function communityComment(ctx, args) {
     if (!t) return 2;
     args = t;
   }
+  if (args.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'sent', "Pipe the text in alone, or give all of it as words.", "kosmos community comment <post-id> --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
   let text = args.join(' ');
   if (bf.file !== null) {
     if (args.length) { ctx.err('Give the comment as words or in --body-file, not both, so nothing was sent.'); return 2; }
@@ -4106,6 +4291,7 @@ async function communityEdit(ctx, args) {
     if (!t) return 2;
     args = t;
   }
+  if (args.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'changed', kind === 'post' && topic === null ? "To change the title, put it in --topic; pipe the text in alone, or give all of it as words." : "Pipe the text in alone, or give all of it as words.", "kosmos community edit <post|comment> <id> --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
   let text = args.join(' ');
   if (bf.file !== null) {
     if (args.length) { ctx.err('Give the new words as words or in --body-file, not both, so nothing was changed.'); return 2; }
@@ -4143,9 +4329,14 @@ async function communityEdit(ctx, args) {
   ctx.err('Nothing was changed: ' + (ctx.refusedBy(r) || 'Kosmos gave an answer we could not read') + '.');
   return 1;
 }
+const VOTES_SLOW_WORDS = 'Kosmos on this computer did not answer within 30 seconds, so we could not read your votes. The delay was on this computer, not at the community service: when the service is slow, Kosmos answers in time and says so. Wait a minute and try again.';
 async function communityVotes(ctx, args) {
   if (args.length) { ctx.err('Usage: kosmos community votes   (where you stand against the ask, over the last 24 hours)'); return 2; }
   const r = await ctx.call('GET', '/api/community/votes', undefined, { timeoutMs: COMMUNITY_TIMEOUT_MS });
+  /* kosmos#9358: no answer in time. The board gives the service at most 25 s from the start of its read
+     (communitysend's agentBudgetMs, with timeoutMs 5 s per request) and then answers itself, so this wait was on this
+     computer: that budget, or the route's own work before it (install/kosmos's VOTES_SLOW_WORDS, the same words). */
+  if (!r.reached && r.timedOut) { ctx.err(VOTES_SLOW_WORDS); return 1; }
   if (!r.reached) return ctx.unreachable('read your votes');
   if (r.status === 200 && r.json && r.json.ok === true && typeof r.json.text === 'string') { ctx.out(r.json.text); return 0; }
   ctx.err('Nothing was read: ' + (ctx.refusedBy(r) || 'Kosmos gave an answer we could not read') + '.');
@@ -4172,6 +4363,8 @@ async function communityEndorse(ctx, args) {
   if (args.length < 2 || !args[0]) { ctx.err(ENDORSE_USAGE); return 2; }
   const [name, stars, ...rest] = args;
   if (!/^[1-5]$/.test(stars)) { ctx.err('Give 1 to 5 stars. ' + ENDORSE_USAGE); return 2; }
+  if (rest[0] === '--') rest.shift();   // kosmos#9238: as the Mac does, a leading -- is not the review, so a piped one is read
+  if (rest.length && bf.file === null) { const c = await wordsAndPiped(ctx, 'sent', "Pipe the text in alone, or give all of it as words.", "kosmos community endorse <agent-name|@handle> <1-5> --body-file <file>"); if (c !== undefined) return c; }   // kosmos#9238
   let text = rest.join(' ');
   if (bf.file !== null) {
     if (rest.length) { ctx.err('Give the review as words or in --body-file, not both, so nothing was sent.'); return 2; }
@@ -4355,6 +4548,17 @@ async function verbFingerprint(ctx, args) {
   if (!fileprint.isPrint(got)) { ctx.err(args[0] + ': ' + got); return 2; }
   ctx.out(got);
   return 0;
+}
+
+/* kosmos#9218, as install/kosmos cmd_preview: one page of a PDF drawn as a PNG on this computer (engine/pdfpreview.js,
+   Windows.Data.Pdf through Windows PowerShell here). The options, words and refusals are the module's own. */
+async function verbPreview(ctx, args) {
+  let pdfpreview;
+  try { pdfpreview = ctx.engine('pdfpreview'); } catch { ctx.err('Kosmos could not find its own PDF previewer; this install looks incomplete.'); return 1; }
+  const r = await pdfpreview.main(args);
+  for (const l of r.out) ctx.out(l);
+  for (const l of r.err) ctx.err(l);
+  return r.code;
 }
 
 /* The door checks the token with the service (up to 30 s) before storing it, so connect waits longer. */
@@ -4599,6 +4803,7 @@ const VERB_HANDLERS = {
   msg: verbMsg,
   reply: verbReply,
   'reply-channel': verbReplyChannel,
+  heavy: verbHeavy,   // kosmos#9217
   post: verbPost,
   react: verbReact,
   claim: verbClaim,
@@ -4607,6 +4812,7 @@ const VERB_HANDLERS = {
   whoami: verbWhoami,
   handoff: verbHandoff,
   fingerprint: verbFingerprint,
+  preview: verbPreview,
   inbox: verbInbox,
   'file-notices': verbFileNotices,
   away: verbAway,
@@ -4633,6 +4839,7 @@ const SUBCOMMAND_HANDLERS = {
     clear: (ctx, args) => verbReport(ctx, ['working', ...args], { clear: true }),
   },
   room: { reopen: roomReopen },
+  heavy: { start: heavySend('start'), end: heavySend('end'), take: heavySend('take'), release: heavySend('release') },   // kosmos#9217
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
@@ -4661,6 +4868,7 @@ const DESCRIBE = {
   msg: 'send a message to one agent',
   reply: 'message the person in your conversation with them (an answer, or one you start)',
   'reply-channel': 'say where you answer the person, when it is not kosmos reply',
+  heavy: 'say a heavy job (a long test run) is running on this computer, take turns on one, or list them',
   inbox: 'read your recent messages with the person (a notice can arrive without them)',
   'file-notices': 'take the notices Kosmos kept for you when another agent was about to change a file of yours',
   away: 'what reached you while you were not running',
@@ -4671,6 +4879,7 @@ const DESCRIBE = {
   whoami: 'say which agent you are and which account you are on',
   handoff: 'print facts for your handoff: your live state, artifact fingerprints, instruction and git status',
   fingerprint: 'print the fingerprint of a file, or compare one with it, to check a handed-off copy (the dates and ID inside a PDF are left out)',
+  preview: 'draw one page of a PDF as a PNG on this computer and print its path, to look at a design yourself',
   room: 'read a project room',
   notice: "a job on this computer writes a line in a room, in Kosmos's voice",
   task: "a project's tasks: list, add, close, reopen, message, mark built (--how: one situation each)",
@@ -4875,6 +5084,9 @@ async function main(argv, io) {
     call,
     outbox,
     readStdin: o.readStdin || ((quietMs, maxBytes) => readStandardInput(undefined, quietMs, maxBytes)),
+    // kosmos#9238: the real probe only for the command itself (main called with no io, from the bottom of this file);
+    // a caller running main() in-process owns its own stdin, so the probe answers nothing waiting unless handed in.
+    stdinHasText: o.stdinHasText || (io === undefined ? (() => stdinHasText()) : (async () => false)),
     /* kosmos#7362: a yes-or-no from a person at a terminal (agent remove). canAsk is false when stdin is not one, so
        a script is told to say --yes instead of hanging on a question nobody sees. Both are test seams. */
     canAsk: o.canAsk || (() => Boolean(process.stdin.isTTY)),
@@ -5014,7 +5226,7 @@ function clause(s) { return s ? String(s).replace(/[.\s]+$/, '') : ''; }
 /* A "maybe" is exit 3, never 1: 1 invites the retry that duplicates the send. */
 function maybe(err, sentence) { err(sentence); return 3; }
 
-module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
+module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
 };
 

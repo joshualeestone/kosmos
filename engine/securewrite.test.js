@@ -27,6 +27,8 @@ const os = require('node:os');
 const path = require('node:path');
 
 const securewrite = require('./securewrite');
+const WIN = process.platform === 'win32';   // kosmos#8378: mode lines only, inside arms whose subject runs there
+const NO_POSIX_MODES = require('../test-support/skip-on-win32').skipOnWin32('it checks POSIX file modes, which Windows does not keep');   // kosmos#8378
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-securewrite-'));
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
@@ -38,26 +40,30 @@ const modeOf = (p) => fs.statSync(p).mode & 0o777;
    Both the old shape (write in place, then chmod) and this one END at 0600, so a
    mode assertion passes either way and cannot be the guard. `rename` REPLACES the
    inode; a write in place REUSES it. That is the only observable that differs. */
+// kosmos#8378: the subject is the inode, which Windows has too (its file index); only the mode lines are POSIX.
 test('#1787: writeSecret REPLACES a pre-existing loose file rather than rewriting it', () => {
   const f = fresh('replace');
   fs.writeFileSync(f, 'OLD');
-  fs.chmodSync(f, 0o644);
-  assert.equal(modeOf(f), 0o644, 'the loose plant did not take, so this arm would pass without the fix');
+  if (!WIN) {
+    fs.chmodSync(f, 0o644);
+    assert.equal(modeOf(f), 0o644, 'the loose plant did not take, so this arm would pass without the fix');
+  }
   const inodeBefore = fs.statSync(f).ino;
+  assert.ok(inodeBefore > 0, 'CONTROL: this file system reports an inode, so the comparison below can fail');
 
   securewrite.writeSecret(f, 'NEW-SECRET', 0o600);
 
   assert.notEqual(fs.statSync(f).ino, inodeBefore,
     'the secret was written IN PLACE: same inode means no rename, so the bytes were '
     + 'on disk at 0644 before any chmod');
-  assert.equal(modeOf(f), 0o600, 'the file was left loose');
+  if (!WIN) assert.equal(modeOf(f), 0o600, 'the file was left loose');
   assert.equal(fs.readFileSync(f, 'utf8'), 'NEW-SECRET');
 });
 
 /* The create-time mode is a real mechanism and it is NOT what this module is for:
    this arm is the CONTROL that the fresh-create case was never broken, so a reader
    can see which case the inode arm above is actually about. */
-test('#1787: CONTROL, a fresh path was never the broken case', () => {
+test('#1787: CONTROL, a fresh path was never the broken case', { skip: NO_POSIX_MODES }, () => {
   const f = fresh('fresh');
   securewrite.writeSecret(f, 'SECRET', 0o600);
   assert.equal(modeOf(f), 0o600);
@@ -67,7 +73,7 @@ test('#1787: CONTROL, a fresh path was never the broken case', () => {
 /* #1763: mkdirSync's mode is create-only too, so a directory that already exists at
    0755 stays there. A loose directory discloses the FILENAMES even when every file
    inside is 0600. */
-test('#1787: secureDir tightens a pre-existing loose directory, not just a fresh one', () => {
+test('#1787: secureDir tightens a pre-existing loose directory, not just a fresh one', { skip: NO_POSIX_MODES }, () => {
   const d = fresh('dir');
   fs.mkdirSync(d, { recursive: true });
   fs.chmodSync(d, 0o755);
@@ -289,10 +295,11 @@ test('#1787: writeSecret CALLS the refusal on its fallback, not merely defines i
    to see it. Both shapes end at the right mode, because a fatal chmod just costs an
    attempt and the retry succeeds. What the wrap changes is whether the FIRST attempt
    survives, so that is what this counts. */
+// kosmos#8378: the retry count runs on Windows too (the fchmod stub fires there as well); only the mode lines are POSIX.
 test('#1787: a chmod failure on the temp costs ZERO retries, because it is not fatal', () => {
   const f = fresh('chmod-eperm');
   fs.writeFileSync(f, 'OLD');
-  fs.chmodSync(f, 0o644);
+  if (!WIN) fs.chmodSync(f, 0o644);
 
   let temps = 0;
   const realOpen = fs.openSync;
@@ -315,7 +322,8 @@ test('#1787: a chmod failure on the temp costs ZERO retries, because it is not f
   assert.equal(temps, 1,
     `a chmod failure on the temp cost ${temps} attempts: it is best effort like the `
     + 'other two chmods, so it must not abandon the atomic path');
-  assert.equal(modeOf(f), 0o600, 'the pre-existing loose file was left loose');
+  if (!WIN) assert.equal(modeOf(f), 0o600, 'the pre-existing loose file was left loose');
+  assert.equal(fs.readFileSync(f, 'utf8'), 'SECRET');
 });
 
 /* 🛑 THE FALLBACK MUST TIGHTEN BEFORE THE BYTES LAND, and no end-state assertion can
@@ -324,7 +332,7 @@ test('#1787: a chmod failure on the temp costs ZERO retries, because it is not f
    `fs.fstatSync(fd).mode` at the instant the bytes land.
    ⚠️ A two-line swap renders as a ONE-LINE git diff and reads like a comment change,
    so confirm the region rather than trusting the diff shape. */
-test('#1787: the fallback tightens BEFORE the bytes land, observed from inside the write', () => {
+test('#1787: the fallback tightens BEFORE the bytes land, observed from inside the write', { skip: NO_POSIX_MODES }, () => {
   const f = fresh('fb-order');
   fs.writeFileSync(f, 'OLD');
   fs.chmodSync(f, 0o644);
@@ -546,7 +554,7 @@ test('#1787: the restore writes through the DESCRIPTOR, so a link swapped in aft
    the defect this module exists for: for the length of the window it lists the
    credential filenames to everybody. The end state is 0700 either way, so the arm
    observes the mode AT THE MOMENT chmod is called, before chmod applies. */
-test('#1787: secureDir creates the directory AT the mode, not loose and then tightened', () => {
+test('#1787: secureDir creates the directory AT the mode, not loose and then tightened', { skip: NO_POSIX_MODES }, () => {
   const d = fresh('dir-at-mode');
   const realChmod = fs.chmodSync;
   let seenAtChmod = null;
@@ -617,7 +625,7 @@ test('#1787: a temp whose write fails part way is removed, not left holding the 
    restrictive umask the wx create lands at mode 0 (measured: umask 0600 -> 0), and the
    fchmod on the fd is what makes the secret readable by its owner at all. Red by name
    with that fchmod deleted. */
-test('#1787: under a restrictive umask the temp is tightened to the requested mode before the rename, in this file', () => {
+test('#1787: under a restrictive umask the temp is tightened to the requested mode before the rename, in this file', { skip: NO_POSIX_MODES }, () => {
   const f = fresh('umask');
   const prev = process.umask(0o600);
   try {
@@ -699,15 +707,26 @@ test('#1793: a temp from a DEAD foreign pid is reaped', () => {
   assert.equal(fs.existsSync(orphan), false, 'a dead process\'s orphan temp was not reaped');
 });
 
-test('#1793 SAFETY: a temp from a LIVE foreign pid is LEFT, never taken', () => {
+test('#1793 SAFETY: a temp from a LIVE foreign pid is LEFT, never taken', (t) => {
   /* 🛑 THE RACE THE GLOB WOULD HAVE CREATED. pid 1 (launchd) is always alive and
      foreign; `process.kill(1,0)` throws EPERM (alive, not ours), which is NOT
      ESRCH, so the reaper must leave it. If it took this it could take a
      concurrent writer's in-flight temp between that writer's create and rename.
      This arm stays green when the fix is reverted (nothing is reaped either way);
      it reddens if the predicate is ever widened to delete a live pid's temp. */
+  /* kosmos#8378: Windows has no pid 1, so there `process.kill(1,0)` throws ESRCH and the
+     plant is a dead pid's temp, which is rightly reaped. There the live foreign pid is a
+     child of ours that stays running (kill(pid,0) succeeds: alive), the other arm of
+     the same predicate. */
+  let livePid = 1;
+  if (process.platform === 'win32') {
+    const child = childProcess.spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    t.after(() => child.kill());
+    assert.ok(Number.isInteger(child.pid), 'the live-writer child did not start');
+    livePid = child.pid;
+  }
   const dir = reapDir();
-  const live = plantTemp(dir, 'gh-token', 1, Date.now() - 5000, 1);
+  const live = plantTemp(dir, 'gh-token', livePid, Date.now() - 5000, 1);
   assert.ok(fs.existsSync(live), 'the plant did not take');
   securewrite.writeSecret(path.join(dir, 'gh-token'), 'NEW', 0o600);
   assert.equal(fs.existsSync(live), true,
@@ -747,7 +766,8 @@ test('#1793: the reaper does not break the write it runs before', () => {
   const target = path.join(dir, 'sender-token');
   securewrite.writeSecret(target, 'THE-NEW-SECRET', 0o600);
   assert.equal(fs.readFileSync(target, 'utf8'), 'THE-NEW-SECRET', 'the write did not land after the reap');
-  assert.equal(fs.statSync(target).mode & 0o777, 0o600, 'the written secret is not private');
+  // kosmos#8378: Windows keeps no POSIX modes (a file reads 0666 there), so only the write is checked there.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(target).mode & 0o777, 0o600, 'the written secret is not private');
 });
 
 test('#1793 SAFETY: a same-pid temp from a DIFFERENT thread is LEFT (worker_threads)', () => {
@@ -813,4 +833,592 @@ test('#5434: reapDeadTempsOf takes a dead writer\'s and a prior run\'s temp of t
 
 test('#5434: reapDeadTempsOf never throws, even for a folder that does not exist', () => {
   assert.doesNotThrow(() => securewrite.reapDeadTempsOf(path.join(os.tmpdir(), 'no-such-folder-5434-' + process.pid, 'f')));
+});
+
+/* kosmos#9268: on Windows the create-exclusive open of the temp FOLLOWS a dangling link planted at its name (Node maps
+   'wx' to CREATE_NEW, which follows a reparse point), so the open creates the link's target. A Mac refuses a link
+   there, so this stands in for the Windows open: it plants the link, then opens the target exclusively, as
+   CreateFile does. What must hold: nothing written through the link, the link left, and the save made at a fresh
+   name. The same arm runs unstubbed on Windows as engine/trust.test.js's planted-link arm. */
+test('#9268: an open that FOLLOWS a link planted at the temp name writes nothing through it, and saves at a fresh name', (t) => {
+  const file = fresh('followed');
+  const elsewhere = fresh('attacker');
+  const realOpen = fs.openSync;
+  let planted = null;
+  let opens = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      opens += 1;
+      if (planted === null) {
+        planted = String(p);
+        fs.symlinkSync(elsewhere, planted);
+        return realOpen.call(fs, elsewhere, 'wx', ...rest);   // what CreateFile(CREATE_NEW) does on Windows
+      }
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; try { fs.rmSync(planted, { force: true }); fs.rmSync(elsewhere, { force: true }); } catch { /* fine */ } });
+  securewrite.writeSecret(file, 'secret-9268', 0o600);
+  fs.openSync = realOpen;
+  assert.ok(planted, 'the plant never happened, so this tests nothing');
+  assert.equal(fs.existsSync(elsewhere), false, 'the secret, or an empty file, was left where the planted link points');
+  assert.equal(fs.lstatSync(planted).isSymbolicLink(), true, 'the planted link was removed, which is not ours to do');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268', 'the save did not land');
+  assert.equal(fs.lstatSync(file).isSymbolicLink(), false, 'the saved file is a link');
+  assert.equal(opens, 2, 'the save did not move to a fresh temp name after refusing the followed one');
+});
+
+/* kosmos#9268 review 1: the name swapped AFTER the open (the link replaced by an ordinary file). "Is the name a
+   link now" would say no and write the secret through the fd to the link's target, then rename the planted file over
+   the config. The check is "is the name the file this open made", so a swap between the open and the check is
+   refused too (one after the check is the rename's own window; see refuseFollowedLink). */
+test('#9268: a temp name swapped for another file after the open is refused, and neither the target nor the config gets the planted bytes', (t) => {
+  const file = fresh('swapped');
+  const elsewhere = fresh('attacker2');
+  const realOpen = fs.openSync;
+  let planted = null;
+  fs.openSync = function (p, flags, ...rest) {
+    if (planted === null && flags === 'wx' && String(p).includes('.kosmos-')) {
+      planted = String(p);
+      fs.symlinkSync(elsewhere, planted);
+      const fd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+      fs.unlinkSync(planted);
+      fs.writeFileSync(planted, 'ATTACKER');                    // and the name is swapped before the check
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; try { fs.rmSync(planted, { force: true }); fs.rmSync(elsewhere, { force: true }); } catch { /* fine */ } });
+  securewrite.writeSecret(file, 'secret-9268b', 0o600);
+  fs.openSync = realOpen;
+  assert.ok(planted, 'the plant never happened, so this tests nothing');
+  /* After a swap the file the open made has no name the writer can find, so it stays, empty (refuseFollowedLink's doc). */
+  assert.equal(fs.readFileSync(elsewhere, 'utf8'), '', 'the secret went through the fd to where the link pointed');
+  assert.equal(fs.readFileSync(planted, 'utf8'), 'ATTACKER', 'the swapped-in file was moved or changed, which is not ours to do');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268b', 'the planted file became the config, or the save did not land');
+});
+
+/* kosmos#9268 CONTROL: an ordinary save is NOT refused. The same-file check reads the open fd and the temp name;
+   if they disagreed on an ordinary file (the Windows file index, say), every save would be refused and quietly take
+   the in-place fallback. atomicOnly turns that into a throw, so this arm fails where the check is too strict. */
+test('#9268 CONTROL: an ordinary save takes the atomic path (atomicOnly does not throw), with one open', () => {
+  const file = fresh('ordinary');
+  const realOpen = fs.openSync;
+  let opens = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) opens += 1;
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  try { securewrite.writeSecret(file, 'plain-9268', 0o600, { atomicOnly: true }); }
+  finally { fs.openSync = realOpen; }
+  assert.equal(fs.readFileSync(file, 'utf8'), 'plain-9268');
+  assert.equal(opens, 1, 'an ordinary save was refused and retried at a fresh name');
+});
+
+/* kosmos#9268 review 2: the name swapped for a HARD link to the file the open made. Device and inode then match, so
+   only the link count shows it: a second name for the config would keep the secret readable there. */
+test('#9268: a temp name that is a second hard link to the opened file is refused, so the config gets no second name', (t) => {
+  const file = fresh('hardlinked');
+  const elsewhere = fresh('attacker3');
+  const realOpen = fs.openSync;
+  let planted = null;
+  fs.openSync = function (p, flags, ...rest) {
+    if (planted === null && flags === 'wx' && String(p).includes('.kosmos-')) {
+      planted = String(p);
+      fs.symlinkSync(elsewhere, planted);
+      const fd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+      fs.unlinkSync(planted);
+      fs.linkSync(elsewhere, planted);                          // and the name becomes a second name for it
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; try { fs.rmSync(planted, { force: true }); fs.rmSync(elsewhere, { force: true }); } catch { /* fine */ } });
+  securewrite.writeSecret(file, 'secret-9268c', 0o600);
+  fs.openSync = realOpen;
+  assert.ok(planted, 'the plant never happened, so this tests nothing');
+  assert.equal(fs.readFileSync(elsewhere, 'utf8'), '', 'the secret was written into the file the attacker holds a name for');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268c', 'the save did not land');
+  assert.notEqual(fs.statSync(file).ino, fs.statSync(elsewhere).ino, 'the config is a second name of the attacker\'s file');
+  assert.equal(fs.statSync(planted).ino, fs.statSync(elsewhere).ino, 'the planted second name was removed or replaced, which is not ours to do (kosmos#9285)');
+});
+
+/* kosmos#9268 review 3: the planted link is RE-POINTED after the open, at somebody's existing file. The cleanup must
+   remove only the file the open made (same device and inode, still empty), so the other file keeps its bytes. */
+test('#9268: a link re-pointed after the open at another file never gets that file removed', (t) => {
+  const file = fresh('repointed');
+  const elsewhere = fresh('attacker4');
+  const theirs = fresh('theirs');
+  fs.writeFileSync(theirs, 'their bytes');
+  const realOpen = fs.openSync;
+  let planted = null;
+  fs.openSync = function (p, flags, ...rest) {
+    if (planted === null && flags === 'wx' && String(p).includes('.kosmos-')) {
+      planted = String(p);
+      fs.symlinkSync(elsewhere, planted);
+      const fd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+      fs.unlinkSync(planted);
+      fs.symlinkSync(theirs, planted);                          // and the link now points at somebody's file
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; for (const p of [planted, elsewhere, theirs]) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  securewrite.writeSecret(file, 'secret-9268d', 0o600);
+  fs.openSync = realOpen;
+  assert.ok(planted, 'the plant never happened, so this tests nothing');
+  assert.equal(fs.readFileSync(theirs, 'utf8'), 'their bytes', 'the cleanup removed or changed a file the open did not make');
+  assert.equal(fs.readFileSync(elsewhere, 'utf8'), '', 'the secret went through the fd to the file the open made');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268d', 'the save did not land');
+});
+
+/* kosmos#9268 review 3: the name REMOVED after the open (and, separately, a folder put there). Neither is the file the
+   fd holds. The removed arm pins the "gone" rule: without it the secret is written through the fd to where the link
+   pointed, the rename then fails, and the loop retries, leaving the secret behind. The folder arm is a control for
+   the refusal as a whole: the link-count or identity rule refuses a folder first, so it does not pin "not a regular
+   file" (refuseFollowedLink's doc). */
+for (const [label, swap] of [['removed', (p) => fs.unlinkSync(p)], ['replaced by a folder', (p) => { fs.unlinkSync(p); fs.mkdirSync(p); }]]) {
+  test(`#9268: a temp name ${label} after the open is refused, and the secret never reaches where the link pointed`, (t) => {
+    const file = fresh('gone');
+    const elsewhere = fresh('attacker5');
+    const realOpen = fs.openSync;
+    let planted = null;
+    fs.openSync = function (p, flags, ...rest) {
+      if (planted === null && flags === 'wx' && String(p).includes('.kosmos-')) {
+        planted = String(p);
+        fs.symlinkSync(elsewhere, planted);
+        const fd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+        swap(planted);
+        return fd;
+      }
+      return realOpen.call(fs, p, flags, ...rest);
+    };
+    t.after(() => { fs.openSync = realOpen; for (const p of [planted, elsewhere]) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* fine */ } } });
+    securewrite.writeSecret(file, 'secret-9268e', 0o600);
+    fs.openSync = realOpen;
+    assert.ok(planted, 'the plant never happened, so this tests nothing');
+    assert.equal(fs.readFileSync(elsewhere, 'utf8'), '', 'the secret went through the fd to where the link pointed');
+    assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268e', 'the save did not land');
+    // kosmos#9285: a planted folder is left as it was
+    if (label === 'replaced by a folder') assert.equal(fs.lstatSync(planted).isDirectory(), true, 'the planted folder was removed or replaced');
+  });
+}
+
+/* kosmos#9268 review 5: every attempt meets a followed link, and the caller asked for no in-place rewrite. It must get
+   ERR_KOSMOS_TEMP_SWAPPED (not ERR_KOSMOS_SYMLINK, which callers read as "the config is a link"), its config must be
+   left as it was, each refused open's fd closed exactly once, and the loop must have tried three fresh names. */
+test('#9268: atomicOnly with a link followed at every attempt throws ERR_KOSMOS_TEMP_SWAPPED, leaves the config, and closes each refused fd once', (t) => {
+  const file = fresh('allrefused');
+  fs.writeFileSync(file, 'old config');
+  const realOpen = fs.openSync;
+  const realClose = fs.closeSync;
+  const planted = [];
+  const opened = [];   // one entry per refused open: { fd, closes } (a closed fd number is reused, so not keyed by it)
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      const elsewhere = fresh('attacker6');
+      planted.push(String(p), elsewhere);
+      fs.symlinkSync(elsewhere, String(p));
+      const fd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link, every time
+      opened.push({ fd, closes: 0 });
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  fs.closeSync = function (fd) {
+    const open = opened.filter((o) => o.fd === fd).pop();   // the newest open of that number
+    if (open) open.closes += 1;
+    return realClose.call(fs, fd);
+  };
+  t.after(() => { fs.openSync = realOpen; fs.closeSync = realClose; for (const p of planted) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  let err = null;
+  try { securewrite.writeSecret(file, 'secret-9268f', 0o600, { atomicOnly: true }); } catch (e) { err = e; }
+  fs.openSync = realOpen; fs.closeSync = realClose;
+  assert.ok(err, 'a write with every temp name refused did not throw');
+  assert.equal(err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the refusal carries the wrong code');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
+  assert.equal(opened.length, 3, 'the loop did not try three fresh names');
+  opened.forEach((o, i) => assert.equal(o.closes, 1, `refused open ${i + 1} was closed ${o.closes} times, not once`));
+});
+
+/* kosmos#9268 review 7: a different file renamed onto the made file's path after the fd is closed and before the
+   cleanup's unlink. The unlink takes a path, so the cleanup checks the file again just before it; somebody's file put
+   there must survive. */
+test('#9268: a file renamed onto the made file\'s path after the close is never removed by the cleanup', (t) => {
+  const file = fresh('renamedonto');
+  const elsewhere = fresh('attacker7');
+  const theirs = fresh('theirs7');
+  const realOpen = fs.openSync;
+  const realClose = fs.closeSync;
+  let planted = null;
+  let followedFd = null;
+  fs.openSync = function (p, flags, ...rest) {
+    if (planted === null && flags === 'wx' && String(p).includes('.kosmos-')) {
+      planted = String(p);
+      fs.symlinkSync(elsewhere, planted);
+      followedFd = realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+      return followedFd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  fs.closeSync = function (fd) {
+    const r = realClose.call(fs, fd);
+    if (fd === followedFd) {
+      followedFd = null;
+      fs.writeFileSync(theirs, 'their bytes');
+      fs.renameSync(theirs, elsewhere);                           // somebody's file now sits at the made file's path
+    }
+    return r;
+  };
+  t.after(() => { fs.openSync = realOpen; fs.closeSync = realClose; for (const p of [planted, elsewhere, theirs]) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  securewrite.writeSecret(file, 'secret-9268g', 0o600);
+  fs.openSync = realOpen; fs.closeSync = realClose;
+  assert.ok(planted, 'the plant never happened, so this tests nothing');
+  assert.equal(fs.readFileSync(elsewhere, 'utf8'), 'their bytes', 'the cleanup removed a file the open did not make');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9268g', 'the save did not land');
+});
+
+/* kosmos#9285: a caller WITHOUT atomicOnly whose three atomic attempts all meet a followed link gets
+   ERR_KOSMOS_TEMP_SWAPPED, and the in-place fallback is NOT taken: three refusals mean somebody is planting links, and
+   on Windows the fallback has no O_NOFOLLOW, so it would hand them a race at the config. The config is left as it was,
+   and none of the planted links' targets gets the secret. */
+test('#9285: three followed links refuse an ordinary save too: no in-place fallback, the config left as it was', (t) => {
+  const file = fresh('nofallback');
+  fs.writeFileSync(file, 'old config');
+  const realOpen = fs.openSync;
+  const planted = [];
+  const targets = [];
+  let inPlace = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      const elsewhere = fresh('attacker8');
+      planted.push(String(p)); targets.push(elsewhere);
+      fs.symlinkSync(elsewhere, String(p));
+      return realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link, every time
+    }
+    if (String(p) === file) inPlace += 1;                    // the in-place fallback opens the config itself
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; for (const p of [...planted, ...targets]) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  let err = null;
+  try { securewrite.writeSecret(file, 'secret-9285', 0o600); } catch (e) { err = e; }
+  fs.openSync = realOpen;
+  assert.equal(planted.length, 3, 'the atomic path did not try three fresh names');
+  assert.ok(err, 'three planted links did not refuse the save');
+  assert.equal(err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the refusal carries the wrong code');
+  assert.equal(err.cause && err.cause.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the first swap is not the cause');
+  assert.equal(err.lastAttempt && err.lastAttempt.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the last attempt is not kept');
+  assert.equal(err.planted, false, 'links only: the refusal is not marked a plant (kosmos#9307)');
+  assert.equal(inPlace, 0, 'the in-place fallback opened the config');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
+  for (const tgt of targets) assert.equal(fs.existsSync(tgt) ? fs.readFileSync(tgt, 'utf8') : '', '', 'a planted link target got the secret');
+});
+
+/* kosmos#9285 review 2: the temp names are guessable, so somebody can plant links at two names and a plain file at the
+   third. That third attempt failed with EEXIST, not as a swap (since kosmos#9307 it is a refusal too), and before this
+   rule counted only swaps, two of three let the save reach the in-place fallback. Any swap among the failures must
+   refuse it. */
+test('#9285: links at two temp names and a plain file at the third still refuse the save, with no in-place fallback', (t) => {
+  const file = fresh('mixed');
+  fs.writeFileSync(file, 'old config');
+  const realOpen = fs.openSync;
+  const planted = [];
+  const targets = [];
+  let opens = 0;
+  let inPlace = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      opens += 1;
+      planted.push(String(p));
+      if (opens === 3) { fs.writeFileSync(String(p), 'planted'); return realOpen.call(fs, p, flags, ...rest); }   // EEXIST
+      const elsewhere = fresh('attacker9');
+      targets.push(elsewhere);
+      fs.symlinkSync(elsewhere, String(p));
+      return realOpen.call(fs, elsewhere, 'wx', ...rest);   // the Windows open follows the link
+    }
+    if (String(p) === file) inPlace += 1;
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; for (const p of [...planted, ...targets]) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  let err = null;
+  try { securewrite.writeSecret(file, 'secret-9285b', 0o600); } catch (e) { err = e; }
+  fs.openSync = realOpen;
+  assert.equal(opens, 3, 'the atomic path did not try three names');
+  assert.ok(err, 'a mix of planted links and a planted file did not refuse the save');
+  assert.equal(err.code, 'ERR_KOSMOS_TEMP_SWAPPED');
+  assert.equal(inPlace, 0, 'the in-place fallback opened the config');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
+  assert.equal(fs.readFileSync(planted[2], 'utf8'), 'planted', 'the planted file was touched');
+});
+
+/* kosmos#9307: a plain file planted at all three guessable temp names made each create fail EEXIST, and three EEXISTs
+   reached the in-place fallback (on Windows, a race at the config itself). A file already at a FRESH temp name is a plant,
+   so it refuses the save as a swapped name does; one is enough when the other attempts fail for another reason. CONTROL:
+   three EPERM failures still take the fallback and write, so the rule is about EEXIST, not about failing. A single plant
+   followed by a clean attempt still saves: the #1787 retry test here and the #1761 ones in sendertoken.test.js cover that. */
+test('#9307: plain files planted at the temp names refuse the save, with no in-place fallback; EPERM still falls back', (t) => {
+  const realOpen = fs.openSync;
+  const planted = [];
+  const dirs = [];
+  t.after(() => { fs.openSync = realOpen; for (const p of [...planted, ...dirs]) { try { fs.rmSync(p, { recursive: true, force: true }); } catch { /* fine */ } } });
+  const run = (name, failFor, opts) => {
+    const file = fresh(name);
+    fs.writeFileSync(file, 'old config');
+    let opens = 0;
+    let inPlace = 0;
+    fs.openSync = function (p, flags, ...rest) {
+      if (flags === 'wx' && String(p).includes('.kosmos-')) {
+        opens += 1;
+        const how = failFor(opens);
+        if (how === 'plant') { planted.push(String(p)); fs.writeFileSync(String(p), 'planted'); }   // the real open then fails EEXIST
+        else if (how === 'dir') { dirs.push(String(p)); fs.mkdirSync(String(p)); }   // a directory at the name: EEXIST too
+        else if (how === 'dangling') { dirs.push(String(p)); fs.symlinkSync(path.join(path.dirname(String(p)), 'nowhere-9307'), String(p)); }   // POSIX: EEXIST, never followed
+        else if (how === 'eperm') throw Object.assign(new Error('refused'), { code: 'EPERM' });
+      }
+      if (String(p) === file) inPlace += 1;
+      return realOpen.call(fs, p, flags, ...rest);
+    };
+    let err = null;
+    try { securewrite.writeSecret(file, 'secret-9307', 0o600, opts); } catch (e) { err = e; }
+    fs.openSync = realOpen;
+    return { err, opens, inPlace, file, after: fs.readFileSync(file, 'utf8') };
+  };
+  const all = run('plant3', () => 'plant');
+  assert.equal(all.opens, 3, 'the atomic path did not try three names');
+  assert.ok(all.err, 'three planted files did not refuse the save');
+  assert.equal(all.err.code, 'ERR_KOSMOS_TEMP_SWAPPED');
+  assert.equal(all.err.planted, true, 'the refusal does not say a plant caused it');
+  assert.equal(all.err.cause && all.err.cause.planted, true, 'the refusal does not say it was a plant');
+  assert.equal(all.err.cause.cause && all.err.cause.cause.code, 'EEXIST', 'the EEXIST is not kept');
+  assert.equal(all.inPlace, 0, 'the in-place fallback opened the config');
+  assert.equal(all.after, 'old config', 'the config was changed');
+  const one = run('plant1', (n) => (n === 2 ? 'plant' : 'eperm'));
+  assert.ok(one.err && one.err.code === 'ERR_KOSMOS_TEMP_SWAPPED', 'one plant among EPERM failures did not refuse: ' + (one.err && one.err.code));
+  assert.equal(one.inPlace, 0, 'one plant: the in-place fallback opened the config');
+  assert.equal(one.after, 'old config');
+  // atomicOnly with plants as the only failures: the same refusal, never the raw EEXIST.
+  const ao = run('plant3ao', () => 'plant', { atomicOnly: true });
+  assert.equal(ao.err && ao.err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'atomicOnly with three plants: ' + (ao.err && ao.err.code));
+  assert.equal(ao.err.lastAttempt && ao.err.lastAttempt.planted, true, 'atomicOnly: the last attempt is not marked a plant');
+  assert.equal(ao.after, 'old config');
+  // A refusal never removes what was planted: the refusal comes before the write could call a temp its own.
+  assert.equal(planted.length, 7, 'CONTROL: the plants were made, three, one and three (' + planted.length + ')');
+  for (const p of planted) assert.equal(fs.readFileSync(p, 'utf8'), 'planted', 'a planted file was removed or changed: ' + p);
+  // Every plant shape that fails the create EEXIST counts, not only a regular file: a directory, and on POSIX a dangling
+  // link (an exclusive create never follows one there). On Windows, a 'wx' create over a directory failing EEXIST is
+  // reasoned from libuv's O_EXCL mapping, not measured here: if plantdir goes red on Windows, that is the first thing.
+  const dir = run('plantdir', () => 'dir');
+  assert.equal(dir.err && dir.err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'directories at the names: ' + (dir.err && dir.err.code));
+  assert.equal(dir.after, 'old config');
+  if (process.platform !== 'win32') {
+    const dl = run('plantdangle', () => 'dangling');
+    assert.equal(dl.err && dl.err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'dangling links at the names: ' + (dl.err && dl.err.code));
+    assert.equal(dl.after, 'old config');
+  }
+  const ctl = run('eperm3', () => 'eperm');
+  assert.equal(ctl.err, null, 'CONTROL: three EPERM failures should take the fallback and succeed: ' + (ctl.err && ctl.err.code));
+  assert.ok(ctl.inPlace >= 1, 'CONTROL: the fallback did not open the config');
+  assert.equal(ctl.after, 'secret-9307', 'CONTROL: the fallback did not write');
+});
+
+/* kosmos#9285 review 5: the swap rule runs BEFORE the atomicOnly exit, so an atomicOnly write with a mixed plant (links
+   at two names, a plain file at the third) still gets ERR_KOSMOS_TEMP_SWAPPED, with the first swap as its cause and
+   the last attempt kept beside it. Since kosmos#9307 that third attempt is itself a refusal (a plant), its EEXIST
+   kept as its cause. */
+test('#9285: atomicOnly with a mixed plant raises ERR_KOSMOS_TEMP_SWAPPED, the first swap as its cause', (t) => {
+  const file = fresh('mixedatomic');
+  fs.writeFileSync(file, 'old config');
+  const realOpen = fs.openSync;
+  const planted = [];
+  const targets = [];
+  let opens = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-')) {
+      opens += 1;
+      planted.push(String(p));
+      if (opens === 3) { fs.writeFileSync(String(p), 'planted'); return realOpen.call(fs, p, flags, ...rest); }   // EEXIST
+      const elsewhere = fresh('attacker10');
+      targets.push(elsewhere);
+      fs.symlinkSync(elsewhere, String(p));
+      return realOpen.call(fs, elsewhere, 'wx', ...rest);
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; for (const p of [...planted, ...targets]) { try { fs.rmSync(p, { force: true }); } catch { /* fine */ } } });
+  let err = null;
+  try { securewrite.writeSecret(file, 'secret-9285c', 0o600, { atomicOnly: true }); } catch (e) { err = e; }
+  fs.openSync = realOpen;
+  assert.ok(err, 'the write did not throw');
+  assert.equal(err.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'atomicOnly took the last error (EEXIST) instead of the refusal');
+  assert.equal(err.cause && err.cause.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the first swap is not the cause');
+  assert.equal(err.lastAttempt && err.lastAttempt.code, 'ERR_KOSMOS_TEMP_SWAPPED', 'the last attempt\'s error was dropped');
+  assert.equal(err.lastAttempt.planted, true, 'the plain file at the third name is a plant (kosmos#9307)');
+  assert.equal(err.lastAttempt.cause && err.lastAttempt.cause.code, 'EEXIST', 'its EEXIST is kept as its cause');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'old config', 'the config was changed');
+});
+
+/* kosmos#9308: a save that had a temp refused leaves ONE board log line naming each refused attempt's rule, the file's
+   base name (never its folder) and how the save ended, so a refusal on a mount nobody measured is seen. Each rule is
+   driven through the open (as the #9268 and #9307 tests do); CONTROL: an ordinary save logs nothing. */
+function capturing(t) {
+  const said = [];
+  const realErr = console.error;
+  console.error = (...a) => { said.push(a.join(' ')); };
+  t.after(() => { console.error = realErr; });
+  return { lines: () => said.filter((l) => l.startsWith('securewrite:')), stop: () => { console.error = realErr; } };
+}
+// `act(tmp)` runs after the real open of each temp, or before it for a plant; `times` attempts get it.
+function withTempAct(t, { before = null, after = null, times = 3 }) {
+  const realOpen = fs.openSync;
+  let n = 0;
+  fs.openSync = function (p, flags, ...rest) {
+    if (flags === 'wx' && String(p).includes('.kosmos-') && n < times) {
+      n += 1;
+      if (before) before(String(p));
+      const fd = realOpen.call(fs, p, flags, ...rest);
+      if (after) after(String(p));
+      return fd;
+    }
+    return realOpen.call(fs, p, flags, ...rest);
+  };
+  t.after(() => { fs.openSync = realOpen; });
+  return () => { fs.openSync = realOpen; };
+}
+const lineFor = (file, whys, ended) => `securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${path.basename(file)} (${whys.join('; ')}), and ${ended} (kosmos#9308)`;
+
+test('kosmos#9308: an ordinary save logs nothing', (t) => {
+  const log = capturing(t);
+  securewrite.writeSecret(fresh('ordinary9308'), 'plain-9308', 0o600, { atomicOnly: true });
+  log.stop();
+  assert.deepEqual(log.lines(), []);
+});
+
+for (const [name, opts, why] of [
+  ['gone', { after: (tmp) => fs.unlinkSync(tmp) }, 'the temp name is gone'],
+  ['a link', { after: (tmp) => { fs.unlinkSync(tmp); fs.symlinkSync(fresh('elsewhere9308'), tmp); } }, 'the temp name is a link'],
+  ['not a file', { after: (tmp) => { fs.unlinkSync(tmp); fs.mkdirSync(tmp); } }, 'the temp name is not a regular file'],
+  ['two links', { after: (tmp) => fs.linkSync(tmp, tmp + '.second') }, 'the temp has more than one hard link'],
+  // The name freed first, then another file renamed in: Windows refuses a rename onto the name of a file still held
+  // open (measured on its runner, run 46265000582), and the older #9268 swap test frees it the same way.
+  ['another file', { after: (tmp) => { fs.writeFileSync(tmp + '.other', ''); fs.unlinkSync(tmp); fs.renameSync(tmp + '.other', tmp); } }, 'the temp name is another file than the one opened'],
+  ['planted', { before: (tmp) => fs.writeFileSync(tmp, '') }, 'a file was already at a fresh temp name'],
+]) {
+  test(`kosmos#9308: a save whose every temp is refused (${name}) logs one line naming that rule`, (t) => {
+    const dir = fresh('folder9308' + name.replace(/ /g, ''));
+    fs.mkdirSync(dir);
+    const base = `config9308-${name.replace(/ /g, '')}.json`;   // its own name, so each case's line is told apart
+    const file = path.join(dir, base);
+    fs.writeFileSync(file, 'old config');
+    t.after(() => { for (const f of fs.readdirSync(dir)) if (f !== base) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); });
+    const log = capturing(t);
+    const restore = withTempAct(t, opts);
+    let err = null;
+    try { securewrite.writeSecret(file, 'secret-9308', 0o600, { atomicOnly: true }); } catch (e) { err = e; }
+    restore(); log.stop();
+    assert.equal(err && err.code, 'ERR_KOSMOS_TEMP_SWAPPED', name + ': ' + (err && err.message));
+    assert.deepEqual(log.lines(), [lineFor(file, [why, why, why], 'the save was refused, the file left as it was')]);
+    assert.ok(!log.lines()[0].includes(path.basename(dir)), 'the folder name reached the log');
+  });
+}
+
+test('kosmos#9308: a refusal and then a save that goes through logs that it went through', (t) => {
+  const file = fresh('later9308');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  securewrite.writeSecret(file, 'secret-9308', 0o600, { atomicOnly: true });
+  restore(); log.stop();
+  assert.equal(fs.readFileSync(file, 'utf8'), 'secret-9308');
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone'], 'a later attempt saved it')]);
+});
+
+test('kosmos#9308: one file logs at most once per ten minutes, and the next line counts what was held back', (t) => {
+  const file = fresh('often9308');
+  const realNow = Date.now;
+  let clock = realNow.call(Date);
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
+  const log = capturing(t);
+  const once = () => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
+  once(); clock += 60 * 1000; once(); clock += 60 * 1000; once();
+  assert.equal(log.lines().length, 1, 'three refusals in two minutes wrote more than one line: ' + JSON.stringify(log.lines()));
+  clock += 10 * 60 * 1000; once();
+  clock -= 60 * 1000; once();   // a clock stepped back: logged at once, not silenced until it catches up
+  log.stop(); Date.now = realNow;
+  const lines = log.lines();
+  assert.equal(lines.length, 3, JSON.stringify(lines));
+  assert.match(lines[1], /; 2 more such saves of this file since the last line \(kosmos#9308\)$/);
+});
+
+test('kosmos#9308 review 2: a line about a save that went through does not hide one about a save that failed', (t) => {
+  const file = fresh('mixed9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  let r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  securewrite.writeSecret(file, 'saved', 0o600, { atomicOnly: true }); r();
+  r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 3 });
+  assert.throws(() => securewrite.writeSecret(file, 'refused', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' }); r();
+  log.stop();
+  assert.deepEqual(log.lines().map((l) => /, and (a later attempt saved it|the save was refused)/.exec(l)[1]), ['a later attempt saved it', 'the save was refused']);
+});
+
+test('kosmos#9308 review 2: two files with one base name in two folders each get their own line', (t) => {
+  const a = fresh('twinA9308'); const b = fresh('twinB9308');
+  fs.mkdirSync(a); fs.mkdirSync(b);
+  const log = capturing(t);
+  for (const dir of [a, b]) {
+    const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+    securewrite.writeSecret(path.join(dir, 'twin9308.json'), 'x', 0o600, { atomicOnly: true }); r();
+  }
+  log.stop();
+  assert.equal(log.lines().length, 2, JSON.stringify(log.lines()));
+});
+
+test('kosmos#9308 review 2: a refusal and then a flush error logs the flush error', (t) => {
+  const file = fresh('flush9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 });
+  const realSync = fs.fsyncSync;
+  let syncs = 0;
+  fs.fsyncSync = function (fd) { syncs += 1; if (syncs === 1) throw Object.assign(new Error('planted'), { code: 'EIO' }); return realSync.call(fs, fd); };
+  t.after(() => { fs.fsyncSync = realSync; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'EIO' });
+  fs.fsyncSync = realSync; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone'], 'the save failed on a flush error (EIO)')]);
+});
+
+test('kosmos#9308 review 2: when the last attempt fails for its own reason, the line names it', (t) => {
+  const file = fresh('nospace9308');
+  fs.writeFileSync(file, 'old config');
+  const log = capturing(t);
+  const restore = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 2 });
+  const realWrite = fs.writeSync;
+  let writes = 0;
+  fs.writeSync = function (...a) { writes += 1; if (writes === 1) throw Object.assign(new Error('planted'), { code: 'ENOSPC' }); return realWrite.apply(fs, a); };
+  t.after(() => { fs.writeSync = realWrite; });
+  assert.throws(() => securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }), { code: 'ERR_KOSMOS_TEMP_SWAPPED' });
+  fs.writeSync = realWrite; restore(); log.stop();
+  assert.deepEqual(log.lines(), [lineFor(file, ['the temp name is gone', 'the temp name is gone'], 'the save was refused, the file left as it was (the last attempt failed with ENOSPC)')]);
+});
+
+
+test('kosmos#9308: past 256 files, an entry three windows old is dropped even while it holds a count', (t) => {
+  const realNow = Date.now;
+  let clock = realNow.call(Date) + 365 * 24 * 3600 * 1000;   // a clock far from the other tests' entries
+  Date.now = () => clock;
+  t.after(() => { Date.now = realNow; });
+  const realSync = fs.fsyncSync;
+  fs.fsyncSync = () => {};   // 260 saves: the prune is what is under test, not the disk's flush
+  t.after(() => { fs.fsyncSync = realSync; });
+  const log = capturing(t);
+  const refuseOnce = (file) => { const r = withTempAct(t, { after: (tmp) => fs.unlinkSync(tmp), times: 1 }); securewrite.writeSecret(file, 'x', 0o600, { atomicOnly: true }); r(); };
+  const old = fresh('old9308');
+  refuseOnce(old); refuseOnce(old);   // a line, then one held back
+  clock += 31 * 60 * 1000;   // three windows on
+  const dir = fresh('many9308'); fs.mkdirSync(dir);
+  for (let i = 0; i < 257; i += 1) refuseOnce(path.join(dir, `f${i}.json`));   // past 256: the prune runs
+  refuseOnce(old);
+  log.stop(); Date.now = realNow; fs.fsyncSync = realSync;
+  const last = log.lines().filter((l) => l.includes(path.basename(old))).pop();
+  assert.ok(last && !/more such save/.test(last), 'the old entry was not dropped (its held count was printed): ' + last);
 });

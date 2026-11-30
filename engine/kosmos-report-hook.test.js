@@ -218,6 +218,9 @@ test('main: SessionStart says reporting is OFF, out loud, when delivery fails', 
   const parsed = JSON.parse(msg);
   assert.match(parsed.systemMessage, /reporting is OFF/);
   assert.match(parsed.systemMessage, /ECONNREFUSED/);
+  // kosmos#9422: the agent is told too (additionalContext reaches the model; a systemMessage is shown to the person only).
+  assert.equal(parsed.hookSpecificOutput && parsed.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.equal(parsed.hookSpecificOutput.additionalContext, require('./kosmos-report-hook').REPORT_OFF_NOTICE + parsed.systemMessage);
 });
 
 test('main: a 200-but-not-recorded SessionStart surfaces the server reason, not "answered 200"', async () => {

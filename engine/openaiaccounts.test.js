@@ -21,14 +21,23 @@ const writeAuth = (rel, obj) => {
 /* A stand-in for codex's `login --with-api-key`: reads stdin, writes the same
    auth.json shape codex writes (probed 2026-08-24), into CODEX_HOME. It
    refuses a key that says "bad", so the failure arm is exercised too. */
-const FAKE_CODEX = nodePath.join(SANDBOX, 'fake-codex');
-fs.writeFileSync(FAKE_CODEX, `#!/bin/bash
-[ "$1" = login ] && [ "$2" = --with-api-key ] || exit 2
-key=$(cat)
-case "$key" in *bad*) exit 1;; esac
-mkdir -p "$CODEX_HOME"
-printf '{"auth_mode":"apikey","OPENAI_API_KEY":"%s"}' "$key" > "$CODEX_HOME/auth.json"
+const FAKE_CODEX = nodePath.join(SANDBOX, 'fake-codex.js');
+fs.writeFileSync(FAKE_CODEX, `#!/usr/bin/env node
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const [a1, a2] = process.argv.slice(2);
+if (a1 !== 'login' || a2 !== '--with-api-key') process.exit(2);
+// key=$(cat): all of stdin, with its trailing newlines stripped
+const key = fs.readFileSync(0, 'utf8').replace(/\\n+$/, '');
+if (key.includes('bad')) process.exit(1);
+fs.mkdirSync(process.env.CODEX_HOME, { recursive: true });
+fs.writeFileSync(path.join(process.env.CODEX_HOME, 'auth.json'), '{"auth_mode":"apikey","OPENAI_API_KEY":"' + key + '"}');
 `, { mode: 0o755 });
+fs.chmodSync(FAKE_CODEX, 0o755);   // the Mac runs it only with the exec bit (runners.isRunnable); writeFileSync's mode is masked by the umask
+/* kosmos#9269: FAKE_CODEX is a node script whose name ends .js, so addWithKey starts it as this node with the script as
+   its first argument (engine/tunnelcommand.js), on the Mac and on Windows alike, never by its shebang line. It is
+   runnable on the Mac by its exec bit and on Windows by its .js extension (PATHEXT), so every arm here runs on both. */
 
 test.after(() => { try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 

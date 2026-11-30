@@ -795,7 +795,9 @@ bash -c 'perl -e "select(undef, undef, undef, 60)" & wait' </dev/null >/dev/null
 q_ready "$wpar" 'bash -c*'
 wchild=""; for _i in 1 2 3 4 5 6 7 8 9 10; do wchild="$(pgrep -P "$wpar" perl 2>/dev/null | head -1)"; [ -n "$wchild" ] && break; sleep 0.2; done
 printf '#!/bin/sh\nprintf "%s bash tools/run-tests.sh\\n"\n' "$wchild" > "$T/sprobe-child"; chmod +x "$T/sprobe-child"
-out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?
+# kosmos#9362: the pipe-status lint flagged this line for the pgrep pipe above (it is out of its range now); rc here
+# reads cutbusy's own status.
+out="$(cutbusy "$T/sprobe-child" 2>&1)"; rc=$?   # pipe-status-ok
 { [ -n "$wchild" ] && [ "$rc" -eq 0 ] && [ "$out" = "suite $wchild" ]; } && pass "#7512 CONTROL: a child of an unmarked parent holds the cut" \
   || fail "#7512 CONTROL: a child of an unmarked parent did not hold the cut (child=$wchild rc=$rc, $out)"
 printf '100 %s\n%s\n%s\n%s\n' "$wpar" "$(ps -ww -o command= -p "$wpar")" "$(_kosmos_pid_started_local "$wpar")" "$(_kosmos_pid_started "$wpar")" > "$W/markers/suitewait.$wpar"
@@ -1509,18 +1511,297 @@ line id_with_space | grep -qF "spaced (id_with_space)" && pass "#9139 an id with
 printf '%s\n' "$out" | grep -qE 'from [0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}' && pass "#9139 the date is printed with the time" || fail "#9139 no date in the times ($out)"
 for _i in $(seq 1 520); do printf 'E x%s 1\n' "$_i" >> "$MB/beside-runs.log"; done   # past 500, so the next note trims
 KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end ci-a
-{ [ "$(wc -l < "$MB/beside-runs.log" | tr -d ' ')" = 400 ] && tail -1 "$MB/beside-runs.log" | grep -q '^E ci-a '; } \
-  && pass "#9139 the beside log is trimmed back to its last 400 lines past 500, the newest last" || fail "#9139 the beside log trim is wrong ($(wc -l < "$MB/beside-runs.log") lines, last: $(tail -1 "$MB/beside-runs.log"))"
+# Besidefix review 3: plus an earlier line whose id is among the 400 (here ci-a's start, kept with its end).
+{ [ "$(wc -l < "$MB/beside-runs.log" | tr -d ' ')" = 401 ] && tail -1 "$MB/beside-runs.log" | grep -q '^E ci-a ' && grep -q '^S ci-a ' "$MB/beside-runs.log" && ! grep -q '^E x1 ' "$MB/beside-runs.log"; } \
+  && pass "#9139 the beside log is trimmed back to its last 400 lines past 500 (and ci-a's kept start), the newest last" || fail "#9139 the beside log trim is wrong ($(wc -l < "$MB/beside-runs.log") lines, last: $(tail -1 "$MB/beside-runs.log"))"
 # Review 1: many writers at once lose no line (the append and the trim share a lock). 20 writers x 15 lines, from 490,
-# so the 300 lines cross the trim (past 500, back to 400) twice or more. Review 2: a writer waits up to 10 s, far past a
-# loaded hold, so the lossy give-up is not reached.
+# so the 300 lines cross the trim (past 500, back to 400) twice or more. A writer that gives up the lock (100 polls,
+# which load reaches) writes a pending file, which the last locked write below folds in (a pending-tmp file left by a
+# failed rename is folded only past 60 s, so it would read as "seen but not in the log" in the failure line).
 : > "$MB/beside-runs.log"; for _i in $(seq 1 490); do echo "E pad$_i 1" >> "$MB/beside-runs.log"; done
 bwp=""; for _w in $(seq 1 20); do ( for _j in $(seq 1 15); do KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end "w${_w}x${_j}"; done ) & bwp="$bwp $!"; done
-for _p in $bwp; do wait "$_p"; done   # the writers only: a bare wait would also wait for this file's hour-long stand-ins
-nl9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; nw9139="$(grep -c '^E w' "$MB/beside-runs.log")"
-{ [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; } && pass "#9139 twenty writers at once lose no line across the trim" || fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines)"
-# Review 2: a lock left by a writer killed while holding it is broken once it is older than 10 s.
-mkdir "$MB/beside-runs.log.lock"; TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 60 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.lock"   # UTC both sides (#7725)
+# kosmos#9362: each writer's exit, so a failure can tell a writer that DIED (a failed fork ends a bash shell: its later
+# lines are never written) from a line the lock lost.
+dead9139=""; _n=0; for _p in $bwp; do _n=$((_n + 1)); wait "$_p" || dead9139="$dead9139 w$_n(rc $?)"; done   # the writers only: a bare wait would also wait for this file's hour-long stand-ins
+# Review 1 (besidefix): a writer that gave up near the end left its line pending, not lost; a last locked write folds it
+# before counting, so a give-up under load cannot read as a loss here.
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-before-count
+# kosmos#9362 review 1: distinct writer ids, so a line folded twice cannot hide a line lost.
+nl9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; nw9139="$(awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }' "$MB/beside-runs.log")"
+# kosmos#9362 (CI 11-29 04:12 UTC: 298 of 300, not reproduced in 100 runs on ubuntu-latest, 50 of them with every CPU
+# busy): the reader (kosmos_beside_runs_since) reads the log AND the pending-tmp, pending and folding files, so a line
+# still pending is not lost to it. Count the writer ids present in the files it reads (a copy of its file list, not
+# its output: it prints only runs with a start line), and on a failure say what was left, so
+# the next failure names what kind of red it is (lost, still pending, or a lock left standing) instead of a number.
+nr9139="$(cat "$MB/beside-runs.log" "$MB"/beside-runs.log.pending-tmp.* "$MB"/beside-runs.log.pending.* "$MB"/beside-runs.log.folding.* 2>/dev/null | awk '$1 == "E" && $2 ~ /^w[0-9]+x[0-9]+$/ && $3 ~ /^[0-9]+$/ { s[$2] = 1 } END { n = 0; for (k in s) n++; print n }')"
+if [ "$nl9139" -ge 400 ] && [ "$nl9139" -le 500 ] && [ "$nw9139" = 300 ]; then
+  pass "#9139 twenty writers at once lose no line across the trim"
+else
+  m9139=""; for _w in $(seq 1 20); do for _j in $(seq 1 15); do grep -q "^E w${_w}x${_j} " "$MB/beside-runs.log" || m9139="$m9139 w${_w}x${_j}"; done; done
+  left9139="$(cd "$MB" && for _f in beside-runs.log?*; do [ -e "$_f" ] || continue; if [ -d "$_f" ]; then printf '%s(dir, pid %s) ' "$_f" "$(cat "$_f/pid" 2>/dev/null)"; else printf '%s(%s) ' "$_f" "$(wc -l < "$_f" 2>/dev/null | tr -d ' ')"; fi; done)"
+  fail "#9139 concurrent writers lost lines ($nl9139 lines, $nw9139 of 300 writer lines in the log, $nr9139 of 300 seen by the reader (seen but not in the log = still pending, not lost); not in the log:${m9139:- none}; writers that died:${dead9139:- none}; left beside it: ${left9139:-nothing})"
+fi
+[ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the first twenty-writer run" || fail "#9300 a break dir was left after the first twenty-writer run"; rm -rf "$MB/beside-runs.log.lock.break"
+# #9139 follow-up (CI 11-26 19:06 UTC lost 1 of 300 above): a writer that cannot get the lock gives up after a COUNT of
+# polls, which load reaches; it then appended unlocked and a trim's rename could drop the line. Now its line goes to a
+# pending file, read by readers and folded in by the next writer that holds the lock.
+: > "$MB/beside-runs.log"; rm -f "$MB"/beside-runs.log.pending.* 2>/dev/null; mkdir "$MB/beside-runs.log.lock"
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run start gaveup "the gave-up run"
+np9139=$(ls "$MB" | grep -c '^beside-runs\.log\.pending\.')
+{ [ "$np9139" = 1 ] && ! grep -q gaveup "$MB/beside-runs.log" && KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0 | grep -qF "the gave-up run (gaveup)"; } \
+  && pass "#9139 a writer that cannot get the lock writes a pending file, and the reader still names its run" || fail "#9139 a gave-up writer's line: pending files $np9139, reader: $(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0)"
+rmdir "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end gaveup
+{ [ -z "$(ls "$MB" | grep '^beside-runs\.log\.pending')" ] && grep -q '^S gaveup ' "$MB/beside-runs.log" && KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0 | grep -F "(gaveup)" | grep -vq "still going"; } \
+  && pass "#9139 the next writer with the lock folds the pending line in, and the run reads as ended" || fail "#9139 the fold: $(ls "$MB" | grep pending) / $(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0)"
+# The same 20 writers with 2 polls each, so giving up is the common case across the trims: still no line lost once a
+# last writer with the lock has folded what was pending.
+: > "$MB/beside-runs.log"; for _i in $(seq 1 490); do echo "E pad$_i 1" >> "$MB/beside-runs.log"; done
+# The lock is held for the first 1.5 s, so the early writers must give up (counted just before it is let go) while
+# later ones fold and trim beside them.
+mkdir "$MB/beside-runs.log.lock"
+bwp=""; for _w in $(seq 1 20); do ( for _j in $(seq 1 15); do KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end "g${_w}x${_j}"; done ) & bwp="$bwp $!"; done
+sleep 1.5; ng9139=$(ls "$MB" | grep -c '^beside-runs\.log\.pending\.'); rmdir "$MB/beside-runs.log.lock"
+for _p in $bwp; do wait "$_p"; done
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end last-fold
+nw9139="$(grep -c '^E g' "$MB/beside-runs.log")"
+{ [ "$ng9139" -ge 1 ] && [ "$nw9139" = 300 ] && [ -z "$(ls "$MB" | grep '^beside-runs\.log\.pending')" ]; } && pass "#9139 twenty writers that mostly give up lose no line once folded ($ng9139 had given up while the lock was held)" || fail "#9139 writers that give up lost lines ($nw9139 of 300, $ng9139 were pending)"
+# #9300: and no break dir outlives them. A taker that backed off used to leave it empty, which held off every break for
+# 60 s and failed the dead-holder, 400 s and pid-0 checks below together; this names that state where it starts.
+[ ! -e "$MB/beside-runs.log.lock.break" ] && pass "#9300 no break dir is left after the second twenty-writer run" || fail "#9300 a break dir was left after the second twenty-writer run ($(ls -a "$MB/beside-runs.log.lock.break" 2>/dev/null | tr '\n' ' '))"
+# kosmos#9362: a writer without the lock never writes the log, even when its mktemp fails and returns (a full disk, too
+# many open files) or its rename into place fails. Both used to append to the log unlocked, which a trim's rename could drop.
+: > "$MB/beside-runs.log"; rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"; mkdir "$MB/beside-runs.log.lock"; echo $$ > "$MB/beside-runs.log.lock/pid"
+# A mktemp that fails, as a stub first on PATH (a shell function here reads as a bare mktemp call to #4298's check).
+mkdir -p "$T/nomktemp-bin" && printf '#!/bin/sh\nexit 1\n' > "$T/nomktemp-bin/mktemp" && chmod +x "$T/nomktemp-bin/mktemp"
+( PATH="$T/nomktemp-bin:$PATH"; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run end nomktemp )
+{ [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending.* 2>/dev/null | grep -q '^E nomktemp '; } \
+  && pass "#9362 a writer whose mktemp fails writes its own pending file, never the log" \
+  || fail "#9362 a mktemp failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
+rm -f "$MB"/beside-runs.log.pending* 2>/dev/null
+( mv() { return 1; }; KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run start nomv "left in pending-tmp" )
+{ [ ! -s "$MB/beside-runs.log" ] && cat "$MB"/beside-runs.log.pending-tmp.* 2>/dev/null | grep -q '^S nomv '; } \
+  && pass "#9362 a writer whose rename fails leaves its temp file for the fold, never the log" \
+  || fail "#9362 a rename failure reached the log or lost the line (log: $(wc -l < "$MB/beside-runs.log" | tr -d ' ') lines; files: $(ls "$MB" | tr '\n' ' '))"
+# Review 2: the reader sees that line meanwhile, and a writer that holds the lock folds it once it is past 60 s.
+[ ! -s "$MB/beside-runs.log" ] && KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
+  && pass "#9362 the reader sees a line left in a pending-tmp file" || fail "#9362 the reader missed a pending-tmp line"
+# Review 6: and with no log at all, only that pending-tmp file (the reader's early return must not skip it).
+mv "$MB/beside-runs.log" "$MB/log.aside"
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_OPEN_MAX_S=99999999999 kosmos_beside_runs_since 0 | grep -qF "left in pending-tmp (nomv)" \
+  && pass "#9362 with no log yet, the reader still sees a pending-tmp line" || fail "#9362 with no log, the reader returned before the pending-tmp line"
+mv "$MB/log.aside" "$MB/beside-runs.log"
+for _f in "$MB"/beside-runs.log.pending-tmp.*; do [ -e "$_f" ] && touch -t 202001010000 "$_f"; done   # past 60 s
+rm -rf "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end after-nomv
+{ grep -q '^S nomv ' "$MB/beside-runs.log" && ! ls "$MB" | grep -q '^beside-runs\.log\.pending-tmp\.'; } \
+  && pass "#9362 the next writer with the lock folds a pending-tmp line left past 60 s" \
+  || fail "#9362 a pending-tmp line past 60 s was not folded (log: $(grep -c . "$MB/beside-runs.log"); files: $(ls "$MB" | tr '\n' ' '))"
+rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"
+rm -rf "$MB/beside-runs.log.lock.break"
+# Review 6 (besidefix): a lock just taken names a LIVE holder, the one the release checks, and does not read as stale.
+# Taking the pid inside $( ) named the substitution's own subshell, gone at once, so the next writer broke a held lock
+# (measured: 299 of 300). Run in a ( ) subshell, as the writers are, where $$ is not the holder either.
+rm -rf "$MB/own.lock"; own9139="$( ( _kosmos_beside_lock "$MB/own.lock" || exit 1; h="$(cat "$MB/own.lock/pid")"
+  kill -0 "$h" 2>/dev/null && [ "$h" = "$_KOSMOS_BESIDE_OWN" ] && [ "$h" != "$$" ] && ! _kosmos_beside_stale "$MB/own.lock" && echo live ) 2>/dev/null )"
+rm -rf "$MB/own.lock"
+[ "$own9139" = live ] && pass "#9139 a lock just taken names its live holder and is not stale" || fail "#9139 a fresh lock names a gone or other pid (got '$own9139')"
+# Review 6 (besidefix): the reviewer's interleaving, driven by hooks on cat and kill in a subshell. A breaker judges
+# holder X; X releases and Z takes the lock (no pid yet) just as the breaker reads it empty; Z writes its pid, releases,
+# and Y takes it (no pid yet). Comparing the two EMPTY reads broke Y's live lock: two holders. It must not get the lock.
+rm -rf "$MB/aba.lock"; aba9139="$( (
+  d="$MB/aba.lock"; perl -e 'select(undef, undef, undef, 300)' < /dev/null > /dev/null 2>&1 & X=$!; perl -e 'select(undef, undef, undef, 300)' < /dev/null > /dev/null 2>&1 & Z=$!; mkdir "$d"; echo "$X" > "$d/pid"; nk=0; : > "$MB/aba.nc"
+  # The lib reads the pid inside $( ), a subshell, so the read count is kept in a file: a variable would stay at 1.
+  cat() { echo x >> "$MB/aba.nc"; [ "$(wc -l < "$MB/aba.nc" | tr -d ' ')" = 3 ] && echo "$Z" > "$d/pid"; command cat "$@"; }
+  kill() {
+    if [ "$1" = -0 ]; then nk=$((nk + 1))
+      [ "$nk" = 1 ] && { rm -f "$d/pid"; rmdir "$d"; command kill "$X"; wait "$X" 2>/dev/null; mkdir "$d"; }
+      [ "$nk" = 2 ] && { rm -f "$d/pid"; rmdir "$d"; command kill "$Z"; wait "$Z" 2>/dev/null; mkdir "$d"; }
+    fi
+    command kill "$@"
+  }
+  if KOSMOS_BESIDE_LOCK_TRIES=5 _kosmos_beside_lock "$d"; then echo two-holders; else echo refused; fi
+  unset -f cat kill; command kill "$X" "$Z" 2>/dev/null; true ) 2>/dev/null )"
+rm -rf "$MB/aba.lock" "$MB/aba.nc"
+[ "$aba9139" = refused ] && pass "#9139 a breaker does not break a lock that changed hands between two empty reads" || fail "#9139 two holders through two empty pid reads (got '$aba9139')"
+# Review 7: a lock with no pid under 300 s old is not broken (a holder slowed between its mkdir and its pid write).
+rm -rf "$MB/np.lock"; mkdir "$MB/np.lock"; TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 60 ))" +%Y%m%d%H%M.%S)" "$MB/np.lock"
+np9139="$( ( if KOSMOS_BESIDE_LOCK_TRIES=2 _kosmos_beside_lock "$MB/np.lock"; then echo broken; else echo kept; fi ) 2>/dev/null )"
+rm -rf "$MB/np.lock"
+[ "$np9139" = kept ] && pass "#9139 a lock with no pid under 300 s old is not broken" || fail "#9139 a 60 s old lock with no pid was broken (got '$np9139')"
+# Review 7: an OLD pid-less lock replaced by a fresh one between the breaker's two reads is not broken (the age is judged
+# again after the second read). The hook swaps the dir on the third read of the pid.
+rm -rf "$MB/sw.lock"; mkdir "$MB/sw.lock"; TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" "$MB/sw.lock"
+sw9139="$( ( d="$MB/sw.lock"; : > "$MB/sw.nc"
+  cat() { echo x >> "$MB/sw.nc"; [ "$(wc -l < "$MB/sw.nc" | tr -d ' ')" = 3 ] && { rmdir "$d"; mkdir "$d"; }; command cat "$@"; }
+  if KOSMOS_BESIDE_LOCK_TRIES=3 _kosmos_beside_lock "$d"; then echo two-holders; else echo refused; fi
+  unset -f cat; true ) 2>/dev/null )"
+rm -rf "$MB/sw.lock" "$MB/sw.nc"
+[ "$sw9139" = refused ] && pass "#9139 an old pid-less lock swapped for a fresh one between the two reads is not broken" || fail "#9139 a fresh pid-less lock was broken (got '$sw9139')"
+# Review 7: a waiter that judged an OLD break lock does not remove a FRESH one taken meanwhile (reviewer's interleaving:
+# the hook swaps in a fresh break lock, with its taker's token, just after the old one's age is read).
+rm -rf "$MB/bk.lock" "$MB/bk.lock.break"; mkdir "$MB/bk.lock"; echo 999999 > "$MB/bk.lock/pid"; mkdir "$MB/bk.lock.break"; : > "$MB/bk.lock.break/old.1"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" "$MB/bk.lock.break"
+# The hook uses an if, not a case: a case pattern ends in a bare paren, which bash 3.2 can read as the end of the
+# substitution. No apostrophe in a comment inside the substitution either: bash reads it as a quote.
+bk9139="$( ( d="$MB/bk.lock"; : > "$MB/bk.n"; eval "orig9139$(declare -f _kosmos_beside_mtime)"
+  _kosmos_beside_mtime() { if [ "${1%.break}" != "$1" ]; then echo x >> "$MB/bk.n"
+      if [ "$(wc -l < "$MB/bk.n" | tr -d ' ')" = 1 ]; then orig9139_kosmos_beside_mtime "$1"
+        rm -f "$d.break/old.1"; rmdir "$d.break"; mkdir "$d.break"; : > "$d.break/W.2"; return; fi; fi
+    orig9139_kosmos_beside_mtime "$1"; }
+  KOSMOS_BESIDE_LOCK_TRIES=2 _kosmos_beside_lock "$d" >/dev/null 2>&1
+  [ -e "$d.break/W.2" ] && echo survived || echo removed; true ) 2>/dev/null )"
+rm -rf "$MB/bk.lock" "$MB/bk.lock.break" "$MB/bk.n"
+[ "$bk9139" = survived ] && pass "#9139 a fresh break lock survives a waiter that judged the old one" || fail "#9139 a fresh break lock was removed (got '$bk9139')"
+# Review 8: a non-empty pid that changes between the first read and the second is not broken. The first pid is dead,
+# so the outer check calls the lock stale; under the break lock live A is read; A releases and live C takes the lock.
+rm -rf "$MB/eq.lock"; eq9139="$( ( d="$MB/eq.lock"; perl -e 'select(undef, undef, undef, 300)' < /dev/null > /dev/null 2>&1 & A=$!; perl -e 'select(undef, undef, undef, 300)' < /dev/null > /dev/null 2>&1 & C=$!; mkdir "$d"; echo 99998 > "$d/pid"
+  : > "$MB/eq.nc"; nk=0
+  cat() { echo x >> "$MB/eq.nc"; [ "$(wc -l < "$MB/eq.nc" | tr -d ' ')" = 2 ] && echo "$A" > "$d/pid"; command cat "$@"; }
+  kill() { if [ "$1" = -0 ]; then nk=$((nk + 1)); [ "$nk" = 2 ] && { rm -f "$d/pid"; rmdir "$d"; command kill "$A"; wait "$A" 2>/dev/null; mkdir "$d"; echo "$C" > "$d/pid"; }; fi; command kill "$@"; }
+  if KOSMOS_BESIDE_LOCK_TRIES=2 _kosmos_beside_lock "$d"; then echo two-holders; else echo refused; fi
+  unset -f cat kill; command kill "$A" "$C" 2>/dev/null; true ) 2>/dev/null )"
+rm -rf "$MB/eq.lock" "$MB/eq.nc"
+[ "$eq9139" = refused ] && pass "#9139 a pid that changes between the two reads is not broken" || fail "#9139 a lock was broken on a pid it no longer held (got '$eq9139')"
+# Review 8: an OLD break lock left by a killed breaker is taken over, and the dead lock under it is then broken (without
+# this, one leftover break lock stops every break for good and nothing is folded again).
+rm -rf "$MB/to.lock" "$MB/to.lock.break"; mkdir "$MB/to.lock"; echo 99998 > "$MB/to.lock/pid"; mkdir "$MB/to.lock.break"; : > "$MB/to.lock.break/old.1"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" "$MB/to.lock.break"
+to9139="$( ( if KOSMOS_BESIDE_LOCK_TRIES=5 _kosmos_beside_lock "$MB/to.lock"; then echo got; else echo stuck; fi ) 2>/dev/null )"
+rm -rf "$MB/to.lock" "$MB/to.lock.break"
+[ "$to9139" = got ] && pass "#9139 an old break lock is taken over and the dead lock under it broken" || fail "#9139 an old break lock blocked the break (got '$to9139')"
+# Review 8: a taker that finds a second token in its fresh break dir (the dir was removed and made again by another
+# taker) does not break, and removes only its own token. The hook drops that other token in just after mkdir.
+rm -rf "$MB/tw.lock" "$MB/tw.lock.break"; mkdir "$MB/tw.lock"; echo 99998 > "$MB/tw.lock/pid"
+tw9139="$( ( d="$MB/tw.lock"
+  mkdir() { command mkdir "$@" || return 1; [ "$1" = "$d.break" ] && : > "$d.break/other.1"; return 0; }
+  if KOSMOS_BESIDE_LOCK_TRIES=2 _kosmos_beside_lock "$d"; then printf took; else printf refused; fi
+  unset -f mkdir; [ "$(ls "$d.break" 2>/dev/null)" = other.1 ] && printf '+left'; true ) 2>/dev/null )"
+rm -rf "$MB/tw.lock" "$MB/tw.lock.break"
+[ "$tw9139" = refused+left ] && pass "#9139 two tokens in one break dir: the taker backs off and leaves the other" || fail "#9139 two takers in one break dir (got '$tw9139')"
+# Review 6: the release removes the lock only while it carries this writer's pid (a ceiling break may have handed it on).
+rm -rf "$MB/rel.lock"; rel9139="$( ( _KOSMOS_BESIDE_OWN=424242; mkdir "$MB/rel.lock"; echo 999999 > "$MB/rel.lock/pid"
+  _kosmos_beside_unlock "$MB/rel.lock"; [ -d "$MB/rel.lock" ] && printf kept; echo 424242 > "$MB/rel.lock/pid"
+  _kosmos_beside_unlock "$MB/rel.lock"; [ -e "$MB/rel.lock" ] || printf '+gone' ) 2>/dev/null )"
+rm -rf "$MB/rel.lock"
+[ "$rel9139" = kept+gone ] && pass "#9139 the release removes only a lock that carries its own pid" || fail "#9139 the release (got '$rel9139')"
+# Review 1 (besidefix): the reader's first stage cannot fail (cat of an unmatched pending glob exits 1, which under the
+# caller's errexit and pipefail ended the caller). Pinned in the SOURCE, not run: this file may not turn pipefail on
+# (the #8195 ratchet would then count every pipeline in it as new).
+awk '/^kosmos_beside_runs_since\(\)/{p=1} p{print} p&&/^}/{exit}' "$HERE/lib/cut-guard.sh" | grep -qF '{ { cat "$f".pending-tmp.* 2>/dev/null || true; }; { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk' \
+  && pass "#9139 the reader's cat stage cannot fail its pipeline (source pin)" || fail "#9139 the reader's cat stage is no longer guarded with || true"
+# Review 1 (besidefix): an older end folded after a newer start of the same id does not end the newer run. The marker
+# dir is made here: an earlier arm removes it, and these two write their lines by hand (not through the writer).
+mkdir -p "$MB"; now9139=$(date +%s); printf 'S r9 %s reused\n' $((now9139 - 100)) > "$MB/beside-runs.log"; printf 'E r9 %s\n' $((now9139 - 1000)) > "$MB/beside-runs.log.pending.test1"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 200)) | grep -qF "reused (r9), from" && pass "#9139 an older end folded late does not end a newer run of the same id" || fail "#9139 a reused id was ended by an older end ($(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 200))))"
+# Review 2 (besidefix): an OLDER start folded after a newer start of the same id does not replace it (two give-ups of
+# run one, then run two's locked start, then the fold), in either order of the folded pair.
+printf 'S r8 %s run-two\nS r8 %s run-one\nE r8 %s\n' $((now9139 - 100)) $((now9139 - 1000)) $((now9139 - 900)) > "$MB/beside-runs.log"
+o1=$(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 200)))
+printf 'S r8 %s run-two\nE r8 %s\nS r8 %s run-one\n' $((now9139 - 100)) $((now9139 - 900)) $((now9139 - 1000)) > "$MB/beside-runs.log"
+o2=$(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 200)))
+{ printf '%s' "$o1" | grep -qF "run-two (r8), from" && printf '%s' "$o1" | grep -q "still going" && printf '%s' "$o2" | grep -qF "run-two (r8), from" && printf '%s' "$o2" | grep -q "still going"; } \
+  && pass "#9139 an older start folded late does not replace a newer run of the same id (both orders)" || fail "#9139 an older start replaced a newer run ($o1 / $o2)"
+# Review 2 (besidefix): a pending-tmp file left by a writer killed before its rename is folded once it is 60 s old.
+: > "$MB/beside-runs.log"; printf 'S k8 %s killed-writer\n' "$now9139" > "$MB/beside-runs.log.pending-tmp.TESTKILL"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( now9139 - 120 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( now9139 - 120 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.pending-tmp.TESTKILL"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-tmp
+{ [ ! -e "$MB/beside-runs.log.pending-tmp.TESTKILL" ] && grep -q '^S k8 ' "$MB/beside-runs.log"; } && pass "#9139 an orphaned pending-tmp file is folded in once it is 60 s old" || fail "#9139 an orphaned pending-tmp file was not folded"
+# Review 3 (besidefix): the reader does not depend on line order: a reused id's run two (S300..E400) with run one's
+# lines folded around it (S100, E400, E200, S300) reads as ENDED at 400, not still going.
+printf 'S rx %s two\nE rx %s\nE rx %s\nS rx %s two\n' $((now9139 - 400)) $((now9139 - 100)) $((now9139 - 300)) $((now9139 - 200)) > "$MB/beside-runs.log"
+o3=$(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 1000)))
+{ printf '%s' "$o3" | grep -qF "two (rx), from" && ! printf '%s' "$o3" | grep -q "still going"; } && pass "#9139 a reused id's last run reads as ended whatever order its lines were folded in" || fail "#9139 a reused id read wrong: $o3"
+# Review 3 (besidefix): the trim keeps a start and its end together when a fold put the end above the start at the cut.
+: > "$MB/beside-runs.log"; for _i in $(seq 1 100); do echo "E tpad$_i 1" >> "$MB/beside-runs.log"; done
+printf 'E split %s\nS split %s the split run\n' $((now9139 - 10)) $((now9139 - 20)) >> "$MB/beside-runs.log"
+for _i in $(seq 1 398); do echo "E tpad2x$_i 1" >> "$MB/beside-runs.log"; done
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end trim-now
+o4=$(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since $((now9139 - 100)))
+{ grep -q '^E split ' "$MB/beside-runs.log" && printf '%s' "$o4" | grep -qF "the split run (split)" && ! printf '%s' "$o4" | grep -F "(split)" | grep -q "still going"; } \
+  && pass "#9139 the trim does not split a start from its end at the cut" || fail "#9139 the trim split a pair: $(printf '%s' "$o4" | grep split)"
+# Review 3 (besidefix): an epoch more than a day ahead is malformed and skipped (it printed "to " with no time).
+printf 'S h1 %s huge\nE h1 99999999999999999999\nS h2 99999999999999999999 huger\n' $((now9139 - 10)) > "$MB/beside-runs.log"
+o5=$(KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0)
+{ printf '%s' "$o5" | grep -qF "huge (h1), from" && printf '%s' "$o5" | grep -F "(h1)" | grep -q "still going" && ! printf '%s' "$o5" | grep -qF "(h2)"; } && pass "#9139 an epoch more than a day ahead is skipped" || fail "#9139 a huge epoch was read: $o5"
+# Review 3 (besidefix): a gave-up writer whose temp file a fold took first (its mv fails) does not end an errexit caller.
+mkdir -p "$MB/mvbin"; printf '%s\n' '#!/bin/sh' 'case "$*" in *pending-tmp*) for a in "$@"; do case "$a" in *pending-tmp*) rm -f "$a" ;; esac; done; exit 1 ;; esac' 'exec /bin/mv "$@"' > "$MB/mvbin/mv"; chmod +x "$MB/mvbin/mv"
+mkdir "$MB/beside-runs.log.lock"
+o6=$( set -e; PATH="$MB/mvbin:$PATH" KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=2 kosmos_note_beside_run start mvrace "a race"; echo CALLER-SURVIVED )
+rmdir "$MB/beside-runs.log.lock"; rm -rf "$MB/mvbin"
+[ "$o6" = CALLER-SURVIVED ] && pass "#9139 a gave-up writer whose temp file was taken by a fold does not end an errexit caller" || fail "#9139 a racing fold ended the errexit caller ($o6)"
+# Review 4 (besidefix): a repeated id keeps only its newest start and largest end from before the cut, so the log
+# still shrinks (every line of it was kept, and 700 lines of one id never went).
+: > "$MB/beside-runs.log"; for _i in $(seq 1 450); do echo "S same $_i rep" >> "$MB/beside-runs.log"; echo "E u$_i 1" >> "$MB/beside-runs.log"; done
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run start same "rep"
+nr9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"
+[ "$nr9139" -le 402 ] && pass "#9139 a repeated id does not keep the log from shrinking ($nr9139 lines after the trim)" || fail "#9139 a repeated id kept the log at $nr9139 lines"
+# Review 5 (besidefix): the trim keeps an id's NEWEST start and LARGEST end from before the cut (not just some line),
+# and never a future-dated line in their place.
+: > "$MB/beside-runs.log"
+printf 'S keep %s old\nS keep %s new\nE keep %s\nE keep %s\nE keep 99999999999999999999\n' $((now9139 - 900)) $((now9139 - 500)) $((now9139 - 800)) $((now9139 - 100)) >> "$MB/beside-runs.log"
+for _i in $(seq 1 399); do echo "E kpad$_i 1" >> "$MB/beside-runs.log"; done
+echo "E keep $((now9139 - 300))" >> "$MB/beside-runs.log"
+for _i in $(seq 1 100); do echo "E kpadb$_i 1" >> "$MB/beside-runs.log"; done
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end keep-trim
+{ grep -q "^S keep $((now9139 - 500)) new" "$MB/beside-runs.log" && grep -q "^E keep $((now9139 - 100))$" "$MB/beside-runs.log" && ! grep -q "^S keep $((now9139 - 900))" "$MB/beside-runs.log" && ! grep -q '^E keep 99999' "$MB/beside-runs.log"; } \
+  && pass "#9139 the trim keeps an id's newest start and largest end, never a future-dated line" || fail "#9139 the trim kept the wrong partners: $(grep '^[SE] keep ' "$MB/beside-runs.log" | tr '\n' '|')"
+# #9139 follow-up (CI 11-26 16:4x, Ubuntu: the log cut to 188 lines): a trim whose result is short (two trims at once
+# wrote one shared temp file) is NOT installed. Played by an awk stand-in that answers the trim with 10 lines only.
+: > "$MB/beside-runs.log"; for _i in $(seq 1 520); do echo "E short$_i 1" >> "$MB/beside-runs.log"; done
+mkdir -p "$MB/awkbin"; RA=$(command -v awk); printf '%s\n' '#!/bin/sh' 'case "$*" in *keep=400*) i=0; while [ $i -lt 10 ]; do echo "E bogus$i 1"; i=$((i+1)); done; exit 0 ;; esac' "exec '$RA' \"\$@\"" > "$MB/awkbin/awk"; chmod +x "$MB/awkbin/awk"
+PATH="$MB/awkbin:$PATH" KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end short-trim
+ns9139="$(wc -l < "$MB/beside-runs.log" | tr -d ' ')"; rm -rf "$MB/awkbin"
+{ [ "$ns9139" -ge 520 ] && ! grep -q '^E bogus' "$MB/beside-runs.log" && [ -z "$(ls "$MB" | grep '\.trim\.')" ]; } \
+  && pass "#9139 a trim whose result is short is not installed, and leaves no temp file ($ns9139 lines kept)" || fail "#9139 a short trim was installed or left behind ($ns9139 lines)"
+# #9139 follow-up: the lock names its holder. A lock whose HOLDER IS ALIVE is never broken, however old (a slowed holder
+# was broken at 10 s, and two holders at once cut the log short); a lock whose holder is gone is broken at once.
+: > "$MB/beside-runs.log"; rm -f "$MB"/beside-runs.log.pending.* 2>/dev/null
+rm -rf "$MB/beside-runs.log.lock.break"   # #9300: these checks test only the rule they name
+mkdir -p "$MB/beside-runs.log.lock"; perl -e 'select(undef, undef, undef, 300)' < /dev/null > /dev/null 2>&1 & LH9139=$!; echo "$LH9139" > "$MB/beside-runs.log.lock/pid"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 120 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 120 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.lock"
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=3 kosmos_note_beside_run start live-held "live holder"
+{ [ "$(cat "$MB/beside-runs.log.lock/pid" 2>/dev/null)" = "$LH9139" ] && ! grep -q live-held "$MB/beside-runs.log" && [ -n "$(ls "$MB" | grep '^beside-runs\.log\.pending\.')" ]; } \
+  && pass "#9139 a lock whose holder is alive is not broken, however old (the writer leaves a pending file)" || fail "#9139 a live holder's lock was broken"
+kill "$LH9139" 2>/dev/null; wait "$LH9139" 2>/dev/null
+touch "$MB/beside-runs.log.lock"   # review: FRESH, so only the dead-holder rule can break it (not the 10 s age rule)
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end live-held
+{ [ ! -e "$MB/beside-runs.log.lock" ] && grep -q '^E live-held ' "$MB/beside-runs.log" && grep -q '^S live-held ' "$MB/beside-runs.log"; } \
+  && pass "#9139 once that holder is gone its lock is broken at once, and the pending line is folded in" || fail "#9139 a dead holder's lock was not broken ($(ls "$MB" | grep lock))"
+rm -f "$MB"/beside-runs.log.pending.* 2>/dev/null
+# Review: a pid that names an unrelated LIVE process (reuse) holds the lock for 300 s at most, and a pid of 0 never.
+mkdir -p "$MB/beside-runs.log.lock"; echo "$$" > "$MB/beside-runs.log.lock/pid"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.lock"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end reused-pid
+{ [ ! -e "$MB/beside-runs.log.lock" ] && grep -q '^E reused-pid ' "$MB/beside-runs.log"; } && pass "#9139 a lock past 300 s is broken even with a live pid (a reused pid cannot hold it for ever)" || fail "#9139 a 400 s old lock with a live pid was not broken"
+mkdir -p "$MB/beside-runs.log.lock"; echo 0 > "$MB/beside-runs.log.lock/pid"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end pid-zero
+{ [ ! -e "$MB/beside-runs.log.lock" ] && grep -q '^E pid-zero ' "$MB/beside-runs.log"; } && pass "#9139 a lock naming pid 0 is broken at once" || fail "#9139 a lock naming pid 0 was kept"
+# #9300 (CI 11-28 09:59 UTC, the three checks above failed together, beside-runs.log.lock.break left behind): two
+# takers that saw each other's token both backed off, each removing only its own token, so the EMPTY break dir stayed
+# and no writer could break a stale lock until it was 60 s old. Forced here: the first ownership check says "not only
+# me" (as when another taker's token landed), then the real check runs. The writer must break the lock on its next
+# poll and leave no break dir.
+eval "$(declare -f _kosmos_beside_break_mine | sed '1s/_kosmos_beside_break_mine/_bm9300_real/')"
+_bm9300_n=0
+_kosmos_beside_break_mine() { _bm9300_n=$((_bm9300_n + 1)); [ "$_bm9300_n" = 1 ] && return 1; _bm9300_real "$@"; }
+rm -rf "$MB/beside-runs.log.lock.break"; mkdir -p "$MB/beside-runs.log.lock"; echo 0 > "$MB/beside-runs.log.lock/pid"
+KOSMOS_RUN_MARKER_DIR="$MB" KOSMOS_BESIDE_LOCK_TRIES=5 kosmos_note_beside_run end backoff-9300
+{ [ "$_bm9300_n" -ge 2 ] && [ ! -e "$MB/beside-runs.log.lock" ] && [ ! -e "$MB/beside-runs.log.lock.break" ] && grep -q '^E backoff-9300 ' "$MB/beside-runs.log"; } \
+  && pass "#9300 a taker that backs off removes the empty break dir, so the next poll breaks the stale lock" \
+  || fail "#9300 a backed-off taker left the break dir (checks $_bm9300_n; left: $(ls "$MB" | grep lock | tr '\n' ' '))"
+eval "$(declare -f _bm9300_real | sed '1s/_bm9300_real/_kosmos_beside_break_mine/')"; unset -f _bm9300_real; unset _bm9300_n
+rm -rf "$MB/beside-runs.log.lock" "$MB/beside-runs.log.lock.break"; rm -f "$MB"/beside-runs.log.pending.* 2>/dev/null
+# A .folding. file (a fold claimed it and was killed before reading it) is read by the reader and folded once 60 s old.
+: > "$MB/beside-runs.log"; printf 'S fz %s claimed-run\n' "$now9139" > "$MB/beside-runs.log.folding.TESTCLAIM"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0 | grep -qF "claimed-run (fz)" && pass "#9139 the reader names a line in a .folding. file" || fail "#9139 a .folding. line was not read"
+TZ=UTC touch -t "$(TZ=UTC date -r $(( now9139 - 120 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( now9139 - 120 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.folding.TESTCLAIM"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end fold-claim
+{ [ ! -e "$MB/beside-runs.log.folding.TESTCLAIM" ] && grep -q '^S fz ' "$MB/beside-runs.log"; } && pass "#9139 an orphaned .folding. file is folded in once it is 60 s old" || fail "#9139 an orphaned .folding. file was not folded"
+# Review 1 (besidefix): a pending line is read while the log does not exist yet.
+rm -f "$MB/beside-runs.log" "$MB"/beside-runs.log.pending.*; printf 'S p9 %s only-pending\n' "$now9139" > "$MB/beside-runs.log.pending.test2"
+KOSMOS_RUN_MARKER_DIR="$MB" kosmos_beside_runs_since 0 | grep -qF "only-pending (p9)" && pass "#9139 a pending line is named while the log does not exist yet" || fail "#9139 a pending line with no log was not named"
+rm -f "$MB"/beside-runs.log.pending.*
+# Review 2: a lock left by a writer killed while holding it (no pid) is broken once it is older than 300 s (review 7).
+mkdir "$MB/beside-runs.log.lock"; TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" "$MB/beside-runs.log.lock"   # UTC both sides (#7725)
 st9139=$(date +%s); KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_beside_run end after-stale; el9139=$(( $(date +%s) - st9139 ))
 { [ ! -e "$MB/beside-runs.log.lock" ] && tail -1 "$MB/beside-runs.log" | grep -q '^E after-stale ' && [ "$el9139" -lt 5 ]; } \
   && pass "#9139 a stale lock (a writer killed holding it) is broken at once and the line is written" || fail "#9139 a stale lock was not broken (elapsed ${el9139}s, lock $( [ -e "$MB/beside-runs.log.lock" ] && echo present || echo gone))"

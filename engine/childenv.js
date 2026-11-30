@@ -95,6 +95,122 @@ function winOpenerEnv(env = process.env) {
   return out;
 }
 
+/* kosmos#8369: the PERSON's environment for the Windows opener, as Explorer would give a program they start, rather
+   than an allowlisted copy of the board's. A browser started cold keeps its environment for life and hands it to what
+   it launches (protocol handlers, a downloaded file, an installer), so with only winOpenerEnv's list those lost the
+   person's own variables (OneDrive, JAVA_HOME, their tools'). Built the way Windows builds a logon environment: the
+   system variables (HKLM ...\Session Manager\Environment), then the person's own (HKCU\Environment), then the
+   per-logon ones (HKCU\Volatile Environment: the profile folders, the user and domain), each later one winning,
+   REG_EXPAND_SZ values expanded once everything is set (an unknown %NAME% left as written, as Windows does), and PATH
+   the system's followed by the person's. Over winOpenerEnv(src) as the base, for the names Windows computes and
+   keeps in no key (SystemRoot, ProgramFiles and the like), so nothing the list gave is lost.
+   Read through PowerShell as UTF-8 JSON, raw (DoNotExpandEnvironmentNames): reg.exe prints in the console code page,
+   which would garble a non-ASCII profile folder. Nothing on the board's side reaches it: Kosmos writes no registry
+   environment (checked by grep, 11-29), and a board variable is in no key, so none of the board's tokens can.
+   If the read fails, times out or gives a shape it does not expect, the answer is winOpenerEnv(src), as before.
+   Not measurable on a runner: whether a cold default browser (Chrome, Firefox) started with this environment opens,
+   and hands it on to a handler; that needs a desktop session (kosmos#8369). */
+const PERSON_ENV_SCRIPT = [
+  "$ErrorActionPreference = 'Stop'",
+  '[Console]::OutputEncoding = [Text.Encoding]::UTF8',
+  'function rows($k) {',
+  '  $key = Get-Item -LiteralPath $k',
+  '  foreach ($n in $key.GetValueNames()) {',
+  "    if ($n -eq '') { continue }",
+  '    $kind = $key.GetValueKind($n).ToString()',
+  "    if ($kind -ne 'String' -and $kind -ne 'ExpandString') { continue }",
+  "    [pscustomobject]@{ n = $n; t = $kind; v = [string]$key.GetValue($n, $null, 'DoNotExpandEnvironmentNames') }",
+  '  }',
+  '}',
+  "$vol = @(); try { $vol = @(rows 'HKCU:\\Volatile Environment') } catch { }",
+  "[ordered]@{ sys = @(rows 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment'); vol = $vol; user = @(rows 'HKCU:\\Environment') } | ConvertTo-Json -Depth 4 -Compress",
+].join('\n');
+
+function readPersonEnvRegistry(src) {
+  /* Asynchronous, never spawnSync: the board's event loop must not wait on a PowerShell start (1 to 3 s, measured on
+     GitHub's Windows runner); a synchronous read once made a second sign-in open look like a first. */
+  const rootKey = Object.keys(src || {}).find((k) => k.toLowerCase() === 'systemroot');
+  const root = (rootKey && src[rootKey]) || 'C:\\Windows';
+  const ps = require('node:path').win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return new Promise((resolve) => {
+    try {
+      require('node:child_process').execFile(ps, ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
+        '-EncodedCommand', Buffer.from(PERSON_ENV_SCRIPT, 'utf16le').toString('base64')],
+      /* Its own environment is inherited, not narrowed to the list: without PSModulePath PowerShell cannot load
+         ConvertTo-Json and every read failed on the Windows runner. It runs briefly and prints only registry rows. */
+      { encoding: 'utf8', timeout: 8000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => {
+        if (err) return resolve(null);
+        try { resolve(JSON.parse(String(stdout || '').trim())); } catch { resolve(null); }
+      });
+    } catch { resolve(null); }
+  });
+}
+/* The last good read, for PERSON_ENV_TTL_MS: the registry environment changes when a person sets a variable, rarely,
+   so one read serves many opens, and the synchronous winPersonEnv never has to start PowerShell. */
+const PERSON_ENV_TTL_MS = 10 * 60 * 1000;
+let personEnvCache = null;   // { at, reg }
+let personEnvReader = null;   // a test's stand-in for the registry read (setPersonEnvReaderForTests)
+
+function expandWinVars(value, lookup) {
+  return String(value).replace(/%([^%]+)%/g, (whole, name) => { const v = lookup(name); return v == null ? whole : v; });
+}
+
+function winPersonEnv(src = process.env) {
+  const base = winOpenerEnv(src);
+  let reg = null;
+  try {
+    reg = personEnvReader ? personEnvReader(src)
+      : (personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS ? personEnvCache.reg : null);
+  } catch { reg = null; }
+  const rowsOf = (x) => (x == null ? [] : Array.isArray(x) ? x : [x]);   // ConvertTo-Json gives one row as an object
+  const ok = (x) => x && typeof x.n === 'string' && x.n && typeof x.v === 'string' && (x.t === 'String' || x.t === 'ExpandString');
+  if (!reg || typeof reg !== 'object' || !Array.isArray(rowsOf(reg.sys)) || !rowsOf(reg.sys).every(ok)
+    || !rowsOf(reg.user).every(ok) || !rowsOf(reg.vol).every(ok)) return base;
+  const got = new Map();   // lower-case name -> [name as first spelled, value]
+  for (const [k, v] of Object.entries(base)) got.set(k.toLowerCase(), [k, v]);
+  const lookup = (name) => { const e = got.get(String(name).toLowerCase()); return e ? e[1] : null; };
+  const set = (name, value) => { const low = name.toLowerCase(); const had = got.get(low); got.set(low, [had ? had[0] : name, value]); };
+  /* A value spawn would refuse (a NUL, or a name holding '=') would fail every open, so such a row is dropped. */
+  const usable = (r) => !r.n.includes('=') && !r.n.includes('\0') && !r.v.includes('\0');
+  /* Layer order as Windows builds a logon environment: the system's, then the person's own, then the per-logon ones
+     (USERNAME, APPDATA, the profile folders), each later one winning. Every value is set first and the REG_EXPAND_SZ
+     ones expanded after, so a value may name one listed after it (a user Path of %JAVA_HOME%\bin). PATH last: the
+     system's, then the person's, a %PATH% in the person's meaning the system's (never the board's). */
+  const paths = { sys: null, user: null };
+  const expand = [];
+  for (const layer of ['sys', 'user', 'vol']) {
+    for (const row of rowsOf(reg[layer]).filter(usable)) {
+      if (row.n.toLowerCase() === 'path') { if (layer !== 'vol') paths[layer] = row; continue; }
+      set(row.n, row.v);
+      if (row.t === 'ExpandString') expand.push(row);
+    }
+  }
+  for (let pass = 0; pass < 2; pass += 1) {   // two passes: one value naming another that is itself expanded
+    for (const row of expand) { const cur = got.get(row.n.toLowerCase()); if (cur && cur[1].includes('%')) set(row.n, expandWinVars(cur[1], lookup)); }
+  }
+  const pathOf = (row, prior) => (!row ? null : row.t === 'ExpandString'
+    ? expandWinVars(row.v, (n) => (String(n).toLowerCase() === 'path' ? prior : lookup(n))) : row.v);
+  const sysPath = pathOf(paths.sys, '');
+  const userPath = pathOf(paths.user, sysPath || '');
+  const merged = [sysPath, userPath].filter((p) => typeof p === 'string' && p).join(require('node:path').win32.delimiter);
+  if (merged) set('Path', merged);
+  const out = {};
+  for (const [, [k, v]] of got) if (typeof v === 'string' && v) out[k] = v;
+  return out;
+}
+/* winPersonEnv after making sure the registry has been read (on Windows, when the cache is empty or old): what the
+   openers call. It never rejects; a failed read leaves the cache as it was and the answer is the list. */
+async function winPersonEnvAsync(src = process.env) {
+  if (!personEnvReader && process.platform === 'win32' && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
+    const reg = await readPersonEnvRegistry(src);
+    /* A failed read is remembered too, for a minute, so a PowerShell that is blocked or slow costs one wait, not one
+       per open (winPersonEnv then gives the list). */
+    personEnvCache = reg && typeof reg === 'object' ? { at: Date.now(), reg } : { at: Date.now() - PERSON_ENV_TTL_MS + 60 * 1000, reg: null };
+  }
+  return winPersonEnv(src);
+}
+function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; }
+
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
    runCompanyOpener and win32signin.js browserOpenCommand): [command, args]. rundll32 by its absolute System32 path,
    never a bare name found through PATH (a rundll32.cmd earlier on PATH would run instead). SystemRoot is looked up
@@ -109,4 +225,4 @@ function hasDesktop(env = process.env) {
   return Boolean(env.DISPLAY || env.WAYLAND_DISPLAY || env.WSL_DISTRO_NAME || (env.BROWSER && env.VSCODE_IPC_HOOK_CLI));
 }
 
-module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winUrlOpener, hasDesktop };
+module.exports = { OPENER_KEYS, openerEnv, WIN_OPENER_KEYS, winOpenerEnv, winPersonEnv, winPersonEnvAsync, setPersonEnvReaderForTests, expandWinVars, winUrlOpener, hasDesktop };

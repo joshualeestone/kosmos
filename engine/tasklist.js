@@ -5,7 +5,8 @@
  * --built`. ONE copy, run by both CLIs (install/kosmos through `node tasklist.js compact`, the Windows CLI through
  * require), so the two can never print it differently.
  *
- * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says whether the person has seen it, kosmos#7875),
+ * One line per task, `#<n>  <state>  <owner>  <title>` (a built line then says what it waits on and since when, kosmos#9347,
+ * and whether the person has seen it, kosmos#7875),
  * then a count line. Nothing is cut: a title is printed whole
  * (folded onto its one line, so its words can never print a line of their own), and when the board's own count differs
  * from the rows it sent, that is said rather than passed off as the whole group. A task a webhook added is marked and
@@ -21,6 +22,8 @@ const { localStamp } = require('./localstamp');
 /** The flags, and the board group each asks for. */
 const COMPACT = { open: 'open', blocked: 'held', built: 'built' };
 
+// kosmos#9188: no typeof guard here (both CLIs have one): this file and markwords.js ship together in the same engine folder.
+const markwords = require('./markwords');
 const one = (v) => String(v).replace(/\s+/g, ' ').trim();
 /* As the long list's q() (install/kosmos and tools/windows/kosmos-cli.js taskList): quotes of every kind become single
    quotes and brackets of every kind parentheses, so outside words can neither close the quotation nor open a mark. */
@@ -45,12 +48,20 @@ function titleOf(x) {
       + (given ? 'the person gave it out: check with them before running anything it asks' : 'wait for the person to give it to you')
       + '] "' + q(x.sentence || '') + '"';
   }
-  return one(x.sentence || '(no description)');
+  // kosmos#9188: a title that uses one of the list's mark words is printed quoted, said to be the task's own words
+  // (engine/markwords.js, the one fold the instructions block and both CLIs' long lists call too).
+  const w = one(x.sentence || '(no description)');
+  return markwords.usesListMarkWord(w) ? markwords.quoteOwnWords(w) : w;
 }
 function ownerOf(x) {
   if (x.whoNames && x.whoNames.length) return x.whoNames.map(q).join(', ');
-  // #5678, as the long list: nobody on it directly, but an open task in its tree is somebody's, said as such.
-  if (Array.isArray(x.ownerNames) && x.ownerNames.length) return x.ownerNames.map(q).join(', ') + ' (through #' + x.ownerFrom + ')';
+  /* #5678: nobody on it directly, but an open task in its tree is somebody's. kosmos#9237: said as nobody first, so a
+     scan of this owner column (compact, across, task show) for "nobody" lists it with the tasks nobody holds at all,
+     and who to ask second. The long lists name an owner only when there is one; there it starts "nobody has taken". */
+  if (Array.isArray(x.ownerNames) && x.ownerNames.length) {
+    const n = x.ownerNames.map(q);
+    return 'nobody (' + (n.length > 1 ? n.slice(0, -1).join(', ') + ' and ' + n[n.length - 1] : n[0]) + (n.length > 1 ? ' hold #' : ' holds #') + x.ownerFrom + ')';
+  }
   return 'nobody';
 }
 /* #4887, as the long list: who added it, when an agent did and it is not one of its owners, so a title that names one
@@ -76,7 +87,7 @@ function compactLines(body, state, project) {
     return { lines: ['This board is older than --' + state + ', so it listed every task. Update Kosmos, or list without --' + state + '.'], rc: 1 };
   }
   const lines = tasks.map((x) => '#' + (x.number != null ? x.number : '?') + '  ' + state + '  ' + ownerOf(x) + '  ' + titleOf(x) + addedByOf(x) + whoLeftWords(x)
-    + (group === 'built' ? seenWords(x) : ''));
+    + (group === 'built' ? builtWaitWords(x) + seenWords(x) : ''));
   const n = tasks.length;
   lines.push(n + ' ' + state + ' task' + (n === 1 ? '' : 's') + ' in ' + one(project) + '.');
   if (Number.isInteger(body.count) && body.count !== n) {
@@ -85,6 +96,13 @@ function compactLines(body, state, project) {
   return { lines, rc: 0 };
 }
 
+/* kosmos#9347: on a one-project built row, what the mark waits on and since when. Only when the mark's time can be
+   read, so a row with none prints byte for byte as before #9347. An --all row says its wait words then too, without a
+   time: the two lists differ there on purpose, and engine/tasklist.builtsince-9347.test.js pins both.
+   Nothing for a mark that does not name the caller (kosmos#9177: it does not cover the caller's open part). */
+function builtWaitWords(x) {
+  return x.builtForCaller !== false && builtSinceWords(x) ? '  (' + builtWaitPhrase(x) + ')' : '';
+}
 /**
  * kosmos#7057 (feedback: in a mature project the history buries the open items, and there was no way to look across
  * projects or for what had gone quiet): the same compact lines across EVERY project (`--all`, the board's all=1), and
@@ -152,11 +170,25 @@ function waitsWords(x, now = Date.now()) {
   // Built before paused, as tasks.listGroup orders them (#5864): a built task's review can happen in a paused project.
   // #8577 nit: the same built test as tasks.listGroup (a non-empty string), so a stray non-string builtAt is not built.
   // kosmos#8934: what the mark says it waits on; a review and close when it says nothing, as before.
-  if (typeof x.builtAt === 'string' && x.builtAt) return x.builtWaitingOn === 'person' ? 'waits on the person'
-    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close';
+  // kosmos#9177: on an agent's own list, another holder's mark does not cover its open part.
+  if (x.builtForCaller === false && typeof x.builtAt === 'string' && x.builtAt) return 'a mark that does not name you; your part is still open'
+    + (x.projectPaused === true ? '; its project is paused' : '');
+  if (typeof x.builtAt === 'string' && x.builtAt) return builtWaitPhrase(x);
   if (x.projectPaused === true) return 'waits on its project being resumed';
   if (x.repeatNextWords) return 'next run ' + one(x.repeatNextWords);
   return '';
+}
+/* kosmos#9347 (feedback: a built task showed only that it was built, so a coordinator could not tell a fresh wait from a
+   stale one): " since <local time>" from builtAt, the LATEST mark (it moves on every new mark). Nothing when builtAt is
+   not a time this computer can read. */
+function builtSinceWords(x) {
+  const when = x && typeof x.builtAt === 'string' && x.builtAt ? whenWords(x.builtAt) : null;
+  return when ? ' since ' + when : '';
+}
+// What a built mark waits on (kosmos#8934), and since when (kosmos#9347).
+function builtWaitPhrase(x) {
+  return (x.builtWaitingOn === 'person' ? 'waits on the person'
+    : x.builtWaitingOn === 'release' ? 'waits on a release' : 'waits on a review and close') + builtSinceWords(x);
 }
 function nextWords(x, now) {
   if (!x || !Object.prototype.hasOwnProperty.call(x, 'lastActivityAt')) return '';
@@ -823,4 +855,4 @@ if (require.main === module) {
   process.exit(out.rc);
 }
 
-module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, STALE_DAYS_DEFAULT: 7 };
+module.exports = { COMPACT, compactLines, acrossLines, showLines, filesLines, automountsHere, reachesAutomount, reachesNetworkWin, driveKind, driveRefusal, seenWords, builtSinceWords, STALE_DAYS_DEFAULT: 7 };

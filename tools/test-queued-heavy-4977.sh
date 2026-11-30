@@ -2,7 +2,8 @@
 # #4977: tools/queued-heavy.sh, the queue wrapper every heavy one-off on a fleet Mac runs through, pinned by a test that
 # CI runs (it used to live only in ~/.cache, covered by a dry harness run by hand). Seeded from PigeonPete's #4911 dry
 # harness (74 arms). Every run of the wrapper goes through a shim that REFUSES unless KOSMOS_RUN_MARKER_DIR is inside
-# this test's own temp dir: a reviewer's sandbox once lost that variable and three copies waited in the real queue.
+# this test's own temp dir, or is unset with HOME this test's own $S/home (kosmos#9217: the guards then fall back to a
+# private $HOME/.cache): a reviewer's sandbox once lost that variable and three copies waited in the real queue.
 # (The six #5446 arms run a copy in a throwaway git repo or outside any repo instead, with the same two protections set
 # by hand, an in-test KOSMOS_RUN_MARKER_DIR and the perl deadline, plus the probe stubs and fake PATH exported above.)
 # Processes this test starts are stopped by exact match on a sleep length unique to this run (never a broad pattern).
@@ -10,6 +11,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/.." && pwd)"
 U=$((1000000 + $$ * 10))   # sleep lengths U+1..U+9 belong to this run alone: live pids are unique, so two copies differ by >= 10
 REAL_QH="$HERE/queued-heavy.sh"
+SELF="$HERE/$(basename "$0")"   # kosmos#9191: this file by an absolute path ($0 can be relative, and the file cds away)
 # #4298 exception, same mechanism as test-light-side-4911: root $S in a literal /tmp, not ${TMPDIR}.
 # In the suite TMPDIR is run-tests.sh's kt<digits> sandbox; rooting the wrapper tree inside it makes
 # cut-guard/process-fixture's kt-sandbox cwd rule (_kosmos_path_in_kt_sandbox) misfire and hangs the
@@ -27,21 +29,46 @@ BG=""   # every background wrapper this test starts, stopped by pid on exit
 # Review 3: by PARENTAGE (a reused pid cannot be this shell's child unless this shell made it) and by THIS tree's path.
 ours() { [ "$(ps -o ppid= -p "$1" 2>/dev/null | tr -d ' ')" = "$$" ] || return 1
   case "$(ps -o command= -p "$1" 2>/dev/null)" in *"$S/qh"*|*"$REAL_QH"*) return 0;; *) return 1;; esac; }
-trap 'w=""; for p in $BG; do ours $p && kill $p 2>/dev/null && w="$w $p"; done; for p in $w; do reap $p 40; done; kill ${H:-} 2>/dev/null; wait ${H:-} 2>/dev/null; for n in 1 2 3 4 5 6 7 8 9; do for p in $(pgrep -f "^sleep $((U+n))$"); do kill -KILL $p 2>/dev/null; done; done; rm -rf "${S:?}"; [ -n "${WD:-}" ] && { pkill -KILL -P $WD 2>/dev/null; kill -KILL $WD 2>/dev/null; }' EXIT   # #5331: every wait in this trap is bounded, and the watchdog goes last
+# kosmos#9191: this run's --queued-args waiters, wherever they were reparented: a wrapper killed mid-arm leaves its
+# re-exec'd waiter alive with ppid 1, where BG and ours() cannot see it. Two kinds: one whose arguments file is in this
+# run's $S (TMPDIR is $S/tmp, and the arms that set their own TMPDIR keep it under $S), matched byte-wise (LC_ALL=C);
+# and one an arm lists in $S/own-waiters while it runs, because its arguments file is outside $S (the stale-TMPDIR arm,
+# whose wrapper falls back to /tmp). Each kind is KILLed only when its command line has a waiter's shape: a bash running
+# a script with --queued-args, or for a listed pid also the forms it has before its re-exec (perl about to run this
+# tree's wrapper, or that wrapper with its first arguments, or the forked copy of this file before its exec), since a
+# pid is listed only while its own arm runs, and is KILLed only while it is still this shell's own child (its parent
+# is $$, as ours() checks), so a pid reused by anything else is never reached, whatever its command line.
+# The list is a file so the watchdog, forked before any arm, reads it as it is now.
+kill_waiters() { local p
+  for p in $(LC_ALL=C pgrep -f -- "--queued-args $S/" 2>/dev/null); do case "$(ps -ww -o command= -p "$p" 2>/dev/null)" in "/bin/bash "*" --queued-args $S/"*) kill -KILL "$p" 2>/dev/null;; esac; done
+  for p in $(cat "$S/own-waiters" 2>/dev/null); do [ "$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')" = "$$" ] || continue
+    case "$(ps -ww -o command= -p "$p" 2>/dev/null)" in "/bin/bash $REAL_QH "*|"perl -e alarm"*" /bin/bash $REAL_QH "*|*test-queued-heavy-4977.sh*) kill -KILL "$p" 2>/dev/null;; esac; done; }
+# own_waiter <pid> lists a pid for kill_waiters, unown_waiter <pid> takes it off again: an arm lists its waiter only
+# while that arm runs (kill_waiters also accepts its pre-exec forms, which is safe only for a pid still its own), so
+# every arm that lists one must unlist it when its wait returns. Only that pid's line goes; others stay. unown_waiter
+# rewrites the file, which is safe because arms run one at a time and the watchdog only reads it.
+own_waiter() { echo "$1" >> "$S/own-waiters"; }
+unown_waiter() { { grep -vx -- "$1" "$S/own-waiters" 2>/dev/null || true; } > "$S/own-waiters.n" && mv "$S/own-waiters.n" "$S/own-waiters"; }
+trap 'w=""; for p in $BG; do ours $p && kill $p 2>/dev/null && w="$w $p"; done; for p in $w; do reap $p 40; done; kill ${H:-} 2>/dev/null; wait ${H:-} 2>/dev/null; kill_waiters; for n in 1 2 3 4 5 6 7 8 9; do for p in $(pgrep -f "^sleep $((U+n))$"); do kill -KILL $p 2>/dev/null; done; done; rm -rf "${S:?}"; [ -n "${WD:-}" ] && { pkill -KILL -P $WD 2>/dev/null; kill -KILL $WD 2>/dev/null; }' EXIT   # #5331: every wait in this trap is bounded, and the watchdog goes last
 # #5331: a whole-file deadline that outlives anything this file runs: past it the file stops itself and FAILS, so a hang
 # in here can never hold the canary, a full validation or CI that runs it (one held Agent1s 1 h 43 min on 10-05).
 QH_FILE_DEADLINE="${QH_FILE_DEADLINE:-900}"
 trap 'exit 124' TERM
 # It checks every 5 s that this file is still running (its pid, its own command line) and ends with it, so it never
 # signals a pid reused after the file was killed from outside. A TERM reaches the file only between foreground commands;
-# when one is hung, the KILL 15 s later stops the file's children, this run's sleeps and then the file (its EXIT trap does
-# not run then, so $S can be left behind: the limit).
-( trap - EXIT TERM; me=$$; t0=$(date +%s)
+# when one is hung, the KILL 15 s later stops the file's children, this run's waiters (kill_waiters) and sleeps, and then
+# the file (its EXIT trap does not run then, so $S can be left behind: the limit).
+( trap - EXIT TERM; me=$$; t0=$(date +%s); wd=$(exec sh -c 'echo $PPID')   # kosmos#9191: this watchdog's own pid ($$ is the file's here, and bash 3.2 has no BASHPID)
   alive() { case "$(ps -o command= -p "$me" 2>/dev/null)" in *test-queued-heavy-4977*) return 0;; *) return 1;; esac; }
   while [ $(( $(date +%s) - t0 )) -lt "$QH_FILE_DEADLINE" ]; do sleep 5 </dev/null >/dev/null 2>&1; alive || exit 0; done
   echo "FAIL  tools/test-queued-heavy-4977.sh: still running after ${QH_FILE_DEADLINE}s (#5331), stopped"
   kill -TERM "$me" 2>/dev/null; sleep 15; alive || exit 0
-  pkill -KILL -P "$me" 2>/dev/null; for n in 1 2 3 4 5 6 7 8 9; do for p in $(pgrep -f "^sleep $((U+n))$"); do kill -KILL $p 2>/dev/null; done; done
+  # kosmos#9191: the file's children first, one by one, leaving out this watchdog (also its child), so the KILL of the
+  # file below still runs (a `pkill -P` may match the watchdog itself where pkill does not leave out its caller's parent);
+  # then this run's waiters; then its sleeps, last (the file itself is still alive then, but its children are gone, and
+  # the TERM sent above makes it exit as soon as its foreground command does), then the file.
+  for p in $(pgrep -P "$me" 2>/dev/null); do [ "$p" = "$wd" ] || kill -KILL "$p" 2>/dev/null; done
+  kill_waiters; for n in 1 2 3 4 5 6 7 8 9; do for p in $(pgrep -f "^sleep $((U+n))$"); do kill -KILL $p 2>/dev/null; done; done
   kill -KILL "$me" 2>/dev/null ) & WD=$!
 # Review 1: the queue's own settings from the shell that runs this must not change the outcome (as test-light-side-4911).
 KOSMOS_WAIT_CONTROL_VARS="$(bash -c '. "$1" && printf %s "${KOSMOS_WAIT_CONTROL_VARS:-}"' _ "$HERE/lib/cut-guard.sh")"
@@ -53,17 +80,25 @@ QH_DEADLINE="${QH_DEADLINE:-240}"   # review 1: no wrapper run in this test outl
 # The shim: the only way this test runs the wrapper.
 cat > $S/qh <<SHIM
 #!/bin/bash
-case "\${KOSMOS_RUN_MARKER_DIR:-}" in
-  "$S"/*) exec perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" "\$@" ;;
-  *) echo "TEST-REFUSED: KOSMOS_RUN_MARKER_DIR (\${KOSMOS_RUN_MARKER_DIR:-unset}) is not this test's private dir" >&2; exit 99 ;;
-esac
+# kosmos#9217: unset markers too, but only with this test's HOME: the guards then fall back to \$HOME/.cache, private
+# here, so the default that unset markers choose can be tested.
+ours=""
+if [ -n "\${KOSMOS_RUN_MARKER_DIR:-}" ]; then case "\$KOSMOS_RUN_MARKER_DIR" in "$S"/*) ours=1 ;; esac
+else case "\${HOME:-}" in "$S"/home) ours=1 ;; esac; fi
+[ -n "\$ours" ] && exec perl -e 'alarm(shift); exec @ARGV or die' "$QH_DEADLINE" /bin/bash "$REAL_QH" "\$@"
+echo "TEST-REFUSED: KOSMOS_RUN_MARKER_DIR (\${KOSMOS_RUN_MARKER_DIR:-unset}) is not this test's private dir, and HOME (\${HOME:-unset}) is not $S/home" >&2; exit 99
 SHIM
 chmod +x $S/qh
 QH=$S/qh
 # Fake package managers first on PATH: the test cases spell real `yarn test` commands, and none may ever reach the
 # real suite (a stray one joined the real queue once, from an unquoted heredoc that built the harness).
+REAL_NODE="$(command -v node)"   # kosmos#9246: the real one, before the stand-in below shadows it (the board-text arm needs it)
 mkdir -p $S/bin; for t in yarn npm pnpm bun deno npm-run-all run-s run-p node npx; do printf '#!/bin/sh\necho "FAKE-%s $*"\n' "$t" > $S/bin/$t; chmod +x $S/bin/$t; done
 export PATH="$S/bin:$PATH"
+# kosmos#9217: no case here may announce to a real board; the arms that test the announcement turn it on, with a
+# stand-in `kosmos` in $S/bin that records its arguments (and, when $S/kosmos-noisy exists, prints and fails).
+export QUEUED_HEAVY_ANNOUNCE=0
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/kosmos-calls"\n[ -e "%s/kosmos-noisy" ] && { echo KOSMOS-STUB-OUT; echo KOSMOS-STUB-ERR >&2; exit 1; }\ni=0; while [ -e "%s/kosmos-slow" ] && [ $i -lt 150 ]; do perl -e "select(undef,undef,undef,0.2)"; i=$((i+1)); done\nexit 0\n' "$S" "$S" "$S" > $S/bin/kosmos; chmod +x $S/bin/kosmos
 # The cases also spell real scripts by relative path (`bash tools/test-install.sh`): run from an empty dir, where no such
 # path exists, so a refusal that ever lapsed could not start the real install harness.
 mkdir -p $S/cwd && cd $S/cwd || { echo "FAIL  tools/test-queued-heavy-4977.sh: cannot enter $S/cwd"; exit 1; }
@@ -79,6 +114,11 @@ ok() { if eval "$2"; then echo "OK   $1"; oks=$((oks+1)); else echo "BAD  $1"; b
 # until_true <seconds> <condition>: poll instead of a fixed sleep (review 1); returns 1 at the deadline.
 until_true() { local end=$(( $(date +%s) + $1 )); while ! eval "$2"; do [ "$(date +%s)" -ge "$end" ] && return 1; sleep 0.3; done; return 0; }
 gone() { ! pgrep -f "^sleep $1$" >/dev/null; }
+# kosmos#9191: the --queued-args waiter descended from <pid> (an arm's own background job), or nothing. Picking "the
+# oldest process running this path" (pgrep -o) took a waiter an earlier, killed run had left behind, and the arm then
+# watched the wrong process. Walks at most 8 levels of children. [prefix]: the command line to find (the test arm below
+# names a fake script, so no real queue scan on this Mac sees its stand-ins).
+joiner_under() { local lv p kids="$1" want="${2:-/bin/bash $REAL_QH --queued-args }" next; for lv in 1 2 3 4 5 6 7 8; do next=""; for p in $kids; do case "$(ps -ww -o command= -p "$p" 2>/dev/null)" in "$want"*) echo "$p"; return 0;; esac; next="$next $(pgrep -P "$p" 2>/dev/null | tr '\n' ' ')"; done; kids="$next"; [ -n "${kids// /}" ] || return 1; done; return 1; }
 # #5331: wait for a wrapper this file stopped, but never without a bound: 0 when it exited within $2 quarter-seconds,
 # 1 (and KILLed, so nothing is left holding a claim) when it did not.
 # kosmos#6048: REAP_HOW says which way it decided (notours: ps did not name this shell as the parent, which an empty ps
@@ -327,8 +367,7 @@ GL_OLD5923=$(lh5923 gitlive)
 GLR5923=$!
 # Checked once the joiner is IN its lock loop (as the live arm does), never on a timer a slow box could beat: past
 # perl and the re-exec, then sleeping between lock reads, which it only does while it has NOT taken the lock.
-until_true 30 'pgrep -f "^/bin/bash $REAL_QH --queued-args" >/dev/null'
-glw5923="$(pgrep -o -f "^/bin/bash $REAL_QH --queued-args")"
+until_true 30 'glw5923="$(joiner_under $GLR5923)"'   # kosmos#9191: this arm's own joiner, not the oldest of the path
 until_true 30 '[ -n "$glw5923" ] && pgrep -P "$glw5923" -x sleep >/dev/null'; gl_inloop5923=$?
 if [ "$gl_inloop5923" = 0 ] && [ "$(cat $S/ml5923-gitlive/queued-heavy-lib.lock/pid 2>/dev/null)" = "$DEADG5923" ] && [ "$(lh5923 gitlive)" = "$GL_OLD5923" ]; then gl_held5923=held; else gl_held5923=taken; fi
 kill $GIT5923 2>/dev/null; wait $GIT5923 2>/dev/null; wait $GLR5923
@@ -341,8 +380,7 @@ IDX5923="$($GE git -C $S/l5923-idxlock/work/kosmos-bc-main-4610 rev-parse --abso
 IL_OLD5923=$(lh5923 idxlock)
 ( run5923 idxlock; printf '%s\n' "$o" > $S/idxlock5923.out; echo "$rc" > $S/idxlock5923.rc ) &
 ILR5923=$!
-until_true 30 'pgrep -f "^/bin/bash $REAL_QH --queued-args" >/dev/null'
-ilw5923="$(pgrep -o -f "^/bin/bash $REAL_QH --queued-args")"
+until_true 30 'ilw5923="$(joiner_under $ILR5923)"'   # kosmos#9191: this arm's own joiner
 until_true 30 '[ -n "$ilw5923" ] && pgrep -P "$ilw5923" -x sleep >/dev/null'; il_inloop5923=$?
 if [ "$il_inloop5923" = 0 ] && [ "$(cat $S/ml5923-idxlock/queued-heavy-lib.lock/pid 2>/dev/null)" = "$DEADI5923" ] && [ "$(lh5923 idxlock)" = "$IL_OLD5923" ]; then il_held5923=held; else il_held5923=taken; fi
 rm -f "$IDX5923"; wait $ILR5923
@@ -400,9 +438,8 @@ mkdir -p $S/ml5923-live/queued-heavy-lib.lock && ps -ww -o command= -p $H > $S/m
 ( run5923 live; printf '%s\n' "$o" > $S/live5923.out; echo "$rc" > $S/live5923.rc ) &
 LIVE5923=$!
 # Wait until the wrapper itself is running (re-exec'd, so past perl and its start-up), then give it time to reach the lock.
-until_true 30 'pgrep -f "^/bin/bash $REAL_QH --queued-args" >/dev/null'
+until_true 30 'wp5923="$(joiner_under $LIVE5923)"'   # kosmos#9191: this arm's own joiner
 # Then until it is IN the lock loop: its first sleep (0.5 s between lock reads) is the only one before the lib loads.
-wp5923="$(pgrep -o -f "^/bin/bash $REAL_QH --queued-args")"
 until_true 30 '[ -n "$wp5923" ] && pgrep -P "$wp5923" -x sleep >/dev/null'
 live_held5923="$(lh5923 live)"; live_waiting5923=0; kill -0 $LIVE5923 2>/dev/null && live_waiting5923=1   # still waiting, not finished
 rm -rf $S/ml5923-live/queued-heavy-lib.lock
@@ -452,6 +489,9 @@ ok "#5923 CONTROL: with the real ps, another live process of that name blocks th
 # The shim itself can fail: a run with the marker dir outside this test's dir is refused before the wrapper starts.
 o=$(KOSMOS_RUN_MARKER_DIR=/tmp/not-this-test /bin/bash $QH "escape" true 2>&1); rc=$?
 ok "CONTROL: the shim refuses a marker dir outside this test" '[ "$rc" = 99 ] && [[ "$o" == *TEST-REFUSED* ]]'
+# kosmos#9217: and the case the header's incident was, markers lost under a HOME that is not this test's.
+o=$(unset KOSMOS_RUN_MARKER_DIR; HOME=$S/elsewhere /bin/bash $QH "escape2" true 2>&1); rc=$?
+ok "CONTROL: the shim refuses unset markers when HOME is not this test's own" '[ "$rc" = 99 ] && [[ "$o" == *TEST-REFUSED* && "$o" == *HOME* ]]'
 # #5064: a MAIN-lane waiter that loses its take keeps its place. A joins first and is made to lose its first take
 # (QH_TEST_LOSE_TAKES=1); B joins after it; the box then clears. A must run first. Each scenario has its own marker dir
 # under this test's dir, held by the test's fake holder H until it is released.
@@ -572,7 +612,7 @@ ok "#5467: the arguments file was written in TMPDIR and is gone once read" '[ "$
 # the $QH shim: the shim execs its own alarm($QH_DEADLINE), and an alarm set after exec REPLACES the pending one, so
 # through the shim the 60 s became 240 s (measured). A child the wrapper leaves behind after a trip is not reaped here,
 # and may still write to the file after it is read; the arm has already failed by then.
-mkdir -p $S/mstale5467; ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mstale5467 TMPDIR=$S/gone-tmpdir perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash "$REAL_QH" "stale-tmpdir" true > $S/stale5467.out 2>&1 ); stale5467_rc=$?   # its own marker dir: the fake holder above holds $S/m
+mkdir -p $S/mstale5467; ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mstale5467 TMPDIR=$S/gone-tmpdir exec perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash "$REAL_QH" "stale-tmpdir" true > $S/stale5467.out 2>&1 ) & ST5467=$!; own_waiter $ST5467; wait $ST5467; stale5467_rc=$?; unown_waiter $ST5467   # kosmos#9191: listed while it runs (its arguments file is in /tmp; the pid is the waiter's through both execs). As a background job its stdin is now /dev/null and it starts with INT and QUIT ignored; its command is `true`, nothing reads stdin, the wrapper's own terminal check falls back to /dev/tty, and this arm sends no INT, so its outcome is unchanged. Its own marker dir: the fake holder above holds $S/m
 o=$(cat $S/stale5467.out); [ "$stale5467_rc" -eq 142 ] && o="$o
 TIMED OUT: the stale-TMPDIR run did not take its turn within 60 s (kosmos#6337)"; [ "$stale5467_rc" -ne 0 ] && o="$o
 (the stale-TMPDIR run exited $stale5467_rc)"
@@ -650,7 +690,7 @@ pre9118=0; free9118 || pre9118=1
 RS9118=2 qh9118 sigkill 60 sh -c "sleep $((U+5)) & wait"
 # Review 6: KILL only once the watcher exists (two group-leading children of the wrapper: the command and the watcher).
 wl9118() { local n=0 c; for c in $(pgrep -P $Q9); do [ "$(ps -o pgid= -p $c 2>/dev/null | tr -d ' ')" = "$c" ] && n=$((n+1)); done; [ "$n" -ge 2 ]; }
-until_true 30 'grep -q "TURN: running t9118-sigkill" $L9 && ! gone $((U+5)) && wl9118'; s5=$?
+until_true 30 'grep -q "TURN: running t9118-sigkill" $L9 && ! gone $((U+5)) && wl9118'; s5=$?   # pipe-status-ok
 kill -KILL $Q9; until_true 40 'gone $((U+5))'; r5=$?; reap $Q9 40 2>/dev/null
 ok "#9118: a SIGKILLed main turn's command is stopped by its watcher" '[ "$pre9118" = 0 ] && [ "$s5" = 0 ] && [ "$r5" = 0 ]'
 for p in $(pgrep -f "^sleep $((U+5))$"); do kill -KILL $p 2>/dev/null; done; until_true 10 'gone $((U+5))'   # so a red here cannot cascade
@@ -776,12 +816,12 @@ for p in $(pgrep -f "^sleep $((U+6))$"); do kill -KILL $p 2>/dev/null; done; for
 bash -c "exec -a 'bash /x/queued-heavy.sh --queued-args y' sleep $((U+5))" & RP=$!; BG="$BG $RP"
 until_true 10 '[ "$(ps -o command= -p $RP 2>/dev/null | cut -c1-12)" = "bash /x/queu" ]'
 printf 'rp\nbg\nMon Jan  1 00:00:00 2001\n' > $S/mwd/qh-label.$RP
-o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mwd /bin/bash $QH --withdraw "rp" 2>&1); rw=$?
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mwd /bin/bash $QH --withdraw "rp" 2>&1); rw=$?   # pipe-status-ok
 ok "#9118: --withdraw does not signal a pid whose start time is not the one its label recorded (a reused pid)" '[ "$rw" = 1 ] && [[ "$o" == *"no live run labelled"* ]] && kill -0 $RP 2>/dev/null'
 # The same reading queued-heavy.sh's _qh_pid_start makes (/proc on Linux, ps lstart elsewhere).
 pstart9118() { if [ -r "/proc/$1/stat" ]; then sed 's/.*) //' "/proc/$1/stat" | awk '{print "t" $20}'; else TZ=UTC LC_ALL=C ps -o lstart= -p "$1" | tr -s ' ' | sed 's/^ //; s/ $//'; fi; }
 printf 'rp\nbg\n%s\n' "$(pstart9118 $RP)" > $S/mwd/qh-label.$RP
-o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mwd /bin/bash $QH --withdraw "rp" 2>&1); rw=$?
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mwd /bin/bash $QH --withdraw "rp" 2>&1); rw=$?   # pipe-status-ok
 ok "#9118: control: the same process with its real start time is withdrawn" '[ "$rw" = 0 ] && ! kill -0 $RP 2>/dev/null'
 reap $RP 20 2>/dev/null; rm -f $S/mwd/qh-label.$RP
 # #9118 A2 review 1: a holder on a terminal (foreground) is NOT signalled: a TERM there releases the claim and leaves the
@@ -825,7 +865,8 @@ reap $D1 20 2>/dev/null; reap $D2 20 2>/dev/null; rm -f $S/mdup/machine-claim
 # bg one was withdrawn before, because the count left the fg one out).
 bash -c "exec -a 'bash /x/queued-heavy.sh --queued-args f' sleep $((U+5))" & TF=$!; BG="$BG $TF"
 bash -c "exec -a 'bash /x/queued-heavy.sh --queued-args b' sleep $((U+6))" & TB=$!; BG="$BG $TB"
-until_true 10 '[ "$(ps -o command= -p $TF 2>/dev/null | cut -c1-12)" = "bash /x/queu" ] && [ "$(ps -o command= -p $TB 2>/dev/null | cut -c1-12)" = "bash /x/queu" ]'; st=$?
+tftb_up() { [ "$(ps -o command= -p $TF 2>/dev/null | cut -c1-12)" = "bash /x/queu" ] && [ "$(ps -o command= -p $TB 2>/dev/null | cut -c1-12)" = "bash /x/queu" ]; }
+until_true 10 tftb_up; st=$?   # pipe-status-ok
 mkdir -p $S/mtwin; printf 'twin\nfg\n%s\n60\n' "$(pstart9118 $TF)" > $S/mtwin/qh-label.$TF; printf 'twin\nbg\n%s\n60\n' "$(pstart9118 $TB)" > $S/mtwin/qh-label.$TB
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mtwin /bin/bash $QH --withdraw "twin" 2>&1); rw=$?
 ok "#9118: a foreground and a background run with one label: --withdraw refuses both without --all (exit 6)" '[ "$st" = 0 ] && [ "$rw" = 6 ] && kill -0 $TF 2>/dev/null && kill -0 $TB 2>/dev/null'
@@ -835,7 +876,334 @@ sleep 0 & DT=$!; wait $DT; echo x > $S/mtwin/qh-label.$DT.tmp
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mtwin /bin/bash $QH --withdraw "nothing-9118" 2>&1); rw=$?
 ok "#9118: a dead run's leftover label .tmp file is removed" '[ "$rw" = 1 ] && [ ! -e $S/mtwin/qh-label.$DT.tmp ]'
 
-EXPECTED=175   # 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms
+# kosmos#9191: kill_waiters ends this run's waiters (an arguments file in $S, or a pid listed in $S/own-waiters) and leaves
+# anything else alone. The arm runs it against its own sub-root ($K, as $S for the call), so the run's real waiters are
+# out of its reach wherever this arm sits. Stand-ins are named after a fake path, so no real queue scan matches them.
+K=$S/k9191; mkdir -p $K/tmp
+bash -c 'exec -a "/bin/bash $1/fakeqh9191.sh --queued-args $1/tmp/queued-heavy-args.in9191" sleep 60' _ "$K" & KA9191=$!
+bash -c 'exec -a "/bin/bash $1/fakeqh9191.sh --queued-args /tmp/queued-heavy-args.own9191-$2" sleep 60' _ "$K" "$$" & KB9191=$!
+bash -c 'exec -a "/bin/bash /nowhere/fakeqh9191.sh --queued-args /tmp/queued-heavy-args.other9191-$1" sleep 60' _ "$$" & KC9191=$!   # listed, not a waiter's shape: must survive
+bash -c 'exec -a "/bin/bash $1/fakeqh9191.sh --queued-args /tmp/queued-heavy-args.unlisted9191-$2" sleep 60' _ "$K" "$$" & KF9191=$!   # not listed, arguments outside $K: must survive
+# The listed-pid forms the real stale-TMPDIR waiter has: the wrapper before its re-exec, perl before it execs the
+# wrapper, and the forked copy of this file before its own exec (KG). KH has KG's command line but is not this
+# shell's child (its parent exits at once): listed, it must survive.
+bash -c 'exec -a "/bin/bash $1/fakeqh9191.sh stale-tmpdir true" sleep 60' _ "$K" & KD9191=$!
+bash -c 'exec -a "perl -e alarm(shift); exec @ARGV or die 60 /bin/bash $1/fakeqh9191.sh stale-tmpdir true" sleep 60' _ "$K" & KE9191=$!
+bash -c 'exec -a "bash tools/test-queued-heavy-4977.sh kg9191" sleep 60' & KG9191=$!
+( bash -c 'exec -a "bash tools/test-queued-heavy-4977.sh kh9191" sleep 60' & echo $! > $K/kh.pid ); KH9191=$(cat $K/kh.pid)
+# Ready once each has exec'd: before that its bash -c line already holds the words it will take, unexpanded.
+cmd9191() { ps -ww -o command= -p "$1" 2>/dev/null; }
+k9191_ready() { cmd9191 $KA9191 | grep -q "^/bin/bash $K/fakeqh9191.sh" && cmd9191 $KB9191 | grep -q "^/bin/bash $K/fakeqh9191.sh" && cmd9191 $KC9191 | grep -q "^/bin/bash /nowhere/fakeqh9191.sh" && cmd9191 $KF9191 | grep -q "^/bin/bash $K/fakeqh9191.sh --queued-args /tmp/" && cmd9191 $KD9191 | grep -q "^/bin/bash $K/fakeqh9191.sh stale" && cmd9191 $KE9191 | grep -q "^perl -e alarm" && cmd9191 $KG9191 | grep -q "^bash tools/test-queued-heavy-4977.sh kg9191" && cmd9191 $KH9191 | grep -q "^bash tools/test-queued-heavy-4977.sh kh9191" && [ "$(ps -o ppid= -p $KH9191 | tr -d " ")" != "$$" ]; }
+until_true 10 k9191_ready; k9191_up=$?   # pipe-status-ok
+for p in $KB9191 $KC9191 $KD9191 $KE9191 $KG9191 $KH9191; do S="$K" own_waiter $p; done
+S="$K" REAL_QH="$K/fakeqh9191.sh" kill_waiters   # temporary assignments on a function call, restored after it (bash, not posix mode)
+dead9191() { local st; st="$(ps -o stat= -p "$1" 2>/dev/null)"; st="${st// /}"; [ -z "$st" ] || [ "${st#Z}" != "$st" ]; }   # gone, or a zombie not yet reaped (kill -0 succeeds on those)
+until_true 10 'dead9191 $KA9191 && dead9191 $KB9191 && dead9191 $KD9191 && dead9191 $KE9191 && dead9191 $KG9191'
+ok "#9191: kill_waiters ends a waiter whose arguments file is in its dir and the listed ones in each form (re-exec'd, before it, perl, a fork of this file), and leaves alone a listed pid not shaped like a waiter, a listed pid that is not its child, and an unlisted waiter outside its dir" '[ "$k9191_up" = 0 ] && dead9191 $KA9191 && dead9191 $KB9191 && dead9191 $KD9191 && dead9191 $KE9191 && dead9191 $KG9191 && ! dead9191 $KC9191 && ! dead9191 $KF9191 && ! dead9191 $KH9191'
+kill -KILL $KA9191 $KB9191 $KC9191 $KD9191 $KE9191 $KF9191 $KG9191 2>/dev/null
+case "$(cmd9191 $KH9191)" in *kh9191*) kill -KILL $KH9191 2>/dev/null;; esac   # not this shell's child, so only while it is still KH
+wait $KA9191 $KB9191 $KC9191 $KD9191 $KE9191 $KF9191 $KG9191 2>/dev/null
+# kosmos#9191: joiner_under finds the waiter under the pid it is given, not an OLDER process with the same command line
+# (the stray a killed earlier run left behind, which `pgrep -o` picked). This guards the helper; the three #5923 arms
+# that call it are not run here with a stray beside them (that needs a real-path stand-in, which other agents' queue
+# scans on the Mac would see), so a call site reverted to pgrep -o would still pass.
+JW9191="/bin/bash $S/fakeqh9191.sh --queued-args "
+bash -c 'exec -a "$1$2/tmp/queued-heavy-args.stray9191" sleep 60' _ "$JW9191" "$S" & JD9191=$!
+until_true 10 'ps -ww -o command= -p $JD9191 | grep -q "^$JW9191"'; sleep 1.2   # pgrep -o orders by start time, to the second
+( bash -c 'exec -a "$1$2/tmp/queued-heavy-args.mine9191" sleep 60' _ "$JW9191" "$S"; true ) & JP9191=$!
+until_true 10 'jw9191="$(joiner_under $JP9191 "$JW9191")"'; j9191=$?   # pipe-status-ok
+jo9191="$(LC_ALL=C pgrep -o -f -- "^$JW9191")"   # the old pick, as a CONTROL: it must name the stray
+ok "#9191: joiner_under finds the arm's own waiter, not an older one with the same command line (pgrep -o picks the older)" '[ "$j9191" = 0 ] && [ -n "$jw9191" ] && [ "$jw9191" != "$JD9191" ] && [[ "$(ps -ww -o command= -p $jw9191)" == *mine9191* ]] && [ "$jo9191" = "$JD9191" ] && ! joiner_under $$ "/bin/bash /nowhere9191 --queued-args " >/dev/null'
+kill -KILL $JD9191 $jw9191 2>/dev/null; pkill -KILL -P $JP9191 2>/dev/null; wait $JD9191 $JP9191 2>/dev/null
+
+# kosmos#9191: the three #5923 lock-loop arms find their joiner with joiner_under, and no pick of "the oldest process
+# running this path" is left. A source check: running those arms with a stray beside them would need a real-path
+# stand-in, which other agents' queue scans on this Mac would see.
+cs9191=0; for pr in glw:GLR ilw:ILR wp:LIVE; do   # each arm passes its OWN background pid
+  grep -qE "^until_true 30 .${pr%%:*}5923=\"[\$][(]joiner_under [\$]${pr##*:}5923[)]\"" "$SELF" && cs9191=$((cs9191+1)); done
+po9191=$(grep -c 'pgrep -o -f "^/bin/bash [$]REAL_QH' "$SELF")
+ok "#9191: the three #5923 lock-loop arms call joiner_under, and none picks the oldest process of the path" '[ -r "$SELF" ] && [ "$cs9191" = 3 ] && [ "$po9191" = 0 ]'
+
+# --- kosmos#9139: QUEUED_HEAVY_CAP_S. A holder is a claim file naming the live fake holder $H, labelled as an ordinary
+# turn or as a release cut; each arm has its own marker dir.
+cap_hold() { mkdir -p "$1"; printf '%s-%s-1 %s %s host %s\n' $H $((NOW-300)) $H $((NOW+1800)) "$2" > "$1/machine-claim"; }
+cap_hold $S/mcap1 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap1 QUEUED_HEAVY_CAP_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-beside" sh -c 'echo CAP-RAN; exit 7' 2>&1); r=$?
+ok "#9139: past the cap beside an ordinary holder it runs, says so, and keeps the command's exit code" '[ "$r" = 7 ] && [[ "$o" == *"waits at most 2s"* && "$o" == *"RUNNING BESIDE"* && "$o" == *CAP-RAN* && "$o" == *"END (ran beside the queue) rc=7"* ]]'
+ok "#9139: the beside run is noted, start (with its label) and end, where the holder's summary reads it" 'grep -qE "^S queued-heavy-[0-9]+-[0-9]+ [0-9]+ cap-beside$" $S/mcap1/beside-runs.log && grep -qE "^E queued-heavy-[0-9]+-[0-9]+ [0-9]+$" $S/mcap1/beside-runs.log'
+ok "#9139: the beside run takes no claim (the holder's is untouched) and leaves no place in the queue" 'grep -q "fake heavy" $S/mcap1/machine-claim && [ -z "$(ls $S/mcap1 | grep "^suitewait\.")" ]'
+cap_hold $S/mcap2 "release 0.9.99"
+# Review 1: the cut ends only once the run says it is waiting past the cap (a fixed sleep raced a loaded box).
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap2 QUEUED_HEAVY_CAP_S=2 exec perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-cut" sh -c 'cut -d" " -f5- $KOSMOS_RUN_MARKER_DIR/machine-claim' ) > $S/mcap2.out 2>&1 & CUTP=$!
+until_true 40 'grep -q "waiting past the cap" $S/mcap2.out'; rm -f $S/mcap2/machine-claim
+wait "$CUTP"; r=$?; o=$(cat $S/mcap2.out)
+ok "#9139: a release cut is waited out past the cap, and the run then takes an ordinary turn of its own" '[ "$r" = 0 ] && [[ "$o" == *"waiting past the cap"* && "$o" != *"RUNNING BESIDE"* && "$o" == *"queued run (not a cut): cap-cut"* ]] && [ ! -e $S/mcap2/beside-runs.log ]'
+cap_hold $S/mcap5 "release 0.9.99"
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap5 QUEUED_HEAVY_CAP_S=0 exec perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-zero" true ) > $S/mcap5.out 2>&1 & ZP=$!
+until_true 40 'grep -q "waiting past the cap" $S/mcap5.out'; sleep 4; rm -f $S/mcap5/machine-claim; wait "$ZP"; r=$?; o=$(cat $S/mcap5.out)
+n=$(sed -n 's/.*waiting past the cap (pass \([0-9]*\),.*/\1/p' $S/mcap5.out | tail -1); n=${n:-0}   # review 3: the pass number (said every tenth)
+ok "#9139: a cap of 0 beside a cut sleeps between passes instead of spinning (last pass said: $n; a spin says 11 or more)" '[ "$r" = 0 ] && [ "$n" -ge 1 ] && [ "$n" -le 9 ] && [[ "$o" != *"RUNNING BESIDE"* ]]'
+cap_hold $S/mcap6 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap6 QUEUED_HEAVY_CAP_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-env" sh -c 'echo "ENV CEIL=${KOSMOS_WAIT_QUEUE_CEIL_S:-unset} KEEP=${KOSMOS_WAIT_KEEP_MARK:-unset} AWARE=${KOSMOS_SIDE_AWARE:-unset} CAP=${QUEUED_HEAVY_CAP_S:-unset}"' 2>&1)
+ok "#9139: a beside command gets a main turn's environment (no ceiling, kept mark, side flag or cap)" '[[ "$o" == *"RUNNING BESIDE"* && "$o" == *"ENV CEIL=unset KEEP=unset AWARE=unset CAP=unset"* ]]'
+# Review 2: an earlier waiter on a free box, with a cap of 0: the capped run does not take the turn ahead of it, does not
+# spin, and goes beside after at most one lost take. The waiter is a live shell marked 100 s ago.
+mkdir -p $S/mcap7; ( KOSMOS_RUN_MARKER_DIR=$S/mcap7 exec bash -c '. "$1/tools/lib/cut-guard.sh"; kosmos_mark_suite_waiting $(( $(date +%s) - 100 )); while :; do sleep 1; done' _ "$ROOT" ) & EWP=$!
+until_true 10 '[ -n "$(ls $S/mcap7 | grep "^suitewait\.")" ]'
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap7 QUEUED_HEAVY_CAP_S=0 perl -e 'alarm(shift); exec @ARGV or die' 30 /bin/bash $QH "cap-order" sh -c 'echo ORDER-RAN' 2>&1); r=$?   # pipe-status-ok
+n=$(printf '%s\n' "$o" | grep -c "did not get the turn"); kill "$EWP" 2>/dev/null; wait "$EWP" 2>/dev/null
+ok "#9139: behind an earlier waiter, a capped run does not take the turn or spin; it goes beside after at most one lost take (lost: $n)" '[ "$r" = 0 ] && [ "$n" -le 1 ] && [[ "$o" == *"RUNNING BESIDE"* && "$o" == *ORDER-RAN* && "$o" != *"TURN: running"* ]]'
+# Review 2: a cut with no claim (the cut probe sees release.sh) is waited out too, then the run goes beside.
+cap_hold $S/mcap8 "queued run (not a cut): fake heavy"
+printf '#!/bin/sh\n[ -e %s/cut-on ] && { echo "%s bash tools/release.sh 9.9.9"; exit 0; }\nexit 1\n' $S/mcap8 $H > $S/cutprobe8; chmod +x $S/cutprobe8; touch $S/mcap8/cut-on
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap8 KOSMOS_CUT_PROBE=$S/cutprobe8 QUEUED_HEAVY_CAP_S=2 exec perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-claimless" sh -c 'echo CL-RAN' ) > $S/mcap8.out 2>&1 & CLP=$!
+until_true 40 'grep -q "waiting past the cap" $S/mcap8.out'; b8=$(grep -c "RUNNING BESIDE" $S/mcap8.out); rm -f $S/mcap8/cut-on
+wait "$CLP"; r=$?; o=$(cat $S/mcap8.out)
+ok "#9139: a cut with no claim is waited out past the cap, and only then does the run go beside" '[ "$r" = 0 ] && [ "$b8" = 0 ] && [[ "$o" == *"waiting past the cap"* && "$o" == *"RUNNING BESIDE"* && "$o" == *CL-RAN* ]]'
+# Review 2: KOSMOS_NO_WAIT=1 still refuses at once with a cap (it used to run beside and blame the cap).
+cap_hold $S/mcap9 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap9 QUEUED_HEAVY_CAP_S=900 KOSMOS_NO_WAIT=1 perl -e 'alarm(shift); exec @ARGV or die' 30 /bin/bash $QH "cap-nowait" touch $S/nowait-ran 2>&1); r=$?
+ok "#9139: KOSMOS_NO_WAIT=1 with a cap refuses at once (exit 4), nothing run beside" '[ "$r" = 4 ] && [ ! -e $S/nowait-ran ] && [[ "$o" != *"RUNNING BESIDE"* && "$o" != *"waits at most"* ]]'
+# Review 2: the cap is a deadline: beside an ordinary holder, a cap of 3 runs beside within the cap and a little.
+cap_hold $S/mcap10 "queued run (not a cut): fake heavy"
+t0=$(date +%s); o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap10 QUEUED_HEAVY_CAP_S=3 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-deadline" true 2>&1); el=$(( $(date +%s) - t0 ))
+ok "#9139: a cap of 3 beside an ordinary holder runs beside in ${el}s (at most 15)" '[[ "$o" == *"RUNNING BESIDE"* ]] && [ "$el" -ge 3 ] && [ "$el" -le 15 ]'
+# Review 3: the deadline on the LOST-TAKE path: behind an earlier waiter, a cap of 6 goes beside at about 6 s (a fresh
+# cap per wait, as before review 2, took about 12).
+mkdir -p $S/mcap11; ( KOSMOS_RUN_MARKER_DIR=$S/mcap11 exec bash -c '. "$1/tools/lib/cut-guard.sh"; kosmos_mark_suite_waiting $(( $(date +%s) - 100 )); while :; do sleep 1; done' _ "$ROOT" ) & EWP2=$!
+until_true 10 '[ -n "$(ls $S/mcap11 | grep "^suitewait\.")" ]'
+t0=$(date +%s); o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap11 QUEUED_HEAVY_CAP_S=6 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-deadline2" true 2>&1); el=$(( $(date +%s) - t0 )); kill "$EWP2" 2>/dev/null; wait "$EWP2" 2>/dev/null
+ok "#9139: behind an earlier waiter a cap of 6 goes beside in ${el}s (6 to 11; a cap per wait takes 12 or more)" '[[ "$o" == *"RUNNING BESIDE"* ]] && [ "$el" -ge 6 ] && [ "$el" -le 11 ]'
+# Review 3: a beside run is withdrawn like a main turn: --withdraw stops its command now (it used to run to its end).
+cap_hold $S/mcap12 "queued run (not a cut): fake heavy"
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap12 QUEUED_HEAVY_CAP_S=1 QUEUED_HEAVY_STOP_GRACE_S=2 exec perl -MPOSIX -e 'POSIX::setsid(); alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "cap-withdraw" sh -c 'sleep 40; echo WD-FINISHED' ) </dev/null > $S/mcap12.out 2>&1 & WDP=$!
+until_true 40 'grep -q "RUNNING BESIDE" $S/mcap12.out'; t0=$(date +%s)
+ow=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap12 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH --withdraw "cap-withdraw" 2>&1); rw=$?
+wait "$WDP"; r=$?; el=$(( $(date +%s) - t0 )); o=$(cat $S/mcap12.out)
+ok "#9139: --withdraw stops a beside run in ${el}s (its command is stopped, the end is noted, the slot is freed)" '[ "$rw" = 0 ] && [ "$el" -le 25 ] && [[ "$o" != *WD-FINISHED* ]] && grep -qE "^E queued-heavy-" $S/mcap12/beside-runs.log && [ ! -e $S/mcap12/queued-heavy-beside.slot ]'
+# Review 4: a capped run keeps its place through a cut wait: one that joins DURING the cut does not take the turn ahead
+# of it when the cut ends (before, the capped run's place was dropped every pass and it went beside the later one).
+cap_hold $S/mcap13 "release 0.9.99"
+# The capped run polls every 8 s and the later one every 1 s, so without the kept place the later one would reach the
+# free box first (with both at 1 s the capped one's own re-mark won the race either way, and the arm proved nothing).
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap13 QUEUED_HEAVY_CAP_S=0 KOSMOS_WAIT_EVERY_S=8 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "cap-first" sh -c 'echo FIRST-RAN; sleep 3' ) > $S/mcap13a.out 2>&1 & PA=$!
+until_true 40 'grep -q "waiting past the cap" $S/mcap13a.out'
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap13 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "later" sh -c 'echo LATER-RAN; sleep 4' ) > $S/mcap13b.out 2>&1 & PB=$!
+sleep 3; rm -f $S/mcap13/machine-claim; wait "$PA"; ra=$?; wait "$PB"; rb=$?
+# The ORDER is the claim (review 4's mutant still gave both a turn, the later one first): the capped run's TURN time
+# is not after the later one's.
+ta13=$(sed -n 's/^QUEUED-HEAVY \([0-9:]*\) TURN: running cap-first.*/\1/p' $S/mcap13a.out); tb13=$(sed -n 's/^QUEUED-HEAVY \([0-9:]*\) TURN: running later.*/\1/p' $S/mcap13b.out)
+ok "#9139: a capped run keeps its place through a cut wait; a run that joined during the cut goes after it (turns at ${ta13:-none} and ${tb13:-none})" '[ "$ra" = 0 ] && [ "$rb" = 0 ] && [ -n "$ta13" ] && [ -n "$tb13" ] && ! [[ "$ta13" > "$tb13" ]] && ! grep -q "RUNNING BESIDE" $S/mcap13a.out'
+# Review 4: a beside run's wrapper SIGKILLed: its watcher stops the command and writes the end the wrapper could not.
+cap_hold $S/mcap14 "queued run (not a cut): fake heavy"
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 QUEUED_HEAVY_STOP_GRACE_S=2 exec perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV or die' /bin/bash $QH "cap-killed" sh -c 'sleep 40' ) </dev/null > $S/mcap14.out 2>&1 & PK=$!
+until_true 40 'grep -q "RUNNING BESIDE" $S/mcap14.out'; kill -KILL "$PK" 2>/dev/null; wait "$PK" 2>/dev/null
+# Review 6: the slot names the command's group too, so a second capped run waits while the killed wrapper's command
+# still runs, and goes beside only once the watcher has stopped it.
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap14 QUEUED_HEAVY_CAP_S=1 KOSMOS_WAIT_EVERY_S=1 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "cap-after-kill" sh -c 'echo AK-RAN' ) > $S/mcap14b.out 2>&1 & PK2=$!
+until_true 30 'grep -qE "^E queued-heavy-" $S/mcap14/beside-runs.log'; e14=$?
+wait "$PK2"; rk2=$?
+ok "#9139: a SIGKILLed beside wrapper's watcher writes the end note (the holder's summary does not read it as still going)" '[ "$e14" = 0 ]'
+ea14=$(sed -n 's/^E queued-heavy-[0-9]*-[0-9]* \([0-9]*\)$/\1/p' $S/mcap14/beside-runs.log | head -1); sb14=$(sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) cap-after-kill$/\1/p' $S/mcap14/beside-runs.log | tail -1)
+ok "#9139: after a SIGKILLed wrapper, the next capped run waits for its command to stop (end ${ea14:-?}, next start ${sb14:-?}) and the slot is freed" '[ "$rk2" = 0 ] && [ -n "$ea14" ] && [ -n "$sb14" ] && [ "$sb14" -ge "$ea14" ] && grep -q "another run is already beside the holder" $S/mcap14b.out && grep -q AK-RAN $S/mcap14b.out && [ ! -e $S/mcap14/queued-heavy-beside.slot ]'
+# Review 5: ONE beside run at a time. A second capped run waits while the first is beside the holder and goes beside
+# only after the first ends (both used to go at once: three heavy runs on the box).
+cap_hold $S/mcap15 "queued run (not a cut): fake heavy"
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap15 QUEUED_HEAVY_CAP_S=1 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "beside-a" sh -c 'sleep 8' ) > $S/mcap15a.out 2>&1 & PA15=$!
+until_true 40 'grep -q "RUNNING BESIDE" $S/mcap15a.out'
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap15 QUEUED_HEAVY_CAP_S=1 KOSMOS_WAIT_EVERY_S=1 exec perl -e 'alarm(shift); exec @ARGV or die' 90 /bin/bash $QH "beside-b" sh -c 'echo B-RAN' ) > $S/mcap15b.out 2>&1 & PB15=$!
+wait "$PA15"; ra=$?; wait "$PB15"; rb=$?
+id15a=$(sed -n 's/^S \(queued-heavy-[0-9]*-[0-9]*\) [0-9]* beside-a$/\1/p' $S/mcap15/beside-runs.log | tail -1)
+ea15=$(sed -n "s/^E ${id15a:-none} \([0-9]*\)$/\1/p" $S/mcap15/beside-runs.log | tail -1); sb15=$(sed -n 's/^S queued-heavy-[0-9]*-[0-9]* \([0-9]*\) beside-b$/\1/p' $S/mcap15/beside-runs.log | tail -1)
+ok "#9139: a second capped run waits while another is beside the holder, then goes beside (a ends ${ea15:-?}, b starts ${sb15:-?})" '[ "$ra" = 0 ] && [ "$rb" = 0 ] && [ -n "$ea15" ] && [ -n "$sb15" ] && [ "$sb15" -ge "$ea15" ] && grep -q "another run is already beside the holder" $S/mcap15b.out && grep -q B-RAN $S/mcap15b.out'
+# Review 5: a claimless cut, a free box and an earlier waiter: the take is lost every time, and each lost take must sleep
+# (it looped 22 times in 12 s, probing ps and taking the take lock beside a cut).
+mkdir -p $S/mcap16; ( KOSMOS_RUN_MARKER_DIR=$S/mcap16 exec bash -c '. "$1/tools/lib/cut-guard.sh"; kosmos_mark_suite_waiting $(( $(date +%s) - 100 )); while :; do sleep 1; done' _ "$ROOT" ) & EWP16=$!
+until_true 10 '[ -n "$(ls $S/mcap16 | grep "^suitewait\.")" ]'
+printf '#!/bin/sh\n[ -e %s/cut-on ] && { echo "%s bash tools/release.sh 9.9.9"; exit 0; }\nexit 1\n' $S/mcap16 $H > $S/cutprobe16; chmod +x $S/cutprobe16; touch $S/mcap16/cut-on
+# Not bounded by an alarm: a foreground run traps ALRM (review 5 of #9118) and runs on. It runs 12 s, then the earlier
+# waiter and the cut are taken away, so it gets its turn and ends; only lost takes in those 12 s are counted.
+( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap16 KOSMOS_CUT_PROBE=$S/cutprobe16 QUEUED_HEAVY_CAP_S=0 KOSMOS_WAIT_EVERY_S=4 exec perl -e 'alarm(shift); exec @ARGV or die' 120 /bin/bash $QH "cap-nospin" true ) > $S/mcap16.out 2>&1 & NP16=$!
+perl -e 'select(undef, undef, undef, 12)'; n16=$(grep -c "did not get the turn" $S/mcap16.out)
+kill "$EWP16" 2>/dev/null; wait "$EWP16" 2>/dev/null; rm -f $S/mcap16/cut-on; wait "$NP16"; r16=$?
+p16=$(grep -c "waiting past the cap (pass 1," $S/mcap16.out)
+ok "#9139: a take lost beside a claimless cut sleeps before the next ($n16 lost takes in 12 s, pass 1 said $p16 times, rc $r16)" '[ "$n16" -ge 1 ] && [ "$n16" -le 5 ] && [ "$p16" -le 1 ] && [ "$r16" = 0 ]'
+# Review 5: a beside slot left by a run that is gone is broken, the run goes beside, and its own slot goes at its end.
+sleep 0 & DEAD17=$!; wait "$DEAD17"   # review 6: a pid known to be gone (a literal one can be live on macOS)
+cap_hold $S/mcap17 "queued run (not a cut): fake heavy"; mkdir -p $S/mcap17/queued-heavy-beside.slot; echo "$DEAD17" > $S/mcap17/queued-heavy-beside.slot/pid
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap17 QUEUED_HEAVY_CAP_S=1 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-deadslot" sh -c 'echo DS-RAN' 2>&1)
+ok "#9139: a beside slot whose run is gone is broken, and the run's own slot is released at its end" '[[ "$o" == *"RUNNING BESIDE"* && "$o" == *DS-RAN* ]] && [ ! -e $S/mcap17/queued-heavy-beside.slot ]'
+# Review 7: KOSMOS_WAIT_MAX_S=0 with a cap gives up before it sleeps; each early give-up now waits one poll (it spun:
+# 113 rounds in 10 s before the deadline).
+cap_hold $S/mcap18 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap18 QUEUED_HEAVY_CAP_S=6 KOSMOS_WAIT_MAX_S=0 KOSMOS_WAIT_EVERY_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "cap-max0" sh -c 'echo M0-RAN' 2>&1)
+n18=$(printf '%s\n' "$o" | grep -c "did not get the turn")
+ok "#9139: a cap with KOSMOS_WAIT_MAX_S=0 waits a poll between give-ups ($n18 rounds in 6 s), then runs beside" '[ "$n18" -le 5 ] && [[ "$o" == *"RUNNING BESIDE"* && "$o" == *M0-RAN* ]]'
+# Review 7: a slot whose pid now belongs to an UNRELATED live process (its start differs from the one recorded) is a
+# left-behind slot: broken, and the run goes beside (it waited past its cap for ever).
+cap_hold $S/mcap19 "queued run (not a cut): fake heavy"
+perl -e 'select(undef, undef, undef, 60)' < /dev/null > /dev/null 2>&1 & LIVE19=$!
+mkdir -p $S/mcap19/queued-heavy-beside.slot; echo "Mon Jan  1 00:00:00 2001" > $S/mcap19/queued-heavy-beside.slot/pstart; echo "$LIVE19" > $S/mcap19/queued-heavy-beside.slot/pid
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" $S/mcap19/queued-heavy-beside.slot
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap19 QUEUED_HEAVY_CAP_S=1 perl -e 'alarm(shift); exec @ARGV or die' 40 /bin/bash $QH "cap-reused" sh -c 'echo RU-RAN' 2>&1)
+kill "$LIVE19" 2>/dev/null; wait "$LIVE19" 2>/dev/null
+# It must go beside AT ONCE: never wait on that slot. (A run that waited for the stand-in to exit also went beside in the
+# end, which is how this arm first passed with the start check removed.)
+ok "#9139: a slot whose pid was reused by an unrelated live process is broken at once, and the run goes beside" '[[ "$o" == *"RUNNING BESIDE"* && "$o" == *RU-RAN* && "$o" != *"another run is already beside"* ]] && [ ! -e $S/mcap19/queued-heavy-beside.slot ]'
+# Review 8: a slot whose command group number was taken by an UNRELATED group whose own leader then exited (its child
+# lives on in it) is a left-behind slot: broken at once. (It read live, start unreadable, and held every capped run.)
+sleep 0 & DEAD20=$!; wait "$DEAD20"
+perl -MPOSIX -e 'POSIX::setsid(); exit 0 if fork(); select(undef, undef, undef, 60)' < /dev/null > /dev/null 2>&1 & G20=$!
+until_true 10 'LC_ALL=C pgrep -g "$G20" >/dev/null'
+cap_hold $S/mcap20 "queued run (not a cut): fake heavy"; mkdir -p $S/mcap20/queued-heavy-beside.slot
+echo "Mon Jan  1 00:00:00 2001" > $S/mcap20/queued-heavy-beside.slot/gstart; echo "$DEAD20 $G20" > $S/mcap20/queued-heavy-beside.slot/pid
+TZ=UTC touch -t "$(TZ=UTC date -r $(( $(date +%s) - 400 )) +%Y%m%d%H%M.%S 2>/dev/null || TZ=UTC date -d "@$(( $(date +%s) - 400 ))" +%Y%m%d%H%M.%S)" $S/mcap20/queued-heavy-beside.slot
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap20 QUEUED_HEAVY_CAP_S=1 perl -e 'alarm(shift); exec @ARGV or die' 40 /bin/bash $QH "cap-orphgroup" sh -c 'echo OG-RAN' 2>&1)
+kill -- "-$G20" 2>/dev/null
+ok "#9139: a slot whose group number was taken by an unrelated group with no leader is broken at once" '[[ "$o" == *"RUNNING BESIDE"* && "$o" == *OG-RAN* && "$o" != *"another run is already beside"* ]] && [ ! -e $S/mcap20/queued-heavy-beside.slot ]'
+# Review 8: a holder this run cannot signal (EPERM: pid 1 here, as a sandbox or another user sees a live run) is ALIVE,
+# so its slot holds: the capped run waits and does not go beside. Skipped as root (pid 1 could then be signalled).
+if ! kill -0 1 2>/dev/null; then
+  if [ -r /proc/1/stat ]; then P1="$(sed 's/.*) //' /proc/1/stat | awk '{print "t" $20}')"; else P1="$(TZ=UTC LC_ALL=C ps -o lstart= -p 1 | tr -s ' ' | sed 's/^ //; s/ $//')"; fi
+  cap_hold $S/mcap21 "queued run (not a cut): fake heavy"; mkdir -p $S/mcap21/queued-heavy-beside.slot
+  printf '%s\n' "$P1" > $S/mcap21/queued-heavy-beside.slot/pstart; echo 1 > $S/mcap21/queued-heavy-beside.slot/pid
+  ( cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap21 QUEUED_HEAVY_CAP_S=1 KOSMOS_WAIT_EVERY_S=1 exec /bin/bash $QH "cap-eperm" sh -c 'echo EP-RAN' ) > $S/mcap21.out 2>&1 & P21=$!
+  until_true 20 'grep -q "another run is already beside" $S/mcap21.out'; w21=$?
+  kill "$P21" 2>/dev/null; wait "$P21" 2>/dev/null
+  ok "#9139: a slot whose holder cannot be signalled (EPERM) still holds: the capped run waits, not beside" '[ "$w21" = 0 ] && ! grep -q "RUNNING BESIDE" $S/mcap21.out'
+else ok "#9139: (skipped as root) the EPERM slot arm" true; fi
+cap_hold $S/mcap3 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap3 KOSMOS_WAIT_QUEUE_CEIL_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "nocap" touch $S/nocap-ran 2>&1); r=$?
+ok "#9139 CONTROL: with no cap, a run that cannot get a turn is still refused (exit 4) and runs nothing" '[ "$r" = 4 ] && [[ "$o" == *REFUSED* ]] && [ ! -e $S/nocap-ran ] && [ ! -e $S/mcap3/beside-runs.log ]'
+cap_hold $S/mcap4 "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap4 QUEUED_HEAVY_CAP_S=15m KOSMOS_WAIT_QUEUE_CEIL_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "badcap" touch $S/badcap-ran 2>&1); r=$?
+ok "#9139: a cap that is not a number is no cap (refused, nothing run beside)" '[ "$r" = 4 ] && [ ! -e $S/badcap-ran ] && [[ "$o" != *"waits at most"* ]]'
+
+# kosmos#9217: a main turn tells the board (kosmos heavy start) with this script's own pid, detached, so the run never
+# waits on the board and the line clears itself when the script exits; off (this file's default, and run-tests.sh's) it
+# asks nothing; a light run does not, unless it runs a suite; a beside run does; a long name is cut to 80 characters; a
+# failing, noisy kosmos changes nothing about the run. $S/bin/kosmos is the stand-in.
+calls() { until_true 10 '[ -s $S/kosmos-calls ]'; }
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mann QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "ann job" sh -c 'echo "HOLDER $(cut -d- -f1 $KOSMOS_RUN_MARKER_DIR/machine-claim)"' 2>&1); calls
+hp=$(printf '%s\n' "$o" | sed -n 's/^HOLDER \([0-9]*\)$/\1/p')
+ok "#9217: a main turn asks the board, with the wrapper's own pid, says so, and the run still goes" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board to show this run"* ]] && [ -n "$hp" ] && grep -qxF "heavy start ann job --pid $hp" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mann0 /bin/bash $QH "quiet job" true 2>&1); sleep 3
+ok "#9217: under private markers with QUEUED_HEAVY_ANNOUNCE=0, nothing is asked and nothing is said" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/manndef QUEUED_HEAVY_ANNOUNCE= /bin/bash $QH "default job" true 2>&1); sleep 3
+ok "#9217: left unset, a run whose markers are a private folder (a test's) asks nothing" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannside QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH --light "light job" true 2>&1); sleep 3
+ok "#9217: a --light run, given an ordinary turn on a free machine, announces nothing" '[[ "$o" == *"TURN: running light job"* && "$o" == *"END rc=0"* ]] && [ ! -e $S/kosmos-calls ]'
+o=$(cd $S/cwd && KOSMOS_RUN_MARKER_DIR=$S/mannbc QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH --light "light suite" bash tools/run-tests.sh 2>&1); calls
+ok "#9217: a --light run that runs a suite takes an ordinary turn, and announces" 'grep -qE "^heavy start light suite --pid [0-9]+$" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+long=$(printf 'L%.0s' $(seq 1 100))
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannlong QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$long" true 2>&1); calls
+ok "#9217: a long run name is announced cut to 80 characters" '[ "$(sed -n "s/^heavy start \(L*\) --pid [0-9]*$/\1/p" $S/kosmos-calls | tr -d "\n" | wc -c | tr -d " ")" = 80 ]'
+rm -f $S/kosmos-calls; : > $S/kosmos-noisy
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannnoisy QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "noisy" sh -c 'exit 3' 2>&1); r=$?; calls; sleep 1
+rm -f $S/kosmos-noisy
+ok "#9217: a kosmos that fails and prints changes nothing: the run keeps its own exit code, and none of its words show" '[ "$r" = 3 ] && [[ "$o" == *"END rc=3"* && "$o" != *KOSMOS-STUB* ]] && [ -s $S/kosmos-calls ]'
+rm -f $S/kosmos-calls; : > $S/kosmos-slow
+t0=$(date +%s); o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannslow QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "slow board" true 2>&1); t1=$(date +%s); calls
+rm -f $S/kosmos-slow
+ok "#9217: the call is detached: a board that waits until this arm is done (30 s at most) does not hold the run (it took $((t1-t0)) s)" '[[ "$o" == *"END rc=0"* ]] && [ $((t1-t0)) -lt 20 ] && [ -s $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannpath QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "cut 0.9 tools/release.sh after run-tests" true 2>&1); calls
+ok "#9217: no word of the label can read as a script in argv (#5467): /, .sh and run-tests are broken up" 'grep -qxE "heavy start cut 0.9 tools release sh after run tests --pid [0-9]+" $S/kosmos-calls'
+rm -f $S/kosmos-calls; mkdir -p $S/home
+o=$(cd /tmp && unset KOSMOS_RUN_MARKER_DIR QUEUED_HEAVY_ANNOUNCE; HOME=$S/home TMUX_PANE=%42 /bin/bash $QH "real markers" true 2>&1); calls
+ok "#9217: with the real markers (unset) and nothing else said, a run announces: the fleet's default" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start real markers --pid [0-9]+$" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && unset KOSMOS_RUN_MARKER_DIR; HOME=$S/home TMUX_PANE=%42 QUEUED_HEAVY_ANNOUNCE=0 /bin/bash $QH "opted out" true 2>&1); sleep 3
+ok "#9217: with the real markers, QUEUED_HEAVY_ANNOUNCE=0 still asks nothing" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannnobody QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE= KOSMOS_AGENT_TOKEN= /bin/bash $QH "nobody" true 2>&1); sleep 3
+ok "#9217: with no agent token and no pane, nothing is asked, and the line says why" '[[ "$o" == *"nothing here names the agent"* && "$o" == *"END rc=0"* ]] && [ ! -e $S/kosmos-calls ]'
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/manndash QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH " -x" true 2>&1); sleep 3
+ok "#9217: a name that starts with - (after its spaces) is not sent, and the line says why" '[[ "$o" == *"a name starting with - cannot be a label"* ]] && [ ! -e $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+cap_hold $S/mannbeside "queued run (not a cut): fake heavy"
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannbeside QUEUED_HEAVY_CAP_S=2 QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "beside job" true 2>&1); calls
+ok "#9217: a beside run (past the cap) announces too" '[[ "$o" == *"RUNNING BESIDE"* ]] && grep -qE "^heavy start beside job --pid [0-9]+$" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+
+# kosmos#9246: a caller that names the real marker folder itself is on the real markers, so it announces (trailing
+# slash and a symlink to it alike); control characters in the name become spaces, so the board does not refuse it.
+mkdir -p $S/home/.cache/kosmos-run-markers; ln -sfn $S/home/.cache/kosmos-run-markers $S/markers-link
+o=$(cd /tmp && unset QUEUED_HEAVY_ANNOUNCE; HOME=$S/home KOSMOS_RUN_MARKER_DIR=$S/home/.cache/kosmos-run-markers/ TMUX_PANE=%42 /bin/bash $QH "named real" true 2>&1); calls
+ok "#9246: the real marker folder named explicitly (with a trailing slash) announces, as unset does" '[[ "$o" == *"END rc=0"* && "$o" == *"asked the board"* ]] && grep -qE "^heavy start named real --pid [0-9]+$" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && unset QUEUED_HEAVY_ANNOUNCE; HOME=$S/home KOSMOS_RUN_MARKER_DIR=$S/markers-link TMUX_PANE=%42 /bin/bash $QH "linked real" true 2>&1); calls
+ok "#9246: a symlink to the real marker folder announces too" '[[ "$o" == *"asked the board"* ]] && grep -qE "^heavy start linked real --pid [0-9]+$" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+# Round 7: the negative, where the real folder exists (so both physical paths resolve): another folder named under the
+# same HOME stays quiet, whatever this computer's own ~/.cache holds.
+o=$(cd /tmp && unset QUEUED_HEAVY_ANNOUNCE; HOME=$S/home KOSMOS_RUN_MARKER_DIR=$S/mannother TMUX_PANE=%42 /bin/bash $QH "other folder" true 2>&1); sleep 3
+ok "#9246: with the real folder present, another folder named explicitly still asks nothing and says nothing" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+# Round 8: end to end, a non-ASCII space reaches the leading-dash check as a space (under a C locale, where bash's
+# [[:space:]] would not see an NBSP), so the name is not sent and the line says why.
+o=$(cd /tmp && LC_ALL=C KOSMOS_RUN_MARKER_DIR=$S/mannnbsp QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$(printf '\302\240-x')" true 2>&1); sleep 3
+ok "#9246: under a C locale, a name of an NBSP then -x is not sent, and the line says why" '[[ "$o" == *"a name starting with - cannot be a label"* ]] && [ ! -e $S/kosmos-calls ]'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mannctl QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$(printf 'ctl\tjob\nx\033y')" true 2>&1); calls
+ok "#9246: a tab, a newline and an escape in the name are sent as spaces, on one line" '[ "$(wc -l < $S/kosmos-calls | tr -d " ")" = 1 ] && grep -qxE "heavy start ctl job x y --pid [0-9]+" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+o=$(cd /tmp && LC_ALL=C KOSMOS_RUN_MARKER_DIR=$S/mannsep QUEUED_HEAVY_ANNOUNCE=1 TMUX_PANE=%42 /bin/bash $QH "$(printf 'sep\342\200\250rlo\342\200\256c1\302\205end')" true 2>&1); calls
+ok "#9246: under a C locale, a line separator, a direction mark and a C1 control are sent as spaces too" 'grep -qxE "heavy start sep rlo c1 end --pid [0-9]+" $S/kosmos-calls'
+rm -f $S/kosmos-calls
+# kosmos#9246 round 2: every BMP character the board's own normalizeLabel refuses inside a label, or reads as a space,
+# comes out of queued-heavy's _qh_board_text as exactly a space, in a C locale and in this computer's UTF-8 one. The list
+# is the board's, not a copy of the script's, so a character missing from the script reds here. (Round 3: the function
+# is read from the real script, not the shim; node is the real one; and LC_ALL is exported in the subshell, as bash 3.2
+# ignores a temporary LC_ALL on a function call. A UTF-8 locale is where [[:cntrl:]] already catches most of the list,
+# so the C pass is the one that pins it.)
+sed -n '/^_qh_board_text() {$/,/^}$/p' "$REAL_QH" > $S/boardtext.sh
+btutf=$(locale -a 2>/dev/null | grep -ixE 'en_US\.utf-?8' | head -n 1)
+[ -n "$btutf" ] || btutf=$(locale -a 2>/dev/null | grep -iE '\.utf-?8$' | head -n 1)
+"$REAL_NODE" - "$ROOT/engine/heavyjobs.js" > $S/bt-chars <<'JS'
+const hj = require(process.argv[2]);
+for (let cp = 0x01; cp <= 0xffff; cp++) {   // NUL cannot be in a bash string; round 6: the ASCII controls and DEL too
+  if (cp >= 0xd800 && cp <= 0xdfff) continue;
+  const c = String.fromCodePoint(cp);
+  let kind = null;
+  try { hj.normalizeLabel('a' + c + 'b'); } catch { kind = 'refused'; }
+  if (!kind && /\s/.test(c)) kind = 'space';
+  if (kind) console.log(Buffer.from(c).toString('hex') + ' ' + kind);
+}
+JS
+for loc in C ${btutf:-}; do
+  ( export LC_ALL=$loc; . $S/boardtext.sh
+    while read -r hex kind; do
+      in=$(printf "a$(printf '%s' "$hex" | sed 's/../\\x&/g')b")
+      printf '%s %s %s\n' "$loc" "$kind" "$(_qh_board_text "$in" | od -An -tx1 | tr -d ' \n')"
+    done < $S/bt-chars )
+done > $S/bt-out
+btbad=$("$REAL_NODE" - "$ROOT/engine/heavyjobs.js" "$S/bt-out" "$(wc -l < $S/bt-chars | tr -d ' ')" "C ${btutf:-}" <<'JS'
+const hj = require(process.argv[2]);
+const rows = require('fs').readFileSync(process.argv[3], 'utf8').split('\n').filter(Boolean);
+const want = Number(process.argv[4]), locs = process.argv[5].trim().split(/\s+/);
+let bad = 0;
+for (const loc of locs) if (rows.filter((r) => r.startsWith(loc + ' ')).length !== want) { bad++; console.error('BAD board text: ' + loc + ' has the wrong number of rows'); }
+for (const r of rows) {
+  const [loc, kind, hex] = r.split(' ');
+  const out = Buffer.from(hex || '', 'hex').toString('utf8');
+  let ok = out === 'a b';
+  try { hj.normalizeLabel(out); } catch { ok = false; }
+  if (!ok) { bad++; if (bad <= 5) console.error('BAD board text: ' + loc + ' ' + kind + ' ' + hex); }
+}
+console.log(rows.length + ' ' + bad);
+JS
+)
+# A computer with no UTF-8 locale (a minimal Linux image) runs the C pass alone and says so: that pass is the one that
+# pins the list (round 4), and the node check above still holds each pass that ran to the full count of characters.
+btnote=" and $btutf"; [ -n "$btutf" ] || btnote=" (UTF-8 pass skipped: no UTF-8 locale on this computer)"
+ok "#9246: every character the board refuses or trims becomes a space, in C$btnote ($btbad: rows, bad)" '[ -s $S/boardtext.sh ] && [ "${btbad#* }" = 0 ] && [ "${btbad% *}" -ge 60 ]'
+
+EXPECTED=224   # seven #9246 arms (an NBSP before -x under a C locale is refused as a leading -, the real marker folder named with a trailing slash, a symlink to it, another folder under the same HOME stays quiet, control characters in a name, separators and marks under a C locale, every character the board refuses or trims); one #9217 shim control (unset markers under a HOME not this test's); fourteen #9217 announce arms (a main turn and its pid, off, unset under private markers, real markers on, real markers opted out, no agent named, a leading dash, a light run, a light suite run, a long name, a noisy failing kosmos, a slow board, a script path in the name, a beside run); three #9191 arms (kill_waiters, joiner_under, the #5923 call sites); two #9139 review-8 arms (an unrelated leaderless group, an EPERM holder); two #9139 review-7 arms (no spin at KOSMOS_WAIT_MAX_S=0, a reused slot pid); one #9139 review-6 arm (the next run waits for a SIGKILLed wrapper's command); three #9139 review-5 arms (one beside run at a time, no spin beside a cut, a dead slot), 74 arms seeded from #4911's dry harness, the shim control, the killed wrapper's temp files, three lib arms, six #5446 lib-fallback arms, three #5064 arms, three #5331 arms, two #5332 arms, twelve #5467 arms, thirty-seven #5923 lib-drift arms, twenty #9118 main-turn stop arms, thirteen #9118 withdraw arms, sixteen #9139 cap arms
 echo "queued-heavy-4977: $oks OK, $bads BAD (expected $EXPECTED OK)"
 [ "$bads" = 0 ] && [ "$oks" = "$EXPECTED" ] || { echo "FAIL  tools/test-queued-heavy-4977.sh"; exit 1; }
 echo "PASS  tools/test-queued-heavy-4977.sh"

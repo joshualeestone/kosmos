@@ -405,8 +405,8 @@ test('#3519 CONTROL: a non-claude provider hint on a CLAUDE.md folder is ignored
 });
 
 test('#1159: an adopted Codex agent gets the same first-run setup as a created one', { skip: skipOnWin32('it checks the answers to the trust and update prompts a Codex pane in tmux stops at; on Windows Codex runs headless turns under the supervisor, which show neither prompt') }, () => {
-  /* 🛑 Otherwise it meets a trust prompt and an update prompt that nothing will
-     answer, and the board reads both panes as `unknown` (#1315). */
+  /* 🛑 Otherwise it meets an update prompt that nothing will answer, and the board reads the pane as `unknown`
+     (#1315). Its trust prompt is answered by the supervisor's write into its private home (kosmos#9419, below). */
   const dir = agentFolder('scoutsetup', 'AGENTS.md', '# You are Scout Setup\n');
   discover.connect(dir);
   const v = codexState().version;
@@ -423,19 +423,25 @@ test('#1159: an adopted Codex agent gets the same first-run setup as a created o
      reading the assertion against what its message claims, before any mutation.
 
      ⇒ Anchored on the section header for THIS agent's worker directory, which
-     is the fact the message is about. */
+     is the fact the message is about.
+
+     kosmos#9419: and that header must now be ABSENT from the person's ~/.codex. On a Mac every Kosmos Codex agent
+     boots a private home (#4592) whose folder trust the supervisor writes at launch (pinned by
+     supervisor.codexhook-5812.test.js, "a codex launch installs the hook and its trust record in the private home"),
+     so an entry in the person's file never kept the agent off the trust prompt; it only added a line to their own
+     Codex setup. (This test is Mac-only: see its skip.) */
   const trusted = codexState().toml;
-  // #2129/#5: the trust key is the ON-DISK canonical spelling the runner looks up
-  // (canonicalOnDisk = realpathSync.native), not the raw workerDir -- the sandbox
-  // is under /var -> /private/var and codex canonicalizes its cwd, so the key is
-  // the resolved spelling or codex's lookup misses it.
   const folder = require('./trust').canonicalOnDisk(create.workerDir('scoutsetup'));
-  assert.ok(trusted.includes(`[projects."${folder}"]`),
-    `the adopted agent will stop at the trust prompt: no entry for ${folder}`);
-  /* THE CONTROL: a folder that was never adopted must NOT be trusted, or the
-     assertion above is satisfied by a file that trusts everything. */
-  assert.ok(!trusted.includes(`[projects."${create.workerDir('nevertrusted')}"]`),
-    'the trust file names a folder nothing adopted, so it cannot distinguish');
+  assert.ok(!trusted.includes(`[projects."${folder}"]`),
+    `kosmos#9419: adopting wrote this agent's trust into the person's own ~/.codex (${folder})`);
+  /* THE CONTROL that the read above can see an entry at all: the same file, read the same way, finds one written
+     there by hand (as an earlier Kosmos did), so an empty answer is not a blind instrument. */
+  const cfg = path.join(SANDBOX, 'home/.codex/config.toml');
+  const prior = fs.existsSync(cfg) ? fs.readFileSync(cfg) : null;
+  fs.appendFileSync(cfg, `[projects."${folder}"]\ntrust_level = "trusted"\n`);
+  try {
+    assert.ok(codexState().toml.includes(`[projects."${folder}"]`), 'CONTROL: the read cannot see an entry it should');
+  } finally { if (prior === null) fs.rmSync(cfg, { force: true }); else fs.writeFileSync(cfg, prior); }
 });
 
 test('#1159: a folder with NEITHER file is still refused', () => {

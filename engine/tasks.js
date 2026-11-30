@@ -592,6 +592,10 @@ function writeParts(projectId, n, fn, { dropBuilt = false } = {}) {
 const DROPPED_FOR_WORK = new WeakSet();
 const HELD_DROPPED = new WeakSet();
 const REPEAT_DROPPED = new WeakSet();
+/* kosmos#9178: whether this write dropped the task's built mark because of new work (a part added, given open, or put
+   back), so a route can owe the task's holders a re-read: their instruction block said built (#9176) and no longer
+   does. The same mark the history line is recorded from, carried on the returned task, never module state. */
+function droppedBuiltForWork(task) { return !!task && DROPPED_FOR_WORK.has(task); }
 function recordDroppedForWork(projectId, n, task) {
   if (task && DROPPED_FOR_WORK.has(task)) taskchat.record(projectId, Number(n), { kind: 'unbuilt', reason: 'new work' });
   if (task && HELD_DROPPED.has(task)) taskchat.record(projectId, Number(n), { kind: 'hold-cleared', via: 'close' });
@@ -2183,6 +2187,8 @@ function setRepeat(projectId, n, rule, opts = {}) {
     return { ...p, tasks: (p.tasks || []).map((x) => (x.number === changed.number ? changed : x)) };
   });
   if (droppedBuilt) taskchat.record(projectId, changed.number, { kind: 'unbuilt', reason: 'it repeats', ...(person ? { person: true } : {}) });
+  // kosmos#9176 review 6: `opts.out`, when given, learns whether this write dropped a built mark (setOnHold's `out` pattern).
+  if (opts.out && typeof opts.out === 'object') opts.out.droppedBuilt = droppedBuilt;
   if (didChange) {
     // Flat fields (review 1: taskchat keeps strings and numbers; an object was stored as "[object Object]").
     taskchat.record(projectId, changed.number, next
@@ -2806,17 +2812,43 @@ function projectPathOf(p, byId) {
    2026-10-11): built work in a paused project is finished and waiting for review, so it groups as built and prints
    [built] [project paused] (both CLIs), not [on hold]: a paused project whose work is done reads as waiting, not stuck. */
 const LIST_GROUPS = ['open', 'built', 'held', 'done'];
-function listGroup(t) {
+/* kosmos#9177: does `who` (as builtFor's) hold an open part of this task? */
+function holdsOpenPart(t, who) {
+  const match = typeof who === 'function' ? who : (n) => n === who;
+  return progressOf(t).parts.some((x) => x && typeof x.who === 'string' && !x.closedAt && match(x.who));
+}
+/* kosmos#9177: is a task built FOR this agent? One agent's mark covers that agent only (builtWho); the person's mark
+   (builtFreesAll) covers every agent on it. `who` is a name, matched exactly, or a function given each marked name.
+   The Assigner (hasOpenWork, busyHold, agentnudge) reads exactly this. An agent's own list reads builtForReader below,
+   which adds one case the Assigner also counts as not busy: no open part of its own. */
+function builtFor(t, who) {
+  if (!t || !t.builtAt) return false;
+  if (t.builtFreesAll === true) return true;
+  const match = typeof who === 'function' ? who : (n) => n === who;
+  return Array.isArray(t.builtWho) && t.builtWho.some((n) => typeof n === 'string' && match(n));
+}
+/* kosmos#9177: on one agent's own list, does a task's mark (it has one: a non-empty builtAt string, the test the rest of
+   the list uses, #8577) cover that agent? Yes when builtFor says so, or when the agent holds no open part (every part
+   of its own closed: hasOpenWork's reading). false for a task with no mark. */
+function builtForReader(t, who) {
+  if (!t || typeof t.builtAt !== 'string' || !t.builtAt) return false;
+  return builtFor(t, who) || !holdsOpenPart(t, who);
+}
+/* `who` (kosmos#9177): reading for one agent, a marked task is built only when builtForReader says so; otherwise
+   another holder's mark leaves it in its other group (open, or held when its project is paused). Without `who`, any
+   mark is built. */
+function listGroup(t, who = null) {
   if (!t) return 'open';
   if (t.isClosed === true || progressOf(t).closed) return 'done';
   if (isOnHold(t)) return 'held';
-  if (typeof t.builtAt === 'string' && t.builtAt) return 'built';
+  if (typeof t.builtAt === 'string' && t.builtAt && (who == null || builtForReader(t, who))) return 'built';
   if (t.projectPaused === true) return 'held';
   return 'open';
 }
-/* Rows in group order (stable within a group); `only` keeps one group. An unknown `only` is the caller's to refuse. */
-function inListOrder(rows, only = null) {
-  const rank = (t) => LIST_GROUPS.indexOf(listGroup(t));
+/* Rows in group order (stable within a group); `only` keeps one group. An unknown `only` is the caller's to refuse.
+   `who`: as listGroup's. */
+function inListOrder(rows, only = null, who = null) {
+  const rank = (t) => LIST_GROUPS.indexOf(listGroup(t, who));
   return (rows || [])
     .map((t, i) => ({ t, i, g: rank(t) }))
     .filter((x) => !only || LIST_GROUPS[x.g] === only)
@@ -3456,8 +3488,8 @@ function nearOpen(p, made, { windowMs = NEAR_TASK_WINDOW_MS } = {}) {
   return out.slice(0, 3);
 }
 
-module.exports = { WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
+module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8934 */, WAITING_NONE, ranOnRecord /* kosmos#8736 */, HOLD_TOLD_FIELDS, whoIsLeft, runBefore, create, setText /* kosmos#8664 */, close, reopen, REOPEN_WHY_MAX, byNumber, columnTasks, allTasks, claimFor, claimPatterns, taskProblem,
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
-  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, inListOrder, closedAtOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
+  setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
   SENTENCE_MAX, DETAIL_MAX, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };

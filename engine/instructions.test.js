@@ -1,5 +1,6 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+const NO_SYMLINK = require('../test-support/skip-on-win32').skipOnWin32('it makes a symlink, which needs elevation or Developer Mode on Windows');   // kosmos#8378
 
 /**
  * Tests for the instruction file.
@@ -22,6 +23,45 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
+const NO_POSIX_MODES = skipOnWin32('it checks POSIX file modes, which Windows does not keep');   // kosmos#8378
+const NO_FIFO = skipOnWin32('it makes a fifo with mkfifo, and Windows has no fifos (Git Bash\'s mkfifo is an emulation Node does not see as one)');   // kosmos#8378
+/* kosmos#9269: two arms take read access away with chmod 0o000 (a file, then a folder), which Windows does not enforce
+   (it only marks them read-only). There the same EACCES is forced through the fs calls workerfile reads with instead, for
+   those paths only, everything else untouched. KOSMOS_TEST_CHMOD_STUB=1 runs the stub arm on a Mac or Linux. */
+const CHMOD_VIA_STUB = process.platform === 'win32' || process.env.KOSMOS_TEST_CHMOD_STUB === '1';
+const eaccesAt = (syscall, p) => Object.assign(new Error(`EACCES: permission denied, ${syscall} '${p}'`), { code: 'EACCES', syscall, path: p });
+/* Wraps each named fs function so it throws EACCES when `denied(path, name)` says so; returns the restore. */
+function denyFs(names, denied) {
+  const real = {};
+  for (const [name, syscall] of names) {
+    real[name] = fs[name];
+    const wrapped = function (p, ...rest) {
+      if (typeof p === 'string' && denied(path.resolve(p), name)) {
+        if (name === 'existsSync') return false;
+        throw eaccesAt(syscall, p);
+      }
+      return real[name].call(this, p, ...rest);
+    };
+    if (real[name].native) wrapped.native = real[name].native;
+    fs[name] = wrapped;
+  }
+  return () => { for (const name of Object.keys(real)) fs[name] = real[name]; };
+}
+/* chmod 0o000 on a FILE: opening it (to read) fails; its own lstat and stat do not. */
+function denyFileRead(file) {
+  const f = path.resolve(file);
+  return denyFs([['openSync', 'open'], ['readFileSync', 'open']], (p) => p === f);
+}
+/* chmod 0o000 on a FOLDER: it cannot be listed or opened, and nothing inside it can be reached at all. Its own lstat and
+   stat still work (they ask its parent). */
+function denyFolder(dir) {
+  const d = path.resolve(dir);
+  const inside = (p) => p.startsWith(d + path.sep);
+  return denyFs([['lstatSync', 'lstat'], ['statSync', 'stat'], ['realpathSync', 'lstat'], ['existsSync', 'access'],
+    ['openSync', 'open'], ['readFileSync', 'open'], ['readdirSync', 'scandir']],
+  (p, name) => inside(p) || (p === d && (name === 'openSync' || name === 'readdirSync' || name === 'readFileSync')));
+}
 
 // Relocate the workers root BEFORE requiring the module, so nothing here can
 // touch a real agent's instructions. instructions.js reads it at load.
@@ -37,6 +77,7 @@ process.env.AGENT_WORKFORCE_WORKERS = ROOT;
 // the real app data.
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-home-'));
 process.env.HOME = HOME;
+process.env.USERPROFILE = HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 const REGISTRY = path.join(HOME, '.claude', 'agent-registry');
 const PROJECTS = path.join(HOME, '.claude', 'projects', 'p');
 fs.mkdirSync(REGISTRY, { recursive: true });
@@ -223,7 +264,7 @@ test('the version being replaced is kept beside the file', () => {
     'the replaced version was not kept');
 });
 
-test('a planted backup symlink cannot redirect the write out of the root', (t) => {
+test('a planted backup symlink cannot redirect the write out of the root', { skip: NO_SYMLINK }, (t) => {
   // ⚠️ The FOURTH symlink route into the workers directory, opened by the
   // safety net itself. `CLAUDE.md.previous` is not a path any containment guard
   // looks at, and the backup was written with the default flag, which follows a
@@ -254,7 +295,7 @@ test('a planted backup symlink cannot redirect the write out of the root', (t) =
   }
 });
 
-test('#1777: with no O_NOFOLLOW (win32), the backup still refuses a planted symlink', (t) => {
+test('#1777: with no O_NOFOLLOW (win32), the backup still refuses a planted symlink', { skip: NO_SYMLINK }, (t) => {
   // The arm above passes on macOS whether or not the hand check exists, because the
   // KERNEL refuses via O_NOFOLLOW first. On win32 that flag is undefined and OR-ing it
   // in does nothing, so there the lstat hand check is the whole defence, and a Mac can
@@ -286,7 +327,7 @@ test('#1777: with no O_NOFOLLOW (win32), the backup still refuses a planted syml
   }
 });
 
-test('a fifo at the backup path cannot wedge the save', (t) => {
+test('a fifo at the backup path cannot wedge the save', { skip: NO_FIFO }, (t) => {
   // ⚠️ `O_NOFOLLOW` closed the symlink route at this path and left the fifo
   // one open. Opening a fifo for WRITING blocks until a reader appears, so a
   // Save never returned and took every route on the single-threaded server
@@ -353,7 +394,7 @@ test('a HARD link at the backup path cannot redirect the write out of the root',
   }
 });
 
-test('a fifo with a live reader at the backup path is refused, not written into', (t) => {
+test('a fifo with a live reader at the backup path is refused, not written into', { skip: NO_FIFO }, (t) => {
   // The case `O_NONBLOCK` does not cover on its own: it only turns a READERLESS
   // fifo into ENXIO, so with a reader holding it open the open succeeds.
   //
@@ -409,7 +450,7 @@ test('a directory at the backup path is not reported as a kept version', () => {
   assert.equal(got.hasPrevious, false, 'a directory was reported as a kept version');
 });
 
-test('the kept version carries the live file permissions, not the ones it was created with', () => {
+test('the kept version carries the live file permissions, not the ones it was created with', { skip: NO_POSIX_MODES }, () => {
   // The `mode` argument to writeFileSync only applies when the file is CREATED,
   // so an existing backup kept whatever mode it was first made with: a file the
   // operator later locked to 0600 left its previous contents at 0644.
@@ -580,21 +621,23 @@ test('a file that exists but cannot be opened is never silently replaced', (t) =
   // real agent's instructions. Reproduced before the fix: read().exists false,
   // write() succeeded, file replaced.
   const file = makeAgent('unreadable', 'INSTRUCTIONS THAT MUST SURVIVE A REFUSED SAVE');
-  fs.chmodSync(file, 0o000);
+  // kosmos#9269: on Windows the open itself is made to fail with EACCES, as mode 000 makes it fail here.
+  let unblock = CHMOD_VIA_STUB ? denyFileRead(file) : (fs.chmodSync(file, 0o000), null);
+  const restore = () => { if (unblock) { unblock(); unblock = null; } else fs.chmodSync(file, 0o644); };
   try {
-    if (instructions.read('unreadable').exists) {
+    if (!CHMOD_VIA_STUB && instructions.read('unreadable').exists) {   // the stub cannot be bypassed by root, so a read that worked there is a failure
       t.skip('running as root, so an unreadable file is still readable');
       return;
     }
     assert.throws(() => instructions.write('unreadable', REAL), /cannot safely replace/);
-    fs.chmodSync(file, 0o644);
+    restore();
     assert.equal(fs.readFileSync(file, 'utf8'), 'INSTRUCTIONS THAT MUST SURVIVE A REFUSED SAVE');
   } finally {
-    try { fs.chmodSync(file, 0o644); } catch { /* already restored */ }
+    try { restore(); } catch { /* already restored */ }
   }
 });
 
-test('the original file permissions survive a save', () => {
+test('the original file permissions survive a save', { skip: NO_POSIX_MODES }, () => {
   // A fresh temp file is created at 0666 minus the umask and the rename carries
   // that mode onto the target, so a file deliberately locked to 0600 came out
   // 0644 after one save. Widening the permissions of the most sensitive file
@@ -737,7 +780,7 @@ test('a write with no expected version still works, for scripts and first saves'
   assert.match(fs.readFileSync(path.join(ROOT, 'noexpecttest', 'CLAUDE.md'), 'utf8'), /without claiming/);
 });
 
-test('a planted temp file cannot redirect the write out of the root', (t) => {
+test('a planted temp file cannot redirect the write out of the root', { skip: NO_SYMLINK }, (t) => {
   // The third symlink route, and the one that bypasses every other guard
   // because it is not the path any of them look at. The temp name is
   // predictable (`CLAUDE.md.<pid>.tmp`), and the default write flag follows a
@@ -769,7 +812,7 @@ test('a planted temp file cannot redirect the write out of the root', (t) => {
   }
 });
 
-test('staleness refuses a symlinked file rather than reporting its mtime', (t) => {
+test('staleness refuses a symlinked file rather than reporting its mtime', { skip: NO_SYMLINK }, (t) => {
   // `staleness` is what the CARD renders, and it used to `stat` where `read`
   // used `lstat`. The card showed a confident "running on older instructions"
   // derived from a file outside the workers root, and disclosed that file's
@@ -806,7 +849,7 @@ test('staleness refuses a symlinked file rather than reporting its mtime', (t) =
   }
 });
 
-test('a symlinked worker directory is not READ through either', (t) => {
+test('a symlinked worker directory is not READ through either', { skip: NO_SYMLINK }, (t) => {
   // ⚠️ The write side of this was guarded and tested; the read side was not,
   // and nothing noticed because the test below is named for the directory and
   // only ever asserted on `write`. Measured before the fix: `read` returned
@@ -843,7 +886,7 @@ test('a symlinked worker directory is not READ through either', (t) => {
   }
 });
 
-test('a symlinked worker directory cannot land a write outside the root', (t) => {
+test('a symlinked worker directory cannot land a write outside the root', { skip: NO_SYMLINK }, (t) => {
   // The containment assertion in fileFor only ever sees the NAME, never where
   // it points, so if the directory check follows links the write lands wherever
   // the link goes. `lstat`, not `stat`.
@@ -871,7 +914,7 @@ test('a symlinked worker directory cannot land a write outside the root', (t) =>
   }
 });
 
-test('a symlinked instruction file cannot be overwritten through the link', (t) => {
+test('a symlinked instruction file cannot be overwritten through the link', { skip: NO_SYMLINK }, (t) => {
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-wlink-'));
   const target = path.join(outside, 'target.md');
   fs.writeFileSync(target, 'THE FILE THE LINK POINTS AT');
@@ -898,7 +941,7 @@ test('a symlinked instruction file cannot be overwritten through the link', (t) 
   }
 });
 
-test('a symlinked instruction file is not followed out of the workers root', (t) => {
+test('a symlinked instruction file is not followed out of the workers root', { skip: NO_SYMLINK }, (t) => {
   // lstat rather than stat, so a link is seen as a link.
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-link-'));
   const target = path.join(outside, 'target.md');
@@ -1156,7 +1199,7 @@ test('a staleness answer for such a name is a real verdict, not unknown', () => 
   assert.ok(got.startedAt, 'a real verdict must say when the session started');
 });
 
-test('every reader of the workers directory refuses the same files', (t) => {
+test('every reader of the workers directory refuses the same files', { skip: NO_SYMLINK }, (t) => {
   // ⚠️ The sixth instance of one defect, and the reason `engine/workerfile.js`
   // exists. `readIdentity` was given the DIRECTORY check and still had no FILE
   // check, so it followed a symlinked CLAUDE.md and served a name parsed out of
@@ -1191,7 +1234,7 @@ test('every reader of the workers directory refuses the same files', (t) => {
   }
 });
 
-test('a non-regular instruction file cannot wedge the board', (t) => {
+test('a non-regular instruction file cannot wedge the board', { skip: NO_FIFO }, (t) => {
   // ⚠️ A fifo makes `readFileSync` block forever inside a synchronous request
   // handler. `readIdentity` had no is-a-file check, so `snapshot()` never
   // returned, and because `knownAgent` also calls `snapshot()`, EVERY route on
@@ -1252,7 +1295,7 @@ test('a non-regular instruction file cannot wedge the board', (t) => {
   }
 });
 
-test('the status engine does not read an identity through a linked worker folder', (t) => {
+test('the status engine does not read an identity through a linked worker folder', { skip: NO_SYMLINK }, (t) => {
   // ⚠️ The FOURTH reader of the workers root, and the last one to be closed.
   // `instructions.js` refuses a linked worker folder on all three of its paths;
   // `readIdentity` did not, so the board rendered a name and role parsed from a
@@ -1317,10 +1360,11 @@ test('a file we cannot get at is not reported as a file that is not there', (t) 
   const dir = path.join(ROOT, 'lockedagent');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'REAL INSTRUCTIONS INSIDE AN UNSEARCHABLE FOLDER');
-  fs.chmodSync(dir, 0o000);
+  // kosmos#9269: on Windows everything inside the folder is made to fail with EACCES, as mode 000 makes it fail here.
+  const unblock = CHMOD_VIA_STUB ? denyFolder(dir) : (fs.chmodSync(dir, 0o000), null);
   try {
     const got = instructions.read('lockedagent');
-    if (got.editable && got.exists) {
+    if (!CHMOD_VIA_STUB && got.editable && got.exists) {   // the stub cannot be bypassed by root, so a read that worked there is a failure
       t.skip('running as root, so an unsearchable directory is still readable');
       return;
     }
@@ -1329,11 +1373,11 @@ test('a file we cannot get at is not reported as a file that is not there', (t) 
     assert.doesNotMatch(got.because, /no instruction file/,
       'claimed there is no file when it simply could not look');
   } finally {
-    fs.chmodSync(dir, 0o755);
+    if (unblock) unblock(); else fs.chmodSync(dir, 0o755);
   }
 });
 
-test('a symlinked INTERMEDIATE component cannot lead the read out of the root', (t) => {
+test('a symlinked INTERMEDIATE component cannot lead the read out of the root', { skip: NO_SYMLINK }, (t) => {
   // ⚠️ The escape a string-prefix containment check believes.
   //
   // `path.resolve(file).startsWith(root)` is satisfied by any path that LOOKS
@@ -1616,7 +1660,7 @@ test('#4406: readPrevious answers the text a write kept, and nothing when none w
   assert.equal(instructions.read(name).text, '# Second\n\nReplaced with a longer set of words.\n', 'reading it writes nothing');
 });
 
-test('#4406: readPrevious refuses a .previous that is a symlink, as read refuses the file itself', () => {
+test('#4406: readPrevious refuses a .previous that is a symlink, as read refuses the file itself', { skip: NO_SYMLINK }, () => {
   const name = 'prev4406b';
   const dir = path.join(ROOT, name);
   fs.mkdirSync(dir, { recursive: true });

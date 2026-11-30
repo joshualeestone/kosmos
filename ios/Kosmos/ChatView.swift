@@ -16,6 +16,8 @@ struct ChatView: View {
     // kosmos#7034 reviews 1-2: the width the chat is laid out in, measured (it already leaves out a landscape notch's
     // margins, and it changes only once a rotation has happened), for the header title's cap.
     @State private var contentWidth: CGFloat = UIScreen.main.bounds.width
+    @TwoPanes private var twoPanes   // kosmos#9002
+    private var bubbleWidth: CGFloat { twoPanes ? contentWidth : UIScreen.main.bounds.width }
     // kosmos#8246: the failed sends already seen here, so only a send that fails while the chat is open buzzes.
     @State private var failedSeen: Set<String> = []
     @State private var failedSeenFor = ""   // the agent `failedSeen` was read for: another agent's set never counts as new
@@ -81,6 +83,8 @@ struct ChatView: View {
     @State private var uikitNewest = 0
     // kosmos#7645: a keyboard put-back let the anchor go; true until a row is named again (keepAnchor keeps a page meanwhile).
     @State private var anchorLetGo = false
+    // kosmos#9212: the open asks for the id anchor on "end" once the end marker has appeared (why: ChatView.sampleAnchorAtOpen's note).
+    @State private var anchorOnEndAppear = false
     // kosmos#7645: where each drawn row is on the screen (iOS 26 and later), for the keyboard hold.
     @State private var rowTops = RowTops()
     // kosmos#7609 review 2: the moves the chat makes on purpose (to the newest message: a send, New messages, an arrival),
@@ -340,8 +344,9 @@ struct ChatView: View {
         .ignoresSafeArea(.keyboard, edges: trayOpen ? .bottom : [])
         .background(Palette.chatGround.ignoresSafeArea())
         // Mona Lisa's review: the tab bar would stack under the composer and take about 170pt, so it hides here.
-        .toolbar(.hidden, for: .tabBar)
+        .hidesTabBarInOneColumn()
         .messageActionsHost()   // kosmos#7419: the one long-press sheet of this chat
+        .environment(\.paneWidth, bubbleWidth)   // kosmos#9002: in two panes, the pane this chat is in; on a phone the screen, as always
         .background(GeometryReader { g in
             Color.clear.onAppear { contentWidth = g.size.width }.onChange(of: g.size.width) { contentWidth = $0 }
         })
@@ -546,7 +551,7 @@ struct ChatView: View {
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's conversation starts clean
             epoch = now
             endSeen = false   // kosmos#7265 review 3: a rebuilt thread has not shown its end yet
-            positionId = nil; anchorLetGo = false; rowTops.reset(); personScrolling = false; endVisible = true; rebuildHiding = false; rebuilds = []   // kosmos#7265 review: a fresh chat's anchor
+            positionId = nil; anchorLetGo = false; anchorOnEndAppear = false; rowTops.reset(); personScrolling = false; endVisible = true; rebuildHiding = false; rebuilds = []   // kosmos#7265 review: a fresh chat's anchor
             eagerFrom = nil   // kosmos#7265: the next conversation picks its own eager start
             thread = nil
             fullRead = false; threadTag = nil   // kosmos#7810
@@ -833,6 +838,7 @@ struct ChatView: View {
                             .onAppear {
                                 guard drawnEpoch == listEpoch else { return }
                                 Self.trace("end appear (atBottom was \(atBottom), endSeen was \(endSeen))")
+                                if anchorOnEndAppear { anchorOnEndAppear = false; if positionId != "end", !personScrolling, !scrollBox.underFinger, !searchMode { positionId = "end" } }   // kosmos#9212
                                 endVisible = true
                                 rebuildHiding = false
                                 atBottom = true; unseenNew = false; endSeen = true
@@ -902,7 +908,7 @@ struct ChatView: View {
                 // kosmos#9089 (measured 11-26: counting every rest silenced the open's looks, the list's own settling rests
                 // too): only a scroll in the person's phases (PersonScroll sets personScrolling for interacting,
                 // decelerating and tracking, never for animating) counts as their move.
-                .onChange(of: personScrolling) { now in if now { personMoves &+= 1 } }
+                .onChange(of: personScrolling) { now in if now { personMoves &+= 1; anchorOnEndAppear = false } }   // kosmos#9212: their scroll, not the open, names the anchor from here
                 .modifier(PersonScroll(scrolling: $personScrolling) {
                     // Their scroll has come to rest: they are at the newest message exactly when the end shows.
                     atBottom = endVisible
@@ -963,7 +969,13 @@ struct ChatView: View {
                     // kosmos#7265: the eager stack starts at this row for as long as the chat stays open.
                     let firstEager = Board.eagerStart(items, from: nil, eager: Self.eagerTail)
                     if eagerFrom == nil, firstEager < items.count { eagerFrom = items[firstEager].id }
-                    goNewest(proxy)
+                    // kosmos#9212: to the end by a scroll, the anchor named only once the end has appeared (sampleAnchorAtOpen's note).
+                    // A chat short enough that its end appeared before this ran is anchored at once: its rows are already drawn.
+                    if Self.idAnchor, !Self.sampleAnchorAtOpen {
+                        appMoves &+= 1; proxy.scrollTo("end", anchor: .bottom)
+                        if endSeen { positionId = "end" } else { anchorOnEndAppear = true }
+                    }
+                    else { goNewest(proxy) }
                     landOnNewest(proxy)   // kosmos#9089
                     #if DEBUG
                     // Screenshots and checks only: KOSMOS_SAMPLE_SCROLLTOP=1 scrolls to the top 3 s after opening, as a
@@ -1169,7 +1181,7 @@ struct ChatView: View {
                     if walking { personMoves &+= 1 }   // kosmos#9089
                     // A scroll by code leaves the id anchor naming "end", and SwiftUI puts the list back there on its next
                     // update (measured: from 5166 to 28435 on the poll); a finger's scroll moves the anchor, so let it go.
-                    if personScrolling { atBottom = false; positionId = nil; anchorLetGo = true; rowTops.walkTaken = true }
+                    if personScrolling { atBottom = false; positionId = nil; anchorLetGo = true; anchorOnEndAppear = false; rowTops.walkTaken = true }
                 }
                 #endif
             }
@@ -1249,6 +1261,9 @@ struct ChatView: View {
     private func goNewest(_ proxy: ScrollViewProxy, animated: Bool = false) {
         appMoves &+= 1
         if Self.idAnchor {
+            // kosmos#9212: while the open waits for the end to appear, an arrival or a read goes there by a scroll too; the end's
+            // appearance names the anchor.
+            if anchorOnEndAppear { proxy.scrollTo("end", anchor: .bottom); return }
             // Through nil so a repeat is seen; put back only if nothing (the person's own scroll) moved it meanwhile.
             if positionId == "end" { positionId = nil; DispatchQueue.main.async { if positionId == nil { positionId = "end" } } } else { positionId = "end" }
             return
@@ -1280,10 +1295,25 @@ struct ChatView: View {
                       !onScreen.isEmpty, !personScrolling, !scrollBox.underFinger else { return }
                 Self.trace("open landed short of the end: to the newest again")   // no value: the record admits only listed ones (#7420)
                 appMoves &+= 1
-                proxy.scrollTo("end", anchor: .bottom); positionId = "end"
+                proxy.scrollTo("end", anchor: .bottom)
+                // kosmos#9212: the anchor is named when the end appears, never while its rows are estimates (sampleAnchorAtOpen's note).
+                if Self.sampleAnchorAtOpen { positionId = "end" } else if positionId != "end" { anchorOnEndAppear = true }
             }
         }
     }
+
+    // kosmos#9212 (measured 11-27, iOS 26.5 simulator): re-opening a chat of tall replies could freeze the app for good, about
+    // one run of 10 re-opens in two (build 73 too, so older than #9089). The anchor was named "end" in the update that first
+    // built the list, whose rows (all loaded on a re-open) still had estimated heights, and SwiftUI's lazy placement never
+    // finished (main thread busy in LazySubviewPlacements; no view body ran again). Naming it a main-loop turn later froze 3 of
+    // 3. So the open goes to the end by a one-off scroll, which places no anchor, and names the anchor when the end marker
+    // appears, its rows measured: 0 of 8 runs froze (80 re-opens). The open's looks (landOnNewest) ask the same way.
+    // KOSMOS_SAMPLE_ANCHORATOPEN=1 (Debug): as before, the control.
+    #if DEBUG
+    static let sampleAnchorAtOpen = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ANCHORATOPEN"] == "1"
+    #else
+    static let sampleAnchorAtOpen = false
+    #endif
 
     // Where the eager newest rows begin: none with the id anchor (iOS 17+), all with the debug EAGERALL switch.
     private func eagerStartIndex(_ items: [Board.ChatItem]) -> Int {
@@ -1613,7 +1643,7 @@ struct ChatView: View {
             // rows it had only estimated and stayed empty. Asked again after its first layout, unless the person has started
             // scrolling or another chat opened. Nothing of the new list is drawn yet: no row counted, the end not shown (so a
             // new list that also stays empty is checked again), and no earlier page asked for by its top (settledAtEnd).
-            anchorLetGo = false; rowTops.reset(); endSeen = false; endVisible = false; topVisible = false; onScreen = []; settledAtEnd = false
+            anchorLetGo = false; anchorOnEndAppear = false; rowTops.reset(); endSeen = false; endVisible = false; topVisible = false; onScreen = []; settledAtEnd = false
             earlierLanding = false; topDuringHold = nil; earlierLandings += 1   // kosmos#8221 slice 16: the rebuilt list has not drawn a landing
             positionId = nil
             // TestFlight 37 review 1: the new list is sent to its newest, so the reader is at the newest from here; a rebuilt
@@ -1931,7 +1961,7 @@ struct ChatView: View {
             } else if row.who == .kosmos {
                 Text(row.text).font(.footnote).foregroundColor(Palette.secondary)
                     .multilineTextAlignment(.center)
-                    .frame(maxWidth: UIScreen.main.bounds.width * 0.85)
+                    .frame(maxWidth: bubbleWidth * 0.85)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
             } else {
@@ -3092,6 +3122,7 @@ struct LinkPreviewCard: View {
 }
 
 struct ChatBubble: View {
+    @Environment(\.paneWidth) var paneWidth   // kosmos#9002
     let row: Board.ChatRow
     let firstOfRun: Bool
     let lastOfRun: Bool
@@ -3122,7 +3153,7 @@ struct ChatBubble: View {
                 // kosmos#7419: the sheet (quick reactions, More, Reply, Copy text) in place of the menu.
                 .messageActions(mine: Set(row.reactions.filter(\.mine).map(\.emoji)), react: react, reply: reply, text: row.text, delete: delete)
             if let preview = row.preview {
-                LinkPreviewCard(preview: preview, image: previewImage, width: UIScreen.main.bounds.width * widthShare)
+                LinkPreviewCard(preview: preview, image: previewImage, width: paneWidth * widthShare)
                     .padding(.top, 2)   // clear of the bubble's tail
             }
             if !row.reactions.isEmpty { ReactionPills(pills: row.reactions, toggle: react, trailing: mine) }
@@ -3358,6 +3389,7 @@ struct NotSentLine: View {
 
 // The bubble itself: body text in the board's bubble colours, 18pt corners, a small tail on the last of a run.
 struct BubbleText: View {
+    @Environment(\.paneWidth) var paneWidth   // kosmos#9002
     let text: String
     let mine: Bool
     let tail: Bool
@@ -3381,7 +3413,7 @@ struct BubbleText: View {
                 .foregroundColor(mine ? Palette.personBubble : Palette.agentBubble)
             )
             .overlay(PressedBubbleMark())   // kosmos#7419 build 11: the bubble itself, before its width frame
-            .frame(maxWidth: UIScreen.main.bounds.width * widthShare, alignment: mine ? .trailing : .leading)
+            .frame(maxWidth: paneWidth * widthShare, alignment: mine ? .trailing : .leading)
             .fixedSize(horizontal: false, vertical: true)
     }
 

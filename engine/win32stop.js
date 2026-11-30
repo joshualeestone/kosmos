@@ -47,6 +47,10 @@
  * failure. That is the SAFE direction (we under-claim), it needs a pid to be
  * recycled inside a few milliseconds, and the Mac carries the same class of race
  * with a session name. It is not worth a second mechanism.
+ *
+ * ⚠️ REUSE BEFORE THE KILL IS THE OTHER DIRECTION, AND IT IS NOT SAFE (kosmos#7451): the pid comes from the list of
+ * running agents, which can be stale mid-restart, and taskkill /T then ends whatever holds that pid now, with its
+ * tree. This process and the one that started it are never ended (isOwn, below); anything else is noted.
  */
 const cp = require('node:child_process');
 
@@ -85,8 +89,15 @@ function run(args) {
     const out = cp.execFileSync('taskkill.exe', args, { encoding: 'utf8', timeout: TASKKILL_TIMEOUT_MS });
     return { ok: true, out: String(out || '') };
   } catch (e) {
-    return { ok: false, out: String((e && (e.stdout || e.message)) || ''), code: (e && e.status) };
+    return { ok: false, out: failedOutput(e), code: (e && e.status) };
   }
+}
+/* kosmos#9373: what a failed taskkill said, from BOTH streams: with /T its SUCCESS lines go to stdout and its ERROR lines
+   to stderr, so keeping one stream hid our own pid's ERROR line behind a child's SUCCESS. Stderr first, so the first
+   line (which finishKill quotes as the reason) is the error; the message only when neither stream has text. */
+function failedOutput(e) {
+  const streams = [e && e.stderr, e && e.stdout].map((x) => (x == null ? '' : String(x))).filter((x) => x.trim());
+  return streams.length ? streams.join('\n') : String((e && e.message) || '');
 }
 
 /* The look-again seam, separate from the command seam because it is a different
@@ -149,7 +160,10 @@ function liveByName(opts) {
  * insists on keeping apart.
  */
 function resolve(name, opts) {
-  const map = liveByName(opts);
+  return resolveFrom(liveByName(opts), name);
+}
+/* kosmos#9403: what a live map says about one name, shared by resolve and endSteps' read. */
+function resolveFrom(map, name) {
   // A failed look is an UNKNOWN, never "nothing is running".
   if (!map) return { unknown: true, found: false };
   const hit = map.get(String(name));
@@ -240,13 +254,17 @@ function endSession(sessionId, opts) {
    endSteps (#6183), so the two cannot drift. `r` is the taskkill result in the { ok, out, code } shape (the sync
    run() produces it directly; the async step normalizes remove.js's result to it first). */
 function finishKill(r, pid, sessionId) {
-  /* taskkill answers 128 for a pid that is not there, which is success for us --
-     the same "already in the end state" reading as launchd's exit 3. The message
-     is matched too, because taskkill's exit codes are not uniform across Windows
-     builds and the text is what it actually prints. */
-  const gone = r.ok || r.code === 128 || /not found|no running instance/i.test(r.out || '');
+  /* taskkill answers 128 for a pid that is not there, which is success for us -- the same "already in the end state"
+     reading as launchd's exit 3. The text is read too, because taskkill's exit codes are not uniform across Windows
+     builds: since kosmos#9373 only through taskkillSaid, which reads a line as ours only when it names OUR pid (or is
+     the whole-command INFO answer). The output now carries stderr, and with /T a child that left mid-kill prints its
+     own "no running instance", which says nothing about ours. A bare "not found" naming no pid reads as could not
+     close: the fail-closed direction, chosen because it is closed, not because it is free (a false
+     failure makes a removal PARTIAL and refuses a restart that happened; see the header). */
+  // taskkillSaid alone decides, so a 128 that also shows a child still alive is not read as gone (it checks that first).
+  const gone = r.ok || taskkillSaid(r, pid) !== 'failed';   // ours ended, or ours was not there: the look-again decides
   if (!gone) {
-    return { ok: false, because: 'we could not close it (' + String(r.out || '').trim().split('\n')[0] + ')' };
+    return { ok: false, because: 'we could not close it (' + reasonOf(r.out, pid) + ')' };
   }
 
   /* ⚠️ LOOK AGAIN. The kill's own answer is not evidence the process has gone --
@@ -274,9 +292,97 @@ function finishKill(r, pid, sessionId) {
   return { ok: true };
 }
 
+/* kosmos#7451: a board on the Windows box vanished seconds after an agent's task was ended (Homer, 10-28, run 107):
+   its host conhost was gone, so it left (win32orphan). The pid ended here comes from the list of running agents, and
+   taskkill /T ends a pid and everything recorded as its child; Windows reuses pids. So a pid is never ended when it is
+   this process or the process that started it, and every real end is noted in the board log (win32-logs), so the next
+   loss names the pid that was ended just before it. Only a DIRECT pid match is refused. taskkill /T follows recorded
+   parent pids, which Windows does not check against creation times, so a pid (stale or current) that is an ancestor of
+   this process, or that equals the recorded parent of something above it, can still reach it; the note shows that.
+   The callers in remove.js keep only whether the stop worked, so the reason reaches the board log, not the person.
+   The guard protects the process that CALLS a stop: today that is always the board (remove.js, create's rollback),
+   where process.ppid is the host conhost win32orphan watches. Another caller would protect itself, not the board.
+   `ownPids` and `note` are seams; production reads the real ones, and writes a note only where a real taskkill may
+   run (#1598's gate), never in a test run.
+   Known residual: process.ppid is the parent at start. If that parent is gone and Windows hands its pid to an agent,
+   that agent's stops are refused until this process restarts. A task-started board leaves when its parent goes
+   (win32orphan), so this needs a board started some other way; checking the parent is alive cannot tell a reused pid. */
+let ownPidsFn = null;
+function setOwnPids(fn) { ownPidsFn = typeof fn === 'function' ? fn : null; }
+let noteFn = null;
+function setNote(fn) { noteFn = typeof fn === 'function' ? fn : null; }
+function note(text) {
+  try {
+    if (noteFn) { noteFn(text); return; }
+    if (process.platform === 'win32' && liveExec.liveExecutionAllowed() && !liveExec.inTestRun()) require('./win32boardwatch').boardLogNote(text);
+  } catch { /* the note is a courtesy: it never changes what the stop does */ }
+}
+function isOwn(pid) {
+  let own;
+  try { own = ownPidsFn ? ownPidsFn() : [process.pid, process.ppid]; } catch { own = [process.pid, process.ppid]; }
+  return (Array.isArray(own) ? own : []).some((p) => Number.isInteger(p) && p > 0 && p === pid);
+}
+/* Written for a person, but no caller shows it to one yet: remove.js keeps only whether the stop worked. */
+const OWN_PID_BECAUSE = 'the process the list of running agents gave for it is this program or the one that started it, so it was not ended; if this keeps happening, restart the board';
+function refuseOwn(pid, sessionId) {
+  note('stop refused: pid ' + pid + ' (session ' + (sessionId || 'unknown') + ') is this process or the one that started it (kosmos#7451)');
+  return { ok: false, because: OWN_PID_BECAUSE, ownPid: true };
+}
+/* kosmos#9373: the line worth quoting from a failed taskkill: the error naming OUR pid with its "Reason:" line, else
+   the first "could not be terminated" error with its reason, else the first line. With /T a child's line can come
+   first, and the cause is on the line after the error. */
+function reasonOf(text, pid) {
+  const lines = String(text || '').trim().split(/\r?\n/).map((l) => l.trim());
+  const withReason = (i) => (lines[i + 1] && /^Reason:/i.test(lines[i + 1]) ? lines[i] + ' ' + lines[i + 1] : lines[i]);
+  // First the line that made it a failure: something that could not be ended for a reason other than being gone.
+  const live = lines.findIndex((l, i) => /could not be terminated/i.test(l) && /^Reason:/i.test(lines[i + 1] || '')
+    && !/no running instance/i.test(lines[i + 1]));
+  if (live >= 0) return withReason(live);
+  const ours = lines.findIndex((l) => /^ERROR:/i.test(l) && new RegExp('(with PID |process ")' + Number(pid) + '\\b', 'i').test(l));
+  if (ours >= 0) return withReason(ours);
+  const any = lines.findIndex((l) => /could not be terminated/i.test(l));
+  if (any >= 0) return withReason(any);
+  return lines[0] || '';
+}
+/* What taskkill itself said, apart from the look-again after it: "no such process" (128, or its words) is the sign of a
+   stale pid this card hunts, and reading it as "ended" would hide it. `r` is in finishKill's { ok, out, code } shape. */
+function taskkillSaid(r, pid) {
+  /* Anchored to OUR pid: with /T a child that left during the kill prints its own "no running instance" line beside
+     the SUCCESS lines, and that must not read as the stale-pid sign. */
+  const out = String((r && r.out) || '');
+  if (r && r.ok) return 'ended it';
+  /* Something in the tree could not be ended for a reason other than being gone already (access denied, say): /T did
+     not do its job, so this is a failure even when ours ended. */
+  if (/could not be terminated[^\r\n]*\r?\nReason: (?!There is no running instance)/i.test(out)) return 'failed';
+  // A stream cut right after another process's "could not be terminated" line (no Reason after it) may hide a live
+  // child: a failure too.
+  const lines = out.split(/\r?\n/).map((l) => l.trim());
+  const oursLine = new RegExp('with PID ' + Number(pid) + '\\b', 'i');
+  if (lines.some((l, i) => /could not be terminated/i.test(l) && !oursLine.test(l) && !/^Reason:/i.test(lines[i + 1] || ''))) return 'failed';
+  if (new RegExp('SUCCESS:[^\\r\\n]*with PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  if (new RegExp('process "' + Number(pid) + '" not found', 'i').test(out)) return 'no such process';
+  if (new RegExp('with PID ' + Number(pid) + '\\b[^\\r\\n]*could not be terminated[^\\r\\n]*\\r?\\nReason: There is no running instance', 'i').test(out)) return 'no such process';
+  if (r && r.code === 128) return 'no such process';   // finishKill reads 128 as gone too
+  /* Our tree was being ended (a child of ours reported ended) and nothing failed: the async runner cuts each stream at
+     2000 characters and /T lists the children first, so our own SUCCESS line can be cut off. The look-again decides. */
+  // Only with a real exit code: a timeout (no code) also leaves a partial reply of children, and that stays a failure.
+  if (Number.isInteger(r && r.code) && new RegExp('SUCCESS:[^\\r\\n]*child process of PID ' + Number(pid) + '\\b', 'i').test(out)) return 'ended it';
+  // Kept to match #6243's earlier reading (it pins this text as gone): it names no pid, so no child's line can be it.
+  if (/^INFO: No running instance/im.test(out)) return 'no such process';
+  return 'failed';
+}
+function noteEnd(pid, sessionId, result, dryRun, said) {
+  if (dryRun) return result;   // nothing was ended, so there is nothing to note
+  note('stop: pid ' + pid + ' (session ' + (sessionId || 'unknown') + '), taskkill /T ' + said + '; afterwards '
+    + (result.ok ? 'gone' : 'not gone, ' + result.because));
+  return result;
+}
+
 /** The kill, the look-again, and the record -- shared by both entry points. */
 function killAndForget(pid, sessionId) {
-  return finishKill(run(['/PID', String(pid), '/T', '/F']), pid, sessionId);
+  if (isOwn(pid)) return refuseOwn(pid, sessionId);
+  const r = run(['/PID', String(pid), '/T', '/F']);
+  return noteEnd(pid, sessionId, finishKill(r, pid, sessionId), Boolean(r && r.dryRun), taskkillSaid(r, pid));
 }
 
 /* #6183: `end` as an async step, for the restart body's async session close (sessionOps('win32').endSteps). The
@@ -284,11 +390,20 @@ function killAndForget(pid, sessionId) {
    remove.js's runAsync runs it off the board's thread. The look-again and the forget are the SAME finishKill the
    sync path uses. Mirrors end() decision-for-decision; returns the same shapes. */
 function* endSteps(name, opts) {
-  const found = resolve(name, opts);
+  /* kosmos#9403: the live read is yielded as a call, so the async driver answers it with win32live.byNameAsync (an
+     execFile of `claude agents --json`) and the board's thread is not held while it runs; the sync driver calls
+     byName as before. The test seam (setLive) still answers directly, as it does for end(). */
+  const found = liveFn ? resolve(name, opts)
+    : resolveFrom(yield { call: { sync: () => win32live.byName(opts), async: () => win32live.byNameAsync(opts) } }, name);
   if (found.unknown) return { ok: false, because: 'we could not check what is running on this computer' };
   if (!found.found) return { ok: true, already: true };
+  if (isOwn(found.pid)) return refuseOwn(found.pid, found.sessionId);
   const r = yield { exec: ['taskkill.exe', ['/PID', String(found.pid), '/T', '/F'], { timeout: TASKKILL_TIMEOUT_MS }] };
-  return finishKill(require('./win32job').win32StepResult(r), found.pid, found.sessionId);
+  const stepResult = require('./win32job').win32StepResult(r);
+  /* What taskkill said is read from BOTH streams here: its SUCCESS lines go to stdout and its ERROR lines to stderr,
+     and the normalised result keeps only one of them on a failure. */
+  const both = stepResult.ok ? stepResult : { ok: false, code: stepResult.code, out: failedOutput(r) || stepResult.out };   // on a failure, the same two streams the sync run() keeps
+  return noteEnd(found.pid, found.sessionId, finishKill(both, found.pid, found.sessionId), Boolean(r && r.dryRun), taskkillSaid(both, found.pid));
 }
 
-module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark };
+module.exports = { end, endSteps, endSession, resolve, aliveFromError, setRunner, setAlive, setLive, setPark, setOwnPids /* kosmos#7451, tests */, setNote /* kosmos#7451, tests */, failedOutput /* kosmos#9373, tests */ };

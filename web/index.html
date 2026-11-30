@@ -1386,6 +1386,8 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 .utoast.dmg .dmgput[aria-disabled="true"] { opacity: .5; cursor: default; }
 @media (pointer: coarse) { .utoast.dmg .dmgput { min-height: 44px; } }
 .utoast.rline { --utone: var(--label-2); align-items: flex-start; flex-wrap: wrap; }   /* kosmos#7411: a choice, not an alarm */
+.utoast.heavy { --utone: var(--label-2); }   /* kosmos#9217: a fact that can stand for hours, not an alarm */
+.utoast.heavy .utxt { min-width: 0; overflow-wrap: anywhere; }
 .utoast.rline .utxt { flex: 1 1 260px; min-width: 0; }
 .utoast.rline .utxt b { color: var(--label); }
 .utoast.rline .utxt small.rlfix { display: block; margin-top: 2px; }
@@ -1671,11 +1673,11 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
   html.kremote .kplus-bar-menu svg { display: block; }
   html.kremote .apphead header .kmark, html.kremote .apphead header .klink, html.kremote .apphead header .worldsw, html.kremote .apphead header .userpop,
   html.kremote .apphead header .burger, html.kremote .apphead .tabs { display: none; }
-  /* kosmos#6721: the phone header row is meant to be empty under the navy bar; Reconnecting would add a line there. The
+  /* kosmos#6721: the phone header row is meant to be empty under the Kosmos+ bar; Reconnecting would add a line there. The
      phone still gets the rule that matters: the full card only after two unanswered polls. */
   html.kremote .apphead .hdr-reconnect { display: none; }
   /* With those gone the header row holds only notices, which are empty on a quiet board: no gap, no padding, no rule,
-     so the navy bar is the whole header (the mock). */
+     so the Kosmos+ bar (navy in a browser; the page's ground in the app, kosmos#9101) is the whole header. */
   html.kremote .apphead { border-bottom: 0; }
   html.kremote .apphead header { padding: 0; gap: 0; }
   html.kremote .apphead header .headleft { gap: 8px; }
@@ -1683,11 +1685,15 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
      (html.kapptabs, set by the app) the bar is the app's own header: 44px, no Kosmos+ mark (the app is Kosmos) and no
      two lines (the native bar does their job); this computer's name left when there is another computer to switch to,
      the person's face right, both opening the phone menu. */
-  html.kremote.kapptabs .kplus-bar { height: 44px; min-height: 44px; }
+  /* kosmos#9101 (Josh 11-25 16:49: no blue background anywhere in the app): inside the app the bar stands on the board's
+     own ground and ink, with a hairline under it (a shadow, so the 44px of content are kept); Kosmos+ in a browser keeps
+     its navy bar. */
+  html.kremote.kapptabs .kplus-bar { height: 44px; min-height: 44px; background: var(--k-bg); color: var(--k-ink);
+    box-shadow: inset 0 -1px 0 var(--k-rule); }
   html.kremote.kapptabs .kplus-bar-mark, html.kremote.kapptabs .kplus-bar-menu { display: none; }
   html.kremote.kapptabs .kplus-bar-end { margin-left: auto; }
   html.kremote.kapptabs .kapp-comp:not([hidden]) { display: inline-flex; align-items: center; gap: 6px; min-width: 44px; height: 44px;
-    padding: 0; border: 0; background: none; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+    padding: 0; border: 0; background: none; color: var(--k-ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
     -webkit-tap-highlight-color: transparent; }
   html.kremote.kapptabs .kapp-comp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   html.kremote.kapptabs .kapp-comp-chev { flex: none; opacity: .8; }
@@ -1696,9 +1702,9 @@ html[data-layout="consolidated"] body.consolidated > .apphead > .kplus-bar { mar
     border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   html.kremote.kapptabs .kapp-me > img, html.kremote.kapptabs .kapp-me > .youtint { width: 32px; height: 32px; border-radius: 50%; overflow: hidden; }
   html.kremote.kapptabs .kapp-me > img { object-fit: cover; display: block; }
-  html.kremote.kapptabs .kapp-me > .youtint { display: grid; place-items: center; background: rgba(255,255,255,.14); color: #fff;
+  html.kremote.kapptabs .kapp-me > .youtint { display: grid; place-items: center; background: var(--k-rule); color: var(--k-ink);
     font-size: 14px; font-weight: 600; }
-  html.kremote.kapptabs .kapp-comp:focus-visible, html.kremote.kapptabs .kapp-me:focus-visible { outline: 2px solid #fff; outline-offset: -2px; border-radius: 8px; }
+  html.kremote.kapptabs .kapp-comp:focus-visible, html.kremote.kapptabs .kapp-me:focus-visible { outline: 2px solid var(--k-ink); outline-offset: -2px; border-radius: 8px; }
 }
 /* Off the app's header (a browser, an older app, the Mac itself, a wide window) the two controls are never drawn. */
 .kapp-comp, .kapp-me { display: none; }
@@ -1758,6 +1764,18 @@ html.pnav-up { overflow: hidden; scrollbar-gutter: auto; }
 .pnav-state { display: block; font-size: 15px; color: rgba(255,255,255,.62); margin-top: 2px; }
 .pnav-item.pnav-comp { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 6px; padding-bottom: 6px; }
 .pnav-item.pnav-off { color: rgba(255,255,255,.55); cursor: default; }
+/* kosmos#9103 (Josh 11-25 16:49: "we are not going to have the blue background anywhere in the app"): inside the app the
+   menu stands on the board's own ground and ink, as #9101 does for the bar above it. The mock's layout and words stay; only
+   the colours change. Kosmos+ in a browser keeps its navy menu. The red badge and dot are meaning, so they stay red. */
+html.kapptabs .pnav, html.kapptabs .pnav-top { background: var(--k-bg); }
+html.kapptabs .pnav, html.kapptabs .pnav-x, html.kapptabs .pnav-back, html.kapptabs .pnav-item { color: var(--k-ink); }
+html.kapptabs :is(.pnav-small, .pnav-stamp, .pnav-theme-l, .pnav-state, .pnav-item.pnav-off) { color: var(--k-ink-2); }
+/* After the :is() rule on purpose (review, navyweb-9101): both are (0,3,1), so the later wins, and the checked Light or
+   Dark option must be ink, not ink-2 like the unchecked ones. */
+html.kapptabs .pnav-themeopt[aria-checked="true"] { color: var(--k-ink); }
+html.kapptabs .pnav-msg { color: var(--danger); }
+html.kapptabs :is(.pnav-x, .pnav-back, .pnav-item, .pnav-small):focus-visible { outline-color: var(--k-ink); }
+html.kapptabs .pnav-level:focus-visible { outline-color: var(--k-rule); }
 @keyframes pnav-fwd-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-8px); } }
 @keyframes pnav-fwd-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
 @keyframes pnav-back-out { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(8px); } }
@@ -2292,7 +2310,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 @media (max-width: 959.98px) { .userpop-row-view { display: none; } }
 .headleft { display: flex; align-items: center; gap: var(--space-5); }
 /* An empty slot is a flex item and would spend one trailing gap. */
-#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
+#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #heavy-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
 .klink { border: 0; background: none; padding: 0; cursor: pointer; display: block; line-height: 0; }
 /* #1704 slice-3: the multiple-Kosmos switcher beside the K mark. A disclosure
    button showing the active world's name, opening a menu of the person's worlds
@@ -12300,6 +12318,80 @@ body.plus-active:not(.consolidated).pj-roadmap #pj-list:not(.asgrid) .pj-row.att
 #s-sec-plus #plus-devmsg:empty { min-height: 0; margin-top: 0; }
 /* state 1 (HOME) — the immersive marketing view, where most of the visual lands */
 #plus-mark { display: block; width: min(560px, 82%); height: auto; margin: 6px 0 4px; }
+/* kosmos#9103: the starfield belongs to the navy skin, which the app does not use. */
+html.kapptabs #plus-stars { display: none; }
+/* kosmos#9103: the section's own colours were written for its navy ground (white text, white-tinted fills and borders,
+   light status colours, navy fields). Inside the app it stands on the board's ground, so each one takes the board's
+   token: ink and secondary ink for words, rule and sunk for lines and fills, the meaning colours for state. */
+html.kapptabs #s-sec-plus .plus-pill { background: var(--k-sunk); color: var(--k-ink-2); }
+html.kapptabs #s-sec-plus .plus-pill[data-state="up"] { background: color-mix(in srgb, var(--ok) 8%, transparent); color: var(--ok); }   /* 8%: 4.5:1 at its size (review 1) */
+html.kapptabs #s-sec-plus .plus-pill[data-state="connecting"] { background: var(--k-sunk); color: var(--k-ink-2); }
+html.kapptabs #s-sec-plus .plus-pill[data-state="down"] { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+html.kapptabs #s-sec-plus .plus-chip { background: var(--k-sunk); border-color: var(--k-rule);
+  /* Without the skin the section takes the board's own box (the new look's .dbox rules apply once plus-active is off),
+     so the chip's -12px bleed, sized for the navy box, ran 12px past the panel: it sits inside the box instead. */
+  margin-left: 0; margin-right: 0; }
+html.kapptabs #s-sec-plus .plus-cx-art { color: var(--k-ink-2); }
+html.kapptabs #s-sec-plus :is(.plus-cx-row, .plus-foot), html.kapptabs #s-sec-plus #plus-org { border-top-color: var(--k-rule); }
+html.kapptabs #s-sec-plus .plus-qr-box { border: 1px solid var(--k-rule); }
+html.kapptabs #s-sec-plus :is(.plus-qr figcaption, .plus-chip-say, .plus-chip-say b) { color: var(--k-ink); }
+html.kapptabs #s-sec-plus .plus-apps-say { color: var(--k-ink-2); }
+html.kapptabs #s-sec-plus .plus-store { border-color: var(--k-rule); background: var(--k-sunk); color: var(--k-ink-2); }
+html.kapptabs #s-sec-plus a.plus-store { color: var(--k-ink); border-color: var(--k-rule); }
+html.kapptabs #s-sec-plus .plus-sash { background: var(--k-ink); color: var(--k-bg); }
+html.kapptabs #s-sec-plus .plus-chip .btn { color: var(--k-ink); border-color: var(--k-rule); }
+html.kapptabs #s-sec-plus .devrow .btn { border-color: var(--k-rule); }
+html.kapptabs #s-sec-plus :is(.plus-remove-link, .plus-remove-link:hover, #pb-restore-msg, #pb-job) { color: var(--danger); }
+html.kapptabs #plus-join .plus-join-done::before { background: var(--ok); }
+html.kapptabs #plus-state2 :is(#plus-si-computer-hint, #plus-si-computer-says) { color: var(--k-ink-2); }
+html.kapptabs #plus-state2 :is(#plus-si-computer-says b, .plus-si-lead b) { color: var(--k-ink); }
+html.kapptabs :is(#plus-state2, #plus-org) .tk-inp:not(select) { --danger: inherit; background: var(--k-surface, var(--k-bg));
+  color: var(--k-ink); -webkit-text-fill-color: var(--k-ink); }
+html.kapptabs :is(#plus-state2, #plus-org) .tk-inp::placeholder, html.kapptabs #plus-state2 .plus-si-otp::placeholder { color: var(--k-ink-2); -webkit-text-fill-color: var(--k-ink-2); }
+html.kapptabs :is(#plus-state2, #plus-org) .tk-inp:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px var(--k-bg) inset; }
+/* Focus and the current code box in the board's --gold-edge, not --gold (review, navyweb-9101): --gold is about 2.2:1
+   on the light ground, under WCAG 1.4.11's 3:1 for a control's state; --gold-edge is #8a6614 light, #d6a62e dark. */
+html.kapptabs :is(#plus-state2, #plus-org) .tk-inp:focus { outline-color: var(--gold-edge); border-color: var(--gold-edge); }
+html.kapptabs #plus-state2 .otp-cell { background: var(--k-surface, var(--k-bg)); border-color: var(--k-rule); }
+html.kapptabs #plus-state2 .otp-boxes:focus-within .otp-cell { border-color: var(--k-ink-2); }
+html.kapptabs #plus-state2 .otp-cell.on { border-color: var(--gold-edge); box-shadow: 0 0 0 2px var(--gold-edge) inset; }
+/* The section's blue primary button is a blue fill, so inside the app it is the board's own primary (.dbox .btn.uprime):
+   bright gold with dark ink. Its other buttons are outlined in the board's ink and rule. */
+html.kapptabs #plus-state2 .btn.uprime, html.kapptabs #plus-state2 .btn.uprime:hover { background: var(--gold-bright);
+  border-color: var(--gold-bright); color: #14161a; }
+html.kapptabs #plus-state2 .btn:not(.uprime) { color: var(--k-ink); border-color: var(--k-rule); }
+html.kapptabs #plus-state2 .btn:not(.uprime):hover { border-color: var(--k-ink-2); background: var(--k-sunk); }
+/* kosmos#9103 review 1: the rest of the navy-era colours these screens can show in the app. */
+html.kapptabs #plus-state2 :is(.plus-si-addr b, .plus-si-key code) { color: var(--k-ink); }
+html.kapptabs #plus-state2 .plus-si-key { background: var(--k-sunk); border-color: var(--k-rule); }
+html.kapptabs .plus-signin-link { color: var(--k-ink); text-decoration: underline; text-underline-offset: 3px; }
+html.kapptabs :is(.plus-signin-link, .plus-si-childbox > summary.fhint):focus-visible { outline-color: var(--k-ink); }
+html.kapptabs :is(#plus-state2, #plus-org) .tk-inp:not(select) { caret-color: var(--k-ink); border-color: var(--k-rule); }
+html.kapptabs #plus-state2 .otp-boxes .plus-si-otp:-webkit-autofill { -webkit-text-fill-color: var(--k-ink); }
+html.kapptabs #pb .tk-inp:not(select) { --danger: inherit; background: var(--k-surface, var(--k-bg)); color: var(--k-ink);
+  -webkit-text-fill-color: var(--k-ink); caret-color: var(--k-ink); border-color: var(--k-rule); }
+html.kapptabs #pb .tk-inp::placeholder { color: var(--k-ink-2); -webkit-text-fill-color: var(--k-ink-2); }
+html.kapptabs #pb .tk-inp:-webkit-autofill { -webkit-box-shadow: 0 0 0 1000px var(--k-bg) inset; }
+html.kapptabs #pb .tk-inp:focus { outline-color: var(--gold-edge); border-color: var(--gold-edge); }
+/* The request sheets (a computer asking in, a code to type) were a navy gradient with a blue Allow: the board's own
+   card and its gold primary in the app. */
+html.kapptabs :is(.askreq, .askcard) { background: var(--k-sunk); border-color: var(--k-rule); color: var(--k-ink); }
+html.kapptabs .askreq :is(.asksay, .askcodetype label) { color: var(--k-ink); }
+html.kapptabs .askreq :is(.askwho span, .askwait, .waitmeta) { color: var(--k-ink-2); }
+html.kapptabs .askreq .askdev { background: var(--k-surface, var(--k-bg)); }
+html.kapptabs .askreq .askdev svg { stroke: var(--k-ink-2); }
+html.kapptabs .askreq :is(.askcodein, .waitcodein) { border-color: var(--k-rule); background: var(--k-surface, var(--k-bg)); color: var(--k-ink); }
+html.kapptabs .askreq :is(.askcodein, .waitcodein)::placeholder { color: var(--k-ink-2); }
+html.kapptabs .askreq :is(.askcodein, .waitcodein):focus-visible { outline-color: var(--gold-edge); }
+html.kapptabs :is(.askreq, .askcard) .btn.uprime, html.kapptabs :is(.askreq, .askcard) .btn.uprime:hover,
+  html.kapptabs .askreq .acts .btn.uprime[aria-disabled="true"] { background: var(--gold-bright); border-color: var(--gold-bright); color: #14161a; }
+html.kapptabs .askreq .btn.quiet { color: var(--k-ink-2); }
+/* kosmos#9103 review 2: the sheet's own white text, written for its navy, on the board's card in the app. The ID-scoped
+   code keeps its IDs so the override outranks #plus-asks/#askcard .askreq .askcodebig. */
+html.kapptabs :is(.askreq .askwho b, .askreq.waitreq .waitmeta .waitsaid, .askrow.done .askok, .askcard h3) { color: var(--k-ink); }
+html.kapptabs #plus-asks .askreq .askcodebig, html.kapptabs #askcard .askreq .askcodebig { color: var(--k-ink); }
+html.kapptabs .askbrand { color: var(--k-ink-2); }
+html.kapptabs #plus-state2 #plus-si-bought-recheck { border-color: var(--k-rule); }
 .plus-hero-h { font-size: 26px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2;   /* #6557: it inherited a fixed 16px, so its two lines overlapped at phone width */
   margin: 10px 0 8px; color: var(--k-ink); }
 .plus-lede { color: var(--k-ink-2); margin: 0 0 24px; max-width: 52ch; }
@@ -13066,8 +13158,18 @@ html[data-kosmos-platform="win32"] #firstrun .llm.fr-qwen .pmark svg { filter: g
   try {
     var t = localStorage.getItem('kosmos-theme');
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+    tellAppTheme(t === 'dark' || t === 'light' ? t : 'system');
   } catch (e) { /* private mode, a locked-down profile: the system theme is a fine answer */ }
 })();
+/* kosmos#9101 review: inside the iPhone app, the board's theme choice is told to the app (its kosmosTheme handler,
+   ContentView BoardThemeProxy), so the app's own ground round the page follows a forced Light or Dark rather than the
+   phone's setting. Only the three words; in a browser there is no handler and nothing happens. */
+function tellAppTheme(which) {
+  try {
+    var h = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.kosmosTheme;
+    if (h && (which === 'dark' || which === 'light' || which === 'system')) h.postMessage(which);
+  } catch (e) { /* the app is older than the handler, or this is a browser: nothing to tell */ }
+}
 /* #4470: the new look, behind a hidden switch in Settings > Advanced. Here for the same
    no-flash reason as the theme above. No stored value means no attribute, and with no
    attribute nothing in the new look's rules can match, so the app is today's app. */
@@ -13276,6 +13378,9 @@ window.kosmosMeasureScrollbarWidth();
          post-update note and the offline note rather than overwriting either; a
          machine that cannot update is a state worth its own line. -->
     <div id="uabort-slot"></div>
+    <!-- kosmos#9217: the heavy jobs recorded with kosmos heavy start, whose and since when.
+         Painted by paintHeavyJobs from data.heavyJobs and data.heavyLine (kosmos#9217 slice 2); empty, and so hidden, when nothing is running and nobody waits. -->
+    <div id="heavy-slot"></div>
     <!-- #3532: login-expiry advisory. Warns, per account, before a Claude login
          expires so agents do not silently die. Its own slot so it co-occurs with
          the update/offline notices rather than overwriting them; role=status per
@@ -20194,6 +20299,31 @@ window.kosmosMeasureScrollbarWidth();
       </div>
       <p class="dhint" id="asg-msg" role="status" style="margin:8px 0 0;"></p>
     </section>
+    <!-- #8720: retire agents that have not run in N days. OFF by default. Retiring is the board's own Remove
+         (engine/remove.js), so nothing is deleted and every one can be put back from Removed agents. Same status-control
+         contract as the Recommender: the switch and the days stay hidden until the read lands, a failed read hides them
+         and says so, never a false Off. The lists are the engine's own verdicts (engine/idleretire.js), painted with
+         textContent only. -->
+    <section class="dbox">
+      <h3 class="dlab">Idle agents</h3>
+      <div class="setrow" id="idr-row" style="margin-top:14px;">
+        <div><b>Retire agents that have not run in a while</b>
+          <p class="dhint" style="margin:2px 0 0;">Kosmos removes each agent that has not run in the number of days you pick, a few each hour. Only days Kosmos was running count, so a computer left off for a month retires nobody. Nothing is deleted: a retired agent is under Show removed agents on the Agents page, and Restore puts it back. Kosmos never retires the setup guide, an agent the board shows as anything but idle or stopped (busy, restarting, lost its connection, waiting on you), an agent named on an open task, or an agent on a project that is not archived. The lists below show what it would do before you turn it on.</p>
+          <p class="dhint" style="margin:8px 0 0;">Off by default.</p></div>
+        <button class="toggle" id="idr-toggle" role="switch" aria-label="Retire agents that have not run in a while" hidden><i></i></button>
+      </div>
+      <div class="setrow" id="idr-days-row" style="margin-top:14px;" hidden>
+        <div><label for="idr-days"><b>After this many days without running</b></label></div>
+        <select id="idr-days"></select>
+      </div>
+      <div id="idr-lists" hidden style="margin-top:10px;">
+        <p class="dhint" id="idr-retire-h" style="margin:8px 0 0;"></p><ul class="dhint" id="idr-retire" style="margin:2px 0 0;"></ul>
+        <p class="dhint" id="idr-keep-h" style="margin:8px 0 0;"></p><ul class="dhint" id="idr-keep" style="margin:2px 0 0;"></ul>
+        <p class="dhint" id="idr-unknown-h" style="margin:8px 0 0;"></p><ul class="dhint" id="idr-unknown" style="margin:2px 0 0;"></ul>
+        <p class="dhint" id="idr-recent-h" style="margin:8px 0 0;"></p><ul class="dhint" id="idr-recent" style="margin:2px 0 0;"></ul>
+      </div>
+      <p class="dhint" id="idr-msg" role="status" style="margin:8px 0 0;"></p>
+    </section>
   </section>
   <!-- #853. Josh asked for real per-model, per-day token usage. The ENGINE
        already existed and is merged (#854); nothing in the product consumed it,
@@ -23052,7 +23182,11 @@ function plusOnScreen() {
 function syncPlusChrome() {
   if (typeof document === 'undefined' || !document.body) return;
   var active = plusOnScreen();
-  document.body.classList.toggle('plus-active', active);
+  /* kosmos#9103 (Josh 11-25 16:49: no blue background anywhere in the app): inside the iPhone app the section is shown
+     without its navy skin, on the board's own ground; Kosmos+ in a browser keeps it. The section still mounts (its
+     wordmark); its decorative stars are hidden in the app by CSS. */
+  var inApp = document.documentElement.classList.contains('kapptabs');
+  document.body.classList.toggle('plus-active', active && !inApp);
   if (active) { if (!plusMounted) plusMount(); }
   else if (plusMounted) plusTeardown();
   /* #3829 addendum: where the requests paint depends on whether Kosmos Plus is on screen. */
@@ -23113,6 +23247,7 @@ function setTheme(which) {
     document.documentElement.setAttribute('data-theme', which);
     try { localStorage.setItem(THEME_KEY, which); } catch { /* the choice holds for this window */ }
   }
+  tellAppTheme(which);   // kosmos#9101 review: the app's ground follows the choice at once
   paintThemePicker();
 }
 document.addEventListener('click', (e) => {
@@ -25231,6 +25366,40 @@ let SERVED_VERSION = null;
    code. Null until a poll says otherwise. */
 let ENGINE_STALE = null;
 
+/* kosmos#9217: one line naming each heavy job an agent said is running here (engine/heavyjobs.js clears a record whose
+ * process or agent is gone). Built from text nodes, so a label can never become markup; repainted only on a change. */
+function paintHeavyJobs(jobs, line, now = Date.now()) {
+  const slot = document.getElementById('heavy-slot');
+  if (!slot) return;
+  const ok = (j) => j && typeof j.label === 'string' && typeof j.agent === 'string' && Number.isFinite(j.since);
+  const list = Array.isArray(jobs) ? jobs.filter(ok) : [];
+  const next = Array.isArray(line) ? line.filter(ok) : [];   // kosmos#9217 slice 2: the line of turns, oldest place first
+  const who = (j) => (typeof j.name === 'string' && j.name ? j.name : j.agent);   // the display name the server adds
+  const today = new Date(now).toDateString();
+  const key = JSON.stringify([list.map((j) => [who(j), j.label, j.since]), next.map(who), today]);
+  if (slot.dataset.k === key) return;
+  slot.dataset.k = key;
+  slot.textContent = '';
+  if (!list.length && !next.length) return;
+  const two = (n) => String(n).padStart(2, '0');
+  // A job not started today says its day too (Baron, 0.8.29 review): "since 14:05" alone is ambiguous past midnight.
+  const when = (t) => (t.toDateString() === today ? '' : t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ') + two(t.getHours()) + ':' + two(t.getMinutes());
+  const parts = list.map((j) => j.label + ' (' + who(j) + ', since ' + when(new Date(j.since)) + ')');
+  const box = document.createElement('div');
+  box.className = 'utoast heavy';
+  box.setAttribute('role', 'status');
+  const dot = document.createElement('span');
+  dot.className = 'udot';
+  dot.setAttribute('aria-hidden', 'true');
+  const txt = document.createElement('div');
+  txt.className = 'utxt';
+  const then = next.length ? (list.length ? ' Next: ' : 'No heavy job is running; next in line: ') + next.map(who).join(', then ') + '.' : '';
+  txt.textContent = (list.length ? (list.length === 1 ? 'A heavy job is running on this computer: ' : 'Heavy jobs are running on this computer: ') + parts.join('; ') + '.' : '') + then;
+  box.appendChild(dot);
+  box.appendChild(txt);
+  slot.appendChild(box);
+}
+
 /**
  * The update notices in the header's #utoast-slot (#3955, Mona Lisa's mock A and B). One small chip,
  * one line and one gold action, in two states:
@@ -26029,12 +26198,14 @@ function updateNothingToLose() {
   /* Review 1: a reply being written (the message it answers is kept only on this page) holds the restart while it has
      words: a reload would keep the words and lose what they reply to, and Send would post them as a plain message.
      A reply picked with nothing typed held nothing before and holds nothing now. Round 4: only the box the reply goes
-     with counts (an agent's chat box; a project room's post box). Known: a reply left half-written, its chat never
-     reopened, holds until it is sent or cancelled, as any unsaved words did before this change. */
+     with counts (an agent's chat box; a project room's post box). kosmos#9157: a reply is now kept with its words, so
+     only a reply map that is NOT kept holds (storage refused it, another tab overwrote it, or words newer than it were
+     typed where it was not, so a reload would bring the words back plain: see draftsKept); a reply left half-written
+     in a chat never reopened no longer holds the restart forever. */
   const wordsFor = (m, key) => !!m && String((m[key] && (typeof m[key] === 'string' ? m[key] : m[key].text)) || '').trim() !== '';
-  if (typeof DM_REPLY !== 'undefined' && DM_REPLY && Object.keys(DM_REPLY).some((k) => DM_REPLY[k]
+  if (typeof DM_REPLY !== 'undefined' && DM_REPLY && !keptMap(DM_REPLY) && Object.keys(DM_REPLY).some((k) => DM_REPLY[k]
     && wordsFor(typeof TALK_DRAFTS !== 'undefined' && TALK_DRAFTS, k))) return false;
-  if (typeof PJ_REPLY !== 'undefined' && PJ_REPLY && Object.keys(PJ_REPLY).some((k) => PJ_REPLY[k]
+  if (typeof PJ_REPLY !== 'undefined' && PJ_REPLY && !keptMap(PJ_REPLY) && Object.keys(PJ_REPLY).some((k) => PJ_REPLY[k]
     && wordsFor(typeof PJ_ROOM_DRAFTS !== 'undefined' && PJ_ROOM_DRAFTS, k))) return false;
   for (const t of [...UPDATE_TYPED]) if (t.isConnected === false) UPDATE_TYPED.delete(t);   // a removed field holds nothing (and is let go)
   /* Still holding words, shown or not (round 5): a hidden box is not a saved one (New task keeps its
@@ -28162,6 +28333,7 @@ async function tick() {
     renderUpdateToast(data.update, data.updateManual);   // kosmos#7938
     paintLoginAdvisories(data.loginAdvisories); // #3532: warn before a login expires
     paintUpdateAbort(data.updateAbort); // #2055: null-when-healthy; renders only on this successful read
+    paintHeavyJobs(data.heavyJobs, data.heavyLine);     // kosmos#9217 (and slice 2's line of turns)
     paintUpdateCard(data.version, data.update, data.updateLook, data.updateManual, data.updateChannel, data.updateRollback);
     LAST_VERSION = data.version || LAST_VERSION;
     LAST_BOOTED_AT = data.bootedAt || LAST_BOOTED_AT;
@@ -30118,6 +30290,123 @@ function asgFailoverClick() {
 }
 document.getElementById('asg-fo-toggle') && document.getElementById('asg-fo-toggle').addEventListener('click', asgFailoverClick);
 
+/* #8720: retiring idle agents. The Recommender's status contract: hidden until the read lands, a failed read hides the
+   controls and says so (never a false Off), one change per PUT, a failed save repaints from the store. "Kept" lists
+   only the agents idle long enough to be retired and protected from it; an agent that ran recently needs no reason. */
+let IDR_EPOCH = 0;
+let IDR_SAVING = false;
+let IDR_DAYS = null;   // the days last painted from the store, to put the select back to when a change is refused
+function idrList(id, headId, head, items) {
+  const ul = document.getElementById(id);
+  const h = document.getElementById(headId);
+  if (!ul || !h) return;
+  ul.replaceChildren();
+  h.hidden = ul.hidden = items.length === 0;
+  h.textContent = head;
+  for (const line of items) { const li = document.createElement('li'); li.textContent = line; ul.appendChild(li); }
+}
+/* The person's local day for an ISO time, as YYYY-MM-DD; the raw text when it does not parse. */
+function idrDay(iso) {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return String(iso || '');
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function paintIdleRetireFrom(r) {
+  const s = (r && r.setting) || {};
+  const on = s.on === true;
+  paintSwitch('idr-toggle', on);
+  const sel = document.getElementById('idr-days');
+  if (sel) {
+    const choices = Array.isArray(r.choices) ? r.choices : [];
+    if (sel.options.length !== choices.length) {
+      sel.replaceChildren();
+      for (const d of choices) { const o = document.createElement('option'); o.value = String(d); o.textContent = d + ' days'; sel.appendChild(o); }
+    }
+    IDR_DAYS = String(s.days);
+    if (document.activeElement !== sel) sel.value = IDR_DAYS;
+  }
+  /* The days and the lists show while it is off too: the person sees who would go before turning it on. */
+  const daysRow = document.getElementById('idr-days-row');
+  const lists = document.getElementById('idr-lists');
+  if (daysRow) daysRow.hidden = false;
+  if (lists) lists.hidden = false;
+  const v = Array.isArray(r.verdicts) ? r.verdicts : [];
+  const limit = Number(s.days) || 30;
+  const paused = on && (r.active === false || r.unreadable === true);
+  idrList('idr-retire', 'idr-retire-h', r.unreadable === true ? 'Would be retired, but Kosmos cannot read its record of retirements, so it retires nobody until it can:'
+    : paused ? 'Would be retired, but retiring is paused on this computer:'
+    : on ? 'Would be retired soon, a few each hour:' : 'Would be retired if you turn this on:',
+    v.filter((x) => x.verdict === 'retire').map((x) => x.shownAs + ': ' + x.why));
+  idrList('idr-keep', 'idr-keep-h', 'Idle that long, but kept:',
+    v.filter((x) => x.verdict === 'keep' && typeof x.days === 'number' && x.days >= limit).map((x) => x.shownAs + ': ' + x.why));
+  idrList('idr-unknown', 'idr-unknown-h', 'Kosmos cannot tell yet, so it leaves these alone:',
+    v.filter((x) => x.verdict === 'unknown').map((x) => x.shownAs));
+  const recent = Array.isArray(r.recent) ? r.recent : [];
+  idrList('idr-recent', 'idr-recent-h', 'Recently retired (Restore is under Show removed agents on the Agents page):',
+    recent.slice(0, 10).map((x) => x.shownAs + ', ' + idrDay(x.tried || x.at) + ': ' + (x.outcome === 'removed' ? 'retired, ' : x.outcome === 'partial' ? 'partly removed, ' : 'not retired, ') + x.because));
+}
+async function paintIdleRetire(keepMsg) {
+  const mine = ++IDR_EPOCH;
+  const msg = document.getElementById('idr-msg');
+  if (!document.getElementById('idr-toggle')) return;
+  try {
+    const res = await fetch('/api/idle-retire', { cache: 'no-store' });
+    if (mine !== IDR_EPOCH) return;
+    if (!res.ok) throw new Error('not ok');
+    const r = await res.json();
+    if (mine !== IDR_EPOCH) return;
+    paintIdleRetireFrom(r);
+    if (msg && !keepMsg) msg.textContent = r.setting && r.setting.ok === false ? 'The saved setting could not be read, so it shows Off.' : '';
+  } catch {
+    if (mine !== IDR_EPOCH) return;
+    paintSwitch('idr-toggle', null);
+    for (const id of ['idr-days-row', 'idr-lists']) { const el = document.getElementById(id); if (el) el.hidden = true; }
+    if (msg) msg.textContent = 'We could not read this setting just now.';
+  }
+}
+async function saveIdleRetire(change) {
+  const msg = document.getElementById('idr-msg');
+  if (IDR_SAVING) {
+    /* Like the Recommender: put the control back and leave the save in flight alone (a repaint here would drop its
+       answer). The switch only moves on an answer, so only the days can need putting back. */
+    const sel = document.getElementById('idr-days');
+    if (sel && IDR_DAYS !== null) sel.value = IDR_DAYS;
+    if (msg) msg.textContent = 'Still saving the last change. Try again in a moment.';
+    return;
+  }
+  IDR_SAVING = true;
+  const mine = ++IDR_EPOCH;
+  let failed = false;
+  try {
+    const res = await fetch('/api/idle-retire', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change) });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) failed = true;
+    if (mine !== IDR_EPOCH) return;
+    if (!res.ok) { if (msg) msg.textContent = out.error || 'We could not save that setting.'; return; }
+    if (!Array.isArray(out.verdicts)) { failed = true; return; }   // saved, but the lists could not be read: the re-read says so
+    paintIdleRetireFrom(out);
+    if (msg) msg.textContent = '';
+  } catch {
+    failed = true;
+    if (mine === IDR_EPOCH && msg) msg.textContent = 'We could not reach Kosmos to save that.';
+  } finally {
+    IDR_SAVING = false;
+    if (failed) paintIdleRetire(true);
+  }
+}
+function idrToggleClick() {
+  const tog = document.getElementById('idr-toggle');
+  if (!tog.hasAttribute('aria-checked')) { paintIdleRetire(); return; } // not loaded: never write over a stored value
+  saveIdleRetire({ on: tog.getAttribute('aria-checked') !== 'true' });
+}
+function idrDaysChange(e) {
+  const tog = document.getElementById('idr-toggle');
+  if (!tog || !tog.hasAttribute('aria-checked')) { paintIdleRetire(); return; }
+  saveIdleRetire({ days: Number(e.target.value) });
+}
+document.getElementById('idr-toggle') && document.getElementById('idr-toggle').addEventListener('click', idrToggleClick);
+document.getElementById('idr-days') && document.getElementById('idr-days').addEventListener('change', idrDaysChange);
+
 async function paintSettings() {
   acctSettingsOpenAt = Date.now();   // #6176: a Settings open is under way: its own paintAccounts below reads the list
   paintYouName();
@@ -30128,6 +30417,7 @@ async function paintSettings() {
   paintWorkcap(); // kosmos#7406
   paintRecommender(); // #3595: live.
   paintAssigner(); // #3595 phase 2: live.
+  paintIdleRetire(); // #8720
   paintPrompterNudges();
   /* #2436: a per-viewer localStorage preference, so there is nothing to fetch -- confirm
      the master sound toggle from storage on open (always a real boolean, never null). */
@@ -40837,13 +41127,17 @@ if (typeof window !== 'undefined') window.kosmosAppTab = (name) => {
     make.click();
     return true;
   }
-  const press = name === 'settings' ? document.getElementById('userpop-go-you')
+  /* kosmos#8959 D2c: the iPhone's Settings row opens the board's Settings on its Kosmos+ section, one of the three
+     sections that stay on the board (the rest of Settings is native on the phone): the same press, then that section. */
+  const settingsAt = name === 'settings-plus' ? 'plus' : null;
+  const press = (name === 'settings' || settingsAt) ? document.getElementById('userpop-go-you')
     : ['agents', 'projects', 'tasks'].includes(name) && tabs.querySelector('.tab[data-tab="' + name + '"]');
   if (!press) return false;
   /* pnavClose(true) gives focus back to what opened the menu (the two lines, or the app header's control). */
   const menu = document.getElementById('pnav');
   if (menu && !menu.hidden) pnavClose(true);
   press.click();
+  if (settingsAt) settingsOpen(settingsAt);
   return true;
 };
 
@@ -44968,7 +45262,46 @@ let TALK_FLIGHT = null;
 const KEPT_DRAFT_DAYS = 14;
 const KEPT_DRAFT_UNSAVED = new WeakMap();   // a kept map -> the keys whose last write failed ('*' when it could not load)
 const KEPT_DRAFT_PREFIX = new WeakMap();    // a kept map -> its localStorage prefix
-function keptDrafts(kind) {
+const KEPT_DRAFT_SIG = new WeakMap();       // kosmos#9157: a kept map -> what of an entry must match storage (default: its words)
+/* The words of a draft entry: a string, or an object's text. */
+function keptDraftWords(v) { return String(typeof v === 'string' ? v : (v && v.text) || ''); }
+/* kosmos#9157: a reply being written (DM_REPLY, PJ_REPLY) is kept with its words. It counts as kept when storage
+   names the same message (`at` in a chat, `id` in a room) and the same @mention Reply put in the box. `pair` names the
+   draft map its words live in ('talk', 'room').
+   Review 5 (the design, rebuilt): a reply is the reply TO the words beside it. Saving those words on a page that holds
+   the reply re-saves the reply too (KEPT_DRAFT_FOLLOW), so a kept reply is never older than its words; a reload
+   brings a reply back only when its words are stored, fresh, and NO NEWER than it. So words typed where the reply was
+   not (another tab, or after it ended) never come back as a reply, and a chat reply picked with nothing typed after
+   it is not brought back, as before this change. (Review 6: a room reply on an agent's post puts that agent's
+   @mention in the box, and those are words, so it does come back, mention and all.) A load writes and removes nothing but entries past the age-out, so it
+   cannot reach into another open tab. */
+const KEPT_REPLY_SIG = (v) => (v ? JSON.stringify([String(v.at || v.id || ''), String(v.mention || '')]) : '');
+/* Review 7: `sending(key, v)`: this reply is on its way. Words typed meanwhile belong to the NEXT message, so they do
+   not re-save it: a reload before the send answers brings them back plain, never as a second reply to a message
+   already answered. (If the send fails, the reply stays and the next keystroke re-saves it.) */
+const KEPT_DM_REPLY_OPTS = { present: (v) => !!v, sig: KEPT_REPLY_SIG, pair: 'talk',
+  sending: (key, v) => typeof DM_REPLY_SENDING !== 'undefined' && !!DM_REPLY_SENDING && DM_REPLY_SENDING.agent === key && !!v && DM_REPLY_SENDING.at === v.at };
+const KEPT_PJ_REPLY_OPTS = { present: (v) => !!v, sig: KEPT_REPLY_SIG, pair: 'room',
+  sending: (key, v) => typeof PJ_REPLY_SENDING !== 'undefined' && !!PJ_REPLY_SENDING && PJ_REPLY_SENDING.project === key && !!v && PJ_REPLY_SENDING.id === v.id };
+const KEPT_DRAFT_FOLLOW = Object.create(null);   // a draft kind -> what re-saves the reply paired with it (by key)
+const KEPT_DRAFT_PAIR = new WeakMap();           // a kept reply map -> the draft kind its words live in
+/* The stored record for one key of a kind, or null. */
+function keptDraftRecord(kind, key) {
+  try { return JSON.parse(localStorage.getItem('kosmos.draft.' + kind + '.' + key)); } catch { return null; }
+}
+/* Whether a reload would bring this stored reply back: its words are stored, fresh and have text, and are no newer
+   than the reply. */
+function keptReplyComesBack(rec, paired, cutoff) {
+  const fresh = (r) => !!r && r.v != null && typeof r.t === 'number' && r.t > cutoff;
+  return fresh(rec) && fresh(paired) && !!keptDraftWords(paired.v).trim() && rec.t >= paired.t;
+}
+/* kosmos#9157: `opts` lets a map keep entries that are not words (a reply's target): `present(v)` says whether an entry
+   is worth storing (default: it has words), `sig(v)` what of it must match storage for it to count as kept (default:
+   its words), and `pair` the draft kind it goes with (above). */
+function keptDrafts(kind, opts) {
+  const present = (opts && opts.present) || ((v) => !!keptDraftWords(v).trim());
+  const sig = (opts && opts.sig) || keptDraftWords;
+  const pair = (opts && opts.pair) || null;
   const prefix = 'kosmos.draft.' + kind + '.';
   const map = Object.create(null);   // round 2: an agent or project named __proto__ is an ordinary key
   const unsaved = new Set();
@@ -44979,17 +45312,21 @@ function keptDrafts(kind) {
       if (!k || k.indexOf(prefix) !== 0) continue;
       let rec = null;
       try { rec = JSON.parse(localStorage.getItem(k)); } catch { rec = null; }
-      if (rec && rec.v != null && typeof rec.t === 'number' && rec.t > cutoff) map[k.slice(prefix.length)] = rec.v;
-      else localStorage.removeItem(k);
+      const fresh = !!rec && rec.v != null && typeof rec.t === 'number' && rec.t > cutoff;
+      if (!fresh) { localStorage.removeItem(k); continue; }   // past the age-out, or unreadable (as #9132)
+      // Review 5: a reply comes back only with its words (above); otherwise it is left where it is, untouched.
+      if (pair && !keptReplyComesBack(rec, keptDraftRecord(pair, k.slice(prefix.length)), cutoff)) continue;
+      map[k.slice(prefix.length)] = rec.v;
     }
   } catch { unsaved.add('*'); }
   const keepEntry = (key, v) => {   // not `write`: a page handler of that name is bound to resize (web.click-bindings)
     try {
-      const words = typeof v === 'string' ? v : (v && v.text) || '';
-      if (String(words).trim()) localStorage.setItem(prefix + key, JSON.stringify({ v, t: Date.now() }));
+      if (present(v)) localStorage.setItem(prefix + key, JSON.stringify({ v, t: Date.now() }));
       else localStorage.removeItem(prefix + key);
       unsaved.delete(key);
-    } catch { unsaved.add(key); }
+    } catch { unsaved.add(key); return; }
+    // Review 5: words saved: the reply this page holds beside them is saved again, so it is never older than them.
+    if (present(v)) { const follow = KEPT_DRAFT_FOLLOW[kind]; if (typeof follow === 'function') follow(key); }
   };
   const kept = new Proxy(map, {
     set(o, key, v) { o[key] = v; if (typeof key === 'string') keepEntry(key, v); return true; },
@@ -44997,6 +45334,14 @@ function keptDrafts(kind) {
   });
   KEPT_DRAFT_UNSAVED.set(kept, unsaved);
   KEPT_DRAFT_PREFIX.set(kept, prefix);
+  KEPT_DRAFT_SIG.set(kept, sig);
+  if (pair) {
+    KEPT_DRAFT_PAIR.set(kept, pair);
+    KEPT_DRAFT_FOLLOW[pair] = (key) => {
+      if (map[key] == null || (opts.sending && opts.sending(key, map[key]))) return;   // review 7: not while it is on its way
+      keepEntry(key, map[key]);
+    };
+  }
   /* Round 2: another tab of the same board wrote or cleared one of these (sent it, typed more): this page's copy
      follows, written to the map itself so nothing is written back. A box already holding words keeps them; the
      restart check reads storage for a box, so a box that now differs from storage holds the restart. */
@@ -45027,8 +45372,8 @@ function keptDraftStored(m, key) {
     const raw = localStorage.getItem(prefix + key);
     if (raw == null) return '';
     const rec = JSON.parse(raw);
-    const v = rec && rec.v;
-    return String(typeof v === 'string' ? v : (v && v.text) || '');
+    const sig = (typeof KEPT_DRAFT_SIG !== 'undefined' && KEPT_DRAFT_SIG.get(m)) || keptDraftWords;
+    return String(sig(rec && rec.v) || '');
   } catch { return null; }
 }
 /* Forget a draft for good (review 1): an agent removed, a project removed. Deleting through the kept map removes
@@ -45043,6 +45388,9 @@ function forgetDrafts(maps, key) {
    restart until they park. */
 function keptDraftHeard(kind, key, was, now) {
   if (typeof document === 'undefined') return;
+  /* kosmos#9157: another tab started, changed or ended a reply: the strip of the chat or room open here follows. */
+  if (kind === 'dmreply') { if (typeof dmReplyPaint === 'function' && typeof CURRENT !== 'undefined' && CURRENT && CURRENT.sessionName === key) dmReplyPaint(key); return; }
+  if (kind === 'pjreply') { if (typeof pjReplyPaint === 'function' && typeof PJ_CURRENT !== 'undefined' && PJ_CURRENT === key) pjReplyPaint(key); return; }
   const box = kind === 'talk' ? 'd-say' : kind === 'term' ? 'd-term-say' : kind === 'pj' ? 'pj-say' : kind === 'room' ? 'pj-post' : null;
   const open = (kind === 'talk' || kind === 'term') ? (typeof CURRENT !== 'undefined' && CURRENT && CURRENT.sessionName)
     : ((typeof PJ_CURRENT !== 'undefined' && PJ_CURRENT) || (typeof PJ_LAST_OPENED !== 'undefined' && PJ_LAST_OPENED));
@@ -45056,9 +45404,10 @@ function keptDraftHeard(kind, key, was, now) {
 /* Round 4: an agent removed. Its kept drafts go, and so do the words in its chat and Terminal boxes when its chat is
    the open one: with the agent gone they belong to nobody, and would hold the restart until another agent opened. */
 function forgetAgentDrafts(name) {
-  forgetDrafts([TALK_DRAFTS, TERM_DRAFTS], name);
+  forgetDrafts([TALK_DRAFTS, TERM_DRAFTS, typeof DM_REPLY !== 'undefined' && DM_REPLY], name);   // kosmos#9157: and its reply
   if (typeof CURRENT !== 'undefined' && CURRENT && CURRENT.sessionName === name && typeof document !== 'undefined') {
     for (const id of ['d-say', 'd-term-say']) { const b = document.getElementById(id); if (b) b.value = ''; }
+    if (typeof dmReplyPaint === 'function') dmReplyPaint(name);   // kosmos#9157 review 1: its reply strip goes too
   }
 }
 /* Logged out of this browser's Kosmos+ session: every kept draft goes from storage (the page reloads to the sign-in
@@ -45077,9 +45426,23 @@ function draftsKept(m) {
   const unsaved = m && typeof KEPT_DRAFT_UNSAVED !== 'undefined' && KEPT_DRAFT_UNSAVED.get(m);
   if (!unsaved || unsaved.size !== 0) return false;
   // Review 1: and every word on this page is what storage holds now (another tab may have overwritten one).
+  const sig = (typeof KEPT_DRAFT_SIG !== 'undefined' && KEPT_DRAFT_SIG.get(m)) || keptDraftWords;
+  const pair = typeof KEPT_DRAFT_PAIR !== 'undefined' && KEPT_DRAFT_PAIR.get(m);
+  const prefix = KEPT_DRAFT_PREFIX.get(m);
+  const cutoff = Date.now() - KEPT_DRAFT_DAYS * 24 * 60 * 60 * 1000;
   for (const [key, v] of Object.entries(m)) {
-    const words = String(typeof v === 'string' ? v : (v && v.text) || '').trim();
+    const words = String(sig(v) || '').trim();
     if (words && (keptDraftStored(m, key) || '').trim() !== words) return false;
+    /* kosmos#9157 review 5: a reply is kept only if a reload would bring it back beside its words (words typed
+       elsewhere since, newer than it, would come back plain). A reply with no words beside it loses nothing. */
+    if (pair && v != null) {
+      const paired = keptDraftRecord(pair, key);
+      if (paired && keptDraftWords(paired.v).trim()) {
+        let rec = null;
+        try { rec = JSON.parse(localStorage.getItem(prefix + key)); } catch { rec = null; }
+        if (!keptReplyComesBack(rec, paired, cutoff)) return false;
+      }
+    }
   }
   return true;
 }
@@ -45469,7 +45832,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
    the drafts; the rows by `at` are refreshed on every paint so a header can name what it answers and a
    jump can tell "hidden by your search" from gone. Reply is offered on the agent's messages, where the
    DM's hover bar lives; any row that answers another carries the header. */
-const DM_REPLY = {};
+/* kosmos#9157: kept across a reload with its draft (keptDrafts), so a half-written reply comes back still answering
+   its message and no longer holds the Mac window's restart onto an update. */
+const DM_REPLY = keptDrafts('dmreply', KEPT_DM_REPLY_OPTS);
 let DM_REPLY_SENDING = null;   // { agent, at } of the reply on its way, so x knows whether THIS one already left
 let DM_JUMP_FOCUS = null;      // the `at` of the message a jump focused, so a repaint can put focus back on it
 let DM_ROWS = new Map();
@@ -81642,7 +82007,7 @@ function openProject(id) {
    reaches two must never render as sent. */
 const PJ_ROOM_DRAFTS = keptDrafts('room');   // kosmos#9132
 /* #3745: the post a reply is answering, one per project (like the drafts): { id, who, words }. */
-const PJ_REPLY = {};
+const PJ_REPLY = keptDrafts('pjreply', KEPT_PJ_REPLY_OPTS);   // kosmos#9157: kept with its draft, as DM_REPLY
 /* #3745: the room's posts by id, refreshed on every paint, so a reply's header can name the post it
    answers and the jump can tell "gone" from "hidden by your search". */
 let PJ_ROOM_POSTS = new Map();
@@ -81788,7 +82153,8 @@ function pjReplyMention(p, m, previous) {
   if (!input) return;
   /* While a post is on its way the box still holds the words being sent (they clear on success only
      if unchanged), so a Reply now records no mention and leaves the box alone. */
-  if (PJ_POSTING) { if (PJ_REPLY[PJ_CURRENT]) PJ_REPLY[PJ_CURRENT].mention = null; return; }
+  // kosmos#9157: a new object, not a property set, so the kept map writes the change to storage.
+  if (PJ_POSTING) { if (PJ_REPLY[PJ_CURRENT]) PJ_REPLY[PJ_CURRENT] = Object.assign({}, PJ_REPLY[PJ_CURRENT], { mention: null }); return; }
   const before = input.value;
   const caret = typeof input.selectionStart === 'number' ? input.selectionStart : before.length;
   let text = before;
@@ -81803,7 +82169,7 @@ function pjReplyMention(p, m, previous) {
   const named = !!agent && [...text.matchAll(/(^|[^A-Za-z0-9._-])@([A-Za-z0-9._-]+)/g)]
     .some((t) => { const hit = pjMentionResolve(t[2], roomKeys); return !!hit && hit.key === agent.key; });
   const ins = agent && !named ? '@' + agent.key + ' ' : '';
-  if (PJ_REPLY[PJ_CURRENT]) PJ_REPLY[PJ_CURRENT].mention = ins || null;
+  if (PJ_REPLY[PJ_CURRENT]) PJ_REPLY[PJ_CURRENT] = Object.assign({}, PJ_REPLY[PJ_CURRENT], { mention: ins || null });   // kosmos#9157
   const after = ins + text;
   if (after !== before) input.value = after;
   /* With a mention, the cursor goes right after it (the card), unless the box was unchanged and the
@@ -89389,7 +89755,7 @@ document.getElementById('pj-one-remove-go').addEventListener('click', async () =
     const res = await fetch('/api/project/' + encodeURIComponent(p.id), { method: 'DELETE' });
     const body = await res.json();
     if (!res.ok) throw new Error(body.error || 'we could not remove that project');
-    forgetDrafts([PJ_DRAFTS, PJ_ROOM_DRAFTS], p.id);   // kosmos#9132 review 1
+    forgetDrafts([PJ_DRAFTS, PJ_ROOM_DRAFTS, PJ_REPLY], p.id);   // kosmos#9132 review 1; kosmos#9157 its reply too
     /* Round 3: and the project's own boxes, which keep their words until another project opens: the project is gone,
        so they would otherwise hold the restart until then. */
     if (PJ_LAST_OPENED === p.id) for (const id of ['pj-say', 'pj-post']) { const b = document.getElementById(id); if (b) b.value = ''; }

@@ -171,6 +171,9 @@ check(tapURL(["address": "hers.kosmosplus.com", "session": NSNull()]) == "https:
 check(tapURL(["address": "evil.example.com", "session": "leo"]) == nil, "a good session cannot rescue a bad address")
 
 section("shell: a page that failed to load")
+// kosmos#9101 review: the board's theme words, and only those.
+check(Shell.boardTheme("dark") == .dark && Shell.boardTheme("light") == .light && Shell.boardTheme("system") == .system, "the board's three theme words")
+check(Shell.boardTheme("Dark") == nil && Shell.boardTheme("blue") == nil && Shell.boardTheme(1) == nil && Shell.boardTheme(nil) == nil, "CONTROL: any other body is ignored")
 check(Shell.loadFailure(domain: NSURLErrorDomain, code: NSURLErrorNotConnectedToInternet) == .offline, "no internet: offline")
 check(Shell.loadFailure(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost) == .unreachable, "connection lost: unreachable (the phone may still be online)")
 check(Shell.loadFailure(domain: NSURLErrorDomain, code: NSURLErrorCannotConnectToHost) == .unreachable, "cannot connect: unreachable")
@@ -5866,6 +5869,10 @@ for sel in AppTabs.visible(tasksTab: true) {
 // MARK: - kosmos#7266: the + buttons ask the board's door for a create
 
 check(AppTabs.pressScript(door: "new-agent").contains("window.kosmosAppTab('new-agent')"), "#7266: the create name goes to the door")
+check(AppTabs.pressScript(door: "settings-plus").contains("if (window.kosmosAppTab('settings-plus') === true || window.kosmosAppTab('settings') === true) return 'opened';"),
+      "#8959 D2c review 3: a Settings section an older board does not know falls back to plain Settings")
+check(!AppTabs.pressScript(door: "settings").contains("|| window.kosmosAppTab") && !AppTabs.pressScript(door: "new-agent").contains("|| window.kosmosAppTab"),
+      "#8959 D2c review 3: only a settings-* name has the fallback")
 check(AppTabs.pressScript(.agents) == nil && AppTabs.pressScript(.projects) == AppTabs.pressScript(door: "projects"), "#7266: a section press is unchanged")
 check(AppTabs.pressScript(door: "new-agent").contains("return 'covered'; return 'refused'") && !AppTabs.pressScript(door: "projects").contains(".rm-back"), "#7266 review 2: only a create reads a covered board as covered; a section press is unchanged")
 // Review 3 (switcher): a + goes to the computer the switcher shows.

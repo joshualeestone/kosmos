@@ -19,6 +19,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *   node --test server.sourcechannel-promote-2934.test.js
  */
 
+const SKIP_WIN_CHANNEL = require('./test-support/skip-on-win32').skipOnWin32('it reads the update channel from the source-channel stamp of the install, which the Mac and Linux updater does and the Windows updater by design does not (it reads only KOSMOS_UPDATE_CHANNEL, engine/update.js)');   // kosmos#8378
 const test = require('node:test');
 const store = require('./engine/store');
 const assert = require('node:assert/strict');
@@ -108,11 +109,19 @@ function statusesWith(scenarios) {
         else fs.writeFileSync(sourceFile, scenario.content);
         delete process.env.AGENT_WORKFORCE_UPDATE_CHANNEL;
         delete process.env.KOSMOS_UPDATE_CHANNEL;
-        if (scenario.channel) process.env.AGENT_WORKFORCE_UPDATE_CHANNEL = scenario.channel;
+        // both names: the Mac reads either (this one wins there), Windows reads only KOSMOS_UPDATE_CHANNEL
+        if (scenario.channel) process.env.AGENT_WORKFORCE_UPDATE_CHANNEL = process.env.KOSMOS_UPDATE_CHANNEL = scenario.channel;
         updates.resetCache();
         updates.setFetcher(async () => {
           if (scenario.latest === null) throw new Error('offline');
-          return { ok: true, json: async () => ({ version: scenario.latest }) };
+          // the pointer as this platform's updater requires it (readManifest): a sha256 and the versioned name off the Mac
+          const body = { version: scenario.latest };
+          const family = updates.pointerFamily(process.platform);
+          if (family !== 'darwin') {
+            body.sha256 = '0'.repeat(64);
+            body.versioned = family === 'linux' ? updates.linuxBuildName(scenario.latest) : updates.windowsBuildName(scenario.latest, process.arch);
+          }
+          return { ok: true, json: async () => body };
         });
         // poke()/refresh() reject on an unreachable host; production catches it too and the
         // miss stamp is written in refresh()'s finally.
@@ -140,7 +149,7 @@ function statusesWith(scenarios) {
   // finally, so a child that exits non-zero (or unparseable output) does not leave the
   // sandbox behind under os.tmpdir() on every failing run.
   try {
-    const out = execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env });
+    const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', script], { encoding: 'utf8', env });
     return JSON.parse(out);
   } finally {
     fs.rmSync(sb, { recursive: true, force: true });
@@ -158,7 +167,7 @@ function statusWith({ content, latest, channel, look = true }) {
    by a box whose environment explicitly names prod. Every arm below that claims to exercise that
    comparison says channel: 'prod', or it would pass through the staging-pointer rung instead
    (null, keep the stamp) and test nothing it names. */
-test('#2969: installed from staging with no channel variable polls STAGING, so the badge stays STAGING even on a promoted build', () => {
+test('#2969: installed from staging with no channel variable polls STAGING, so the badge stays STAGING even on a promoted build', { skip: SKIP_WIN_CHANNEL }, () => {
   const got = statusWith({ content: 'staging', latest: RUNNING });
   assert.equal(got.updateChannel, 'staging', 'the install stamp is the subscription: no variable, still staging');
   assert.equal(got.sourceChannel, 'staging',

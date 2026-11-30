@@ -79,7 +79,7 @@ function statusesWithChannelFiles(contents) {
       srv.close();
     });
   `;
-  const out = execFileSync(process.execPath, ['-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,

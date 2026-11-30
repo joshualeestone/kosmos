@@ -2,8 +2,9 @@
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273)
 
 /**
- * kosmos#9096 item 3: a project member is taught --no-reply for a post or message that only closes a thread or tests
- * delivery, so it arrives marked no reply requested instead of with the answer command.
+ * kosmos#9096 item 3: a project member is taught --no-reply for a post or message that only closes a thread, so it
+ * arrives marked no reply requested instead of with the answer command. (A delivery test is no longer one of them: it
+ * sends nothing, kosmos#9240, probe-9240.test.js.)
  *
  *   node --test engine/fyihint-9096.test.js
  */
@@ -19,7 +20,8 @@ const assert = require('node:assert/strict');
 const projects = require('../engine/projects');
 
 const P = [{ id: 'p1', name: 'Henderson lease', folder: '/tmp/henderson', agents: ['writer'] }];
-const RULE = 'When a post or message only closes a thread or tests delivery (thanks, nothing needed), put --no-reply first:';
+// kosmos#9240: "or tests delivery" is gone: a delivery check sends nothing, it reads msg --status (probe-9240.test.js).
+const RULE = 'When a post or message only closes a thread (thanks, nothing needed), put --no-reply first:';
 
 test('a member is taught --no-reply for closing notes, on both post and msg, as a leading flag', () => {
   const text = projects.blockBody(P, 'writer');

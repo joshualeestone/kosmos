@@ -467,12 +467,19 @@ async function dayCursorPass(day, roots) {
       let fst;
       try {
         fst = await fh.stat();   // the OPENED file's size, inode and mtime, so a swap after the stat is not mixed in
-        if (!fresh && (s.ri !== ri || s.ino !== fst.ino || s.dev !== fst.dev || fst.size < s.offset)) throw new Rebuild();
+        /* kosmos#9397: on Windows the number stat's ino keeps 53 bits of a 64-bit NTFS id, so another file can share it
+           (kosmos#7229 measured 19 pairs in 2000 files) and a replacement read as the same file. The exact id (and
+           volume serial) of the opened file is compared there; elsewhere these are the number stat's own. */
+        fst = await require('./projects').exactOpenedStatAsync(fst, fh);
+        // Review 1: an exact read that failed (its -1n mark) falls back to the number id rather than matching itself.
+        const ino = fst.inoExact !== undefined && fst.inoExact !== -1n ? fst.inoExact : fst.ino;
+        const dev = fst.devExact !== undefined ? fst.devExact : fst.dev;
+        if (!fresh && (s.ri !== ri || s.ino !== ino || s.dev !== dev || fst.size < s.offset)) throw new Rebuild();
         /* A file too big for one string is unreadable to the full read (its readFile fails). A known file that
            grew that big is read again from the start, where the whole-file decode below fails the same way. */
         if (!fresh && fst.size > CURSOR_LIMITS.maxStringBytes) throw new Rebuild();
         if (fresh && fst.size > CURSOR_LIMITS.maxReadBytes) throw new Error('too big to read whole');
-        if (fresh) s = { ri, file, ino: fst.ino, dev: fst.dev, offset: 0, seam: Buffer.alloc(0), mtimeMs: fst.mtimeMs, firstCwd: '', counted: false, launch: '', orphan: false, days: {}, folders: {}, folderModels: {} };
+        if (fresh) s = { ri, file, ino, dev, offset: 0, seam: Buffer.alloc(0), mtimeMs: fst.mtimeMs, firstCwd: '', counted: false, launch: '', orphan: false, days: {}, folders: {}, folderModels: {} };
         /* The SEAM, the last bytes before the cursor, is read back with any new bytes (and on its own when the
            file was written without growing). A file truncated and rewritten, even longer and on the same inode, no
            longer has it there, and the cursor rebuilds rather than read the middle of new content. */

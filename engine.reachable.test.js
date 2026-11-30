@@ -21,6 +21,7 @@ const path = require('node:path');
 /* Test seams and re-exports, excused BY NAME WITH A REASON. An entry here is
    a claim someone can check; do not add names to quiet the test without one. */
 const EXCUSED = {
+  setPersonEnvReaderForTests: 'test seam (kosmos#8369): engine/childenv.js winPersonEnv reads the person environment from the Windows registry through PowerShell; engine/childenv.win32-8369.test.js and childenv.win32-5895.test.js stand a registry in for it, or make the read fail to show the fallback to the opener list',
   setCredReaderForTests: 'test seam (kosmos#9097): engine/claudeloginlive.js reads a Claude login file through this off macOS, so engine/loginexpiry-file-9097.test.js can show the account row reads its own folder in a throwaway home. Production leaves it null and reads the real file only outside node --test.',
   _resetForTests: 'test seam, named so it does not pass by luck (kosmos#9107 review 3): engine/loginexpiry.js forgets which refusal lines it has said, so each case in engine/loginexpiry-why-9107.test.js starts clean. Other modules export the same name for their own tests.',
   _setRefusalLogForTests: 'test seam (kosmos#9107): engine/loginexpiry.js says why no login warning shows through this log, which is silent under node --test, so engine/loginexpiry-why-9107.test.js can read the lines it writes. Production writes them to the board log.',
@@ -317,6 +318,12 @@ const SEAMS_5548 = {
   // without the real tmux, as setPaneSource does for the listing. Production reads tmux; only tests call it.
   setPaneFolderSource: 'engine/status.js',
   setPaneLoginReaderForTests: 'engine/status.js',
+  // kosmos#7451: win32stop's own-pid and board-log-note seams; production reads the real pids and writes the board log.
+  setOwnPids: 'engine/win32stop.js',
+  setNote: 'engine/win32stop.js',
+  failedOutput: 'engine/win32stop.js',   // kosmos#9373: run()'s failed-taskkill output, tested without taskkill.exe
+  // kosmos#9343: lookProblemFor's home-as-~ rule, exported so its tests can drive the win32 arm from any host.
+  homeAsTilde: 'engine/status.js',
   // kosmos#8122 xlsxprev-8122: the reader's pure helpers (cell refs, dates, number formats, the XML clean) and its test clock,
   // so engine/xlsxpreview-review-8122.test.js can pin each review finding on its own. Production calls only readXlsx.
   _internal: 'engine/xlsxpreview.js',
@@ -400,6 +407,7 @@ const SEAMS_5548 = {
   setReaderForTest: 'engine/orgchartfile.js',
   setManagedSourcesForTest: 'engine/orgchartfile.js',
   setModelRunner: 'engine/orgchartfile.js',
+  setClaudeLaunchForTest: 'engine/orgchartfile.js',   // kosmos#9272: what the real Claude call starts, so a node stand-in runs on Windows
   setModelAvailable: 'engine/orgchartfile.js',
   _ageFallbackForTests: 'engine/personlanguage.js',
   setAvailableForTests: 'engine/phonenotify.js',

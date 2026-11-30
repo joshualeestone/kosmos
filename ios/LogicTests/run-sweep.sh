@@ -66,7 +66,7 @@ have_gold=$( { grep -E '^let golds' "$here/../tools/launch-sweep/main.swift" | g
   || { echo "VERDICT: FAIL (the launch mark's golds are $(echo $have_gold) but Palette.starGold is $(echo $gold))"; exit 1; }
 echo "ok   the launch mark's golds are Palette.starGold, light and dark ($(echo $gold))"
 # The launch ground is right because a shipped launch opens on a native screen (sign-in or Agents). With the Today tab
-# on, it opens on the navy board instead, so turning it on must bring the launch screen back into question.
+# on, it opens on the board instead (the board's ground since kosmos#9101, navy before), so turning it on must bring the launch screen back into question.
 # This reads the shipped (#else) line only: the KOSMOS_STORE_SHOTS build turns Today on and opens on the board, and is
 # out of scope (it makes App Store screenshots, never a launch a person sees).
 grep -qE '^[[:space:]]*static let todayTab = false([[:space:]]|$)' "$src/ShellLogic.swift" \
@@ -111,12 +111,12 @@ grep -qE 'let elapsed = tl\.date\.timeIntervalSince\(shownAt\)' "$src/SweepDots.
 echo "ok   the launch mark is SweepDots' $side pt ring at its first frame, and the wait to connect centres it on the screen as the launch screen does"
 # The launch mark's PNGs, drawn again and compared, decoded, with the committed ones (pixels, with a small tolerance,
 # not file bytes), so a change to SweepLogic cannot leave the launch screen behind (ios/tools/render-launch-sweep.sh).
-xcrun swiftc -O -o "$out/render-launch-sweep" "$src/SweepLogic.swift" "$here/../tools/launch-sweep/main.swift"
+xcrun swiftc -Onone -o "$out/render-launch-sweep" "$src/SweepLogic.swift" "$here/../tools/launch-sweep/main.swift"
 if "$out/render-launch-sweep" --check "$src/Assets.xcassets/LaunchSweep.imageset" "$side" | grep -v '^ok$'; [ "${PIPESTATUS[0]}" -eq 0 ]; then
   echo "ok   the launch screen's mark matches SweepLogic (6 PNGs)"
 else
   echo "VERDICT: FAIL (the launch screen's mark is stale)"; exit 1
 fi
 
-xcrun swiftc -O -o "$out/sweep-logic-tests" "$src/SweepLogic.swift" "$here/sweep/main.swift"
+xcrun swiftc -Onone -o "$out/sweep-logic-tests" "$src/SweepLogic.swift" "$here/sweep/main.swift"
 KOSMOS_REPO="$here/../.." "$out/sweep-logic-tests"

@@ -40,13 +40,23 @@
  * NO error binding, so a write failure reaches the operator as
  * "we could not read that request" — an unreadable-paste error, on a credential the
  * service just verified. Report it as a refusal in the caller's own shape instead.
- * ⚠️ Pre-existing for ENOSPC and EACCES, WIDENED by this module:
- * `refuseSymlinkTarget` raises ERR_KOSMOS_SYMLINK, a throw source the old in-place writes did not
- * have. The three token-door call sites catch it directly; `sendertoken.writeTokens`
- * does NOT, and relies on `mint` and `retire` catching one level up, which is true at
- * one remove and worth knowing before you check the call site and find nothing. `create.js` carries an
- * older variant of the same pattern and is the precedent for it (`trust.js` did too, until #5434 slice 6
- * moved it onto this writer).
+ * ⚠️ Pre-existing for ENOSPC and EACCES, WIDENED by this module: `refuseSymlinkTarget` raises ERR_KOSMOS_SYMLINK, a
+ * throw source the old in-place writes did not have, and (kosmos#9268, #9285, #9307) any write whose three atomic
+ * attempts all fail, at least one of them refused because its temp name was not the opened file or already held a file,
+ * raises ERR_KOSMOS_TEMP_SWAPPED, atomicOnly or not, unless a flush error ends the attempts first (that error is raised
+ * instead, and the file is left as it was either way); its `planted` is true when an attempt found a file already at
+ * its temp name (kosmos#9307). An atomicOnly caller could already get this code (when its last attempt was refused; now
+ * when any was), so the widening that matters is for the callers without atomicOnly. No caller names this code (grep).
+ * backupstate.js reads every code for its retry rule, and this one is not a retry code, so such a save is not retry
+ * (refuseFollowedLink's doc). Each caller without atomicOnly, read to the catch that answers (kosmos#9309, at the time
+ * of writing: a caller added since is not covered), takes it as it takes ENOSPC and EACCES: outbox, messages (both
+ * writes), sendertoken (through mint, retire and retireLauncher), webhooks (its routes answer 503 with the code, not
+ * the message, for any error coded by the disk or this module: webhookTrouble in server.js), the account stores
+ * (Claude, Gemini and Grok keys, Qwen, Anthropic-compatible: the server routes catch), cloudflare, githubdevice and
+ * tokendoor. The three token-door call sites catch the throw themselves; `sendertoken.writeTokens` does NOT, and relies
+ * on `mint`, `retire` and `retireLauncher` catching one level up, which is true at one remove and worth knowing before
+ * you check the call site and find nothing. `create.js` carries an older variant of the same pattern and is the
+ * precedent for it (`trust.js` did too, until #5434 slice 6 moved it onto this writer).
  */
 
 const fs = require('node:fs');
@@ -141,6 +151,158 @@ const tempPath = (target) => `${target}.kosmos-${process.pid}-t${THREAD}-${START
    only have written from the main thread). That suffix is unique to this module, so
    a match is by construction one of our temps and never a credential file. */
 const TEMP_RE = /\.kosmos-(\d+)-(?:t(\d+)-)?(\d+)-\d+\.tmp$/;
+
+/**
+ * kosmos#9268: did this open land somewhere other than the temp name? On Windows a create-exclusive open can FOLLOW a
+ * link planted at the name: Node maps `'wx'` to CREATE_NEW, and CreateFile follows a reparse point, so a dangling
+ * link is not an existing file to it and the open creates the link's TARGET (measured on GitHub's Windows runner,
+ * engine/trust.test.js). A POSIX O_CREAT|O_EXCL refuses a link itself.
+ *
+ * It refuses only on POSITIVE evidence that the name is not the file the fd holds, never because something could not
+ * be read, so a mount whose stat answers are unusual (a share, a FUSE file system) still writes as before:
+ *   - the name is gone, or is a link, or is not a regular file (where identities read, the two rules below refuse a
+ *     folder first, measured on the Mac and on Windows; this one is for a mount where they do not);
+ *   - the name has more than one hard link (a second name for the file would keep the secret readable there);
+ *   - both device and inode are readable and nonzero on both sides, and differ (a name swapped after the open).
+ * Compared as bigints, so a large Windows file index is exact.
+ *
+ * It only decides, and never closes the fd: the caller closes it at one place, then removeMadeFile removes the file
+ * this open made when the name is still a link to it (same device and inode, still empty): it holds nothing, and
+ * leaving it would leave a file where somebody else chose. Returns null to go on, or the verdict to refuse with.
+ *
+ * What a refusal leaves (kosmos#9285): whatever was planted at the temp name (a link, a swapped-in file, a second hard
+ * link, a folder) stays, because the name is never touched; a later process's reaper unlinks a planted file or link,
+ * once this writer has ended, since it carries a temp name, but cannot remove a planted folder, which stays. After a
+ * followed link (Windows), when the name is no longer a link to the made file (swapped, removed, or a second hard link
+ * to it), the made file stays where the link pointed, empty, since nothing is ever written to it; that name is not a
+ * temp name, so nothing reaps it. On POSIX the open refuses a link, so the made file is the temp name itself
+ * (kosmos#9309): removed or replaced, it is left with no name and goes when the fd closes; renamed away, it keeps the
+ * new name, empty, unless a symbolic link to it is then planted at the temp name, when it is unlinked as on Windows (a
+ * hard link planted there instead leaves it with both names); with a
+ * second hard link, it keeps both names, empty, the temp name until a later process's reaper unlinks it and the other
+ * one, chosen by whoever made the link, for good.
+ *
+ * Not closed, and accepted:
+ *   - the check runs once, right after the open, so a name swapped between it and the rename still goes over the
+ *     config. That window is the rename's own (it takes a path) and was there before #9268 on every platform.
+ *   - on Windows, somebody who can write in the config's folder can plant the link, let the open follow it, and move
+ *     the made file back to the temp name before this check (Windows lets a file held open be renamed). The name is
+ *     then the opened file and passes, and the saved config keeps the access list it was created with where the link
+ *     pointed. Closing it needs the file's own access list set or checked at the open; that is not done here.
+ *   - (kosmos#9285) when the three atomic attempts all fail and at least one was refused this way, the write throws
+ *     ERR_KOSMOS_TEMP_SWAPPED and the file is left as it was, for every caller, atomicOnly or not: it never takes the
+ *     in-place fallback (a flush error on a later attempt ends the attempts first and is thrown instead, with no
+ *     fallback either). A refusal is positive evidence that somebody is planting in the folder (the temp names are
+ *     guessable; a plain file planted at a name is the same evidence, and counts too since kosmos#9307, below), and on
+ *     Windows that fallback has no O_NOFOLLOW (refuseSymlinkTarget checks the config, then opens it), so falling back
+ *     would hand the same person a race at the config itself. On no measured mount does an ordinary save see a SWAP
+ *     refusal (the Mac, GitHub's Windows runner, a Linux container); the plain-file case is not measured on a network
+ *     mount (below). The cost is wider than three such refusals: ONE is enough when the other two attempts fail for
+ *     any reason, so a sync client or antivirus that moved one fresh temp, with two renames failing EPERM (the usual
+ *     reason Windows reaches the fallback), now fails that save rather than rewrite in place. And on a mount whose
+ *     fstat and lstat answers disagree every time (another device or inode, or a link count above one), every attempt
+ *     is refused, so every such save there fails, every time. kosmos#9308 measured ordinary saves on APFS, HFS+, FAT32,
+ *     exFAT and an iCloud Drive folder (local APFS underneath): none refused. Not measured: SMB, NFS, AFP and WebDAV
+ *     shares, FUSE, File Provider folders, Linux file systems and container or VM shares, WSL's drvfs, Windows shares;
+ *     a save with a refused temp now leaves a board log line (logRefusals; at most one per file and outcome per 10
+ *     minutes) so a refusal there is seen. Three failures with no such refusal fall back as before.
+ *   - (kosmos#9307) anything already at a fresh temp name (a plain file, a directory, a dangling link on POSIX) counts
+ *     as such a refusal too: the create fails EEXIST.
+ *     The name carries this process's pid, thread, start time and a sequence number, so there are four
+ *     honest routes: a crashed earlier process with the same pid, thread AND start millisecond (the reaper cannot remove its
+ *     temp: it reads it as this process's own); a second copy of this module loaded in the same thread and millisecond
+ *     (a cleared require cache restarts the sequence) finding a temp a failed unlink left; a network mount that
+ *     resends an exclusive create after a lost reply and answers EEXIST for the file it just made; or two containers
+ *     with their own pid namespaces sharing the folder, the same small pid on thread 0 started in the same millisecond.
+ *     All four are near impossible, and each fails that save only when the other two attempts also fail, for any reason (one EEXIST and a clean next
+ *     attempt still saves). So three plain files planted at the three names no longer reach the in-place fallback (or
+ *     its Windows race at the config). The module's own tests reach the fallback with EPERM now. A caller then sees
+ *     ERR_KOSMOS_TEMP_SWAPPED, not the other attempts' own errors (ENOSPC, EACCES): only the last attempt's error rides
+ *     along, as `lastAttempt` (a plant itself when it came last), and earlier ones are not kept.
+ *     At least one caller branches on them: engine/backupstate.js marks a failed state save `retry` on EPERM or EACCES, so a
+ *     save refused this way is not retried at once (as for a swap since #9285). That is meant: somebody is planting,
+ *     and a prompt retry would only draw three more guessable names. githubdevice.js shows the code to a person, and
+ *     shows this one.
+ *     NOT closed: plant shapes that fail the create with another code. On Windows a file held open and marked for
+ *     deletion makes the create fail EPERM, not EEXIST, and EPERM is also the ordinary reason a Windows save reaches the
+ *     fallback (antivirus, a sync client), so it cannot count as a plant; and on POSIX a temp unlinked between the
+ *     create and the rename fails the rename ENOENT, a race in the rename window accepted above. Carded as kosmos#9325.
+ * This closes the larger gap Windows added: the open following a planted link, with nobody racing it.
+ */
+function refuseFollowedLink(tmp, fd) {
+  let made = null;
+  let named = null;
+  let gone = false;
+  try { made = fs.fstatSync(fd, { bigint: true }); } catch { made = null; }
+  // Only ENOENT says the name is gone; any other lstat error (EACCES, EPERM) is not evidence, so the write goes on.
+  try { named = fs.lstatSync(tmp, { bigint: true }); } catch (err) { gone = !!(err && err.code === 'ENOENT'); }
+  const known = (st) => st && st.dev !== 0n && st.ino !== 0n;
+  const sameFile = (st) => known(made) && known(st) && st.dev === made.dev && st.ino === made.ino;
+  let refuse = gone;
+  let why = gone ? 'the temp name is gone' : '';   // kosmos#9308: which rule refused, for the board log line
+  if (named) {
+    if (named.isSymbolicLink()) { refuse = true; why = 'the temp name is a link'; }
+    else if (!named.isFile()) { refuse = true; why = 'the temp name is not a regular file'; }
+    else if (named.nlink > 1n) { refuse = true; why = 'the temp has more than one hard link'; }
+    else if (known(made) && known(named) && !sameFile(named)) { refuse = true; why = 'the temp name is another file than the one opened'; }
+  }
+  if (!refuse) return null;
+  /* The made file to remove, checked here while the fd still holds it open, so its inode cannot be freed and reused
+     under the comparison. A junction or a folder link at the name is a link to lstat too, so it is refused above. */
+  let target = null;
+  if (named && named.isSymbolicLink()) {
+    try {
+      const at = fs.realpathSync(tmp);
+      const there = fs.lstatSync(at, { bigint: true });
+      if (there.isFile() && sameFile(there) && there.size === 0n) target = at;
+    } catch { target = null; }
+  }
+  return { target, sameFile, why };
+}
+
+/* kosmos#9308: a save that had a temp refused leaves ONE board log line, so a refusal on a mount nobody measured (an
+   SMB or NFS share, FUSE, a OneDrive-style folder) is seen rather than guessed: the file's base name only (a home path
+   is not logged), each refused attempt's rule, and how the save ended; never the data. A mount that refuses every save
+   would write that line on every save of a file the board saves often, so one file logs at most once per
+   REFUSAL_LOG_EVERY_MS and the next line counts what was held back. Best effort: logging must not change the write. */
+const REFUSAL_LOG_EVERY_MS = 10 * 60 * 1000;
+const refusalLogged = new Map();   // full path + outcome -> { at, held }; the path is a key here only, never logged
+function logRefusals(file, whys, ended, failed) {
+  try {
+    const base = path.basename(String(file));
+    const now = Date.now();
+    // review 2: keyed by the full path, so two config.json files in two folders do not share a slot, and by whether the
+    // save failed, so a line about a save that went through cannot hide one about a save that failed.
+    const key = String(file) + (failed ? '\0failed' : '\0saved');
+    const seen = refusalLogged.get(key);
+    if (seen && now >= seen.at && now - seen.at < REFUSAL_LOG_EVERY_MS) { seen.held += 1; return; }   // a clock stepped back: log
+    const held = seen && seen.held ? `; ${seen.held} more such save${seen.held === 1 ? '' : 's'} of this file since the last line` : '';
+    refusalLogged.set(key, { at: now, held: 0 });
+    /* A long-running board: past 256 entries, drop those past their window that hold back nothing, and those holding a
+       count that are three windows old (that file was not refused again, so its count would never be printed). The map
+       then stays bounded by the files refused within about three windows. */
+    if (refusalLogged.size > 256) {
+      for (const [k, v] of refusalLogged) {
+        const age = now - v.at;
+        if (k !== key && (age < 0 || age >= (v.held ? 3 : 1) * REFUSAL_LOG_EVERY_MS)) refusalLogged.delete(k);
+      }
+    }
+    console.error(`securewrite: ${whys.length} temp${whys.length === 1 ? '' : 's'} refused for ${base} (${whys.join('; ')}), and ${ended}${held} (kosmos#9308)`);
+  } catch { /* best effort */ }
+}
+
+/* kosmos#9268: after the fd is closed, remove the file a refused open made, checked once more just before the unlink,
+   because the unlink takes a path: a different file renamed onto it after refuseFollowedLink's check fails this one.
+   A rename between this check and the unlink is not closed; only somebody who can already write where the link
+   pointed could make it. The emptiness test is defence in depth: on every path here the made file has had nothing
+   written to it. */
+function removeMadeFile(verdict) {
+  if (!verdict || !verdict.target) return;
+  try {
+    const still = fs.lstatSync(verdict.target, { bigint: true });
+    if (still.isFile() && verdict.sameFile(still) && still.size === 0n) fs.unlinkSync(verdict.target);
+  } catch { /* it stays; it holds nothing */ }
+}
 
 /* Directories already swept this process, so the reap runs once per directory per
    process rather than on every write. Cleared by nothing: a process lives once. */
@@ -352,9 +514,16 @@ function syncDir(dir) {
  * is not a secret and holds other content a failed write must never empty (an account's Claude
  * settings.json), where failing the save beats rewriting it in place.
  *
+ * Without atomicOnly the fallback is skipped in one case too (kosmos#9285): when at least one of the
+ * three failed attempts was refused because its temp name was not the opened file, or (kosmos#9307) already held a
+ * file, the write throws ERR_KOSMOS_TEMP_SWAPPED and leaves the file as it was (refuseFollowedLink's doc says why),
+ * unless a flush error on a later attempt ends the attempts first: that error is thrown instead, with no fallback
+ * either way.
+ *
  * `opts.ownTempsOnly` (#5434 slice 3): before writing, reap only this file's own dead temps rather
  * than sweeping the whole folder once per process. For a folder Kosmos does not own. Not cached: it
- * reads the folder on every save, which is fine at a once-per-birth or once-per-launch call rate (an unchanged file returns before saving).
+ * reads the folder on every save, which is fine at a once-per-birth or once-per-launch call rate (an unchanged file
+ * returns before saving).
  *
  * `mode` null or undefined WITH `opts.umaskDefault` (#5434 slice 3): create at the process umask
  * default (0666 less the umask) and set no mode, exactly as a plain writeFileSync would. This is
@@ -386,15 +555,21 @@ function writeSecret(file, data, mode, opts) {
      a fresh name each time, so the one realistic trigger after the unique-name
      fix, an EEXIST from a PLANTED file, cannot recur on the next name. This is
      what keeps the destructive fallback essentially unreachable rather than
-     merely rare. */
+     merely rare. Somebody planting at each guessable name can still refuse every
+     one: with links (kosmos#9268) or plain files (kosmos#9307) that never falls back
+     (#9285; refuseFollowedLink's doc). */
   let lastAtomicError = null;
+  let swappedAttempts = 0;   // kosmos#9285: attempts refused because the temp name was not the opened file
+  const refusalWhys = [];   // kosmos#9308: each refused attempt's rule, for the one log line (logRefusals)
+  let firstSwap = null;      // the first of them, kept as the refusal's cause (the last error may be another kind)
+  let plantedAttempts = 0;   // kosmos#9307: those of them that found a file already at the temp name
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const tmp = tempPath(file);
     let created = false;
     let flushError = null;   // #5434: set when the disk refused the flush (see flushOrThrow)
     try {
-      /* `wx` refuses rather than following or reusing anything already at the
-         temp path, which also refuses a symlink planted there. */
+      /* `wx` refuses rather than reusing anything already at the temp path. On POSIX it also refuses a
+         symlink planted there; on Windows it can follow one, which refuseFollowedLink catches (kosmos#9268). */
       /* 🛑 CREATE AND WRITE ARE TWO CALLS, ON PURPOSE. This was one
          `writeFileSync(tmp, data, { flag: 'wx', mode })` with `created = true`
          AFTER it, and that call both creates and writes: a write that fails after
@@ -403,9 +578,30 @@ function writeSecret(file, data, mode, opts) {
          attempts, three 0600 temps each holding the first bytes of the NEW secret,
          then the fallback succeeded and the caller saw a clean write. The header's
          "needs death in the window" claim was false until this: no death needed.
-         The flag flips the instant the inode exists, which is the only moment
-         "we created it" is a fact rather than a proxy. */
-      const tfd = fs.openSync(tmp, 'wx', createMode);
+         The flag flips the instant the open returns and the name is confirmed to be
+         the opened file (kosmos#9268), which is when "we created it" is a fact rather
+         than a proxy. */
+      let tfd;
+      try { tfd = fs.openSync(tmp, 'wx', createMode); }
+      catch (e) {
+        /* kosmos#9307: something is already at a FRESH temp name (pid, thread, start time and a sequence number). Short of
+           four near-impossible routes (refuseFollowedLink's doc names them) it was planted, and three plants would reach
+           the in-place fallback (on Windows, a race at the config itself). So it counts as a refusal, as a swapped name
+           does. */
+        if (e && e.code === 'EEXIST') {
+          throw Object.assign(new Error('a file was already at a fresh temp name'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', planted: true, why: 'a file was already at a fresh temp name', cause: e });
+        }
+        throw e;
+      }
+      // kosmos#9268: refused, the next attempt takes a fresh name
+      let verdict;
+      try { verdict = refuseFollowedLink(tmp, tfd); }
+      catch (e) { try { fs.closeSync(tfd); } catch { /* the error stands */ } throw e; }   // it never closes, so this is the one close
+      if (verdict) {
+        try { fs.closeSync(tfd); } catch { /* the refusal stands */ }   // the one close on a refusal
+        removeMadeFile(verdict);
+        throw Object.assign(new Error('the temp name is not the file this write opened'), { code: 'ERR_KOSMOS_TEMP_SWAPPED', why: verdict.why });
+      }
       created = true;
       try {
         /* 🛑 BEST EFFORT, AND IT MUST NOT BE FATAL. A chmod failure here (NFS
@@ -443,6 +639,7 @@ function writeSecret(file, data, mode, opts) {
          following it. */
       fs.renameSync(tmp, file);
       syncDir(path.dirname(file));   // #5434: the rename itself, made durable where the platform allows
+      if (refusalWhys.length) logRefusals(file, refusalWhys, 'a later attempt saved it', false);
       return;
     } catch (err) {
       /* Keep WHY the atomic path was abandoned, so it is not lost behind the
@@ -453,24 +650,37 @@ function writeSecret(file, data, mode, opts) {
          Attaching it there would mean reporting an error on a successful write, which
          is worse. Surfacing it needs a channel this function does not have (a warning
          on the result, or a log line), and that is a caller-shaped change rather than
-         a writer-shaped one. Not done here. */
+         a writer-shaped one. Not done here (kosmos#9308 logs a REFUSED temp only, not a fallback's reason). */
       const earlierAtomicError = lastAtomicError;   // #5434: an earlier attempt's, for the early exit below
       lastAtomicError = err;
+      if (err && err.code === 'ERR_KOSMOS_TEMP_SWAPPED') { swappedAttempts += 1; firstSwap = firstSwap || err; if (err.planted) plantedAttempts += 1; refusalWhys.push(err.why || 'refused'); }
       /* ⚠️ ONLY REMOVE A TEMP WE CREATED. `wx` means a pre-existing file makes
          the write throw, and unlinking then would delete somebody else's file.
-         `created` is the FACT, and it is set the instant the open returns so a
+         `created` is the FACT, and it is set the instant the open returns and the
+         name is confirmed to be the opened file (kosmos#9268: on Windows a refused
+         name may be a planted link, never ours to unlink), so a
          failure in the write, the chmod or the rename all find it true; an
          `err.code !== 'EEXIST'` test is a PROXY for it and misses an EEXIST from
          the chmod or the rename. */
       if (created) { try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ } }
       // #5434: the disk refused the flush; keep the old file (see flushOrThrow).
       if (flushError) {   // the same condition the close above used, so the two cannot disagree
+        if (refusalWhys.length) logRefusals(file, refusalWhys, `the save failed on a flush error (${(flushError && flushError.code) || 'unknown'})`, true);
         if (earlierAtomicError && typeof flushError === 'object' && !flushError.cause) { try { flushError.cause = earlierAtomicError; } catch { /* frozen */ } }
         throw flushError;
       }
     }
   }
 
+  // kosmos#9285: any attempt refused for a swapped temp name, or (kosmos#9307) one that found a file already at its
+  // fresh name, means somebody is planting; never fall back then.
+  if (swappedAttempts > 0) {   // one shape every time: the first swap as the cause, the last attempt's error beside it
+    // review 2: when the LAST attempt failed for its own reason (ENOSPC, say), the line names it too
+    const lastOwn = lastAtomicError && lastAtomicError.code !== 'ERR_KOSMOS_TEMP_SWAPPED' ? ` (the last attempt failed with ${lastAtomicError.code || 'an error'})` : '';
+    logRefusals(file, refusalWhys, `the save was refused, the file left as it was${lastOwn}`, true);
+    throw Object.assign(new Error('the temp names were refused: one was not the file this write opened, or already held a file'),
+      { code: 'ERR_KOSMOS_TEMP_SWAPPED', cause: firstSwap, lastAttempt: lastAtomicError, planted: plantedAttempts > 0 });
+  }
   if (opts && opts.atomicOnly) throw lastAtomicError;   // #5434: the caller asked for no in-place rewrite
 
   /* The in-place fallback. It exists so a write that cannot take the atomic path

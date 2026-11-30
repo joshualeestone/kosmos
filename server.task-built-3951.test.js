@@ -11,6 +11,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  *
  *   node --test server.task-built-3951.test.js
  */
+const SKIP_MAC_CLI = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');   // kosmos#8378
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,6 +29,7 @@ process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: fake tmux's reads, served in process on Windows
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 
 const test = require('node:test');
@@ -161,7 +163,7 @@ function mac(args, extra = {}) {
   });
 }
 
-test('Mac `kosmos task built` marks with the agent token and a quoted note; --clear takes it off; bad input exits 2', async () => {
+test('Mac `kosmos task built` marks with the agent token and a quoted note; --clear takes it off; bad input exits 2', { skip: SKIP_MAC_CLI }, async () => {
   const n = newTask('Mac marks it');
   const minted = sendertoken.mint('mona');
   const r = await mac(['task', 'built', projectId, String(n), 'waiting on "the" release'], { KOSMOS_AGENT_TOKEN: minted.token });
@@ -182,12 +184,12 @@ test('Mac `kosmos task built` marks with the agent token and a quoted note; --cl
   assert.equal(both.code, 2);
   assert.ok('builtAt' in stored(n), 'a refused --clear with a note took the mark off');
   /* Review round 3: an agent can see its mark in `task list`. */
-  const m2 = newTask('Listed as built');
+  const m2 = newTask('Listed as finished');   // kosmos#9188: a title with no list mark word ("built" is one)
   tasks.setBuilt(projectId, m2, { by: 'mona' });
   const list = await mac(['task', 'list', projectId]);
-  assert.match(list.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as built'), list.out);
+  assert.match(list.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as finished'), list.out);
   const wlist = await win(['task', 'list', projectId]);
-  assert.match(wlist.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as built'), wlist.out);
+  assert.match(wlist.out, new RegExp('\\[' + m2 + '\\] \\[built\\] Listed as finished'), wlist.out);
   const help = await mac(['task']);
   assert.match(help.out, /kosmos task built <project-id> <task-number>/);
 });
@@ -260,7 +262,7 @@ test('a Mac agent with no token is named from its %N pane, as /api/post names it
   assert.deepEqual(stored(n).builtWho, ['fixture']);
 });
 
-test('#5705: an agent marks a checked task built only with a note; the person from the screen never needs one', async () => {
+test('#5705: an agent marks a checked task built only with a note; the person from the screen never needs one', { skip: SKIP_MAC_CLI }, async () => {
   const n = tasks.create(projectId, { sentence: 'Ship the checked thing', who: 'mona', doneWhen: ['the page loads', 'the form sends'] }).number;
   const mona = sendertoken.mint('mona');
   const bare = await post(`/api/project/${projectId}/task/${n}/built`, {}, { 'x-kosmos-agent-token': mona.token });

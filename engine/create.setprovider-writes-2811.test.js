@@ -39,6 +39,43 @@ const fs = require('node:fs');
 const os = require('node:os');
 const crypto = require('node:crypto');
 const nodePath = require('node:path');
+/* kosmos#8378, kosmos#9269: the two best-effort arms make a write fail by taking a FOLDER's POSIX write permission away
+   (chmod 0500). Windows keeps no such permission (chmod sets only a read-only flag, which a folder ignores), so there the
+   same EACCES is forced through the fs calls instead: every call that would add, remove or rename an entry DIRECTLY in
+   that folder (what 0500 refuses), and nothing else, so an existing file in it can still be read and rewritten in place.
+   The calls these arms reach are fs.renameSync (the brief) and fs.openSync(tmp, 'wx') (securewrite's temp for the
+   profile). KOSMOS_TEST_CHMOD_STUB=1 runs the stub arm on a Mac or Linux. */
+const CHMOD_VIA_STUB = process.platform === 'win32' || process.env.KOSMOS_TEST_CHMOD_STUB === '1';
+function denyFolderWrites(dir) {
+  const d = nodePath.resolve(dir);
+  const inDir = (p) => typeof p === 'string' && nodePath.dirname(nodePath.resolve(p)) === d;
+  const isNew = (p) => inDir(p) && !fs.existsSync(p);
+  const creates = (flags) => (typeof flags === 'string' ? /[wa]/.test(flags) : typeof flags === 'number' && (flags & fs.constants.O_CREAT) !== 0);
+  const eacces = (syscall, p) => Object.assign(new Error(`EACCES: permission denied, ${syscall} '${p}'`), { code: 'EACCES', syscall, path: p });
+  const rules = {
+    renameSync: (a, b) => (inDir(a) || inDir(b) ? ['rename', a] : null),
+    unlinkSync: (p) => (inDir(p) ? ['unlink', p] : null),
+    rmSync: (p) => (inDir(p) && fs.existsSync(p) ? ['rm', p] : null),
+    rmdirSync: (p) => (inDir(p) ? ['rmdir', p] : null),
+    mkdirSync: (p) => (isNew(p) ? ['mkdir', p] : null),
+    symlinkSync: (t, p) => (inDir(p) ? ['symlink', p] : null),
+    linkSync: (a, p) => (inDir(p) ? ['link', p] : null),
+    copyFileSync: (a, p) => (isNew(p) ? ['copyfile', p] : null),
+    openSync: (p, flags) => (isNew(p) && creates(flags) ? ['open', p] : null),
+    writeFileSync: (p, data, o) => (isNew(p) && creates((o && typeof o === 'object' ? o.flag : null) || 'w') ? ['open', p] : null),
+    appendFileSync: (p) => (isNew(p) ? ['open', p] : null),
+  };
+  const real = {};
+  for (const name of Object.keys(rules)) {
+    real[name] = fs[name];
+    fs[name] = function (...args) {
+      const hit = rules[name](...args);
+      if (hit) throw eacces(hit[0], hit[1]);
+      return real[name].apply(this, args);
+    };
+  }
+  return () => { for (const name of Object.keys(real)) fs[name] = real[name]; };
+}
 
 /* Sealed BEFORE ./create is required, and BOTH codex roots deleted, for the
    reasons create.switch-account-1373.test.js documents at length: an ambient
@@ -74,11 +111,16 @@ delete process.env.CODEX_HOME;
 const CLAUDE_BIN = nodePath.join(BIN, 'claude');
 const CODEX_BIN = nodePath.join(BIN, 'codex');
 const TMUX_BIN = nodePath.join(BIN, 'tmux');
-for (const b of [CLAUDE_BIN, CODEX_BIN, TMUX_BIN]) fs.writeFileSync(b, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+// kosmos#8378: stubs this platform counts as runnable (on Windows a .cmd beside each; test-support/runnerstub.js)
+for (const b of [CLAUDE_BIN, CODEX_BIN, TMUX_BIN]) require('../test-support/runnerstub').writeRunnerStub(BIN, nodePath.basename(b));
 const BINS = { claudeBin: CLAUDE_BIN, codexBin: CODEX_BIN, tmuxBin: TMUX_BIN };
 
 /* One real OpenAI sign-in, so the switch has an account to land on. */
 const SIGNIN = nodePath.join(HOME, '.codex');
+/* kosmos#9419: only on Windows does the switch still add the folder trust to the person's own ~/.codex
+   (create.js personCodexTrustNeeded: there codex runs in the account home itself). Elsewhere the agent boots a private
+   home whose trust the supervisor writes, and the person's file is never touched. */
+const PERSON_TRUST = process.platform === 'win32';
 fs.mkdirSync(SIGNIN, { recursive: true });
 fs.writeFileSync(nodePath.join(SIGNIN, 'auth.json'),
   JSON.stringify({ auth_mode: 'apikey', OPENAI_API_KEY: 'sk-proj-testtesttesttest2811' }), 'utf8');
@@ -151,7 +193,7 @@ test('#2811: the EXACT SET of paths setProvider writes, enumerated by measuremen
      EXACT set. A fifth write cannot slip past a reader here, because no reader is
      involved - a new path appears in `changed` and this assertion names it. */
   assert.deepEqual(changed, [
-    `CREATED ${rel(nodePath.join(SIGNIN, 'config.toml'))}`,
+    ...(PERSON_TRUST ? [`CREATED ${rel(nodePath.join(SIGNIN, 'config.toml'))}`] : []),
     `CREATED ${rel(nodePath.join(dir, 'AGENTS.md'))}`,
     `DELETED ${rel(nodePath.join(dir, 'CLAUDE.md'))}`,
     `MODIFIED ${rel(jobfix.jobPath(name))}`,
@@ -172,8 +214,13 @@ test('#2811: the EXACT SET of paths setProvider writes, enumerated by measuremen
   assert.equal(fs.existsSync(nodePath.join(dir, 'AGENTS.md')), true, 'the brief was renamed to AGENTS.md');
   assert.equal(fs.existsSync(nodePath.join(dir, 'CLAUDE.md')), false, 'the old CLAUDE.md is gone');
   assert.equal(store.readProfile(name).provider, 'openai', 'the profile provider was stamped');
-  assert.match(fs.readFileSync(nodePath.join(SIGNIN, 'config.toml'), 'utf8'), /trust_level\s*=\s*"trusted"/,
-    'the trust entry was written, so the OpenAI runner may work in the folder');
+  if (PERSON_TRUST) {
+    assert.match(fs.readFileSync(nodePath.join(SIGNIN, 'config.toml'), 'utf8'), /trust_level\s*=\s*"trusted"/,
+      'the trust entry was written, so the OpenAI runner may work in the folder');
+  } else {
+    assert.equal(fs.existsSync(nodePath.join(SIGNIN, 'config.toml')), false,
+      "kosmos#9419: the switch wrote into the person's own ~/.codex, which the agent never boots");
+  }
 
   /* ⇒ AND THE PROPERTY THE OLD FALSE PREMISE WAS STANDING IN FOR, stated so it is
      true. It is NOT "everything stays inside workerDir": THREE of the five paths
@@ -254,10 +301,19 @@ test('#2811: WHICH of the four writes can abort the switch, asserted rather than
   const before = snapshot(SANDBOX);
 
   fs.chmodSync(cfg, 0o400); // readable, NOT writable
+  const cfgBefore = fs.readFileSync(cfg);
   let sw;
   try { sw = create.setProvider(name, 'openai', { ...BINS, codexBin: CODEX_BIN }); }
   finally { fs.chmodSync(cfg, 0o600); }
 
+  /* kosmos#9419: off Windows the person's file is not written at all, so it cannot gate the switch: the switch goes
+     through and leaves the file byte-identical. The trust gate still exists where the write does (Windows, and any
+     account home other than the person's), which the Windows run of this arm asserts below. */
+  if (!PERSON_TRUST) {
+    assert.equal(sw.outcome, create.OUTCOME.CREATED, 'the person\'s read-only ~/.codex still blocked the switch: ' + sw.because);
+    assert.deepEqual(fs.readFileSync(cfg), cfgBefore, "the person's ~/.codex/config.toml changed");
+    return;
+  }
   assert.equal(sw.outcome, create.OUTCOME.REFUSED,
     'a failing TRUST write no longer aborts the switch: setProvider reported ' + sw.outcome);
   assert.match(String(sw.because), /work in its folder/,
@@ -311,8 +367,11 @@ test('#2811: the PLIST write is the second gate, and the trust write has already
 
   assert.equal(sw.outcome, create.OUTCOME.REFUSED,
     'a failing PLIST write no longer aborts the switch: setProvider reported ' + sw.outcome);
-  /* #5500: on Linux the startup file is the systemd unit, and the refusal says so (create.rewriteAgentJob's Linux arm). */
-  assert.match(String(sw.because), process.platform === 'linux' ? /could not rewrite systemd unit for setprov-2811-plistgate/ : /startup file/,
+  /* #5500: on Linux the startup file is the systemd unit, and the refusal says so (create.rewriteAgentJob's Linux arm).
+     kosmos#8378: on Windows it is the Scheduled Task (win32InstalledOutcome); the read-only task file makes the stand-in
+     Task Scheduler's /Create fail, as the read-only plist makes the Mac write fail. */
+  const startupSentence = { linux: /could not rewrite systemd unit for setprov-2811-plistgate/, win32: /could not update .*startup task in Task Scheduler/ }[process.platform] || /startup file/;
+  assert.match(String(sw.because), startupSentence,
     'the refusal no longer names the startup file as the reason');
 
   /* ⇒ AND THE ORDER IS PINNED BY THE SAME MEASUREMENT, which is why this asserts a
@@ -320,7 +379,7 @@ test('#2811: the PLIST write is the second gate, and the trust write has already
      trust write had already landed when the plist gate fired, and nothing after
      the plist write ran at all. */
   assert.deepEqual(changesBetween(before, snapshot(SANDBOX), SANDBOX),
-    [`MODIFIED ${cfg.slice(SANDBOX.length)}`],
+    PERSON_TRUST ? [`MODIFIED ${cfg.slice(SANDBOX.length)}`] : [],   // kosmos#9419: off Windows nothing is written before it
     'the plist gate fired with a different set of writes already done');
   assert.equal(create.readJob(name).runner, 'claude', 'the launch job changed despite the refusal');
   assert.equal(fs.existsSync(nodePath.join(dir, 'CLAUDE.md')), true, 'the brief was renamed after the plist gate refused');
@@ -339,17 +398,18 @@ test('#2811: the brief RENAME is best-effort, so a failing rename does not abort
      same-directory rename throws. Read and execute stay on, so the two
      `existsSync` checks above the rename still behave normally and the rename is
      genuinely reached. */
-  if (process.getuid && process.getuid() === 0) { t.skip('running as root, so the mode bits are ignored'); return; }
+  if (!CHMOD_VIA_STUB && process.getuid && process.getuid() === 0) { t.skip('running as root, so the mode bits are ignored'); return; }
 
   const name = born('setprov-2811-renameswallow');
   const dir = create.workerDir(name);
   const cfg = nodePath.join(SIGNIN, 'config.toml');
   if (!fs.existsSync(cfg)) fs.writeFileSync(cfg, '', 'utf8');
 
-  fs.chmodSync(dir, 0o500); // readable and listable, NOT writable
+  // Readable and listable, NOT writable. kosmos#9269: on Windows the rename's EACCES is forced instead (denyFolderWrites).
+  const unblock = CHMOD_VIA_STUB ? denyFolderWrites(dir) : (fs.chmodSync(dir, 0o500), null);
   let sw;
   try { sw = create.setProvider(name, 'openai', { ...BINS, codexBin: CODEX_BIN }); }
-  finally { fs.chmodSync(dir, 0o700); }
+  finally { if (unblock) unblock(); else fs.chmodSync(dir, 0o700); }
 
   assert.equal(sw.outcome, create.OUTCOME.CREATED,
     'a failing BRIEF RENAME aborted the switch, so it is a gate and not best-effort: ' + sw.because);
@@ -374,7 +434,7 @@ test('#2811: the PROFILE write is best-effort, so a failing profile write does n
   /* The pair of the arm above, for write 4. Real EACCES: the profiles directory is
      made non-writable, and `store.writeProfile` writes a temp file beside the
      target and renames it, so both steps need directory write permission. */
-  if (process.getuid && process.getuid() === 0) { t.skip('running as root, so the mode bits are ignored'); return; }
+  if (!CHMOD_VIA_STUB && process.getuid && process.getuid() === 0) { t.skip('running as root, so the mode bits are ignored'); return; }
 
   const name = born('setprov-2811-profileswallow');
   const dir = create.workerDir(name);
@@ -382,10 +442,10 @@ test('#2811: the PROFILE write is best-effort, so a failing profile write does n
   if (!fs.existsSync(cfg)) fs.writeFileSync(cfg, '', 'utf8');
   const profiles = store.PROFILES;
 
-  fs.chmodSync(profiles, 0o500);
+  const unblock = CHMOD_VIA_STUB ? denyFolderWrites(profiles) : (fs.chmodSync(profiles, 0o500), null);   // kosmos#9269
   let sw;
   try { sw = create.setProvider(name, 'openai', { ...BINS, codexBin: CODEX_BIN }); }
-  finally { fs.chmodSync(profiles, 0o700); }
+  finally { if (unblock) unblock(); else fs.chmodSync(profiles, 0o700); }
 
   assert.equal(sw.outcome, create.OUTCOME.CREATED,
     'a failing PROFILE write aborted the switch, so it is a gate and not best-effort: ' + sw.because);

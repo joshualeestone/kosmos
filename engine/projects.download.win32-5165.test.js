@@ -134,13 +134,15 @@ test('W6: sameOpenedFile refuses a swap where the file system reports no inode, 
   const fd = fs.openSync(real, 'r');
   try {
     const found = projects.resolveListedFile(folder, 'decks/Q3 deck.pptx', 'this project', { listed: true, act: 'download' });
-    assert.equal(projects.sameOpenedFile(found.st, fs.fstatSync(fd)), true, 'the real file, stat by path and by handle, read as different files');
+    // kosmos#9365: the opened file's stat as the product takes it (exactOpenedStat: its exact id on Windows), so both
+    // sides compare exact ids; a plain fstat there falls back to a number id, which two NTFS files can share (#7229).
+    assert.equal(projects.sameOpenedFile(found.st, projects.exactOpenedStat(fs.fstatSync(fd), fd)), true, 'the real file, stat by path and by handle, read as different files');
   } finally { fs.closeSync(fd); }
   const other = path.join(folder, 'decks', 'other.pptx');
   fs.writeFileSync(other, Buffer.alloc(DECK.length + 3));
   const fd2 = fs.openSync(other, 'r');
   try {
     const found = projects.resolveListedFile(folder, 'decks/Q3 deck.pptx', 'this project', { listed: true, act: 'download' });
-    assert.equal(projects.sameOpenedFile(found.st, fs.fstatSync(fd2)), false, 'CONTROL: a different real file read as the same one');
+    assert.equal(projects.sameOpenedFile(found.st, projects.exactOpenedStat(fs.fstatSync(fd2), fd2)), false, 'CONTROL: a different real file read as the same one');
   } finally { fs.closeSync(fd2); }
 });

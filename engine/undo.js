@@ -187,6 +187,15 @@ const NONBLOCK = fs.constants.O_NONBLOCK;
    would mislabel ordinary files). Otherwise null. Case is ignored in comparisons (macOS and Windows disks ignore it; on
    Linux that refuses a name differing only in case). A drive reporting inode 0 gets name and place checks only.
    `cred` is the set worked out once by a caller that checks many paths (plan, apply). */
+/* #9435 (#7229's class): an NTFS file id is 64-bit and a number stat keeps 53 bits, so two different files can share a
+   number st.ino on Windows, and an ordinary file was refused as a credential (CI run 46315910287). `x` is a bigint stat;
+   `st` is bigint from this module's callers. A number `st` (no caller passes one today) is compared exactly as before
+   this fix, number to number: imprecise, but a collision refuses rather than copies. A bigint stat reads an id with bit
+   63 set as NEGATIVE while a number stat reads it unsigned (test-support/colliding-ino.js), hence asUintN (review 1). */
+function sameFileId(st, x) {
+  if (typeof st.ino === 'bigint') return st.dev === x.dev && st.ino === x.ino;
+  return Number(BigInt.asUintN(64, x.dev)) === st.dev && Number(BigInt.asUintN(64, x.ino)) === st.ino;
+}
 function credentialVerdict(abs, st, cred) {
   try {
     if (/^\.?board\.token(\..*)?$/i.test(path.basename(abs))) return 'protected';
@@ -211,7 +220,7 @@ function credentialVerdict(abs, st, cred) {
     }
     for (const f of files) {
       if (lc(abs) === lc(f) || lc(real) === lc(f) || lc(real) === lc(realOf(f) || f)) return 'protected';
-      if (st && st.ino) { try { const x = fs.statSync(f); if (x.ino && x.dev === st.dev && x.ino === st.ino) return 'protected'; } catch { /* absent */ } }
+      if (st && st.ino) { try { const x = fs.statSync(f, { bigint: true }); if (x.ino && sameFileId(st, x)) return 'protected'; } catch { /* absent */ } }
     }
     return null;
   } catch { return 'unknown'; }
@@ -248,7 +257,7 @@ function cachedSet() {
   let listFile = '';
   try { listFile = require('./sendertoken').tokenOnlyFile(); } catch { listFile = ''; }
   let key = listFile + '|absent';
-  try { const st = fs.statSync(listFile); key = listFile + '|' + st.size + ':' + st.mtimeMs + ':' + st.ino; } catch { /* absent */ }
+  try { const st = fs.statSync(listFile, { bigint: true }); key = listFile + '|' + st.size + ':' + st.mtimeNs + ':' + st.ino; } catch { /* absent */ }   // #9435: exact id
   if (setCache.set && setCache.key === key && now - setCache.at < SET_TTL_MS) return setCache.set;
   const set = credentialSet();
   setCache = set ? { at: now, key, set } : { at: 0, key: '', set: null };
@@ -288,7 +297,9 @@ function keep(file, { cwd = '', session = '', now = Date.now(), onlyFor = null }
     }
     try {
       if (fd !== null) st = fs.fstatSync(fd);
-      const verdict = credentialVerdict(abs, st);
+      /* #9435: an exact id; a failed exact stat reads as could-not-check, as a failure inside the verdict does (review 1). */
+      let verdict;
+      try { verdict = credentialVerdict(abs, fd !== null ? fs.fstatSync(fd, { bigint: true }) : null); } catch { verdict = 'unknown'; }
       /* Review 6: a failure here stops every undo copy, so the log says when it starts and when it ends. */
       if ((verdict === 'unknown') !== cannotCheckNow) {
         cannotCheckNow = verdict === 'unknown';
@@ -408,6 +419,11 @@ function otherHolds(agents, projectId, number) {
   return out;
 }
 
+/* #9435: the exact (bigint) lstat of `p` for credentialVerdict's identity check, when `had` says something is there. */
+function exactLstat(p, had) {
+  if (!had) return null;
+  try { return fs.lstatSync(p, { bigint: true }); } catch { return null; }
+}
 /* What the file at `p` is now, for safety: 'file', 'missing', or 'other' (a link, a folder, anything else). */
 function nowIs(p) {
   try { const st = fs.lstatSync(p); return st.isFile() ? { kind: 'file', st } : { kind: 'other', st }; }
@@ -466,7 +482,7 @@ function plan(projectId, task, { now = Date.now(), cred } = {}) {
     try { dirReal = fs.realpathSync(path.dirname(p)); } catch { dirReal = ''; }
     const flag = (why) => { if (entry.ok) { entry.ok = false; entry.why = why; } };
     // #4491 review: a credential or a Claude settings file is never restored or moved, whatever its record says.
-    const verdict = protectedSet ? credentialVerdict(p, cur.st || null, protectedSet) : 'unknown';
+    const verdict = protectedSet ? credentialVerdict(p, exactLstat(p, cur.st), protectedSet) : 'unknown';
     if (verdict) flag(verdict === 'unknown' ? 'cannot-check' : 'protected');
     else if (cur.kind === 'other') flag('not-a-file');
     /* No folder recorded (the file was created in a folder that did not exist yet): its folder must still be exactly
@@ -520,7 +536,7 @@ function apply(projectId, task, paths, { now = Date.now() } = {}) {
     if (!chosen.has(f.path)) continue;
     if (!f.ok && !CHOOSABLE.has(f.why)) { skipped.push({ path: f.path, why: f.why }); continue; }
     let atWrite = null;
-    try { atWrite = fs.lstatSync(f.path); } catch { atWrite = null; }
+    try { atWrite = fs.lstatSync(f.path, { bigint: true }); } catch { atWrite = null; }   // #9435: exact id
     const verdictNow = protectedSet ? credentialVerdict(f.path, atWrite, protectedSet) : 'unknown';   // again, with its identity now
     if (verdictNow) { skipped.push({ path: f.path, why: verdictNow === 'unknown' ? 'cannot-check' : 'protected' }); continue; }
     const rec = byId.get(f.copyId);

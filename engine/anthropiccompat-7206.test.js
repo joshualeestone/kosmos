@@ -18,6 +18,7 @@ const { execFileSync } = require('node:child_process');
 const SANDBOX = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'aw-compat-7206-'));
 process.env.AGENT_WORKFORCE_HOME = SANDBOX;
 const compat = require('./anthropiccompat');
+const NO_POSIX_MODES = require('../test-support/skip-on-win32').skipOnWin32('it checks POSIX file modes, which Windows does not keep');   // kosmos#8378
 
 test.after(() => { compat.setFetcher(null); try { fs.rmSync(SANDBOX, { recursive: true, force: true }); } catch { /* best effort */ } });
 
@@ -96,7 +97,7 @@ test('review 2: an inherited name is never a vendor, and one bad folder never ta
   } finally { process.env.AGENT_WORKFORCE_HOME = prev; fs.rmSync(home, { recursive: true, force: true }); }
 });
 
-test('storeAccount writes mode 600 under a mode 700 folder, and reads back exactly what was stored', () => {
+test('storeAccount writes mode 600 under a mode 700 folder, and reads back exactly what was stored', { skip: NO_POSIX_MODES }, () => {
   const dir = account();
   assert.equal(fs.statSync(compat.endpointFile(dir)).mode & 0o777, 0o600);
   assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
@@ -233,6 +234,19 @@ test('the supervisor entry prints NUL-separated NAME=VALUE pairs, or the refusal
   const script = nodePath.join(__dirname, 'anthropiccompat.js');
   const dataOn = nodePath.join(SANDBOX, 'cli-data-on'); require('../test-support/compat-switch').setAt(dataOn, true);   // slice 1b: launch-env obeys the switch
   const on = { ...process.env, AGENT_WORKFORCE_DATA: dataOn };
+  /* kosmos#9315: vendor providers are switched on only on macOS (enabled() answers only on darwin), so on any other host
+     the switch on still refuses: exit 2 and the refusal sentence, never the key's NAME=VALUE pairs. Pinned, not skipped.
+     The no-key half below is reached only on macOS, where the switch can be on. */
+  if (process.platform !== 'darwin') {
+    let rc = 0; let said = '';
+    try { execFileSync(process.execPath, [script, 'launch-env', account()], { encoding: 'utf8', env: on }); } catch (e) { rc = e.status; said = String(e.stdout); }
+    assert.equal(rc, 2, 'launch-env did not refuse off macOS');
+    // The whole sentence: the vendor is named from the folder, never the "That provider" fallback.
+    assert.equal(said, `${compat.notYet('deepseek')}, so this agent was not started on it`);
+    assert.ok(!said.startsWith('That provider'), 'the refusal did not name the vendor');
+    assert.ok(!said.includes('\0') && !said.includes(KEY), 'the refusal carried the key');
+    return;
+  }
   const out = execFileSync(process.execPath, [script, 'launch-env', account()], { encoding: 'utf8', env: on });
   const pairs = out.split('\0').filter(Boolean);
   assert.ok(pairs.includes('ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic'));

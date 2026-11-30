@@ -21,6 +21,7 @@ const path = require('node:path');
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-dupname-5957-')));
 const mk = (n) => { const d = path.join(SANDBOX, n); fs.mkdirSync(d, { recursive: true }); return d; };
 process.env.HOME = mk('home');
+process.env.USERPROFILE = process.env.HOME;   // kosmos#8378: os.homedir() reads USERPROFILE on Windows, not HOME
 process.env.AGENT_WORKFORCE_HOME = process.env.HOME;
 process.env.AGENT_WORKFORCE_DATA = mk('data');
 process.env.AGENT_WORKFORCE_WORKERS = mk('workers');
@@ -29,7 +30,13 @@ process.env.AGENT_WORKFORCE_LAUNCH = mk('launch');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
-process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';   // nothing here may start a real claude
+process.env.AGENT_WORKFORCE_CLAUDE_BIN = require('./test-support/runnerstub').writeRunnerStub(path.join(SANDBOX, 'bin'), 'claude');   // a stub that does nothing, runnable on Windows too (kosmos#9262)
+/* kosmos#9262: on Windows, fake tmux's reads served in process and jobfixture's stand-in Task Scheduler (a create there
+   registers and starts its task in the sandbox, which writes the ownership row the Windows name check reads); both do
+   nothing elsewhere. After every variable above: serveOnWindows loads engine/chat, which reads AGENT_WORKFORCE_DRY_RUN
+   once, at load. */
+require('./test-support/faketmux-win').serveOnWindows();
+require('./test-support/jobfixture').useJobStore();
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -134,6 +141,11 @@ test('#5957: a created agent that is not running still holds its name; a REMOVED
   }
   fs.writeFileSync(removedFile(), JSON.stringify([{ name: 'gone', removedAt: '2026-10-12T00:00:00.000Z' }]));
   status.setCreatedSource(() => ['sleepy', 'gone']);
+  /* On Windows the name check reads stopped agents from Kosmos's session ownership record (engine/win32sessions), not
+     the created source; the same two agents go there too, and are read only on Windows. */
+  const win32sessions = require('./engine/win32sessions');
+  for (const key of ['sleepy', 'gone']) win32sessions.record('test-5957-' + key, { name: key, runner: 'claude' });
+  t.after(() => { for (const key of ['sleepy', 'gone']) win32sessions.forget('test-5957-' + key); });
   t.after(() => { status.setCreatedSource(null); fs.rmSync(removedFile(), { force: true }); });
 
   const res = await send('PUT', '/api/agent/other/profile', { displayName: 'SLEEPY' });

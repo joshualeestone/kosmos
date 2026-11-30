@@ -34,6 +34,7 @@ process.on('exit', () => {
   for (const d of [SANDBOX, SCRATCH]) { try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ } }
 });
 
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#8378: fake tmux's reads on Windows, where its script cannot run
 const { start, server } = require('./server');
 const attachments = require('./engine/attachments');
 const projects = require('./engine/projects');
@@ -72,14 +73,7 @@ function parts() {
   return found;
 }
 /** How many of this process's descriptors are open on `file` (by device and inode, so a rename cannot hide one). */
-function fdsOn(file) {
-  const st = fs.statSync(file);
-  let n = 0;
-  for (const name of fs.readdirSync('/dev/fd')) {
-    try { const f = fs.fstatSync(Number(name)); if (f.dev === st.dev && f.ino === st.ino) n += 1; } catch { /* closed meanwhile */ }
-  }
-  return n;
-}
+const { fdsOn } = require('./test-support/fds-on');   // kosmos#9276: counts descriptors on every host, Windows included
 /** A stored attachment of `size` bytes, written a megabyte at a time so the test never holds it whole. */
 function storedOf(size, name = 'big.bin') {
   const block = crypto.randomBytes(MB);
@@ -560,7 +554,9 @@ test('#6734: a reply copy that cannot be written says Kosmos could not store it,
   const replyfile = require('./engine/replyfile');
   const src = path.join(fs.mkdtempSync(path.join(SCRATCH, 'wfail-')), 'fine.bin');
   fs.writeFileSync(src, Buffer.alloc(64 * 1024, 2));
-  const real = fs.realpathSync(src);
+  // kosmos#8378: the on-disk spelling, as replyfile.realOf resolves it (realpathSync.native); on Windows the plain
+  // realpathSync can keep a temp folder's short 8.3 name, which readOwn rightly reads as a different file.
+  const real = fs.realpathSync.native(src);
   const ro = path.join(SCRATCH, 'wfail-out-' + process.pid);
   fs.writeFileSync(ro, '');
   const out = fs.openSync(ro, 'r');   // a descriptor writes cannot go to

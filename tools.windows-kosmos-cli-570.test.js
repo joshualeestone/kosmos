@@ -151,13 +151,17 @@ test('a refusal ({error}) is exit 1 with the board\'s words', async () => {
 
 // ── post, react, report, whoami, room, task ─────────────────────────────────
 
-test('post: /api/post with the project and text; a --file attempt is refused before anything is sent', async () => {
+test('post: /api/post with the project and text; an --attach attempt is refused before anything is sent (kosmos#9242: --file is the flag now)', async () => {
   const r = await run(['post', 'proj-1', 'room', 'news'], () => ({ body: { delivery: { state: 'placed' } } }));
   assert.equal(r.code, 0);
   assert.deepEqual(r.calls[0].body, { project: 'proj-1', text: 'room news', from_pane: '' });
-  const f = await run(['post', 'proj-1', '--file=notes.md']);
+  const f = await run(['post', 'proj-1', '--attach=notes.md']);
   assert.equal(f.code, 2);
   assert.equal(f.calls.length, 0);
+  // kosmos#9242: --file is sent to the board, which decides which files may go (tools.windows-kosmos-cli-post-file-9242).
+  const withFile = await run(['post', 'proj-1', '--file=' + (process.platform === 'win32' ? 'C:\\x\\notes.md' : '/x/notes.md')], () => ({ body: { delivery: { state: 'placed' } } }));
+  assert.equal(withFile.calls.length, 1, withFile.err);
+  assert.ok(typeof withFile.calls[0].body.file === 'string' && withFile.calls[0].body.file.endsWith('notes.md'));
 });
 
 test('#2908: post --no-reply sends reply_expected:false; without it no field; a non-leading flag is text', async () => {
@@ -619,12 +623,12 @@ test('#7180 Windows task hold --until-task / --until send the condition; bad val
     assert.equal(r.calls.length, 0, args.join(' ') + ' was sent');
   }
   const list = await run(['task', 'list', 'p1'], () => ({ body: { tasks: [
-    { number: 1, sentence: 'waits for a task', onHold: true, onHoldUntil: { task: 5 } },
-    { number: 2, sentence: 'waits for a time', onHold: true, onHoldUntil: { at: '2026-11-02T09:00:00.000Z' } },
+    { number: 1, sentence: 'held for a task', onHold: true, onHoldUntil: { task: 5 } },
+    { number: 2, sentence: 'held for a time', onHold: true, onHoldUntil: { at: '2026-11-02T09:00:00.000Z' } },
     { number: 3, sentence: 'a bare hold', onHold: true },
   ] } }));
-  assert.match(list.out, /\[1\] \[on hold until task 5 is closed\] waits for a task/);
-  assert.match(list.out, /\[2\] \[on hold until 2026-11-02T09:00:00\.000Z\] waits for a time/);
+  assert.match(list.out, /\[1\] \[on hold until task 5 is closed\] held for a task/);
+  assert.match(list.out, /\[2\] \[on hold until 2026-11-02T09:00:00\.000Z\] held for a time/);
   assert.match(list.out, /\[3\] \[on hold\] a bare hold/, 'CONTROL: a bare hold');
 });
 

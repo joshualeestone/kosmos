@@ -74,7 +74,10 @@ done
 # kosmos#8959 slice B1a: AccountScreenUITests, Settings' account row opening the native account screen, its rows and the
 #   Retire sheet (1 check; no chat list, so this lazy-arm run only). Slice B1b: the second step offered, set up and on (1 more).
 #   Slice B1c: passkeys (Remove asks first, Add) and a sign-in from a new place (Not me asks first) (1 more).
-classes="AttachMenuUITests:14 RoomTitleUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 NewChatListSwitchUITests:1 WarmReturnChatUITests:3 TextSetupUITests:2 WebFileUITests:1 AccountScreenUITests:3"
+# kosmos#8959 slice C: DeleteAccountUITests, Settings' Delete account opening the native flow, Delete my account doing
+#   nothing until I understand is ticked, the done screen, and Send the code again plus Keep my account (2 checks; no
+#   chat list, so this lazy-arm run only).
+classes="AttachMenuUITests:14 RoomTitleUITests:2 KeyboardSlideUITests:9 RoomOpensAtNewestUITests:5 StopAddingUITests:2 RoomKeyboardUITests:3 LaunchHandoverUITests:3 BlankRingUITests:5 SendMovesOnceUITests:3 EndPullUITests:6 NewChatListSwitchUITests:1 WarmReturnChatUITests:3 TextSetupUITests:2 WebFileUITests:1 AccountScreenUITests:3 DeleteAccountUITests:2"
 # kosmos#7609: AttachMenuUITests.testTheRowFitsAtTheLargestText skips itself in this run (TEST_RUNNER_KOSMOS_UI_SAMPLE) and is named as skipped.
 #   Alone on a Mac it runs: TEST_RUNNER_KOSMOS_UI_PLUS=1 xcodebuild test ... -only-testing:KosmosUITests/AttachMenuUITests/testTheRowFitsAtTheLargestText
 # ChatOpensAtNewestUITests is left out of this run: its 260-message chat is too big for a CI runner to query (XCTest
@@ -101,11 +104,39 @@ classes="$classes GlobalSkillsUITests:1"
 # kosmos#8959 slice D1b2: AIPoliciesUITests, Settings' AI policies row opening the native list, the confirm before a policy
 #   is handed out, and Remove asking once (1 check; lazy arm only). Its own line, as above.
 classes="$classes AIPoliciesUITests:1"
+# kosmos#8959 slice D1c1: UpdatesUITests, Settings' Updates row opening the native card, Update asking first in the
+#   page's words, and what it says once updated (1 check; lazy arm only). Its own line, as above.
+classes="$classes UpdatesUITests:1"
+# kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
+#   table, By agent and the history (1 check; lazy arm only). Its own line, as above.
+classes="$classes UsageUITests:1"
+# kosmos#8959 slice D2a: ModelsUITests, Settings' AI Models row opening the native, read-only list: a section per
+#   provider, each row's pill in the page's words, and the footer that sends changes to the computer (1 check; lazy
+#   arm only). Its own line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
+classes="$classes ModelsUITests:1"
+# kosmos#8959 slice D2b1: ConnUITests, Settings' Connections row opening the native, read-only list: each service's
+#   saved state in the phone's words and the footer that sends changes to the computer (1 check; lazy arm only). Its own
+#   line, mid-list after its #8959 siblings, so end-of-list additions do not collide with it.
+classes="$classes ConnUITests:1"
 # kosmos#9089: ChatTallOpenUITests, a short chat of tall replies (20 messages) opens on its newest, first time and on
-#   coming back, with the one-liner chat as its control (2 checks). This lazy-arm run only: the lazy list is the one that
+#   coming back, with the one-liner chat as its control (2 checks; #9212's third is below). This lazy-arm run only: the lazy list is the one that
 #   opened above the newest (3 of 3 before the fix), the UIKit list already passed. 20 messages, so not the 260-message
 #   chat's query limit that keeps ChatOpensAtNewestUITests by hand. Its own line, as above.
-classes="$classes ChatTallOpenUITests:2"
+# kosmos#9212: plus one check that re-opens that chat 20 times in one launch (the app froze on a re-open about one run in two).
+classes="$classes ChatTallOpenUITests:3"
+# kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
+#   upright phone keeping its tabs out of a project's room, page and task (2 checks).
+classes="$classes DuoFoldUITests:2"
+# kosmos#9202: BoardGroundUITests, the board page over the tabs (Agents + asks, then opens it) on the board's own ground,
+#   never navy, read from the screenshot's pixels in the Close bar row and under the status bar; with a control that the
+#   pixel judge sees navy and each exact ground (2 checks). A fresh simulator is light, so CI sees light; dark is by hand
+#   (simctl appearance dark, which the sample board follows).
+classes="$classes BoardGroundUITests:2"
+# kosmos#9095: FailureScreensUITests, the four failure screens (offline, Kosmos+ not answering, a computer not answering, a
+#   page that did not load; KOSMOS_SAMPLE_FAILURE) in light and dark (the board's theme set at launch, so a fresh simulator
+#   runs both), each read from its pixels: the exact ground, no navy or old blue above the tab bar, Try again gold; with a
+#   control that the judges see navy, blue and each ground (3 checks).
+classes="$classes FailureScreensUITests:3"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
@@ -219,7 +250,9 @@ if [ "$(defaults read com.apple.iphonesimulator ConnectHardwareKeyboard 2>/dev/n
 fi
 work="$(mktemp -d)"
 udid=""
+follower=""
 cleanup() {
+  [ -n "$follower" ] && kill "$follower" 2>/dev/null
   [ -n "$udid" ] && { xcrun simctl shutdown "$udid" >/dev/null 2>&1; xcrun simctl delete "$udid" >/dev/null 2>&1; }
   if [ "$keep" = 1 ]; then echo "kept: $work"; else rm -rf "${work:?}"; fi
 }
@@ -251,6 +284,39 @@ log="$work/xcodebuild.log"
 # (-retry-tests-on-failure) one hang costs up to 14 minutes, which still fits each half's 75 (kosmos#8453); two hangs may not.
 allow=""
 if [ "$uikit" = 1 ]; then allow="-test-timeouts-enabled YES -default-test-execution-time-allowance 420 -maximum-test-execution-time-allowance 420"; fi
+# kosmos#9346: xcodebuild writes to $log, so until it ends the job's own output says nothing, and a job cancelled at its time
+# limit (a hang) never reaches the summary below that would name the test. So each test case's start and end is copied to
+# the output as it happens, every few seconds: a hang's last "started" line is the stuck test. Whole lines only (wc -l
+# counts finished lines), so a half-written line is never printed.
+case_lines() { grep -E "^Test Case '-\[KosmosUITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+\]' (started|passed|failed|skipped)" | sed 's/^/ui-sample: /'; }
+shown=0
+show_new() {
+  local now
+  [ -f "$log" ] || return 0
+  now="$(wc -l < "$log" | tr -d ' ')"
+  [ "$now" -gt "$shown" ] || return 0
+  sed -n "$((shown + 1)),${now}p" "$log" | case_lines
+  shown=$now
+  # The follower runs in its own process, so its progress is kept here; written whole (a temp file, then mv), so a kill
+  # mid-write never leaves the drain an empty count (review 1).
+  echo "$shown" > "$work/follow.at.new" && mv -f "$work/follow.at.new" "$work/follow.at"
+}
+# kosmos#9366: the follower is never killed mid-look. Stopping it with a flag lets it finish the look it is in (print,
+# then its saved count), so the drain below starts from a count that matches what was printed: no line twice. It
+# checks the flag every step (half a second), so stopping waits at most about one look plus a step.
+follow() {
+  local waited
+  while [ ! -f "$work/follow.stop" ]; do
+    show_new
+    waited=0
+    # A look every TICKS x STEP seconds (10 x 0.5 = 5 s here; the follower test runs it faster).
+    while [ ! -f "$work/follow.stop" ] && [ "$waited" -lt "${UI_SAMPLE_FOLLOW_TICKS:-10}" ]; do
+      sleep "${UI_SAMPLE_FOLLOW_STEP:-0.5}"; waited=$((waited + 1))
+    done
+  done
+}
+follow &
+follower=$!
 # shellcheck disable=SC2086  # $only, $skip and $allow are lists of separate arguments
 # kosmos#8993: the same test arguments either way; only how the app is had differs (built here, or the shared products).
 if [ -n "$run_file" ]; then
@@ -262,6 +328,14 @@ else
       -retry-tests-on-failure -test-iterations 2 $only $skip $allow -derivedDataPath "$work/dd" -resultBundlePath "$work/result.xcresult" > "$log" 2>&1 )
 fi
 rc=$?
+# kosmos#9346: the run ended, so stop following and print what came after its last look (the follower's count is its own).
+# kosmos#9366: a flag, not a kill: the follower ends its current look before it stops, so its count is true.
+# Review 1: if the flag cannot be written (a full disk), a kill, rather than waiting for the job's limit.
+touch "$work/follow.stop" 2>/dev/null || kill "$follower" 2>/dev/null
+wait "$follower" 2>/dev/null; follower=""
+shown="$(cat "$work/follow.at" 2>/dev/null)"
+shown="${shown:-0}"
+show_new
 # kosmos#8993: where the tested app is, for the failure notes below (they read its bundle id): the shared products, or
 # the folder this run built into.
 if [ -n "$run_file" ]; then appdir="$(dirname "$run_file")"; else appdir="$work/dd/Build/Products"; fi

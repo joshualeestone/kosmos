@@ -47,7 +47,7 @@ function boardWithStoppedAgent({ job, named = true }) {
   fs.writeFileSync(nodePath.join(profiles, 'quiet.json'),
     JSON.stringify(named ? { role: 'Researcher', displayName: 'Quiet' } : { role: 'Researcher' }));
   if (job) {
-    fs.writeFileSync(jobfix.jobPathIn(launch, 'quiet'),
+    fs.writeFileSync(jobfix.jobPathAt(launch, 'quiet'),
       jobfix.jobFor('quiet', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
   }
   const bin = nodePath.join(sb, 'bin');
@@ -86,7 +86,8 @@ function boardWithStoppedAgent({ job, named = true }) {
       });
     });
   `;
-  const out = execFileSync(process.execPath, ['-e', script], {
+  // jobfix.childArgs: on Windows the job-less arm needs the stand-in's definite "no task"; a failed lookup reads as a job (kosmos#9339)
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -98,7 +99,7 @@ function boardWithStoppedAgent({ job, named = true }) {
       AGENT_WORKFORCE_DATA: nodePath.join(sb, 'data'),
       AGENT_WORKFORCE_WORKERS: nodePath.join(sb, 'workers'),
       AGENT_WORKFORCE_LAUNCH: launch,
-      // #5500: the unit folder jobPathIn wrote to; a sandbox without one refuses every systemd call.
+      // #5500: the unit folder jobPathAt wrote to; a sandbox without one refuses every systemd call.
       AGENT_WORKFORCE_SYSTEMD_DIR: nodePath.join(launch, 'systemd', 'user'),
       AGENT_WORKFORCE_PROJECTS: nodePath.join(sb, 'projects'), // sandboxed whole (#634)
     },

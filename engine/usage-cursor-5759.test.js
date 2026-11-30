@@ -9,6 +9,7 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  */
 
 const test = require('node:test');
+const NO_POSIX_MODES = require('../test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or unwritable with chmod, and Windows does not enforce POSIX file modes, so that case cannot be made there');   // kosmos#8378
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -146,7 +147,7 @@ test('#5759: a parent last written before the window is head-read once, and its 
   await same('another subagent row', { rebuilt: false });
 });
 
-test('#5759: an unreadable skipped parent with two subagents counts as one unreadable file, as a full read counts it', async (t) => {
+test('#5759: an unreadable skipped parent with two subagents counts as one unreadable file, as a full read counts it', { skip: NO_POSIX_MODES }, async (t) => {
   reset();
   const old = Date.parse(DAY + 'T00:00:00Z') - 3 * H;
   const parent = write('p/locked.jsonl', cwdLine('/w/agent'), old);
@@ -204,7 +205,7 @@ test('#5759 (the stated bound): a same-size rewrite BEFORE the seam is not seen 
   assert.equal((await full()).days[DAY].m.output_tokens, 22, 'CONTROL: a full read sees the rewrite');
 });
 
-test('#5759: a file that becomes unreadable after it was read is dropped and counted unreadable, as a full read does', async (t) => {
+test('#5759: a file that becomes unreadable after it was read is dropped and counted unreadable, as a full read does', { skip: NO_POSIX_MODES }, async (t) => {
   reset();
   write('p/a.jsonl', cwdLine('/w/a') + row('a1', 5));
   const b = write('p/b.jsonl', cwdLine('/w/b') + row('b1', 7));
@@ -221,7 +222,7 @@ test('#5759: a file that becomes unreadable after it was read is dropped and cou
   assert.equal(two.unreadable, 2);
 });
 
-test('#5759: a skipped parent that becomes unreadable leaves its subagent an orphan, as a full read does', async (t) => {
+test('#5759: a skipped parent that becomes unreadable leaves its subagent an orphan, as a full read does', { skip: NO_POSIX_MODES }, async (t) => {
   reset();
   const old = Date.parse(DAY + 'T00:00:00Z') - 3 * H;
   const parent = write('p/old.jsonl', cwdLine('/w/agent'), old);
@@ -265,6 +266,31 @@ test('#5759: with the mtime put back, the size and the inode still catch a shrin
   fs.utimesSync(other, m2, m2);
   fs.renameSync(other, g);
   await same('replaced by another file, same size, seam and mtime: the inode check', { rebuilt: true });
+});
+
+/* kosmos#9397: on Windows two different files can share a number st.ino (kosmos#7229), so the arm above can see a
+   replacement as the same file now and then (it failed once on a runner). Here a replacement is MADE with a colliding
+   number id, same size, seam and mtime, and the cursor must still rebuild: it compares the exact id there. */
+test('#9397: a replacement whose number id collides with the old file\'s is still a replacement (Windows)', { skip: process.platform !== 'win32' && 'Windows file ids (elsewhere an id fits a number)' }, async () => {
+  reset();
+  const got = require('../test-support/colliding-ino').collidingFiles(nodePath.join(SANDBOX, 'ids'));
+  if (!got.pair) assert.fail('no colliding pair could be made on this disk (never a silent skip): ' + got.gaveUp);
+  const [a, b] = got.pair;
+  const whole = Math.floor(Date.now() / 1000) * 1000 - 60000;
+  const tailRow = row('t1', 1);
+  fs.writeFileSync(a, cwdLine('/w/b') + row('b1', 30) + tailRow, 'utf8');
+  fs.writeFileSync(b, cwdLine('/w/z') + row('b1', 20) + tailRow, 'utf8');   // same size, same last bytes
+  assert.equal(fs.statSync(a).size, fs.statSync(b).size, 'precondition: the same size');
+  for (const f of [a, b]) fs.utimesSync(f, new Date(whole), new Date(whole));
+  fs.mkdirSync(P('p'), { recursive: true });
+  const g = P('p/b.jsonl');
+  fs.renameSync(a, g);
+  await same('b read', { rebuilt: true });
+  const before = fs.statSync(g).ino;
+  fs.renameSync(b, g);
+  fs.utimesSync(g, new Date(whole), new Date(whole));
+  assert.equal(fs.statSync(g).ino, before, 'precondition: the replacement has the same NUMBER id (the collision)');
+  await same('replaced by a file with a colliding number id, same size, seam and mtime: the exact id', { rebuilt: true });
 });
 
 test('#5759: a transcript too big to decode is counted unreadable, never thrown out of the call', async (t) => {

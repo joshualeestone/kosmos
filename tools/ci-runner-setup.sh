@@ -160,6 +160,10 @@ RUNNER_PATH="/usr/bin:/bin:/usr/sbin:/sbin:$BREW/bin:/usr/local/bin:$CI_HOME/.lo
 CI_DIR="$CI_HOME/.kosmos-ci"
 
 say() { printf '== %s\n' "$*"; }
+# kosmos#9149: every pgrep here runs under LC_ALL=C. In a UTF-8 locale pgrep exits 3 ("illegal byte sequence") whenever
+# ANY process on the Mac has a command line that is not valid UTF-8, and each check below then refuses with "could not
+# list processes". `command` still finds whatever pgrep is first on PATH (the tests' stand-in too).
+pgrep() { LC_ALL=C command pgrep "$@"; }
 # act <command...>: runs it with --apply, else prints it.
 act() {
   if [ "$APPLY" = 1 ]; then "$@"; else printf 'WOULD:'; printf ' %q' "$@"; printf '\n'; fi
@@ -170,6 +174,13 @@ act() {
 put() { cat > "$1.new" && chmod "$2" "$1.new" && mv -f "$1.new" "$1" || { rm -f "$1.new"; return 1; }; }
 # hook_body <cleanup|completed|started>: the text of each job hook, in one place, so install writes it and verify
 # can compare the installed file byte for byte (a job could rewrite a hook to skip the guard; see the header).
+# kosmos#9149: the cleanup hook's pgrep runs under LC_ALL=C (the runner's .env sets a UTF-8 LANG, and there pgrep exits 3,
+# so the hook killed nothing, whenever any process's name is not valid UTF-8). The hook is its own file, so the pgrep
+# wrapper in this script does not reach it. HOOK_CLEANUP_PREV_SHA is the sha256 of the cleanup hook as installed before
+# that change (frozen from main at 6062059be8, 1897 bytes): verify reads a copy of exactly that text as the previous
+# version (a note: install again to update), not as a rewrite. Frozen, not derived from today's text, so a later edit
+# of the hook cannot widen what passes as "previous" (review 1). Remove it once every runner has been reinstalled.
+HOOK_CLEANUP_PREV_SHA=57255eaf719136a9b21c737510e2c1b04dd0f54274fa751a40e278a96e92650c
 hook_body() {
   case "$1" in
     cleanup) cat <<'HOOK'
@@ -197,7 +208,7 @@ spared() {
   done
   return 1
 }
-victims() { local name p; for name in tmux node; do for p in $(pgrep -u "$(id -u)" -x "$name" 2>/dev/null); do spared "$p" || echo "$p"; done; done; }
+victims() { local name p; for name in tmux node; do for p in $(LC_ALL=C pgrep -u "$(id -u)" -x "$name" 2>/dev/null); do spared "$p" || echo "$p"; done; done; }
 if [ "${1:-}" = --list ]; then victims; exit 0; fi
 for p in $(victims); do kill "$p" 2>/dev/null || true; done
 HOOK
@@ -461,7 +472,7 @@ preflight() {
     live="${kept%$'\n'}"
   fi
   if [ "$rc" -ge 2 ]; then problem "could not list processes (pgrep exit $rc): cannot rule out a live suite"
-  elif [ -n "$live" ]; then problem "a suite looks live on this Mac (a process of a user other than a runner names run-tests.sh or queued-heavy.sh): $(printf '%s\n' "$live" | head -3 | tr '\n' ' ')"
+  elif [ -n "$live" ]; then problem "a suite looks live on this Mac (a process of a user other than a runner names run-tests.sh or queued-heavy.sh): $(printf '%s\n' "$live" | head -3 | LC_ALL=C tr '\n' ' ')"
   else ok "no suite live (any user but a runner's)"; fi
 
   say "the machine"
@@ -1444,6 +1455,8 @@ EOF
     for h in cleanup completed started; do
       if [ -r "$CI_DIR/job-$h.sh" ]; then
         if hook_body "$h" | cmp -s - "$CI_DIR/job-$h.sh"; then ok "job-$h.sh is what install writes"
+        elif [ "$h" = cleanup ] && [ "$(shasum -a 256 < "$CI_DIR/job-$h.sh" | cut -d' ' -f1)" = "$HOOK_CLEANUP_PREV_SHA" ]; then
+          echo "note:   job-$h.sh is the version before kosmos#9149 (its pgrep is not under LC_ALL=C): run install again to update it"
         else problem "$CI_DIR/job-$h.sh differs from what install writes: something rewrote it"; fi
       fi
     done
@@ -1516,7 +1529,9 @@ EOF
   else
     # By program name (first word, path and any trailing colon stripped: on macOS a tmux server keeps the argv it
     # was started with, measured 05:12 CDT 10-14, but some builds retitle it "tmux: server"). The runner's own service host is node running RunnerService.js.
-    left="$(printf '%s\n' "$left" | awk '{ n = $1; sub(/.*\//, "", n); sub(/:$/, "", n) } (n == "tmux" || n == "node") && !/\/bin\/RunnerService\.js/ { print n }')"
+    # kosmos#9149: awk under C. A CI-user process whose argv is not valid UTF-8 (a job's leftover) made macOS awk exit 2
+    # ("towc: multibyte conversion failure"), which under set -e ended verify before it said anything.
+    left="$(printf '%s\n' "$left" | LC_ALL=C awk '{ n = $1; sub(/.*\//, "", n); sub(/:$/, "", n) } (n == "tmux" || n == "node") && !/\/bin\/RunnerService\.js/ { print n }')"
     if [ -z "$left" ]; then ok "no tmux or node left under $CI_USER"
     elif [ "$busy" = true ]; then ok "tmux or node running under $CI_USER, while a job is in flight (busy=true)"
     else problem "$CI_USER still runs: $(printf '%s\n' "$left" | sort | uniq -c | tr -s ' ' | tr '\n' ' ')with no job in flight"; fi

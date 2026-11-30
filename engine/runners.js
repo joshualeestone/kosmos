@@ -47,6 +47,7 @@ const crypto = require('crypto');
 const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { execFile } = require('child_process');
+const { envDelete } = require('./win32env');   // kosmos#9389: one key per name, whatever its case
 const platformGate = require('./platform');
 
 
@@ -350,7 +351,7 @@ const GROK_LINUX = Object.freeze(Object.assign(Object.create(null), {
  *
  * On win32 the openai entry is the darwin one with the Windows build's url,
  * integrity, binary path and size laid over it (the name is shared; the version is the
- * Windows entry's own, 0.149.1, since the Mac and Linux pin moved to 0.169.0 in kosmos#8593). A Windows CPU with no published build (ia32) gets the
+ * Windows entry's own). A Windows CPU with no published build (ia32) gets the
  * x64 entry, so install()'s arch guard refuses it BY NAME before a byte moves,
  * exactly as an Intel Mac is refused against the arm64 pin.
  * `platform`/`arch` default to this process; they are parameters so the win32
@@ -479,6 +480,47 @@ function installedVersion(provider, platform = process.platform) {
     const m = /^(\d+\.\d+\.\d+)(?:-[a-z0-9]+-[a-z0-9]+)?$/.exec(v.trim());
     return m ? m[1] : null;
   } catch { return null; }
+}
+
+/* kosmos#8593 (a Codex the person installed): the version of a Codex Kosmos did not install, read off its files, never
+   run (resolveBin is on hot paths). Two shapes are known on a Mac: the npm package (`npm i -g @openai/codex`, which
+   is also what Homebrew's node puts at /opt/homebrew/bin/codex -> ../lib/node_modules/@openai/codex/bin/codex.js),
+   whose package.json names it, and Homebrew's cask (/opt/homebrew/Caskroom/codex/<version>/...), whose folder does.
+   Anything else answers null: an unreadable version is never called stale, the same rule installedVersion follows. */
+function legacyCodexVersion(bin) {
+  const clean = (v) => {
+    // The same shape installedVersion accepts (a platform suffix or none); a dotted prerelease (0.150.0-alpha.1) reads null.
+    const m = typeof v === 'string' ? /^(\d+\.\d+\.\d+)(?:-[a-z0-9]+-[a-z0-9]+)?$/.exec(v.trim()) : null;
+    return m ? m[1] : null;
+  };
+  let real;
+  try { real = fs.realpathSync(bin); } catch { return null; }
+  const cask = /\/Caskroom\/codex\/([^/]+)\//.exec(real);
+  if (cask) return clean(cask[1]);
+  // The npm launcher is <pkg>/bin/codex.js, so its package.json is one folder up; two looks, then stop.
+  let dir = path.dirname(real);
+  for (let i = 0; i < 2; i += 1) {
+    try {
+      const pj = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
+      if (pj && pj.name === '@openai/codex') return clean(pj.version);
+    } catch { /* not here */ }
+    dir = path.dirname(dir);
+  }
+  return null;
+}
+
+/* kosmos#9374: models an older Codex refuses, by id prefix, with the first Codex version measured to run them. Only
+   what was measured is listed: gpt-6-astra was refused by 0.149.1 ("requires a newer version of Codex") and answered on
+   0.169.0 (kosmos#8593, 2026-11-29). The true minimum lies somewhere between, so a Codex in that gap is called too old:
+   at worst one restart onto the pin, never a refused agent left alone. A model not listed is one any Codex runs, so an
+   agent on it is never restarted for this (a restart starts the conversation over). */
+const CODEX_MODEL_MIN = Object.freeze([Object.freeze({ prefix: 'gpt-6', min: '0.169.0' })]);
+/** False only when this Codex version is known too old for this model. An unreadable version or model is true. */
+function codexCanRun(version, model) {
+  const id = typeof model === 'string' ? model.trim().toLowerCase() : '';
+  if (!id || !version) return true;
+  const need = CODEX_MODEL_MIN.find((m) => id === m.prefix || id.startsWith(m.prefix + '-') || id.startsWith(m.prefix + '.'));
+  return !(need && olderVersion(version, need.min));
 }
 
 /* kosmos#8598: the record a proved upgrade leaves beside the tree (see install). */
@@ -790,21 +832,50 @@ function fileSha512Hex(file) {
   });
 }
 
+/* kosmos#9389: the environment for the Windows PowerShell 5.1 that reads a signature. A board started from a
+   PowerShell 7 window carries 7's PSModulePath; with it, 5.1 cannot load Microsoft.PowerShell.Security, so
+   Get-AuthenticodeSignature errors and a genuine Google download read as unsigned (measured on windows-latest, run
+   46268443591, with PSModulePath deleted as the control). Deleted in any spelling, as win32launch does for agents
+   (#5385): unset, 5.1 rebuilds its own. Pure; exported for the test. */
+function signatureEnv(base, file) {
+  return envDelete(Object.assign({}, base, { KOSMOS_SIGNED_FILE: file }), 'PSModulePath');
+}
+
 /* Authenticode, asked of Windows itself: { status, subject }. The path rides in the environment, not
-   the command, so no quoting can change what is run. */
+   the command, so no quoting can change what is run. Exported for the Windows arm of the #9389 test. */
 function authenticodeOf(file) {
   return new Promise((resolve) => {
     const ps = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     const script = '$s = Get-AuthenticodeSignature -LiteralPath $env:KOSMOS_SIGNED_FILE; '
       + '[Console]::Out.Write((@{ status = [string]$s.Status; subject = [string]$s.SignerCertificate.Subject } | ConvertTo-Json -Compress))';
     execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', script],
-      { windowsHide: true, timeout: 60000, env: Object.assign({}, process.env, { KOSMOS_SIGNED_FILE: file }) },
+      { windowsHide: true, timeout: 60000, env: signatureEnv(process.env, file) },
       (err, stdout) => {
-        if (err) { resolve({ status: 'Unknown', subject: '' }); return; }
-        try { const j = JSON.parse(String(stdout).trim()); resolve({ status: String(j.status || ''), subject: String(j.subject || '') }); }
-        catch { resolve({ status: 'Unknown', subject: '' }); }
+        if (err) { resolve({ status: 'Unknown', subject: '', unchecked: signatureUnchecked(err) }); return; }
+        // kosmos#9390: no status means Get-AuthenticodeSignature never answered (it always reports one when it runs). This
+        // script does not stop on a cmdlet error, so a Security module that will not load (as #9389's did, before
+        // signatureEnv) still exits 0 and prints an empty status: that is a check that could not run, not a file that is not Google's.
+        try { const j = JSON.parse(String(stdout).trim()); const status = String(j.status || ''); resolve(status ? { status, subject: String(j.subject || '') } : { status: '', subject: '', unchecked: 'Windows PowerShell gave no signature status for the download' }); }
+        catch { resolve({ status: 'Unknown', subject: '', unchecked: 'Windows PowerShell answered in a form Kosmos could not read' }); }
       });
   });
+}
+/* kosmos#9390: why a signature check could not RUN, in words a person can read (a timeout, no PowerShell, or
+   PowerShell's own first error line), so it is never told "not signed by Google" for an environment failure.
+   execFile's message is "Command failed: <the command>" then stderr, so the reason is read from the lines after the
+   first; win32update's powershellReason filter drops PowerShell's position and category lines, and here CLIXML's own XML
+   lines too. Pure. */
+function signatureUnchecked(err) {
+  const e = err || {};
+  if (e.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'Windows PowerShell answered with far more than a signature';
+  if ((e.killed && e.signal === 'SIGTERM') || e.code === 'ETIMEDOUT') return 'Windows did not answer in time';
+  if (e.signal) return `Windows PowerShell was stopped (${e.signal})`;
+  if (e.code === 'ENOENT') return 'Windows PowerShell is not where Windows keeps it';
+  // Any other string code is a spawn refusal (EACCES, EPERM: policy or antivirus): PowerShell never started.
+  if (typeof e.code === 'string') return `Windows would not start PowerShell (${e.code})`;
+  const line = String(e.message || '').split(/\r?\n/).slice(1).map((l) => l.trim())
+    .find((l) => l && !/^(#< CLIXML|<|At line:|\+|CategoryInfo|FullyQualifiedErrorId)/.test(l));   // `<`: CLIXML's own XML
+  return line ? line.slice(0, 200) : `Windows PowerShell ended with code ${e.code}`;
 }
 /* kosmos#8593 (Windows): whether any process runs a program from inside `dir` (the managed runner folder): true, false,
    or null when Windows could not be asked (no answer, no sentinel), which callers treat as running. One CIM read of every
@@ -924,6 +995,10 @@ function installAntigravityWin32(opts) {
         return { ok: false, because: 'the Antigravity download did not match the checksum Google publishes for it, so it was discarded' };
       }
       const sig = await (o.signature || authenticodeOf)(staging);
+      // kosmos#9390: a check that could not run is said as that; the file is discarded either way (fail closed).
+      if (sig && sig.unchecked) {
+        return { ok: false, because: `Kosmos could not check the Antigravity download's signature on this computer (${sig.unchecked}), so it was discarded` };
+      }
       if (!agySignedByGoogle(sig)) {
         return { ok: false, because: 'the Antigravity download is not signed by Google, so it was discarded' };
       }
@@ -1131,6 +1206,19 @@ function resolveBin(provider, opts) {
     if (c === managed && plat !== 'win32') {
       const v = installedVersion('openai', plat);
       if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: true, overridden: false, stale: true, installedVersion: v };
+    }
+    /* kosmos#8593 (measured on a board 2026-11-29): with no managed tree, a Codex the person installed answers here,
+       and before this it was never stale, so the pin was never installed on a Mac that already had Codex: an agent
+       switched to gpt-6-astra ran Homebrew's 0.149.1 and every turn was refused ("requires a newer version of
+       Codex"). Older than the pin, it is still PRESENT (agents keep starting on it) but STALE, so the upgrade sweep
+       installs Kosmos's pinned copy into the managed folder, which the rung above then prefers. The person's own
+       Codex is never touched; install() reads `managed: false`, so nothing of theirs is set aside or restored, and
+       it writes no upgrade stamp. So Connect's install, too, downloads the pin on such a computer rather than answering
+       "installed". In practice a Mac: Linux reaches this loop, but the path checked is Homebrew's Mac one. */
+    // Only where the pinned build can run: install() refuses another CPU's build, and theirs would then read stale forever.
+    if (c !== managed && plat !== 'win32' && (!mf.arch || mf.arch === ((opts && opts.arch) || process.arch))) {
+      const v = legacyCodexVersion(c);
+      if (v && olderVersion(v, mf.version)) return { bin: c, present: true, managed: false, overridden: false, stale: true, installedVersion: v };
     }
     return { bin: c, present: true, managed: c === managed, overridden: false };
   }
@@ -1582,6 +1670,10 @@ function install(provider, opts) {
    */
   const refuse = (because) => ({ ...blankJob(), phase: 'failed', because });
 
+  /* kosmos#9287: an unknown name first, on every platform. Behind the platform gate, a made-up name on Windows or
+     Linux was refused as a real runner that computer cannot install, naming it as if it existed. */
+  if (!m) return refuse(`we do not know how to install a runner for ${provider}`);
+
   /* The platform gate (first a macOS-only gate, Splinter's ruling 2026-09-01): a runner installs only where a build
      for that OS is pinned above, so no OS is handed another's binary. Refuse BEFORE any bytes move, in the job shape
      the screen already reads; the sentence names the thing and says nothing moved. `o.platform` is the test seam.
@@ -1596,11 +1688,9 @@ function install(provider, opts) {
       ? platformGate.canDownloadKeyedRunner(plat)
       : platformGate.canDownloadRunner(plat);
   if (!allowed) {
-    const what = m ? m.name : provider;
-    return refuse(`installing ${what} from here is not supported on this kind of computer (${plat}), so nothing was downloaded`);
+    return refuse(`installing ${m.name} from here is not supported on this kind of computer (${plat}), so nothing was downloaded`);
   }
 
-  if (!m) return refuse(`we do not know how to install a runner for ${provider}`);
   // Join a LIVE job before consulting presence: during `proving` the
   // symlink already exists, and answering a synthetic `installed` for a
   // binary whose prove may still fail would briefly report a runner that
@@ -1680,7 +1770,11 @@ function install(provider, opts) {
   /* kosmos#8593: replacing a stale managed runner (Windows too, only while none of its agents runs, below). Kept off
      the API's job shape (non-enumerable), read by installing() and by the swap below, which keeps the previous tree
      until the new one proves itself. */
-  const upgrading = existing.stale === true;
+  /* A stale Codex the person installed (managed: false, see resolveBin) is not swapped: nothing of theirs is moved, and
+     the pinned copy is a first install beside it. It still counts as an upgrade for installing(), since their Codex
+     stays usable until the new one is in place. */
+  const upgrading = existing.stale === true && existing.managed === true;
+  const besideTheirs = existing.stale === true && existing.managed === false;
   /* kosmos#8593 (Windows): Windows lets the tree's folder be renamed while a codex.exe in it runs (measured on the
      Windows box 2026-11-17), so a swap would leave a running older Codex starting its code-mode host from the NEW tree,
      the #8598 failure, and the restart sweep that answers it on the Mac reads tmux, which Windows does not have. So a
@@ -1693,7 +1787,8 @@ function install(provider, opts) {
   if (upgrading && plat === 'win32') { try { previousStamp = fs.readFileSync(verifiedMarker(plat, provider), 'utf8').trim(); } catch { previousStamp = null; } }
   // What that marker said, should it vanish before it is read: resolveBin read the version off it a moment ago.
   if (upgrading && plat === 'win32' && !previousStamp && existing.installedVersion) previousStamp = `${existing.installedVersion} ${binInPackage}`;
-  Object.defineProperty(job, 'upgrade', { value: upgrading, enumerable: false });
+  // `upgrade` here means "a runner that works stays in place until this swap starts", which both cases share.
+  Object.defineProperty(job, 'upgrade', { value: upgrading || besideTheirs, enumerable: false });
   jobs[provider] = job;
 
   const destDir = path.join(managedRoot(), provider);
@@ -2380,4 +2475,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };

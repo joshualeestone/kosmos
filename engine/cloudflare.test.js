@@ -77,7 +77,9 @@ test('#1787: a pre-existing loose credential file is REPLACED, not rewritten in 
     assert.equal(fs.statSync(cloudflare.FILE).mode & 0o777, 0o644,
       'the loose plant did not take, so this arm would pass without the fix');
   }
-  const inodeBefore = fs.statSync(cloudflare.FILE).ino;
+  /* kosmos#9440: the EXACT id (a BigInt stat). On Windows a number ino keeps 53 bits of a 64-bit NTFS file id, so the
+     renamed-in file could read as the same one and fail this arm at random (kosmos#7229, #9397). */
+  const inodeBefore = fs.statSync(cloudflare.FILE, { bigint: true }).ino;
 
   cloudflare.setFetcher(fake(good));
   let s;
@@ -85,7 +87,7 @@ test('#1787: a pre-existing loose credential file is REPLACED, not rewritten in 
     s = await cloudflare.connect('cf_test_token_abcdefghijklmnopqrstuvwxyz');
     assert.equal(s.connected, true, 'the connect failed, so nothing was tested');
 
-    assert.notEqual(fs.statSync(cloudflare.FILE).ino, inodeBefore,
+    assert.notEqual(fs.statSync(cloudflare.FILE, { bigint: true }).ino, inodeBefore,
       'the credential was written IN PLACE into the pre-existing loose file: same inode '
       + 'means no rename, so the token bytes were on disk at 0644 before the chmod');
     if (!NO_POSIX_MODES) {

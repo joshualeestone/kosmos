@@ -151,6 +151,7 @@ render-help-tips-3574
 render-holduntil-7184
 render-home-discovery-removed-3048
 render-home-phone-718
+render-idleretire-8720
 render-import-add-inplace-2419
 render-import-name-4962
 render-imports-recovery-8039
@@ -262,6 +263,7 @@ render-remove-force-2651
 render-rename-4421
 render-rename-folder-7968
 render-rename-followups-4423
+render-replykeep-9157
 render-restart-kloader-2831
 render-restart-screen-4343
 render-restarted-8979

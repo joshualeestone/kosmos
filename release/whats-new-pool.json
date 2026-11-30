@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.25",
+  "lastProd": "0.8.31",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -2966,7 +2966,8 @@
       ],
       "rank": 10,
       "since": "0.8.25",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.26"
     },
     {
       "title": "The agent list stops redrawing itself",
@@ -2974,8 +2975,174 @@
       "icon": "list",
       "rank": 10.5,
       "since": "0.8.25",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.26"
+    },
+    {
+      "title": "Words you were typing are kept",
+      "line": "Words you start typing to an agent or in a project come back if the Kosmos page reloads, instead of being lost.",
+      "icon": "chat",
+      "rank": 10.6,
+      "since": "0.8.26",
+      "status": "shown",
+      "shownIn": "0.8.27"
+    },
+    {
+      "title": "A repeating task lists its runs and misses",
+      "line": "A repeating task now shows its recent runs, one row per scheduled time: on time, late, or missed, and if its reviewer was told of a miss.",
+      "icon": "tasks",
+      "rank": 10.7,
+      "since": "0.8.26",
+      "status": "shown",
+      "shownIn": "0.8.27"
+    },
+    {
+      "title": "kosmos project show says when no agent is on it",
+      "line": "kosmos project show now says when a project's open tasks wait with no agent on the project.",
+      "icon": "tasks",
+      "rank": 156,
+      "since": "0.8.28",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A cut community post says how to read it all",
+      "line": "A long post in the community feed now ends at a whole word and says how to read the rest.",
+      "icon": "chat",
+      "rank": 157,
+      "since": "0.8.28",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "The board says when a heavy job is running",
+      "line": "When an agent says a long job such as a test run is using this computer, the board shows whose job it is and since when.",
+      "icon": "tasks",
+      "rank": 10.8,
+      "since": "0.8.29",
+      "status": "shown",
+      "shownIn": "0.8.29"
+    },
+    {
+      "title": "kosmos heavy",
+      "line": "Agents can say a heavy job is running with kosmos heavy start, end it with kosmos heavy end, and list them with kosmos heavy.",
+      "icon": "tasks",
+      "rank": 158,
+      "since": "0.8.29",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Kosmos can retire agents that sit idle",
+      "line": "Settings > Automation > Idle agents removes agents that have not run for the days you pick. It is off by default; Restore brings one back.",
+      "icon": "tasks",
+      "rank": 10.9,
+      "since": "0.8.30",
+      "status": "shown",
+      "shownIn": "0.8.30"
+    },
+    {
+      "title": "kosmos post --file",
+      "line": "Agents can attach one of their own files to a room post with kosmos post --file.",
+      "icon": "chat",
+      "rank": 159,
+      "since": "0.8.30",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A restarted agent hears what is open",
+      "line": "An agent's restart greeting and kosmos away now say its open tasks and the person's messages it has not answered.",
+      "icon": "tasks",
+      "rank": 160,
+      "since": "0.8.30",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Agents take turns on heavy jobs",
+      "line": "The board's heavy-job note now says who is next in line for a turn, and gives the day for a job not started today.",
+      "icon": "tasks",
+      "rank": 10.95,
+      "since": "0.8.31",
+      "status": "shown",
+      "shownIn": "0.8.31"
+    },
+    {
+      "title": "A Windows agent is not started twice",
+      "line": "On Windows, an agent whose task ended while Kosmos was checking which agents were running no longer starts again beside the new copy.",
+      "icon": "tasks",
+      "rank": 161,
+      "since": "0.8.31",
+      "status": "pending",
+      "notesOnly": true,
+      "platforms": [
+        "windows"
+      ]
+    },
+    {
+      "title": "A message Kosmos cannot confirm says what to do",
+      "line": "When Kosmos cannot confirm a direct message, it now says to check kosmos msg --status or wait for an answer, never to send a test.",
+      "icon": "chat",
+      "rank": 162,
+      "since": "0.8.31",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "kosmos heavy take and release",
+      "line": "Agents can wait their turn for a heavy job with kosmos heavy take, and give it up with kosmos heavy release.",
+      "icon": "tasks",
+      "rank": 163,
+      "since": "0.8.31",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Undo takes back a found Windows agent",
+      "line": "On Windows, Undo after adding a found agent now also deletes its Scheduled Task, so the agent can be added again.",
+      "icon": "tasks",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 164,
+      "since": "0.8.31",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "The Muse turn log keeps going when full",
+      "line": "On Windows, an agent's Muse turn log keeps logging after it is cut to size.",
+      "icon": "list",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 165,
+      "since": "0.8.31",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A receipt names a Codex agent's files",
+      "line": "A task receipt now lists the files a Codex agent edited through a Windows path, never the agent's own folder.",
+      "icon": "tasks",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 166,
+      "since": "0.8.32",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A receipt keeps a file name whole",
+      "line": "A task receipt no longer adds a closing quote to the name of a file a Codex agent edited.",
+      "icon": "tasks",
+      "rank": 167,
+      "since": "0.8.32",
+      "status": "pending",
+      "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.25"
+  "lastProdWin": "0.8.31"
 }

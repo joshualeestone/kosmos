@@ -60,6 +60,14 @@ fire() { # $1 = CLI path -> echoes the hook's stdout
     bash "$HOOK" <<< '{"hook_event_name":"SessionStart","source":"startup"}' 2>/dev/null
 }
 
+# kosmos#9422: every loud output is ONE valid JSON object whose agent copy (additionalContext, what reaches the model)
+# is the person's sentence (systemMessage) exactly.
+jsonok() { # $1 = the hook's stdout, $2 = arm name
+  if printf '%s' "$1" | node -e 'const o=JSON.parse(require("fs").readFileSync(0,"utf8"));const h=o.hookSpecificOutput||{};const n=require(process.argv[1]).REPORT_OFF_NOTICE;process.exit(typeof o.systemMessage==="string"&&o.systemMessage&&h.hookEventName==="SessionStart"&&h.additionalContext===n+o.systemMessage?0:1)' "$(cd "$(dirname "$0")/.." && pwd)/engine/kosmos-report-hook.js" 2>/dev/null
+  then ok "$2: one valid JSON object, the agent told the same sentence"
+  else bad "$2: not one valid JSON object carrying the sentence for both: $1"; fi
+}
+
 # ---- arm 1: no CLI at all ------------------------------------------------
 out="$(fire "$T/does-not-exist")"
 case "$out" in
@@ -93,6 +101,61 @@ case "$out" in
     ok "undeliverable: surfaces the CLI's own sentence" ;;
   *)  bad "undeliverable: swallowed the real reason, leaving a generic message: $out" ;;
 esac
+jsonok "$out" "undeliverable"
+jsonok "$(fire "$T/does-not-exist")" "no CLI"
+jsonok "$(fire "$T/old")" "stale CLI"
+
+# ---- kosmos#9422: text that would break a hand-built JSON string -----------
+# A CLI path with a quote and a backslash in it (arm 1 names the path it looked at).
+QB="$T/q\"b\\c"
+mkdir -p "$QB"
+jsonok "$(fire "$QB/kosmos")" "no CLI at a path with a quote and a backslash"
+# A CLI whose reason carries quotes, backslashes and an escape character, and is long enough to be cut at 300.
+cat > "$T/nastyreason" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+pad=$(printf 'x%.0s' $(seq 1 280))
+printf 'refused "%s" \\ \033[31mred\033[0m \\\\\\\\"""' "$pad" >&2
+exit 1
+STUB
+chmod +x "$T/nastyreason"
+jsonok "$(fire "$T/nastyreason")" "undeliverable with quotes, backslashes, an escape character and a cut"
+# A reason of two-byte characters, so the 300-byte cut lands inside one, under a UTF-8 locale (macOS's tr and sed stop
+# at a half character there unless they run byte-wise): the object parses AND the sentence still ends as it should.
+cat > "$T/wide" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+printf 'x' >&2   # one byte first, so the 300-byte cut falls in the middle of a two-byte character
+printf 'é%.0s' $(seq 1 200) >&2
+exit 1
+STUB
+chmod +x "$T/wide"
+# These two arms prove something only where a UTF-8 locale really takes effect (macOS's tools are the ones that stop
+# at a bad byte). Where en_US.UTF-8 is not installed the C library falls back to C silently, so say so instead.
+UTF8_OK=""; [ "$(LC_ALL=en_US.UTF-8 locale charmap 2>/dev/null)" = "UTF-8" ] && UTF8_OK=1
+[ -n "$UTF8_OK" ] || echo "SKIP  the two UTF-8 arms below test nothing here: en_US.UTF-8 does not take effect on this computer"
+out="$(LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 fire "$T/wide")"
+jsonok "$out" "undeliverable with a cut inside a two-byte character"
+case "$out" in
+  *'The board is falling back to reading the screen."'*) ok "undeliverable with a cut inside a two-byte character: the sentence is whole" ;;
+  *) bad "undeliverable with a cut inside a two-byte character: the sentence was cut short: $out" ;;
+esac
+
+# A reason with a byte that is not UTF-8 at all (Latin-1), under a UTF-8 locale: the reason itself must survive
+# (macOS's sed stops at such a byte unless it runs byte-wise, and the sentence would then say the CLI gave no reason).
+cat > "$T/latin1" <<'STUB'
+#!/bin/bash
+[ "$#" -eq 1 ] && [ "$1" = "report" ] && { echo "usage: kosmos report <started|working|idle|needs_you|blocked|stopped>"; exit 2; }
+printf '   caf\351 refused: the board said no\n' >&2
+exit 1
+STUB
+chmod +x "$T/latin1"
+out="$(LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 fire "$T/latin1")"
+jsonok "$out" "undeliverable with a byte that is not UTF-8"
+case "$out" in
+  *'refused: the board said no'*) ok "undeliverable with a byte that is not UTF-8: the CLI's reason survives" ;;
+  *) bad "undeliverable with a byte that is not UTF-8: the reason was lost: $out" ;;
+esac
 
 # ---- arm 4: THE CONTROL, and the file is worthless without it -------------
 # A guard that shouts on every path is not a guard, it is noise. This proves
@@ -104,5 +167,5 @@ case "$out" in
 esac
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (4 arms + control)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (every arm, and the control)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"

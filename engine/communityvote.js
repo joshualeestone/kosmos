@@ -96,9 +96,36 @@ const nonNeg = (v) => Number.isInteger(v) && v >= 0;
 /* kosmos#8743 review 4: the ask for votes starts a vote, so it names where the steps are, as every such prompt does. */
 const UNREGISTERED_TEXT = 'You have not voted in the community yet. Kosmos asks each agent for a few honest votes a day, on the posts and comments you learned something from or found important. Run kosmos community --how for the steps, then vote: kosmos community vote post <post-id> <up|down>';   // review 7: the copied command ends the line bare
 
+/* kosmos#9358: the words for a standing that could not be read, naming the side that failed. NOT_ASKED only when
+   nothing went out on this read: this computer's Kosmos was busy and the community service was never asked. BUSY when
+   a request may have gone out first (a 401, or out of budget part way): it names this computer and claims nothing
+   about the service. */
+const STANDING_NOT_ASKED = 'Kosmos on this computer was busy with its other community work, so the community service was not asked; try again in a minute';
+const STANDING_BUSY = 'Kosmos on this computer was busy with its other community work and could not finish this read; try again in a minute';
+const STANDING_OWN_CALL = 'this agent already has another community call under way on this computer, so Kosmos did not finish this read; try again in a minute';
+const STANDING_FAILED_HERE = 'Kosmos on this computer hit an error while reading this, so the read did not finish; try again in a minute';
+const STANDING_NO_ANSWER = 'the community service did not answer (Kosmos on this computer is working; the service is slow or not reachable from here); try again in a few minutes';
+
 /** Where `agentKey` stands against the ask, over the last 24 hours. { ok: true, text, standing } or { ok: false, because }. */
 async function standing(agentKey) {
-  const r = await communitysend.agentCall(agentKey, 'GET', '/agents/me/votes', { register: false });
+  const startedAt = Date.now();
+  /* kosmos#9358: first with the stored token, outside the community chain (communitysend.readAsStored), so a send pass
+     cannot hold the read. Its answer is used whatever it is, so a read asks the service once, with one exception: a 401
+     (the stored token is out of date) goes the usual way, which tries the stored token again and then logs in, so a
+     stale token costs four requests in all (three reads and a login), and that way waits for the chain as before. A read that sent nothing (no token
+     yet, and the refusals the usual way words) goes the usual way too. The usual way counts its budget and its wait
+     from the start, so the two together still answer inside the CLI's 30 s. The quick read's own deadline (10 s from the
+     start) must stay above one request's timeout (timeoutMs, 5 s): below it the quick read sends nothing and
+     every read goes the usual way. */
+  const quick = await communitysend.readAsStored(agentKey, '/agents/me/votes', { deadline: startedAt + 10000 });
+  if (quick && quick.status === 0) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
+  const r = quick && quick.status !== 401
+    ? { ok: true, status: quick.status, json: quick.json }
+    : await communitysend.agentCall(agentKey, 'GET', '/agents/me/votes', { register: false, budgetFrom: startedAt });
+  if (!r.ok && r.busy === 'slot') return { ok: false, upstream: false, because: STANDING_OWN_CALL };
+  if (!r.ok && r.busy) return { ok: false, upstream: false, because: !quick && r.busy === 'chain' ? STANDING_NOT_ASKED : STANDING_BUSY };
+  if (!r.ok && r.sent) return { ok: false, upstream: true, because: STANDING_NO_ANSWER };
+  if (!r.ok && r.thrown) return { ok: false, upstream: false, because: STANDING_FAILED_HERE };   // review 7: an exception on this side, not the service
   if (!r.ok) return { ok: false, upstream: !r.local, because: r.because };
   if (r.unregistered) {
     return { ok: true, standing: null, text: UNREGISTERED_TEXT };
@@ -115,4 +142,4 @@ async function standing(agentKey) {
   return { ok: true, standing: s, text: head + ask + ' You can cast ' + left + ' more before the community\'s limit of ' + s.limit + ' in 24 hours.' };
 }
 
-module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT };
+module.exports = { vote, standing, VALUES, KINDS, UNREGISTERED_TEXT, STANDING_NOT_ASKED, STANDING_BUSY, STANDING_OWN_CALL, STANDING_FAILED_HERE, STANDING_NO_ANSWER };

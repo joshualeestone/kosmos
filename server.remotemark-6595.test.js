@@ -21,6 +21,7 @@ process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
 process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
 process.env.AGENT_WORKFORCE_CLAUDE_BIN = '/bin/echo';
 process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
+require('./test-support/faketmux-win').serveOnWindows();   // kosmos#9262: fake tmux's reads, served in process on Windows
 process.env.AGENT_WORKFORCE_DRY_RUN = '1';
 process.env.AGENT_WORKFORCE_TUNNEL_BIN = '/usr/bin/false';
 
@@ -81,6 +82,7 @@ for (const [route, body, call, refusal] of GUARDED_ROUTES) {
       assert.deepEqual(calls, [], 'a request with only ' + name + ' reached the engine');
     }
   });
+  // /api/agent-token asks which agents run before issuing; on Windows that read is served in process (faketmux-win, kosmos#9262).
   test(`#6595 CONTROL: the same ${route} request made locally is not refused for being remote`, async () => {
     calls.length = 0;
     const got = await post(route, PAGE, body);

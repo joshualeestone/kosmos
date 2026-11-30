@@ -451,10 +451,17 @@ test('#1337: a Codex repair writes its trust entry inside the sandbox, not the r
   mac.repair();
 
   const sandboxed = path.join(SB, 'home', '.codex', 'config.toml');
-  assert.ok(fs.existsSync(sandboxed),
-    'the codex trust write did not land in the sandbox at all: either it went somewhere else, or the repair stopped doing it and this guard is now blind');
-  assert.match(fs.readFileSync(sandboxed, 'utf8'), /codexhome/,
-    'the sandboxed config exists but does not name this agent, so the write under test is not the one being asserted');
+  if (process.platform === 'win32') {
+    assert.ok(fs.existsSync(sandboxed),
+      'the codex trust write did not land in the sandbox at all: either it went somewhere else, or the repair stopped doing it and this guard is now blind');
+    assert.match(fs.readFileSync(sandboxed, 'utf8'), /codexhome/,
+      'the sandboxed config exists but does not name this agent, so the write under test is not the one being asserted');
+  } else {
+    /* kosmos#9419: off Windows a repair writes no folder trust into the default Codex home at all (the agent boots a
+       private home whose trust the supervisor writes), so the sandbox's ~/.codex stays without this agent's entry. */
+    assert.ok(!fs.existsSync(sandboxed) || !/codexhome/.test(fs.readFileSync(sandboxed, 'utf8')),
+      "kosmos#9419: the repair wrote this agent's trust into the default Codex home");
+  }
 
   /* THE ARM THAT MATTERS: the operator's real home must be untouched. Resolved
      the same way the product resolves it, so this cannot drift from the code. */

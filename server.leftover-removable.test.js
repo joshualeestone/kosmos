@@ -54,9 +54,8 @@ function boardWithJobOnlyLeftover() {
   // survey knows the name at all.
   fs.writeFileSync(nodePath.join(profiles, 'leftover.json'),
     JSON.stringify({ role: 'Researcher', displayName: 'Leftover' }));
-  // A launchd job, and DELIBERATELY NO WORKER FOLDER under sb/workers.
-  // `plistFor` is a pure template, so it needs no environment here.
-  fs.writeFileSync(jobfix.jobPathIn(launch, 'leftover'),
+  // The agent's job, and DELIBERATELY NO WORKER FOLDER under sb/workers.
+  fs.writeFileSync(jobfix.jobPathAt(launch, 'leftover'),
     jobfix.jobFor('leftover', '/bin/echo', '/opt/homebrew/bin/tmux', 'claude-opus-5'));
 
   const bin = nodePath.join(sb, 'bin');
@@ -81,7 +80,7 @@ function boardWithJobOnlyLeftover() {
       srv.close(); process.exit(0);
     });
   `;
-  const out = execFileSync(process.execPath, ['-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,

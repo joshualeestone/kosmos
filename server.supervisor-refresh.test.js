@@ -15,6 +15,7 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
  * unreachable from a require, and deliberately so.
  */
 
+const SKIP_WIN_CHMOD = require('./test-support/skip-on-win32').skipOnWin32('it makes a file or folder unreadable or unwritable with chmod, which Windows does not enforce, so the failing read or write cannot be made there');   // kosmos#8378
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -30,7 +31,7 @@ const { runUntilBanner } = require('./test-support/board-child');
 function boot(sandbox, extraEnv) {
   /* PORT=0 binds a free port, so a suite run cannot collide with a board the
      operator has open. The child is killed as soon as it has spoken. */
-  const child = spawn(process.execPath, [path.join(REPO, 'server.js')], {
+  const child = spawn(process.execPath, [...require('./test-support/faketmux-win').childArgs(), path.join(REPO, 'server.js')], {
     env: {
       ...process.env,
       PORT: '0',
@@ -59,7 +60,8 @@ test('starting the board puts the current script where the jobs point', async ()
   await boot(sb);
   assert.equal(fs.existsSync(dest), true, 'the board started without installing the script its agents run');
   assert.equal(fs.readFileSync(dest, 'utf8'), fs.readFileSync(SOURCE, 'utf8'));
-  assert.equal(fs.statSync(dest).mode & 0o111, 0o111, 'the script is not executable, so every job fails at once');
+  // kosmos#8378: Windows keeps no POSIX execute bit (a mode reads 0o666 there), so only the copy is checked on Windows.
+  if (process.platform !== 'win32') assert.equal(fs.statSync(dest).mode & 0o111, 0o111, 'the script is not executable, so every job fails at once');
   fs.rmSync(sb, { recursive: true, force: true });
 });
 
@@ -79,7 +81,7 @@ test('an old copy is replaced, which is the whole point', async () => {
   fs.rmSync(sb, { recursive: true, force: true });
 });
 
-test('a refresh it cannot do is said, and does not stop the board', async () => {
+test('a refresh it cannot do is said, and does not stop the board', { skip: SKIP_WIN_CHMOD }, async () => {
   /* ⚠️ THE FAILURE DIRECTION. A board that refuses to start because it could not
      refresh a script is strictly worse than one running with the previous copy,
      which is the state every install is in today. */
@@ -98,7 +100,7 @@ test('requiring the module writes nothing', () => {
   /* Same rule as the port: the routing tests require this module, and writing
      files as a side effect of an import is the same class as binding one. */
   const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-sup-'));
-  const r = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(REPO, 'server.js'))})`], {
+  const r = spawnSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), '-e', `require(${JSON.stringify(path.join(REPO, 'server.js'))})`], {
     env: {
       ...process.env,
       AGENT_WORKFORCE_DATA: path.join(sb, 'data'),

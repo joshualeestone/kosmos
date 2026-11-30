@@ -171,8 +171,11 @@ test('main: a failed started report prints only the reporting-off message; a con
   const bad = await runMain({ reportOk: false });
   assert.ok(bad.calls.includes('/api/report'), 'the report was sent: ' + bad.calls.join(', '));
   assert.equal(bad.calls.includes('/api/away'), false, 'a failed report asks nothing more');
-  assert.doesNotMatch(bad.out, /hookSpecificOutput/);
-  assert.match(bad.out, /systemMessage/);
+  // kosmos#9422: the one object carries the reporting-off sentence for the person (systemMessage) and the agent
+  // (additionalContext), and no digest.
+  const o = JSON.parse(bad.out.trim());
+  assert.match(o.systemMessage, /reporting is OFF|could not confirm/);
+  assert.equal(o.hookSpecificOutput.additionalContext, require('./kosmos-report-hook').REPORT_OFF_NOTICE + o.systemMessage, 'the agent got something other than the labelled off sentence');
   const cont = await runMain({ source: 'compact' });
   assert.equal(cont.calls.includes('/api/away'), false);
   assert.equal(cont.out, '');

@@ -116,7 +116,7 @@ function board(seed) {
     });
   `;
 
-  const out = execFileSync(process.execPath, ['-e', script], {
+  const out = execFileSync(process.execPath, [...require('./test-support/faketmux-win').childArgs(), ...jobfix.childArgs(), '-e', script], {
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -213,7 +213,8 @@ test('#1689 FAIL-CLOSED: an unreadable launch file REFUSES instead of proceeding
     fs.writeFileSync(ctx.panesFile, fleet.line({ session: 'ghost' }) + '\n');
     fs.mkdirSync(nodePath.join(ctx.workers, 'ghost'), { recursive: true });
     /* A DIRECTORY where the plist belongs: readJob throws rather than answering. */
-    fs.mkdirSync(jobfix.jobPathIn(ctx.launch, 'ghost'), { recursive: true });
+    // On Windows the folder sits where the stand-in Task Scheduler reads the task, so it is the scheduler that cannot answer
+    fs.mkdirSync(jobfix.jobPathAt(ctx.launch, 'ghost'), { recursive: true });
     return dir;
   });
   assert.equal(r.code, 400, 'it must REFUSE, not proceed. body: ' + JSON.stringify(r.json));

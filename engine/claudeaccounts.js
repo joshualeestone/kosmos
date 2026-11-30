@@ -134,7 +134,7 @@ async function checkLive(dir) {
 /**
  * Write the raw key to the account's mode-600 file. Atomic (temp + rename, through
  * securewrite.writeSecret, which flushes before the rename and sets 0600 before the
- * bytes land) and WITHOUT a trailing newline, so `apiKeyHelper` (which cats it) hands
+ * bytes land) and WITHOUT a trailing newline, so `apiKeyHelper` (which prints it) hands
  * Claude Code exactly the key.
  */
 function storeKey(dir, key) {
@@ -169,14 +169,115 @@ function shSingleQuote(s) {
   return "'" + String(s == null ? '' : s).replace(/'/g, "'\\''") + "'";
 }
 
-/**
- * The apiKeyHelper command string for an account's settings.json. It cats the
- * mode-600 key file, so settings.json carries this POINTER and never the key.
- * Single-quoted so no character in the path can be reinterpreted by the shell
- * that runs it.
- */
-function apiKeyHelperCommand(dir) {
+/* The POSIX form: cat the key file, single-quoted so no character in the path can be reinterpreted by the shell. */
+function posixHelperCommand(dir) {
   return 'cat ' + shSingleQuote(keyFile(dir));
+}
+
+/**
+ * The apiKeyHelper command string for an account's settings.json. It prints the
+ * mode-600 key file, so settings.json carries this POINTER and never the key.
+ *
+ * kosmos#9277: on Windows, Claude Code (2.1.332, measured on windows-latest) runs
+ * the helper through cmd.exe, with Git Bash installed or not. cmd has no `cat`
+ * and reads single quotes as part of the name, so the POSIX form gave the account
+ * no key unless some cat.exe happened to be on PATH. There the command is cmd's
+ * own `type` with the path in double quotes, which Windows never allows in a
+ * name. cmd still expands a `%NAME%` pair that names a set variable: the label is
+ * sanitized, but the home folder's path is the person's, so that stays possible (rare).
+ * `opts.platform` is the test seam.
+ */
+function apiKeyHelperCommand(dir, opts) {
+  const plat = (opts && opts.platform) || process.platform;
+  if (plat === 'win32') return 'type "' + keyFile(dir) + '"';
+  return posixHelperCommand(dir);
+}
+
+/* kosmos#9277: the path a POSIX `cat '<path>'` helper reads, or null for any other helper. A path holding a quote is
+   written as '\'' and is not matched here; the exact-string arm in rewireStaleHelper covers it. */
+function helperCatPath(got) {
+  const m = typeof got === 'string' ? /^cat '([^']*)'$/.exec(got) : null;
+  return m ? m[1] : null;
+}
+
+/* kosmos#9277: whether `a` and `b` name the same file on Windows: the same path once case and separators are folded
+   (the case arm is tested), or, failing that, the same real path when both exist (meant for a short 8.3 name; not
+   measured on Windows). Any doubt answers false, which leaves the helper as it was. */
+function sameKeyFile(a, b) {
+  if (!a || !b) return false;
+  const fold = (p) => path.win32.resolve(p).toLowerCase();
+  if (fold(a) === fold(b)) return true;
+  try { return fold(fs.realpathSync.native(a)) === fold(fs.realpathSync.native(b)); } catch { return false; }
+}
+
+/**
+ * kosmos#9277: an account Kosmos set up on Windows before that fix carries the POSIX
+ * `cat` helper, which gives it no key there. Rewrite exactly that string (the one
+ * Kosmos wrote) to the Windows form; any other helper is the person's own and stays.
+ * A `cat` of THIS account's key file under another spelling of its path (drive-letter
+ * case, the other separator, a short 8.3 name) is Kosmos's too; a `cat` of any other
+ * file, another account's key file included, is left. The read, compare and write hold the settings file's
+ * lock, the one an agent launch takes to write its bypass consent there
+ * (engine/trust.js), so neither write loses the other's. Off Windows nothing changes.
+ * Returns { rewired, busy? }: busy when the lock was held.
+ */
+function rewireStaleHelper(settingsPath, dir, opts) {
+  const plat = (opts && opts.platform) || process.platform;
+  if (plat !== 'win32') return { rewired: false };
+  if (!fs.existsSync(settingsPath)) return { rewired: false };
+  const r = require('./filelock').withFileLock(settingsPath, () => {
+    let obj;
+    try { obj = JSON.parse(fs.readFileSync(settingsPath, 'utf8')); } catch { return { rewired: false }; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { rewired: false };
+    const got = obj.apiKeyHelper;
+    const ours = got === posixHelperCommand(dir) || sameKeyFile(helperCatPath(got), keyFile(dir));
+    if (!ours) return { rewired: false };
+    obj.apiKeyHelper = apiKeyHelperCommand(dir, { platform: plat });
+    writeSettings(settingsPath, obj);
+    return { rewired: true };
+  }, { waitMs: (opts && Number.isFinite(opts.waitMs)) ? opts.waitMs : undefined });
+  return r.ok ? r.value : { rewired: false, busy: true };
+}
+
+/**
+ * kosmos#9277: rewireStaleHelper over the API-key accounts of an accounts.list()
+ * answer (rows with apiKey true). Returns { rewired: [label], busy, failed }: the
+ * labels rewritten, how many were left because the lock was held, and how many
+ * threw (a save the disk refused). One account's failure leaves the rest.
+ */
+function rewireAllStale(rows, opts) {
+  const out = { rewired: [], busy: 0, failed: 0 };
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (!row || row.apiKey !== true || typeof row.dir !== 'string') continue;
+    let r;
+    try { r = rewireStaleHelper(path.join(row.dir, 'settings.json'), row.dir, opts); } catch { out.failed += 1; continue; }
+    if (r.rewired) out.rewired.push(row.label || path.basename(row.dir));
+    if (r.busy) out.busy += 1;
+  }
+  return out;
+}
+
+/**
+ * kosmos#9277: rewireAllStale at board start, with a retry for accounts whose settings lock was held (an agent launch
+ * writing its bypass consent). The first try waits 250 ms an account for the lock; a busy or refused account is tried
+ * again by `schedule(fn, 60000)` with no wait, up to `tries` more times, and then `log` says how many were left.
+ * `opts`: { list, schedule, log, tries = 5, platform }. Off Windows nothing runs.
+ */
+function rewireAtStart(opts) {
+  const o = opts || {};
+  const plat = o.platform || process.platform;
+  if (plat !== 'win32') return;
+  const log = typeof o.log === 'function' ? o.log : () => {};
+  const attempt = (left, retry) => {
+    let fixed;
+    try { fixed = rewireAllStale(o.list(), { platform: plat, waitMs: retry ? 0 : 250 }); } catch { return; }
+    if (fixed.rewired.length) log('key helper: rewrote ' + fixed.rewired.length + ' API-key account(s) for Windows');
+    const left_ = fixed.busy + fixed.failed;
+    if (!left_) return;
+    if (left > 0 && typeof o.schedule === 'function') o.schedule(() => attempt(left - 1, true), 60 * 1000);
+    else log('key helper: ' + left_ + ' API-key account(s) could not be rewritten (busy or refused); the next start tries again');
+  };
+  attempt(Number.isInteger(o.tries) ? o.tries : 5, false);
 }
 
 /* #5434: save settings.json through the shared writer, so it is flushed to disk before the rename
@@ -206,13 +307,13 @@ function writeSettings(settingsPath, obj) {
  * A settings.json that is not a JSON object is replaced with a fresh one carrying
  * only apiKeyHelper -- the file was unusable to Claude Code anyway.
  */
-function wireApiKeyHelper(settingsPath, dir) {
+function wireApiKeyHelper(settingsPath, dir, opts) {
   let obj = {};
   try {
     const parsed = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
     if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) obj = parsed;
   } catch { /* absent or unusable: start from {} */ }
-  obj.apiKeyHelper = apiKeyHelperCommand(dir);
+  obj.apiKeyHelper = apiKeyHelperCommand(dir, opts);
   fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
   writeSettings(settingsPath, obj);
   return { wired: true };
@@ -234,5 +335,5 @@ function unwireApiKeyHelper(settingsPath) {
 
 module.exports = {
   STATE, KEY_BASENAME, keyFile, keyProblem, setFetcher, askModels, validateLive,
-  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper,
+  checkLive, storeKey, forgetKey, apiKeyHelperCommand, wireApiKeyHelper, unwireApiKeyHelper, rewireStaleHelper, rewireAllStale, rewireAtStart,
 };

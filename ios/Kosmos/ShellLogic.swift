@@ -446,7 +446,11 @@ enum AppTabs {
         // box). Review 3: not 'absent', which answer() reads as a page without the door (.noDoor) and DOES fall back.
         // The board door's own guards, read here.
         let covered = Create(rawValue: name) == nil ? "" : "var t = document.getElementById('tabs'); if (!t || t.closest('[inert]') || document.querySelector('.rm-back:not([hidden]), .fr-back:not([hidden]), .frc-back:not([hidden])')) return 'covered'; "
-        return "(function () { if (typeof window.kosmosAppTab !== 'function') return 'absent'; try { if (window.kosmosAppTab('\(name)') === true) return 'opened'; \(covered)return 'refused'; } catch (e) { return 'refused'; } })()"
+        /* kosmos#8959 D2c review 3: a Settings section name (settings-plus) is new, and a phone can be newer than its Mac's
+           board. An older board refuses the name; it then gets plain Settings (Your Profile), as before the name existed,
+           rather than a press that ends with Settings not open. A box up refuses that too, so nothing moves under it. */
+        let fallback = name.hasPrefix("settings-") ? " || window.kosmosAppTab('settings') === true" : ""
+        return "(function () { if (typeof window.kosmosAppTab !== 'function') return 'absent'; try { if (window.kosmosAppTab('\(name)') === true\(fallback)) return 'opened'; \(covered)return 'refused'; } catch (e) { return 'refused'; } })()"
     }
 
     enum DoorAnswer: Equatable {
@@ -733,5 +737,20 @@ struct PressTracker {
         readThisLaunch = false
         launchAnswered = false
         launchHost = nil
+    }
+}
+
+// kosmos#9101 review: the board's own Light / Dark / System choice (the phone menu's Appearance, stored by the page as
+// kosmos-theme) reaches the app through the kosmosTheme handler, so the native ground behind the page (UIColor.boardGround,
+// which follows the app's appearance) is the page's colour even when the board is forced against the phone's setting.
+// Without it a light phone with the board on Dark showed cream bands round a near-black page. Only these three words
+// are taken; anything else is ignored.
+extension Shell {
+    enum BoardTheme: String, Equatable { case system, light, dark }
+    static let boardThemeHandler = "kosmosTheme"
+    static let boardThemeKey = "kosmos.boardTheme"
+    static func boardTheme(_ body: Any?) -> BoardTheme? {
+        guard let raw = body as? String else { return nil }
+        return BoardTheme(rawValue: raw)
     }
 }

@@ -51,14 +51,16 @@ _KOSMOS_SH_OPTS='( +([-+][ABCDEFGHIJKLMNOPQRSTUVWXYZabdefghijklmopqrstuvwxyz]*[o
 # ancestors, and those include the caller and every `$( )` subshell around this call, which carry the caller's
 # command line; procps pgrep lists them. So on Linux the caller's ancestor chain is dropped here, and both
 # platforms answer the same (tools/test-running-anchor-5470.sh: "does not list its own ancestors").
+# kosmos#9149: under LC_ALL=C, because in a UTF-8 locale pgrep exits 3 ("illegal byte sequence") whenever ANY process
+# has a command line that is not valid UTF-8, and the guards read 2+ as "could not tell".
 _kosmos_pgrep_cmdlines() {   # <ERE>
-  case "${OSTYPE:-}" in darwin*) pgrep -fl "$1"; return ;; esac
-  if [ "$(uname -s 2>/dev/null)" = Darwin ]; then pgrep -fl "$1"; return; fi
+  case "${OSTYPE:-}" in darwin*) LC_ALL=C pgrep -fl "$1"; return ;; esac
+  if [ "$(uname -s 2>/dev/null)" = Darwin ]; then LC_ALL=C pgrep -fl "$1"; return; fi
   local raw rc anc=" " p hops=0 kept
   # One simple command in the $( ): bash runs pgrep in that child itself, so no extra shell carrying the caller's
   # command line sits between them (a pipe here would add one, outside the ancestor chain below). Pinned by
   # test-running-anchor-5470's "does not list its own ancestors" arm on Linux.
-  raw="$(pgrep -fa "$1")"; rc=$?
+  raw="$(LC_ALL=C pgrep -fa "$1")"; rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
   # This shell's own pid, which inside a `$( )` is not $$. BASHPID is bash 4+; without it, `exec sh` makes sh a
   # direct child of this shell, so its PPID is this shell.
@@ -647,7 +649,7 @@ kosmos_refuse_if_suite_live() {
 # wrapper's copy did: that only errs toward busy.
 # Seams: KOSMOS_SUITE_PROBE and KOSMOS_SUITE_SELF_PID, as kosmos_refuse_if_suite_live reads them.
 # 0 shards live, 1 none, 2 or more pgrep failed (review 2: busy too; review 6: said as "could not tell").
-_kosmos_shell_shards_live() { local rc=0; pgrep -f "tools/shell-shard\.js run" >/dev/null 2>&1 || rc=$?; return "$rc"; }
+_kosmos_shell_shards_live() { local rc=0; LC_ALL=C pgrep -f "tools/shell-shard\.js run" >/dev/null 2>&1 || rc=$?; return "$rc"; }   # C: kosmos#9149
 kosmos_cut_quiet_box_busy() {
   local probe="${KOSMOS_SUITE_PROBE:-}" self="${KOSMOS_SUITE_SELF_PID:-$$}" out rc sc
   if kosmos_prepush_build_live; then echo "relay pre-push build"; return 0; fi
@@ -1797,38 +1799,112 @@ _kosmos_old_qh_waiter_live() {
 # kosmos_note_beside_run start <id> <what> | end <id>. Best-effort: a line it cannot write changes nothing else, and it
 # returns 0 even under `set -e` (review 4: GitHub Actions runs steps as bash -eo pipefail, and a failed mkdir or rmdir
 # here ended the CI step). The writer's id should be unique per attempt (a CI run id with its attempt number): a new
-# start line for an id replaces its earlier window. Spaces
+# start line for an id replaces its earlier window, but only one at least as new as the current start (lines folded in
+# from pending files arrive out of order). Spaces
 # and tabs in <id> become "_" (an id is one field). Review 1: every append and the trim happen under one mkdir lock, so
 # a rename cannot drop a line appended meanwhile. Review 2: the hold is short (the time is read before the lock, and the
-# file is trimmed only past 500 lines, back to 400, so most appends never rewrite it); a writer waits up to about 10 s;
-# a lock older than 10 s (a writer killed while holding it: a real hold lasts milliseconds) is broken and retried. A
-# lock still not got appends anyway and skips the trim (a lost line costs less than a CI step that waits).
+# file is trimmed only past 500 lines, back to 400 plus the partners of the ids kept (at most two lines each; a log
+# whose tail is 400 different ids can stay past 500 for a few hundred appends, each a rewrite of milliseconds); a writer waits up to about 10 s;
+# a lock is broken only when its holder is gone, or past 300 s, or with no pid yet past 10 s (see _kosmos_beside_stale). A
+# writer that still has not got it writes a pending file instead (#9139 follow-up, below) and skips the trim. Since
+# kosmos#9362 it never writes the log without the lock: an unlocked append could be dropped by a trim's rename.
 # Review 3: GNU stat first. GNU `stat -f` means "file system": it prints lines of text and THEN fails, so a BSD-first
 # fallback fed text into the arithmetic and bash dropped the whole call on Linux (as launchagent-leak-guard.sh:27
-# already orders it; BSD stat rejects -c at once). A stale lock is renamed to a name of this writer's own, and its age
-# read AGAIN there (review 4): a rename can move a lock another writer had just made fresh, and that one is put back.
-# The usual mkdir-lock limit remains: a holder stopped for over 10 s (SIGSTOP, a sleeping Mac) reads as stale, and its
-# release can then remove the next holder's lock. Either costs a line of a best-effort log, never a suite's result. A
+# already orders it; BSD stat rejects -c at once). A stale lock is broken in place by one breaker at a time (the
+# "$d.break" lock), only while it still names the holder judged dead. Remaining limit: a holder stopped for over 300 s
+# (SIGSTOP, a sleeping Mac) is broken by the ceiling; its release then removes nothing (it checks its own pid). A
 # marker dir that cannot be written gives up at once instead of spinning.
 _kosmos_beside_mtime() { local m; m="$(stat -c %Y "$1" 2>/dev/null)" || m="$(stat -f %m "$1" 2>/dev/null)" || m=""; case "$m" in ''|*[!0-9]*) date +%s ;; *) printf '%s' "$m" ;; esac; }
+# kosmos#9139 follow-up: the lock names its HOLDER (the real pid of the shell that took it: $$ is the parent's pid in a
+# ( ) & subshell, so it is read with sh -c 'echo $PPID'). It is broken only when that pid is gone. Before, a lock older
+# than 10 s was broken whoever held it, so a live holder slowed past 10 s (a loaded CI runner, or a clock step) had a
+# second holder beside it, and two trims at once cut the log short (CI, Ubuntu, 11-26: 188 lines). A live holder is
+# never broken now: the others give up and write pending files, which nothing loses. A lock with no pid yet (taken a
+# moment ago, or by an older lib) keeps the 10 s age rule. An older lib breaking a lock of this one leaves its
+# .stale.* dir behind (its plain rmdir cannot remove the pid file); nothing reads those names.
+# Review: with a pid, also an age CEILING of 300 s (a real hold lasts milliseconds), so a pid that was reused by an
+# unrelated process, or a stopped holder, cannot hold the lock for ever; a pid of 0 or 1 is never a holder. Review 7: a
+# lock with NO pid has the same 300 s ceiling (it was 10 s, and a holder slowed past 10 s between its mkdir and its pid
+# write, a fork on a loaded runner, was broken while alive). A writer killed in that gap holds up folding for 300 s and
+# loses no line: the others write pending files, which the reader reads.
+_kosmos_beside_stale() {   # _kosmos_beside_stale <lock dir>: 0 when it may be broken
+  _kosmos_beside_stale_h "$1" "$(cat "$1/pid" 2>/dev/null)"
+}
+# Review 6: the same judgement of a pid value read ONCE by the caller, so the value judged is the value compared.
+_kosmos_beside_stale_h() {   # _kosmos_beside_stale_h <lock dir> <pid as read>
+  local h="$2" age; age=$(( $(date +%s) - $(_kosmos_beside_mtime "$1") ))
+  case "$h" in
+    ''|*[!0-9]*) [ "$age" -gt 300 ] ;;   # review 7: no pid is the same 300 s ceiling (was 10 s; see above)
+    0|1) return 0 ;;
+    *) [ "$age" -gt 300 ] || ! kill -0 "$h" 2>/dev/null ;;
+  esac
+}
+# Review (two holders): breakers are SERIALIZED by a small "$d.break" lock, and under it the lock is judged again and
+# removed IN PLACE only if it still names the same dead holder. Before, a breaker judged holder A, A released, B took
+# the lock, and B's live lock was moved aside and deleted: two holders. A break lock left by a killed breaker goes after
+# 60 s. The pid written here is kept in _KOSMOS_BESIDE_OWN for the release's own check.
+# Review 6 (two holders again): the pid is read ONCE under the break lock, that value is judged, and the lock is broken
+# only if a second read still gives it. An EMPTY value names no lock (every lock just made has none yet): it is broken
+# only if the dir is still over 300 s old when judged again AFTER the second read. Before, an empty first read, a lock
+# that changed hands twice, and an empty second read broke a live holder's lock (reviewer's interleaving, reproduced).
+# A dead holder cannot release, so after the second read only another breaker could change the lock, and breakers are
+# serialized. The break lock is taken over only past 60 s; a breaker stopped longer than that is the stated limit.
+# Review 7: the break lock holds a file named by its taker's TOKEN. A waiter that takes over an old break lock first
+# notes the name in it, then judges the age, and removes only that name, then rmdir: a fresh break lock taken meanwhile
+# holds another name, so its rmdir fails. A taker whose token write fails (its fresh dir was removed in the moment
+# before) does not break anything. Review 8: that dir can be removed AND made again by a third taker, so two tokens can
+# land in one dir: a taker breaks only if its token is the ONLY entry; otherwise it removes its own and backs off.
+_kosmos_beside_break_mine() {   # <break dir> <token>: 0 when the token is the dir's only entry
+  local e n=0
+  for e in "$1"/*; do [ -e "$e" ] && n=$((n + 1)); done
+  [ "$n" = 1 ] && [ -e "$1/$2" ]
+}
 _kosmos_beside_lock() {
-  local d="$1" i=0 age
+  local d="$1" i=0 h1 tk t1
   [ -w "${d%/*}" ] || return 1
   until mkdir "$d" 2>/dev/null; do
-    i=$((i + 1)); [ "$i" -ge 100 ] && return 1
-    age=$(( $(date +%s) - $(_kosmos_beside_mtime "$d") ))
-    if [ "$age" -gt 10 ]; then
-      local sd="$d.stale.$$.$RANDOM"
-      if mv "$d" "$sd" 2>/dev/null; then
-        if [ $(( $(date +%s) - $(_kosmos_beside_mtime "$sd") )) -gt 10 ]; then rmdir "$sd" 2>/dev/null || true
-        # Fresh after all: put it back, unless a new lock was made meanwhile (mv would move it INSIDE that one, review 5).
-        elif [ -e "$d" ]; then rmdir "$sd" 2>/dev/null || true
-        else mv "$sd" "$d" 2>/dev/null || rmdir "$sd" 2>/dev/null || true; fi
-        continue
+    i=$((i + 1)); [ "$i" -ge "${KOSMOS_BESIDE_LOCK_TRIES:-100}" ] && return 1   # a count, not a time: under load it is reached
+    if _kosmos_beside_stale "$d"; then
+      if mkdir "$d.break" 2>/dev/null; then
+        tk="$$.$RANDOM$RANDOM"
+        if { : > "$d.break/$tk"; } 2>/dev/null && ! _kosmos_beside_break_mine "$d.break" "$tk"; then
+          rm -f "$d.break/$tk" 2>/dev/null || true   # review 8: another taker wrote into this dir too: both back off
+          # kosmos#9300: and the last one out removes the dir. rmdir takes only an EMPTY dir, so while the other taker's
+          # token is there this does nothing, and that taker removes it. Without it the empty dir stayed, and no writer
+          # could break a stale lock for 60 s. A taker killed holding its token still leaves the dir to that 60 s path.
+          rmdir "$d.break" 2>/dev/null || true
+        elif [ -e "$d.break/$tk" ]; then
+          h1="$(cat "$d/pid" 2>/dev/null)"
+          if _kosmos_beside_stale_h "$d" "$h1" && [ "$(cat "$d/pid" 2>/dev/null)" = "$h1" ] \
+            && { [ -n "$h1" ] || _kosmos_beside_stale_h "$d" ""; }; then
+            rm -f "$d/pid" 2>/dev/null; rmdir "$d" 2>/dev/null || true
+            rm -f "$d.break/$tk" 2>/dev/null; rmdir "$d.break" 2>/dev/null || true
+            continue
+          fi
+          rm -f "$d.break/$tk" 2>/dev/null; rmdir "$d.break" 2>/dev/null || true   # declined: on to the sleep
+        else
+          rmdir "$d.break" 2>/dev/null || true   # kosmos#9300: the token could not be written, so its own empty dir goes too
+        fi
+      else
+        t1=""; for t1 in "$d.break"/*; do break; done   # the name seen BEFORE the age is judged
+        if [ $(( $(date +%s) - $(_kosmos_beside_mtime "$d.break") )) -gt 60 ]; then
+          [ -n "$t1" ] && [ -e "$t1" ] && { rm -f "$t1" 2>/dev/null || true; }
+          rmdir "$d.break" 2>/dev/null || true
+        fi
       fi
     fi
     sleep 0.1
   done
+  # Not $(sh -c 'echo $PPID'): inside a substitution its parent is the substitution's own short-lived subshell, so the
+  # lock named a pid that was already gone and the next writer broke a live lock (measured: a lost line). Write, then read back.
+  { sh -c 'echo $PPID' > "$d/pid"; } 2>/dev/null || true
+  _KOSMOS_BESIDE_OWN="$(cat "$d/pid" 2>/dev/null)"
+  return 0
+}
+_kosmos_beside_unlock() {   # _kosmos_beside_unlock <lock dir>: removes it only while it carries this writer's pid
+  if [ -n "${_KOSMOS_BESIDE_OWN:-}" ] && [ "$(cat "$1/pid" 2>/dev/null)" = "$_KOSMOS_BESIDE_OWN" ]; then
+    rm -f "$1/pid" 2>/dev/null || true; rmdir "$1" 2>/dev/null || true
+  fi
   return 0
 }
 kosmos_note_beside_run() {
@@ -1839,13 +1915,80 @@ kosmos_note_beside_run() {
   local what; what="$(printf '%s' "${3:-}" | tr '\n\r' '  ')"   # review 3: one record is one line
   id="$(printf '%s' "${2:-unnamed}" | tr ' \t\n\r' '____')"; [ -n "$id" ] || id=unnamed   # review 5: no -s (it squeezed "_" too)
   _kosmos_beside_lock "$l" && got=1
-  # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
-  if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$f"; } 2>/dev/null || true
-  else { printf 'E %s %s\n' "$id" "$now" >> "$f"; } 2>/dev/null || true; fi
-  if [ "$got" = 1 ] && [ "$(wc -l < "$f" 2>/dev/null | tr -d ' ')" -gt 500 ] 2>/dev/null; then
-    { tail -n 400 "$f" > "$f.tmp.$$"; } 2>/dev/null && mv -f "$f.tmp.$$" "$f" 2>/dev/null || rm -f "$f.tmp.$$" 2>/dev/null || true
+  # #9139 follow-up: a writer that could not get the lock (100 lost polls: reached under CI load, with 20 writers) used
+  # to append to the log anyway, and a trim's rename running at that moment lost the line (CI, 11-26 19:06 UTC: 299 of
+  # 300). It writes to a pending file of its own instead, which no trim touches; readers read the pending files too,
+  # and the next writer that holds the lock folds them into the log.
+  # A pending file is written under a temporary name and renamed into place, so a writer folding it never reads one
+  # half-made (it would remove it with the line still to come).
+  # The name from mktemp, not $$.$RANDOM: $$ is the PARENT's pid in a ( ) & subshell, so twenty writer subshells shared
+  # it, and two could choose the same name and the second mv overwrote the first's line (299 of 300, measured).
+  # kosmos#9362: and a writer WITHOUT the lock never writes the log. A mktemp that failed and returned (a full disk,
+  # too many open files) used to fall back to the log itself, unlocked, and a trim's rename running then dropped the
+  # line from the log with no pending copy anywhere: a true loss. A failed FORK for a $( ) does not return: bash retries
+  # it and then ends the shell (measured on bash 3.2 here and 5.3 on ubuntu-latest, run 46229357969, for a substitution;
+  # other forks not measured), so that writer's later lines are never written at all. The fallback name is made with no fork (BASHPID and
+  # RANDOM are the shell's own; bash 3.2 has no BASHPID, and then $$, the parent's pid in a ( ) & writer, so the two
+  # RANDOMs carry the uniqueness), and appending (>>) to it never replaces another writer's line even if two met (a
+  # fold taking the file while the second append is open could still miss that one line: both mktemps failing and a
+  # name collision, together).
+  local out="$f"
+  if [ "$got" != 1 ]; then
+    out="$(mktemp "$f.pending-tmp.XXXXXXXX" 2>/dev/null)" || out=""
+    [ -n "$out" ] || out="$f.pending-tmp.${BASHPID:-$$}-${RANDOM}-${RANDOM}"
   fi
-  if [ "$got" = 1 ]; then rmdir "$l" 2>/dev/null || true; fi
+  # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
+  if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$out"; } 2>/dev/null || true
+  else { printf 'E %s %s\n' "$id" "$now" >> "$out"; } 2>/dev/null || true; fi
+  # The pending name keeps mktemp's unique suffix, and mv -n never replaces another writer's file.
+  # Review 3: every step || true: a fold that took this temp file first (it is past 60 s on a stalled writer) made mv
+  # fail, and under the caller's errexit that ended the caller. The line is in the log already then.
+  # kosmos#9362: an mv that fails with the temp file still there (a name already taken, a full disk) leaves it where it
+  # is: the next lock holder folds a pending-tmp file past 60 s, and the reader reads pending-tmp files meanwhile. It
+  # used to append it to the log unlocked (the same loss as above).
+  [ "$out" = "$f" ] || { mv -n "$out" "$f.pending.${out##*pending-tmp.}" 2>/dev/null || true; true; }
+  if [ "$got" = 1 ]; then
+    local pf
+    # Each pending file is CLAIMED by a rename to a name of this fold's own before it is read, so if two folds ever run
+    # at once (a stress run once counted a line twice: a file folded by two), only one takes it. A fold killed between
+    # its claim and its read leaves a .folding. file, folded below once it is 60 s old.
+    for pf in "$f".pending.*; do
+      [ -f "$pf" ] || continue
+      local cf="$f.folding.${pf##*.pending.}"
+      mv "$pf" "$cf" 2>/dev/null || continue
+      touch "$cf" 2>/dev/null || true   # review: mv keeps the mtime, so an old claim read as 60 s old and was folded twice
+      { cat "$cf" >> "$f"; } 2>/dev/null && { rm -f "$cf" 2>/dev/null || true; }
+    done
+    # Review 2: a writer killed between its mktemp and its rename leaves a pending-tmp file nothing reads. Past 60 s its
+    # writer is gone (a write is one printf), so it is folded too.
+    for pf in "$f".pending-tmp.* "$f".folding.*; do
+      [ -f "$pf" ] || continue
+      [ $(( $(date +%s) - $(_kosmos_beside_mtime "$pf") )) -gt 60 ] || continue
+      { cat "$pf" >> "$f"; } 2>/dev/null && { rm -f "$pf" 2>/dev/null || true; }
+    done
+  fi
+  if [ "$got" = 1 ] && [ "$(wc -l < "$f" 2>/dev/null | tr -d ' ')" -gt 500 ] 2>/dev/null; then
+    # Review 3: the last 400 lines and, for an id among them, its partner from earlier, so a start and its end are never
+    # split at the cut (a fold can put an end above its start, and the kept start then read as still going). Review 4:
+    # only that id's newest start and largest end are kept from before the cut (every line of a repeated id grew the
+    # log without limit), and an empty id is never a partner.
+    # Review 5: a line the reader skips (not a number, or more than a day ahead) is never chosen as a partner here.
+    # #9139 follow-up (CI, 11-26 16:4x CST, Ubuntu: 188 lines left, all of them writers'): the temp file was named
+    # "$f.tmp.$$", and $$ is the PARENT's pid in a ( ) & subshell, so writers shared one name and two trims at once (a
+    # stale-lock break under load) wrote it together. It is a mktemp name now, and a trim installs its result only if it
+    # kept at least the 400 lines a trim past 500 always keeps (a short file means the trim went wrong: keep the log).
+    local tf; tf="$(mktemp "$f.trim.XXXXXXXX" 2>/dev/null)" || tf="$f.trim.$$.$RANDOM"
+    { awk -v keep=400 -v now="$now" 'NR == FNR { n = FNR; ln[FNR] = $2; ok = ($3 ~ /^[0-9]+$/ && $3 + 0 <= now + 86400)
+           if (ok && $1 == "S" && (!($2 in bs) || $3 + 0 >= bsv[$2])) { bs[$2] = FNR; bsv[$2] = $3 + 0 }
+           if (ok && $1 == "E" && (!($2 in be) || $3 + 0 > bev[$2])) { be[$2] = FNR; bev[$2] = $3 + 0 }
+           next }
+         FNR == 1 { for (i = n - keep + 1; i <= n; i++) if (i > 0 && ln[i] != "") ids[ln[i]] = 1 }
+         FNR > n - keep || (($2 in ids) && (FNR == bs[$2] || FNR == be[$2])) { print }' "$f" "$f" > "$tf"; } 2>/dev/null \
+      && [ "$(wc -l < "$tf" 2>/dev/null | tr -d ' ')" -ge 400 ] 2>/dev/null && { mv -f "$tf" "$f" 2>/dev/null || true; }   # review: never ends an errexit caller
+    rm -f "$tf" 2>/dev/null || true
+  fi
+  # Review: only a lock that still carries this writer's own pid (a ceiling break may have given it to another).
+  [ "$got" = 1 ] && _kosmos_beside_unlock "$l"
   return 0
 }
 # kosmos_beside_runs_since <epoch>: one line for each run noted above whose window overlaps <epoch> to now, as
@@ -1855,23 +1998,43 @@ kosmos_note_beside_run() {
 # as still going for up to that long, and a run noted beside a suite that itself runs longer than it is dropped. A new start line for an id clears its old end. A
 # line whose epoch is not a number is skipped. The date is printed with the time, so an older run cannot read as today.
 kosmos_beside_runs_since() {
-  local f t0="${1:-0}" now omax what id st en; f="$(_kosmos_marker_dir)/beside-runs.log"; now="$(date +%s)"
-  [ -r "$f" ] || return 0
+  local f t0="${1:-0}" now omax what id st en sr er; f="$(_kosmos_marker_dir)/beside-runs.log"; now="$(date +%s)"
+  # Review 1: pending lines count while the log does not exist yet too.
+  [ -r "$f" ] || ls "$f".pending.* >/dev/null 2>&1 || ls "$f".folding.* >/dev/null 2>&1 || ls "$f".pending-tmp.* >/dev/null 2>&1 || return 0   # each alone: ls fails if ANY argument is missing
   case "$t0" in ''|*[!0-9]*) t0=0 ;; esac
   omax="${KOSMOS_BESIDE_OPEN_MAX_S:-7200}"; case "$omax" in ''|*[!0-9]*) omax=7200 ;; esac
   # awk picks the overlapping runs (tab-separated: what, id, start, end or "-"); the times are formatted below, since
   # macOS awk has no strftime (date -d @ first, which fails at once on macOS, then date -r).
-  awk -v t0="$t0" -v now="$now" -v omax="$omax" '
-    $1 == "S" && $3 ~ /^[0-9]+$/ { id = $2; s[id] = $3 + 0; delete e[id]; w = ""; for (i = 4; i <= NF; i++) w = w (w == "" ? "" : " ") $i; what[id] = w; if (!(id in on)) { on[id] = 1; order[++n] = id } }
-    $1 == "E" && $3 ~ /^[0-9]+$/ { e[$2] = $3 + 0 }
+  # #9139 follow-up: the pending files too, through cat (an unmatched glob stays literal, and macOS awk stops at a file
+  # it cannot open; cat goes on past it).
+  # Review 1: grouped with || true: cat of an unmatched glob exits 1, and under set -eo pipefail that ended the caller.
+  # Review 4: the pending files FIRST: a fold appends to the log before it removes a pending file, so a line FOLDED
+  # during this read is still in a file cat has not read yet. Not seen, in either order: a pending file made after
+  # the glob was expanded (the next read sees it).
+  # A line being folded is in a .folding. file for a moment: read those too (read twice is harmless: newest start,
+  # largest end per id).
+  # Review: three reads in turn, each glob expanded after the one before was read (one cat expanded both first, so a
+  # claim between the expansion and the read hid the line).
+  # kosmos#9362: and the pending-tmp files, first: a writer whose rename failed leaves its line there until a fold past
+  # 60 s. Each holds a writer's printf'd line (two, in the rare case two writers met on one fallback name); a short line
+  # is one write, so a read during it sees all of it or none (a short write on a full disk could cut an epoch short,
+  # which reads as an older time). A line read twice (folded meanwhile) is harmless to this order-independent awk.
+  { { cat "$f".pending-tmp.* 2>/dev/null || true; }; { cat "$f".pending.* 2>/dev/null || true; }; { cat "$f".folding.* 2>/dev/null || true; }; { cat "$f" 2>/dev/null || true; }; } | awk -v t0="$t0" -v now="$now" -v omax="$omax" '
+    # Review 3: ORDER-INDEPENDENT (folded lines arrive in any order): the newest start and the largest end per id; a run
+    # has ended only if that end is at or after that start. Epochs more than a day ahead are malformed and skipped.
+    ($1 == "S" || $1 == "E") && ($3 !~ /^[0-9]+$/ || $3 + 0 > now + 86400) { next }
+    $1 == "S" && (!($2 in s) || $3 + 0 >= s[$2]) { id = $2; s[id] = $3 + 0; w = ""; for (i = 4; i <= NF; i++) w = w (w == "" ? "" : " ") $i; what[id] = w; if (!(id in on)) { on[id] = 1; order[++n] = id } }
+    $1 == "E" && (!($2 in e) || $3 + 0 > e[$2]) { e[$2] = $3 + 0 }
     END { for (k = 1; k <= n; k++) { id = order[k]
+            if ((id in e) && e[id] < s[id]) delete e[id]   # the largest end is older than the newest start: still open
             if (s[id] > now) continue
             if (id in e) { if (e[id] < t0) continue }
             else if (now - s[id] > omax + 0) continue
-            printf "%s\t%s\t%s\t%s\n", (what[id] == "" ? "a run" : what[id]), id, s[id], ((id in e) ? e[id] : "-") } }' "$f" 2>/dev/null |
+            printf "%s\t%s\t%s\t%s\n", (what[id] == "" ? "a run" : what[id]), id, s[id], ((id in e) ? e[id] : "-") } }' 2>/dev/null |
   while IFS="$(printf '\t')" read -r what id st en; do
-    st="$(date -d "@$st" '+%m-%d %H:%M:%S' 2>/dev/null || date -r "$st" '+%m-%d %H:%M:%S' 2>/dev/null)"
-    if [ "$en" = - ]; then en="still going"; else en="$(date -d "@$en" '+%m-%d %H:%M:%S' 2>/dev/null || date -r "$en" '+%m-%d %H:%M:%S' 2>/dev/null)"; fi
+    # Review 3: never ends an errexit caller. Review 4: the raw epoch is kept apart (the assignment emptied it first).
+    sr="$st"; st="$(date -d "@$sr" '+%m-%d %H:%M:%S' 2>/dev/null || date -r "$sr" '+%m-%d %H:%M:%S' 2>/dev/null)" || st="epoch $sr"
+    if [ "$en" = - ]; then en="still going"; else er="$en"; en="$(date -d "@$er" '+%m-%d %H:%M:%S' 2>/dev/null || date -r "$er" '+%m-%d %H:%M:%S' 2>/dev/null)" || en="epoch $er"; fi
     printf '%s (%s), from %s to %s\n' "$what" "$id" "$st" "$en"
   done
   return 0

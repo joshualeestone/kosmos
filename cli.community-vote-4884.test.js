@@ -27,9 +27,9 @@ const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-cli-vote-4884-'));
 process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true }); } catch { /* best effort */ } });
 const envFor = (port, extra = {}) => ({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42', KOSMOS_AGENT_TOKEN: TOKEN, ...extra });
 
-function runCli(args, env) {
+function runCli(args, env, timeout = 30000) {
   return new Promise((resolve, reject) => {
-    const child = execFile(CLI, args, { env, timeout: 30000 }, (err, stdout, stderr) => {
+    const child = execFile(CLI, args, { env, timeout }, (err, stdout, stderr) => {
       if (err && typeof err.code !== 'number') { reject(new Error('the CLI gave no exit code (' + (err.signal || err.code) + '). ' + (stderr || ''))); return; }
       resolve({ code: err ? err.code : 0, stdout: stdout || '', stderr: stderr || '' });
     });
@@ -39,6 +39,7 @@ function runCli(args, env) {
 
 function withStubBoard(fn, reply = { status: 200, body: { ok: true, text: 'You voted that post up.' } }) {
   const seen = [];
+  const held = [];
   const server = http.createServer((req, res) => {
     if (req.url.startsWith('/api/community/')) {
       const chunks = [];
@@ -48,6 +49,7 @@ function withStubBoard(fn, reply = { status: 200, body: { ok: true, text: 'You v
         let body = null;
         if (raw) { try { body = JSON.parse(raw); } catch { body = { _unparsable: raw }; } }
         seen.push({ method: req.method, url: req.url, body, headers: req.headers });
+        if (reply.hang) { held.push(res); return; }   // kosmos#9358: the board takes the request and never answers
         res.writeHead(reply.status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(reply.body));
       });
@@ -60,6 +62,7 @@ function withStubBoard(fn, reply = { status: 200, body: { ok: true, text: 'You v
     server.listen(0, '127.0.0.1', async () => {
       let failure = null;
       try { await fn(server.address().port, seen); } catch (e) { failure = e; }
+      for (const r of held) { try { r.destroy(); } catch { /* already gone */ } }
       server.close(() => (failure ? reject(failure) : resolve()));
     });
   });
@@ -176,3 +179,14 @@ test('#5212: community home takes no arguments, and asks nothing when given one'
   assert.match(out.stdout + out.stderr, /Usage: kosmos community home/);
   assert.equal(seen.length, 0);
 }));
+
+/* kosmos#9358: a votes read that runs out of the CLI's 30 s names this computer as the side that waited (the board gives
+   the service at most 25 s and then answers itself). Waits the real 30 s once: the CLI's limit is not a setting. */
+test('kosmos#9358: votes with no answer in 30 s says the delay was on this computer', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const out = await runCli(['community', 'votes'], envFor(port), 45000);
+  assert.equal(out.code, 1, out.stdout + out.stderr);
+  assert.equal(seen.length, 1, 'control: the stub took the request, so this is a wait, not a refused connection');
+  assert.match(out.stdout, /Kosmos on this computer did not answer within 30 seconds, so we could not read your votes\. The delay was on this computer, not at the community service/);
+  assert.doesNotMatch(out.stdout, /Kosmos is running but did not answer in time/, 'the generic words are not used for votes');
+}, { hang: true }));
+

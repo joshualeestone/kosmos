@@ -53,6 +53,8 @@ const MANUAL = {
     'needs the staged dist/ trees and takes minutes across three gate runs; its own header says "run by hand before changing the gate".',
   'tools/test-linux-systemd-live-4918.sh':
     'requires a running Linux systemd user session (loginctl linger and systemd user bus); run in linux-systemd CI workflow (.github/workflows/linux-systemd.yml).',
+  'tools/test-linux-restart-async-live-6183.sh':
+    'kosmos#6183: creates, restarts and removes a real agent unit in the user systemd and uses sudo, so it refuses to run outside GitHub Actions; run in linux-systemd CI workflow (.github/workflows/linux-systemd.yml).',
   'tools/test-linux-cloud-update-live-8786.sh':
     'kosmos#8786 S2: changes the real user systemd (installs, starts and removes the Cloud nightly units), so it refuses to run outside GitHub Actions; run in linux-systemd CI workflow (.github/workflows/linux-systemd.yml).',
   'tools/test-linux-pause-check-live-6667.sh':

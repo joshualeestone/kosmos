@@ -669,6 +669,34 @@ function roomClock(at, timezone) {
   catch { return '--:--'; }
 }
 
+/* kosmos#9169 (#9166 item 3): the room's text view gave each line only a time of day, so lines from several days ran
+   together and an evening line sat right above the next morning's. This is the day a row falls on, in the same zone
+   roomClock uses (the stored one, else the machine's), as "Wed 25 Nov", with the year added when it is not the current
+   year in that zone. Only the numbers come from Intl; the words come from the tables below, so the spelling does not
+   depend on the platform's locale data. null when the instant cannot be read. Never throws. */
+const ROOM_DAY_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const ROOM_DAY_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function roomDay(at, timezone, now) {
+  if (!at) return null;
+  const when = new Date(at);
+  if (Number.isNaN(when.getTime())) return null;
+  const nowAt = new Date(Number.isFinite(now) ? now : Date.now());
+  for (const zone of timezone ? [timezone, null] : [null]) {
+    try {
+      const fmt = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', ...(zone ? { timeZone: zone } : {}) });
+      const ymd = (d) => {
+        const parts = Object.fromEntries(fmt.formatToParts(d).map((x) => [x.type, x.value]));
+        return { y: Number(parts.year), m: Number(parts.month), d: Number(parts.day) };
+      };
+      const day = ymd(when);
+      if (!(day.y > 0 && day.m >= 1 && day.m <= 12 && day.d >= 1 && day.d <= 31)) return null;
+      const weekday = ROOM_DAY_WEEKDAYS[new Date(Date.UTC(day.y, day.m - 1, day.d)).getUTCDay()];
+      return weekday + ' ' + day.d + ' ' + ROOM_DAY_MONTHS[day.m - 1] + (day.y === ymd(nowAt).y ? '' : ' ' + day.y);
+    } catch { /* stale or unknown id: the machine's zone next */ }
+  }
+  return null;
+}
+
 /* Injectable for tests, mirroring chat.setRunner: one tmux question, "whose
    session is this pane in". */
 let runner = null;
@@ -950,6 +978,10 @@ function record() {
     if (err && err.code === 'ENOENT') { READ_CACHE = null; return { ok: true, stampsUnknown: false, rows: [], parsed: [] }; }   // #7367: no rows to filter
     return { ok: false, rows: [], parsed: [] };
   }
+  /* kosmos#9279: anything in the log's place that is not a regular file is unreadable, on every platform. On Windows a
+     folder's size reads 0 and opening it succeeds, so the read below found nothing and answered an empty, readable log;
+     a Mac failed closed only because the open threw EISDIR. */
+  if (!st.isFile()) return { ok: false, rows: [], parsed: [] };
   let cache = READ_CACHE;
   if (cache && (cache.ino !== st.ino || st.size < cache.offset
     || (st.size === cache.size && st.mtimeMs !== cache.mtimeMs))) {
@@ -1504,10 +1536,11 @@ function memberAfter(projectId, ids, member, log) {
       if (want.has(r.id) && !(r.id in out)) { out[r.id] = { after: [], total: 0 }; open.push(r.id); continue; }
       if (r.from !== member || !open.length) continue;
       const cites = typeof r.replyTo === 'string' ? r.replyTo : null;
+      const also = answeredIds(r).filter((x) => x !== cites);   // kosmos#9422: the other posts it answers
       for (const id of open) {
         const o = out[id];
         o.total += 1;
-        if (o.after.length < AFTER_MAX) o.after.push({ id: String(r.id), cites });
+        if (o.after.length < AFTER_MAX) o.after.push({ id: String(r.id), cites, ...(also.length ? { also } : {}) });
       }
     }
   } catch { return {}; }   // a diagnostic: nothing is said rather than something false
@@ -1526,7 +1559,8 @@ function staleHeld(projectId, ids, log, now, member) {
     for (const r of rows) {
       if (!r || r.project !== projectId) continue;
       if (r.kind === 'valve' && r.stopped !== false) { const v = Date.parse(r.at); if (Number.isFinite(v) && v > stoppedAt) stoppedAt = v; }
-      if (member && r.kind === 'post' && r.from === member && typeof r.replyTo === 'string') answered.add(r.replyTo);
+      // kosmos#9422: every post it answers. N7's coverage below still keys on the post it quotes (firstReply), only.
+      if (member && r.kind === 'post' && r.from === member) for (const x of answeredIds(r)) answered.add(x);
     }
     /* N7 (10-13 19:31Z, a Meta seat): the member answered a whole round in ONE reply, to the round's newest post, and
        the round's other posts were told to it again as new. So a reply to another's post X also answers the posts
@@ -1605,6 +1639,7 @@ function laterOwnPost(rows, i, reader, toldAt) {
     const r = rows[j];
     if (!r || r.kind !== 'post' || r.operator === true || r.from !== reader) continue;
     if (heldThenTold && !(Date.parse(r.at) > toldAt)) { mine.add(r.id); continue; }   // made before it reached the reader
+    if (answeredIds(r).filter((x) => x !== r.replyTo).includes(ask.id)) return null;   // kosmos#9422: it cites this ask among its others
     if (typeof r.replyTo !== 'string') return String(r.id);
     // A reply to the reader's own post carries on that thread, which may be about something older (as N7's x.from === member).
     if (order(r.replyTo) > order(ask.id) && !mine.has(r.replyTo)) return String(r.id);
@@ -2712,7 +2747,7 @@ function personNote(word) {
   return 'This post names ' + w + ', the person who runs this computer, who sees every post here; it woke no agent.';
 }
 
-function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
+function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken, project, projectName, text, operator, attachment, attachments, trailer, replyExpected, askWhichRoom, projectNameOf, membersOf, newPost, federated, replyTo, alsoAnswers }, roster, members, deliverToPane, asynchronousDelivery, deliverAutomaticToPane) {
   const at = new Date().toISOString();
   /* The OPERATOR path: no pane to derive (the post comes off the room's
      composer through the server, which is the operator's own surface),
@@ -2886,11 +2921,27 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      (--new, reply_expected) are NOT: a retry re-sends the same command, so a copy that differs only in a flag is
      the same post again, and the first one's flags stand. */
   const answeredId = answered ? answered.id : null;
-  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || ''), stored);
+  /* kosmos#9422: the other posts this one answers (`--in-reply-to m12,m15`), each one of THIS room's posts (recorded or
+     still being delivered), in the order given, without the one it quotes or a repeat. Only the answered bookkeeping
+     reads them (answeredIds): waking, quoting and holds keep to the one post it quotes. The routes refuse an id that is
+     not here; a stray one records nothing. With no quoted post found (the outbox drain posts that as citing nothing),
+     none of the others is kept either. */
+  const alsoIds = answered && Array.isArray(alsoAnswers)
+    ? [...new Set(alsoAnswers.filter((x) => typeof x === 'string' && /^m\d+$/.test(x) && x !== answeredId))]
+      .filter((x) => log.some((r) => r && r.kind === 'post' && r.id === x && r.project === projectId)
+        || ((p) => Boolean(p && p.projectId === projectId))(pendingPost(x)))
+    : [];
+  /* kosmos#9242: and the attached file, by its name and size (a copy has a new id every time, and no content hash is
+     kept): the same file again is the same post, a corrected file is a new one. Residual, stated: a different file
+     with the same name and exactly the same size, within the fold's window, still folds. */
+  const fileOf = (a, as) => { const f = Array.isArray(as) && as[0] ? as[0] : a; return f && typeof f.name === 'string' ? f.name + '\u0000' + f.size : ''; };
+  const fileKey = fileOf(attachment, attachments);
+  const postKey = sendKey('post', from, projectId + '\u0000' + (answeredId || '') + (alsoIds.length ? ',' + [...alsoIds].sort().join(',') : '') + '\u0000' + fileKey, stored);
   if (operator !== true) {
     const unrecorded = unrecordedTwin(postKey, log, projectId);   // #4926 review 2: delivered but not recorded
     if (unrecorded) return asDuplicate(unrecorded);
-    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId);
+    const samePost = recentSameSend(log, at, (r) => r.kind === 'post' && r.from === from && r.project === projectId && r.text === stored && r.operator !== true && (r.replyTo || null) === answeredId && (Array.isArray(r.alsoAnswers) ? [...r.alsoAnswers].sort().join(',') : '') === [...alsoIds].sort().join(',')
+      && fileOf(r.attachment, r.attachments) === fileKey);   // kosmos#9242
     // An outside party's reply in a federated room is an 'external' row: it breaks the quiet like any post.
     if (samePost && quietSince(log, samePost, (r) => (r.kind === 'post' || r.kind === 'external') && r.project === projectId)) {
       const foldedState = aggregateState(samePost.outcomes);
@@ -3745,6 +3796,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       ...(newPost === true && operator !== true ? { newPost: true } : {}),
       /* #3745: stored only when this post answers another, so an ordinary post's row is unchanged. */
       ...(answered ? { replyTo: answered.id } : {}),
+      ...(alsoIds.length ? { alsoAnswers: alsoIds } : {}),   // kosmos#9422
       ...(attachment && typeof attachment === 'object' && typeof attachment.id === 'string' ? { attachment } : {}),
       ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}) });
     PENDING_POSTS.delete(id);   // kosmos#8165: recorded now; an unrecorded one stays pending (it was delivered)
@@ -4408,6 +4460,15 @@ function messageIdOf(value) {
   // kosmos#8165 review 1: and one surrounding bracket pair, as kosmos room prints every id ("[m530]").
   const hit = /^(?:message\s+)?(?:\[m?(\d{1,15})\]|m?(\d{1,15}))(?:\s+in\s+\S.*)?[.,;:!?]?$/i.exec(s);   // a sentence's own full stop too
   return hit ? 'm' + String(Number(hit[1] || hit[2])) : s;   // r3: a balanced pair only
+}
+
+/* kosmos#9422: every post a row answers: the one it quotes (replyTo) and the others it cited with it (alsoAnswers), as
+   message ids. For the readers that decide whether a post was answered; who is woken and what is quoted keep to replyTo. */
+function answeredIds(row) {
+  if (!row) return [];
+  const out = typeof row.replyTo === 'string' && /^m\d+$/.test(row.replyTo) ? [row.replyTo] : [];
+  if (Array.isArray(row.alsoAnswers)) for (const x of row.alsoAnswers) if (typeof x === 'string' && /^m\d+$/.test(x) && !out.includes(x)) out.push(x);
+  return out;
 }
 
 /* kosmos#5752 slice 3: an agent refused something in a project, logged as a `refused` row of that project's room,
@@ -5263,7 +5324,8 @@ module.exports = {
   deletePostAsync,   // kosmos#7614
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
-  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock,
+  answeredIds, // kosmos#9422
+  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay,
   START, END, blockBody,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,

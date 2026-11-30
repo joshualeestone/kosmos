@@ -3,12 +3,11 @@ import SwiftUI
 
 // kosmos#7010 (slice 10 of #6838): the native Settings tab. The phone switches (the computer's own setting, read and
 // written as the board's Settings does), the computer this phone shows, Face ID (only while the app asks for it), the
-// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; the delete flow is still its web page), and a row to
-// the board's own Settings for everything else. The logic is SettingsLogic.swift.
+// Kosmos+ account (native since kosmos#8959 slice B1a, AccountView; deleting it since slice C, DeleteAccountView), every board
+// Settings section a phone can use (kosmos#8959 D1, D2), and one row to the board's own Settings for the three that are about
+// the computer itself: Kosmos+ on this computer, Advanced and Computer (the D3 decision on the card). The logic is SettingsLogic.swift.
 struct SettingsView: View {
     let coordinator: URL
-    // A Kosmos+ page (the account, the delete flow), opened in the app's web view.
-    let openPage: (URL) -> Void
     // The board's own Settings, shown under Today (AppTabs.barTab).
     let openBoardSettings: () -> Void
     // kosmos#8959 slice B1a: the account screen signed this iPhone out (already ended on Kosmos+, or the person chose
@@ -22,6 +21,8 @@ struct SettingsView: View {
     // kosmos#7266 slice B: the person on the shown computer, for the page's top (BoardClient.youName / youPicture).
     var youName: String? = nil
     var youPicture: Data? = nil
+    // kosmos#8959 slice D1d1: opens an agent's chat, as a push tap does (a Prompter check-in in Automation).
+    var openAgent: (PushBridge.AgentTarget) -> Void = { _ in }
 
     private enum Load: Equatable {
         case reading
@@ -260,9 +261,13 @@ struct SettingsView: View {
                 Text("Your Kosmos+ account").foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-account")
-            Button { openPage(Settings.deleteAccountURL(coordinator: coordinator)) } label: {
+            // kosmos#8959 slice C: native too, over the same four Kosmos+ routes the web page uses.
+            NavigationLink {
+                DeleteAccountView(coordinator: coordinator, currentSession: currentSession, deleted: signedOut, sample: Self.sample)
+            } label: {
                 Text("Delete account").foregroundColor(Palette.dangerWord)
             }
+            .accessibilityIdentifier("settings-delete-account")
         } header: {
             Text("Account").id("account")
         } footer: {
@@ -332,7 +337,7 @@ struct SettingsView: View {
             // kosmos#8959 slice D1a: the board's Automation box, native. The board row stays for the rest until their
             // own slices land (D1b to D2 on the card).
             NavigationLink {
-                AutomationView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut)
+                AutomationView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut, openAgent: openAgent)
             } label: {
                 Text("Automation").foregroundColor(Palette.primary)
             }
@@ -351,9 +356,39 @@ struct SettingsView: View {
                 Text(AIPolicies.Words.title).foregroundColor(Palette.primary)
             }
             .accessibilityIdentifier("settings-ai-policies")
-            Button(action: openBoardSettings) { row("Settings on your computer's board", detail: nil) }
+            // kosmos#8959 slice D1c2a: the board's Token usage figures, native (its charts are D1c2b).
+            NavigationLink {
+                UsageView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut)
+            } label: {
+                Text(Usage.Words.title).foregroundColor(Palette.primary)
+            }
+            .accessibilityIdentifier("settings-usage")
+            // kosmos#8959 slice D1c1: the board's Updates card, native.
+            NavigationLink {
+                UpdatesView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut)
+            } label: {
+                Text(Updates.Words.title).foregroundColor(Palette.primary)
+            }
+            .accessibilityIdentifier("settings-updates")
+            // kosmos#8959 slice D2a: the board's AI Models, native and read only.
+            NavigationLink {
+                ModelsView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut)
+            } label: {
+                Text(Models.Words.title).foregroundColor(Palette.primary)
+            }
+            .accessibilityIdentifier("settings-models")
+            // kosmos#8959 slice D2b1: the board's Connections, native and read only (what is saved, never the live sweep).
+            NavigationLink {
+                ConnView(mac: mac, sample: Self.sample, finding: load == .reading, signedOut: load == .signedOut)
+            } label: {
+                Text(Conn.Words.title).foregroundColor(Palette.primary)
+            }
+            .accessibilityIdentifier("settings-connections")
+            // kosmos#8959 D2c: the row says what it still opens (the D3 decision: these stay on the board).
+            Button(action: openBoardSettings) { row("Kosmos+, Advanced and Computer settings", detail: nil) }
+                .accessibilityHint("Opens on your computer's board")   // review 2: it leaves the native screens
         } footer: {
-            Text("Agents, AI models, connections and the rest of your computer's settings are there.")
+            Text("These are on your computer's board: Kosmos+ on this computer (remote access, backup, a company or family), Advanced, and the Computer section.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }

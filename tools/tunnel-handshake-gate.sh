@@ -216,12 +216,16 @@ echo $$ > "$LOCK/pid"; OWN_LOCK=1
 # connector of its identity still running: the false PASS these scans exist to stop (3 of 22 Mortals runs, 11-25/26,
 # a different stand-in arm each time). A failure is retried twice, then the gate cannot tell. Its pids go in GATE_PIDS
 # (not printed), so cannot's exit ends the gate, not a $( ) subshell.
+# kosmos#9149 (Mortals 11-26 20:28, reproduced by Baron Draxum): under a UTF-8 locale pgrep exits 3, "Regular expression
+# evaluation error (illegal byte sequence)", whenever ANY process on the box has a command line that is not valid UTF-8,
+# whatever the pattern. So it runs under LC_ALL=C: bytes are matched as bytes (the patterns are ASCII), and a real
+# failure still fails closed below.
 _gate_pgrep() {
   local rc=0 i ef why
   # Review 2: inside WORK, which the EXIT trap removes, so a signal during a scan leaves nothing behind.
   ef="$(mktemp "$WORK/pgrep-err.XXXXXX" 2>/dev/null)" || ef=/dev/null
   for i in 1 2 3; do
-    GATE_PIDS="$(pgrep -f "$1" 2>"$ef")"; rc=$?
+    GATE_PIDS="$(LC_ALL=C pgrep -f "$1" 2>"$ef")"; rc=$?
     case "$rc" in 0|1) [ "$ef" = /dev/null ] || rm -f "$ef"; return 0 ;; esac
     # Review 1: say each failure (its code and pgrep's own words) on stderr, so a rescued one is in the log too and the
     # next Mortals red can tell "pgrep failed" from "pgrep found nothing".
@@ -234,36 +238,59 @@ _gate_pgrep() {
   [ "$rc" = 2 ] && cannot "pgrep refused the pattern for the scan for another connector with the gate's identity (exit 2); this is a gate defect"
   cannot "could not list this computer's processes to look for another connector with the gate's identity (pgrep exited $rc, three times); run it again"
 }
+# kosmos#9385: a ZOMBIE (killed, not yet reaped by its parent) holds nothing either, though kill -0 still answers for
+# it. Measured on macOS: ps shows its command line as "<defunct>" and its stat as Z, which the scan below read as a
+# connector it could not read, and counted. The likely route (reasoned, not reproduced): another test run's stand-in,
+# killed between this gate's pgrep and its ps, held a gate it had nothing to do with (seen once under two concurrent
+# suites). A stat ps cannot read is not Z, so that pid still counts. "Gone" also covers a pid kill -0 may not signal
+# (another user's), as the kill -0 check always did. Z alone is right on macOS, where this gate runs (nc -G); on Linux
+# procps, Zl is a process whose main thread exited while others run, which is still alive.
+_gate_gone() {
+  kill -0 "$1" 2>/dev/null || return 0
+  case "$(ps -o stat= -p "$1" 2>/dev/null)" in *Z*) return 0 ;; esac
+  return 1
+}
 state_re="$(printf '%s' "$STATE" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
 stale=""
 _gate_pgrep "kosmos-tunnel run .*--state-dir[= ]$state_re/?( |\$)"
 for p in $GATE_PIDS; do
-  kill -0 "$p" 2>/dev/null && stale="$stale$p "    # kosmos#4352: a pid already gone holds nothing
+  _gate_gone "$p" || stale="$stale$p (its state dir is this gate's), "    # kosmos#4352: a pid already gone holds nothing
 done
 # A connector under ANOTHER gate's temp dir (any tunnel-gate.* copy, wherever it lives) counts when
 # its copied state names THIS identity, so a gate for another identity does not hold this one. One
 # whose state cannot be read could be ours, and counts too, but only under THIS gate's temp root
 # (${TMPDIR:-/tmp}, trailing slashes tolerated): that is where a SIGKILLed earlier gate of this user
 # leaves its copy, and it is what keeps one test run's deliberate stand-in from holding another
-# run's gate (kosmos#4352, measured with concurrent runs). A pid is skipped only when kill -0 says
-# it is GONE; a live one whose command line cannot be read counts as unreadable.
+# run's gate (kosmos#4352, measured with concurrent runs). A pid is skipped only when _gate_gone says it
+# is gone (exited, or a zombie); a live one whose command line still cannot be read after three reads counts.
 tmproot="${TMPDIR:-/tmp}"; while [ "${tmproot%/}" != "$tmproot" ]; do tmproot="${tmproot%/}"; done
 tmproot_re="$(printf '%s' "$tmproot" | sed 's/[][\.*^$+?(){}|]/\\&/g')"
 _gate_pgrep "kosmos-tunnel run .*--state-dir[= ][^ ]*/tunnel-gate\\.[A-Za-z0-9]+/"
 for p in $GATE_PIDS; do
-  kill -0 "$p" 2>/dev/null || continue
-  cmd="$(ps -o command= -p "$p" 2>/dev/null)"
-  # No command line: it may have exited between the two reads. Gone now is skipped; alive stays in.
-  if [ -z "$cmd" ]; then kill -0 "$p" 2>/dev/null || continue; fi
-  d="$(printf '%s' "$cmd" | sed -n 's/.*--state-dir[= ]\([^ ]*\).*/\1/p')"
+  _gate_gone "$p" && continue
+  # A command line with no state dir in it is read again, up to three times: a process exiting between the two reads,
+  # or a read the process table could not answer under load, is not yet a connector we cannot read.
+  d=""; i=0
+  while :; do
+    cmd="$(ps -o command= -p "$p" 2>/dev/null)"
+    d="$(printf '%s' "$cmd" | sed -n 's/.*--state-dir[= ]\([^ ]*\).*/\1/p')"
+    [ -n "$d" ] && break
+    _gate_gone "$p" && break
+    i=$((i + 1)); [ "$i" -ge 3 ] && break
+    sleep 0.1 2>/dev/null || sleep 1    # a sleep without fractions (busybox) still spaces the reads
+  done
+  [ -z "$d" ] && _gate_gone "$p" && continue
   a=""; [ -n "$d" ] && a="$( { tr -d ' \n' < "$d/address"; } 2>/dev/null)"
   if [ -n "$a" ]; then
-    [ "$a" = "$ADDRESS" ] && stale="$stale$p "
-  elif [ -z "$d" ] || printf '%s' "$d" | grep -Eq "^$tmproot_re/+tunnel-gate\\."; then
-    stale="$stale$p "    # unreadable (or no command line) and ours to worry about
+    [ "$a" = "$ADDRESS" ] && stale="$stale$p (its state names this identity), "
+  elif [ -z "$d" ]; then
+    stale="$stale$p (its command line could not be read), "    # could be ours: counted
+  elif printf '%s' "$d" | grep -Eq "^$tmproot_re/+tunnel-gate\\."; then
+    stale="$stale$p (its state under this gate's temp root could not be read), "
   fi
 done
-[ -n "$stale" ] && cannot "another connector with the gate's identity is still running (pid ${stale% }); stop it first"
+stale="${stale%, }"
+[ -n "$stale" ] && cannot "another connector with the gate's identity is still running (pid $stale); stop it first"
 
 # A fast hold when the coordinator or relay is plainly down. The coordinator counts only on a 2xx
 # from /v1/meta: its Caddy answers 502 while the coordinator is down or mid-deploy. (-k: this asks

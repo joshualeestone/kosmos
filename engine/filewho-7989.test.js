@@ -16,12 +16,17 @@ const assert = require('node:assert/strict');
 const fw = require('./filewriters');
 const store = require('./store');
 const { renderWho } = require('./filewhoview');
+const NO_SYMLINK = require('../test-support/skip-on-win32').skipOnWin32('it makes a symlink, which needs elevation or Developer Mode on Windows');   // kosmos#8378
 
 test('sandbox: the store root is inside this test\'s temp dir', () => {
   assert.ok(path.resolve(store.ROOT).startsWith(fs.realpathSync(SB)) || path.resolve(store.ROOT).startsWith(SB), store.ROOT);
 });
 
-const real = fs.realpathSync(SB);
+/* kosmos#8378: the OS's own spelling (realpathSync.native), as filewriters.about resolves every path. On Windows the temp
+   folder is a short name (C:\Users\RUNNER~1\...) that only the native form expands, so a path built from the JS realpath
+   was never the one about() stats. */
+const real = fs.realpathSync.native(SB);
+const { skipOnWin32 } = require('../test-support/skip-on-win32');
 let seq = 0;
 function room() {
   const id = 'who' + (++seq);
@@ -185,7 +190,7 @@ test('kosmos#7989 slice 2 review 2: a project made inside another\'s folder stil
   assert.equal(b.owner && b.owner.agent, 'kitty', 'the owner shown is not the one the notices use');
 });
 
-test('kosmos#7989 slice 2 review 4: a pipe is said to be no ordinary file, not a file that is gone', () => {
+test('kosmos#7989 slice 2 review 4: a pipe is said to be no ordinary file, not a file that is gone', { skip: skipOnWin32('it makes a pipe with mkfifo, which Windows does not have') }, () => {
   const r = room();
   require('node:child_process').execFileSync('mkfifo', [r.file('pipe')]);
   r.write('pipe', 'mona', T);
@@ -198,7 +203,7 @@ test('kosmos#7989 slice 2 review 4: a pipe is said to be no ordinary file, not a
   assert.equal(r.about('gone-for-sure.md').notFile, undefined, 'CONTROL: a missing file is not marked notFile');
 });
 
-test('kosmos#7989 slice 2 review 5: a path on a network mount no project uses is answered without touching it', () => {
+test('kosmos#7989 slice 2 review 5: a path on a network mount no project uses is answered without touching it', { skip: skipOnWin32('it names the macOS mount paths /net, /Volumes and /Network, absolute POSIX paths Windows does not have; the UNC share arm below is its Windows counterpart') }, () => {
   const r = room();
   const list = [{ id: r.id, folder: r.folder }];
   const native = fs.realpathSync.native;
@@ -213,12 +218,42 @@ test('kosmos#7989 slice 2 review 5: a path on a network mount no project uses is
     // CONTROL: a project that lives on that mount lets its paths through to be resolved.
     touched.length = 0;
     fw.about('/Volumes/NoSuchShare-7989/a.md', { projects: [...list, { id: 'vol', folder: '/Volumes/NoSuchShare-7989/proj' }] });
-    assert.ok(touched.some((t) => t.startsWith('/Volumes/NoSuchShare-7989')), 'CONTROL: a mount a project uses was refused: ' + JSON.stringify(touched));
+    // kosmos#9269: the FILE's own path, which only resolved() touches after the mount check (rootsOf resolves the
+    // project's folder, also on the mount, before the check runs, so a prefix match passed either way).
+    assert.ok(touched.includes('/Volumes/NoSuchShare-7989/a.md'), 'CONTROL: a mount a project uses was refused: ' + JSON.stringify(touched));
   } finally { fs.realpathSync.native = native; }
   assert.match(renderWho({ ok: false, because: 'outside' })[0], /give the path as this computer names it/);
 });
 
-test('kosmos#7989 slice 2 review 6: a folder above the file swapped for a link after the path was resolved says nothing about the target', () => {
+/* kosmos#9269: the Windows half of review 5. A UNC share no project uses is answered as outside without being resolved;
+   a project on that share lets its paths through. Windows only: on POSIX a \\\\host path is not absolute and //host
+   collapses to /host. The stub answers share paths itself, so the CONTROL never waits on a network lookup. */
+test('kosmos#9269: a path on a UNC share no project uses is answered without touching it (Windows)', { skip: process.platform !== 'win32' && 'a UNC share is a Windows path' }, () => {
+  const r = room();
+  const list = [{ id: r.id, folder: r.folder }];
+  const native = fs.realpathSync.native;
+  const touched = [];
+  const onShare = (p) => /^(\\\\|\/\/)somehost-9269/i.test(String(p));
+  fs.realpathSync.native = (p, ...rest) => {
+    touched.push(String(p));
+    if (onShare(p)) throw Object.assign(new Error('no such share'), { code: 'ENOENT' });
+    return native(p, ...rest);
+  };
+  try {
+    for (const p of ['\\\\somehost-9269\\share\\a.md', '//somehost-9269/share/a.md']) {
+      touched.length = 0;
+      assert.deepEqual(fw.about(p, { projects: list }), { ok: false, because: 'outside' }, p);
+      assert.deepEqual(touched.filter(onShare), [], 'a share path was resolved: ' + p);
+    }
+    // CONTROL: a project that lives on that share lets its paths through to be resolved.
+    touched.length = 0;
+    fw.about('\\\\somehost-9269\\share\\a.md', { projects: [...list, { id: 'unc', folder: '\\\\somehost-9269\\share\\proj' }] });
+    // The FILE's own path, which only resolved() touches, after the mount check: rootsOf resolves the project's folder first.
+    assert.ok(touched.includes('\\\\somehost-9269\\share\\a.md'), 'CONTROL: a share a project uses was refused: ' + JSON.stringify(touched));
+  } finally { fs.realpathSync.native = native; }
+});
+
+test('kosmos#7989 slice 2 review 6: a folder above the file swapped for a link after the path was resolved says nothing about the target', { skip: NO_SYMLINK }, () => {
   const r = room();
   const list = [{ id: r.id, folder: r.folder }];
   fs.mkdirSync(r.file('sub'), { recursive: true });
@@ -256,7 +291,7 @@ test('kosmos#7989 slice 2 review 3: an entry past KEEP_MS (lapsed, not yet prune
   assert.equal(r.about('fresh.md').lastSeen.agent, 'mona', 'CONTROL: a recent entry is read');
 });
 
-test('kosmos#7989 slice 2 review 2: a linked project folder and a path with .. find the record; a link out of the folder is outside', () => {
+test('kosmos#7989 slice 2 review 2: a linked project folder and a path with .. find the record; a link out of the folder is outside', { skip: NO_SYMLINK }, () => {
   const r = room();
   r.write('doc.md', 'mona', T);
   r.land('doc.md', T + 1000);
