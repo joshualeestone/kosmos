@@ -211,6 +211,12 @@ final class RoomStore: ObservableObject {
                 room = room.replacingOccurrences(of: #""text":"Copy for pages 1 to 8 is done. Pages 9 to 12 wait for the new photos.","mentioned":[],"#,
                     with: #""text":"Copy for pages 1 to 8 is done. Pages 9 to 12 wait for the new photos from northfieldstudio.com","mentioned":[],"preview":{"url":"https://northfieldstudio.com","site":"northfieldstudio.com","title":"Northfield Studio, product photography","description":"Catalogue and product photography for small brands, shot in natural light.","image":"/api/unfurl/image?url=https%3A%2F%2Fnorthfieldstudio.com%2Fog.jpg"},"#)
             }
+            // kosmos#9424, KOSMOS_SAMPLE_ALSO=1: the person's last post answers Dana's (replyTo) and also Eli's and one
+            // post not in the sample (alsoAnswers), so the room draws "Also answers:", one jump and "and 1 more not shown here".
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ALSO"] == "1" {
+                room = room.replacingOccurrences(of: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"#,
+                    with: #""text":"@dana thanks, start on 9 to 12 when they land.","mentioned":["dana"],"replyTo":"m4","alsoAnswers":["m3","m90"],"#)
+            }
             rows[project] = Board.withoutDeleted(Board.parseRoom(Data((Self.sampleLongRoom ?? room).utf8), names: names)?.rows ?? [], hiddenIn(project))
             // kosmos#7072: KOSMOS_SAMPLE_HELD=1 shows the sample room held, for its screenshots (a Debug build only).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_HELD"] == "1", !Self.sampleReopened.contains(project) {
