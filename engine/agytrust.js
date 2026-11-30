@@ -32,7 +32,7 @@ const { REFUSALS, REFUSED_MS } = require('./lockmkdir');
 
 /* #4039: agy's storage dir, derived ONCE, here. AGENT_WORKFORCE_AGY_HOME verbatim, else under
    AGENT_WORKFORCE_HOME (the sandbox the sibling readers honour), else the real home. It lives in this
-   light module (fs/os/path only) because the supervisor forks this file before every agy launch;
+   light module (fs/os/path and engine/lockmkdir.js, which loads only fs) because the supervisor forks this file before every agy launch;
    engine/agysession.js imports it from here rather than the other way round, which would load
    status.js into that pre-launch step. */
 /* agy's dir under a home root: the one place the relative path is spelled. */
@@ -70,15 +70,17 @@ function lock(file, opts) {
   const deadline = Date.now() + LOCK_WAIT_MS;
   let refusedSince = null; // the first of an unbroken run of Windows refusals
   for (;;) {
+    let created = false;
     try {
       const fd = fs.openSync(lockFile, 'wx');
+      created = true;
       try { fs.writeSync(fd, token); } finally { fs.closeSync(fd); }
       return { release: () => { if (readToken(lockFile) === token) { try { fs.unlinkSync(lockFile); } catch { /* gone */ } } } };
     } catch (err) {
       if (!err || err.code !== 'EEXIST') {
         const now = Date.now();
         if (refusedSince === null) refusedSince = now;
-        if (platform === 'win32' && err && REFUSALS.has(err.code) && now <= deadline && now - refusedSince < REFUSED_MS) { sleepMs(25); continue; }
+        if (!created && platform === 'win32' && err && REFUSALS.has(err.code) && now <= deadline && now - refusedSince < REFUSED_MS) { sleepMs(25); continue; }
         return { because: `agy settings could not be locked (${err && err.code})` };
       }
       refusedSince = null;

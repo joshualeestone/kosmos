@@ -175,22 +175,28 @@ test('a lock is released only by its owner: a lock someone else holds now is lef
 });
 
 /* kosmos#9491: takes the lock while the first `times` creates of it are refused with `code`, as Windows does while the
-   last holder's delete is pending. Answers the lock's own answer and how many creates were tried. */
-function refusedLock(code, times, platform) {
+   last holder's delete is pending. Answers the lock's own answer, how many creates were tried, and how long it took on
+   a clock that moves `step` ms per refusal (the real one would fail these on a slow machine). */
+function refusedLock(code, times, platform, step = 25) {
   const { _lock } = require('./agytrust');
   const h = home();
   fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
   const lockFile = settingsPath(h) + '.kosmos-lock';
   const real = fs.openSync;
+  const realNow = Date.now;
+  const start = realNow();
+  let now = start;
   let tried = 0;
+  Date.now = () => now;
   fs.openSync = function (p, ...rest) {
     if (String(p) === lockFile) {
       tried += 1;
+      if (tried <= times) now += step;
       if (tried <= times) throw Object.assign(new Error(code + ': refused'), { code });
     }
     return real.call(fs, p, ...rest);
   };
-  try { return { held: _lock(settingsPath(h), { platform }), tried }; } finally { fs.openSync = real; }
+  try { const held = _lock(settingsPath(h), { platform }); return { held, tried, took: now - start }; } finally { fs.openSync = real; Date.now = realNow; }
 }
 
 for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
@@ -208,19 +214,32 @@ for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
 }
 
 test('#9491: on Windows a folder that really refuses is still answered with its code, well inside the lock wait', () => {
-  const t = Date.now();
-  const r = refusedLock('EPERM', Infinity, 'win32');
-  const took = Date.now() - t;
+  const r = refusedLock('EPERM', Infinity, 'win32', 100);
   assert.equal(r.held.because, 'agy settings could not be locked (EPERM)');
   assert.ok(r.tried > 1, 'CONTROL: it waited before answering');
-  assert.ok(took >= 450, `it gave up before its bound (${took} ms)`);
-  assert.ok(took < 4000, `it waited out the whole lock wait (${took} ms)`);
+  // 500 ms from the first refusal (at 100 ms), not the 5 s lock wait.
+  assert.equal(r.took, 600);
 });
 
 test('#9491: on Windows an error that is not a refusal is answered at once', () => {
   const r = refusedLock('ENOSPC', 3, 'win32');
   assert.equal(r.tried, 1);
   assert.equal(r.held.because, 'agy settings could not be locked (ENOSPC)');
+});
+
+test('#9491: a token that could not be written is answered at once with its code, not retried against its own lock', () => {
+  const { _lock } = require('./agytrust');
+  const h = home();
+  fs.mkdirSync(nodePath.dirname(settingsPath(h)), { recursive: true });
+  const realWrite = fs.writeSync;
+  const realOpen = fs.openSync;
+  let opened = 0;
+  fs.openSync = function (p, ...rest) { if (String(p).endsWith('.kosmos-lock')) opened += 1; return realOpen.call(fs, p, ...rest); };
+  fs.writeSync = () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); };
+  let r;
+  try { r = _lock(settingsPath(h), { platform: 'win32' }); } finally { fs.writeSync = realWrite; fs.openSync = realOpen; }
+  assert.equal(r.because, 'agy settings could not be locked (EPERM)');
+  assert.equal(opened, 1);
 });
 
 test('#9491: the bound is on an unbroken run: a held lock seen between two refusals starts it again', () => {
