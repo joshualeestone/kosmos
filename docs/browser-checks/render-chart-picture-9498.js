@@ -15,7 +15,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-chart-picture-9498.js
  * Self-contained: a throwaway board (sandboxed data, fake tmux) on a free port, killed at the end.
  */
-// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS avatarRetrySoon avatarAskAgain avatarRetryAddress youPicUrl youFaceHtml paintOrg swarmCircles
+// Browser-check-surface: AVATAR_RETRY_ROUTE AVATAR_RETRY_FIRST_MS avatarRetrySoon avatarAskAgain youPicUrl youFaceHtml paintOrg swarmCircles
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -92,7 +92,7 @@ async function run(engine, name, control, BASE) {
     p.on('response', (r) => { const u = new URL(r.url()); if (PIC.test(u.pathname)) answered.set(u.pathname + u.search, r.status()); });
     const pics = async () => {
       const { out } = await p.evaluate(() => ({ out: window.__pics().out }));
-      for (const v of Object.values(out)) for (const x of v) if (!x.img) x.shown = answered.get(x.url) === 200;
+      for (const v of Object.values(out)) for (const x of v) if (!x.img) x.shown = /[?&]retry=/.test(x.url || '') && answered.get(x.url) === 200;   // at a new address: an <img> gets a 200 at the old one
       return out;
     };
     await p.route((u) => PIC.test(u.pathname), (r) => {
@@ -147,6 +147,8 @@ async function run(engine, name, control, BASE) {
         return { same: after.length === window.__before.length && after.every((n, i) => n === window.__before[i]),
           imgUrls: after.every((n, i) => n.tagName !== 'IMG' || n.getAttribute('src') === window.__urls[i]) };
       });
+      const svg = [...new Set(now.swarm.map((x) => x.url))];
+      say(label + 'the swarm mark\'s pictures share one address', svg.length === 1, JSON.stringify(svg));
       say(label + 'on the same elements: nothing was rebuilt', kept.same, JSON.stringify(kept));
       say(label + 'every <img> keeps the address its painter wrote', kept.imgUrls, JSON.stringify(kept));
       const calm = refused; let asked = 0;
@@ -183,8 +185,8 @@ async function run(engine, name, control, BASE) {
     say('fixture: the person\'s picture was saved', put.ok, String(put.status));
     await run(chromium, 'chromium', false, BASE);
     await run(webkit, 'webkit', false, BASE);
-    // Firefox too, where Playwright's is installed (CI installs chromium and webkit): that an <img> set to its own address
-    // again loads again is the one thing here a browser could do differently.
+    // Firefox too, where Playwright's is installed (CI installs chromium and webkit): how an <img> given its own address
+    // again loads is where browsers differ (WebKit, measured 2026-11-30).
     if (fs.existsSync(firefox.executablePath())) await run(firefox, 'firefox', false, BASE);
     else console.log('NOTE  Firefox is not installed here, so it was not run');
     await run(chromium, 'chromium', true, BASE);

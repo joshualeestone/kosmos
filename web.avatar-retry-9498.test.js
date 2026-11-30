@@ -19,12 +19,13 @@ const from = PAGE.indexOf('const AVATAR_RETRY_FIRST_MS');
 const to = PAGE.indexOf('/* The grid and the list in the chosen order, now.', from);
 assert.ok(from > -1 && to > from, 'the retry moved');
 
-function page() {
+function page(spread = 0) {
   let now = 0; let ids = 0;
   const timers = new Map(); const on = {}; const asks = []; const tries = [];
-  class FakeImage { set src(v) { this.url = v; tries.push({ at: now, url: v, img: this }); } }
+  const cancelled = [];
+  class FakeImage { set src(v) { if (v === '') { cancelled.push(this.url); return; } this.url = v; tries.push({ at: now, url: v, img: this }); } }
   const box = {
-    Image: FakeImage,
+    Image: FakeImage, Date: { now: () => now }, Math: { min: Math.min, random: () => spread },
     document: { addEventListener: (type, fn, capture) => { assert.equal(capture, true, 'load and error do not bubble'); on[type] = fn; } },
     setTimeout: (fn, ms) => { ids += 1; timers.set(ids, { at: now + ms, fn }); return ids; },
     clearTimeout: (id) => { timers.delete(id); },
@@ -45,8 +46,8 @@ function page() {
     }
     now = end;
   };
-  const answer = (i = tries.length - 1) => tries[i].img.onload();
-  return { el, run, asks, tries, answer, timers, error: (t) => on.error({ target: t }), load: (t) => on.load({ target: t }) };
+  const answer = (i = tries.length - 1) => { if (tries[i].img.onload) tries[i].img.onload(); };
+  return { el, run, asks, tries, cancelled, answer, timers, error: (t) => on.error({ target: t }), load: (t) => on.load({ target: t }) };
 }
 const A = '/api/agent/alpha/avatar?v=3';
 const YOU = '/api/you/avatar?v=0';
@@ -61,21 +62,20 @@ test('an agent\'s and the person\'s address are tried at 5, 15, 35, 75 s, then e
   }
 });
 
-test('when a try loads, every waiting element is asked for once: an <img> emptied and back at its own address, an SVG image at a new one', () => {
-  const p = page(); const els = [p.el('IMG', A), p.el('IMG', A), p.el('image', A)];
+test('when a try loads, every waiting element is asked for once: an <img> emptied and back at its own address, the SVG images at the one that loaded', () => {
+  const p = page(); const els = [p.el('IMG', A), p.el('IMG', A), p.el('image', A), p.el('image', A)];
   els.forEach(p.error); p.run(5000);
   assert.equal(p.tries.length, 1, 'one request a try, however many elements');
   p.answer();
   assert.deepEqual(els[0].set, ['', A]); assert.deepEqual(els[1].set, ['', A]);
-  assert.equal(els[2].set.length, 1); assert.match(els[2].set[0], /^\/api\/agent\/alpha\/avatar\?v=3&retry=\d+$/);
-  assert.notEqual(els[2].set[0], p.tries[0].url);
+  for (const e of [els[2], els[3]]) assert.deepEqual(e.set, [p.tries[0].url], 'the SVG images do not share the address that loaded');
   p.run(300000);
   assert.equal(p.tries.length, 1, 'tried again after it loaded'); assert.equal(p.timers.size, 0);
 });
 
 test('an SVG image\'s count never piles up', () => {
   const p = page(); const im = p.el('image', A);
-  for (let i = 0; i < 2; i += 1) { p.error(im); p.run(5000); p.answer(); }
+  for (let i = 0; i < 2; i += 1) { p.error(im); p.run(60000 * (i + 1)); p.answer(); }
   assert.match(im.url, /^\/api\/agent\/alpha\/avatar\?v=3&retry=\d+$/);
 });
 
@@ -88,11 +88,12 @@ test('an element that loads by itself is not asked for; with none left the tries
   assert.equal(q.tries.length, 0); assert.equal(q.timers.size, 0);
 });
 
-test('a second error while one is waiting adds no second wait, and a later failure starts at 5 s again', () => {
+test('a second error while one is waiting adds no second wait, and a failure a minute after a good try starts at 5 s again', () => {
   const p = page(); const img = p.el('IMG', A);
   p.error(img); p.run(1000); p.error(img);
   assert.equal(p.timers.size, 1);
   p.run(4000); p.answer(); assert.equal(p.tries.length, 1);
+  p.run(60000);
   p.error(img); p.run(4999); assert.equal(p.tries.length, 1); p.run(1); assert.equal(p.tries.length, 2);
 });
 
@@ -110,8 +111,7 @@ test('a try that answers late, after another settled it, asks for nothing twice'
   p.error(img); p.run(15000); assert.equal(p.tries.length, 2);
   p.answer(1); p.answer(0);
   assert.equal(img.set.length, 2);
-  // Nor does a late one reach the next wait for the same address.
-  p.error(img); p.answer(0); assert.equal(img.set.length, 2);
+  assert.deepEqual(p.cancelled, [p.tries[0].url], 'the try that never answered was not cancelled');
 });
 
 test('anything else that fails is left alone', () => {
@@ -120,4 +120,14 @@ test('anything else that fails is left alone', () => {
     p.el('IMG', '/api/agent/alpha/avatars'), p.el('IMG', ''), { tagName: undefined }, null]) p.error(t);
   p.run(300000);
   assert.equal(p.tries.length, 0);
+});
+
+test('an element that fails again after its address loaded goes on waiting longer, not from 5 s', () => {
+  const p = page(); const img = p.el('IMG', A); p.error(img);
+  for (let i = 0; i < 400; i += 1) { const n = p.tries.length; p.run(1000); if (p.tries.length > n) { p.answer(); p.error(img); } }
+  assert.deepEqual(p.tries.map((x) => x.at), [5000, 15000, 35000, 75000, 135000, 195000, 255000, 315000, 375000]);
+});
+
+test('a wait is up to a fifth longer, never shorter', () => {
+  const p = page(0.999); p.error(p.el('IMG', A)); p.run(5000); assert.equal(p.tries.length, 0); p.run(1000); assert.equal(p.tries.length, 1);
 });

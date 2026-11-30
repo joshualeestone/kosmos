@@ -9,11 +9,11 @@ chart, swarm marks elsewhere, rooms and the person's picture had none, and most 
 
 ## Decision
 - One listener, both picture routes, any container. Same backoff (5, 10, 20, 40, 60 s).
-- One request a try per ADDRESS (review 1): a room or a swarm draws one picture many times, so a wait per element, as
-  #8990 had it for three containers, could cost a request a minute for each. A load of that address asks the rest once.
-- An `<img>` is asked for again at its OWN address (setting src again reloads it); only an SVG `<image>` gets `retry=N`.
-  Two painters compare the element with what they would write (`kappHeadPaint`: innerHTML; `asbPaint`: src), so a changed
-  address would be rewritten, and asked for again, on their every paint.
+- One request a try per ADDRESS (review 1): an off-page `Image` at a new address; when it loads, every element waiting for
+  that address is asked for once. A room or a swarm draws one picture many times.
+- An `<img>` is asked for at its OWN address, emptied first; the SVG `<image>`s share the address that loaded. Two painters
+  compare the element with what they would write (`kappHeadPaint`: innerHTML; `asbPaint`: src).
+- Waits go on from where they were when an element fails after a good try (review 4), up to a fifth longer each.
 - An agent page's hidden `#d-img` drops its address, so a hidden picture is not asked for.
 
 Rejected: relying on browsers to coalesce same-address requests (nothing here measures it).
@@ -50,3 +50,6 @@ the person's initial, not a broken picture, until the next load.
 - So the try is now an off-page `Image` per address, at its own new address; its load asks every waiting element once.
 
 - The #8790 second ask (same address) has the same flaw in WebKit, the browser it was made for: it now empties an `<img>` first too (kosmos#8790, mine).
+
+## Review 4 (opus, 2 WARNINGs, 6 NITs): taken
+SVG elements share the tried address (Kosmos+ lets 8 requests a device in flight), the waits survive a failed recovery, a spread, a hanging try cancelled, both checks' SVG arms require the new address. Left: a hidden swarm mark's picture on a page you left costs a request a minute.

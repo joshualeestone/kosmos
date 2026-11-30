@@ -172,7 +172,7 @@ const say = (n, cond, note) => {
     // picture, so those requests are counted. Beta's avatar nodes are captured then too: a retry that rebuilt the
     // container would replace them.
     const retried = [];
-    const onReq = (r) => { if (r.method() === 'GET' && /\/api\/agent\/alpha\/avatar\?/.test(r.url())) retried.push(Date.now()); };
+    const onReq = (r) => { if (r.method() === 'GET' && /\/api\/agent\/alpha\/avatar\?[^#]*retry=/.test(r.url())) retried.push(Date.now()); };
     await p.route('**/api/agent/alpha/avatar*', (r) => (r.request().method() === 'GET' ? r.fulfill({ status: 500, body: '' }) : r.continue()));
     p.on('request', onReq);
     await p.evaluate(() => { window.__preAlpha = [...document.querySelectorAll('#grid image, #alist img')].filter((n) => /\/api\/agent\/alpha\/avatar/.test(n.getAttribute('src') || n.getAttribute('href') || '')); });
@@ -207,7 +207,7 @@ const say = (n, cond, note) => {
         const g = at('#grid image'); const l = at('#alist img');
         return { gridUrl: g && g.getAttribute('href'), alist: !!l && l.naturalWidth > 0 };
       });
-      both.grid = answered.get(both.gridUrl) === 200;
+      both.grid = /[?&]retry=/.test(both.gridUrl || '') && answered.get(both.gridUrl) === 200;   // at a new address: the rail's got a 200 at the old one
     }
     say('once the picture answers, the grid\'s and the rail\'s both load', !!(both && both.grid && both.alist), JSON.stringify(both));
 

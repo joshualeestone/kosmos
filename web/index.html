@@ -21748,7 +21748,7 @@ window.addEventListener('unhandledrejection', (e) => {
    address leaves kosmos#8636's list of failed link-preview pictures either way, so a card drawn again draws it (a
    card is drawn again when its thread next repaints; a preview box already removed is not put back by this).
    Only when a picture has failed on a page no worker is in charge of is a ready worker asked to take charge (the
-   'claim' message). Nothing else: no address is changed and no error is held back, so every other error listener
+   'claim' message). Nothing else: no address is changed (an <img> is emptied for a moment and given it back) and no error is held back, so every other error listener
    sees each failure as before. After the two minutes nothing here listens. */
 (() => {
   let sw = null;
@@ -43367,55 +43367,59 @@ const AVATAR_RETRY_FIRST_MS = 5000;
 const AVATAR_RETRY_MAX_MS = 60000;
 const AVATAR_RETRY_PARAM = /([?&])retry=\d+/;
 const AVATAR_RETRY_ROUTE = /^\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
-const AVATAR_RETRIES = new Map();   // a picture's own address -> { n, els, timer }
+const AVATAR_RETRIES = new Map();   // a picture's own address -> { n, els, timer, probe }
+const AVATAR_RETRIED = new Map();   // the same -> { n, at }: where its waits had got to when a try last loaded
 let AVATAR_RETRY_SEQ = 0;
 /* The address its painter wrote, without this retry's own count; '' for anything that is not one of these pictures. */
 function avatarRetryBase(t) {
   const url = t && typeof t.getAttribute === 'function' && /^(?:img|image)$/i.test(t.tagName) ? t.getAttribute(t.tagName === 'IMG' ? 'src' : 'href') || '' : '';
   return AVATAR_RETRY_ROUTE.test(url) ? url.replace(AVATAR_RETRY_PARAM, '') : '';
 }
-function avatarRetryAddress(base) {
-  AVATAR_RETRY_SEQ += 1;
-  return base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ;
-}
 /* An <img> keeps its own address, so its markup stays what its painter wrote: some painters compare the element with what
    they would write (asbPaint, kappHeadPaint). Emptied first: WebKit answers the same address again with the failure it
-   has, without asking (measured 2026-11-30). An SVG <image> needs a new address to load again. */
-function avatarAskAgain(t, base) {
-  if (t.tagName !== 'IMG') { t.setAttribute('href', avatarRetryAddress(base)); return; }
+   has, without asking (measured 2026-11-30). An SVG <image> needs a new address to load again: the one that just loaded,
+   the same for them all, so a swarm's ten circles can share one request. */
+function avatarAskAgain(t, base, loaded) {
+  if (t.tagName !== 'IMG') { t.setAttribute('href', loaded); return; }
   t.setAttribute('src', '');
   t.setAttribute('src', base);
 }
-function avatarRetrySettle(base, r) {
-  clearTimeout(r.timer);
-  if (AVATAR_RETRIES.get(base) === r) AVATAR_RETRIES.delete(base);
-}
 function avatarRetrySoon(base, r) {
   const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** r.n, AVATAR_RETRY_MAX_MS);
+  // Up to a fifth longer, so addresses that failed together are not all tried in one moment.
   r.timer = setTimeout(() => {
     for (const el of r.els) if (!el.isConnected || avatarRetryBase(el) !== base) r.els.delete(el);
-    if (!r.els.size) { avatarRetrySettle(base, r); return; }
+    if (r.probe) { r.probe.onload = null; r.probe.src = ''; r.probe = null; }   // one that never answered
+    if (!r.els.size) { AVATAR_RETRIES.delete(base); return; }
     r.n += 1;
     avatarRetrySoon(base, r);   // set before the try, so a try that never answers does not end it
-    const probe = new Image();
+    AVATAR_RETRY_SEQ += 1;
+    const address = base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ;
+    const probe = r.probe = new Image();
     probe.onload = () => {
-      if (AVATAR_RETRIES.get(base) !== r) return;   // answered already
-      avatarRetrySettle(base, r);
-      for (const el of r.els) if (el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base);
+      clearTimeout(r.timer);
+      AVATAR_RETRIES.delete(base);
+      AVATAR_RETRIED.set(base, { n: r.n, at: Date.now() });
+      for (const el of r.els) if (el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base, address);
     };
-    probe.src = avatarRetryAddress(base);
-  }, wait);
+    probe.src = address;
+  }, wait + Math.random() * wait / 5);
 }
 document.addEventListener('error', (e) => {
   const base = avatarRetryBase(e.target);
   if (!base) return;
   let r = AVATAR_RETRIES.get(base);
   if (r) { r.els.add(e.target); return; }
-  r = { n: 0, els: new Set([e.target]), timer: null };
+  /* An element asked for after a try loaded can still fail: its waits go on from where they were, so a picture that keeps
+     failing that way is not asked for every 5 s for ever. */
+  const past = AVATAR_RETRIED.get(base);
+  AVATAR_RETRIED.delete(base);
+  r = { n: past && Date.now() - past.at < AVATAR_RETRY_MAX_MS ? past.n : 0, els: new Set([e.target]), timer: null, probe: null };
   AVATAR_RETRIES.set(base, r);
   avatarRetrySoon(base, r);
 }, true);
-/* An element that loads after all (the #8790 listener's second ask can succeed) waits for nothing. */
+/* An <img> that loads after all (the #8790 listener's second ask can succeed) waits for nothing. (Chromium says nothing of
+   an SVG <image> that loads: one that did is asked for once more when its address is next tried.) */
 document.addEventListener('load', (e) => {
   if (!AVATAR_RETRIES.size) return;
   const r = AVATAR_RETRIES.get(avatarRetryBase(e.target));
