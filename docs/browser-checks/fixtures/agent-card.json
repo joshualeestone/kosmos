@@ -39,6 +39,7 @@
   },
   "oneStep": null,
   "neverTurned": false,
+  "reportsMissing": false,
   "because": "it says it is working",
   "disruption": null,
   "activeWhileWaiting": false,

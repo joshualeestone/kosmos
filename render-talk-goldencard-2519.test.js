@@ -1012,6 +1012,9 @@ test('#2519: the non-string INVENTORY outside profile is fixed, so a new produce
       'awaitingApproval',
       /* #7786: whether an idle agent has launched and never taken a turn. One boolean, nothing identifying. */
       'neverTurned',
+      /* kosmos#9422: whether an idle agent the board saw working has no turn on record (its reports are not arriving).
+         One boolean, nothing identifying. */
+      'reportsMissing',
       /* #7915: whether the agent's own question is held until the person is back. One boolean, nothing identifying. */
       'stateHeld',
       /* kosmos#8846: how many background shell jobs the agent's footer says are running. A small count read off the
