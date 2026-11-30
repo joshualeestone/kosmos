@@ -86,6 +86,7 @@ async function find(query, { projects, allProjects, agents, known = [] }, deps =
       if (matches(words, f.name, where.place)) found.push({ name, folder: sub, kind: where.kind, place: where.place, modified: f.modified, archived: !!where.archived });
     }
   };
+  const looked = new Set();
   for (const p of projects) {
     if (!p || p.testOnly) continue;
     if (typeof p.folder !== 'string' || !p.folder) continue;
@@ -95,10 +96,12 @@ async function find(query, { projects, allProjects, agents, known = [] }, deps =
     const s = at(p.folder);
     if (s.why === 'unread') { skipped.unread.push(label); continue; }
     if (s.why) { skipped.refused += 1; continue; }
+    if (looked.has(s.id)) continue;   // two projects on one folder: its files are answered once, for the first
+    looked.add(s.id);
     const nested = chains.map((c) => below(s.id, c)).filter(Boolean);
     await look(p.folder, { maxDepth: PROJECT_DEPTH }, { kind: 'project', place: p.name || p.id, archived: p.archived, nested }, label);
   }
-  const looked = new Set();   // two names can be one agent (an adopted session and its profile key): one Files, once
+  // Two names can be one agent (an adopted session and its profile key): one Files, once.
   for (const name of agents) {
     if (late()) continue;
     await d.turn();

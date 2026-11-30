@@ -140,6 +140,8 @@ test('#9488: the newest fifty, the count of all, and words a terminal can be giv
 test('#9488: two names of one agent are one Files; a project refused itself still keeps its files from the one around it', async () => {
   const files = path.join(process.env.AGENT_WORKFORCE_WORKERS, 'twice', 'Files'); put(files, 'once.txt');
   assert.equal((await go('once', [], [{ name: 'An.gel', files }, { name: 'angel', files }])).total, 1);
+  const same = inHome('Same'); put(same, 'twin.txt');
+  assert.equal((await go('twin', [project('S1', same), project('S2', same)])).total, 1, 'two projects on one folder answered each file twice');
   const outer = project('Around', inHome('Around')); const hiddenIn = path.join(outer.folder, 'inner'); put(hiddenIn, 'held.txt'); put(outer.folder, 'held too.txt');
   const real = replyfile.searchFolders([]);
   const deps = { searchFolders: () => ({ keep: [], at: (f) => ({ ...real.at(f), ...(f === hiddenIn ? { why: 'kept' } : {}) }) }) };
