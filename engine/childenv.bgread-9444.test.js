@@ -60,3 +60,27 @@ test('#9444: a read that fails gives the list and never rejects', async () => {
   const env = await childenv.winPersonEnvAsync({ ...process.env });
   assert.equal(has(env), false);
 });
+
+test('#9444 review 1: once one open has waited the limit on a read, the next open does not wait on it again', async () => {
+  const read = fakeRead(400);
+  childenv.setPersonEnvRegistryReadForTests(read);
+  childenv.setPersonEnvReadTimeoutForTests(100);
+  await childenv.winPersonEnvAsync({ ...process.env });   // waits the 100 ms, then the list
+  const t0 = Date.now();
+  const second = await childenv.winPersonEnvAsync({ ...process.env });
+  assert.ok(Date.now() - t0 < 80, 'the second open waited on the same read again: ' + (Date.now() - t0) + ' ms');
+  assert.equal(has(second), false);
+  assert.equal(read.calls, 1);
+  assert.match(String((childenv.lastPersonEnvReadForTests() || {}).why), /still running after 100 ms/);
+});
+
+test('#9444 review 1: a read slower than the wait that then fails is remembered as failed (no new read at once)', async () => {
+  const read = fakeRead(200, new Error('powershell broke late'));
+  childenv.setPersonEnvRegistryReadForTests(read);
+  childenv.setPersonEnvReadTimeoutForTests(50);
+  await childenv.winPersonEnvAsync({ ...process.env });
+  await sleep(300);
+  const env = await childenv.winPersonEnvAsync({ ...process.env });
+  assert.equal(has(env), false);
+  assert.equal(read.calls, 1, 'a failed read is cached for a minute, so no second PowerShell starts');
+});

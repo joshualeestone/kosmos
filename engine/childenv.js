@@ -137,7 +137,11 @@ let lastPersonEnvRead = null;
    the next ones the registry. Before, the read was killed at 8 s every time and the registry was never read there. */
 const PERSON_ENV_READ_CAP_MS = 60 * 1000;
 const readCapMs = () => Math.max(PERSON_ENV_READ_CAP_MS, personEnvReadMs);
-let personEnvInFlight = null;   // the one read running (an open that stopped waiting does not start another)
+/* The one read running, as { gen, waitedOut }: an open never starts a second, and once one open has waited the limit on
+   it (waitedOut), later opens do not wait on it again (review 1: a sign-in awaits twice, and a hung PowerShell would
+   otherwise cost every open its full wait). gen is bumped by the test seams, so a read they abandoned writes nothing. */
+let personEnvSlot = null;
+let personEnvGen = 0;
 let registryRead = null;   // a test's stand-in for the PowerShell read itself (setPersonEnvRegistryReadForTests)
 function readPersonEnvRegistry(src) {
   /* Asynchronous, never spawnSync: the board's event loop must not wait on a PowerShell start (1 to 3 s, measured on
@@ -218,25 +222,38 @@ function winPersonEnv(src = process.env) {
    openers call. It never rejects; a failed read leaves the cache as it was and the answer is the list. */
 async function winPersonEnvAsync(src = process.env) {
   if (!personEnvReader && (registryRead || process.platform === 'win32') && !(personEnvCache && Date.now() - personEnvCache.at < PERSON_ENV_TTL_MS)) {
-    if (!personEnvInFlight) {
+    if (!personEnvSlot) {
       const read = registryRead || readPersonEnvRegistry;
-      personEnvInFlight = Promise.resolve().then(() => read(src)).catch(() => null).then((reg) => {
-        /* A failed read is remembered too, for a minute, so a PowerShell that is blocked costs one wait, not one per
-           open (winPersonEnv then gives the list). */
+      const slot = { gen: personEnvGen, waitedOut: false, p: null };
+      /* A failed read is remembered too, for a minute (winPersonEnv then gives the list). A read that never settles is
+         dropped at the cap, so the cache can be read again later. */
+      const done = (reg) => {
+        if (slot.gen !== personEnvGen || personEnvSlot !== slot) return;
         personEnvCache = reg && typeof reg === 'object' ? { at: Date.now(), reg } : { at: Date.now() - PERSON_ENV_TTL_MS + 60 * 1000, reg: null };
-        personEnvInFlight = null;
-      });
+        personEnvSlot = null;
+      };
+      const cap = setTimeout(() => done(null), readCapMs() + 5000);
+      if (cap.unref) cap.unref();
+      slot.p = Promise.resolve().then(() => read(src)).catch(() => null).then((reg) => { clearTimeout(cap); done(reg); });
+      personEnvSlot = slot;
     }
-    let timer = null;
-    const waited = new Promise((resolve) => { timer = setTimeout(resolve, personEnvReadMs); if (timer.unref) timer.unref(); });
-    await Promise.race([personEnvInFlight, waited]);
-    clearTimeout(timer);
+    const slot = personEnvSlot;
+    if (!slot.waitedOut) {
+      let timer = null;
+      const waited = new Promise((resolve) => { timer = setTimeout(resolve, personEnvReadMs); if (timer.unref) timer.unref(); });
+      await Promise.race([slot.p, waited]);
+      clearTimeout(timer);
+      if (personEnvSlot === slot) {
+        slot.waitedOut = true;
+        lastPersonEnvRead = { ok: false, took: personEnvReadMs, why: 'still running after ' + personEnvReadMs + ' ms; it fills the cache when it ends' };
+      }
+    }
   }
   return winPersonEnv(src);
 }
-function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; }
-function setPersonEnvReadTimeoutForTests(ms) { personEnvReadMs = Number.isFinite(ms) && ms > 0 ? ms : 8000; personEnvCache = null; }
-function setPersonEnvRegistryReadForTests(fn) { registryRead = typeof fn === 'function' ? fn : null; personEnvCache = null; personEnvInFlight = null; }
+function setPersonEnvReaderForTests(fn) { personEnvReader = typeof fn === 'function' ? fn : null; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
+function setPersonEnvReadTimeoutForTests(ms) { personEnvReadMs = Number.isFinite(ms) && ms > 0 ? ms : 8000; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
+function setPersonEnvRegistryReadForTests(fn) { registryRead = typeof fn === 'function' ? fn : null; personEnvCache = null; personEnvSlot = null; personEnvGen++; }
 function lastPersonEnvReadForTests() { return lastPersonEnvRead; }
 
 /* kosmos#5895: how Windows opens a URL in the default browser, the one form both Windows openers use (remote.js
