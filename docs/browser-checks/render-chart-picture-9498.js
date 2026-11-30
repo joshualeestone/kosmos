@@ -176,7 +176,10 @@ async function run(engine, name, control, BASE) {
     say('fixture: the person\'s picture was saved', put.ok, String(put.status));
     await run(chromium, 'chromium', false, BASE);
     await run(webkit, 'webkit', false, BASE);
-    if (process.env.FIREFOX === '1') await run(firefox, 'firefox', false, BASE);   // where Playwright's Firefox is installed
+    // Firefox too, where Playwright's is installed (CI installs chromium and webkit): that an <img> set to its own address
+    // again loads again is the one thing here a browser could do differently.
+    if (fs.existsSync(firefox.executablePath())) await run(firefox, 'firefox', false, BASE);
+    else console.log('NOTE  Firefox is not installed here, so it was not run');
     await run(chromium, 'chromium', true, BASE);
     await run(webkit, 'webkit', true, BASE);
   } finally {
