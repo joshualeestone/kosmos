@@ -8,6 +8,7 @@
  *
  * This is for the locks that keep their own rules (engine/feedback.js, engine/worlds.js); the shared lock,
  * engine/filelock.js, is kosmos#9427's. EEXIST, and every error off Windows, is thrown at once, as fs.mkdirSync does.
+ * engine/agytrust.js keeps a lock FILE and takes only the two constants (kosmos#9491).
  *   opts.waitMs    how long an unbroken run of refusals is waited out before the refusal is thrown
  *   opts.platform  process.platform (a test's seam)
  */
@@ -31,4 +32,4 @@ function mkdirPastPendingDelete(dir, { waitMs = REFUSED_MS, platform = process.p
   }
 }
 
-module.exports = { mkdirPastPendingDelete };
+module.exports = { mkdirPastPendingDelete, REFUSALS, REFUSED_MS };
