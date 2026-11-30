@@ -61,9 +61,9 @@ test('a sign-in with no second step is asked the same way', () => {
 
 test('a raised session never passes a time-bounded route', async () => {
   const cookie = await raisedCookie();
-  for (const p of ['/api/remote/second-reset', '/api/remote/signin-start', '/api/remote/signin-register', '/api/remote/setup-start', '/api/remote/setup-complete',
-    '/api/remote/company/start', '/api/remote/forget', '/api/org/enroll', '/api/federation/own-allow', '/api/federation/own-confirm',
-    '/api/federation/join', '/api/federation/invite', '/api/federation/own-code', '/api/project/p1/webhooks']) {
+  // The server's own list, so one added later is held to this too.
+  assert.ok(S.REMOTE_RECENT_ONLY.size > 10, 'CONTROL: the list was not read');
+  for (const p of [...S.REMOTE_RECENT_ONLY, '/api/project/p1/webhooks']) {
     const got = remoteStepUpRefusal(req({ ...ticket, cookie }), p, now(), CAPS);
     assert.ok(got && got !== REMOTE_STEP_UP_HERE, p + ' passed, or offered the code, for a raised session');
   }
@@ -99,4 +99,90 @@ test('the code routes answer only the board page itself, through the gate', asyn
       assert.equal(page.cookie, null);
     }
   } finally { await new Promise((r) => S.server.close(r)); }
+});
+
+test('over HTTP, a right code answers with the cookie and the gated route then lets that session through', async () => {
+  const remote = require('./engine/remote');
+  const kept = { caps: remote.connectorCapabilities, mac: remote.macRequest };
+  remote.connectorCapabilities = () => CAPS;
+  remote.macRequest = async (m, route) => (route.endsWith('start') ? { ok: true, data: { second: 'totp', challenge: 'c', expires_in: 600 } } : { ok: true, data: { ok: true } });
+  await new Promise((r) => S.server.listen(0, '127.0.0.1', r));
+  try {
+    const base = 'http://127.0.0.1:' + S.server.address().port;
+    const page = { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', 'x-forwarded-host': 'hers.kosmos.invalid', 'x-forwarded-for': '203.0.113.9', ...ticket };
+    const post = (p, body, extra) => fetch(base + p, { method: 'POST', headers: { ...page, ...extra }, body: JSON.stringify(body) });
+    assert.equal((await post('/api/register/hide', {})).status, 403, 'CONTROL: refused before the code');
+    assert.deepEqual(await (await post('/api/remote/step-up/start', {})).json(), { ok: true, second: 'totp', sentTo: null });
+    const right = await post('/api/remote/step-up/verify', { code: '123456' });
+    assert.equal(right.status, 200);
+    const set = right.headers.get('set-cookie');
+    assert.match(String(set), /^__Host-kosmos_stepup=[A-Za-z0-9_-]{43}; /, 'the right code set no cookie, so it would be asked for again for ever');
+    const after = await post('/api/register/hide', {}, { cookie: set.split(';')[0] });
+    assert.notEqual(after.status, 403, 'the gated route still refused: ' + await after.text());
+    assert.equal((await post('/api/register/hide', {}, { cookie: set.split(';')[0], [stepup.SESSION_HEADER]: 'e'.repeat(64) })).status, 403, 'another session passed on it');
+  } finally {
+    Object.assign(remote, { connectorCapabilities: kept.caps, macRequest: kept.mac });
+    await new Promise((r) => S.server.close(r));
+  }
+});
+
+/* The page's own repeat (afterStepUpCode), lifted from the page and run here with a stand-in for the dialog. */
+const vm = require('node:vm');
+const { scriptOf, liftAll } = require('./test-support/page');
+const SCRIPT = scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
+function pageRepeat({ answer = true, pressedAgo = 0, open = null } = {}) {
+  let asked = 0;
+  const box = { window: {}, URL, Date, Promise, Object, location: { href: 'http://board.test/', origin: 'http://board.test' },
+    askStepUpCode: async () => { asked += 1; return answer; }, STEPUP_CODE_OPEN: open, STEPUP_PRESS_MS: 60000, STEPUP_PRESSED_AT: Date.now() - pressedAgo };
+  vm.createContext(box);
+  vm.runInContext(liftAll(SCRIPT, ['sameOriginReply', 'requestMethod', 'writeRequest']) + '\n' + liftAll(SCRIPT, ['afterStepUpCode']) + '\nthis.run = afterStepUpCode;', box);
+  return { run: box.run, asked: () => asked };
+}
+const refused = (over = {}) => ({ status: 403, ok: false, url: 'http://board.test/api/agents', clone() { return { json: async () => ({ ...REMOTE_STEP_UP_HERE }) }; }, ...over });
+const POST = (extra) => ['/api/agents', { method: 'POST', body: '{"a":1}', ...extra }];
+
+test('page: a right code sends the same request once more and its answer is what the caller gets', async () => {
+  const p = pageRepeat();
+  const sent = [];
+  const got = await p.run(refused(), POST(), async (...a) => { sent.push(a); return { status: 200 }; });
+  assert.equal(got.status, 200);
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), [['/api/agents', { method: 'POST', body: '{"a":1}' }]]);
+});
+
+test('page: a repeat that is lost on the network is thrown, never answered with the refusal that did not act', async () => {
+  const p = pageRepeat();
+  await assert.rejects(p.run(refused(), POST(), async () => { throw new TypeError('Failed to fetch'); }), /Failed to fetch/);
+});
+
+test('page: a repeat that is refused again is handed back, not asked about in a loop', async () => {
+  const p = pageRepeat();
+  const second = refused();
+  assert.equal(await p.run(refused(), POST(), async () => second), second);
+  assert.equal(p.asked(), 1);
+});
+
+test('page: a caller\'s deadline that ran out while the code was typed does not kill the repeat; a live one is kept', async () => {
+  for (const aborted of [true, false]) {
+    const sent = [];
+    await pageRepeat().run(refused(), POST({ signal: { aborted } }), async (...a) => { sent.push(a[1].signal); return { status: 200 }; });
+    assert.equal(sent[0] === undefined, aborted);
+  }
+});
+
+test('page: nothing is asked for a read, another origin, a body that is not text, another refusal, or a write nobody pressed', async () => {
+  const other = refused({ clone: () => ({ json: async () => ({ code: 'remote_step_up', error: 'x' }) }) });
+  for (const [name, res, args, opts] of [
+    ['a read', refused(), ['/api/agents'], {}], ['another origin', refused({ url: 'https://other.test/api/agents' }), POST(), {}],
+    ['not text', refused(), POST({ body: new Uint8Array(1) }), {}], ['a Request', refused(), [{ url: '/api/agents', method: 'POST' }], {}],
+    ['another refusal', other, POST(), {}], ['not a 403', refused({ status: 500 }), POST(), {}], ['nobody pressed', refused(), POST(), { pressedAgo: 61000 }],
+  ]) {
+    const p = pageRepeat(opts);
+    assert.equal(await p.run(res, args, async () => assert.fail(name + ': repeated')), res, name);
+    assert.equal(p.asked(), 0, name);
+  }
+  // CONTROL: a slow read before the write (30 s) still counts as the person's press; Not now hands back the refusal.
+  const slow = pageRepeat({ pressedAgo: 30000, answer: false });
+  const r = refused();
+  assert.equal(await slow.run(r, POST(), async () => assert.fail('repeated after Not now')), r);
+  assert.equal(slow.asked(), 1);
 });
