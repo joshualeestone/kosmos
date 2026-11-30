@@ -36,3 +36,10 @@ Its three MINORs fixed: each extra post's VoiceOver action carries the gist (two
 "your post" for the person's own; a post whose only loaded answers are the others gets the do-nothing default
 (ReplyJumpDefault's preview arm), so a double-tap cannot hit an also-button by position. NITs kept: "Also answers"
 without a colon when none is loaded matches the page (pinned); `em` vs `rem` on .msg-alsoans is harmless.
+
+## PR CI, first run (19:5x CST): red on my code, fixed
+- iOS build: RoomView.swift:1795 "unable to type-check this expression in reasonable time", the action label round 2's
+  fix had joined with `+`. CI compiles with Swift 6.3.3, this Mac with 6.4, which accepts it even under a 5 ms warning
+  limit: a local typecheck (or slow-expression check) CANNOT reproduce it, so the earlier "no slow expression" was only
+  ever about 6.4. The words are now Board.alsoJumpAction / alsoJumpLabel, pinned in the room suite (976/976).
+- windows shard 1: #9427 (open, sendertoken concurrency), not this branch.
