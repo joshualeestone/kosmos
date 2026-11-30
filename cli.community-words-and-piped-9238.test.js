@@ -23,6 +23,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-cli-words-piped-9238-'));
 process.on('exit', () => { try { fs.rmSync(DATA, { recursive: true, force: true }); } catch { /* best effort */ } });
 
+const fdTrace = require('./test-support/fd-trace');
 const CLI = path.join(__dirname, 'install', 'kosmos');
 const SKIP_POSIX_SHELL = require('./test-support/skip-on-win32').skipOnWin32('it runs install/kosmos (the Mac and Linux CLI, a bash script) directly by its shebang line, which Windows cannot do');
 const TOKEN = 'cd'.repeat(16);
@@ -51,7 +52,9 @@ const LIVE_GROUPS = new Set();
 require('./test-support/remove-at-end').removeAtEnd(() => { for (const pid of LIVE_GROUPS) { try { process.kill(-pid, 'SIGKILL'); } catch { /* already gone */ } } });
 function run(args, port, stdin) {
   return new Promise((resolve, reject) => {
-    const env = { ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42', KOSMOS_AGENT_TOKEN: TOKEN };
+    // kosmos#9448: each node child records its fds 0 to 2 in a file of its own; read back only when one died in uv__close.
+    const trace = fdTrace.traced({ ...process.env, AGENT_WORKFORCE_DATA: DATA, KOSMOS_PORT: String(port), TMUX_PANE: '%42', KOSMOS_AGENT_TOKEN: TOKEN }, DATA);
+    const env = trace.env;
     let fd = null, cmd = CLI, argv = args;
     if (stdin.file !== undefined) fd = fileStdin(stdin.file);
     else if (stdin.named !== undefined) fd = fileStdin(stdin.named, true);
@@ -92,7 +95,7 @@ function run(args, port, stdin) {
       clearTimeout(killer);
       LIVE_GROUPS.delete(child.pid);
       if (child.stdin) { try { child.stdin.destroy(); } catch {} }
-      const res = { code: exitCode, out, cliDone };
+      const res = { code: exitCode, out: out + fdTrace.report(trace.file, out), cliDone };
       if (typeof res.code !== 'number') { reject(new Error('the CLI gave no exit code (' + signal + '): it hung. ' + out)); return; }
       resolve(res);
     });
