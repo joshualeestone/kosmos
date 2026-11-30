@@ -1,0 +1,23 @@
+name: m9499-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  shots:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: playwright
+        run: mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install chromium webkit >/dev/null 2>&1
+      - name: run
+        run: NODE_PATH=/tmp/pw/node_modules node docs/browser-checks/shots-9499.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: /tmp/shots
+          retention-days: 1

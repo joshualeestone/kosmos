@@ -1,0 +1,15 @@
+'use strict';
+const path = require('node:path'); const fs = require('node:fs'); const pw = require('playwright');
+(async () => { fs.mkdirSync('/tmp/shots', { recursive: true }); for (const eng of ['webkit', 'chromium']) for (const dark of [false, true]) for (const w of [1400, 1000, 880, 760, 660]) {
+  if (eng === 'chromium' && dark) continue;
+  const b = await pw[eng].launch(); const page = await b.newPage({ viewport: { width: w, height: 720 }, colorScheme: dark ? 'dark' : 'light' });
+  await page.addInitScript(() => { window.setInterval = () => 0; const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } }); window.fetch = async (u) => (String(u).includes('/thread') ? enc(window.__fx) : enc({ agents: [] })); });
+  await page.goto('file://' + path.resolve('web/index.html'));
+  const at = (i) => new Date(Date.parse('2026-09-29T14:00:00Z') + i * 60000).toISOString();
+  const msgs = []; for (let i = 1; i <= 24; i++) msgs.push(i % 3 ? { from: 'april', at: at(i), text: 'A message from the agent, number ' + i + ', with a sentence long enough to wrap.' } : { at: at(i), text: 'A message of mine, number ' + i + '.', delivery: { state: 'placed', paneState: 'idle' } });
+  await page.evaluate((m) => { window.__fx = { messages: m, olderCount: 0 }; CURRENT = { sessionName: 'april', name: 'April' }; LAST = [{ sessionName: 'april', name: 'April', state: 'idle' }]; for (const e of document.querySelectorAll('body > [id^="panel-"], body > #agents, body > main')) if (e.id !== 'panel-detail') e.hidden = true; document.getElementById('panel-detail').hidden = false; document.querySelectorAll('body > *').forEach((el) => { el.inert = false; }); const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true; document.getElementById('d-name').textContent = 'April'; document.getElementById('d-initials').textContent = 'A'; document.getElementById('d-files').hidden = false; }, msgs);
+  await page.evaluate(() => paintTalk('april', 'April')); await page.waitForTimeout(500);
+  const m = () => page.evaluate(() => { const r = (id) => { const e = document.getElementById(id); if (!e) return null; const q = e.getBoundingClientRect(); return [q.left, q.top, q.width, q.height].map(Math.round); }; return { left: r('d-left'), talk: r('d-talk-box'), say: r('d-say'), fold: r('d-rail-fold'), files: r('d-rail-files'), page: [document.documentElement.scrollHeight, innerHeight], open: document.getElementById('panel-detail').classList.contains('drail-open') }; });
+  const tag = eng + '-' + (dark ? 'dark' : 'light') + '-' + w; console.log('M', tag, JSON.stringify(await m())); await page.screenshot({ path: '/tmp/shots/' + tag + '.png' });
+  if (w < 900 && w > 640) { await page.click('#d-rail-fold', { timeout: 3000 }).catch((e) => console.log('NOCLICK', tag, String(e).slice(0, 120))); await page.waitForTimeout(250); console.log('O', tag, JSON.stringify(await m())); await page.screenshot({ path: '/tmp/shots/' + tag + '-open.png' }); await page.keyboard.press('Escape'); await page.waitForTimeout(150); console.log('E', tag, JSON.stringify((await m()).open)); }
+  await b.close(); } })();
