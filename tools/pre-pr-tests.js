@@ -35,11 +35,10 @@ function changedFiles(root) {
   return [...new Set(out.split('\0').filter(Boolean))];
 }
 
-/** The words of a module's name long enough to find its tests by: "feedbacknudge" from engine/feedbacknudge.js. */
+/** A module's name, "feedbacknudge" from engine/feedbacknudge.js, or null for a file outside these three folders. */
 function moduleName(file) {
   if (!/^(engine|tools|test-support)\/(?:.*\/)?[^/]+\.(js|sh)$/.test(file) || /\.test\.js$/.test(file)) return null;
-  const name = path.basename(file).replace(/\.(js|sh)$/, '');
-  return name.length >= 5 ? name : null;
+  return path.basename(file).replace(/\.(js|sh)$/, '');
 }
 
 /** `tests`: every test file's path. `read(path)`: its text. Returns { files, notes }. */
@@ -55,8 +54,8 @@ function choose({ changed, tests, guardList, read }) {
     if (!name) { if (/\.(js|sh|ps1)$|^(install|bin)\//.test(file) && !all.has(file)) notes.push(file + ': left to CI'); continue; }
     const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const byName = new RegExp('(?:^|[.-])' + esc + '(?:[.-]|$)');
-    const named = tests.filter((t) => byName.test(path.basename(t)));
-    const needle = new RegExp('require\\([^)]*/' + esc + '(?:\\.js)?[\'"]\\)');
+    const named = name.length < 5 ? [] : tests.filter((t) => byName.test(path.basename(t)));   // a short name is a word in other tests' names
+    const needle = new RegExp('require\\([^)]*[\'"`/]' + esc + '(?:\\.js)?[\'"`]\\)');
     const requirers = file.endsWith('.js') ? tests.filter((t) => needle.test(read(t))) : [];
     const use = requirers.length <= MAX_REQUIRERS ? requirers : [];
     for (const t of [...named, ...use]) picked.add(t);
