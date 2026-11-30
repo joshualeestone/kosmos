@@ -107,6 +107,30 @@ test('#9466: quiet only when no rule changed and nothing else is waiting', () =>
   assert.equal(projects.refreshIsQuiet(false, { state: S.STALE }), false, 'a quiet write would hide the change already waiting');
 });
 
+test('#9466: a change already waiting is not hidden by a quiet write; one the agent was told of is not waiting', () => {
+  const { roster } = onProject('pp-wait', 'Waiting');
+  const real = instructions.staleness;
+  const quietWith = (verdict) => {
+    without('pp-wait', 'A task for yourself:');
+    instructions.staleness = () => verdict;
+    try { assert.equal(projects.refreshBlocks(roster)[0].wrote, true); } finally { instructions.staleness = real; }
+    return wroteBy('pp-wait').quiet === true;
+  };
+  const S = instructions.STALENESS;
+  const longAgo = new Date(Date.now() - 3600e3).toISOString();
+  assert.equal(quietWith({ state: S.STALE, editedAt: longAgo, wroteBy: null }), false, 'a person\'s edit still waits');
+  assert.equal(quietWith({ state: S.STALE, editedAt: longAgo, wroteBy: { who: 'kosmos' } }), true, 'it was told on its screen after that edit');
+  assert.equal(quietWith({ state: S.CURRENT }), true, 'control: nothing waits');
+});
+
+test('#9466: line ends a Windows editor changed are not a changed rule', () => {
+  const { roster } = onProject('pp-crlf', 'Line ends');
+  fs.writeFileSync(fileOf('pp-crlf'), read('pp-crlf').replace(/\n/g, '\r\n'));
+  assert.deepEqual(projects.refreshBlocks(roster).map((g) => [g.wrote, g.changed]), [[true, false]]);
+  fs.writeFileSync(fileOf('pp-crlf'), without('pp-crlf', RULE).replace(/\n/g, '\r\n'));
+  assert.deepEqual(projects.refreshBlocks(roster).map((g) => [g.wrote, g.changed]), [[true, true]], 'control: a rule missing there is still one');
+});
+
 test('#9466: never added and never taken out: no section, or no project read, leaves the file alone', () => {
   const { roster, made } = onProject('pp-none', 'Section removed');
   fs.writeFileSync(fileOf('pp-none'), PROSE);

@@ -4202,7 +4202,7 @@ function rulesChangedIn(oldText, newText, sessionName) {
   const oldAt = findBlock(oldText || '');
   const newAt = findBlock(newText || '');
   if (!oldAt || oldAt.ambiguous || !newAt || newAt.ambiguous) return false;
-  const old = String(oldText).slice(oldAt.start, oldAt.end);
+  const old = String(oldText).slice(oldAt.start, oldAt.end).replace(/\r\n/g, '\n');   // kosmos#9466: a Windows editor's line ends are not a changed rule
   const now = String(newText).slice(newAt.start, newAt.end);
   const TASK_LINE = /^ {2}- task \d+ of /m;
   const rules = blockRules(sessionName, kosmosCliShown());

@@ -22,7 +22,13 @@ other section but this one.
 That the first start after this ships is an acceptable moment to owe one re-read line to every agent whose rules are old
 (each once, when idle). The other sections already do so.
 
-## Mutants (each red): 14
+## Mutants (each red): 17
 missing-section guard, empty-store guard, the reason, the rulesChanged input, quiet off, quiet ignoring rules, quiet
 ignoring a pending change, syncAgent in its place, owing on any change, not-ours, null roster, boot call removed, re-read
-owe removed, heal without a section change.
+owe removed, heal without a section change, no prior passed, no toldOverride, CRLF not normalised.
+
+## Review round 1 (sonnet)
+- WARNING, taken (measured: both wiring mutants stayed green): the prior verdict's wiring has its own arms now.
+- WARNING, taken (measured): a CRLF section owed a false re-read. rulesChangedIn reads the old block with its line ends
+  normalised, which fixes syncAgent's use of it too.
+- NIT, not taken: an agent with no instructions file is said on stderr each boot, as the sibling sweeps say it.
