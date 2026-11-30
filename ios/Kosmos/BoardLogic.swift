@@ -1501,10 +1501,51 @@ enum Board {
         return !(url.host ?? "").isEmpty
     }
 
+    /* kosmos#9490 (Josh, 2026-11-30): iOS reads a pair of SINGLE tildes as strikethrough, so "at ~20% of it (~$65k)" showed half a
+       recommendation crossed out. Only ~~ strikes, as on the board (web/index.html pjInlineMd). Each lone ~ goes to the
+       parser as a private-use character the message does not hold, and is put back after, in the words and in any
+       address, so code, links and ~~ are read exactly as before. An escaped one (\\~) is left for the parser. */
+    static func inlineMarkdown(_ s: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        let tilde: Unicode.Scalar = "~"
+        let u: [Unicode.Scalar] = Array(s.unicodeScalars)
+        var lone: [Int] = []
+        for i in u.indices {
+            guard u[i] == tilde else { continue }
+            if i > 0 && u[i - 1] == tilde { continue }
+            if i + 1 < u.count && u[i + 1] == tilde { continue }
+            var slashes = 0
+            while i - slashes > 0 && u[i - slashes - 1] == "\\" { slashes += 1 }
+            if slashes % 2 == 0 { lone.append(i) }
+        }
+        // A private-use character the message does not hold (there are 6,400; a message is at most 10,000 long).
+        let held = Set(u)
+        var mark: Unicode.Scalar?
+        if !lone.isEmpty { for v in UInt32(0xE000)...UInt32(0xF8FF) { if let c = Unicode.Scalar(v), !held.contains(c) { mark = c; break } } }
+        guard let mark else {
+            return (try? AttributedString(markdown: s, options: options)) ?? AttributedString(s)
+        }
+        var hidden = u
+        for i in lone { hidden[i] = mark }
+        var text = String.UnicodeScalarView()
+        text.append(contentsOf: hidden)
+        guard let read = try? AttributedString(markdown: String(text), options: options) else { return AttributedString(s) }
+        // Put back run by run, so a message full of them costs one pass.
+        func back(_ v: String) -> String { String(String.UnicodeScalarView(v.unicodeScalars.map { $0 == mark ? "~" : $0 })) }
+        let coded = String(Character(mark)).utf8.map { String(format: "%%%02X", $0) }.joined()
+        var out = AttributedString()
+        for run in read.runs {
+            var marks = run.attributes
+            if let url = marks.link { marks.link = URL(string: back(url.absoluteString).replacingOccurrences(of: coded, with: "~")) }
+            out.append(AttributedString(back(String(read[run.range].characters)), attributes: marks))
+        }
+        return out
+    }
+
     // A message's text as a bubble draws it: what iOS reads as inline Markdown, with the message's own line breaks kept,
     // and plain web links made tappable (links only: not phone numbers or dates).
     static func messageText(_ s: String) -> AttributedString {
-        var out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
+        var out = inlineMarkdown(s)
         // A Markdown link can put any address behind friendly words (a phone call, another app), so only web addresses
         // stay links; the words stay as text.
         let hidden = out.runs.compactMap { run in run.link.flatMap { isWebLink($0) ? nil : run.range } }

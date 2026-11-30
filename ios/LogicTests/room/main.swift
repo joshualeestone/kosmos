@@ -2261,5 +2261,25 @@ check(boardPage.contains("'<span class=\"msg-alsoans\">Also answers' + (here.len
       && boardPage.contains("(here.length ? 'and ' : '') + away + ' more not shown here</span>'"),
       "the page still says the same words (web/index.html, kosmos#9424), so a change there fails here")
 
+section("kosmos#9490: a single tilde is a character; only ~~ strikes")
+func struck(_ a: AttributedString) -> [String] { a.runs.filter { $0.inlinePresentationIntent?.contains(.strikethrough) == true }.map { String(a[$0.range].characters) } }
+func said(_ a: AttributedString) -> String { String(a.characters) }
+func appleReads(_ s: String) -> AttributedString { (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s) }
+// The same samples web.tilde-9490.test.js reads.
+let tildes = ["at ~20% of it (~$65k) a year", "at ~20% now, \"~$65k\" later", "~20%/~$65k", "from ~20%, about $65k~ a year", "~20% ... about ~$65k", "~y~ and x~y~z"]
+for s in tildes { check(struck(Board.messageText(s)).isEmpty && said(Board.messageText(s)) == s, "plain, every tilde kept: \(s)") }
+check(tildes.filter { !struck(appleReads($0)).isEmpty }.count >= 4, "CONTROL: Apple's own reading strikes most of these, so the checks above can fail")
+check(struck(Board.messageText("it is ~~gone~~ now")) == ["gone"] && said(Board.messageText("it is ~~gone~~ now")) == "it is gone now", "~~ still strikes")
+let mixedTildes = Board.messageText("~20% and ~~gone~~ (~$65k)")
+check(struck(mixedTildes) == ["gone"] && said(mixedTildes) == "~20% and gone (~$65k)", "both in one message")
+check(said(Board.messageText("~20% to **~$65k**")) == "~20% to ~$65k" && struck(Board.messageText("~20% to **~$65k**")).isEmpty, "a tilde inside bold stays, and the bold is read")
+check(said(Board.messageText("`~/work` and `a\\~b` and \\~c")) == "~/work and a\\~b and ~c", "code keeps its words, and an escaped one is the parser's")
+let homes = Board.messageText("see https://x.com/~me and <https://x.com/~you> and [a ~b](https://x.com/~z)")
+check(Board.links(in: homes).map(\.absoluteString) == ["https://x.com/~me", "https://x.com/~you", "https://x.com/~z"] && said(homes).hasSuffix("a ~b"), "addresses keep their tildes")
+let oddTildes = "\u{E000}~a~\u{E001} e~\u{0301}x~"
+check(Array(said(Board.messageText(oddTildes)).unicodeScalars) == Array(oddTildes.unicodeScalars), "a message that holds private-use characters, or an accent on a tilde, is unchanged")
+for s in ["plain words", "**b** `c` _d_ ~~e~~ [f](https://g.h)", "a\n\n~~b~~  c", "~~~", "~~~a~~~"] { check(Board.inlineMarkdown(s) == appleReads(s), "with no single tilde, exactly Apple's reading: \(s.replacingOccurrences(of: "\n", with: "/"))") }
+check(Board.inlineMarkdown("**b** `c` ~~e~~ ~1").runs.map(\.inlinePresentationIntent) == appleReads("**b** `c` ~~e~~ 1").runs.map(\.inlinePresentationIntent), "the other marks are read the same beside one")
+
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
