@@ -60,6 +60,11 @@ const path = require('node:path');
 const LOCK_WAIT_MS = 2000;        // total wait for a live holder before failing safe
 const LOCK_STALE_MS = 10 * 1000;  // the section is two file ops; older than this is debris, broken not waited
 const LOCK_SPIN_MS = 20;
+/* kosmos#9427: on Windows a mkdir of the lock can be refused while the previous holder's delete of that same path is
+   still pending (the stat below has the same note, #5997). Those refusals are waited out like a held lock, but only
+   this long in a row, so a folder that really refuses us is still answered, and soon. */
+const WIN_REFUSED_MS = 1000;
+const WIN_REFUSALS = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
 /* A bounded pause without a busy-loop where SharedArrayBuffer exists, and a bounded
  * busy-loop where it does not (some sandboxes disable it). `pauseMs` was an
@@ -78,6 +83,8 @@ const msgOf = (m, dflt) => (typeof m === 'function' ? m() : (m != null ? m : dfl
  *   opts.busy         message when a LIVE holder times out the wait (string or fn)
  *   opts.cannotAccess message when the lock cannot even be attempted (string or fn)
  *   opts.waitMs       wait override; else AGENT_WORKFORCE_LOCK_MS env, else LOCK_WAIT_MS
+ *   opts.platform     process.platform (a test's seam)
+ * A lock that could not be attempted also carries `code`, the mkdir's error code (kosmos#9427).
  */
 function withFileLock(file, fn, opts = {}) {
   const lock = file + '.lock';
@@ -86,15 +93,28 @@ function withFileLock(file, fn, opts = {}) {
     const env = Number(process.env.AGENT_WORKFORCE_LOCK_MS);
     waitMs = (Number.isFinite(env) && env >= 0) ? env : LOCK_WAIT_MS;
   }
+  const platform = opts.platform || process.platform;
   const until = Date.now() + waitMs;
+  let sawHeld = false;        // a lock stood there during this wait
+  let refusedSince = null;    // the first of an unbroken run of Windows refusals
   for (;;) {
     try { fs.mkdirSync(lock); break; }
     catch (err) {
       // We could not even attempt the lock (an unwritable directory, say).
       // Answering rather than throwing keeps the caller's never-throws contract.
       if (!err || err.code !== 'EEXIST') {
-        return { ok: false, because: msgOf(opts.cannotAccess, 'we could not get exclusive access') };
+        const code = (err && err.code) || null;
+        if (platform === 'win32' && WIN_REFUSALS.has(code)) {
+          const now = Date.now();
+          if (refusedSince === null) refusedSince = now;
+          if (now < until && now - refusedSince < WIN_REFUSED_MS) { pauseMs(LOCK_SPIN_MS); continue; }
+          // Out of time on a lock that others were taking: that is busy, not a folder we cannot use.
+          if (sawHeld) return { ok: false, because: msgOf(opts.busy, 'the file is locked by another writer') };
+        }
+        return { ok: false, because: msgOf(opts.cannotAccess, 'we could not get exclusive access'), code };
       }
+      sawHeld = true;
+      refusedSince = null;
       // The deadline covers this branch too: a leftover non-empty lock dir must
       // not spin the loop forever (measured: a synchronous handler wedged 15s).
       if (Date.now() > until) return { ok: false, because: msgOf(opts.busy, 'the file is locked by another writer') };
@@ -183,4 +203,4 @@ function withFileLock(file, fn, opts = {}) {
   }
 }
 
-module.exports = { withFileLock, LOCK_STALE_MS, LOCK_WAIT_MS, LOCK_SPIN_MS };
+module.exports = { withFileLock, LOCK_STALE_MS, LOCK_WAIT_MS, LOCK_SPIN_MS, WIN_REFUSED_MS };
