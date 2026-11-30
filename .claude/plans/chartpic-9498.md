@@ -36,3 +36,9 @@ the person's initial, not a broken picture, until the next load.
 - Taken: the control requires that its page was really served.
 - Left: an element drawn after its picture has been failing for minutes waits for the address's next try, up to 60 s (a
   restart takes seconds; a shorter wait would cost every broken picture more requests for ever).
+
+## Review 3 (1 WARNING, 4 NITs): converged
+- The warning (a cached error answer served again for the same address): left. The board's picture routes answer
+  `no-store`; the relay's and the tunnel's own error answers I read carry `no-store` or no freshness at all, and a 5xx is
+  not cached without it (read in kosmos-relay, not measured through a live session).
+- Nits left: a picture that is gone for good costs one request a minute per address; the checks' timing windows.
