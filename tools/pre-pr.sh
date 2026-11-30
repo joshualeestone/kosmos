@@ -12,6 +12,7 @@ if [ "${1:-}" != --in-turn ]; then
 fi
 
 LIST="$(node "$REPO/tools/pre-pr-tests.js")" && SHELL_LIST="$(node "$REPO/tools/pre-pr-tests.js" --shell)" \
+  && PARSE_LIST="$(node "$REPO/tools/pre-pr-tests.js" --parse)" \
   || { echo "pre-pr: could not work out which tests to run" >&2; exit 2; }
 FILES=()
 while IFS= read -r f; do [ -n "$f" ] && FILES+=("$f"); done <<< "$LIST"
@@ -22,8 +23,12 @@ red=()
 bash "$REPO/tools/run-tests.sh" --only "${FILES[@]}" || red+=("the test files above")
 while IFS= read -r s; do
   [ -n "$s" ] || continue
-  out="$(cd "$REPO" && bash "$s" 2>&1)" || { printf '%s\n' "$out"; red+=("$s"); }
+  out="$(cd "$REPO" && bash "$s" </dev/null 2>&1)" || { printf '%s\n' "$out"; red+=("$s"); }
 done <<< "$SHELL_LIST"
+while IFS= read -r s; do
+  [ -n "$s" ] || continue
+  bash -n "$REPO/$s" || red+=("$s does not parse")
+done <<< "$PARSE_LIST"
 ( cd "$REPO" && . tools/lib/browser-check-gate.sh && kosmos_browser_check_gate ) || red+=("the browser-check gate")
 ( cd "$REPO" && . tools/lib/browser-check-surface-gate.sh && kosmos_browser_check_surface_gate ) || red+=("the browser-check surface gate")
 if [ "${#red[@]}" -gt 0 ]; then
