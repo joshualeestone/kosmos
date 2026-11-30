@@ -41,15 +41,16 @@ test('#9468: the page, its head script and the engine offer the same steps', () 
 });
 
 test('#9468: the root follows the scale, and the tokens the body text uses are rem', () => {
+  assert.match(PAGE, /\.tsz-b \{[^}]*font-size: calc\(\.9375rem \/ var\(--text-scale, 1\) \* var\(--tsz\)\)/, 'the preview draws the choice, whatever is saved');
   assert.match(PAGE, /\nhtml \{ font-size: calc\(100% \* var\(--text-scale, 1\)\); \}/);
   const tokens = [...PAGE.matchAll(/--text-(title-1|title-3|body|callout|subhead|caption): ([^;]+);/g)];
   assert.equal(tokens.length, 6);
   const px = (v) => v.split('/').map((x) => (/rem$/.test(x) ? parseFloat(x) * 16 + 'px' : 'not rem')).join('/');
   assert.deepEqual(Object.fromEntries(tokens.map(([, name, v]) => [name, px(v)])), { 'title-1': '22px/26px', 'title-3': '15px/20px', body: '13px/16px',
     callout: '12px/15px', subhead: '11px/14px', caption: '10px/13px' }, 'at the default the tokens are the sizes they were');
-  const fixed = PAGE.split('\n').filter((l) => /font-size: ?16px/.test(l)).map((l) => l.trim().slice(0, 24));
+  const fixed = PAGE.split('\n').filter((l) => /font-size: ?16px/.test(l)).map((l) => l.trim());
   assert.deepEqual(fixed.filter((l) => /input|select|textarea|cinput|search|mirror/i.test(l)), [], 'a phone field is max(16px, 1rem): never under 16px, and it still grows');
-  assert.ok(fixed.length <= 2, 'only the two close glyphs stay 16px: ' + fixed.join(' | '));
+  assert.ok(fixed.length <= 2, 'only the two close glyphs stay 16px: ' + fixed.map((l) => l.slice(0, 40)).join(' | '));
 });
 
 /* The section, run: a page with the elements it names, and a board that answers what it is told to. */

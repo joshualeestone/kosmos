@@ -40,3 +40,8 @@ they cover the screens people spend time on, not every dialog.
 - WARNING, taken: the recovery code field's height follows its text, and scrolls rather than hides a further line.
 - NITs taken: first run's field on a phone, focus when + - or Save goes off, three untrue comments, the preview's own shot.
 - NIT not taken: badges already in rem grow slightly inside their px boxes; cosmetic, and the shots show none clipped.
+
+## Review round 3 (sonnet): NITs only, converged
+- Taken: the preview follows the browser's own size; the field assertion reads the whole line.
+- Not taken: opening the section again drops an unsaved choice (the preview is not a draft); a single-line task field's
+  line height on a phone at 87.5%.
