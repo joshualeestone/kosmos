@@ -238,6 +238,8 @@ function acrossLines(body, flag, opts = {}) {
     lines.push(n ? what + (stale ? ',' : '') + ' across ' + p + ' project' + (p === 1 ? '' : 's') + on + '.'
       : mine ? (stale ? 'No open task of yours has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' : 'No ' + label + ' tasks of yours in any project.')
         : (stale ? 'No open task in any project' + on + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.' + elsewhere : 'No ' + label + ' tasks in any project' + on + '.' + elsewhere));
+    // Review 2: on an agent's own token alone the board reads no further, so the list never passes for every project.
+    if (opts.every === true && body.member === true) lines.push('The projects you are not on are not listed: your token reads only your own.');
   } else {
     lines.push(n ? what + ' in ' + one(opts.project) + '.'
       : mine ? (stale ? 'No open task of yours in ' + one(opts.project) + ' has been quiet for ' + days + ' day' + (days === 1 ? '' : 's') + ' or more.'

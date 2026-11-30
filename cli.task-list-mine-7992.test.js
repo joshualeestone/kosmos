@@ -381,6 +381,7 @@ test('kosmos#9477 engine: the printer says what was kept, marks the rest, and re
   assert.deepEqual(run({ member: true, tasks: [] }).lines, ['No open tasks in any project you are on. Every project: kosmos task list --every-project']);
   assert.deepEqual(run({ every: true, tasks: [{ ...row, notMember: true }, row] }, { every: true }).lines,
     ['web  #4  open  ada  Fix it  (not a member)', 'web  #4  open  ada  Fix it', '2 open tasks across 1 project.']);
+  assert.deepEqual(run({ every: true, member: true, tasks: [row] }, { every: true }).lines, ['web  #4  open  ada  Fix it', '1 open task across 1 project you are on.', 'The projects you are not on are not listed: your token reads only your own.']);
   const old = run({ tasks: [row] }, { every: true });
   assert.equal(old.rc, 1);
   assert.match(old.lines[0], /older than --every-project/);
