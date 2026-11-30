@@ -50417,13 +50417,13 @@ function drawTextSize() {
   document.getElementById('tsz-up').disabled = !ready || TSZ_BUSY || at >= TSZ_STEPS.length - 1;
   document.getElementById('tsz-save').disabled = !ready || TSZ_BUSY || TSZ_PICK === TSZ_SAVED;
   document.getElementById('tsz-reset').hidden = !ready || TSZ_PICK === 100;
+  document.getElementById('tsz-reset').disabled = TSZ_BUSY;
 }
 async function readTextSize() {
   const res = await fetch('/api/settings', { cache: 'no-store' });
   if (!res.ok) throw new Error('not ok');
   const out = await res.json();
-  if (!TSZ_STEPS.includes(out && out.textSize)) throw new Error('no size');   // an older board: leave the page as it is
-  return out.textSize;
+  return TSZ_STEPS.includes(out && out.textSize) ? out.textSize : null;   // null: the board answered and has no text size (an older one)
 }
 async function paintTextSize() {
   const mine = ++TSZ_EPOCH;
@@ -50431,9 +50431,10 @@ async function paintTextSize() {
   try {
     const size = await readTextSize();
     if (mine !== TSZ_EPOCH) return;
-    TSZ_SAVED = TSZ_PICK = size;
-    msg.textContent = '';
-    applyTextSize(size);
+    TSZ_SAVED = size;
+    TSZ_PICK = size === null ? 100 : size;
+    msg.textContent = size === null ? 'This computer needs a newer Kosmos to change the text size.' : '';
+    applyTextSize(TSZ_PICK);
   } catch {
     if (mine !== TSZ_EPOCH) return;
     TSZ_SAVED = null;
@@ -50469,9 +50470,9 @@ async function saveTextSize() {
 }
 document.getElementById('tsz-down').addEventListener('click', () => stepTextSize(-1));
 document.getElementById('tsz-up').addEventListener('click', () => stepTextSize(1));
-document.getElementById('tsz-reset').addEventListener('click', () => { TSZ_PICK = 100; document.getElementById('tsz-msg').textContent = ''; drawTextSize(); document.getElementById('tsz-save').focus(); });
+document.getElementById('tsz-reset').addEventListener('click', () => { TSZ_PICK = 100; document.getElementById('tsz-msg').textContent = ''; drawTextSize(); document.getElementById('tsz-up').focus(); });   // Reset hides itself; + is never off here
 document.getElementById('tsz-save').addEventListener('click', saveTextSize);
-readTextSize().then((size) => applyTextSize(size)).catch(() => { /* this browser's copy stays */ });
+readTextSize().then((size) => applyTextSize(size === null ? 100 : size)).catch(() => { /* this browser's copy stays */ });
 /* One door for opening a Settings section by name: the nav click and the
    boot-time address (#725) both come through here, so a section's painter
    runs the same way whichever way it was reached. */

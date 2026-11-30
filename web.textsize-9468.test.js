@@ -44,7 +44,9 @@ test('#9468: the root follows the scale, and the tokens the body text uses are r
   assert.match(PAGE, /\nhtml \{ font-size: calc\(100% \* var\(--text-scale, 1\)\); \}/);
   const tokens = [...PAGE.matchAll(/--text-(title-1|title-3|body|callout|subhead|caption): ([^;]+);/g)];
   assert.equal(tokens.length, 6);
-  for (const [, name, v] of tokens) assert.match(v, /^[\d.]+rem\/[\d.]+rem$/, name);
+  const px = (v) => v.split('/').map((x) => (/rem$/.test(x) ? parseFloat(x) * 16 + 'px' : 'not rem')).join('/');
+  assert.deepEqual(Object.fromEntries(tokens.map(([, name, v]) => [name, px(v)])), { 'title-1': '22px/26px', 'title-3': '15px/20px', body: '13px/16px',
+    callout: '12px/15px', subhead: '11px/14px', caption: '10px/13px' }, 'at the default the tokens are the sizes they were');
   const fixed = PAGE.split('\n').filter((l) => /font-size: ?16px/.test(l)).map((l) => l.trim().slice(0, 24));
   assert.deepEqual(fixed.filter((l) => /input|select|textarea|cinput|search|mirror/i.test(l)), [], 'a phone field is max(16px, 1rem): never under 16px, and it still grows');
   assert.ok(fixed.length <= 2, 'only the two close glyphs stay 16px: ' + fixed.join(' | '));
@@ -103,10 +105,38 @@ test('#9468: a refused save says why and moves nothing; a board that cannot say 
   s.step(1);
   await s.save();
   assert.deepEqual([s.els['tsz-msg'].textContent, s.root, s.els['tsz-save'].disabled], ['that is not a text size we offer', {}, false]);
-  for (const board of [() => answer(false, {}), () => answer(true, {}), () => { throw new TypeError('network'); }]) {
+  for (const board of [() => answer(false, {}), () => { throw new TypeError('network'); }]) {
     const off = section(board);
     await off.paint();
     assert.deepEqual([off.els['tsz-up'].disabled, off.els['tsz-down'].disabled, off.els['tsz-save'].disabled, off.els['tsz-val'].textContent], [true, true, true, '']);
     assert.equal(off.els['tsz-msg'].textContent, 'We could not read this setting just now.');
   }
+});
+
+test('#9468: an older board (it answers, with no text size) takes the kept copy away and says why the controls are off', async () => {
+  const s = section(() => answer(true, { timezone: 'America/Chicago' }));
+  s.root['--text-scale'] = '1.375'; s.store['kosmos-text-size'] = '137.5';   // kept from another computer's board
+  await s.paint();
+  assert.deepEqual([s.root, s.store], [{}, {}]);
+  assert.deepEqual([s.els['tsz-up'].disabled, s.els['tsz-save'].disabled], [true, true]);
+  assert.equal(s.els['tsz-msg'].textContent, 'This computer needs a newer Kosmos to change the text size.');
+});
+
+test('#9468: Reset is off while a save is on its way', async () => {
+  let land;
+  const s = section((opt) => (opt && opt.method === 'POST' ? new Promise((r) => { land = () => r(answer(true, { textSize: 112.5 })); }) : answer(true, { textSize: 100 })));
+  await s.paint();
+  s.step(1);
+  assert.equal(s.els['tsz-reset'].disabled, false);
+  const saving = s.save();
+  assert.deepEqual([s.els['tsz-reset'].disabled, s.els['tsz-up'].disabled, s.els['tsz-save'].disabled], [true, true, true]);
+  land();
+  await saving;
+  assert.equal(s.els['tsz-reset'].disabled, false);
+});
+
+test('#9468: the section is painted when it opens, the page reads the size when it loads, and every control is on the page', () => {
+  assert.match(SCRIPT, /if \(sec === 'text'\) paintTextSize\(\);/);
+  assert.match(SCRIPT, /\nreadTextSize\(\)\.then\(\(size\) => applyTextSize\(size === null \? 100 : size\)\)/);
+  for (const id of ['tsz-prev', 'tsz-down', 'tsz-val', 'tsz-up', 'tsz-save', 'tsz-reset', 'tsz-msg']) assert.equal(PAGE.split('id="' + id + '"').length, 2, id);
 });
