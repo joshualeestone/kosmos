@@ -19,7 +19,7 @@ jobs:
           export NODE_PATH=/tmp/pw/node_modules SHOTS=/tmp/shots
           echo MAINPAGE; node docs/browser-checks/render-dm-sendjump-4639.js || true
           echo FIXED; node fix/docs/browser-checks/render-dm-sendjump-4639.js || true
-          node docs/browser-checks/shots-9474.js
+          echo FIXED2; node fix/docs/browser-checks/render-dm-sendjump-4639.js || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

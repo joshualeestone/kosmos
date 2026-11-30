@@ -11,9 +11,9 @@
  *   J4  after that, the agent's next message keeps them at the bottom
  *   J5  with a search filtering the thread, their send does not move them
  *   J6  someone who scrolls up while a slow send is in flight is not pulled back when it lands
+ *   J7  with no "Sending" bubble drawn (the thread's last read gone), the reply's repaint still ends with their message in view
  *   J8  (#9474) their message landing and the working row showing in one frame leaves the message whole above the row, every
  *       time; with someone reading back, the same frame does not move them
- *   J7  with no "Sending" bubble drawn (the thread's last read gone), the reply's repaint still ends with their message in view
  *
  * Harness: loaded over file:// with fetch answered here (render-dm-reply-4256.js's posture), so the
  * DM goes through the real paintTalk and the real sendTalk.
@@ -181,6 +181,7 @@ const youRow = (i, text) => ({ at: at(i), text, delivery: { state: 'placed', pan
       'J7 with no "Sending" bubble drawn, the reply\'s repaint still ends with their message in view', JSON.stringify({ firstUp, afterFirst, firstVisible }));
 
     // J8: in ONE task, so the pin's scroll event and the row's resize share a frame: the pin, then the row.
+    await page.evaluate(() => { DM_SPOKE_AT.clear(); });   // the agent spoke above, so a working sample older than that is dropped (#2660); these are new ones
     const oneFrame = (reading) => page.evaluate(async (reading) => {
       const el = document.getElementById('d-dmthread');
       paintBusy({ sessionName: 'april', name: 'April', state: 'idle' }, 'April');
@@ -188,17 +189,18 @@ const youRow = (i, text) => ({ at: at(i), text, delivery: { state: 'placed', pan
       if (reading) el.scrollTop = Math.floor(el.scrollHeight * 0.35); else pinToBottom(el);
       await new Promise((ok) => setTimeout(ok, 120));
       const from = el.scrollTop;
+      const tall = el.clientHeight;
       const row = document.createElement('div'); row.className = 'msg you'; row.style.cssText = 'min-height:90px'; row.textContent = 'a message landing'; el.appendChild(row);
       if (!reading) pinToBottom(el);
       paintBusy({ sessionName: 'april', name: 'April', state: 'working' }, 'April');
       await new Promise((ok) => setTimeout(ok, 250));
       const busy = document.getElementById('d-busy');
-      const out = { from, top: el.scrollTop, gap: el.scrollHeight - el.scrollTop - el.clientHeight, hidden: Math.round(row.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom), row: !busy.hidden && busy.getBoundingClientRect().height > 10 };
+      const out = { from, top: el.scrollTop, gap: el.scrollHeight - el.scrollTop - el.clientHeight, hidden: Math.round(row.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom), row: !busy.hidden && busy.getBoundingClientRect().height > 10, shrank: tall - el.clientHeight };
       row.remove();
       return out;
     }, reading);
     const runs = []; for (let k = 0; k < 6; k++) runs.push(await oneFrame(false));
-    chk(runs.every((o) => o.row && o.gap <= 8 && o.hidden <= 1), 'J8 (#9474) a message and the working row in one frame: the whole message shows, six times of six', JSON.stringify(runs.map((o) => [o.gap, o.hidden])));
+    chk(runs.every((o) => o.row && o.shrank >= 10 && o.gap <= 8 && o.hidden <= 1), 'J8 (#9474) a message and the working row in one frame: the whole message shows, six times of six', JSON.stringify(runs.map((o) => [o.gap, o.hidden, o.shrank])));
     const back = await oneFrame(true);
     chk(back.row && Math.abs(back.top - back.from) <= 4 && back.gap > 200, 'J8 CONTROL: the same frame does not move someone reading back', JSON.stringify(back));
 
