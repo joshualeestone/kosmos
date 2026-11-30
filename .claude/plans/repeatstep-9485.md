@@ -7,3 +7,5 @@
 **Rejected:** a product change (re-reading the folder on every lookup, for a case nothing here makes).
 
 **Weakest premise:** 50 ms is past any step; files moved in about 2 ms, with a 15.6 ms clock tick as the coarse case.
+
+**Measured on hosted Windows** (run 46463606051, three machines, the two arms alternating): main red 65 of 180, this branch 0 of 180.
