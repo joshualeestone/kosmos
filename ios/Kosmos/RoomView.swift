@@ -1181,11 +1181,13 @@ struct RoomView: View {
                 }
                 .frame(maxWidth: .infinity).padding(.horizontal, 24).padding(.vertical, 4)
             } else {
+                // kosmos#9424 review 1: the other answered posts loaded here, found once per bubble.
+                let alsoLoaded = row.alsoAnswers.isEmpty ? [] : row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } }
                 RoomBubble(row: row, first: first, last: last, name: displayName(row), picture: store.picture(row.from),
                            // A post or an outside message, never a Kosmos line (a reply answers a post; review 1).
                            replied: row.replyTo.flatMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
-                           alsoReplied: row.alsoAnswers.compactMap { id in rows.first { $0.id == id && $0.kind != .kosmos } },
-                           alsoAway: row.alsoAnswers.filter { id in !rows.contains { $0.id == id && $0.kind != .kosmos } }.count,
+                           alsoReplied: alsoLoaded,
+                           alsoAway: row.alsoAnswers.count - alsoLoaded.count,
                            jumpAlso: { id in jumpTo = id },
                            // Only once the whole room is loaded can an original be said to be gone; before that it may
                            // simply be on an older page.
@@ -1785,6 +1787,10 @@ struct RoomBubble: View {
                 Button("Reply", action: reply)
             }
             Button("Copy") { UIPasteboard.general.string = Board.roomWords(row) }   // kosmos#7419 review 3: the words shown, as the sheet
+            // kosmos#9424 review 1: each other post a combined reply answers is its own action, as the page's buttons are.
+            ForEach(alsoReplied, id: \.id) { other in
+                Button("Go to " + nameOf(other) + "'s post, also answered here") { jumpAlso(other.id) }
+            }
             if replied != nil {
                 Button(Board.replyJumpAction, action: jump)
                 // The double-tap goes, as the label says (review 2); the agent's chat, which the avatar gave it, stays.
@@ -1855,8 +1861,8 @@ struct RoomBubble: View {
                             .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(nameOf(other) + ": " + gist + ", also answered here. Go to it")
-                    .accessibilityIdentifier("room-also-" + other.id)
+                    // Read as words in the post (the bubble is one element); each jump is an action on it (below).
+                    .accessibilityRepresentation { Text(nameOf(other) + ": " + gist + ", also answered here") }
                 }
                 if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }

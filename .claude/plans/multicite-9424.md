@@ -20,3 +20,13 @@ Stacked on Angel's #9422 (reportnote-9422 at 3835b4c4ac, validated 15:2x, PR #94
   testable function; parity test vs the page's words; UI test with a sample combined reply.
 - Gates: BOTH browser-check gates by hand (coarse + surface; trailer `Browser-check-surface: <file>.js ...` if a mapped
   token is touched), a browser check for the page, design shots (light/dark, desktop/phone), iOS typecheck + the UI test.
+
+## Review round 1 (19:07 CST), and what changed
+- MAJOR, phone: the bubble is one accessibility element, so the also-buttons were unreachable for VoiceOver. Now each
+  loaded post is its own action ("Go to <name>'s post, also answered here") and is read as words in the post.
+- MAJOR, UI test: it queried elements inside that merged bubble, and its control only checked absence. Now it reads
+  the post's label as VoiceOver does, and the control finds the same post positively and checks the line is absent.
+- NIT: the loaded rows are found once per bubble. NIT: `.msg-alsoans` loses its extra fade (contrast).
+- MINOR, decided: "N more not shown here" is ONE wording for every reason a post is not loaded, where the first
+  header has four (could not be read just now, further back, may be in the archive, unavailable). Kept: it is true in
+  all four, never claims a post is gone, and is never a dead link; the first header stays the precise one.
