@@ -71,3 +71,12 @@ as quiet, waiting ignored, any state as waiting.
 - A record with no id read as "all listed", so a refresh could add a section: a section must already be there.
 - A refresh after a write known to have failed is never quiet: what failed may be news to the agent.
 - 26 mutants, each red.
+
+## Boot cost, measured (2026-11-30 09:2x, load 8, 18 agents on 3 projects, 6 boots each, alternating)
+Median spawn to banner: main 917 ms, this branch 997 ms, and 1494 ms on the one start that rewrites all 18 sections.
+The first full validation (load up to 83) had 21 failures, all boards or commands too slow to start; those files pass
+alone, 49 of 49 twice.
+
+## Review round 7 (sonnet): NITs only
+- Not taken: a CRLF section is rewritten with LF inside a CRLF file (syncAgent does the same); the stderr line each boot for an
+  agent with no file; an old failed-write record delays an older-format refresh; rulesChangedIn runs before the write.
