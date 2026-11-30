@@ -6320,7 +6320,7 @@ const REMOTE_STEP_UP_HERE = Object.freeze({
    computer has never let in waits for an Allow at the computer (#4462), hence "already lets in". */
 const REMOTE_STEP_UP_ELSEWHERE = Object.freeze({
   code: 'remote_step_up',
-  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer itself. Or use a web browser this computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open this computer, and do it within 10 minutes.',
+  error: 'You are using Kosmos from another computer, and this needs a sign-in from the last few minutes, which this window does not have. Do it at the computer this window shows. Or use a web browser that computer already lets in: sign in to Kosmos+ there with your email code and authenticator code, open that computer, and do it within 10 minutes.',
 });
 /* A sign-in that the gate says happened more than a minute AHEAD of this clock: signing in again cannot help, the
    clocks disagree, so it is told apart (review iteration 8). */
@@ -6365,7 +6365,8 @@ function remoteStepUpRefusal(req, pathname, nowSecs, caps) {
     // Not on a cloud machine, which Kosmos+ refuses to check a code for (its sessions are sign-ins): as before there.
     if (!second && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_HERE;
   }
-  // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time.
+  // kosmos#9507: the gate names a sign-in's browser (x-kosmos-session-device) and never a ticket's, and a ticket has no time
+  // (a sign-in with none of the three, an odd device id on an old one, reads as a ticket: the advice works for it too).
   const ticketWindow = iat === null && !second && req.headers['x-kosmos-session-device'] === undefined
     && said.has(stepup.CAPABILITY) && stepup.sessionOf(req.headers);
   if (recentOnly !== undefined && ticketWindow && !cloudMachine.isCloudMachine()) return REMOTE_STEP_UP_ELSEWHERE;

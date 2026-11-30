@@ -11,3 +11,5 @@ browser (x-kosmos-session-device) on it; not a cloud machine. No button: nothing
 in the relay's gate and the existing sentences; not walked live).
 
 **Review 1 (opus, 2 WARNINGs, 5 NITs), taken:** a sign-in without the newer headers is not a ticket and keeps its words; the browser must be one this computer already lets in (Allow is pressed at the computer); tests for each condition.
+
+**Review 2 (1 WARNING, 3 NITs): converged.** The warning (an old sign-in with an odd device id) stated in the comment; "the computer this window shows".
