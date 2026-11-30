@@ -4010,6 +4010,42 @@ html.snav-loose body:not(.consolidated) #s-nav { position: static; }
      (0 with no notice). */
   #s-nav { margin-top: var(--topnotes-clear, 0px); }
 }
+/* kosmos#9499 (Josh, 2026-11-30: "have that left agent navigation bar collapse to ... the same controls ... just as icons and a
+   thinner left-hand column ... use that same little chevron to open it up"): where the agent page used to stack (below 56rem,
+   above a phone), its panel is a rail of icons and the conversation keeps the height. The chevron opens the panel over it. */
+.drail-head, #d-rail-files { display: none; }
+@media (min-width: 40.01rem) and (max-width: 56rem) {
+  #panel-detail .dbody { grid-template-columns: 56px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+  #panel-detail .dsecs { grid-column: 2; min-width: 0; }
+  #panel-detail > .back { display: none; }   /* the rail's own first control */
+  /* The wide page's fill (the block above at 56.01rem), for the conversation here. */
+  body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) { display: flex; flex-direction: column; height: 100vh; height: 100dvh; padding-bottom: 0; }
+  body:has(> #panel-detail:not([hidden]) #d-sec-talk:not([hidden])) > .apphead { margin-bottom: 0; }
+  #panel-detail:has(#d-sec-talk:not([hidden])) { position: relative; flex: 1 1 auto; min-height: 0; height: auto; display: flex; flex-direction: column; }
+  #panel-detail:has(#d-sec-talk:not([hidden])) .dbody { flex: 1 1 auto; min-height: 0; }
+  #panel-detail:has(#d-sec-talk:not([hidden])) #d-talk-box { height: auto; min-height: 0; padding-bottom: var(--space-6); }
+  #panel-detail:has(#d-sec-talk:not([hidden])) .dsecs { padding-top: 0; }
+  #panel-detail { position: relative; }
+  #panel-detail .dleft { margin-top: 0; padding: 12px 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .drail-head { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+  .drail-head .fold, .drail-head .drail-back { width: 40px; height: 40px; padding: 0; border: 1px solid var(--k-rule); border-radius: 10px; background: none; color: var(--k-ink-2); font: inherit; font-size: 18px; cursor: pointer; }
+  .drail-head button:hover { color: var(--k-ink); background: var(--attn-bg); }
+  .drail-head button:focus-visible, #d-rail-files:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
+  #panel-detail:not(.drail-open) .dleft > :not(.drail-head):not(.dhead):not(#d-nav):not(#d-rail-files) { display: none; }
+  #panel-detail:not(.drail-open) .dhead { margin: 0; gap: 0; }
+  #panel-detail:not(.drail-open) .dhead > :not(.dav-wrap) { display: none; }
+  #panel-detail:not(.drail-open) :is(.dav-wrap, .dav-wrap .detail-av) { width: 40px; height: 40px; flex-basis: 40px; }
+  #panel-detail:not(.drail-open) #d-nav.dnav-boxed { width: 48px; }
+  #panel-detail:not(.drail-open) #d-nav .dnav-pack { grid-template-columns: 1fr; }
+  #panel-detail:not(.drail-open) #d-nav.dnav-boxed :is(button, button.dnav-dm, button.dnav-swarm) { width: 48px; height: 48px; padding: 0; }
+  /* Out of sight but still each button's name. */
+  #panel-detail:not(.drail-open) #d-nav :is(.dnav-lab, .swpill) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #panel-detail:not(.drail-open) #d-rail-files.shown { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--k-rule); border-radius: 14px; background: none; color: var(--k-ink-2); cursor: pointer; }
+  #panel-detail.drail-open .dleft { position: absolute; z-index: 6; top: 0; bottom: 0; left: 0; width: min(320px, calc(100% - 56px)); padding: 12px 16px 24px; align-items: stretch;
+    background: var(--k-ground, var(--k-surface)); border-right: 1px solid var(--k-rule); box-shadow: 8px 0 24px rgba(0, 0, 0, .18); }
+  #panel-detail.drail-open .drail-head { flex-direction: row; justify-content: space-between; }
+  .snav { flex-direction: column; flex-wrap: nowrap; }
+}
 /* #5303: the "More sections" chevron exists only on a phone (the #718 phone block below); a wider Settings nav is a column. */
 #s-nav .snav-more { display: none; }
 /* #718 mobile (Josh, 2026-09-24: "make sure the designs fit well on mobile"). Settings on a
@@ -13689,7 +13725,11 @@ window.kosmosMeasureScrollbarWidth();
        attributes rather than being called by each painter, so the nav cannot say
        "needs you" about a section that does not. -->
   <div class="dbody">
-  <div class="dleft">
+  <div class="dleft" id="d-left">
+  <div class="drail-head">
+    <button class="drail-back" type="button" id="d-rail-back" aria-label="All agents" title="All agents">&#8592;</button>
+    <button class="fold" type="button" id="d-rail-fold" aria-label="Open the agent panel" title="Open the agent panel" aria-expanded="false" aria-controls="d-left">&rsaquo;</button>
+  </div>
   <div class="dhead">
     <div class="dav-wrap">
       <span class="dring" id="d-ring" aria-hidden="true"></span>
@@ -13920,6 +13960,7 @@ window.kosmosMeasureScrollbarWidth();
       <span class="swpill"><i aria-hidden="true"></i><span id="d-nav-swarm-word">Active</span></span>
     </button>
   </nav>
+  <button type="button" id="d-rail-files" aria-label="Files" title="Files"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h5l2 3h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg></button>
   <!-- #3614 (Josh, 2026-09-24): the files this agent makes for you in a Direct Message, under the
        four-pack. The folder is the agent's own Files folder (engine/dmfiles.js; the agent is told
        to save there). Rows use the project documents look; a click opens the file. Painted by
@@ -57731,6 +57772,30 @@ document.getElementById('rail-agents-new').addEventListener('click', (e) => {
 });
 /* kosmos#8303: My Agents' own controls. The + is the same New agent the board's button starts. */
 document.getElementById('my-agents-new').addEventListener('click', () => document.getElementById('new-agent').click());
+/* kosmos#9499: the rail's chevron. Nothing is remembered: an agent page always opens with its rail. */
+function drailSet(open, focus) {
+  const p = document.getElementById('panel-detail'); const b = document.getElementById('d-rail-fold');
+  if (p.classList.contains('drail-open') === open) return;
+  p.classList.toggle('drail-open', open);
+  const say = open ? 'Close the agent panel' : 'Open the agent panel';
+  b.setAttribute('aria-expanded', String(open)); b.setAttribute('aria-label', say); b.title = say; b.innerHTML = open ? '&lsaquo;' : '&rsaquo;';
+  if (focus) b.focus();
+}
+(() => {
+  const p = document.getElementById('panel-detail');
+  document.getElementById('d-rail-fold').addEventListener('click', () => drailSet(!p.classList.contains('drail-open'), true));
+  document.getElementById('d-rail-back').addEventListener('click', () => { drailSet(false, false); document.getElementById('detail-back').click(); });
+  document.getElementById('d-rail-files').addEventListener('click', () => document.getElementById('d-files-all').click());
+  document.getElementById('d-nav').addEventListener('click', (e) => { if (e.target.closest('button')) drailSet(false, false); });
+  p.querySelector('.dsecs').addEventListener('pointerdown', () => drailSet(false, false));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && p.classList.contains('drail-open') && !p.hidden && !document.querySelector('#pv-preview, dialog[open], .rm-back:not([hidden])')) { e.preventDefault(); e.stopPropagation(); drailSet(false, true); } }, true);
+  window.matchMedia('(min-width: 40.01rem) and (max-width: 56rem)').addEventListener('change', () => drailSet(false, false));
+  // The icons' words as tooltips, and the Files icon only while there are files.
+  for (const b of document.querySelectorAll('#d-nav button')) { const l = b.querySelector('.dnav-lab'); if (l && !b.title) b.title = l.textContent.trim(); }
+  const files = () => document.getElementById('d-rail-files').classList.toggle('shown', !document.getElementById('d-files').hidden);
+  new MutationObserver(files).observe(document.getElementById('d-files'), { attributes: true, attributeFilter: ['hidden'] });
+  files();
+})();
 document.getElementById('my-agents-fold').addEventListener('click', () => {
   MY_AGENTS_FOLDED = !myAgentsFolded();
   try { localStorage.setItem('kosmos.fold.myagents', MY_AGENTS_FOLDED ? '1' : '0'); } catch { /* holds for this page */ }
