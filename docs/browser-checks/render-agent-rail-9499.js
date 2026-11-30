@@ -55,7 +55,7 @@ async function runOn(engine) {
     for (const w of [880, 760, 660]) {
       const tag = engine + ' ' + w; const { ctx, page } = await open(browser, { viewport: { width: w, height: 720 } });
       const m = await look(page);
-      say(!!(m.left && m.talk) && m.left.w <= 64 && m.talk.l >= m.left.r && Math.abs(m.talk.t - m.left.t) < 60 && m.talk.b <= m.vh + 1 && m.talk.h > m.vh * 0.75 && !!m.say && m.say.b <= m.vh, tag + ' R1 a thin rail beside a full-height conversation, composer in view', JSON.stringify(m));
+      say(!!(m.left && m.talk) && m.left.w <= 64 && m.talk.l >= m.left.r && Math.abs(m.talk.r - m.vw) < 1 && Math.abs(m.talk.t - m.left.t) < 60 && m.talk.b <= m.vh + 1 && m.talk.h > m.vh * 0.75 && !!m.say && m.say.b <= m.vh, tag + ' R1 a thin rail beside a full-height conversation, composer in view', JSON.stringify(m));
       const ctl = await page.evaluate(() => [...document.querySelectorAll('#d-rail-back, #d-rail-fold, #d-rail-files, #d-nav button')].filter((b) => !b.hidden).map((b) => { const q = b.getBoundingClientRect(); return { n: (b.getAttribute('aria-label') || b.innerText || b.textContent || '').trim(), w: Math.round(q.width), h: Math.round(q.height), in: q.left >= 0 && q.top >= 0 && q.bottom <= innerHeight && q.right <= 100 }; }));
       say(ctl.length === 6 && ctl.every((c) => c.n && c.w >= 40 && c.h >= 40 && c.in), tag + ' R2 six controls, each named, 40 px or more and in the rail', JSON.stringify(ctl));
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, engine + '-' + w + '.png') });
