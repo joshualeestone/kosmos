@@ -1805,6 +1805,31 @@ const SCREENS = [
     await page.evaluate(() => { const t = document.querySelector('#pj-room .mdtable'); if (t) t.scrollIntoView({ block: 'center' }); });
     await page.waitForTimeout(150);
   } },
+  // kosmos#9424: a reply that answers several posts at once (kosmos#9422's alsoAnswers): the room read gets one more post
+  // whose replyTo is the room's newest post and whose alsoAnswers names an older one and one that is not here.
+  { name: 'room-alsoanswers-9424', owner: 'April', noServiceWorker: true, go: async (page, data) => {
+    await page.route(/\/api\/project\/[^/]+\/room(\?[^#]*)?$/, async (r) => {
+      try {
+        if (r.request().method() !== 'GET') { await r.continue(); return; }
+        const res = await r.fetch();
+        let body = null;
+        try { body = await res.json(); } catch { body = null; }
+        if (!body || typeof body !== 'object') { await r.fulfill({ response: res }); return; }
+        const rows = Array.isArray(body.rows) ? body.rows : [];
+        const posts = rows.filter((x) => x && x.kind === 'post' && /^m\d+$/.test(String(x.id)));
+        if (posts.length >= 2) {
+          rows.push({ kind: 'post', id: 'm9424001', from: data.chatAgent, fromKind: 'agent', at: new Date().toISOString(), to: [], outcomes: {},
+            text: 'One answer for both: the proofs go to the printer on Friday, and the price list is final.',
+            replyTo: posts[posts.length - 1].id, alsoAnswers: [posts[0].id, 'm9424999'] });
+        }
+        body.rows = rows;
+        await r.fulfill({ response: res, body: JSON.stringify(body) });
+      } catch { /* the page closed at teardown (#6022) */ }
+    });
+    await SCREENS.find((s) => s.name === 'project-room').go(page, data);
+    await page.waitForSelector('#pj-room .msg-alsoans', { state: 'attached', timeout: 8000 });
+    await page.evaluate(() => { const t = document.querySelector('#pj-room .msg-alsoans'); if (t) t.scrollIntoView({ block: 'center' }); });
+  } },
   /* kosmos#7614 (Mona Lisa): the compact message bar ("..." last) and Delete message. The room the board serves gets an
      agent's post and one of the person's own added on the way to the page, from chatAgent; nothing is written to the
      board, and the Delete dialog is shot open, never pressed. msgbar shows the agent post's bar (hovered on a computer,
