@@ -844,7 +844,7 @@ test('#9469: a page that is not opened says why, once', async (t) => {
 /* kosmos#9481: the full link Claude gives its opener. */
 const FULL = 'https://claude.com/cai/oauth/authorize?code=true&client_id=CID&response_type=code'
   + '&redirect_uri=http%3A%2F%2Flocalhost%3A50531%2Fcallback&scope=user%3Aprofile&code_challenge=CH&code_challenge_method=S256&state=ST';
-function withCatcher(t, waitMs = 120) {
+function withCatcher(t, waitMs = 500) {
   const made = [];
   win32signin.setLinkCatcher(async () => {
     const c = { env: { BROWSER: 'C:\\Kosmos\\bin\\kosmos.exe', KOSMOS_SIGNIN_PIPE: 'kosmos-signin-x' }, closed: 0 };
@@ -875,7 +875,7 @@ test('#9481: the link Claude gives its opener is opened as it is, once, whether 
     await settle();
     if (order === 'after') made[0].give(FULL);
     await waitFor(() => opened.length > 0);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 600));   // past the wait: a second page would be open by now
     assert.deepEqual(opened, [FULL], order);
     assert.deepEqual(asked, [], order + ': the port was looked up for a link that names it');
     assert.deepEqual(said, ['claude sign-in page: opening the link that finishes by itself'], order);

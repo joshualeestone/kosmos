@@ -78,7 +78,10 @@ test('#9481: the CLI hands the link on only when it was started as that opener, 
   assert.deepEqual(await run([LINK], env), { code: 0, lines: [], asked: [['kosmos-signin-n', LINK]] });
   assert.deepEqual(await run([LINK], env, false), { code: 1, lines: [], asked: [['kosmos-signin-n', LINK]] });
   assert.deepEqual((await run(['"' + LINK + '"'], env)).asked, [['kosmos-signin-n', LINK]], 'a quoted one');
-  for (const argv of [[LINK, 'x'], ['open', LINK], ['http://x'], []]) assert.deepEqual(await run(argv, env), { code: 1, lines: [], asked: [] }, 'anything else is said nowhere: it may hold the live link');
+  for (const argv of [[LINK, 'x'], ['open', LINK], ['http://x']]) assert.deepEqual(await run(argv, env), { code: 1, lines: [], asked: [] }, 'anything else is said nowhere: it may hold the live link');
+  assert.ok((await run(['version-nope'], env)).lines.length > 0, 'an ordinary command is answered as ever');
+  const broken = await cli.main([LINK], { env, out: () => assert.fail('printed'), err: () => assert.fail('printed'), engine: { signinlink: { deliver: async () => { throw new Error(LINK); } } } });
+  assert.equal(broken, 1, 'a failure is quiet: its message may hold the link');
   const plain = await run([LINK], {});
   assert.deepEqual(plain.asked, []);
   assert.ok(plain.lines.length > 0, 'CONTROL: the ordinary answer without the variable');

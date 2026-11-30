@@ -415,7 +415,7 @@ function finishesByItself(link) {
     return Boolean(r && r.protocol === 'http:' && r.hostname === 'localhost' && r.port && !r.username && !r.password && r.pathname === '/callback');
   } catch { return false; }
 }
-const CATCH_WAIT_MS = 8000;   // kosmos#9481: how long after the printed link the opener's own is waited for (a cold first one took 3.1 s on a hosted runner, a warm one 0.5 s)
+const CATCH_WAIT_MS = 6000;   // kosmos#9481: how long after the printed link the opener's own is waited for (a cold first one took 3.1 s on a hosted runner, a warm one 0.5 s)
 let catchWaitMs = CATCH_WAIT_MS;
 function setCatchWaitForTests(ms) { catchWaitMs = Number.isFinite(ms) ? ms : CATCH_WAIT_MS; }
 const CODE_PROMPT = /Paste code here/i;
