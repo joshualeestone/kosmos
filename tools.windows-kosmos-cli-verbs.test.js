@@ -106,7 +106,34 @@ test('task message from a Windows agent (token, no pane) is recorded, reaches th
   assert.match(messagesOnTask(), /the verbs are in/, 'the words were not recorded on the task');
   assert.deepEqual(typedInto.map((d) => d.sessionName), ['mona']);
   assert.match(typedInto[0].line, /leo said: "the verbs are in"/, 'the assignee cannot see which colleague spoke: ' + typedInto[0].line);
-  assert.match(typedInto[0].line, new RegExp('kosmos task message ' + projectId + ' ' + taskNumber + ' "\\.\\.\\."'));
+  // kosmos#9515: leo is not assigned, so the reply the line gives names leo; the task would not tell leo otherwise.
+  assert.ok(typedInto[0].line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' --to leo "..."'), typedInto[0].line);
+});
+
+/* kosmos#9515 (feedback: a reply to a reviewer was recorded and reached nobody until a second message named it). */
+test('kosmos#9515: the reply a line gives reaches its author; it names nobody the task tells anyway, nor the person', async () => {
+  const give = (line) => line.slice(line.lastIndexOf('reply in the task: ') + 'reply in the task: '.length);
+  typedInto.length = 0;
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'please check the edge'], tokens.leo)).code, 0);
+  // Run as given: the reviewer (leo, not assigned) is reached by the first reply.
+  const argv = give(typedInto[0].line).split(' ').slice(1).map((w) => (w === '"..."' ? 'checked, it holds' : w));
+  typedInto.length = 0;
+  assert.equal((await kosmos(argv, tokens.mona)).code, 0);
+  assert.deepEqual(typedInto.map((d) => d.sessionName), ['leo'], 'the reviewer was not told');
+  // mona is assigned, so the task tells mona anyway: no --to, as before.
+  assert.ok(typedInto[0].line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' "..."'), typedInto[0].line);
+  // CONTROL: without it (the line as it was) the same reply reaches nobody.
+  typedInto.length = 0;
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'checked, it holds'], tokens.mona)).code, 0);
+  assert.deepEqual(typedInto, [], 'CONTROL: the reply reached someone with no name in it');
+  // The person, and a sender nobody could name, are never named.
+  typedInto.length = 0;
+  const screen = await fetch(base + '/api/project/' + encodeURIComponent(projectId) + '/task/' + taskNumber + '/message', {
+    method: 'POST', headers: { 'content-type': 'application/json', 'sec-fetch-site': 'same-origin', origin: base }, body: JSON.stringify({ text: 'how is it going?' }) });
+  assert.equal(screen.status, 200);
+  assert.equal((await kosmos(['task', 'message', projectId, String(taskNumber), 'no token'])).code, 0);
+  assert.equal(typedInto.length, 2);
+  for (const d of typedInto) assert.ok(d.line.endsWith('kosmos task message ' + projectId + ' ' + taskNumber + ' "..."'), d.line);
 });
 
 test('review round 1: a valid agent token plus Sec-Fetch-Site is still that AGENT ("leo said"), never "The person said"', async () => {
