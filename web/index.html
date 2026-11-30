@@ -8052,7 +8052,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
   gap: 10px; padding: 64px 24px 12px; }
 .pv-media { max-width: 100%; max-height: 100%; min-height: 0; object-fit: contain; border-radius: 4px; }
 /* kosmos#9470: a click on a picture or a page zooms it, 2x at a time to 8x, then back. Zoomed, it has the stage to itself. */
-.pv-media.pv-zoomable { cursor: zoom-in; touch-action: none; transform-origin: 0 0; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pv-media.pv-zoomable { cursor: zoom-in; touch-action: none; transform-origin: 0 0; -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }   /* no long-press menu over a pan (Download is under the picture) */
 .pv-media.pv-zoommax { cursor: zoom-out; }
 .pv-media.pv-panning { cursor: grabbing; }
 .pv-stage.pv-zoomed { flex: 1 1 auto; overflow: hidden; }
@@ -8062,6 +8062,7 @@ html:has(> body > #pv-preview) { overflow: hidden; scrollbar-gutter: auto; }
   font: 600 14px/1.4 var(--font-ui); pointer-events: none; }
 .pv-zoomlvl:empty { display: none; }
 .pv-box:has(.pv-zoomed) .pv-x { background: rgba(0, 0, 0, .72); }   /* over a light picture the white X needs its own dark */
+.pv-box:has(.pv-zoomed) .pv-x:hover { background: rgba(0, 0, 0, .9); }
 .pv-stage.pv-haszoom { touch-action: none; }   /* a pinch may begin beside the picture */
 .pv-note { margin: 0; color: rgba(255, 255, 255, .62); font: var(--text-caption) var(--font-ui); }
 .pv-pager { display: flex; align-items: center; gap: 12px; }   /* kosmos#8637: a PDF's pages, flipped by arrow buttons, the keys, or a swipe */
@@ -80867,7 +80868,7 @@ const PV_ZOOM_STEPS = [1, 2, 4, 8];
 function pvZoomable(back, stage, img) {
   const MAX = PV_ZOOM_STEPS[PV_ZOOM_STEPS.length - 1];
   const level = back.querySelector('#pv-zoomlvl'); const said = back.querySelector('#pv-zoomsaid');
-  let z = 1; let tx = 0; let ty = 0; let dead = false; let seen = null;   // seen: the stage size last fitted to
+  let z = 1; let tx = 0; let ty = 0; let dead = false; let sayLater = null; let seen = null;   // seen: the stage size last fitted to
   img.classList.add('pv-zoomable'); stage.classList.add('pv-haszoom');
   img.draggable = false;
   const still = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -80889,7 +80890,9 @@ function pvZoomable(back, stage, img) {
     img.classList.toggle('pv-zoommax', z >= MAX - 0.01);
     const n = Math.round(z * 10) / 10;
     const shown = z > 1 ? 'Zoom ' + n + 'x' : '';
-    if (level && level.textContent !== shown) { level.textContent = shown; if (said) said.textContent = shown || 'The whole picture'; }
+    if (level && level.textContent !== shown) level.textContent = shown;
+    // Said once the level rests, so a pinch does not queue every tenth of it.
+    clearTimeout(sayLater); sayLater = setTimeout(() => { const s = z > 1 ? shown : 'The whole picture'; if (said && said.textContent !== s && (z > 1 || said.textContent)) said.textContent = s; }, 120);
   };
   const reset = (smooth) => {
     if (z === 1 && !stage.classList.contains('pv-zoomed')) return;
@@ -80926,7 +80929,7 @@ function pvZoomable(back, stage, img) {
     const [a, b] = [...fingers.values()];
     pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
   };
-  const hold = (id, x, y) => { drag = { id, x, y, sx: x, sy: y }; };
+  const hold = (id, x, y) => { drag = { id, x, y, sx: x, sy: y, at: Date.now() }; };
   img.addEventListener('dragstart', (e) => e.preventDefault());
   /* On the stage, so a second finger may land beside a thin picture; only the picture itself is dragged, tapped or clicked. */
   stage.addEventListener('pointerdown', (e) => {
@@ -80961,10 +80964,11 @@ function pvZoomable(back, stage, img) {
     if (fingers.size === 2) grip();
     else pinch = null;
     if (was === 2 && fingers.size === 1) { rest(); const [id, f] = [...fingers.entries()][0]; hold(id, f.x, f.y); moved = true; }   // the finger left pans on
+    const long = !!(drag && drag.id === e.pointerId && Date.now() - drag.at > 500);   // a long press is not a tap
     if (drag && drag.id === e.pointerId) drag = null;
     img.classList.remove('pv-panning');
     if (e.pointerType !== 'touch') return;
-    if (e.type !== 'pointerup' || moved || pinched || e.target !== img) { tap = null; return; }
+    if (long || e.type !== 'pointerup' || moved || pinched || e.target !== img) { tap = null; return; }
     const now = Date.now();
     if (tap && now - tap.at < 350 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 40) { tap = null; step(e.clientX, e.clientY); }
     else tap = { at: now, x: e.clientX, y: e.clientY };
