@@ -24,7 +24,7 @@ const URL_ = 'file://' + path.join(__dirname, '..', '..', 'web', 'index.html');
 let failed = 0; let passed = 0;
 const say = (ok, what, extra) => { if (ok) passed++; else failed++; console.log((ok ? 'PASS  ' : 'FAIL  ') + what + (extra ? '  ' + extra : '')); };
 
-async function open(browser, opts) {
+async function open(browser, opts, look) {
   const ctx = await browser.newContext(opts); const page = await ctx.newPage();
   await page.addInitScript(() => {
     window.setInterval = () => 0;
@@ -32,6 +32,7 @@ async function open(browser, opts) {
     window.fetch = async (u) => (String(u).includes('/thread') ? enc(window.__fx) : enc({ agents: [] }));
   });
   await page.goto(URL_);
+  if (look) await page.evaluate(() => { document.documentElement.setAttribute('data-look', 'new'); });
   const msgs = [];
   for (let i = 1; i <= 24; i++) { const at = new Date(Date.parse('2026-09-29T14:00:00Z') + i * 60000).toISOString(); msgs.push(i % 3 ? { from: 'sample', at, text: 'A message from the agent, number ' + i + ', long enough to wrap in a narrow window.' } : { at, text: 'A message of mine, number ' + i + '.', delivery: { state: 'placed', paneState: 'idle' } }); }
   await page.evaluate((m) => {
@@ -91,6 +92,11 @@ async function runOn(engine) {
       if (quiet.say) { await page.mouse.click(300, 20); await settle(page); } say(!(await look(page)).open, tag + ' R7 a press on the header closes the panel');
       if (quiet.say) { await page.click('#d-rail-fold'); await settle(page); await page.focus('#d-say'); await settle(page); } say(!(await look(page)).open && !!quiet.say, tag + ' R7 the keyboard reaching the conversation closes the panel');
       if (quiet.say) { await page.click('#d-rail-fold'); await settle(page); await page.evaluate(() => { document.getElementById('panel-detail').hidden = true; }); await settle(page); await page.evaluate(() => { document.getElementById('panel-detail').hidden = false; }); await settle(page); } say(!(await look(page)).open && !!quiet.say, tag + ' R7 leaving the page closes the panel');
+      if (quiet.say) { for (const [what, go] of [['View All', () => page.evaluate(() => document.getElementById('d-files-all').dispatchEvent(new MouseEvent('click')))], ['Sign in again', () => page.evaluate(() => document.getElementById('d-reauth').dispatchEvent(new MouseEvent('click')))], ['another agent', () => page.evaluate(() => { try { openDetail('other'); } catch { /* a stubbed page has no such agent; the close comes first */ } })]]) {
+        await page.evaluate(() => { document.getElementById('panel-detail').hidden = false; }); await settle(page); await page.evaluate(() => drailSet(true, false)); const was = (await look(page)).open; await go(); const now = (await look(page)).open;
+        say(was && !now, tag + ' R7 ' + what + ' closes the panel', JSON.stringify({ was, now })); } }
+      const st = await page.evaluate(() => { drailSet(false, false); document.getElementById('panel-detail').hidden = false; const e = document.getElementById('d-state'); e.hidden = false; const q = e.getBoundingClientRect(); return { w: q.width, h: q.height, l: q.left, r: q.right, t: e.textContent }; });
+      say(st.w > 0 && st.h > 0 && st.l >= 0 && st.r <= 100, tag + ' R7 the state is on screen in the rail', JSON.stringify(st));
       const back = await page.evaluate(() => { DETAIL_FROM_PROJECT = 'p1'; PROJECTS = [{ id: 'p1', name: 'Garden' }]; detailBackPaint(); const a = (document.getElementById('d-rail-back') || { getAttribute() {} }).getAttribute('aria-label'); DETAIL_FROM_PROJECT = null; detailBackPaint(); return [a, (document.getElementById('d-rail-back') || { getAttribute() {} }).getAttribute('aria-label')].join(); });
       say(back === 'Garden,All agents', tag + ' R7 the rail\'s Back names where it goes', back);
       const ring = await page.evaluate(() => { const e = document.getElementById('d-ring'); e.innerHTML = '<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="46"/></svg>'; const q = e.getBoundingClientRect(); const l = document.querySelector('#panel-detail .dleft'); const n = document.querySelector('#d-nav button').getBoundingClientRect(); return { w: q.width, b: q.bottom, nav: n.top, over: l.scrollWidth - l.clientWidth }; });
@@ -100,6 +106,12 @@ async function runOn(engine) {
     { const { ctx, page } = await open(browser, { viewport: { width: 760, height: 360 } });
       const s = await page.evaluate(() => { const l = document.querySelector('#panel-detail .dleft'); return { sizes: [...document.querySelectorAll('#d-rail-back, #d-rail-fold, #d-rail-files, #d-nav button')].filter((b) => !b.hidden).map((b) => Math.round(b.getBoundingClientRect().height)), scrolls: l.scrollHeight > l.clientHeight + 1, y: getComputedStyle(l).overflowY }; });
       say(s.sizes.length === 6 && s.sizes.every((h) => h >= 40) && s.scrolls && s.y === 'auto', engine + ' R5 a short window scrolls the rail and squashes nothing', JSON.stringify(s)); await ctx.close(); }
+    for (const nl of [false, true]) { const { ctx, page } = await open(browser, { viewport: { width: 760, height: 720 }, colorScheme: 'dark' }, nl); const t2 = engine + (nl ? ' new look' : ' dark');
+      const m = await look(page); const pad = await page.evaluate(() => { const l = document.querySelector('#panel-detail .dleft'); const c = getComputedStyle(l); return { pl: c.paddingLeft, rad: c.borderTopLeftRadius, over: l.scrollWidth - l.clientWidth }; });
+      say(!!m.left && m.left.w <= 64 && m.talk.l >= m.left.r && pad.pl === '0px' && pad.rad === '0px' && pad.over <= 0, t2 + ' R7 the rail is a rail', JSON.stringify({ m: m.left, pad }));
+      if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '.png') });
+      if (m.fold) { await page.click('#d-rail-fold'); await settle(page); const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#panel-detail .dleft')).backgroundColor); say(!/rgba\(.*, 0\)|transparent/.test(bg), t2 + ' R7 the open panel is opaque', bg); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '-open.png') }); }
+      await ctx.close(); }
     for (const w of [1400, 1000, 500]) { const { ctx, page } = await open(browser, { viewport: { width: w, height: 720 } }); const m = await look(page); say(!!m.left && m.left.w > 100 && !m.fold && !m.back && !m.files, engine + ' ' + w + ' R6 CONTROL: no rail', JSON.stringify(m)); await ctx.close(); }
     { const { ctx, page } = await open(browser, { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true });
       const mq = await page.evaluate(() => matchMedia('(hover: none) and (orientation: landscape) and (max-height: 30rem) and (max-width: 56rem)').matches); const m = await look(page);

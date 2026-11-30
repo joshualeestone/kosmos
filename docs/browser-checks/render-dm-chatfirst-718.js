@@ -630,7 +630,7 @@ function measure() {
         chk(m.bodyOverflow !== 'hidden', `${t} the page is not locked to the screen`, m.bodyOverflow);
         if (w < 900) chk(m.docH <= m.vh + 1, `${t} the conversation beside the icon rail fits the window (#9499; it was a stacked page that scrolled)`, `docH=${m.docH} vh=${m.vh}`);
         chk(m.label && m.label.shown, `${t} the "Direct Message to" caption still shows`);
-        chk(m.dm && (w < 900 ? m.dm.h >= 44 && m.dm.h <= 60 : m.dm.h > 60), `${t} the Direct Message tile keeps its large size`, JSON.stringify(m.dm));
+        chk(m.dm && (w < 900 ? m.dm.h >= 44 && m.dm.h <= 60 : m.dm.h > 60), `${t} the Direct Message tile keeps its large size (an icon in the rail under 900, #9499)`, JSON.stringify(m.dm));
         chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
         await page.close();
       }
