@@ -1,15 +1,15 @@
 {
-  "version": "0.8.39",
+  "version": "0.8.40",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Confirm it is you without signing out",
-      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there."
+      "icon": "spark",
+      "title": "Click to zoom a file preview",
+      "line": "Click a picture or a PDF page in a file preview to zoom in, up to 8 times, then drag to look around."
     },
     {
-      "icon": "shield",
-      "title": "Sign in again shows the link",
-      "line": "While a Claude sign-in from Settings waits, Kosmos shows its link, with a button to copy it, in case no browser opened."
+      "icon": "chat",
+      "title": "The newest message stays whole",
+      "line": "When an agent starts working right after a message arrives, its working row no longer covers the end of it."
     }
   ]
 }
