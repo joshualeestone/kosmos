@@ -967,3 +967,42 @@ test('#5948 held, a message that cannot be kept on disk is refused, not accepted
   assert.equal(h.send('m3', () => {}).ok, true, 'control: once it can keep messages again, it takes them');
   assert.deepEqual(kept.files.get('grokker'), ['m1', 'm3'], 'the refused message is not in the kept batch');
 });
+
+/* Review 2 (11-30): when the board does not answer the read, the clear writes nothing (it could overwrite the agent's own
+   needs_you or blocked with a non-auto idle) and tries again on the timer. Control: once the read answers, it writes. */
+test('#5948 a clear whose read gets no answer writes nothing, and writes once the board answers', async (t) => {
+  const board = fakeBoard();
+  let readable = false;
+  const realStanding = board.standing;
+  board.standing = async () => (readable ? realStanding() : null);
+  let signedIn = false;
+  const h = start(async () => (signedIn ? OK : OUT), { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  signedIn = true;
+  await wait(120);
+  await settle();
+  assert.equal(board.reports.filter((r) => r.state === 'idle').length, 0, 'it wrote over the card without knowing what it shows');
+  readable = true;
+  await wait(120);
+  await settle();
+  const idles = board.reports.filter((r) => r.state === 'idle');
+  assert.equal(idles.length, 1, 'once the read answered, the clear was written');
+  assert.equal(idles[0].text, 'answering again');
+});
+
+/* Review 2 (11-30): a hold keeps at most MAX_KEPT messages; the next is refused with a sentence its sender sees. */
+test('#5948 a hold keeps at most MAX_KEPT messages; the next is a definite no', async (t) => {
+  const { MAX_KEPT } = require('./win32codexsup');
+  const kept = memKept();
+  const h = start(async () => OUT, { board: fakeBoard(), keptStore: kept, retryMs: 100000 });
+  t.after(() => h.stop());
+  h.send('m0', () => {});
+  await settle();
+  for (let i = 1; i < MAX_KEPT; i++) assert.equal(h.send('m' + i, () => {}).ok, true, 'message ' + i + ' under the cap was refused');
+  const over = h.send('one too many', () => {});
+  assert.equal(over.ok, false, 'a message past the cap was taken');
+  assert.match(over.because, new RegExp(MAX_KEPT + ' messages waiting'));
+  assert.equal(kept.files.get('grokker').length, MAX_KEPT, 'the kept file holds exactly the cap');
+});
