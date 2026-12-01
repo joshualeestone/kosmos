@@ -1203,3 +1203,47 @@ test('#5948 forgetKept also removes the copies set aside beside the kept file, a
   assert.deepEqual(real.load('gone7b').parts, ['neighbour']);
   forgetKept('gone7b');
 });
+
+/* A kept quota file that reads late WHILE a turn runs is taken when that turn ends, not under it: the turn's own
+   ending (an ordinary turn's success, or a held run's retry getting through) used to end the restored hold before its
+   retry ran, so the old batch went out as a plain drain, without the note, and one blip lost it (review 8 W1, 12-01).
+   Arms: idle (control), an ordinary turn running, and a held run whose retry is running. */
+for (const arm of ['idle', 'ordinary turn running', 'held retry running']) {
+  test('#5948 a kept quota file read late with ' + arm + ' is still a hold: noted, and a blip is retried (review 8 W1, 12-01)', async (t) => {
+    const kept = memKept({ grokker: ['old'] });
+    kept.meta.set('grokker', { kind: 'quota', owed: true });
+    kept.aside = [];
+    kept.setAside = (name, parts) => { kept.aside.push(parts.slice()); return { ok: true, file: 'grokker.json.undelivered-1' }; };
+    let fails = arm === 'held retry running' ? 2 : 1;
+    const load = kept.load.bind(kept);
+    kept.load = (name) => (fails-- > 0 ? { ok: false, because: 'its kept messages could not be read (EBUSY)' } : load(name));
+    const seen = [];
+    let release = null;
+    let oldTries = 0;
+    let earlyN = 0;
+    const runTurn = async (o) => {
+      seen.push(o.message);
+      if (o.message.includes('early') && !o.message.includes('old')) {
+        earlyN += 1;
+        if (arm === 'held retry running' && earlyN === 1) return { ok: false, quota: true, because: 'out of usage' };
+        await new Promise((r) => { release = r; });
+        return OK;
+      }
+      if (o.message.includes('old')) { oldTries += 1; if (oldTries === 1) return { ok: false, error: 'network blip' }; }
+      return OK;
+    };
+    const h = start(runTurn, { board: fakeBoard(), keptStore: kept });
+    t.after(() => { if (release) release(); h.stop(); });
+    await settle();
+    if (arm !== 'idle') { h.send('early', () => {}); await settle(); }
+    await wait(arm === 'held retry running' ? 110 : 60);
+    if (release) { release(); await settle(); }
+    await wait(400);
+    await settle();
+    const withOld = seen.filter((m) => m.includes('old'));
+    assert.ok(withOld.length >= 2, 'the old batch is tried again after the blip, not dropped: ' + JSON.stringify(seen.map((m) => m.slice(0, 40))));
+    assert.ok(withOld[0].includes('done part of the work'), 'the first try of the old quota batch carries the out-of-usage note');
+    assert.deepEqual(kept.aside, [], 'delivered on the retry, so nothing is set aside');
+    assert.deepEqual(kept.files.get('grokker') || [], [], 'delivered, so no message is left on the record');
+  });
+}
