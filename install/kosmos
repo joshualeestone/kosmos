@@ -7864,13 +7864,13 @@ KOSMOS_PIECES
           # #5319: open tasks with the same text, named by the board (server.js; the note holds no double quote or
           # backslash, and it is the answer's last key, so the greedy match is the board's own note).
           local _note; _note=$(printf '%s' "$body" | sed -n 's/.*"note":"\([^"]*\)".*/\1/p')
-          if [ -n "$_note" ]; then say "$_note"; fi
-          [ -z "${_pold:-}" ] || exit 1 ;;
+          if [ -n "$_note" ]; then say "$_note"; fi ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
           say "Kosmos refused that task: ${because:-it did not say why}."; exit 1 ;;
         *) say "Kosmos gave an answer we could not read when adding that task."; exit 1 ;;
       esac
+      [ -z "${_pold:-}" ] || exit 1   # kosmos#9521: a board too old for the pieces made half of what was asked
       ;;
     assign)
       # #4914: give a task to an agent, to the caller (me), or to nobody. The board picks the part (the only one, or
