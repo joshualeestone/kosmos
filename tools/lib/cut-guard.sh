@@ -1863,6 +1863,9 @@ _kosmos_beside_break_mine() {   # <break dir> <token>: 0 when the token is the d
 # race: 98 of 600 races had two winners there, 0 of 600 with GNU's on 24.04 and 22.04 (measured on hosted runners). So the
 # dir is claimed by a file the shell itself creates exclusively (noclobber), which had one winner every time there too. A
 # claim that fails is a lost race, or a folder that cannot be written: the dir goes if it is empty, and the writer waits on.
+# A release and a break remove pid, then own, then the dir: a claim can only follow own, so its pid is never the one removed.
+# An older copy of this lib cannot break a dead lock of this one (its rmdir meets own): it writes pending files until this
+# one, past 300 s, breaks it.
 _kosmos_beside_take() {
   mkdir "$1" 2>/dev/null || return 1
   ( set -C; : > "$1/own" ) 2>/dev/null && return 0

@@ -14,4 +14,7 @@ second tool).
 
 **Weakest premise:** that bash's noclobber create is exclusive wherever this runs (a network folder is not measured).
 
-**Not here:** install/kosmos (the agent claim), queued-heavy.sh (two locks): their own card.
+**Not here:** install/kosmos (the agent claim), queued-heavy.sh (two locks): kosmos#9553.
+
+**Review 1 (opus): nothing above a NIT.** It ran main's lock under the stand-in (96 overlaps in 200) against this one (0). Taken: a dead pid
+that is dead, the block's place, the older-copy note. Left: no test of pid-before-own or of own with no pid past 300 s.
