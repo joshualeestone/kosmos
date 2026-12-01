@@ -15,10 +15,12 @@ Ask 2: who is told was said only after the message. Ask 3: a reviewer accepted i
   nobody would run; `task show` is already what an agent reads).
 - Asked 3 as "show the acceptance beside the state": the record exists (the mark ends the wait, and shows who made it), what was
   missing is that a reviewer's words are not that mark. So the line goes to the reviewer at the moment it writes.
-- The line is never for the marker, the screen, a marker nobody could name, or an agent whose own file is delivered (its plain
+- Review 1: never for a holder whose own part is open and unreported (its mark would report it finished); an agent switched off in
+  the project is said to be off (the board adds `switchedOff` to the row), not told.
+- The line is never for the latest marker, the screen, a marker nobody could name, or an agent whose own file is delivered (its plain
   mark takes its file off). The board says who has left only for open parts, so an agent with only finished parts reads "if still
   on this project".
 - WEAKEST PREMISE: that an agent reads `task show` before it writes; slice 1's reply line covers one that does not.
 
 ## Checks
-Eight mutants, each red. The command the line names, run, ends the wait; the message alone does not (control).
+Eight mutants, each red. The mark the line names, made by a named agent (setBuilt), ends the wait; the message alone does not (control).

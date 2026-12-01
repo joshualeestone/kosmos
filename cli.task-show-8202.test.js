@@ -237,6 +237,12 @@ test('#8202 Windows (review 3): parts follow the board on who reported finished;
   assert.match(rp.out, /^Held by: mara \(not on this project: mara\)$/m, rp.out);
   // kosmos#9515: an agent that has left is not said to be told (the message route does not tell it).
   assert.match(rp.out, /^A message here tells: nobody, unless it names an agent with --to$/m, rp.out);
+  // kosmos#9515: the board says who is switched off in the project, and the line does not say it is told.
+  projects.setSwarmOn(projectId, 'mara', false);
+  const quiet = await win(['task', 'show', projectId, String(rep)]);
+  projects.setSwarmOn(projectId, 'mara', true);
+  assert.match(quiet.out, /^A message here tells: nobody, unless it names an agent with --to \(switched off in this project: mara\)$/m, quiet.out);
+  assert.match((await win(['task', 'show', projectId, String(rep)])).out, /^A message here tells: mara; /m, 'CONTROL: switched on again, it is');
   // A paused project: an open task reads as on hold, a built one as built.
   const paused = projects.create({ name: 'Paused' }).id;
   projects.mutate(paused, (p) => ({ ...p, paused: true }));

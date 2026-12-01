@@ -24,6 +24,10 @@ test('an agent whose every part is finished is named with an if; one with a part
   const parts = [{ id: 1, who: 'mara', closedAt: '2026-11-30T00:00:00.000Z' }, { id: 2, who: 'ivo', closedAt: null }, { id: 3, who: 'ivo', closedAt: '2026-11-30T00:00:00.000Z' }];
   assert.deepEqual(tells({ whoNames: ['mara', 'ivo'], parts }), ['A message here tells: mara (if still on this project), ivo; never its sender, and others only with --to']);
 });
+test('an agent switched off in the project is said to be off, never told', () => {
+  assert.deepEqual(tells({ whoNames: ['mara', 'ivo'], switchedOff: ['ivo'] }), ['A message here tells: mara; never its sender, and others only with --to (switched off in this project: ivo)']);
+  assert.deepEqual(tells({ whoNames: ['ivo'], switchedOff: ['ivo'] }), ['A message here tells: nobody, unless it names an agent with --to (switched off in this project: ivo)']);
+});
 test('nothing on a closed task, or when the board does not say who is named (control: the open row says it)', () => {
   assert.equal(tells({ whoNames: ['mara'] }).length, 1, 'CONTROL');
   assert.deepEqual(tells({ whoNames: ['mara'], isClosed: true }), []);
