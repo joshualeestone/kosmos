@@ -1741,7 +1741,7 @@ const CAPTURE_LINES = 40;
 const GATHER_WAIT_MS = 2500;
 const GATHERED_MAX_AGE_MS = 3000;
 const GATHER_LIVE_READS = 3;
-let gathered = null;         // only while snapshotUnheld builds its one snapshot: { out, texts, at, liveLeft, held }
+let gathered = null;         // only while snapshotUnheld builds its one snapshot: { out, texts, at, budget, sessions, held }
 let gathering = null;
 const liveCaptureAsync = (target, lines) => shDetailAsync(tmuxBin(), captureArgs(target, lines)).then((got) => (got.ran && got.status === 0 ? got.out : null));
 let captureAsync = liveCaptureAsync;
@@ -1777,7 +1777,7 @@ async function gatherCaptures() {
   await Promise.race([
     Promise.all(panes.map((pane) => Promise.resolve().then(() => captureAsync(pane.target, CAPTURE_LINES))
       .then((text) => { texts.set(pane.target, text); }, () => {}))
-      .concat(Promise.resolve().then(() => (sessionSource ? sessionSource() : tmuxSessionsAsync()))
+      .concat(Promise.resolve().then(() => (sessionSource ? sessionSource() : sessionsForGather()))
         .then((text) => { gotSessions.text = text === undefined ? null : text; }, () => {}))),
     new Promise((resolve) => { timer = setTimeout(resolve, GATHER_WAIT_MS); }),
   ]);
@@ -1792,6 +1792,14 @@ function timedSnapshot() {
     const took = Date.now() - began;
     if (took >= 1000) slowSnapshotLine('[slow-snapshot] ' + took + ' ms');
   }
+}
+/* Review 1: the session list for a gather, from SESSION_CACHE while it is fresh, so a gather spawns at most one
+   list-sessions per SESSION_CACHE_MS however many requests gather; a read it makes refreshes the cache. */
+async function sessionsForGather(now = Date.now()) {
+  if (SESSION_CACHE.text !== null && now - SESSION_CACHE.at >= 0 && now - SESSION_CACHE.at < SESSION_CACHE_MS) return SESSION_CACHE.text;
+  const text = await tmuxSessionsAsync();
+  if (text !== null && text !== undefined) SESSION_CACHE = { at: now, text };
+  return text;
 }
 function failedGather(e) {
   console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so

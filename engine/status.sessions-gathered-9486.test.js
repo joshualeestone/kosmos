@@ -19,13 +19,17 @@ const SESSIONS = 'one-discord\t1700000000\n';
 
 test('#9486 slice 3: a gathered snapshot reads the session list once, in the gather, and the snapshot never asks again', async () => {
   let reads = 0;
+  let inGather = 0;
   st.setPaneSource(() => line({ session: 'one-discord' }));
   st.setCaptureAsync(() => Promise.resolve(WORKING));
-  st.setSessionSource(() => { reads += 1; return SESSIONS; });
+  /* Review 1: "read once" alone holds on the code before this change too (the gather read nothing, the snapshot read it
+     once), so the read must also have come FROM the gather. */
+  st.setSessionSource(() => { reads += 1; if (/gatherCaptures/.test(new Error().stack)) inGather += 1; return SESSIONS; });
   try {
     const board = await st.snapshotUnheld();
     const one = board.agents.find((a) => a.sessionName === 'one');
     assert.equal(one && one.state, 'working', 'premise: the card is working, so its one-step line asks for its session start');
+    assert.equal(inGather, 1, 'the gather did not read the session list');
     assert.equal(reads, 1, `the session list was read ${reads} times: the snapshot asked again after the gather`);
     /* CONTROL: a plain snapshot (every other caller) still reads it itself, so the count above is the gather's doing. */
     reads = 0;
@@ -38,12 +42,14 @@ test('#9486 slice 3: a gathered snapshot reads the session list once, in the gat
 
 test('#9486 slice 3: a session list the gather could not read is "not known", never a blocking read', async () => {
   let reads = 0;
+  let inGather = 0;
   st.setPaneSource(() => line({ session: 'one-discord' }));
   st.setCaptureAsync(() => Promise.resolve(WORKING));
-  st.setSessionSource(() => { reads += 1; throw new Error('tmux went away'); });
+  st.setSessionSource(() => { reads += 1; if (/gatherCaptures/.test(new Error().stack)) inGather += 1; throw new Error('tmux went away'); });
   try {
     const board = await st.snapshotUnheld();
     assert.ok(board.agents.find((a) => a.sessionName === 'one'), 'the snapshot was lost with the session list');
+    assert.equal(inGather, 1, 'the gather did not try the session list');
     assert.equal(reads, 1, 'a failed gather read was retried inside the snapshot');
   } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); st.setSessionSource(null); }
 });
@@ -79,6 +85,40 @@ exit 0
     assert.ok(longest < 1000, `the board's thread was held for ${longest} ms by the session list`);
   } finally {
     running = false;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#9486 slice 3 review 1: gathers inside SESSION_CACHE_MS share one list-sessions; a stale cache reads again', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-cache-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-panes) printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    list-sessions) printf 'x' >> '${count}'; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+    capture-pane) printf 'idle\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  const spawned = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  try {
+    let t = realNow() + 60 * 60 * 1000;   // past anything an earlier test left in the cache
+    Date.now = () => t;
+    await st.snapshotUnheld();
+    await st.snapshotUnheld();
+    assert.equal(spawned(), 1, `two gathers 0 s apart spawned ${spawned()} list-sessions`);
+    t += 3000;
+    await st.snapshotUnheld();
+    assert.equal(spawned(), 2, 'CONTROL: a stale cache did not read again, so the count above proves nothing');
+  } finally {
+    Date.now = realNow;
     if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
     fs.rmSync(dir, { recursive: true, force: true });
   }

@@ -27,7 +27,7 @@ let blocked = 0;   // every wrapped call's time, quick ones too: engine/loopheld
    crossed SLOW_MS (12-01: about 25 s of each stall Josh felt was calls under a second, which no line named). Keyed by
    the first CALLER_FRAMES frames past the readers below (the module that runs the command is never the answer: the
    question is who asked it). Drained by engine/loopheld.js each tick; at most MAX_CALLERS keys between drains. */
-const READERS = /^(status|slowspawn|chat)\.js:/;
+const READERS = /^(status|chat)\.js:/;   // slowspawn.js's own frames never reach here: framesOf drops them
 const CALLER_FRAMES = 3;
 const MAX_CALLERS = 50;
 let byCaller = new Map();   // key -> { ms, calls }
@@ -89,6 +89,8 @@ function install(cp, opts = {}) {
         try {
           const took = now() - began;
           blocked += took;
+          /* A stack on every call, quick ones too, so the tally can name them: a few microseconds against a child
+             process's milliseconds, and outside `took`, so the tally leaves out its own cost. */
           const frames = framesOf(deepStack());
           noteCaller(callerOf(frames), took);
           if (took >= SLOW_MS) {
