@@ -41,8 +41,7 @@ const SECTIONS = Object.freeze({
   // kosmos#5304: the blocks the board-start sweeps and the About-you save rewrite.
   you: 'the section headed "Who you work for"',
   reports: 'the section headed "Who you report to"',
-  connections: 'the section headed "Connecting providers, plugins and services"',
-  commands: 'the section headed "Kosmos commands for things that come up"',   // kosmos#9551: a command added in an update   // kosmos#7875 item 2: the short block
+  connections: 'the section headed "Connecting providers, plugins and services"',   // kosmos#7875 item 2: the short block
   dmfiles: 'the section headed "Where to save files you make for the person"',
   language: 'the section headed "The person\'s language"',
   /* kosmos#5320: the projects block (engine/projects.js, rewritten by syncAgent on task and membership changes) carries
@@ -853,7 +852,7 @@ function markersOf(section) {
   const p = require('./projects');
   const pairs = {
     projects: [[p.BLOCK_START, p.BLOCK_END]], you: [[p.YOU_START, p.YOU_END]], reports: [[p.REPORTS_START, p.REPORTS_END]],
-    connections: [[p.CONNECTIONS_START, p.CONNECTIONS_END]], commands: [[p.COMMANDS_START, p.COMMANDS_END]], dmfiles: [[p.DMFILES_START, p.DMFILES_END], [p.DMFILES_TOP_START, p.DMFILES_TOP_END]],
+    connections: [[p.CONNECTIONS_START, p.CONNECTIONS_END]], dmfiles: [[p.DMFILES_START, p.DMFILES_END], [p.DMFILES_TOP_START, p.DMFILES_TOP_END]],
     policy: [[p.POLICY_START, p.POLICY_END]], rules: [[p.DOCTRINE_START, p.DOCTRINE_END]], community: [[p.COMMUNITY_START, p.COMMUNITY_END]],
     language: [[p.LANGUAGE_START, p.LANGUAGE_END]],
   }[section];

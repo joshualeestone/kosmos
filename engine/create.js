@@ -7330,13 +7330,6 @@ function createAgentInner(opts) {
           steps.push({ label: 'could not add the connections section to its instructions, so it cannot help you connect a provider; edit its instructions or remake it', ok: false });
         }
       }
-      /* kosmos#9551: the commands for things that come up, constant words like the block above. Not a failed step when it
-         does not fit: the board's start adds it later, and the agent works without it. */
-      try {
-        const cmdMod = require('./commandsblock');
-        const spliced = require('./projects').spliceBlock(text, cmdMod.blockBody(), cmdMod.START, cmdMod.END);
-        if (Buffer.byteLength(spliced, 'utf8') <= require('./instructions').MAX_BYTES) text = spliced;
-      } catch { /* the boot sweep adds it */ }
       /* #5534 slice 3: the AI policies, the company's (from its applied Kosmos policy) and the person's own, in the
          same managed block policy.tellAgent writes. Before this a new agent had none until the person next saved a
          policy. Same gate and non-gating posture as the block above; the boot sweep composes the same bytes later. */
