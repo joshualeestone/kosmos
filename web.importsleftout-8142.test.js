@@ -63,4 +63,6 @@ test('it is said last: anything stateReason says, and the rules-behind note, go 
   const restarted = { at: new Date().toISOString(), why: 'Claude stopped unexpectedly (exit code 2).' };
   assert.match(api.pillSay(CARD(ONE, { restarted })), /^Restarted at /);
   assert.equal(api.pillSay(CARD(ONE, { rulesBehind: 3 })), 'Its working rules are 3 versions behind. Open it to update them.');
+  assert.match(api.taskLine(CARD(ONE, { restarted })), /^Restarted at /, 'the agent page: a stateReason sentence goes first');
+  assert.equal(api.taskLine(CARD(ONE, { rulesBehind: 3 })), ONE_SAYS, 'the agent page does not read the rules-behind note here');
 });

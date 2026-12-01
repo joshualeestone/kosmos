@@ -1934,7 +1934,9 @@ function importsLeftOutOf(pane) {
     if (!headless && (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude')) return null;
     const create = require('./create');
     const dir = create.workerDir(pane.name);
-    /* The job and the account's config (which can be megabytes) are read only when something is left out. */
+    if (!dir) return null;
+    /* Asked only when something is left out; trust.importsAnswerOf keeps the parsed answer until the account file
+       changes, so a card that keeps saying it reads the job and stats that file, and parses it only after a change. */
     const answerOf = () => {
       let job = null;
       try { job = create.readJob(pane.name); } catch { job = null; }

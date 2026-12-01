@@ -43,7 +43,7 @@ function inside(dir, p, platform) {
 
 /** How a left-out file is named on the card: under the home folder as `~/...`, else its full path. */
 function shownAs(real, home) {
-  const rel = path.relative(home, real);
+  const rel = path.relative(realOf(home) || home, real);
   return rel && !climbs(rel) ? '~/' + rel.split(path.sep).join('/') : real;
 }
 
@@ -53,9 +53,10 @@ function shownAs(real, home) {
  * @param {string} dir the agent's folder (absolute).
  * @param {{home?: string, platform?: string, maxFiles?: number}} [opts] the home folder `~/` means, the platform (tests),
  *   and how many files to read at most (startimports.MAX_FILES; a scan cut short keeps what it found).
- * @returns {{ok: true, outside: Array<{file: string, as: string, from: string}>, more: number, watched: string[]}
- *   | {ok: false, because: string}} `file` is the left-out file's real path, `as` how the card names it, `from` the
- *   instruction file (relative to the folder) that imports it. `watched` is every path the answer depends on.
+ * @returns {{ok: true, outside: Array<{file: string, as: string, from: string}>, more: number, watched: string[],
+ *   cut: boolean} | {ok: false, because: string}} `file` is the left-out file's real path, `as` how the card names it,
+ *   `from` the instruction file (relative to the folder) that imports it. `watched` is every path the answer depends on.
+ *   `cut` is true when the scan stopped at the file cap.
  */
 function outsideImports(dir, opts) {
   const o = opts || {};
@@ -87,7 +88,9 @@ function outsideImports(dir, opts) {
       if (depth + 1 >= si.MAX_DEPTH) continue;
       // Named by the path the person sees in the folder (a linked root by its own name, not its target's).
       const from = path.relative(root, depth === 0 ? f : real).split(path.sep).join('/');
-      for (const t of si.importsIn(text, f, home)) {
+      // From the folder the file REALLY is in, as Claude Code resolves it; startimports also tries the folder as given,
+      // which is right for its deny list and would report a false outside here.
+      for (const t of si.importsIn(text, real, home)) {
         watched.add(t);
         if (!si.isText(t) || !isFile(t)) continue;   // a non-text file is skipped wherever it is; nothing names nothing
         const tr = realOf(t);
@@ -144,7 +147,8 @@ function outsideImportsCached(dir, opts) {
  * Measured on a Mac (12-01, 2.1.333, headless, tools off, a throwaway HOME): with a Yes recorded the import loads, with
  * a No it is left out. The Windows runtime is the same Claude Code; its own run is Homer's (on the card).
  * ⚠️ For a folder inside a git checkout the answer cannot be read (trust.importsAnswerOf answers null there, since
- * Claude Code keeps it under the checkout's root), so a headless agent's card shows the line even after a Yes.
+ * Claude Code keeps it under the checkout's root): a headless agent's card then shows the line even after a Yes, and a
+ * terminal agent's never shows it, even after a No.
  *
  * @param {string} dir the agent's folder.
  * @param {{headless: boolean, answerOf: () => (boolean|null), home?: string, platform?: string}} o `answerOf` returns

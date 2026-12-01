@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card
+// Browser-check-functions: importsLeftOutLine pillSay taskLine stateReason card
 
 /**
  * kosmos#8142: a Claude agent whose instruction file imports a file from outside its folder, which Claude Code leaves out

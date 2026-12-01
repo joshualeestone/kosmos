@@ -144,6 +144,16 @@ test('a root CLAUDE.md that is a link elsewhere is read, its imports from where 
     'the linked file is named by its name in the folder; its outside import is left out, its import back inside is not');
 });
 
+test('a file reached through a linked folder inside resolves its imports from where it really is, as Claude Code does', () => {
+  const s = scene();
+  write(path.join(s.agent, 'a', 'b', 'f.md'), '@../../x.md\n');
+  write(path.join(s.agent, 'x.md'), 'inside\n');
+  write(path.join(s.parent, 'x.md'), 'outside\n');
+  fs.symlinkSync(path.join(s.agent, 'a', 'b'), path.join(s.agent, 'link'));
+  write(path.join(s.agent, 'CLAUDE.md'), '@link/f.md\n');
+  assert.deepEqual(found(s.agent), [], 'from a/b, ../../x.md is the inside x.md, not the one beside the folder');
+});
+
 test('a name inside the folder that starts with two dots is inside', () => {
   const s = scene();
   write(path.join(s.agent, '..data.md'), 'x\n');
@@ -237,6 +247,11 @@ test('trust.importsAnswerOf reads the account\'s Yes, No and none for the folder
   assert.equal(at({ hasClaudeMdExternalIncludesApproved: true, hasClaudeMdExternalIncludesWarningShown: true }), true);
   assert.equal(at({ hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true }), false);
   assert.equal(at({ hasClaudeMdExternalIncludesWarningShown: true }), false, 'shown without a Yes is a No');
+  // The parsed answer is kept until the account file changes, and a change is seen.
+  fs.writeFileSync(cfg, JSON.stringify({ projects: { [key]: { hasClaudeMdExternalIncludesApproved: true, hasClaudeMdExternalIncludesWarningShown: true } } }));
+  assert.equal(trust.importsAnswerOf(s.agent, { agentDefaultAccount: true }), true);
+  fs.writeFileSync(cfg, JSON.stringify({ projects: { [key]: { hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true, pad: 'xxxxxxxxxx' } } }));
+  assert.equal(trust.importsAnswerOf(s.agent, { agentDefaultAccount: true }), false, 'a changed file is read again');
   fs.writeFileSync(cfg, JSON.stringify({ projects: {} }));
 });
 

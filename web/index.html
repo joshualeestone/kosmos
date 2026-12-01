@@ -24972,8 +24972,9 @@ function needsTrustSay(a) {
 }
 /* kosmos#8142: part of its instructions is an import from outside its folder, which Claude Code leaves out without a word
    when nobody is asked (engine/status.js importsLeftOutOf). Idle or working only. It stays true for as long as the file
-   stays outside, so it is said only when nothing else is: pillSay and taskLine reach it after every stateReason sentence
-   and the rules-behind note. Names each instruction file that holds such an import. */
+   stays outside, so it is said only when nothing else is: pillSay (the pill's hover and hidden text) reaches it after
+   every stateReason sentence and the rules-behind note, and taskLine (the agent's own page) after every stateReason
+   sentence. Names each instruction file that holds such an import. */
 function importsLeftOutLine(a) {
   if (!a || (a.state !== 'idle' && a.state !== 'working') || !a.importsLeftOut || !Array.isArray(a.importsLeftOut.files)) return '';
   const files = a.importsLeftOut.files.filter((f) => f && typeof f.as === 'string' && f.as && typeof f.from === 'string' && f.from);

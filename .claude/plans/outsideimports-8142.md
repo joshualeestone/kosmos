@@ -22,8 +22,9 @@ Detect and tell; Kosmos never allows imports for the person (#6063).
 - trust.importsAnswerOf: read-only Yes/No/none for the folder on the agent's account.
 - status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (measured on a Mac; Windows pending, see below).
   Mac (terminal): only after a No (#8039 shows the question itself).
-- web/index.html importsLeftOutLine: one sentence on the pill hover, hidden text and the agent page (#6716), reached
-  only after every stateReason sentence and the rules-behind note, since it stays true while the file stays outside.
+- web/index.html importsLeftOutLine: one sentence on the pill hover, hidden text and the agent page (#6716). The pill
+  reaches it after every stateReason sentence and the rules-behind note; the agent page after every stateReason
+  sentence. It stays true while the file stays outside, so it never outranks anything.
   Says what is certain ("not loaded with its instructions"; with tools on the agent can still open the file itself)
   and the whole fix (copy it in and point the import at the copy).
 
@@ -38,8 +39,11 @@ That a recorded Yes makes a headless WINDOWS agent load the import. Measured on 
 tools off, throwaway HOME): Yes loads it, No leaves it out. Windows runs the same Claude Code, but its own run is
 Homer's (no answer, Yes, No; tools off), asked by Splinter. If Yes does not load there, drop the Yes arm for Windows.
 
-Also unmeasured: a root CLAUDE.md that is a link elsewhere was measured to load with its imports resolved from its real
-folder (outside ones left out), on a Mac only.
+Mac only: a root CLAUDE.md that is a link elsewhere was measured to load with its imports resolved from its real
+folder (outside ones left out).
+
+Not measured, so not scanned: `.claude/rules/*.md` and any other instruction file newer Claude Code may load from the
+folder. Only the three measured roots are read; an outside import made from another such file is not reported.
 
 ## Tests
 engine/outsideimports-8142.test.js, web.importsleftout-8142.test.js, docs/browser-checks/render-importsleftout-8142.js.
