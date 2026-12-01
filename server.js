@@ -13367,6 +13367,30 @@ const server = http.createServer(async (req, res) => {
       .catch(() => sendJson(res, 400, { error: 'we could not keep that record' }));
     return;
   }
+  /* #9634: the iPhone chat's diagnostic, sent with one tap from its "went blank" banner (engine/chatdiags.js). As the
+     shift routes above: POST comes from the person's phone, so an agent's token is refused there; GET is for an agent on
+     this Mac reading the reports (#7420). The phone shows its check mark only on this route's { ok: true }. */
+  if (pathname === '/api/phone/chat-diags' && (req.method === 'GET' || req.method === 'HEAD')) {
+    const r = require('./engine/chatdiags').read();
+    sendJson(res, 200, { reports: r.reports, ok: r.ok });
+    return;
+  }
+  if (pathname === '/api/phone/chat-diag' && req.method === 'POST') {
+    if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
+    readBody(req, 32768)   // a report is at most 16000 characters (chatdiags.MAX_TEXT) plus a few short fields
+      .then((buf) => {
+        let body;
+        try { body = JSON.parse(buf.toString('utf8') || '{}'); }
+        catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+        if (presentedAgentToken(req, body && typeof body === 'object' ? body : {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
+        const r = require('./engine/chatdiags').add(body);
+        if (r.refused) { sendJson(res, 400, { error: r.refused }); return; }
+        if (!r.ok) { sendJson(res, 500, { error: 'we could not keep that report' }); return; }
+        sendJson(res, 200, { ok: true });
+      })
+      .catch(() => sendJson(res, 400, { error: 'we could not keep that report' }));
+    return;
+  }
   /* #7420: how often the iPhone chat goes blank, per build (engine/chatopens.js). As the shift routes above: POST comes
      from the person's phone, GET is for an agent on this Mac. */
   if (pathname === '/api/phone/chat-opens' && (req.method === 'GET' || req.method === 'HEAD')) {
