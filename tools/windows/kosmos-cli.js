@@ -715,9 +715,9 @@ async function verbMsg(ctx, args) {
   const body = { to, text, from_pane: '' };
   if (inReplyTo) body.in_reply_to = inReplyTo;   // #7886 item 3
   if (noReply) body.reply_expected = false;   // #7893
-  if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was sent: that message is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
-  const sid = msgSendId(ctx, to, text, inReplyTo, noReply);   // kosmos#9637
+  const sid = msgSendId(ctx, to, text, inReplyTo, noReply);   // kosmos#9637; before the size check, as install/kosmos (review 1)
   if (sid) body.send_id = sid.id;
+  if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was sent: that message is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
   let r = await ctx.call('POST', '/api/msg', body);
   // #4580: a timeout or a cut reply may come AFTER the board delivered; the board keeps one copy of the same
   // send inside five minutes, so asking once more is safe and turns "maybe" into its real receipt.

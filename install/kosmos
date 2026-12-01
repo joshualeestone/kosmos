@@ -3153,7 +3153,9 @@ cmd_msg() {
   [ "$no_reply" -eq 1 ] && _data="${_data%\}},\"reply_expected\":false}"   # #7893
   # kosmos#9637: this message's send id (the same one if it is being sent again), so the board keeps one copy of it.
   local _sid="" _sid_file="" _sid_line
-  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-}${_bt:+board}")"
+  # kosmos#9637 review 1: with no agent token the board names the sender by its pane, so the pane is in the key too:
+  # two agents on the board token sending the same words to the same name keep two ids, not one.
+  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-pane ${TMUX_PANE:-}${_bt:+ board}}")"
   case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
   [ -n "$_sid" ] && _data="${_data%\}},\"send_id\":\"$_sid\"}"
   # #2909: refuse a body over the board's read limit with the real reason, and send it to curl on

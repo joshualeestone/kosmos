@@ -42,3 +42,14 @@ one. The found sentence starts "Send id X is message mN." Both CLIs accept the i
 the command. Mutants red: drop the asker check, take the oldest row, drop the prefix, bash length 31.
 Weakest premise: "still being sent" covers a send the board has not finished appending; a send id checked in that
 window reads as not arrived, and the agent's resend is then deduplicated by the board, so it costs nothing.
+
+## Review round 1 (opus, 2026-12-01 14:57): no blocker, three should-fix and a nit, all fixed
+1. A repeat of a kept copy (agent out of usage) after it was TYPED went as a second copy: the id fold skipped held rows,
+   and the kept-copy folds only see the queue or five minutes. Now a held row with a held-delivered row answers with
+   that delivery at any age; one never typed still goes as new. Test + mutant red.
+2. The outbox drain dropped send_id, so a message kept on a wrongWorld answer lost its id. deliverMsg now passes it
+   (sendIdOk drops a malformed one). Pinned by a source test (this board runs dry, so a drain cannot place a msg).
+3. Mac: with no agent token, every pane hashed to the same pending file, so two agents sending the same words shared
+   one id and the second's answer deleted the first's. The key now carries the pane. Test + mutant red.
+4. nit: Windows added send_id after the size check; moved before it, as the Mac.
+Weakest premise: fix 2 is pinned by source, not run; the fold it feeds is run by engine/messages.test.js.
