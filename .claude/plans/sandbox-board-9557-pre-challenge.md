@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sandbox-board-9557
-diff_hash: 8fd7a51fee5e673755f513ca145a6c72760538633aadebe8f589100ad0db75ae
+diff_hash: 02c477dd7347d7e009b31d98a207c033dde28e17e5dbdc03b18210b2cf827024
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
 timestamp: 2026-12-01T16:03:47Z
@@ -49,3 +49,5 @@ converged: true
 No new BLOCKER, WARNING or CONVENTION. NITs: comment and plan wording (fixed); AGENT_WORKFORCE_DATA=%LOCALAPPDATA% (left, on record).
 
 **Amended after review (12-01, Mac CI):** the round-trip control respelled AGENT_WORKFORCE_DATA (upper case plus a trailing backslash) on every platform. On a Mac that spelling names another folder, so the control failed there (Baron Draxum, three TMPDIR forms, 7 of 8 passing). The respelling is now Windows-only, and off Windows the round trip runs with the folder's own spelling. This is a test-only change. On Windows the arm still passes and still goes red when win32job.lineRunsBoot's case folding is removed (checked). diff_hash recomputed.
+
+**Amended again (12-01, Baron's reading):** the cause was not the spelling. win32board.install writes the task line with the platform's own path.join, while sandboxAnchoredPath uses path.win32.join, so off Windows the two never match (and the arm's mkdirSync made a folder named with backslashes). The round trip is now Windows-only (`skip` off win32, with the reason), and its first body is restored (upper case plus a trailing backslash, unconditional). This is a test-only change. On Windows it runs and passes (8/8, 0 skipped). tools/windows-tests.js selects the file for the Windows CI job (checked with its own selectFiles). diff_hash recomputed.
