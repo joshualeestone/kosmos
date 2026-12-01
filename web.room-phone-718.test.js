@@ -115,7 +115,7 @@ test('on a touchscreen only a tap (or focus) opens the room reaction bar, never 
   const comp = html.match(/\n\.pjmid \.composer \{ position: sticky; bottom: 0; z-index: (\d+);/);
   assert.ok(lift && comp, 'the open-row lift and the sticky composer rule are both found');
   assert.ok(Number(lift[1]) >= 1 && Number(lift[1]) < Number(comp[1]), 'the open row is above its neighbours (z auto) but under the sticky composer: ' + lift[1] + ' vs ' + comp[1]);
-  assert.match(t, /\.pjmid #pj-post-mirror \.pj-mirror-in \{ font-size: 16px; \}/, 'the composer\'s @mention mirror matches the composer (16px through the project page\'s one field rule)');
+  assert.match(t, /\.pjmid #pj-post-mirror \.pj-mirror-in \{ font-size: max\(16px, 1rem\); \}/, 'the composer\'s @mention mirror matches the composer (16px through the project page\'s one field rule)');
   assert.match(t, /#pj-room \.msg\.rxn-below \.rxn-quick \{ bottom: auto; top: calc\(100% \+ 4px\); \}/, 'and below it where the thread top would cut it');
   assert.match(html, /document\.addEventListener\('pointerdown', \(e\) => \{\n  if \(!RXN_SHOW_POST\) return;[^\n]*\n  const room = document\.getElementById\('pj-room'\);/, 'outside taps close on pointerdown (iOS sends no click to a document listener for plain content)');
   assert.match(t, /#pj-room \.msg:not\(\.you\) \.rxn-quick \{ right: auto; left: 0; \}/, 'an agent bar starts at its bubble, not past the thread edge');
@@ -170,7 +170,7 @@ test('every field on the project page and its Tasks and members dialogs is 16px 
   // the rule stays inside the touch query, so a mouse layout is unchanged.
   const t = blocks('hover: none');
   const field = 'input:not\\(\\[type=checkbox\\]\\):not\\(\\[type=radio\\]\\), select, textarea';
-  const rule = new RegExp(':is\\(#pj-list-view, #pj-one-view, #pj-task-view, #pj-docs-view, #pj-settings-view, #pj-add-view\\) :is\\(' + field + '\\),\\n  #nt-modal :is\\(' + field + '\\), #am-modal :is\\(' + field + '\\) \\{ font-size: 16px; \\}');
+  const rule = new RegExp(':is\\(#pj-list-view, #pj-one-view, #pj-task-view, #pj-docs-view, #pj-settings-view, #pj-add-view\\) :is\\(' + field + '\\),\\n  #nt-modal :is\\(' + field + '\\), #am-modal :is\\(' + field + '\\) \\{ font-size: max\\(16px, 1rem\\); \\}');
   assert.match(t, rule, 'the project page\'s own views (not all of #panel-projects: the one-screen layout puts Settings and Tasks inside it)');
   assert.doesNotMatch(outsideMedia('hover: none'), /#pj-add-view\) :is\(input:not/, 'never outside the touch query');
   // One rule, scoped: no unscoped class that reaches other screens (Settings uses .tk-inp).

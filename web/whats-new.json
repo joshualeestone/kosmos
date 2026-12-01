@@ -1,15 +1,25 @@
 {
-  "version": "0.8.39",
+  "version": "0.8.40",
   "highlights": [
     {
-      "icon": "shield",
-      "title": "Confirm it is you without signing out",
-      "line": "Using Kosmos on another of your computers, most actions that ask for your second step now take the code right there."
+      "icon": "spark",
+      "title": "No long-job box over your page",
+      "line": "The box about a long job no longer covers what you are reading: Settings, Computer says it in one quiet line."
     },
     {
-      "icon": "shield",
-      "title": "Sign in again shows the link",
-      "line": "While a Claude sign-in from Settings waits, Kosmos shows its link, with a button to copy it, in case no browser opened."
+      "icon": "list",
+      "title": "A narrow window keeps the conversation",
+      "line": "In a narrow window, an agent's panel becomes a thin rail of icons beside the conversation, with a chevron to open it."
+    },
+    {
+      "icon": "spark",
+      "title": "Click to zoom a file preview",
+      "line": "Click a picture, or a PDF page where Kosmos draws one, in a file preview to zoom in, then drag to look around."
+    },
+    {
+      "icon": "chat",
+      "title": "The newest message stays whole",
+      "line": "When an agent starts working right after a message arrives, its working row no longer covers the end of it."
     }
   ]
 }

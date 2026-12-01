@@ -48,7 +48,7 @@ function chk(ok, label, extra) {
 const NAVY = 'rgb(23, 35, 61)';
 // The Settings page's sections on this board, in order, by their words (never read back from the page: a list read
 // with the code's own method would agree with the code even when both are wrong).
-const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Automation', 'Token Usage', 'Updates', 'Kosmos+', 'Advanced'];
+const SECTIONS = ['Your Profile', 'AI Models', 'Connections', 'Global Skills', 'AI Policies', 'Computer', 'Automation', 'Token Usage', 'Text Size', 'Updates', 'Kosmos+', 'Advanced'];
 const TWO = { ok: true, domain: 'kosmosplus.example', computers: [
   { name: 'studio-laptop', address: 'studio-laptop.kosmosplus.example', this: true, online: true },
   { name: 'desk-mini', address: 'desk-mini.kosmosplus.example', this: false, online: true },

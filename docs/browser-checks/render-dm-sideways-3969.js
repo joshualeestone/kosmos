@@ -154,7 +154,7 @@ function measure() {
         const t = `[${eng} 800x400 mouse]`;
         const { ctx, page, errs } = await open(browser, eng, 800, 400, 'light', false);
         const m = await page.evaluate(measure);
-        chk(m.back && m.search && m.avatar, `${t} a short wide window with a mouse does not get the sideways rules`, JSON.stringify({ back: m.back, search: m.search, avatar: m.avatar }));
+        chk(!m.back && await page.isVisible('#d-rail-back') && m.search && m.avatar, `${t} a short wide window with a mouse does not get the sideways rules (its All agents link is the icon rail's, #9499)`, JSON.stringify({ back: m.back, search: m.search, avatar: m.avatar }));
         chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
         await ctx.close();
       }
