@@ -72,7 +72,7 @@ if (require.main === module) require('./engine/slowspawn').install(require('node
 /* #7978: what each agent's processes hold, sampled off the board's thread on a timer of its own. See engine/machinecost.js. */
 if (require.main === module) setImmediate(() => { try { require('./engine/machinecost').start(); } catch (e) { console.error('machinecost: not started: ' + (e && e.message)); } });
 /* #7693: the whole of any stall over two seconds, which is what slowspawn cannot see. See engine/loopheld.js. */
-if (require.main === module) require('./engine/loopheld').watch({ blockedMs: require('./engine/slowspawn').blockedMs });
+if (require.main === module) require('./engine/loopheld').watch({ blockedMs: require('./engine/slowspawn').blockedMs, callers: require('./engine/slowspawn').drainCallers });   // kosmos#9486: a stall names who held it
 /* #5450: who started this board (install/kosmos board-run and start), taken out of the environment before anything
    can start a process that would inherit it (the log stamp above starts none; #4199 keeps it right after the bootstrap); engine/restartnote.js atStart reads these values. (engine/worldenv.js
    froze a copy of the environment above; its only reader takes paths from it and starts nothing.) */

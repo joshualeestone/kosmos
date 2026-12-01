@@ -259,5 +259,6 @@ test('a real blocked thread is seen by the real timer, and slowspawn counts its 
 
 test('server.js starts it only when the file is the board, beside slowspawn', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.ok(src.includes("if (require.main === module) require('./engine/loopheld').watch({ blockedMs: require('./engine/slowspawn').blockedMs });"));
+  // kosmos#9486: and hands it slowspawn's caller tally, so a stall names who held it.
+  assert.ok(src.includes("if (require.main === module) require('./engine/loopheld').watch({ blockedMs: require('./engine/slowspawn').blockedMs, callers: require('./engine/slowspawn').drainCallers });"));
 });
