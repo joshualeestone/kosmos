@@ -46,5 +46,20 @@ useWeb): it becomes `model.startSignUp` after her branch newtokosmos-9615 merges
 - A live run against a throwaway coordinator (never production): not done.
 
 ## Weakest premise
-That the app's existing second-step setup takes a sign-up's enrol token exactly as a sign-in's: the coordinator says
-it is "the same enrol-only token /v1/signin/verify uses" (docs/coordinator-api.md); not run end to end yet.
+Settled by reading (Angel's review, m8092, against kosmos-relay main; not run): signup_verify and signin_verify both
+call second::open_enrolment, so the enrol-only token is the same kind and the .setup screens take it unchanged. Its
+three outcomes (open_challenge, open_enrolment, issue_session) all route through SignIn.next. Still to run end to end
+on a throwaway coordinator.
+
+## When Angel's line is swapped (her must-do, m8092)
+- Her `newHere` link is shown only `if useWebNote != nil` (her f25ee32) and carries the note "It opens the Kosmos+
+  sign-in page here in the app. Choose Create one there." With the action model.startSignUp both are wrong: drop the
+  useWebNote gate (native sign-up opens no page) and drop or replace the note. Keep it off Sign in again (fixedEmail).
+- Her TextSetupUITests test asserts that note and the web view after the tap: change it in the same commit.
+
+## For the PR
+- `land` now carries sign-in's own landing too, so sign-in is touched: the logic runners cover the mapping, the native
+  screens only a UI check on CI. Say so, and run SignInUITests' sample screens there (Angel, m8092).
+- The terms version is pinned in the app: when the pages change, every app sign-up says to update Kosmos until an App
+  Store update ships, and the comparison with signin.rs runs only beside kosmos-relay (not on CI). Accepted for slice
+  1; a card to read the current version from Kosmos+ instead was asked of Splinter (Angel's note 1).
