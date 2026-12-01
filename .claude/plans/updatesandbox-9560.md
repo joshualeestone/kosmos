@@ -5,6 +5,7 @@ Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 1
 ## Finished looks like
 - `engine/update.js` `installIsThisBoards()`: on Mac and Linux, the install the update would run setup.sh against (`installedHomeAsInstalled()`, passed to the installer as `$9`) must have a board.pid naming this process. Otherwise the press is refused (`selfInstallRefusal` returns `OTHER_BOARD_NO_UPDATE`, which `beginInstall` throws before the spawn) and the automatic path does not start (`autoInstallWouldStart`).
 - A person's own board updating itself passes by design: its install's board.pid names it.
+- Shipped shape on the card (settled at review round 5; rounds 1 and 2 below are superseded): for another board's install, or one with no board.pid, there is no [Update] button and no Linux command. `manualOffer` returns `{ version, held: <sentence> }`, the card says "Version X is out." plus the sentence beside Check for Update, and the toast shows a no-action chip. The automatic path writes one board-log line per board life when this alone holds it back. iOS: #9577.
 
 ## Decided
 - The same direct question as #9559 (would this act change something that is not this process's own?), through #9559's shared `boardPidIn`, not a copy.
@@ -55,3 +56,7 @@ The same as #9559's: every way a person's installed board is started writes its 
 - The no-board.pid sentence names no remedy. Two remedies were tried and both were false somewhere: "Restarting Kosmos records it" (kosmos start returns early when a healthy board answers, so it writes nothing), and "Quitting and opening it again" (kosmos stop finds the board only through board.pid, install/kosmos running_pid, so it may not stop a board with none). The sentence now says only what is known: no board is recorded as running the install, so this board leaves it alone. Weakest premise: a person's own board in that state has no in-app way back; how it lost its board.pid is the real bug, and this card does not cause it.
 - Kept, deliberately: Linux does not show the terminal command for the no-board.pid case. On the card's own scenario (a sandbox board while the person's board is stopped, so no board.pid) that command, shown on the sandbox's card, would update the person's install.
 - manualOffer reads the owner once and picks the sentence from that answer (ownerRefusal), so a board.pid changing between two reads cannot give a held offer with no sentence.
+
+## Review round 8 (last, by the 8-round usage rule; no BLOCKER open)
+- Fixed: installOffer's docblock names the owner gate; the no-board.pid sentence says "this board" so "it" is not ambiguous; the shipped card shape is stated under Finished looks like.
+- Not acted on, recorded: a person's own running board that loses its board.pid has no in-app update (the weakest premise above). No concrete trigger was found; how a live board loses board.pid would be its own bug, and no card is filed for it on speculation.
