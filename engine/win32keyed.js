@@ -251,9 +251,11 @@ function parseTurn(runner, stdout) {
         if (typeof ev.result === 'string') response = ev.result;
         if (ev.is_error === true) {
           error = typeof ev.result === 'string' && ev.result ? ev.result : 'the Grok turn reported an error';
-          const kind = typeof ev.result === 'string' ? heldKindOf('grok', ev.result) : null;
-          held = kind;
-          because = kind ? heldSentence(ev.result) : null;
+          /* Review 2 (11-30): NOT a hold. In this (unmeasured) shape `result` can be the model's own final text, so "gh is
+             not signed in" or "rate limited" written by the model would hold the agent and re-run real model turns on the
+             timer. Only the CLI's own `{type:'error'}` (measured: grok exits 1 with it, signed out) holds, below. */
+          held = null;
+          because = null;
         }
       }
       if (ev.type === 'error') {

@@ -202,10 +202,18 @@ test('#5948 a key echoed in a vendor sentence never reaches the card', () => {
   assert.match(r, /^API key not valid: \[redacted\]/);
 });
 
-test('#5948 grok: a sign-in failure in the claude-shaped result line is held too', () => {
-  const r = keyed.parseTurn('grok', JSON.stringify({ type: 'result', is_error: true, result: 'Not signed in. Run grok login.' }) + '\n');
-  assert.equal(r.signedOut, true);
-  assert.match(r.because, /^Not signed in/);
+/* Review 2 (11-30): in the claude-shaped result line `result` can be the MODEL's own final text, so its words never hold
+   the agent (a hold re-runs real model turns on the timer). Only the CLI's own {type:'error'} does (measured). */
+test('#5948 grok: the claude-shaped result line is never a hold, whatever its text says (it can be the model\'s words)', () => {
+  for (const text of ['Not signed in. Run grok login.', 'gh is not signed in, so I could not open the PR', 'The API is rate limited right now.']) {
+    const r = keyed.parseTurn('grok', JSON.stringify({ type: 'result', is_error: true, result: text }) + '\n');
+    assert.equal(r.signedOut, undefined, 'held as signed out on: ' + text);
+    assert.equal(r.quota, undefined, 'held as out of usage on: ' + text);
+    assert.equal(r.error, text, 'it still carries its error (parseTurn names it; runKeyedTurn decides ok from the exit): ' + text);
+  }
+  // Control: the CLI's own error object (the measured shape) still holds.
+  const cli = keyed.parseTurn('grok', JSON.stringify({ type: 'error', message: 'Not signed in. Run grok login.' }) + '\n');
+  assert.equal(cli.signedOut, true);
 });
 
 test('#5948 gemini: a tool\'s lower-case "unauthenticated" is not the account signed out; Google\'s UNAUTHENTICATED is', () => {
