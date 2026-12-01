@@ -52,3 +52,9 @@ A single-quoted string continued onto the next line with a trailing backslash, h
 - Arms added: regex quote, apostrophe in a block comment, multi-line template, bracket in a trailing comment. Mutants red: no broken flag, final check ignores broken, line comment not skipped.
 - Mutating the backslash-escape skip is safe by design: a mis-read escape leaves a quote open, which falls back to the old rule.
 - Re-measured over all 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main (trailing-comment false positives); `engine` stays rc 0.
+
+## Review round 4
+- A `//` right after a backslash, the end of a regex such as `/^a:\/\//`, marks the count untrustworthy, so that declaration falls back to the old rule. Before, it was read as a comment and could hide an IIFE's root that main catches.
+- Arm added: the first line's own `; // note`, inside open brackets, is not the end. That covers the first-line depth gate, which had no arm. Both mutants red.
+- Comments state the rule without review-round labels. Brackets inside a block comment are counted, which leads to a fallback; the comment now says so.
+- Re-measured over 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main; `engine` stays rc 0.

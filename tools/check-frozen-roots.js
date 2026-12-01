@@ -68,8 +68,10 @@ const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*funct
    to st.depth, skipping quoted strings (', ", `, with backslash escapes) and a `//` comment, so an ANSI escape
    such as '\x1b[38;5;244m' does not hold the declaration open. A quote still open at the line's end sets
    st.broken: a template literal that continues onto the next line, or a quote that was something else (a regex
-   literal such as /['"]/, an apostrophe in a block comment). The count is then untrustworthy, and
-   declarations() falls back to the old rule for that declaration. */
+   literal such as /['"]/, an apostrophe in a block comment), and so does a `//` right after a backslash (a regex
+   ending in an escaped slash). The count is then untrustworthy, and declarations() falls back to the old rule for
+   that declaration. Brackets inside a block comment are counted: a stray one leaves the depth above 0 to the cap,
+   and that also falls back to the old rule. */
 function scanLine(line, st) {
   let quote = null;
   for (let k = 0; k < line.length; k += 1) {
@@ -80,7 +82,10 @@ function scanLine(line, st) {
       continue;
     }
     if (ch === '\'' || ch === '"' || ch === '`') quote = ch;
-    else if (ch === '/' && line[k + 1] === '/') break;
+    else if (ch === '/' && line[k + 1] === '/') {
+      if (line[k - 1] === '\\') st.broken = true;   // `\//`: the end of a regex such as /^a:\/\//, not a comment
+      break;
+    }
     else if (ch === '(' || ch === '[' || ch === '{') st.depth += 1;
     else if (ch === ')' || ch === ']' || ch === '}') st.depth -= 1;
   }
@@ -133,10 +138,9 @@ function declarations(src) {
        comment. Keyed on `;` at the very end of the line, the reader ran past
        `const FOLDER_MEMO = { ... };   // note` into the next function and
        flagged a plain literal. The comment is cut off the initializer too. */
-    /* Review 2: and only where the brackets the initializer opened have closed, so an inner `;` of a function
-       body (`(function () { const b = x;  // note`) is not the end.
-       Review 3: where that count cannot be trusted (a quote left open at a line's end, st.broken), or no end is
-       found within the cap, the old rule decides that declaration instead. */
+    /* It ends only where the brackets the initializer opened have closed, so an inner `;` of a function body
+       (`(function () { const b = x;  // note`) is not the end. Where that count cannot be trusted (st.broken),
+       or no end is found within the cap, the old rule decides that declaration instead. */
     const st = { depth: 0, broken: false };
     let piece = init;   // the text appended last: the first line's initializer, then each whole next line
     scanLine(piece, st);

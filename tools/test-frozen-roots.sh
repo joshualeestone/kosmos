@@ -163,66 +163,81 @@ const LABEL = 'a;b' + os.homedir();"
 if [ "$(run semicolon_in_string)" = "1" ]; then ok "a ; inside a string does not end the statement early (#9592)"
 else bad "a ; inside a string ended the statement and hid the root after it (#9592)"; fi
 
-# A `//` inside a string before the real end does not end the statement either (review 1: the
-# leftmost-match version stopped at the string's `;` here and missed the root after it).
+# A `//` inside a string before the real end does not end the statement either: a leftmost match would stop
+# at the string's `;` here and miss the root after it.
 fixture slashes_in_string "const os = require('os');
 const HOME = 'x; //' + os.homedir();
 const URL_HOME = 'http://x; //y' + os.homedir();"
 run slashes_in_string >/dev/null
-if grep -q 'const HOME ' "$T/out" && grep -q 'const URL_HOME ' "$T/out"; then ok "a ; and // inside a string do not hide the root after them (#9592 review 1)"
-else bad "a string holding ; // ended the statement early and hid a root (#9592 review 1)"; fi
+if grep -q 'const HOME ' "$T/out" && grep -q 'const URL_HOME ' "$T/out"; then ok "a ; and // inside a string do not hide the root after them (#9592)"
+else bad "a string holding ; // ended the statement early and hid a root (#9592)"; fi
 # A block comment opened after the `;` and closed on a later line is a comment, not more initializer.
 fixture block_comment_after "const os = require('os');
 const V = { a: 1 };  /* a note that
    goes on */
 function r() { return os.homedir(); }"
-if [ "$(run block_comment_after)" = "0" ]; then ok "a block comment opened after the ; is not read as initializer (#9592 review 1)"
-else bad "a multi-line block comment after the ; let the reader run on into the next function (#9592 review 1)"; fi
+if [ "$(run block_comment_after)" = "0" ]; then ok "a block comment opened after the ; is not read as initializer (#9592)"
+else bad "a multi-line block comment after the ; let the reader run on into the next function (#9592)"; fi
 
-# Review 2: an inner `;` of a function body inside the initializer is not the declaration's end.
+# an inner `;` of a function body inside the initializer is not the declaration's end.
 fixture iife_inner_comment "const os = require('os');
 const ROOT = (function () {
   const base = process.env.X;  // seam
   return base || os.homedir();
 })();"
-if [ "$(run iife_inner_comment)" = "1" ]; then ok "an eager IIFE whose inner line ends in ; // note is still flagged (#9592 review 2)"
-else bad "an inner ; with a comment ended the declaration inside its function body and hid the root (#9592 review 2)"; fi
-# Review 2: code after a block comment that closes on the line is not a trailing comment.
+if [ "$(run iife_inner_comment)" = "1" ]; then ok "an eager IIFE whose inner line ends in ; // note is still flagged (#9592)"
+else bad "an inner ; with a comment ended the declaration inside its function body and hid the root (#9592)"; fi
+# code after a block comment that closes on the line is not a trailing comment.
 fixture code_after_block "const os = require('os');
 const A = 'x'; /* c */ + os.homedir()"
-if [ "$(run code_after_block)" = "1" ]; then ok "code after a closed block comment is still read (#9592 review 2)"
-else bad "a closed block comment followed by code was read as the statement's end (#9592 review 2)"; fi
-# Review 2: a bracket inside a string (an ANSI escape) does not hold the declaration open into the next lines.
+if [ "$(run code_after_block)" = "1" ]; then ok "code after a closed block comment is still read (#9592)"
+else bad "a closed block comment followed by code was read as the statement's end (#9592)"; fi
+# a bracket inside a string (an ANSI escape) does not hold the declaration open into the next lines.
 fixture ansi_string "const os = require('os');
 const RULE = '\x1b[38;5;244m' + 'x';
 function r() { return os.homedir(); }"
-if [ "$(run ansi_string)" = "0" ]; then ok "a [ inside a string does not hold the declaration open (#9592 review 2)"
-else bad "an ANSI escape's [ kept the declaration open into the next function (#9592 review 2)"; fi
+if [ "$(run ansi_string)" = "0" ]; then ok "a [ inside a string does not hold the declaration open (#9592)"
+else bad "an ANSI escape's [ kept the declaration open into the next function (#9592)"; fi
 
-# Review 3: a quote inside a regex literal or a block comment makes the bracket count untrustworthy; the old
+# a quote inside a regex literal or a block comment makes the bracket count untrustworthy; the old
 # rule decides that declaration, so it never runs on into the next function.
 fixture regex_quote "const os = require('os');
 const QUOTES = /['\"]/g;
 function r() { return os.homedir(); }"
-if [ "$(run regex_quote)" = "0" ]; then ok "a regex holding a quote does not hold the declaration open (#9592 review 3)"
-else bad "a quote inside a regex kept the declaration open into the next function (#9592 review 3)"; fi
+if [ "$(run regex_quote)" = "0" ]; then ok "a regex holding a quote does not hold the declaration open (#9592)"
+else bad "a quote inside a regex kept the declaration open into the next function (#9592)"; fi
 fixture comment_apostrophe "const os = require('os');
 const OPTS = { a: 1, /* don't */ b: 2 };
 function r() { return os.homedir(); }"
-if [ "$(run comment_apostrophe)" = "0" ]; then ok "an apostrophe in a block comment does not hold the declaration open (#9592 review 3)"
-else bad "an apostrophe in a block comment kept the declaration open (#9592 review 3)"; fi
-# Review 3: a template literal that continues onto the next line is not ended by a ; // inside it.
+if [ "$(run comment_apostrophe)" = "0" ]; then ok "an apostrophe in a block comment does not hold the declaration open (#9592)"
+else bad "an apostrophe in a block comment kept the declaration open (#9592)"; fi
+# a template literal that continues onto the next line is not ended by a ; // inside it.
 fixture template_span "const os = require('os');
 const HELP = \`usage: run; // see docs
 home is \${os.homedir()}\`;"
-if [ "$(run template_span)" = "1" ]; then ok "a ; // inside a multi-line template does not end it (#9592 review 3)"
-else bad "a ; // inside a multi-line template ended the declaration and hid the root (#9592 review 3)"; fi
-# Review 3: a bracket inside a trailing line comment does not count.
+if [ "$(run template_span)" = "1" ]; then ok "a ; // inside a multi-line template does not end it (#9592)"
+else bad "a ; // inside a multi-line template ended the declaration and hid the root (#9592)"; fi
+# a bracket inside a trailing line comment does not count.
 fixture bracket_in_comment "const os = require('os');
 const V = { a: 1 };  // (see below
 function r() { return os.homedir(); }"
-if [ "$(run bracket_in_comment)" = "0" ]; then ok "a bracket inside a trailing comment does not count (#9592 review 3)"
-else bad "a bracket inside a trailing comment held the declaration open (#9592 review 3)"; fi
+if [ "$(run bracket_in_comment)" = "0" ]; then ok "a bracket inside a trailing comment does not count (#9592)"
+else bad "a bracket inside a trailing comment held the declaration open (#9592)"; fi
+
+# The first line's own `; // note` is not the end while its brackets are open.
+fixture first_line_open "const os = require('os');
+const ROOT = (function () { const b = process.env.X;  // seam
+  return b || os.homedir(); })();"
+if [ "$(run first_line_open)" = "1" ]; then ok "a ; // note on the first line, inside open brackets, is not the end (#9592)"
+else bad "the first line's inner ; ended the declaration inside its brackets and hid the root (#9592)"; fi
+# A regex ending in an escaped slash (\//) is not a comment: the count falls back to the old rule.
+fixture regex_escaped_slash "const os = require('os');
+const A = /^a:\\/\\//.test(process.env.X) || (function () {
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();"
+if [ "$(run regex_escaped_slash)" = "1" ]; then ok "a regex ending in an escaped slash does not hide the root after it (#9592)"
+else bad "the end of a regex /...\\//, read as a comment, hid a root main catches (#9592)"; fi
 
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
