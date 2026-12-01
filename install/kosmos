@@ -7190,6 +7190,7 @@ cmd_task() {
       say "  kosmos task list <project-id> --stale [<days>]               the same for one project"
       say "  kosmos task add  <project-id> \"<what the task is>\" [\"more detail\"]  add one (quote each part)"
       say "      --parent <task-number>                                   make it a subtask of that task"
+      say "      --pieces-stdin                                           make its pieces under it, one title per line on stdin"
       say "      --who <agent>                                            give it to that agent (--who me: to you)"
       say "      --add-member                                             with --who: put that agent on the project first, if it is not on it"
       say "      --done \"<check>\"                                         what finished means for it; up to 3, one --done each"
@@ -7779,7 +7780,7 @@ cmd_task() {
       # #3861: take `--parent <n>` out wherever it sits (validated above); everything else is
       # still the detail, folded as before.
       # #4887: and `--who <agent>` the same way.
-      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm="" pieces="" _piecing="" _pline _pn=0
+      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm="" pieces="" _piecing="" _pline _pn=0 _pold=""
       detail=""
       # #5152: each --done check, JSON-escaped as it is read (_task_check_json).
       for _arg in "$@"; do
@@ -7794,13 +7795,19 @@ cmd_task() {
         if [ "$_apast" = 0 ] && [ "$_arg" = "--done" ]; then _nextdone=1; continue; fi
         detail="${detail:+$detail }$_arg"
       done
-      # kosmos#9521: the pieces, one title per line on stdin; a blank line is no piece. Escaped as a --done check is.
+      # kosmos#9521: the pieces, one title per line on stdin; a blank line is no piece. Read as the card list is (a pipe nobody
+      # closes never hangs it). Escaped as a --done check is. At most 50, so a wrong file is refused here, not sent.
       if [ -n "$_piecing" ]; then
+        local _prc=0; _read_stdin_quiet "$KOSMOS_STDIN_CARDS_QUIET_S" strict || _prc=$?
+        [ "$_prc" -eq 0 ] || _stdin_refused "$_prc" "made" "list of pieces" "Run it again with the list from a file: kosmos task add <project-id> \"<what the task is>\" --pieces-stdin < pieces.txt"
         while IFS= read -r _pline || [ -n "$_pline" ]; do
           _pline="${_pline%$'\r'}"
-          [ -n "$(printf '%s' "$_pline" | tr -d '[:space:]\001-\037\177')" ] || continue
+          [ -n "$(printf '%s' "$_pline" | LC_ALL=C tr -d '[:space:]\001-\037\177')" ] || continue
+          [ "$_pn" -lt 50 ] || { say "That is more than 50 pieces; a task is made with up to 50 at once. Nothing was made."; exit 2; }
           pieces="${pieces:+$pieces,}\"$(_task_check_json "$_pline")\""; _pn=$((_pn + 1))
-        done
+        done <<KOSMOS_PIECES
+$KOSMOS_STDIN_TEXT
+KOSMOS_PIECES
         [ "$_pn" -gt 0 ] || { say "--pieces-stdin needs at least one piece, one per line, on standard input."; exit 2; }
       fi
       # Leading zeros off, so "007" is said back as task 7 (the Windows command does the same).
@@ -7843,8 +7850,8 @@ cmd_task() {
           # kosmos#9521: the pieces as the board made them; a board too old to know them made only the task, so say that.
           if [ -n "$_piecing" ]; then
             local _pl; _pl=$(printf '%s' "$body" | sed -n 's/.*"pieces":\[\([0-9,]*\)\].*/\1/p')
-            if [ -n "$_pl" ]; then say "With ${_pn} pieces under it: tasks $(printf '%s' "$_pl" | sed 's/,/, /g'). Nobody has them yet."
-            else say "This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ${project:-<project-id>} \"<piece>\" --parent ${_num:-<task-number>}"; fi
+            if [ -n "$_pl" ]; then say "With $(printf '%s' "$_pl" | tr ',' '\n' | grep -c .) pieces under it: tasks $(printf '%s' "$_pl" | sed 's/,/, /g').${_for:+ All for $_for.}"
+            else _pold=1; say "This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ${project:-<project-id>} \"<piece>\" --parent ${_num:-<task-number>}"; fi
           fi
           # #5376: with no --who the task is given to nobody, and the board's Assigner may later hand it to an idle agent
           # on the project, which read as Kosmos guessing. Say so, only when the board's answer says nobody ("who":null
@@ -7853,7 +7860,8 @@ cmd_task() {
           # #5319: open tasks with the same text, named by the board (server.js; the note holds no double quote or
           # backslash, and it is the answer's last key, so the greedy match is the board's own note).
           local _note; _note=$(printf '%s' "$body" | sed -n 's/.*"note":"\([^"]*\)".*/\1/p')
-          if [ -n "$_note" ]; then say "$_note"; fi ;;
+          if [ -n "$_note" ]; then say "$_note"; fi
+          [ -z "${_pold:-}" ] || exit 1 ;;
         '{"error":'*)
           local because; because=$(printf '%s' "$body" | sed -n 's/.*"error":"\([^"]*\)".*/\1/p')
           say "Kosmos refused that task: ${because:-it did not say why}."; exit 1 ;;

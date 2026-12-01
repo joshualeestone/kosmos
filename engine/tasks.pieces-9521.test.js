@@ -65,17 +65,18 @@ test('#9521: a piece of a piece: the parent may itself be under another task', (
   assert.deepEqual(mid.pieces.map((x) => x.parent), [mid.number, mid.number]);
 });
 
-test('#9521: each piece has its own created entry, and --who is the parent\'s alone', () => {
+test('#9521: each piece has its own created entry, and goes to whoever the parent does', () => {
   const id = fresh();
   projects.mutate(id, (p) => ({ ...p, agents: ['april'] }));
   const made = tasks.create(id, { sentence: 'P', who: 'april', pieces: ['a', 'b'] }, [{ sessionName: 'april' }]);
   assert.equal(made.who, 'april');
-  assert.deepEqual(stored(id).tasks.map((t) => t.who), ['april', null, null]);
+  assert.deepEqual(stored(id).tasks.map((t) => t.who), ['april', 'april', 'april']);
   for (const x of made.pieces) {
     const c = taskchat.read(id, x.number);
     const e = (Array.isArray(c) ? c : c.entries || []).find((y) => y.kind === 'created');
     assert.ok(e, 'no created entry for piece ' + x.number);
     assert.equal(e.parent, made.number);
+    assert.equal(e.who, 'april');
   }
 });
 

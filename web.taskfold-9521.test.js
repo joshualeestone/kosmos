@@ -32,7 +32,7 @@ test('#9521: opening a parent shows its children; folding it again hides them', 
   const st = { opened: new Set(['p#1']) };
   assert.deepEqual(said(shown(FAMILY, st)(false)).map((s) => s.split(' ')[0]), ['1', '2', '3', '5'], 'the inner parent is still folded');
   assert.deepEqual(said(shown(FAMILY, { opened: new Set(['p#1', 'p#2']) })(false)).map((s) => s.split(' ')[0]), ['1', '2', '4', '3', '5']);
-  assert.deepEqual(said(shown(FAMILY, { opened: new Set(['p#1']), fold: new Set(['p#1']) })(false)).map((s) => s.split(' ')[0])[0], '1');
+  assert.deepEqual(said(shown(FAMILY, { fold: new Set(['p#1']) })(true)).map((s) => s.split(' ')[0]), ['1', '5'], 'a person\'s own fold beats even the waiting group');
 });
 test('#9521: a search shows everything that matches, folded or not by default', () => {
   assert.deepEqual(said(shown(FAMILY, { q: 'x' })(false)).map((s) => s.split(' ')[0]), ['1', '2', '4', '3', '5']);
@@ -45,4 +45,14 @@ test('#9521: the group waiting on the person is not folded, nor any parent above
   assert.deepEqual(said(shown(asks, {})(false)).map((s) => s.split(' ')[0]), ['1', '2', '4', '3', '5'], 'a deep waiting row keeps every parent above it open');
   const own = [row(1, null, 'decision'), row(2, 1)];
   assert.deepEqual(said(shown(own, {})(false)).map((s) => s.split(' ')[0]), ['1'], 'a waiting PARENT may fold its ordinary children');
+});
+test('#9521: a family opened for a waiting row stays open once the row is answered', () => {
+  const st = { opened: new Set() };
+  const asks = [row(1), row(2, 1, 'decision'), row(3, 1)];
+  const list = shown(asks, st);
+  assert.deepEqual(said(list(false)).map((s) => s.split(' ')[0]), ['1', '2', '3']);
+  asks[1].state = 'open';
+  assert.deepEqual(said(list(false)).map((s) => s.split(' ')[0]), ['1', '2', '3'], 'the answered row took its family away');
+  const mine = { opened: new Set(), fold: new Set(['p#1']) };
+  assert.deepEqual(said(shown([row(1), row(2, 1, 'decision')], mine)(false)).map((s) => s.split(' ')[0]), ['1'], 'a person\'s own fold stands');
 });

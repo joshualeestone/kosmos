@@ -3483,6 +3483,7 @@ test('#9521: POST a task with pieces makes them all, says their numbers, and one
   } finally { setAgentRunawayLimitForTests(); }
   assert.equal(tooMany.status, 429, 'four tasks in one ask went past a limit of three: ' + tooMany.text);
   assert.equal(typeof tooMany.body.retry_after_secs, 'number');
+  assert.match(tooMany.body.error, /would make 4 tasks; a smaller list may fit/);
   assert.equal(fits.status, 200, 'three tasks were refused at a limit of three: ' + fits.text);
   assert.equal(projects.readAll().find((p) => p.id === projectId).tasks.filter((x) => x.sentence === 'Loop').length, 0);
 });

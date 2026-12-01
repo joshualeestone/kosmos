@@ -532,13 +532,13 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     if (made.doneWhen && made.addedVia === 'screen') made.doneWhenByPerson = true;
     else if (made.doneWhen && made.addedVia === 'process' && doneWhenSetter(made.addedBy)) made.doneWhenBy = doneWhenSetter(made.addedBy);
     /* kosmos#9521: the pieces, in this same write and numbered straight after. Each is a plain task under the new one:
-       given to nobody (the --who is the parent's), no checks of its own, added by the same hand. */
+       given to whoever the parent is (or nobody), so the one ask stays one job in one place; no checks of its own, added by the same hand. */
     pieces = parts.map((f, i) => ({
       number: number + 1 + i,
       sentence: f.sentence.trim(),
       detail: (typeof f.detail === 'string' && f.detail.trim()) ? f.detail.trim() : null,
-      who: null,
-      whoSeen: undefined,
+      who: whoKey,
+      whoSeen: seen,
       addedBy: made.addedBy,
       addedVia: made.addedVia,
       createdAt: made.createdAt,
@@ -566,7 +566,7 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     ...(made.doneWhen ? { doneWhen: doneWhenWords(made.doneWhen) } : {}),
   });
   for (const x of pieces) {
-    taskchat.record(projectId, x.number, { kind: 'created', sentence: x.sentence, detail: x.detail, addedBy: x.addedBy, addedVia: x.addedVia, who: null, parent: x.parent });
+    taskchat.record(projectId, x.number, { kind: 'created', sentence: x.sentence, detail: x.detail, addedBy: x.addedBy, addedVia: x.addedVia, who: x.who, parent: x.parent });
   }
   // kosmos#9521: the pieces made with it, for the route. Not enumerable, as titleMoved below: neither stored nor sent.
   Object.defineProperty(made, 'pieces', { value: pieces, enumerable: false });
