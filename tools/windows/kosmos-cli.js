@@ -4766,9 +4766,10 @@ async function verbConnect(ctx, args) {
   // kosmos#6464: `secret`: the body carries the service key, so it is never sent without a token to prove with.
   const r = await ctx.call('POST', route, { token }, { agent: false, timeoutMs: CONNECT_TIMEOUT_MS, secret: true });
   if (!r.reached) {
-    if (r.notProven) return ctx.unreachable('connect ' + shown);   // the check said why; nothing was sent
+    // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent
+    if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
-    ctx.err('We could not reach Kosmos, so nothing was connected. Is it running at ' + ctx.url + '?');
+    ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"
     return 1;
   }
   const j = r.json;

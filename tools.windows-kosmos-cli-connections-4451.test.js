@@ -123,7 +123,14 @@ test('#4451: a timeout is a maybe (exit 3) that names how to check; an unreachab
   const slow = harness({ stdin: { text: SECRET, ended: true }, throws: Object.assign(new Error('t'), { name: 'TimeoutError' }) });
   assert.equal(await cli.main(['connect', 'exa'], slow.io), 3);
   assert.match(slow.all(), /may have connected; check with: kosmos connections/);
+  // kosmos#6970: a refused connection (asked once more) says the passing-problem words, never "is it running?".
   const down = harness({ stdin: { text: SECRET, ended: true }, throws: new Error('ECONNREFUSED') });
   assert.equal(await cli.main(['connect', 'exa'], down.io), 1);
-  assert.match(down.all(), /nothing was connected/);
+  assert.match(down.all(), /did not connect exa and nothing was sent/);
+  assert.doesNotMatch(down.all(), /Is it running/);
+  // Any other failure to connect keeps the plain sentence, as install/kosmos's connect does.
+  const gone = harness({ stdin: { text: SECRET, ended: true }, throws: Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }) });
+  assert.equal(await cli.main(['connect', 'exa'], gone.io), 1);
+  assert.match(gone.all(), /^We could not reach Kosmos, so nothing was connected\.$/m);
+  assert.doesNotMatch(gone.all(), /Is it running/);
 });

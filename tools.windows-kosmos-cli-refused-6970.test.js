@@ -322,6 +322,8 @@ test('#6970: a refused retry stays inside the caller\'s time: when the pause wou
   assert.match(r.err, /^Kosmos did not take the connection/m, r.all);
 });
 
+/* With a 1 s bound the budget rule already leaves no room for a second try unless the refusal took 0 ms, so this arm
+   checks the outcome; `once: true` on the hooks is the guard for that edge, as the Mac's _KOSMOS_CURL_ONCE is. */
 test('#6970: the short-wait hooks are one plain try (the Mac passes _KOSMOS_CURL_ONCE there)', async () => {
   const port = await freePort();
   for (const argv of [['file-notices', '--hook'], ['away', '--hook']]) {
@@ -330,6 +332,20 @@ test('#6970: the short-wait hooks are one plain try (the Mac passes _KOSMOS_CURL
     assert.equal(r.tries.prove + r.tries.fetchRefused, 1, argv.join(' ') + ': ' + JSON.stringify(r.tries));
     assert.ok(Date.now() - t0 < 1000, argv.join(' ') + ' kept its short wait');
   }
+});
+
+test('#6970: connect, refused twice, says the passing-problem words, never "Is it running?" (it went round ctx.unreachable)', async () => {
+  const port = await freePort();
+  const out = [], err = [];
+  const code = await cli.main(['connect', 'brave-search'], {
+    env: { KOSMOS_AGENT_TOKEN: AGENT, KOSMOS_RETRY_PAUSE_MS: '0' }, url: 'http://127.0.0.1:' + port,
+    out: (x) => out.push(x), err: (x) => err.push(x),
+    readStdin: async () => ({ text: 'svc-key-6970', ended: true }),
+  });
+  const all = out.concat(err).join('\n');
+  assert.equal(code, 1, all);
+  assert.match(all, /did not connect brave-search and nothing was sent/, all);
+  assert.doesNotMatch(all, /Is it running/, all);
 });
 
 test('#6970: listeningOn reads netstat\'s listening rows by their zero foreign address, in any language', () => {

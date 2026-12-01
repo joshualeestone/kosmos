@@ -126,3 +126,13 @@ live proof on the Windows box when asked.
 - Fixed: the two short-wait hooks (file-notices --hook, away --hook) pass `once: true`, as the Mac passes _KOSMOS_CURL_ONCE there. With the budget-first rule a 1 s call already cannot retry unless the refusal took 0 ms, so `once` is the guard for that edge. Arm: each hook makes one try and keeps its short wait.
 - netstat's 16 MB buffer, and the overflow-reads-as-cannot-tell rule, are stated. The `o.listening` seam is described where it is read.
 - Mutants on the retry rule, each red: old order (pause then check) 1; `once` ignored 5; no retry 10.
+
+## Review round 2
+- Fixed: the connect verb went round ctx.unreachable and still said "Is it running?" for a refused connection. A refusal (connRefused) now goes through ctx.unreachable as notProven did, and any other failure to connect says the Mac's plain "We could not reach Kosmos, so nothing was connected." Arms in refused-6970 and connections-4451, including an ENOTFOUND arm for the plain sentence. The mutant (refusal not routed) is red in 2 arms.
+- Fixed: the 570 and accounts-5359 refused arms set the pause to 0, so they no longer really sleep 1 s.
+- The hook arm states that `once` is the guard for the 0 ms edge; the budget rule decides the usual case.
+- Not acted on, recorded:
+  - task ran's "once Kosmos is running" fallback is reached only for non-refused connect failures, and matches the Mac.
+  - The 1 s floor is tested at its extremes, not at the boundary. A boundary arm needs a pause within milliseconds of the bound, which a test cannot hold steady.
+  - An AggregateError that mixes a refusal with another connect failure is retried. Nothing connected, so that is safe.
+- All 154 Windows-CLI test files: 1702 tests, 0 fail.

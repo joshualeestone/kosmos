@@ -14,7 +14,7 @@ function harness({ answer = () => [200, {}], throws } = {}) {
   const sent = [];
   const lines = { out: [], err: [] };
   const io = {
-    env: {},
+    env: { KOSMOS_RETRY_PAUSE_MS: '0' },   // #6970: a refused arm is asked once more; no 1 s pause
     url: 'http://127.0.0.1:16180',
     out: (s) => lines.out.push(s),
     err: (s) => lines.err.push(s),
