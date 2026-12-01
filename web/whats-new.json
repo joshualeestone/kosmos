@@ -9,12 +9,12 @@
     {
       "icon": "swarm",
       "title": "Pictures come back on their own",
-      "line": "A picture that did not load while Kosmos was starting now loads by itself once it is ready, in the org chart too."
+      "line": "An agent's picture, or yours, that did not load while Kosmos was starting now loads by itself a moment later, in the org chart too."
     },
     {
       "icon": "spark",
       "title": "Zoomed PDF pages stay sharp",
-      "line": "In a file preview, a PDF page you zoom into is drawn again at a higher size, so its words stay sharp.",
+      "line": "In a file preview, a PDF page you zoom into is drawn again in more detail, so its words stay sharp.",
       "platforms": [
         "mac"
       ]
