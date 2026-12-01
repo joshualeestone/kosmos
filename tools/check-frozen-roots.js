@@ -50,7 +50,15 @@ const SOURCES = ['os.homedir()', 'os.tmpdir()'];
    design here is that it shrinks to nothing.
    ⚠️ AND REMOVING IT IS WHAT MAKES THE FIX ENFORCED. While the entry stood,
    re-freezing that root would have been SKIPPED BY NAME. Now it fails here. */
-const KNOWN = new Map([]);
+const KNOWN = new Map([
+  /* kosmos#9549 (PR #9564): a FALSE positive, named so it stays visible. FOLDER_MEMO is a plain object literal; nothing in
+     it resolves a root. The declaration reader's init runs past its `;` (and trailing comment) into the next line,
+     `function folderRows() {`, and folderRows now reaches os.homedir() at CALL time through #9549's sandboxBootPath. Fix
+     the init capture to stop at the statement end, then remove this entry. */
+  ['engine/win32job.js:FOLDER_MEMO', 'false positive: a plain object literal; the reader runs into the next line (folderRows), see kosmos#9564'],
+  // The same entry as path.relative spells it on Windows (backslashes), so the guard reads the same on a Windows box.
+  ['engine\\win32job.js:FOLDER_MEMO', 'false positive: a plain object literal; the reader runs into the next line (folderRows), see kosmos#9564'],
+]);
 
 /* A declaration that is an arrow function is LAZY and fine: `const T = () => …`
    resolves per call. This is the distinction the whole check turns on. */
