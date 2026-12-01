@@ -3850,10 +3850,10 @@ extension Board {
 // pjRich's loop, #2701): a line is a table's header only when the next line is a separator, body rows run to a blank
 // line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
 // chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
-// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. Every delimiter
-// is found by code point, as JavaScript finds it (kosmos#9639: a mark followed by a combining one is one Swift Character). Lines are split by code point, a \r dropped before each \n as
-// /\r?\n/ does, while a room post's fences are read on lines split at \n alone, as pjBody reads them. test-support/mdtable-cases.json holds the cases
-// both sides are tested against, so a message is never a table in one place and pipes in the other.
+// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. Delimiters are
+// compared by code point (kosmos#9639). Lines are split by code point, a \r dropped before each \n as /\r?\n/ does,
+// while a room post's fences are read on lines split at \n alone, as pjBody reads them. test-support/mdtable-cases.json
+// holds the cases both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
     // `unset` rather than `none`, which reads as Optional.none beside an optional (review 4).
     enum TableAlign: String, Equatable { case unset = "", left, right, center }
