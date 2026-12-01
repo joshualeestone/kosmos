@@ -43,3 +43,24 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
 - Measured: the 18 runner, Muse and Windows-selection test files, 235 tests, 0 failed (36 skipped, Windows-only).
 - Still Homer's measurements of 10-12 (Muse Code 1.4.6): the channel and manifest shapes, the host, the signer
   subject, the version line, the User-Agent redirect. Re-measurement asked through Splinter (12-01 about 13:04 CST).
+
+### Slice 1, review 1 (sonnet): 4 WARNING, 5 NIT
+- WARNING, fixed: a failed reinstall lost the working copy (marker removed before the swap was known to work, no way
+  back after a failed move or a failed `--version`). Now the old marker is read first and removed only once the old
+  copy has moved aside; a failed move into place or a new copy that does not start puts the old copy and its marker
+  back, and the result says so. The `.old` copy is removed only after the new marker is written.
+- WARNING, fixed: `.old-<pid>` and stopped downloads were never swept although a comment said so. Each install now
+  sweeps `muse.exe.old-<pid>` and `.tmp/muse-<pid>-<ms>.exe`, only when over an hour old (another board sharing the
+  runners folder may be downloading).
+- WARNING, fixed: no byte cap. The shared `download()` takes an optional `job.maxBytes` (stops at once past it) and
+  `job.allowRedirect(url)` (never redirected off the named hosts; Meta's "unsupportedbrowser" page is now said as that,
+  not as a checksum mismatch); unset for every other caller, so they are unchanged. The Muse install sets both. A
+  `Location` header that cannot be parsed now rejects instead of throwing inside the callback (the NIT).
+- WARNING, fixed: the tests did not pin the invariant. Each discard arm now asserts no file at `museWin32Bin()` and no
+  `--version` run; a reinstall arm covers a failed move and a failed start (copy and marker kept, no `.old` left) with a
+  working reinstall as control; the sweep arm keeps a young staging file and another runner's file; the shared download
+  arm covers the cap, an off-host redirect, an unreadable Location, and two controls.
+- NITs taken: the marker arms assert `museWin32Verified` directly (off Windows the mode bit hid them); the job slot is
+  released (a later install runs). NIT declined: a non-default port or userinfo on Meta's host (`museHostedUrl`); the
+  bytes are still gated by Meta's sha256 and signature, and Meta's own URLs carry neither.
+- Nine mutants, each red. The 18 runner, Muse and Windows-selection files: 238 tests, 0 failed.

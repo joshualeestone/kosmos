@@ -32,15 +32,16 @@ const META_SIG = { status: 'Valid', subject: 'CN="Meta Platforms, Inc.", O="Meta
 
 function seams(over) {
   const o = Object.assign({ channel: CHANNEL, manifest: manifest(), bytes: BYTES, sig: META_SIG, proved: 'Muse Code 1.4.6 (1.4.6-R6000.1)' }, over || {});
-  const asked = []; const downloads = [];
+  const asked = []; const downloads = []; const proved = []; const jobs = [];
   return {
-    asked, downloads,
+    asked, downloads, proved, jobs,
     opts: {
       arch: o.arch || 'x64',
       fetchJson: async (url) => { asked.push(url); return url === runners.MUSE_CHANNEL_URL ? o.channel : o.manifest; },
-      download: async (url, file) => { downloads.push(url); fs.writeFileSync(file, o.bytes); },
+      download: async (url, file, job) => { downloads.push(url); jobs.push(job); fs.writeFileSync(file, o.bytes); },
       signature: async () => o.sig,
-      prove: (bin, done) => done(o.proved === null ? new Error('would not start') : null, o.proved),
+      prove: (bin, done) => { proved.push(bin); done(o.proved === null ? new Error('would not start') : null, o.proved); },
+      ...(o.rename ? { rename: o.rename } : {}),
     },
   };
 }
@@ -91,7 +92,83 @@ test('#5953: anything that does not check out is discarded, says why, and leaves
     assert.equal(r.ok, false, name + ': installed anyway');
     assert.match(r.because, why, name + ': ' + r.because);
     assert.equal(runners.museWin32Verified(runners.museWin32Bin()), false, name + ': a marker vouches for a discarded exe');
+    // Review 1: a download that failed a check is never where resolveBin looks, and is never run.
+    if (!/version line|does not start/.test(name)) {
+      assert.equal(fs.existsSync(runners.museWin32Bin()), false, name + ': a file that failed a check was put where Muse Code is looked for');
+      assert.deepEqual(s.proved, [], name + ': a file that failed a check was run');
+    }
   }
+});
+
+test('#5953 review 1: a reinstall that fails keeps the copy that was there, with its marker', async () => {
+  clean();
+  const first = seams();
+  assert.equal((await runners.installMuseWin32(first.opts)).ok, true, 'CONTROL: a first install');
+  const bin = runners.museWin32Bin();
+  fs.writeFileSync(bin, 'the working copy');
+  const marker = fs.readFileSync(path.join(path.dirname(bin), '.verified'), 'utf8');
+  const kept = (why) => {
+    assert.equal(fs.readFileSync(bin, 'utf8'), 'the working copy', why + ': the working copy was lost');
+    assert.equal(fs.readFileSync(path.join(path.dirname(bin), '.verified'), 'utf8'), marker, why + ': its marker was lost');
+    assert.equal(runners.museWin32Verified(bin), true, why);
+    assert.deepEqual(fs.readdirSync(path.dirname(bin)).filter((n) => /\.old-/.test(n)), [], why + ': an .old copy was left');
+  };
+  // The new copy cannot be moved into place.
+  let r = await runners.installMuseWin32(seams({ rename: async (from, to) => { if (/\.tmp/.test(from)) throw new Error('EBUSY'); fs.renameSync(from, to); } }).opts);
+  assert.equal(r.ok, false);
+  kept('a failed move into place');
+  // The new copy does not start.
+  r = await runners.installMuseWin32(seams({ proved: null }).opts);
+  assert.equal(r.ok, false);
+  assert.match(r.because, /did not start on this computer, so the copy that was there is kept/);
+  kept('a new copy that does not start');
+  // CONTROL: a reinstall that works replaces it and leaves no .old copy.
+  r = await runners.installMuseWin32(seams().opts);
+  assert.equal(r.ok, true);
+  assert.equal(fs.readFileSync(bin).length, BYTES.length, 'the new copy is in place');
+  assert.deepEqual(fs.readdirSync(path.dirname(bin)).filter((n) => /\.old-/.test(n)), []);
+});
+
+test('#5953 review 1: an install sweeps what an earlier one left that is over an hour old, and nothing younger', async () => {
+  clean();
+  const dir = path.dirname(runners.museWin32Bin());
+  const tmp = path.join(SANDBOX, 'runners', '.tmp');
+  fs.mkdirSync(dir, { recursive: true }); fs.mkdirSync(tmp, { recursive: true });
+  const two = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+  const oldOld = path.join(dir, 'muse.exe.old-123'); fs.writeFileSync(oldOld, 'x'); fs.utimesSync(oldOld, two, two);
+  const oldTmp = path.join(tmp, 'muse-123-1.exe'); fs.writeFileSync(oldTmp, 'x'); fs.utimesSync(oldTmp, two, two);
+  const youngTmp = path.join(tmp, 'muse-456-2.exe'); fs.writeFileSync(youngTmp, 'x');
+  const other = path.join(tmp, 'agy-123-1.exe'); fs.writeFileSync(other, 'x'); fs.utimesSync(other, two, two);
+  assert.equal((await runners.installMuseWin32(seams().opts)).ok, true);
+  assert.deepEqual([fs.existsSync(oldOld), fs.existsSync(oldTmp), fs.existsSync(youngTmp), fs.existsSync(other)], [false, false, true, true],
+    'old leftovers swept; a young staging file (another board downloading) and another runner\'s file kept');
+});
+
+test('#5953 review 1: the shared download stops at the size it was told and is never redirected off the named hosts', async () => {
+  const { Readable } = require('node:stream');
+  const { EventEmitter } = require('node:events');
+  const fakeReq = () => { const r = new EventEmitter(); r.setTimeout = () => {}; r.destroy = () => {}; return r; };
+  const respond = (cb, res) => { const q = fakeReq(); setImmediate(() => cb(res)); return q; };
+  const body = (status, headers, chunks) => { const s = Readable.from(chunks || []); s.statusCode = status; s.headers = headers || {}; return s; };
+  const dest = path.join(SANDBOX, 'dl-cap');
+  const meta = (u) => /^https:\/\/lookaside\.facebook\.com\//.test(u);
+  await assert.rejects(() => runners.download('https://lookaside.facebook.com/a', dest, { receivedBytes: 0, maxBytes: 4, allowRedirect: meta }, undefined,
+    (url, cb) => respond(cb, body(200, {}, [Buffer.from('abc'), Buffer.from('defgh')]))), /larger than its publisher said/);
+  await assert.rejects(() => runners.download('https://lookaside.facebook.com/a', dest, { receivedBytes: 0, maxBytes: 99, allowRedirect: meta }, undefined,
+    (url, cb) => respond(cb, body(302, { location: 'https://www.facebook.com/unsupportedbrowser' }))), /sent somewhere other than where it is published/);
+  await assert.rejects(() => runners.download('https://lookaside.facebook.com/a', dest, { receivedBytes: 0 }, undefined,
+    (url, cb) => respond(cb, body(302, { location: 'http://[bad' }))), /redirected to an address that could not be read/);
+  // CONTROLS: within the size, and a redirect on the named host, the file lands; a caller that names nothing is unchanged.
+  let n = 0;
+  await runners.download('https://lookaside.facebook.com/a', dest, { receivedBytes: 0, maxBytes: 5, allowRedirect: meta }, undefined, (url, cb) => {
+    n++; return respond(cb, n === 1 ? body(302, { location: 'https://lookaside.facebook.com/b' }) : body(200, {}, [Buffer.from('hello')]));
+  });
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'hello');
+  n = 0;
+  await runners.download('https://x.invalid/a', dest, { receivedBytes: 0 }, undefined, (url, cb) => {
+    n++; return respond(cb, n === 1 ? body(302, { location: 'https://elsewhere.invalid/b' }) : body(200, {}, [Buffer.from('anything at all')]));
+  });
+  assert.equal(fs.readFileSync(dest, 'utf8'), 'anything at all');
 });
 
 test('#5953: one install at a time: a second call joins the first', async () => {
@@ -105,6 +182,15 @@ test('#5953: one install at a time: a second call joins the first', async () => 
   assert.equal(one, two, 'two installs ran at once');
   release();
   assert.equal((await one).ok, true);
+  // Review 1: the slot is released, so a later install runs again rather than handing back the finished one.
+  const again = seams();
+  assert.equal((await runners.installMuseWin32(again.opts)).ok, true);
+  assert.equal(again.downloads.length, 1, 'a later install did not run');
+  // Review 1: the download is told Meta's size and Meta's hosts, so the shared download enforces both.
+  const j = again.jobs[0];
+  assert.equal(j.maxBytes, BYTES.length, 'the download is not capped at the size Meta publishes');
+  assert.equal(typeof j.allowRedirect, 'function');
+  assert.deepEqual([j.allowRedirect(EXE_URL), j.allowRedirect('https://www.facebook.com/unsupportedbrowser'), j.allowRedirect('http://lookaside.facebook.com/x')], [true, false, false]);
 });
 
 test('#5953: on Windows, Muse Code is the copy Kosmos installed, counted only with the verified marker naming it', () => {
@@ -122,8 +208,10 @@ test('#5953: on Windows, Muse Code is the copy Kosmos installed, counted only wi
     fs.writeFileSync(bin, 'not really an exe');
     r = runners.resolveBin('muse', { platform: 'win32' });
     if (process.platform === 'win32') assert.equal(r.present, false, 'an exe with no verified marker counted as installed');
+    assert.equal(runners.museWin32Verified(bin), false, 'review 1: no marker vouched for it (asserted directly: off Windows the mode bit alone hides this)');
     fs.writeFileSync(path.join(path.dirname(bin), '.verified'), JSON.stringify({ bin: bin + '.other' }));
     assert.equal(runners.resolveBin('muse', { platform: 'win32' }).present, false, 'a marker naming another file vouched for this one');
+    assert.equal(runners.museWin32Verified(bin), false, 'review 1: a marker naming another file vouched for this one (directly)');
     fs.writeFileSync(path.join(path.dirname(bin), '.verified'), JSON.stringify({ bin }));
     // isRunnable reads the extension on a Windows host and the mode bit elsewhere.
     if (process.platform === 'win32') assert.equal(runners.resolveBin('muse', { platform: 'win32' }).present, true, 'the verified copy was not found');
