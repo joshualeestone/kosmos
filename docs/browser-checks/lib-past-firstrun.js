@@ -6,7 +6,7 @@
  * A check loads the page with `networkidle` and dismisses first run if it is up. Looking once is a race: the page asks
  * GET /api/first-run after it starts, and on a slow machine that answer comes after the network has already been quiet
  * for half a second, so the screen opens after the look and every later click waits behind it (kosmos#4520 in one check;
- * measured for two more on kosmos#9519 by answering that request two seconds late: 6 of 6 red).
+ * measured for two more on kosmos#9519 by making that request two seconds late: 6 of 6 red).
  *
  * So this waits until the page itself says it has asked and acted on the answer (FIRST_RUN_ASKED, set by firstRunBoot
  * whatever the answer was, an error included, and after the screen has been opened; not while the per-computer
