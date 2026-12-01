@@ -38,7 +38,7 @@ says plainly a code goes only to an address with an account. Rewording it is sli
 ## Review iteration 3
 - An account holder whose code is slow, in spam or mistyped read "Codes go only to addresses with an account" as the
   reason and was sent to sign-up, where no code comes either. The line now leads with the typo and spam check, as the
-  board.s own sign-up link does (web/index.html), and the new-account route after it.
+  board's own sign-up link does (web/index.html), and the new-account route after it.
 - The note names the page as the app's other note does ("the Kosmos+ sign-in page"). The doc comment now says the
   hand-back after a page sign-up is read, not measured. newHere's comment states its dependency on fixedEmail.
 - UI on iOS 27 at 036a4343bc: TextSetupUITests 3/3 and CentredWaitsUITests 2/2 (by hand; not in CI), load 142.
