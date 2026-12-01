@@ -531,7 +531,7 @@ report_turn_end() {
   mkdir -p "$THROTTLE_DIR" 2>/dev/null || true
   # kosmos#9422: a mark from an earlier turn end is never told after this newer one (review 1).
   rm -f "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
-  printf '%s\n' "$$" > "$STOP_TOKEN" 2>/dev/null || true
+  printf '%s\n' "$$" 2>/dev/null > "$STOP_TOKEN" || true
   # Answers that will not change on a retry: the board's deliberate keep (engine/selfreport.js skipped:'waiting'), a
   # pane the board cannot tie to an agent (engine/messages.js), and another account's report (server.js's report
   # route, #1946). No retry, no note.
@@ -545,7 +545,7 @@ report_turn_end() {
   ( {
       _te_note() {
         printf '%s pane %s: %s not delivered%s (exit %s): %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$PANE_KEY" "$1" "$2" \
-          "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" >> "$THROTTLE_DIR/turn-end-failures.log"
+          "$_rc" "$(printf '%s' "$_out" | sed 's/^[[:space:]]*//' | head -1 | cut -c1-160)" 2>/dev/null >> "$THROTTLE_DIR/turn-end-failures.log"
         # kosmos#9422: and a mark for this pane, so its next prompt tells the agent once (UserPromptSubmit, below). Only
         # while this Stop is still the pane's latest event: a later event removed its token, and a mark written after
         # that prompt looked would be told a turn late, when a newer report may already have landed (review 1).
@@ -559,21 +559,21 @@ report_turn_end() {
         # not told about that one (the log line is still written).
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ] && [ -f "$THROTTLE_DIR/$PANE_KEY.agentseen" ]; then
           _why=$(printf '%s' "$_out" | LC_ALL=C sed 's/^[[:space:]]*//' | head -1 | head -c 200)
-          printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" > "$THROTTLE_DIR/$PANE_KEY.reportlost" 2>/dev/null
+          printf '%s not delivered%s: %s' "$1" "$2" "${_why:-the CLI said nothing}" 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.reportlost"
         fi
         # Capped: past 400 lines, the last 200 are kept (a board down for days writes one line per turn per pane).
         _lf="$THROTTLE_DIR/turn-end-failures.log"
-        if [ "$(wc -l < "$_lf" 2>/dev/null || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" > "$_lf.tmp" 2>/dev/null && mv -f "$_lf.tmp" "$_lf"; fi
+        if [ "$(wc -l 2>/dev/null < "$_lf" || echo 0)" -gt 400 ]; then tail -n 200 "$_lf" 2>/dev/null > "$_lf.tmp" && mv -f "$_lf.tmp" "$_lf"; fi
       }
       _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
-      [ "$_rc" -eq 0 ] && : > "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null   # kosmos#9422 review 5: this pane is an agent's
+      [ "$_rc" -eq 0 ] && : 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.agentseen"   # kosmos#9422 review 5: this pane is an agent's
       if [ "$_rc" -ne 0 ] && printf '%s' "$_out" | grep -qE "$_TE_BUSY"; then
         _te_note "$1" ', the board was too busy (not retried)'
       elif [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP"; then
         sleep "${KOSMOS_REPORT_RETRY_S:-2}"
         if [ "$(cat "$STOP_TOKEN" 2>/dev/null)" = "$$" ]; then
           _out=$("$KOSMOS" report "$@" 2>&1 </dev/null); _rc=$?
-          [ "$_rc" -eq 0 ] && : > "$THROTTLE_DIR/$PANE_KEY.agentseen" 2>/dev/null
+          [ "$_rc" -eq 0 ] && : 2>/dev/null > "$THROTTLE_DIR/$PANE_KEY.agentseen"
           if [ "$_rc" -ne 0 ] && ! printf '%s' "$_out" | grep -qE "$_TE_KEEP|$_TE_QUIET"; then
             _te_note "$1" ' after a retry'
           fi
@@ -651,7 +651,7 @@ file_notices_due() {
     case "$last" in ''|*[!0-9]*) last=0 ;; esac
     [ $((now - last)) -ge "$FILE_NOTICE_EVERY" ] || return 1
   fi
-  printf '%s\n' "$now" > "$fmark" 2>/dev/null || return 1
+  printf '%s\n' "$now" 2>/dev/null > "$fmark" || return 1
   return 0
 }
 
@@ -662,7 +662,7 @@ heartbeat_due() {
     now=$(date +%s); last=$(cat "$MARK" 2>/dev/null || echo 0)
     [ $((now - last)) -ge 60 ] || return 1
   fi
-  date +%s > "$MARK" 2>/dev/null || true
+  date +%s 2>/dev/null > "$MARK" || true
   return 0
 }
 
@@ -786,7 +786,7 @@ case "$EVENT" in
       esac
     fi ;;
   UserPromptSubmit)
-    date +%s > "$MARK" 2>/dev/null || true
+    date +%s 2>/dev/null > "$MARK" || true
     # kosmos#9539: when this pane lost a turn-end report, this working report carries the time it was lost (the mark's
     # own time), so the board can count lost reports and the card can say so (engine/selfreport.js lostReportsOf).
     LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
@@ -869,7 +869,7 @@ case "$EVENT" in
     rm -f "$MARK" 2>/dev/null || true
     # #5495: Kosmos's own allow hook answered this request (no prompt shows), so the agent is working, not waiting.
     if kosmos_allows; then
-      mkdir -p "$THROTTLE_DIR" 2>/dev/null; date +%s > "$MARK" 2>/dev/null || true
+      mkdir -p "$THROTTLE_DIR" 2>/dev/null; date +%s 2>/dev/null > "$MARK" || true
       report working --auto "running ${TOOL}"
     else report needs_you --auto "asking permission to use ${TOOL}${CMD:+: $CMD}"; fi ;;
   PostToolUseFailure)

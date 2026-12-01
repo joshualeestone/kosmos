@@ -672,10 +672,11 @@ async function main(io) {
   const env = o.env || process.env;
   const stdout = o.stdout || ((s) => process.stdout.write(s));
   const now = o.now || (() => Math.floor(Date.now() / 1000));
-  // A folder of ours only (engine/privatedir.js); otherwise every path under it fails (os.devNull), so each step that
-  // keeps state there does without it, as it already does when a write fails. install/kosmos-report-hook.sh: the same.
+  // A folder of ours only (engine/privatedir.js); otherwise a path under this file, where every write, read and folder
+  // creation fails on every system, so each step that keeps state there does without it, as it already does when a
+  // write fails. install/kosmos-report-hook.sh: the same rule.
   const throttleDir = o.throttleDir || require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-report-throttle'))
-    || path.join(os.devNull, 'kosmos-report-throttle');
+    || path.join(__filename, 'kosmos-report-throttle');
   // ppid isolates the throttle per agent-session when there is no pane/token
   // (win32 mint-failure case); injectable for tests.
   const ppid = typeof o.ppid === 'number' ? o.ppid : process.ppid;
