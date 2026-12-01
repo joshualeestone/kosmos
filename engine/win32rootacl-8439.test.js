@@ -276,5 +276,52 @@ test('#8439: a junction inside the data folder is never followed out of it', { s
     const outsideAcl = await recordacl.readAcls([theirs]);
     const dirs = [].concat(outsideAcl.dirs);
     assert.ok([].concat(dirs[0].rules).some((x) => x.sid === 'S-1-5-11' && x.allow), 'the file outside lost its own entry: the junction was followed');
+    // Review 4: and the folder's own propagation (icacls on the folder, no /T) did not carry the new list through the
+    // junction either: the outside folder still inherits Users from its parent, as before.
+    assert.equal(await fileVerdict(outside), 'protect', 'the outside folder was made private: the propagation went through the junction');
+    assert.ok([].concat([].concat(outsideAcl.dirs)[0].rules).some((x) => x.sid === 'S-1-5-32-545' && x.allow), 'the file outside lost Users: the propagation went through the junction');
+  } finally { fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('#8439 review 4: a data folder that does not pass the person\'s own access down is never walked', { skip: WINDOWS_ONLY }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
+  try {
+    const root = path.join(base, 'Kosmos');
+    fs.mkdirSync(root);
+    const me = spawnSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split(',').pop().replace(/"/g, '');
+    assert.match(me, /^S-1-5-/, 'control: could read the person\'s SID');
+    const child = path.join(root, 'board.token');
+    fs.writeFileSync(child, 'secret');
+    icacls(child, '/inheritance:r', '/grant:r', `*${me}:F`);   // the person's access to the file is its own entry only
+    // The folder: the person passed down to files only ((OI), not (CI): a folder made inside would not let them in, so
+    // the board's probe file still works), SYSTEM for everything. It reads as private and lets the person in.
+    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)F`, '*S-1-5-18:(OI)(CI)F');
+    fs.writeFileSync(path.join(root, rootacl.MARKER), 'started\n');   // a start that died part way
+    const r = await rootacl.ensurePrivateRoot(root);
+    assert.equal(r.outcome, 'failed', JSON.stringify(r));
+    assert.match(r.detail, /does not pass your own access down/);
+    assert.equal(fs.readFileSync(child, 'utf8'), 'secret', 'the person was shut out of their own file');
+  } finally {
+    spawnSync(ICACLS, [base, '/reset', '/T', '/C', '/Q'], { windowsHide: true });
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
+});
+
+test('#8439 review 4: a data folder that is a junction is reported, and the folder it leads to is not changed', { skip: WINDOWS_ONLY }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
+  try {
+    icacls(base, '/grant', '*S-1-5-32-545:(OI)(CI)RX');
+    const target = path.join(base, 'real');
+    fs.mkdirSync(target);
+    fs.writeFileSync(path.join(target, 'k'), 'k');
+    const root = path.join(base, 'Kosmos');
+    const link = spawnSync('cmd.exe', ['/c', 'mklink', '/J', root, target], { encoding: 'utf8', windowsHide: true });
+    assert.equal(link.status, 0, 'could not make the junction: ' + link.stdout + link.stderr);
+    assert.equal(await fileVerdict(target), 'protect', 'control: the folder it leads to is loose');
+    const r = await rootacl.ensurePrivateRoot(root);
+    assert.equal(r.outcome, 'failed', JSON.stringify(r));
+    assert.match(r.detail, /leads through a link/);
+    assert.equal(await fileVerdict(target), 'protect', 'the folder the junction leads to was changed');
+    assert.equal(await fileVerdict(path.join(target, 'k')), 'protect');
   } finally { fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
 });
