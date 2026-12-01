@@ -1,0 +1,39 @@
+# kosmos#5960, THROWAWAY BRANCH ONLY (oldbuilds-5960-wdiag; never merged). Runs the old-builds test files of
+# branch oldbuilds-5960 on a hosted Windows runner: a real node.exe holding an old build, and a junction.
+# One job, none of a PR's CI.
+
+name: windows-oldbuilds-diag-5960
+
+on:
+  push:
+    branches: ['oldbuilds-5960-wdiag']
+
+permissions:
+  contents: read
+
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  diag:
+    name: old builds on Windows
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: hosted, and which node
+        shell: bash
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT) node $(node --version) arch $(node -p process.arch)"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: the files
+        shell: bash
+        run: >-
+          node --require ./tools/no-schtasks-preload.cjs --test --test-timeout=120000
+          engine/win32oldbuilds-5960.test.js engine/win32apply.test.js engine/win32update.test.js engine/update.win32-rollback-3017.test.js web.oldbuilds-5960.test.js
