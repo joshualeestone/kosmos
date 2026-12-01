@@ -3455,7 +3455,24 @@ driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, no
 
 test('#9604: the socket goes in front of the subcommand, and only when one is named', () => {
   assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], { tmuxSocket: 'kosmos-signin-abc' }),
-    ['-L', 'kosmos-signin-abc', 'capture-pane', '-p']);
+    ['-f', '/dev/null', '-L', 'kosmos-signin-abc', 'capture-pane', '-p']);
   assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], {}), ['capture-pane', '-p'], 'a call with no socket named gained one');
   assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], undefined), ['capture-pane', '-p']);
+});
+
+/* #9604: run() itself puts the socket in front (every other test stops at the runner seam above it). A fake program
+   call records what run() hands it; nothing real is started. */
+test('#9604: run() hands the program the socket in front of the subcommand', async () => {
+  const seen = [];
+  connect.setRunner(null);
+  connect.setExecForTests((file, argv, opts, cb) => { seen.push(argv); setImmediate(() => cb(null, '', '')); return {}; });
+  connect.setDryRun(false);
+  try {
+    assert.equal((await connect.runForTests('/nowhere/tmux', ['capture-pane', '-p'], { tmuxSocket: 'kosmos-signin-t' })).ok, true);
+    await connect.runForTests('/nowhere/tmux', ['capture-pane', '-p'], {});
+    assert.deepEqual(seen, [['-f', '/dev/null', '-L', 'kosmos-signin-t', 'capture-pane', '-p'], ['capture-pane', '-p']]);
+  } finally {
+    connect.setDryRun(true);
+    connect.setExecForTests(null);
+  }
 });

@@ -45,3 +45,12 @@ Claude sign-in left open across the update keeps its old window until the comput
   tests go through the runner seam and never reach a real tmux.
 - The release-note obligation (next-login effect; a sign-in left open across the update) is now on the card too.
 - The private server reads the person's tmux config, as the shared one did; not a change, noted.
+
+## Review iteration 5
+- The sign-in's server reads no config (-f /dev/null), as the Antigravity and Muse sign-ins' do: it is new for each
+  sign-in, so a person's config, or a plugin that restores saved sessions when a server starts, would run again in it.
+- run() now calls the program through a test seam (setExecForTests); a test checks the argv run() really hands it,
+  so dropping tmuxArgv from run() fails a test. setDryRun accepts that seam as "injected", as it does a runner.
+- test-support/fake-tmux.sh skips `-f <file>` and `-L <name>` before the command, as it skips `-u`.
+- Accepted, not changed: a harness whose tmux wrapper adds its own -L would be overridden by ours (tmux takes the last);
+  no harness drives the Claude sign-in that way today.
