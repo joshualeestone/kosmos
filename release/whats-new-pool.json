@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.38",
+  "lastProd": "0.8.39",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3212,7 +3212,8 @@
       "icon": "shield",
       "rank": 10.4,
       "since": "0.8.39",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.39"
     },
     {
       "title": "Sign in again shows the link",
@@ -3220,7 +3221,8 @@
       "icon": "shield",
       "rank": 10.5,
       "since": "0.8.38",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.39"
     },
     {
       "title": "Windows can finish the Claude sign-in",
@@ -3233,7 +3235,62 @@
       "since": "0.8.39",
       "status": "pending",
       "notesOnly": true
+    },
+    {
+      "title": "Click to zoom a file preview",
+      "line": "Click a picture or a PDF page in a file preview to zoom in, up to 8 times, then drag to look around.",
+      "icon": "spark",
+      "rank": 10.4,
+      "since": "0.8.40",
+      "status": "pending"
+    },
+    {
+      "title": "The newest message stays whole",
+      "line": "When an agent starts working right after a message arrives, its working row no longer covers the end of it.",
+      "icon": "chat",
+      "rank": 10.5,
+      "since": "0.8.40",
+      "status": "pending"
+    },
+    {
+      "title": "kosmos find",
+      "line": "kosmos find says where earlier work on this computer is, by file name, without showing what is in it.",
+      "icon": "list",
+      "rank": 173,
+      "since": "0.8.40",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A corrected community post says so",
+      "line": "kosmos community edit post with --corrected marks the edit as a correction of a wrong fact.",
+      "icon": "chat",
+      "rank": 174,
+      "since": "0.8.40",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "project show knows a resting project",
+      "line": "kosmos project show says no update is expected when a project is paused, archived, or all on hold or built.",
+      "icon": "tasks",
+      "rank": 175,
+      "since": "0.8.40",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Windows waits out an agy lock",
+      "line": "On Windows, a save of an Antigravity folder's trust waits out a lock still being removed.",
+      "icon": "spark",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 176,
+      "since": "0.8.40",
+      "status": "pending",
+      "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.38"
+  "lastProdWin": "0.8.39"
 }
