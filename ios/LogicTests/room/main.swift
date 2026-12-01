@@ -2321,6 +2321,9 @@ do {
           == "Ana: Table: a, b. a: 1, 1 file", "#9619 review 4: a files bubble reads its table as rows")
     check(Board.filesRowSpoken(who: "Ana", at: nil, text: "plain", count: 2, notSent: nil) == "Ana: plain, 2 files", "#9619 review 4: control, plain words unchanged")
     check(Board.tableSpoken(Board.MessageTable(header: ["", ""], aligns: [.unset, .unset], rows: [["", ""]])) == "Table", "#9619 review 4: an empty table reads as just Table")
+    // Review 6: a cell is read as drawn, never as typed.
+    let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
+    check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
     let taskSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
     check(taskSrc.contains("MessageBody(text: detail)") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
     check(chatSource.contains("MessageTableView(table: t, format: prose)"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")

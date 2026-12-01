@@ -3851,7 +3851,8 @@ extension Board {
 // line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
 // chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
 // close is read with no fences at all, so its tables are found everywhere; `room` picks the second. One difference is
-// kept: Swift reads a `|`, a backtick or a `-` followed by a combining mark as one character, not that mark. test-support/mdtable-cases.json holds the cases
+// kept: Swift reads a `|`, a backtick, a `-` or a `:` followed by an extending code point (a combining mark, a joiner, a
+// variation selector) as one character, not that mark. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
     // `unset` rather than `none`, which reads as Optional.none beside an optional (review 4).
@@ -3969,7 +3970,7 @@ extension Board {
 
     // What VoiceOver reads for a whole table: its headers, then each row.
     static func tableSpoken(_ t: MessageTable) -> String {
-        let heads = t.header.filter { !$0.isEmpty }
+        let heads = t.header.map(cellSpoken).filter { !$0.isEmpty }
         return ([heads.isEmpty ? "Table" : "Table: " + heads.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) })
             .filter { !$0.isEmpty }.joined(separator: ". ")
     }
@@ -3985,10 +3986,14 @@ extension Board {
         }.joined(separator: "\n")
     }
 
+    // A cell as it is drawn, not as it was typed (review 6): its bold, code and link marks are read as their words.
+    static func cellSpoken(_ cell: String) -> String { String(messageText(cell).characters) }
+
     // What VoiceOver reads for one body row: each cell after its column's header.
     static func tableRowLabel(_ table: MessageTable, row: Int) -> String {
         guard table.rows.indices.contains(row) else { return "" }
         // An empty cell is skipped, not read as "Agent: ," (review 4).
-        return zip(table.header, table.rows[row]).filter { !$0.1.isEmpty }.map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
+        return zip(table.header.map(cellSpoken), table.rows[row].map(cellSpoken)).filter { !$0.1.isEmpty }
+            .map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
     }
 }

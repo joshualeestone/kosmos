@@ -86,7 +86,7 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
 - **Text path (April):** inlineMarkdown's three guards are computed over its own input only, so a cell read alone gives
   the same result, stricter if anything (a tilde pair cannot pair across two cells). Pass each piece through
   messageText, not inlineMarkdown, so the link filtering happens per cell too. No change on #9509.
-- **Board side measured:** web.mdtable-cases-9619.test.js runs the 17 shared cases against pjRich and pjProse. Mutants
+- **Board side measured:** web.mdtable-cases-9619.test.js runs the shared cases (22 at round 6) against pjRich, pjBody and pjProse. Mutants
   on the board (separator's pipe, separator's cell rule, leading-pipe framing, the fence close length) each red. The
   blank-line condition in the body loop is an equivalent mutant: a line with a pipe is never blank.
 
@@ -126,3 +126,8 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
   reason: a table's size is bounded by the board's 10,000-character message limit (worst case about 1,600 one-letter
   rows) and the board does not cap tables either; the CI long-chat run adds a maximum-size table to measure it.
   Duplicates of recorded items: FitWidth's width (CI shots); messageSpoken in room mode (no room caller reaches it).
+- Round 6 (opus): VoiceOver read a cell's Markdown as typed (asterisks, backticks, [text](url)); cells are now spoken
+  as drawn (Board.cellSpoken). Doc text corrected (MessageBody comment, the cases file's "about", these counts, the
+  extending-code-point note). The bare `FitWidth { }` form compiled in the round 2 to 4 iOS builds (measured).
+  Added to the CI / by-hand checks: a sideways drag that starts on a table cell scrolls the table and does not start the
+  bubble's long press (ComposerExtras.swift's highPriorityGesture).

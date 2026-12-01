@@ -3428,8 +3428,8 @@ struct BubbleText: View {
 }
 
 // kosmos#9619: a message's text as the bubble draws it. A message with no Markdown table is the one Text it has always
-// been; one with a table is its pieces in order, each table drawn as a table. `prose` draws the text pieces (the room adds
-// its mention marks there); cells are drawn by Board.messageText, so a cell reads inline Markdown as a sentence does.
+// been; one with a table is its pieces in order, each table drawn as a table. `prose` draws the text pieces and the cells
+// (the room adds its mention marks there), so a cell reads inline Markdown as a sentence does.
 struct MessageBody: View {
     let text: String
     var prose: (String) -> AttributedString = { Board.messageText($0) }
