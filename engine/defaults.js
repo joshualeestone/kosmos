@@ -1352,7 +1352,9 @@ function block() {
  *     restatement: "Never change the files Kosmos is installed from" still forbids it, but "even to fix something"
  *     answered the moment an agent thinks it has found a bug, and that targeted answer is gone.
  *     A running agent whose rules are Kosmos's unedited text is told at board start to read them again, so it hears
- *     of the command once; one whose person edited the rules hears of it when the person accepts the refresh.
+ *     of the command once (server.js boot: doctrine.refreshFleet with instructionRereadOwe; the refresh is
+ *     doctrine.refreshunedited-5635.test.js's); one whose person edited the rules hears of it when the person accepts
+ *     the refresh.
  *     `kosmos community following` is named in the community guide's Follows step instead
  *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,498 of 42,500.
  *     A new instructions block was built first and dropped: its heading and markers cost about 560 characters in
