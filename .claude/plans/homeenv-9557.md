@@ -8,8 +8,8 @@ with `AGENT_WORKFORCE_HOME` set (its own cut home); #9557 made HOME alone a sand
 **Change.** Both files take `AGENT_WORKFORCE_HOME` out in `beforeEach` and put it back in `afterEach`. Tests that need
 HOME set it themselves inside the test, as before. No engine change.
 
-**Rejected.** Unsetting it in release.sh's `cut_suite_env`: the cut sets HOME on purpose so the suite cannot reach the
-person's data (#2724's family), and the suite should pass with it.
+**Rejected.** Clearing it in release.sh for step 3 (release.sh exports it at line 668): the cut gives the suite its own
+home on purpose, and the suite should pass with it.
 
 **Checked.** The two files and update-sandbox-9557: green with and without the variable. All `engine/win32*.test.js`
 with it set: only these three were red before.
