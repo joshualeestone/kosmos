@@ -35,7 +35,7 @@ after build 79's own checks.
 | Blank: roomBlankLook rebuild + BlankListRing | reports and never repairs (build 79's diagCheckUIKit) | a room report, sent as #9634's chat report is (a later slice) |
 | Above the list, not in it: needs line, held notice, working line, composer | not the list's | none |
 
-## Plan (proposed; Angel to confirm the ChatList parts)
+## Plan as first proposed (superseded by "Order, as agreed with Angel" below)
 - Slice 0 (now, no app change): this plan and the count above.
 - Slice 1: a room blank becomes visible: the room's rebuild and ring send a report the way a chat's does (#9634's road,
   `list: "room"`), so a field blank in a room is counted before and after the move. Small, and it settles the weakest premise
@@ -45,6 +45,29 @@ after build 79's own checks.
   the chat's), the room's cells as they are. The archive stays on the old list in this slice.
 - Slice 4: the archive on ChatList; then the switch defaults on once the room's UI tests pass on both lists and one person has
   tried it on a phone.
+
+## Angel's answers (m8208, 15:21, read on ChatList at origin/main, not run)
+1. **Go to a post, centred:** a small input beside `newest`, working WITH the place-keeping. Shape it like `newest`: an
+   (id, counter) the room bumps, with atEnd false and a toNewestAt-style window, so slice 11 does not read the jump as the
+   person's scroll. Reuse slice 12's focus code (about ChatList 730-775): layoutIfNeeded, read the row's frame, set
+   contentOffset to centre (f.midY - (shownTop + shownBottom) / 2, clamped); layoutIfNeeded again and correct ONCE, since
+   rows drawn for the first time come in at real heights; then hold `place` by that row. **Never
+   scrollToItem(.centeredVertically) on a row not yet drawn: it places by estimated heights, the #7420 class.**
+2. **Earlier pages:** the room store can drive them. ChatList knows only ids and four numbers (landing, dropped, atTop,
+   topRead); everything chat-shaped is in ChatView. The room store must number its landings, say when it dropped pages,
+   and give ids UNIQUE across all loaded pages (the diffable source throws on a repeat; ChatView dedups, "Each id once").
+3. **Archive:** stays on the old list for the first slice (agreed).
+4. **Speaker or height assumptions:** none in ChatList. The chat-shaped parts are ChatView's feed: the trailing "end" cell
+   and endRoom (the fade plus the working line, #8283), and sends as their own cells. A room has no working line, so its end
+   room is the fade alone. A reply header is part of the post's cell.
+5. **Her addition, taken:** slice 1 is a room blank report on #9634's road AND a chat-open-style count per list for rooms,
+   since a count shows a room that blanks and heals, which a report never would.
+
+## Order, as agreed with Angel
+1. Rooms: a blank report (#9634's road, after #9642 merges; the board's list field gains "room") and a per-list open count.
+2. ChatList: go to an id, centred, as above; its UI check on chats first. After 79 (Angel's ChatList work for 79 first).
+3. RoomView's live part on ChatList behind `kosmos.room.uikitlist`, OFF; unique ids across pages; end room = the fade.
+4. The archive; then default on after one named person tries it on a phone, asked once.
 
 ## Simulator (after 18:00, after 79's checks)
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
