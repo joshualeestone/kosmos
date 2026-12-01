@@ -99,7 +99,7 @@ function takeBatch(queue) {
    placed, was gone. The error reached only the supervisor's own log.
 
    🔑 THE SAME FOR A USAGE LIMIT. A Gemini agent out of its daily quota failed every turn for hours
-   (429) while its card said Working (#5948, Josh's Windows box). win32keyed sets `quota` on a
+   (429) while its card said Working (#5948, seen on a Windows box). win32keyed sets `quota` on a
    usage-limit error the way it sets `signedOut` on a sign-in error, and both take the path
    below; only the board's word differs (HOLDS): 'provider api (authentication_failed)' or
    'provider api (rate_limit)'.
@@ -144,11 +144,11 @@ const RATE_LIMIT_ON = 'provider api (rate_limit)';
    two-minute retries would be some 720 refused requests a day for one agent. */
 const RETRY_MS = 2 * 60 * 1000;
 const QUOTA_RETRY_MS = 10 * 60 * 1000;
-/* Review 1 (11-30): how many failed RETRIES of a kept batch, for a reason other than the sign-in or the limit (a network
+/* How many failed RETRIES of a kept batch, for a reason other than the sign-in or the limit (a network
    blip, a timeout), it survives before it goes the way of any failed turn. One was too few: two short failures in a row
    lost hours of kept messages. Each retry waits its spell's interval, so this is minutes, not a spin. */
 const RETRY_STRIKES = 3;
-/* Review 2: the most messages a hold keeps (memory and the kept file); the next one is refused with a sentence. */
+/* The most messages a hold keeps (memory and the kept file); the next one is refused with a sentence. */
 const MAX_KEPT = 100;
 
 /* The two reasons a turn is held rather than dropped, keyed by the field win32keyed sets.
@@ -211,6 +211,12 @@ function keptStoreAt(dir) {
   };
 }
 function defaultKeptStore() { return keptStoreAt(path.join(require('./store').ROOT, 'win32-kept')); }
+/* What delete-leftover calls when a name is deleted for good: its kept messages go with it, so a new agent later made
+   under the same name never gets them as its first turn. A removal keeps them (a Restore brings the same agent back).
+   Never throws. */
+function forgetKept(name) {
+  try { return defaultKeptStore().clear(name); } catch (e) { return { ok: false, because: String((e && e.message) || e) }; }
+}
 
 /* The board's /api/report, as this agent: its own launch token, plus the board token unless the
    agent runs token-only -- exactly what the report bridges send (kosmos-report-hook.main). The
@@ -442,7 +448,7 @@ function superviseCodexStreaming(spec, opts) {
     keptSaved = !(r && r.ok === false);
     if (!keptSaved) { say('kept-not-saved', r.because); persistLater(); }
   }
-  /* Review 2 (11-30): a write that failed (antivirus or the indexer holding the file, EBUSY/EPERM) is tried again on the
+  /* A write that failed (antivirus or the indexer holding the file, EBUSY/EPERM) is tried again on the
      timer. Left as it was, a file still listing DELIVERED messages under a hold would hand them to the next start, which
      would send them again. Ends with the run (stop). */
   let persistTimer = null;
@@ -488,15 +494,16 @@ function superviseCodexStreaming(spec, opts) {
     const because = heldBecause || hold.fallback(runner);
     inOrder(async () => {
       if (!running) { seamPending = false; return; }   // nothing starts after stop()
-      /* Review 1 (11-30): its spell ended (or a newer one began) while it waited its turn: posting it now would only show
+      /* Its spell ended (or a newer one began) while it waited its turn: posting it now would only show
          a blocked line that is cleared at once. Nothing was written, so nothing is owed. */
       if (mine !== spell || !held) { seamPending = false; return; }
       /* Owed BEFORE it goes out: a stop while it is on its way must still leave a record that a
          line may stand (a clear that finds nothing blocked writes nothing). */
       clearOwed = true;
       persist();
-      const v = await board.report({ state: 'blocked', auto: true, owner: 'provider', on: hold.on, text: because });
-      seamPending = false;
+      let v = null;
+      try { v = await board.report({ state: 'blocked', auto: true, owner: 'provider', on: hold.on, text: because }); }
+      finally { seamPending = false; }   // a write that threw must not leave every later spell unannounced
       if (v && v.ok) {
         if (mine === spell && held) { seamWritten = true; return; }
         /* Its spell ended (or a newer one began) while it was on its way, so it landed late:
@@ -527,7 +534,7 @@ function superviseCodexStreaming(spec, opts) {
         if (!running) return;   // nothing starts after stop(); the owed clear is on record for the next start
         let standing = null;
         try { standing = await board.standing(); } catch { standing = null; }
-        /* Review 2: no answer to the read (timeout, 5xx), no write: the turn before this clear may have reported
+        /* No answer to the read (timeout, 5xx), no write: the turn before this clear may have reported
            needs_you or blocked of its own, and a non-auto idle would overwrite it with nothing to refuse it. Still
            owed: tried again on the timer (the finally below arms it). */
         if (!standing) { say('report-failed', 'the board did not say what its card shows, so it was not told yet that it answers again'); return; }
@@ -659,6 +666,11 @@ function superviseCodexStreaming(spec, opts) {
            messages: this run neither overwrites nor deletes it (its own holds stay in memory). */
         if (!k.aside) keptOff = true;
         say('kept-unreadable', k.because + (k.aside ? '' : '; this run will not keep messages across a restart'));
+        /* The earlier run may have left the board's held line standing, and with the file unread nothing here knew to
+           clear it: the board would hold this agent's messages and none would ever reach this run. A clear may be owed,
+           so it is made; clearSeam writes only over a standing hold line, never over the agent's own report. */
+        clearOwed = true;
+        clearSeam();
       }
       else if (k && k.parts.length && k.kind === DRAINING) {
         /* The earlier run's spell was over; these were still waiting their turn. Not a hold. */
@@ -778,7 +790,7 @@ function superviseCodexStreaming(spec, opts) {
     turning = true;
     const before = front ? queue.slice() : null;
     const batch = takeBatch(queue);   // everything pending, not just the oldest
-    /* Review 1 (11-30): a usage limit can land MID-turn, after the agent already acted (a post, a reply, a file edit),
+    /* A usage limit can land MID-turn, after the agent already acted (a post, a reply, a file edit),
        and the retry may run in a fresh session that does not remember it. A sign-in failure cannot (the CLI fails
        before any model call), so only a retry out of an out-of-usage hold carries this note. */
     const msg = keeps && held === 'quota'
@@ -877,7 +889,7 @@ function superviseCodexStreaming(spec, opts) {
         turning = false;
         return;
       }
-      /* Review 2: "could not be delivered" only when THIS turn was the retry that failed; an ordinary turn failing while
+      /* "Could not be delivered" only when THIS turn was the retry that failed; an ordinary turn failing while
          an earlier clear is still owed must not say that about messages the earlier retry delivered. */
       if (keeps && (held || clearOwed)) endSpell(wasRetry && !(r && r.ok));
       else if (draining) { draining = queue.length > 0; persist(); }
@@ -957,7 +969,7 @@ function superviseCodexStreaming(spec, opts) {
     let alive = true;
     try { alive = mayStart() !== false; } catch { alive = true; }
     if (!alive) return answer({ ok: false, because: 'its task was ended, so we did not hand it the message' });
-    /* Review 2: a hold can last until a daily reset, and the board does not hold for a usage limit, so without a cap
+    /* A hold can last until a daily reset, and the board does not hold for a usage limit, so without a cap
        every message would pile up here (memory and the kept file). Past MAX_KEPT, a definite no the sender sees. */
     if (keeps && (held || draining) && queue.length + (inFlight ? inFlight.length : 0) >= MAX_KEPT) {
       return answer({ ok: false, because: 'it has ' + MAX_KEPT + ' messages waiting until it can answer again, so it did not take more' });
@@ -969,12 +981,13 @@ function superviseCodexStreaming(spec, opts) {
     /* #5948: held, it waits with the kept batch (and is saved with it); it does not run. */
     if (keeps && (held || draining)) {
       persist();
-      /* Review 1: kept only in memory, a stop would lose it while the board counts it delivered. A definite no instead:
+      /* Kept only in memory, a stop would lose it while the board counts it delivered. A definite no instead:
          the board refuses it back to its sender, who knows it did not arrive (messages.js finish). */
       if (keptOff || !keptSaved) {
         queue.pop();
         persist();
-        return answer({ ok: false, because: 'it is waiting to answer again and we could not keep the message on this computer, so we did not hand it over' });
+        return answer({ ok: false, because: (held ? 'it is waiting to answer again' : 'it still has messages waiting their turn')
+          + ' and we could not keep the message on this computer, so we did not hand it over' });
       }
     }
     pump();
@@ -1017,4 +1030,4 @@ function superviseCodexStreaming(spec, opts) {
   return handle;
 }
 
-module.exports = { superviseCodexStreaming, installCodexHookFor, codexVersionOf, NO_STREAM, keptStoreAt, HOLDS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS, RETRY_STRIKES, MAX_KEPT };
+module.exports = { superviseCodexStreaming, installCodexHookFor, codexVersionOf, NO_STREAM, keptStoreAt, HOLDS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS, RETRY_STRIKES, MAX_KEPT, forgetKept };
