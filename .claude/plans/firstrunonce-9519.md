@@ -9,3 +9,5 @@
 **Review 1 (opus, 2 CRITICAL):** the first version read resource timings, which a stubbed fetch (nine of these checks) and a file:// page never make. The page's own mark works for all three.
 
 **Weakest premise:** that no load of a converted check meets the per-computer choice screen (frChoose), where the page waits for a person and the mark is not set; none does today, and the helper would say so in 30 s.
+
+**Review 2 (sonnet, 3 NITs): converged.** Polls by time, not frames; the comments name the choice screen; the test is anchored.

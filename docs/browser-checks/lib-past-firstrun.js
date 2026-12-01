@@ -9,7 +9,8 @@
  * measured for two more on kosmos#9519 by answering that request two seconds late: 6 of 6 red).
  *
  * So this waits until the page itself says it has asked and acted on the answer (FIRST_RUN_ASKED, set by firstRunBoot
- * whatever the answer was, an error included, and after the screen has been opened), dismisses the screen if it opened,
+ * whatever the answer was, an error included, and after the screen has been opened; not while the per-computer
+ * choice screen waits for a person), dismisses the screen if it opened,
  * and waits until it has closed, since it closes only once the page's own POST to /api/first-run/complete has been
  * answered. It does not depend on how the page was served: a stubbed fetch and a file:// page say so too.
  *
@@ -23,7 +24,7 @@
  */
 async function pastFirstRun(page, { timeout = 30000 } = {}) {
   try {
-    await page.waitForFunction(() => typeof FIRST_RUN_ASKED !== 'undefined' && FIRST_RUN_ASKED === true, null, { timeout });
+    await page.waitForFunction(() => typeof FIRST_RUN_ASKED !== 'undefined' && FIRST_RUN_ASKED === true, null, { timeout, polling: 100 });   // not per frame: a background page draws none
   } catch (err) {
     if (err && err.name === 'TimeoutError') throw new Error('pastFirstRun: the page had not acted on /api/first-run within ' + timeout + ' ms');
     throw err;   // a closed page or a lost context is its own news

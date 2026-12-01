@@ -98989,7 +98989,8 @@ function frChoose() {
 }
 
 /* kosmos#9519: true once this load's first-run question has been answered and acted on (the screen is up, or is not
-   coming), so a browser check can wait for that instead of looking once. Nothing in the page reads it. */
+   coming; not while the per-computer choice waits for a person), so a browser check can wait for that instead of looking
+   once. Nothing in the page reads it. */
 var FIRST_RUN_ASKED = false;
 async function firstRunBoot(force, step) {
   try {

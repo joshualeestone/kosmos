@@ -196,10 +196,11 @@ test('the older spelling of the same look is in no check that did not already ha
   assert.deepEqual(LEGACY, [...new Set(LEGACY)].sort(), 'keep LEGACY sorted, once each');
 });
 
-test('the page says when first run has been acted on, after the screen is opened and on every way out', () => {
+test('the page says when first run has been acted on: in firstRunBoot\'s finally, once', () => {
   const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   assert.match(page, /var FIRST_RUN_ASKED = false;\nasync function firstRunBoot\(/);
-  assert.match(page, /\} finally \{[\s\S]{0,400}?FIRST_RUN_ASKED = true;/);
+  const boot = page.slice(page.indexOf('async function firstRunBoot('), page.indexOf('// Deep-link straight to one agent', page.indexOf('async function firstRunBoot(')));
+  assert.match(boot, /frOpen\(\);[\s\S]*\} finally \{[\s\S]{0,400}?FIRST_RUN_ASKED = true;/);
   assert.equal(page.match(/FIRST_RUN_ASKED = true/g).length, 1);
 });
 
