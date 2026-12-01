@@ -221,7 +221,7 @@ test('the Grok sign-in socket fits the socket-path limit from the longest temp f
   const mac = nodePath.join('/private/var/folders/zz/' + 'z'.repeat(32) + '/T', 'kosmos-grok');
   for (const dir of [mac, '/tmp/kosmos-grok']) {
     const p = g.grokSocketPath(dir, 'a'.repeat(32));
-    require('node:assert/strict').ok(Buffer.byteLength(p) <= g.GROK_SOCKET_MAX, `${p} is ${Buffer.byteLength(p)} bytes`);
+    require('node:assert/strict').ok(Buffer.byteLength(p) <= 103, `${p} is ${Buffer.byteLength(p)} bytes`);
   }
   require('node:assert/strict').match(g.grokSocketPath('/x', 'abcdef0123456789'), /^\/x\/abcdef012345\.sock$/);
 });
