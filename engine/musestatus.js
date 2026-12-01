@@ -270,10 +270,13 @@ function markSaveFailed(at = Date.now()) {
   try { fs.rmSync(signedInMarker(), { force: true }); } catch { /* none */ }
   try { record('note', at, { start: at, metaDigest: null, fileUnread: false, kind: 'save' }); return true; } catch { return false; }
 }
-/* Muse's own file store (the file backend, and every non-Mac build): XDG_CONFIG_HOME, else ~/.config. */
+/* Muse's own config folder: XDG_CONFIG_HOME, else ~/.config. kosmos#5953 (Homer's 10-12 build): on Windows every Muse
+   child Kosmos starts is GIVEN this folder (engine/win32muse.js museEnv), because Muse there prefers HOME over USERPROFILE
+   (measured) and a board's HOME is whatever started it; one derivation, so the folder Kosmos reads is the one Muse writes. */
+function configHome() { return process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config'); }
+/* Muse's own file store (the file backend, and every non-Mac build). */
 function authFile() {
-  const base = process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config');
-  return path.join(base, 'muse', 'auth.json');
+  return path.join(configHome(), 'muse', 'auth.json');
 }
 
 /** { signedIn, how }: a file check, never a run, never the Keychain, never a value read out.
@@ -325,4 +328,4 @@ const REAL = { runVersion };
 function setRunnerForTests(fn, opts) { if (fn) runVersion = fn; if (opts && opts.hardCapMs) hardCapMs = opts.hardCapMs; if (opts && opts.timeoutMs) timeoutMs = opts.timeoutMs; }
 function resetForTests() { runVersion = REAL.runVersion; hardCapMs = VERSION_HARD_CAP_MS; timeoutMs = VERSION_TIMEOUT_MS; }
 
-module.exports = { installed, version, parseVersion, enabled, offMarker, OFF_MARKER, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, connectionFor, SEEN_FRESH_MS, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };
+module.exports = { installed, version, parseVersion, enabled, offMarker, OFF_MARKER, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, connectionFor, SEEN_FRESH_MS, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, configHome, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };
