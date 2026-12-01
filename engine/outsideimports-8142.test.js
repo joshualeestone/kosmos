@@ -134,6 +134,37 @@ test('Claude Code\'s depth rule: an import made at depth 3 is read, one made at 
   assert.equal(si.MAX_DEPTH, 5, 'the limit is startimports\' measured one');
 });
 
+test('a root CLAUDE.md that is a link elsewhere is read, its imports from where it really is (measured)', () => {
+  const s = scene();
+  write(path.join(s.outside, 'shared.md'), '@extra.md\n@../agent/inside.md\n');
+  write(path.join(s.outside, 'extra.md'), 'x\n');
+  write(path.join(s.agent, 'inside.md'), 'x\n');
+  fs.symlinkSync(path.join(s.outside, 'shared.md'), path.join(s.agent, 'CLAUDE.md'));
+  assert.deepEqual(found(s.agent), [['CLAUDE.md', rel(s, 'extra.md')]],
+    'the linked file is named by its name in the folder; its outside import is left out, its import back inside is not');
+});
+
+test('a name inside the folder that starts with two dots is inside', () => {
+  const s = scene();
+  write(path.join(s.agent, '..data.md'), 'x\n');
+  write(path.join(s.agent, 'CLAUDE.md'), '@./..data.md\n');
+  assert.deepEqual(found(s.agent), []);
+});
+
+test('a scan stops at the file cap and keeps what it found; the cached answer cannot be changed by a caller', () => {
+  const s = scene();
+  write(path.join(s.outside, 'x.md'), 'x\n');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/x.md\n@a1.md\n');
+  for (let i = 1; i <= 5; i++) write(path.join(s.agent, `a${i}.md`), `@a${i + 1}.md\n`);
+  const r = oi.outsideImports(s.agent, { home: HOME, maxFiles: 2 });
+  assert.equal(r.cut, true);
+  assert.deepEqual(r.outside.map((f) => f.file), [rel(s, 'x.md')]);
+  assert.equal(oi.outsideImports(s.agent, { home: HOME }).cut, false, 'CONTROL: under the cap it is not cut');
+  const c = oi.outsideImportsCached(s.agent, { home: HOME });
+  assert.throws(() => { c.outside.push({}); }, TypeError);
+  assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 1);
+});
+
 test('one file imported twice is reported once; past the cap it is counted', () => {
   const s = scene();
   const lines = [];

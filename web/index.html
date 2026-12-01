@@ -23916,7 +23916,8 @@ function taskLine(a, opts) {
    * not this.
    */
   if (a && a.state === 'needs_you') return '';
-  /* kosmos#8142: last, see importsLeftOutLine. Guarded like ThisMachine, since tests lift this function on its own. */
+  /* kosmos#8142: last, see importsLeftOutLine; never on a tile (card: true), which carries no sentence (#6716). Guarded
+     like ThisMachine, since tests lift this function on its own. */
   return stateReason(a, opts) || (opts && opts.card === true ? '' : (typeof importsLeftOutLine === 'function' ? importsLeftOutLine(a) : ''));
 }
 
@@ -24987,7 +24988,7 @@ function importsLeftOutLine(a) {
 function pillSay(a) {
   if (!a) return '';
   return stateReason(a) || ((a.state === 'idle' || a.state === 'stopped') ? rulesBehindLine(a) : '')
-    || (typeof importsLeftOutLine === 'function' ? importsLeftOutLine(a) : '');   // kosmos#8142, guarded like taskLine's
+    || (typeof importsLeftOutLine === 'function' ? importsLeftOutLine(a) : '');   // kosmos#8142: tests lift pillSay on its own
 }
 function pillVh(why) {
   return why ? `<span class="vh">. ${esc(why)}</span>` : '';

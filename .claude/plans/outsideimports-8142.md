@@ -20,7 +20,7 @@ Detect and tell; Kosmos never allows imports for the person (#6063).
   target, present or absent) changes. `leftOutField` decides when the card says it and reads the account's answer only
   when something is left out.
 - trust.importsAnswerOf: read-only Yes/No/none for the folder on the agent's account.
-- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (UNPROVEN, see below).
+- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (measured on a Mac; Windows pending, see below).
   Mac (terminal): only after a No (#8039 shows the question itself).
 - web/index.html importsLeftOutLine: one sentence on the pill hover, hidden text and the agent page (#6716), reached
   only after every stateReason sentence and the rules-behind note, since it stays true while the file stays outside.
@@ -34,8 +34,12 @@ Detect and tell; Kosmos never allows imports for the person (#6063).
 - The same line in `kosmos agent list`: follow-up if wanted; the card is where the person looks.
 
 ## Weakest premise
-That a recorded Yes makes a headless (Windows) agent load the import. Unmeasured; Homer's live run on the PC
-(no answer, Yes, No; tools off) decides it. If Yes does not load, drop the Yes arm in leftOutField.
+That a recorded Yes makes a headless WINDOWS agent load the import. Measured on a Mac (12-01, 2.1.333, headless,
+tools off, throwaway HOME): Yes loads it, No leaves it out. Windows runs the same Claude Code, but its own run is
+Homer's (no answer, Yes, No; tools off), asked by Splinter. If Yes does not load there, drop the Yes arm for Windows.
+
+Also unmeasured: a root CLAUDE.md that is a link elsewhere was measured to load with its imports resolved from its real
+folder (outside ones left out), on a Mac only.
 
 ## Tests
 engine/outsideimports-8142.test.js, web.importsleftout-8142.test.js, docs/browser-checks/render-importsleftout-8142.js.
