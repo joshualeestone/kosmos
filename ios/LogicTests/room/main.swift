@@ -655,15 +655,21 @@ check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(m
 // each open's record says which list drew it, in two fixed words.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
 check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
-check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return (UserDefaults.standard.object(forKey: uikitListKey) as? Bool) ?? true"), "kosmos#7420: ChatView reads the switch's key, true when never set")
+check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)"), "kosmos#7420: ChatView reads the switch's key through Board.uikitListChosen")
 check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
 // The two defaults must agree, or the switch would show off while the chat draws the new list.
-check(settingsViewSource.contains("newChatList = true") && chatSource.contains("?? true   // never set: on"), "kosmos#7420: Settings' default and ChatView's default agree (both on)")
-// The expression's own meaning, on a copy of it (Swift semantics, not the app: the source check above ties it to ChatView, and
-// NewChatListSwitchUITests' never-touched arm is the behavioural check): a stored false, a stored true and no value.
+// Settings' @AppStorage default and Board.uikitListChosen's never-set answer agree (both on), or the switch would show one
+// thing while the chat draws the other.
+do {
+    let suite = "kosmos.logic.uikitagree"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
+    check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true") && Board.uikitListChosen(d, key: "kosmos.chat.uikitlist") == true,
+          "kosmos#7420: Settings' default and ChatView's default agree (both on)")
+    d.removePersistentDomain(forName: suite)
+}
+// The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
 do {
     let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    let read = { (d.object(forKey: "kosmos.chat.uikitlist") as? Bool) ?? true }
+    let read = { Board.uikitListChosen(d, key: "kosmos.chat.uikitlist") }
     check(read() == true, "kosmos#7420: never set reads on")
     d.set(false, forKey: "kosmos.chat.uikitlist"); check(read() == false, "kosmos#7420: a person's off stays off")
     d.set(true, forKey: "kosmos.chat.uikitlist"); check(read() == true, "kosmos#7420: on reads on")
