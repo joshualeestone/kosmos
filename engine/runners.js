@@ -1396,7 +1396,7 @@ function resolveBin(provider, opts) {
     const plat = (opts && opts.platform) || process.platform;
     /* kosmos#5953: on Windows, the copy Kosmos installed (installMuseWin32), counted only with its verified marker, like
        codex.exe's and agy.exe's: Meta has no Windows installer, so there is no vendor path to look in. Nothing reaches
-       this before musestatus.enabled('win32'), which stays false until the Windows switch (slice 5). */
+       this before musestatus.enabled('win32'), which needs the Windows switch (slice 5, off by default). */
     if (plat === 'win32') {
       const managed = museWin32Bin();
       /* Slice 3: the install is offered on Windows now (museinstall.install on the person's press), so a missing copy gets

@@ -389,6 +389,53 @@ test('#3939 3c-1 round 7: a failed save blocks an older sign-in but does not con
   clean();
 }));
 
+/* kosmos#5953 slice 5: the Windows switch. Off by default; on with AGENT_WORKFORCE_MUSE_WINDOWS=1 or a muse-windows-on file
+   in the data folder; the variable's 0 wins over the file; the Mac's ways off apply on Windows too; the Mac never reads it. */
+test('kosmos#5953 slice 5: Windows needs its own switch, which the ways off still override, and the Mac never reads', () => {
+  const was = { w: process.env.AGENT_WORKFORCE_MUSE_WINDOWS, m: process.env.AGENT_WORKFORCE_MUSE };
+  const file = path.join(path.dirname(muse.offMarker()), muse.WINDOWS_SWITCH_FILE);
+  assert.ok(file.startsWith(SANDBOX), 'the switch file must live in the sandboxed data folder: ' + file);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  try {
+    delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS; delete process.env.AGENT_WORKFORCE_MUSE;
+    assert.equal(muse.enabled('win32'), false, 'on by default on Windows');
+    for (const v of ['1', 'true', 'ON', ' yes ']) {
+      process.env.AGENT_WORKFORCE_MUSE_WINDOWS = v;
+      assert.equal(muse.enabled('win32'), true, 'AGENT_WORKFORCE_MUSE_WINDOWS=' + JSON.stringify(v) + ' did not turn it on');
+    }
+    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = 'maybe';
+    assert.equal(muse.enabled('win32'), false, 'a value that is neither on nor off turned it on');
+    delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
+    fs.writeFileSync(file, '');
+    assert.equal(muse.enabled('win32'), true, 'the muse-windows-on file did not turn it on');
+    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '0';
+    assert.equal(muse.enabled('win32'), false, 'the variable\'s 0 did not win over the file');
+    delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
+    // The ways off apply on Windows too.
+    process.env.AGENT_WORKFORCE_MUSE = '0';
+    assert.equal(muse.enabled('win32'), false, 'AGENT_WORKFORCE_MUSE=0 did not turn Windows off');
+    delete process.env.AGENT_WORKFORCE_MUSE;
+    fs.writeFileSync(muse.offMarker(), '');
+    try { assert.equal(muse.enabled('win32'), false, 'the muse-off file did not turn Windows off'); }
+    finally { fs.rmSync(muse.offMarker(), { force: true }); }
+    assert.equal(muse.enabled('win32'), true, 'CONTROL: the switch file alone should still have it on');
+    // The Mac never reads it, and Linux is never on.
+    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '0';
+    assert.equal(muse.enabled('darwin'), true, 'the Windows switch turned the Mac off');
+    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '1';
+    assert.equal(muse.enabled('linux'), false, 'the Windows switch turned Linux on');
+    // A folder by that name is not the switch.
+    fs.rmSync(file, { force: true }); delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
+    fs.mkdirSync(file);
+    try { assert.equal(muse.enabled('win32'), false, 'a folder named muse-windows-on turned it on'); }
+    finally { fs.rmSync(file, { recursive: true, force: true }); }
+  } finally {
+    fs.rmSync(file, { recursive: true, force: true });
+    if (was.w === undefined) delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS; else process.env.AGENT_WORKFORCE_MUSE_WINDOWS = was.w;
+    if (was.m === undefined) delete process.env.AGENT_WORKFORCE_MUSE; else process.env.AGENT_WORKFORCE_MUSE = was.m;
+  }
+});
+
 /* #3939 (Muse Wonder, 2026-10-12): Meta Muse is on by default on a Mac. AGENT_WORKFORCE_MUSE=0 and a muse-off file are the ways off,
    and the old preview marker file is no longer read (one left in a data folder changes nothing). */
 test('#3939: Muse is on by default on a Mac, off with AGENT_WORKFORCE_MUSE=0, never off a Mac', () => {
@@ -396,7 +443,7 @@ test('#3939: Muse is on by default on a Mac, off with AGENT_WORKFORCE_MUSE=0, ne
   try {
     delete process.env.AGENT_WORKFORCE_MUSE;
     assert.equal(muse.enabled('darwin'), true, 'not on by default on a Mac');
-    assert.equal(muse.enabled('win32'), false, 'on off a Mac, where no runner exists');
+    assert.equal(muse.enabled('win32'), false, 'on on Windows with no Windows switch (kosmos#5953: off by default)');
     assert.equal(muse.enabled('linux'), false, 'on off a Mac, where no runner exists');
     process.env.AGENT_WORKFORCE_MUSE = '0';
     assert.equal(muse.enabled('darwin'), false, 'AGENT_WORKFORCE_MUSE=0 did not turn it off');
