@@ -144,7 +144,7 @@ enum SignUp {
     /// What a computer is for, and what to do there. The email is the one just used, so the computer signs in to the
     /// same account; without one shown, it says which.
     static func setupWhat(email: String?) -> String {
-        let who = email.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+        let who = email.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
         return "Kosmos runs your agents on a computer. Install it there and sign in with "
             + (who ?? "the email you used here") + ", and this iPhone can reach them."
     }
