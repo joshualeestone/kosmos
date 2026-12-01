@@ -662,6 +662,13 @@ check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListK
 check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
       && chatSource.contains("guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait"),
       "kosmos#7420: the new list's blank check is never taken under a finger or a fling")
+// kosmos#7420 (build 79, Mona Lisa's read): the lazy list's queued work (settled looks, a blank's rebuild) never acts once the
+// new list is the one drawn, and lazyListShowing says which is drawn by the same condition as `conversation`.
+check(chatSource.contains("private var lazyListShowing: Bool { !(uikitList && thread != nil) }")
+      && chatSource.contains("if uikitList, let thread { conversationUIKit(thread) } else { conversationLazy }")
+      && chatSource.contains("boxMoved: Bool, again: Bool = false) {\n        guard lazyListShowing else {")
+      && chatSource.contains("forceRebuild: Bool = false) {\n        guard lazyListShowing else {"),
+      "kosmos#7420: the lazy list's settled looks and rebuild act only while the lazy list is drawn")
 // The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
 do {
     let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)

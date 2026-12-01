@@ -668,6 +668,12 @@ struct ChatView: View {
     // is 16); at the largest text the line covered 30 pt of the newest message without this (measured 11-09).
     private var endRoom: CGFloat { max(ChatView.fadeHeight + 8, workingLineHeight + 10) }
 
+    // kosmos#7420 (build 79, Mona Lisa's read): whether the lazy list is the one drawn. With the new list chosen and no thread
+    // yet, the lazy list is drawn while the chat loads; work it queued then (the keyboard's settled looks, a blank's rebuild)
+    // can run after the thread lands and the new list is shown, when scrollBox.view is the new list's. That work moves or
+    // rebuilds a list by the lazy list's rules, so it acts only while the lazy list is the one showing.
+    private var lazyListShowing: Bool { !(uikitList && thread != nil) }
+
     @ViewBuilder private var conversation: some View {
         if uikitList, let thread { conversationUIKit(thread) } else { conversationLazy }
     }
@@ -1613,6 +1619,7 @@ struct ChatView: View {
     // fling) is on it at that look. kosmos#7420: within the content, see below.
     // again: the one look after this function's own id scroll, which only puts back a landing past the end (review 7).
     private func settledPutBack(_ proxy: ScrollViewProxy, tick: Int, chatAt: Int, listAt: Int, boxMoved: Bool, again: Bool = false) {
+        guard lazyListShowing else { Self.trace("keyboard settled: not the lazy list now, left"); return }   // kosmos#7420 build 79
         // kosmos#7420 review: not while inactive: backgrounding brings a did-hide, and the past-the-end arm below would write offsets then.
         guard tick == kbSettleTick, epoch == chatAt, listEpoch == listAt, visible, !searching, scenePhase == .active else { return }
         let place = scrollBox.reading()?.place ?? "unread"
@@ -1697,6 +1704,7 @@ struct ChatView: View {
     // keepPlace (TestFlight 37 review 2): a reader higher up, rebuilt by a settled look; when no rebuild is left in the
     // budget it is not sent to the newest by id (that lands in the same undrawn stretch, build 34).
     private func recoverEmpty(_ proxy: ScrollViewProxy, later: Bool = false, keepPlace: Bool = false, forceRebuild: Bool = false) {
+        guard lazyListShowing else { Self.trace("diag: empty, not the lazy list now, left"); return }   // kosmos#7420 build 79
         let scrolling = personScrolling || scrollBox.underFinger
         var wrote = false
         let decided = Board.emptyRecovery(later: later, place: scrollBox.reading()?.place, scrolling: scrolling, atNewest: atBottom, canRebuild: !Self.sampleNoRebuild)
