@@ -56,6 +56,8 @@ struct RoomView: View {
     @State private var rowTops = RowTops()   // kosmos#7654 part 2: the DM's keyboard hold reads the reader's row by this
     @State private var roomListEpoch = 0   // kosmos#7957: a new epoch is a new list (roomBlankLook)
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
+    // kosmos#9644 slice 1: this showing of the room, for the board's count of blanks per build (its room block), as a chat's.
+    @State private var openCount = Board.ChatOpenCount()
     @State private var roomDrawn: Set<String> = []   // kosmos#7957: the posts on screen, of this list only
     // On screen (not covered by a member's chat or another tab): the re-read loop runs only then, so a hidden room is
     // never marked seen.
@@ -267,6 +269,7 @@ struct RoomView: View {
         .onAppear {
             visible = true
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
+            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
             // kosmos#7072: coming back to a room that is held says so, as the board does when it shows a held room.
             if store.held[project.id] != nil { Self.say(Board.heldAnnouncement) }
             // The box as the person left it (RoomStore.drafts), then anything handed back while they were away, and a
@@ -284,6 +287,7 @@ struct RoomView: View {
             #endif
         }
         .onDisappear {
+            sendOpenCount()   // kosmos#9644: before the reading posture below is put away (it says what excuses a blank)
             visible = false; roomScrolling = false; loop?.cancel(); loop = nil   // kosmos#7654: no idle phase may come once off screen
             // kosmos#7864 slice 2: no release of link preview pictures here. The room stays alive behind another tab, so a
             // release would also drop pictures a chat on that tab is showing; the cap (12) and the memory-warning drop bound them.
@@ -330,6 +334,8 @@ struct RoomView: View {
         // Signed out, another account or another Mac: the files this room showed belong to the one before (the chat's
         // reset, review 1).
         .onChange(of: client.chatEpoch) { _ in
+            // kosmos#9644: what one computer's room showed is never counted on another's board.
+            openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
             if filteredInMode { settledAtBottom = false }   // the next room settles as on opening, as onDisappear does
@@ -347,6 +353,8 @@ struct RoomView: View {
         }
         .onChange(of: scenePhase) { phase in
             if phase == .background { loop?.cancel(); loop = nil } else if phase == .active && visible && loop == nil { start() }
+            // kosmos#9644: a showing ends when the app goes to the background, and a new one starts on coming back.
+            if phase == .background, visible { sendOpenCount() } else if phase == .active, visible { openCount.shown(rowsDrawn: !roomDrawn.isEmpty) }
         }
         // Handed-back words go in when they arrive, if the box is empty then (the board's restoreUnsent); otherwise they
         // wait for the room's next opening, never for the box to empty (that is the moment Post is pressed).
@@ -357,6 +365,26 @@ struct RoomView: View {
         .onChange(of: store.kept[project.id]) { _ in applyKept() }
         .onChange(of: draft) { _ in keepDraft() }
         .onChange(of: replying?.id) { _ in keepDraft() }
+    }
+
+    // kosmos#9644 slice 1: one showing of the room, to the board's room block (as ChatView.sendOpenCount, on its road: one
+    // try, with a little background time, only to the computer it was counted on). A search, the archive and sends filling
+    // the screen draw no posts either, so a showing that closes on one of them is not counted as left blank.
+    private func sendOpenCount() {
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        let excused = searchMode || archiveShown != nil || (endShown && !(store.pending[project.id] ?? []).isEmpty)
+        guard let body = openCount.finish(hasRows: !rows.isEmpty, excused: excused, app: app) else { return }
+        let client = self.client, sentAt = client.chatEpoch
+        Task { @MainActor in
+            guard sentAt == client.chatEpoch else { return }
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "room-open") {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+            _ = await client.throughMac { Board.roomOpenRequest(mac: $0, body: body) }
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
     }
 
     // Re-read every 5 seconds while on screen, as the board's room does; seen on open and while new rows arrive.
@@ -742,6 +770,7 @@ struct RoomView: View {
             if !roomDrawn.isEmpty { roomRebuilds = 0; return }
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
+            openCount.rebuilt()   // kosmos#9644
             ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")
             endJumps &+= 1; appMoves &+= 1
             rowTops.reset(); roomDrawn = []; settledAtBottom = false; endShown = false; holdAtEnd = true; atBottom = true
@@ -803,8 +832,8 @@ struct RoomView: View {
                         } else { noMatch }
                     }
                     ForEach(items) { item in itemView(item).id(item.id).accessibilityFocused($focusedPost, equals: item.id).modifier(RowTop(id: item.id, rows: rowTops))
-                        .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id) } }
-                        .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id) } } }
+                        .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); openCount.rows(empty: false) } }
+                        .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true) } } } }
                     if archiveShown == nil { ForEach(store.pending[project.id] ?? []) { p in pendingView(p) } }   // review 1: the live room's only
                     if archiveShown == nil && store.roomFailed.contains(project.id) {
                         Text("We cannot read this room right now. What is shown may be behind.")
@@ -891,6 +920,7 @@ struct RoomView: View {
             }))
             .modifier(PersonScroll(scrolling: $roomScrolling) {})
             .onChange(of: roomScrolling) { s in if s { endJumps &+= 1 } }   // kosmos#7654: the person's scroll ends the opening retries
+            .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty) } }   // kosmos#9644: a slow load is not a blank
             .onChange(of: rows.last?.id) { _ in
                 if rowsPart != (archiveShown != nil) { rowsPart = archiveShown != nil; return }   // the archive's handler places the reader
                 if !settledAtBottom {
