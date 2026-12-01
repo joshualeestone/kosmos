@@ -1,0 +1,28 @@
+name: m9448c-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  run:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['26.8.1', '26.12.0']
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: run
+        shell: bash
+        run: |
+          set +e
+          node --version; sw_vers -productVersion; sysctl -n hw.ncpu
+          for m in destroy pause; do for p in 8 24; do node m9448.js $m 3000 $p; done; done
+          printf 'hello\n' > /tmp/in.txt
+          cat > /tmp/rep.js <<'R'
+          const fs = require('fs'); const input = process.stdin; input.on('data', () => {}); input.once('end', () => { input.pause(); input.destroy(); let n = 0; const go = () => { let s; try { s = 'open:' + (fs.fstatSync(0).isFile() ? 'file' : 'other'); } catch (e) { s = e.code; } if (n++ > 400 || !s.startsWith('open')) { console.log('ROW fd0-after-destroy node=' + process.version, s, 'ticks', n); process.exit(0); } setImmediate(go); }; go(); });
+          R
+          for i in 1 2 3; do node /tmp/rep.js < /tmp/in.txt; done
