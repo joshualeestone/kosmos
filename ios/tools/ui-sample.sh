@@ -138,6 +138,9 @@ classes="$classes BoardGroundUITests:2"
 #   runs both), each read from its pixels: the exact ground, no navy or old blue above the tab bar, Try again gold; with a
 #   control that the judges see navy, blue and each ground (3 checks).
 classes="$classes FailureScreensUITests:3"
+# kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
+#   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
+classes="$classes ChatDiagSendUITests:2"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
