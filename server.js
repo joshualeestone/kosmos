@@ -27754,7 +27754,10 @@ const server = http.createServer(async (req, res) => {
           for (const p of projects.readAll()) {
             for (const t of ((p && p.tasks) || [])) if (t && t.addedVia === 'process') times.push(Date.parse(t.createdAt));
           }
-          const refusal = agentRunawayRefusal(times, 'tasks');
+          // kosmos#9521: a list of pieces is that many tasks, so it counts as that many before any is made (a list longer than
+          // the engine takes is refused there; here it only has to count enough to trip the breaker).
+          const also = Array.isArray(body.pieces) ? Math.min(body.pieces.length, tasks.PIECES_MAX + 1) : 0;
+          const refusal = agentRunawayRefusal([...times, ...Array(also).fill(Date.now())], 'tasks');
           if (refusal) {
             res.setHeader('retry-after', String(refusal.retryAfterSecs));
             sendJson(res, 429, { error: refusal.because, retry_after_secs: refusal.retryAfterSecs }); return;
@@ -27781,6 +27784,7 @@ const server = http.createServer(async (req, res) => {
           const made = tasks.create(id, { sentence: body.sentence, detail: body.detail, who: whoAsked,
             parent: body.parent,
             doneWhen: body.doneWhen,   // #5152: what finished means for it, as checks (engine/tasks.js validates)
+            pieces: body.pieces,   // kosmos#9521: titles of the tasks made under it in the same write (engine/tasks.js validates)
             made: { via: viaScreen ? 'screen' : 'process', by: paneCard ? paneCard.sessionName : null } }, roster);
           // Review 8: read right after the add, before any await below, so nothing changed meanwhile can be named.
           /* #5319: the task is added as asked (no silent dedup); the answer names OPEN tasks with the same text, so the
@@ -27851,6 +27855,7 @@ const server = http.createServer(async (req, res) => {
             heard = heardBudgetSkipped(made.who);
           }
           const answer = note ? { task: made, told, heard, note } : { task: made, told, heard };
+          if (made.pieces && made.pieces.length) answer.pieces = made.pieces.map((x) => x.number);   // kosmos#9521
           // kosmos#8501: both CLIs say so first. No joined line into the caller's own pane (as toSelf above).
           if (joined) answer.addedMember = joined;
           sendJson(res, 200, answer);
