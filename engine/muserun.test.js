@@ -689,3 +689,40 @@ test('#4603 R7 review 3: a turn that times out still carries the model its strea
     assert.deepEqual(named, ['muse-spark-1.3-contributor'], 'the same model named twice was told twice');
   } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
 });
+
+/* kosmos#5953 slice 2 (rebuild, 12-01): the Windows turn, on any computer through muserun's platform seam. The mutant run
+   of slice 2 found these four untested: the platform gate letting win32 through, the env the supervisor hands a turn,
+   the Windows spawn using it, and the tree kill. */
+test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supervisor gave it, and its stop is a tree kill', { timeout: 20000 }, async () => {
+  fs.mkdirSync(WORK, { recursive: true });
+  const mark = path.join(SANDBOX, 'win-env.txt');
+  fakeMuse('printf "%s" "$MUSE_WIN_MARK" > "' + mark + '"\ncat "' + path.join(SANDBOX, 'win-turn.jsonl') + '"');
+  fs.writeFileSync(path.join(SANDBOX, 'win-turn.jsonl'), TURN);
+  process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
+  const killed = [];
+  run.setForTests({ platform: 'win32', treeKill: (child) => { killed.push(child.pid); try { child.kill('SIGKILL'); } catch { /* gone */ } } });
+  gate.allowLiveExecution();
+  try {
+    const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi', env: Object.assign({}, process.env, { MUSE_WIN_MARK: 'from-the-supervisor' }) });
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.notEqual(r.because, run.NOT_WIRED_UP);
+    assert.equal(fs.readFileSync(mark, 'utf8'), 'from-the-supervisor', 'the turn did not run in the env the supervisor gave it');
+    // A stop: the tree kill, never a POSIX group signal.
+    fakeMuse('sleep 30');
+    let stopIt = null;
+    const p = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'long', onStop: (s) => { stopIt = s; } });
+    await new Promise((r2) => setTimeout(r2, 300));
+    stopIt();
+    const stopped = await p;
+    assert.equal(stopped.because, run.STOPPED);
+    assert.equal(killed.length, 1, 'the Windows stop did not go through the tree kill');
+    // CONTROL: on a Mac the same stop never calls the tree kill.
+    killed.length = 0;
+    run.setForTests({ platform: 'darwin' });
+    const p2 = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'long', onStop: (s) => { stopIt = s; } });
+    await new Promise((r2) => setTimeout(r2, 300));
+    stopIt();
+    assert.equal((await p2).because, run.STOPPED);
+    assert.equal(killed.length, 0);
+  } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
+});

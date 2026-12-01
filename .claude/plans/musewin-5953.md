@@ -134,3 +134,8 @@ From Homer's 10-12 build, on main's current files:
 - A mutant run was stopped by hand: removing 'muse' from win32codexsup's runner choice made a test HANG (the turn never
   came) rather than fail; the runner was paused, the mutant undone by hand, and the 21 files rerun green on the restored
   tree. Mutants are rerun with a per-mutant time limit.
+- Mutants, rerun with a time limit (12-01 ~15:00): 5 of 11 red or caught as a hang; **6 green**, a real gap: the muserun
+  platform gate, the tree kill, the Windows spawn's env and the env pass-through, and the supervisor's two Muse lines.
+  Added: a muserun arm running a real Windows-shaped turn on any computer through the platform seam (the env the
+  supervisor gave it reaches the turn; a stop goes through the tree kill; a Mac control never calls it), and source
+  pins for the supervisor's real start (it cannot run in a test process). All six now red.
