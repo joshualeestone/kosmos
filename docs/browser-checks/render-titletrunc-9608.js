@@ -38,7 +38,7 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
   try {
     for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
-      for (const width of [790, 730, 700, 660]) {
+      for (const width of [1300, 790, 730, 700, 660]) {
         const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: theme });
         const errs = [];
         page.on('pageerror', (e) => errs.push('pageerror ' + e.message));

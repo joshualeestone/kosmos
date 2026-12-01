@@ -11,6 +11,8 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   screen reader reads the element's text, which is whole; the ellipsis is only drawn.
 
 ## Not changed
+- In the new look the lead's 3rem floor also widens a lead whose words are narrower (a one- or two-letter project name
+  and its slash), leaving a little space before the title. Accepted as rare (review 5).
 - The hover title is the whole heading even when it fits; some screen readers may then read it twice. Accepted: the
   name is the same words, and setting it only when cut needs a resize-aware read (review 3).
 - Layouts that hide the title (the compact header that already names the agent) keep hiding it.
