@@ -46,13 +46,15 @@ async function runOn(engine) {
       const zoomAsks = []; let refuse = false; let shape = null; const SQUARE = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 4800; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; }).then((b) => Buffer.from(b, 'base64'));
       const SMALL = await (async () => { const q = await ctx.newPage(); const b = await picture(q, 0.4); await q.close(); return b; })();
       await pg.route('**/*', async (route) => {
+        try {
         const u = new URL(route.request().url());
-        if (u.pathname === '/') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
-        if (u.searchParams.has('zoom')) { zoomAsks.push(u.pathname.split('/')[3].slice(0, 2) + u.search); await new Promise((ok) => setTimeout(ok, 150)); return refuse ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: shape || BIG }); }
-        if (missing && route.request().method() === 'GET' && u.pathname.includes(PDF_ID) && !u.searchParams.has('zoom') && (u.searchParams.get('page') || '1') === missing) return route.fulfill({ status: 404, body: '' });
-        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: PDFS.some((d) => u.pathname.includes(d)) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PDFS.some((d) => u.pathname.includes(d)) ? SMALL : PNG });
-        if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
-        return route.fulfill({ status: 404, body: '' });
+        if (u.pathname === '/') return await route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+        if (u.searchParams.has('zoom')) { zoomAsks.push(u.pathname.split('/')[3].slice(0, 2) + u.search); await new Promise((ok) => setTimeout(ok, 150)); return refuse ? await route.fulfill({ status: 404, body: '' }) : await route.fulfill({ status: 200, contentType: 'image/png', body: shape || BIG }); }
+        if (missing && route.request().method() === 'GET' && u.pathname.includes(PDF_ID) && !u.searchParams.has('zoom') && (u.searchParams.get('page') || '1') === missing) return await route.fulfill({ status: 404, body: '' });
+        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return await route.fulfill({ status: 200, contentType: 'image/png', headers: PDFS.some((d) => u.pathname.includes(d)) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PDFS.some((d) => u.pathname.includes(d)) ? SMALL : PNG });
+        if (u.pathname.startsWith('/api/')) return await route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
+        return await route.fulfill({ status: 404, body: '' });
+        } catch { /* the page went while it was being answered (#6022) */ }
       });
       await pg.goto('http://kosmos.test/', { waitUntil: 'domcontentloaded' });
       await pg.waitForFunction(() => typeof pjAttachmentCard === 'function' && typeof pvZoomable === 'function');
