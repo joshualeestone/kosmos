@@ -894,7 +894,7 @@ let roomView = (try? String(contentsOf: here.appendingPathComponent("../../Kosmo
 // Review 2: aimed at the drawing itself, so a revert of either branch goes red.
 // Only RoomBubble's own source: Kosmos's lines (drawn elsewhere in the file, never with files) keep their raw text.
 let bubbleSource = roomView.components(separatedBy: "struct RoomBubble").dropFirst().first?.components(separatedBy: "\nstruct ").first ?? ""
-check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,") && bubbleSource.contains("Self.withMentions(Board.messageText($0)")
+check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,") && bubbleSource.contains("Self.withMentions(Board.messageTextKept($0)")
       && !bubbleSource.contains("AttributedString(row.text)") && !bubbleSource.contains("Board.messageText(row.text)") && !bubbleSource.contains("Text(row.text)"),
       "RoomBubble shows roomWords, not the stored text")
 let filesItems = Board.roomItems(filesRows, now: now, calendar: cal)
@@ -2324,6 +2324,14 @@ do {
     // Review 6: a cell is read as drawn, never as typed.
     let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
     check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
+    // kosmos#9639 item 1: what is kept is what would be read again, and a different text is read afresh.
+    let big = "| a | b |\n|---|---|\n" + (0..<50).map { "| **x\($0)** | [l](https://example.com/\($0)) |" }.joined(separator: "\n")
+    check(Board.messageSpoken(big) == Board.messageSpoken(big) && Board.messageBlocks(big) == Board.messageBlocks(big)
+          && Board.messageTextKept("**x1**") == Board.messageText("**x1**"), "#9639: a kept result equals a fresh reading")
+    check(Board.messageBlocks(big, room: true) == Board.messageBlocks(big) && Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big),
+          "#9639: kept by text (and by room or chat), never handed to another text")
+    check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
+          "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.
     check(Board.tableSpoken(Board.MessageTable(header: ["*x*"], aligns: [.unset], rows: [["a"]]), cell: { $0 }) == "Table: *x*. *x*: a",
           "#9619 review 7: tableSpoken with drawn cells does not read them again")

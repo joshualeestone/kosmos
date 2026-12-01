@@ -3915,9 +3915,33 @@ extension Board {
 
     // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
     // draws as it always has.
+    // kosmos#9639 item 1, measured: a maximum-size table took about 470 ms to speak and 260 ms to draw, on every body
+    // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
+    // they are kept: a redraw or a second label of the same message reads nothing again.
+    private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
+    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = { let c = NSCache<NSString, Kept<[MessageBlock]>>(); c.countLimit = 500; return c }()
+    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = { let c = NSCache<NSString, Kept<AttributedString>>(); c.countLimit = 5000; return c }()
+    private static let keptSpoken: NSCache<NSString, NSString> = { let c = NSCache<NSString, NSString>(); c.countLimit = 500; return c }()
+
+    // messageText, kept by text: what a table's cells and the bubbles holding tables are drawn with.
+    static func messageTextKept(_ s: String) -> AttributedString {
+        if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
+        let out = messageText(s)
+        keptCells.setObject(Kept(out), forKey: s as NSString)
+        return out
+    }
+
     static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
         // Review 1: most messages have no pipe, so no table.
         guard s.unicodeScalars.contains("|") else { return [.text(s)] }
+        let key = ((room ? "r" : "c") + s) as NSString
+        if let hit = keptBlocks.object(forKey: key) { return hit.value }
+        let out = readBlocks(s, room: room)
+        keptBlocks.setObject(Kept(out), forKey: key)
+        return out
+    }
+
+    private static func readBlocks(_ s: String, room: Bool) -> [MessageBlock] {
         // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
         // /\r?\n/ splits, and the last line keeps its own (review 7).
         let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
@@ -3991,16 +4015,20 @@ extension Board {
     // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
     // bubble is one element whose label is the message, so without this a table was read pipe by pipe).
     static func messageSpoken(_ s: String) -> String {
-        messageBlocks(s).map { block -> String in
+        guard s.unicodeScalars.contains("|") else { return s }
+        if let hit = keptSpoken.object(forKey: s as NSString) { return hit as String }
+        let out = messageBlocks(s).map { block -> String in
             switch block {
             case .text(let t): return t
             case .table(let t): return tableSpoken(t)
             }
         }.joined(separator: "\n")
+        keptSpoken.setObject(out as NSString, forKey: s as NSString)
+        return out
     }
 
     // A cell as it is drawn, not as it was typed (review 6): its bold, code and link marks are read as their words.
-    static func cellSpoken(_ cell: String) -> String { String(messageText(cell).characters) }
+    static func cellSpoken(_ cell: String) -> String { String(messageTextKept(cell).characters) }
 
     // What VoiceOver reads for one body row: each cell after its column's header.
     static func tableRowLabel(_ table: MessageTable, row: Int, cell: (String) -> String = cellSpoken) -> String {
