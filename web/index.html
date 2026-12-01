@@ -81184,7 +81184,7 @@ function pvPdfPager(back, stage, img, note, a) {
     const show = (n) => {
       if (!Number.isInteger(n) || n < 1 || n > pages || n === at) return;
       at = n;
-      if (back.pvZoom) back.pvZoom.reset(false);   // kosmos#9470: each page opens whole
+      if (back.pvZoom) { back.pvZoom.reset(false); back.pvZoom.turned(); }   // kosmos#9470: each page opens whole
       note.textContent = 'Page ' + n + ' of ' + pages;
       img.style.opacity = '.4';   // review 9: the picture on screen is not page n yet; dimmed until page n loads
       /* The picture is asked for once the flipping pauses (review 5): a held arrow key flips the count at once but
@@ -81222,7 +81222,8 @@ function pvPdfPager(back, stage, img, note, a) {
       if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.5) show(at + (dx < 0 ? 1 : -1));
     });
     img.addEventListener('pointercancel', () => { from = null; });
-    img.addEventListener('load', () => { img.style.opacity = ''; });
+    // kosmos#9470: a larger picture landing late never ends the dim of the flip after it.
+    img.addEventListener('load', () => { if (!/[?&]zoom=1$/.test(String(img.src || ''))) img.style.opacity = ''; });
   });
 }
 function pvRevealWord() { return onWindows() ? 'Show in File Explorer' : 'Open in Finder'; }
@@ -81266,7 +81267,7 @@ function pvOpen(id, from) {
       if (back.pvZoom) { back.pvZoom.reset(false); delete back.pvZoom; }   // kosmos#9470: nor a picture to zoom
     });
     if (a.kind === 'pdf' && note) pvPdfPager(back, stage, img, note, a);
-    pvZoomable(back, stage, img);   // kosmos#9470
+    pvZoomable(back, stage, img, a.kind === 'pdf' ? a.preview : null);   // kosmos#9470
     pvZoomFrom(img, from);
   } else if (how === 'textOf' || how === 'snippet') {
     pvTextStage(stage, a, how, fileCard);
@@ -81378,7 +81379,9 @@ function pvBack() {
    zoom in ... 2, 2, 2, 2 times and then it would change to zoom back out". A click: 2x, 4x, 8x about the point clicked,
    then back to whole. A drag or the wheel moves it. A finger: pinch, or a double tap steps. Keys: + - 0. */
 const PV_ZOOM_STEPS = [1, 2, 4, 8];
-function pvZoomable(back, stage, img) {
+/* The address of a PDF page at the zoom's size (4096 pixels; the page on screen is at most 1024). */
+function pvPdfZoomUrl(url, n) { const u = pvPdfPageUrl(url, n); return u + (u.indexOf('?') === -1 ? '?' : '&') + 'zoom=1'; }
+function pvZoomable(back, stage, img, pdf) {
   const MAX = PV_ZOOM_STEPS[PV_ZOOM_STEPS.length - 1];
   const level = back.querySelector('#pv-zoomlvl'); const said = back.querySelector('#pv-zoomsaid');
   let z = 1; let tx = 0; let ty = 0; let dead = false; let sayLater = null; let seen = null;   // seen: the stage size last fitted to
@@ -81428,12 +81431,42 @@ function pvZoomable(back, stage, img) {
     z = nz; tx = cx - b.left - u * b.width * z; ty = cy - b.top - v * b.height * z;
     apply(b, smooth);
     marks();
+    sharpen();
   };
   const pan = (dx, dy) => { const b = base(); tx += dx; ty += dy; apply(b, false); };
   const step = (cx, cy) => {
     const next = PV_ZOOM_STEPS.find((s) => s > z + 0.01);
     if (next === undefined) reset(true); else to(next, cx, cy, true);
   };
+  /* A PDF's page is a small picture, so the first zoom of it asks for the same page larger and swaps it in, where and as
+     large as the page was. Anything else (still loading, another page by then, refused) leaves the page as it is. */
+  let sharpFor = 0; let plain = null;   // plain: the page's own address, put back if the larger one will not show
+  const here = () => Number(img.dataset.pvPage || 1);
+  const wanted = (n) => { const u = pvPdfPageUrl(pdf, n); return img.getAttribute('src') === u && img.complete && img.naturalWidth > 0 && !img.style.opacity; };
+  const sharpen = () => {
+    const n = here();
+    if (!pdf || z < 1.2 || sharpFor === n || !wanted(n)) return;   // only on the plain page itself, loaded and shown
+    sharpFor = n;
+    const big = new Image();
+    big.onload = () => {
+      if (sharpFor !== n || here() !== n || !document.contains(img) || !wanted(n)) return;
+      const w = img.naturalWidth; const h = img.naturalHeight;
+      // The same part of the page, or not at all: a picture of another shape would move what is under the pointer.
+      if (!(big.naturalWidth > w) || Math.abs(big.naturalWidth * h - big.naturalHeight * w) > Math.max(0.01 * big.naturalHeight * w, big.naturalWidth, big.naturalHeight)) return;   // one plain pixel of rounding is not another shape
+      plain = img.getAttribute('src');
+      img.style.maxWidth = 'min(100%, ' + w + 'px)'; img.style.maxHeight = h + 'px';   // no larger on screen than the page was; the stage still shrinks it
+      img.src = big.src;
+    };
+    big.onerror = () => { if (sharpFor === n) sharpFor = 0; };   // asked again at the next step; the board remembers a page it could not draw
+    big.src = pvPdfZoomUrl(pdf, n);
+  };
+  const turned = () => { sharpFor = 0; };
+  // Capturing, so it answers before the viewer's own error (which would show the file's card): the page comes back.
+  stage.addEventListener('error', (e) => {
+    if (e.target !== img || !plain || img.getAttribute('src') === plain) return;
+    e.stopImmediatePropagation();
+    const back1 = plain; plain = null; img.src = back1;
+  }, true);
   /* A pinch let go near whole is whole (never a "Zoom 1x" that swallows the next Escape). */
   const rest = () => { if (z > 1 && z < 1.05) reset(true); };
   const fingers = new Map();
@@ -81509,12 +81542,17 @@ function pvZoomable(back, stage, img) {
   /* A picture that arrives in another shape, or a stage that changes size (the window, a line under the picture): fitted again. */
   const refit = () => { if (z > 1) apply(base(), false); };
   img.addEventListener('error', () => { reset(false); dead = true; img.classList.remove('pv-zoomable'); });   // a page that could not be drawn: nothing to zoom until one loads
-  img.addEventListener('load', () => { dead = false; img.classList.add('pv-zoomable'); refit(); });
+  img.addEventListener('load', () => {
+    dead = false; img.classList.add('pv-zoomable');
+    if (!/[?&]zoom=1$/.test(img.getAttribute('src') || '')) { img.style.maxWidth = ''; img.style.maxHeight = ''; plain = null; }   // a plain page: its own size again, once it is the one shown
+    refit();
+    if (z > 1) sharpen();   // zoomed while it was still arriving
+  });
   if (typeof ResizeObserver === 'function') {
     new ResizeObserver(() => { const v = stage.getBoundingClientRect(); if (z > 1 && seen && (Math.abs(v.width - seen.w) > 1 || Math.abs(v.height - seen.h) > 1)) refit(); }).observe(stage);
   }
   back.pvZoom = {
-    on: () => z > 1, level: () => z, pinched: () => pinched, reset,
+    on: () => z > 1, level: () => z, pinched: () => pinched, reset, turned,
     key: (by) => {
       const v = stage.getBoundingClientRect(); const x = (v.left + v.right) / 2; const y = (v.top + v.bottom) / 2;
       const next = by > 0 ? PV_ZOOM_STEPS.find((s) => s > z + 0.01) : [...PV_ZOOM_STEPS].reverse().find((s) => s < z - 0.01);

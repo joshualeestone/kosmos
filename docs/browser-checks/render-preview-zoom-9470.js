@@ -12,6 +12,9 @@
  *   Z5  + - 0 step, step back and reset; the chip says the level and is empty when whole;
  *   Z6  touch: a double tap steps, one tap does not, two fingers pinch, a swipe on a zoomed page pans and does not flip;
  *   Z7  the X and the action stay on top and take the click while zoomed; a text preview has no zoom.
+ *   Z11 a PDF page asks for its larger picture once, on the first zoom, and it takes the page's place without moving; a flip
+ *       shows the plain page and asks again only when that page is zoomed; a refused one leaves the page as it was; a picture
+ *       file never asks.
  * ENGINES=chromium,webkit adds WebKit. SHOTS=<dir> writes 1x, 2x and 8x pictures.
  *
  *   ENGINES=chromium,webkit HEADED=0 NODE_PATH="$HOME/work/pw-runtime/node_modules" node docs/browser-checks/render-preview-zoom-9470.js
@@ -23,12 +26,13 @@ const pw = require('playwright');
 const ENGINES = (process.env.ENGINES || 'chromium').split(',').map((s) => s.trim()).filter(Boolean);
 if (!ENGINES.length || !ENGINES.every((e) => ['chromium', 'webkit'].includes(e))) { console.log('FAIL  render-preview-zoom-9470: ENGINES names an unknown engine'); process.exit(1); }
 const HTML = fs.readFileSync(path.join(__dirname, '..', '..', 'web', 'index.html'), 'utf8');
-const IMG_ID = 'a1'.repeat(12); const PDF_ID = 'b2'.repeat(12); const TXT_ID = 'c3'.repeat(12);
+const IMG_ID = 'a1'.repeat(12); const PDF_ID = 'b2'.repeat(12); const TXT_ID = 'c3'.repeat(12); const P2_ID = 'd4'.repeat(12); const P3_ID = 'e5'.repeat(12);   // PDFs of their own, so no larger picture is in the browser's cache
+const PDFS = [PDF_ID, P2_ID, P3_ID];
 let failed = 0; let passed = 0;
 const say = (ok, what, extra) => { if (ok) passed++; else failed++; console.log((ok ? 'PASS  ' : 'FAIL  ') + what + (extra ? '  ' + extra : '')); };
 
-async function picture(pg) {   // 2400 x 1600, gridded and numbered so a shot shows where it is
-  const url = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = 2400; c.height = 1600; const x = c.getContext('2d'); x.fillStyle = '#faf7ef'; x.fillRect(0, 0, 2400, 1600); x.font = '34px sans-serif'; for (let i = 0; i < 24; i++) for (let j = 0; j < 16; j++) { x.strokeStyle = '#c9b98a'; x.strokeRect(i * 100, j * 100, 100, 100); x.fillStyle = '#3a3527'; x.fillText(i + ',' + j, i * 100 + 18, j * 100 + 62); } return c.toDataURL('image/png'); });
+async function picture(pg, k = 1) {   // 2400 x 1600 (times k), gridded and numbered so a shot shows where it is
+  const url = await pg.evaluate((k) => { const c = document.createElement('canvas'); c.width = 2400 * k; c.height = 1600 * k; const x = c.getContext('2d'); x.scale(k, k); x.fillStyle = '#faf7ef'; x.fillRect(0, 0, 2400, 1600); x.font = '34px sans-serif'; for (let i = 0; i < 24; i++) for (let j = 0; j < 16; j++) { x.strokeStyle = '#c9b98a'; x.strokeRect(i * 100, j * 100, 100, 100); x.fillStyle = '#3a3527'; x.fillText(i + ',' + j, i * 100 + 18, j * 100 + 62); } return c.toDataURL('image/png'); }, k);
   return Buffer.from(url.split(',')[1], 'base64');
 }
 async function runOn(engine) {
@@ -37,21 +41,27 @@ async function runOn(engine) {
     for (const [label, opts] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true }]]) {
       const ctx = await browser.newContext(opts); const pg = await ctx.newPage(); const errors = [];
       pg.on('pageerror', (e) => errors.push(String(e && e.message)));
-      let missing = ''; const blank = await ctx.newPage(); const PNG = await picture(blank); await blank.close();
+      const blank = await ctx.newPage(); const PNG = await picture(blank); const BIG = await picture(blank, 2); await blank.close();
+      let missing = '';
+      const zoomAsks = []; let refuse = false; let shape = null; const SQUARE = await pg.evaluate(() => { const c = document.createElement('canvas'); c.width = c.height = 4800; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; }).then((b) => Buffer.from(b, 'base64'));
+      const SMALL = await (async () => { const q = await ctx.newPage(); const b = await picture(q, 0.4); await q.close(); return b; })();
       await pg.route('**/*', async (route) => {
         const u = new URL(route.request().url());
         if (u.pathname === '/') return route.fulfill({ status: 200, contentType: 'text/html', body: HTML });
+        if (u.searchParams.has('zoom')) { zoomAsks.push(u.pathname.split('/')[3].slice(0, 2) + u.search); await new Promise((ok) => setTimeout(ok, 150)); return refuse ? route.fulfill({ status: 404, body: '' }) : route.fulfill({ status: 200, contentType: 'image/png', body: shape || BIG }); }
         if (missing && route.request().method() === 'GET' && u.pathname.includes(PDF_ID) && !u.searchParams.has('zoom') && (u.searchParams.get('page') || '1') === missing) return route.fulfill({ status: 404, body: '' });
-        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: u.pathname.includes(PDF_ID) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PNG });
+        if (/^\/api\/attachment\/[0-9a-f]{24}\/preview$/.test(u.pathname)) return route.fulfill({ status: 200, contentType: 'image/png', headers: PDFS.some((d) => u.pathname.includes(d)) ? { 'x-kosmos-pdf-pages': '3' } : {}, body: route.request().method() === 'HEAD' ? '' : PDFS.some((d) => u.pathname.includes(d)) ? SMALL : PNG });
         if (u.pathname.startsWith('/api/')) return route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"stub"}' });
         return route.fulfill({ status: 404, body: '' });
       });
       await pg.goto('http://kosmos.test/', { waitUntil: 'domcontentloaded' });
       await pg.waitForFunction(() => typeof pjAttachmentCard === 'function' && typeof pvZoomable === 'function');
-      await pg.evaluate(({ IMG_ID, PDF_ID, TXT_ID }) => { const s = document.createElement('div'); s.hidden = true; s.innerHTML = pjAttachmentCards({ attachments: [
+      await pg.evaluate(({ IMG_ID, PDF_ID, TXT_ID, P2_ID, P3_ID }) => { const s = document.createElement('div'); s.hidden = true; s.innerHTML = pjAttachmentCards({ attachments: [
         { name: 'photo.png', type: 'image/png', size: 1, kind: 'image', url: '/api/attachment/' + IMG_ID, preview: '/api/attachment/' + IMG_ID + '/preview' },
         { name: 'three.pdf', type: 'application/pdf', size: 1, kind: 'pdf', url: '/api/attachment/' + PDF_ID, preview: '/api/attachment/' + PDF_ID + '/preview' },
-        { name: 'notes.md', type: 'text/markdown', size: 1, kind: 'text', url: '/api/attachment/' + TXT_ID, preview: 'words' }] }); document.body.appendChild(s); }, { IMG_ID, PDF_ID, TXT_ID });
+        { name: 'sharp.pdf', type: 'application/pdf', size: 1, kind: 'pdf', url: '/api/attachment/' + P2_ID, preview: '/api/attachment/' + P2_ID + '/preview' },
+        { name: 'tall.pdf', type: 'application/pdf', size: 1, kind: 'pdf', url: '/api/attachment/' + P3_ID, preview: '/api/attachment/' + P3_ID + '/preview' },
+        { name: 'notes.md', type: 'text/markdown', size: 1, kind: 'text', url: '/api/attachment/' + TXT_ID, preview: 'words' }] }); document.body.appendChild(s); }, { IMG_ID, PDF_ID, TXT_ID, P2_ID, P3_ID });
       const tag = engine + ' ' + label;
       const open = async (id) => { await pg.evaluate((id) => { pvClose(); pvOpen(id); }, id); if (id !== TXT_ID) await pg.waitForFunction(() => { const i = document.querySelector('#pv-preview img.pv-media'); return i && i.complete && i.naturalWidth > 0; }); await pg.waitForTimeout(120); };
       const st = () => pg.evaluate(() => { const mx = (i) => { const t = getComputedStyle(i).transform; return t === 'none' ? 1 : new DOMMatrix(t).a; }; const b = document.getElementById('pv-preview'); if (!b) return { open: false }; const i = b.querySelector('img.pv-media'); if (!i) return { open: true, img: false, zoom: !!b.pvZoom, chip: document.getElementById('pv-zoomlvl').textContent }; const r = i.getBoundingClientRect(); const s = document.getElementById('pv-stage').getBoundingClientRect(); return { open: true, z: b.pvZoom.level(), scale: mx(i), said: document.getElementById('pv-zoomsaid').textContent, cursor: getComputedStyle(i).cursor, chip: document.getElementById('pv-zoomlvl').textContent, r: [r.left, r.top, r.width, r.height], s: [s.left, s.top, s.width, s.height], note: (b.querySelector('.pv-note') || {}).textContent }; });
@@ -105,6 +115,27 @@ async function runOn(engine) {
         say(JSON.stringify(ks) === '[2,4,2,1,1]', tag + ' Z5: + = - 0 step, step back and reset', JSON.stringify(ks));
         await open(PDF_ID); await pg.waitForSelector('.pv-pager'); m = await st(); await pg.mouse.click(m.r[0] + 50, m.r[1] + 50); await settle(); const z2 = (await st()).z; await pg.click('.pv-pg[aria-label="Next page"]'); await settle(); m = await st();
         say(z2 === 2 && m.z === 1 && m.note === 'Page 2 of 3', tag + ' Z4: the arrow flips while zoomed and the new page is whole', JSON.stringify({ z2, z: m.z, note: m.note }));
+        {
+          const pic = () => pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); const r = i.getBoundingClientRect(); return { src: i.getAttribute('src'), nw: i.naturalWidth, mw: i.style.maxWidth, r: [r.left, r.top, r.width, r.height].map((v) => Math.round(v)) }; });
+          say(zoomAsks.every((q) => !q.startsWith('a1')), tag + ' Z11: a picture file never asks for a larger one', JSON.stringify(zoomAsks));
+          await open(P2_ID); await pg.waitForSelector('.pv-pager'); zoomAsks.length = 0; const p0 = await pic();
+          await pg.mouse.click(640, 300); await settle(); const before = await st(); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').naturalWidth === 4800); const p1 = await pic(); const after = await st();
+          say(JSON.stringify(zoomAsks) === '["d4?zoom=1"]' && after.z === 2 && near(before.r[0], after.r[0], 1) && near(before.r[1], after.r[1], 1) && near(before.r[2], after.r[2], 1), tag + ' Z11: the larger picture takes the page\'s place without moving', JSON.stringify({ zoomAsks, before: before.r, after: after.r, mw: p1.mw }));
+          await pg.mouse.click(640, 300); await settle(); await pg.keyboard.press('Escape'); await settle(); const whole = await pic();
+          say(zoomAsks.length === 1 && whole.r.every((v, i) => Math.abs(v - p0.r[i]) <= 1), tag + ' Z11: whole again it is as large as the page was, and nothing is asked twice', JSON.stringify({ was: p0.r, now: whole.r, asks: zoomAsks.length }));
+          await pg.click('.pv-pg[aria-label="Next page"]'); await pg.waitForTimeout(500); const flip = await pic();
+          say(/page=2$/.test(flip.src) && flip.nw === 960 && flip.mw === '' && zoomAsks.length === 1, tag + ' Z11: a flip shows the plain page and asks for nothing', JSON.stringify({ flip, zoomAsks }));
+          // A tall window, where a page is shown at its own size: the pin is what keeps the larger one from growing.
+          await pg.setViewportSize({ width: 1280, height: 2600 }); await open(P3_ID); await pg.waitForSelector('.pv-pager'); const small = await pic(); const act = () => pg.evaluate(() => Math.round(document.getElementById('pv-do').getBoundingClientRect().top)); const act0 = await act();
+          await pg.keyboard.press('+'); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').naturalWidth > 2400); await pg.keyboard.press('0'); await pg.waitForFunction(() => document.querySelector('#pv-preview img.pv-media').getAnimations().length === 0); await settle(); const big = await pic(); const tf = await pg.evaluate(() => getComputedStyle(document.querySelector('#pv-preview img.pv-media')).transform); const act1 = await act();
+          say(big.r.every((v, i) => Math.abs(v - small.r[i]) <= 1) && Math.abs(act1 - act0) <= 1, tag + ' Z11: in a tall window the larger picture is no larger on screen, and the action stays put', JSON.stringify({ was: small.r, now: big.r, mw: big.mw, tf, act0, act1 }));
+          await pg.setViewportSize({ width: 1280, height: 800 }); await open(P2_ID); await pg.waitForSelector('.pv-pager'); await pg.click('.pv-pg[aria-label="Next page"]'); await pg.waitForTimeout(500); zoomAsks.length = 1;
+          shape = SQUARE; await pg.keyboard.press('+'); await pg.waitForTimeout(600); const odd = await pic(); shape = null;
+          say(zoomAsks.length === 2 && odd.nw === flip.nw, tag + ' Z11: a larger picture of another shape is not swapped in', JSON.stringify(odd));
+          await open(P2_ID); await pg.waitForSelector('.pv-pager'); await pg.keyboard.press('ArrowRight'); await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(500); zoomAsks.length = 1;
+          refuse = true; await pg.mouse.click(640, 300); await pg.waitForTimeout(600); const no = await pic(); const nz = await st(); refuse = false;
+          say(zoomAsks[1] === 'd4?page=3&zoom=1' && nz.open && nz.z === 2 && no.nw === 960 && /page=3$/.test(no.src), tag + ' Z11: a refused larger picture leaves the page, zoomed', JSON.stringify({ no, z: nz.z, zoomAsks }));
+        }
         await open(IMG_ID); await pg.mouse.click(x, y); await settle(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); for (const [t, b] of [['pointerdown', 1], ['pointermove', 1], ['pointermove', 0]]) i.dispatchEvent(new PointerEvent(t, { pointerId: 77, pointerType: 'mouse', isPrimary: true, button: 0, buttons: b, clientX: 600, clientY: 400, bubbles: true })); });
         const lost = await st(); await pg.evaluate(() => { const i = document.querySelector('#pv-preview img.pv-media'); i.dispatchEvent(new PointerEvent('pointermove', { pointerId: 77, pointerType: 'mouse', isPrimary: true, buttons: 0, clientX: 300, clientY: 300, bubbles: true })); }); m = await st();
         say(lost.z === 2 && near(lost.r[0], m.r[0], 1), tag + ' Z2: a lost release does not keep panning', JSON.stringify({ from: lost.r[0], to: m.r[0] }));
