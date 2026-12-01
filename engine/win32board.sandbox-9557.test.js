@@ -27,15 +27,21 @@ const sandboxEnv = () => ({ ...ENV, ...(process.env.AGENT_WORKFORCE_DATA ? { AGE
 const KOSMOS_MANIFEST = () => ({ product: 'kosmos', platform: 'win32' });
 
 let savedData;
+let savedHomeRoot;
 let sandboxDir;
 test.beforeEach(() => {
   savedData = process.env.AGENT_WORKFORCE_DATA;
+  /* #9557: HOME alone (any but the account's own home) is a sandbox too, and the release cut runs this suite with AGENT_WORKFORCE_HOME set: take it out,
+     or the "product (no sandbox)" controls below are not one (red in the 0.8.41 cut, green in CI). */
+  savedHomeRoot = process.env.AGENT_WORKFORCE_HOME;
+  delete process.env.AGENT_WORKFORCE_HOME;
   sandboxDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), 'sbx9557-'));
   process.env.AGENT_WORKFORCE_DATA = sandboxDir;
   board.setAnchorer(() => ({ ok: true, node: nodePath.join(sandboxDir, 'node.exe'), boot: nodePath.join(sandboxDir, 'supervisor-boot.js'), dir: sandboxDir }));
 });
 test.afterEach(() => {
   if (savedData === undefined) delete process.env.AGENT_WORKFORCE_DATA; else process.env.AGENT_WORKFORCE_DATA = savedData;
+  if (savedHomeRoot === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = savedHomeRoot;
   board.setRunner(null);
   board.setAnchorer(null);
   board.setSandboxGuard(false);
