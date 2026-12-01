@@ -663,8 +663,19 @@ test('#5548: every engine module is a caller file under the same key, so findOrp
    name cannot cover a new orphan of the same name in another module (#5548 review 1). */
 const skipped = (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel || (TRIAGED_5548[n] && TRIAGED_5548[n][0] === rel);
 
+/* kosmos#9574: the scan below took 28 s and ran twice (here and in the TRIAGED_5548 test), over the same modules and
+   sources; the only difference was whether triaged names are skipped. So it runs ONCE, skipping only EXCUSED and the
+   seams, and this test drops the triaged entries from its result, which is exactly what passing `skipped` did. */
+let orphansUntriaged = null;
+const orphansBeforeTriage = () => orphansUntriaged
+  || (orphansUntriaged = findOrphans(engineModules, sources, testBlob, (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel));
+const triagedHere = (o) => { const at = o.indexOf(' exports '); const rel = o.slice(0, at); const n = o.slice(at + 9); return Boolean(TRIAGED_5548[n] && TRIAGED_5548[n][0] === rel); };
+
 test('no engine export is tested, excused by nobody, and reachable from nowhere', () => {
-  const orphans = findOrphans(engineModules, sources, testBlob, skipped);
+  const orphans = orphansBeforeTriage().filter((o) => !triagedHere(o));
+  // The filter may drop only triaged entries: one that drops more would hide a new orphan and still pass.
+  assert.ok(orphansBeforeTriage().length - orphans.length <= Object.keys(TRIAGED_5548).length,
+    'the triage filter dropped more than the triaged names: ' + orphansBeforeTriage().filter(triagedHere).join(', '));
   assert.deepEqual(orphans, [],
     'tested, exported, and reachable from nowhere -- the #265 signature. Wire it to a screen, or excuse it here with a reason someone can check.');
 });
@@ -703,7 +714,7 @@ test('#5548: a triaged name covers only its own file, and each is still exported
 });
 
 test('#5548: every triaged name is still an orphan without its entry (a name that gained a caller comes off)', () => {
-  const still = new Set(findOrphans(engineModules, sources, testBlob, (n, rel) => Boolean(EXCUSED[n]) || SEAMS_5548[n] === rel));
+  const still = new Set(orphansBeforeTriage());
   const fixed = Object.keys(TRIAGED_5548).filter((n) => !still.has(TRIAGED_5548[n][0] + ' exports ' + n));
   assert.deepEqual(fixed, [], 'no longer orphans: remove them from TRIAGED_5548');
 });
