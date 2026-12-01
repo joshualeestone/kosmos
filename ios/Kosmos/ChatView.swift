@@ -1458,7 +1458,7 @@ struct ChatView: View {
                      "anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
                      scrollBox.reading()?.line ?? "scroll: no scroll view found",
                      // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
-                     // smaller, so the miss looks like the newest rows' own heights. Their last measured heights say so, or that they never drew.
+                     // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
                      Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
                      "recent events:"] + Self.diagRing
         guard recover else { diagRebuilt = false; diagReport = lines.joined(separator: "\n"); announceDiag(); return }   // review 1: a width finding moves nobody

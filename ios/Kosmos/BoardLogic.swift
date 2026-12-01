@@ -634,7 +634,7 @@ enum Board {
             guard let h = heights[id], h.isFinite else { return "no height recorded" }
             return "\(Int(max(-1e15, min(1e15, h)))) pt"
         }
-        return "newest rows (oldest first): " + each.joined(separator: ", ")
+        return "newest rows, height as last recorded (oldest first): " + each.joined(separator: ", ")
     }
     // The ids newestHeights reads: the last three message rows, day lines left out.
     static func newestRowIds(_ items: [ChatItem], count: Int = 3) -> [String] {

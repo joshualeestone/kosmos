@@ -11,18 +11,26 @@ reply all landed correctly with the re-looks off), so the next phone blank has t
 
 ## Done when
 
-A blank capture ("no message on screen") carries one line naming the newest three rows' last measured
-heights, oldest first, or "not drawn" for a row the list has not drawn since the chat (or its rebuilt list)
-began; the same line follows the "after one try" reading. A logic test pins the line's wording and a
-control shows a drawn and an undrawn row read differently.
+A blank capture ("no message on screen") carries one line with the newest three message rows' heights as
+last recorded, oldest first, or "no height recorded" for each row with none; the same line follows the
+"after one try" reading. A logic test pins the line's wording and a
+control shows a row with a height and one without read differently.
 
 ## Changes
 
-- `RowTops.height`: each row's last measured height, kept after the row stops being drawn, cleared with
+- `RowTops.height`: each row's height as last recorded by its own observer in `RowTop`, kept after the row stops being drawn, cleared with
   the rest on a fresh chat or a rebuild (`reset`).
 - `Board.newestHeights(_:heights:kept:)`: the line. `kept: false` (below iOS 26, or the keyboard hold's
-  Debug control, where `RowTops.set` records nothing) says heights are not kept, never "not drawn".
-- `diagCheck` / `diagCapture` take the newest three item ids from their call sites.
+  Debug control, where `RowTops.set` records nothing) says heights are not recorded, never "no height recorded".
+- `diagCheck` / `diagCapture` take the newest three message rows' ids (`Board.newestRowIds`, day lines left out) from their call sites.
+
+## Tradeoff
+
+A second `onGeometryChange` per row (height only) rather than reading the height from the existing row
+reading: that reading's equality leaves out a change at a row's bottom on purpose (the keyboard hold must
+not wake for it), so the newest row growing in place would never update a height taken from it. The cost is
+one more Double-valued geometry observer per drawn row on iOS 26 and later, in the chat and in rooms (which
+share RowTop). A height is kept after its row stops being drawn, so it can be older than the row.
 
 ## Out of scope
 
