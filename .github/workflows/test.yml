@@ -89,7 +89,8 @@ jobs:
   # or plan commit) since the newest green run on this head BRANCH whose suite actually ran reuses
   # that run's verdict instead of taking three macOS runners. The decision and its reasons are in
   # tools/ci-plans-only-reuse.sh; it prints nothing on any doubt, and nothing means the suite runs.
-  # Never on push: main always runs (#4021). Measured on #5488: about 4% of runs, at a time the
+  # On a push to main, kosmos#9526: the same, only when the merged tree is exactly the one its own PR's green run tested
+  # (tools/ci-tree-reuse.sh; repo variable KOSMOS_CI_MAIN_REUSE=off makes every main push run). Measured on #5488: about 4% of runs, at a time the
   # macOS queue was 19 deep. Cost: the suite now waits for this ubuntu job (a blobless checkout;
   # NOT treeless, the diff needs trees); a failed or timed-out scope job still runs the suite.
   scope:
@@ -98,6 +99,7 @@ jobs:
     permissions:
       contents: read
       actions: read
+      pull-requests: read   # kosmos#9526: which pull request a main commit came from
     outputs:
       reuse: ${{ steps.decide.outputs.reuse }}
       mac_runner: ${{ steps.decide.outputs.mac_runner }}
@@ -108,7 +110,6 @@ jobs:
       # decider diffs trees (--raw needs no blobs), and the one blob `git show` reads is fetched on
       # demand with the credentials checkout leaves. Keeps the job the suite waits on short.
       - uses: actions/checkout@v4
-        if: ${{ github.event_name == 'pull_request' }}
         with:
           fetch-depth: 0
           filter: blob:none
@@ -122,6 +123,8 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
+          PUSH_SHA: ${{ github.sha }}
+          MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
@@ -141,6 +144,10 @@ jobs:
              git show "origin/$BASE_REF:tools/ci-plans-only-reuse.sh" > "$RUNNER_TEMP/decide.sh" 2>/dev/null &&
              [ -s "$RUNNER_TEMP/decide.sh" ]; then
             reuse="$(bash "$RUNNER_TEMP/decide.sh" "$HEAD_SHA" "$HEAD_REF")" || reuse=""
+          fi
+          # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main).
+          if [ "$EVENT_NAME" = push ] && [ "$MAIN_REUSE" != off ] && [ -f tools/ci-tree-reuse.sh ]; then
+            reuse="$(bash tools/ci-tree-reuse.sh "$PUSH_SHA")" || reuse=""
           fi
           case "$reuse" in ''|*[!0-9]*) reuse="" ;; esac
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
@@ -408,7 +415,7 @@ jobs:
           echo "suite: $SUITE_RESULT"
           # #5488: skipped ONLY because scope named a green run (a number) to reuse; any other skip stays red.
           if [ "$SUITE_RESULT" = skipped ] && [ "$SCOPE_RESULT" = success ] && [[ "$REUSE" =~ ^[0-9]+$ ]]; then
-            echo "only plan files changed since green run $REUSE; reusing its verdict:"
+            echo "green run $REUSE already tested this (only plan files changed since, or on main this exact tree); reusing its verdict:"
             echo "  $RUN_BASE/$REUSE"
             exit 0
           fi
