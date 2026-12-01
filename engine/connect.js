@@ -285,8 +285,11 @@ function setRunner(fn) {
   probeCache = null;
   probeInFlight = null;
 }
+/* kosmos#9604: the program call itself, below the runner seam, so a test can see the argv run() really hands it. */
+let execImpl = execFile;
+function setExecForTests(fn) { execImpl = fn || execFile; }
 function setDryRun(on) {
-  if (!on && !runner) {
+  if (!on && !runner && execImpl === execFile) {
     throw new Error('refusing to leave dry-run with no injected runner: this would run real programs');
   }
   DRY_RUN = Boolean(on);
@@ -296,10 +299,12 @@ function setDryRun(on) {
   probeInFlight = null;
 }
 
-/* kosmos#9604: a tmux call made for the sign-in names its own socket (-L). It travels as opts.tmuxSocket and is put in
-   front here, at the last step, so every test seam still sees the subcommand first. */
+/* kosmos#9604: a tmux call made for the sign-in names its own socket (-L) and reads no config (-f /dev/null), as the
+   Antigravity and Muse sign-ins start theirs: the server is new for each sign-in, so a person's config (and any plugin
+   that restores saved sessions when a server starts) would otherwise run again in it, hidden. It travels as
+   opts.tmuxSocket and is put in front here, at the last step, so every test seam still sees the subcommand first. */
 function tmuxArgv(args, opts) {
-  return opts && opts.tmuxSocket ? ['-L', opts.tmuxSocket].concat(args) : args;
+  return opts && opts.tmuxSocket ? ['-f', '/dev/null', '-L', opts.tmuxSocket].concat(args) : args;
 }
 
 /** async execFile, promisified by hand so the seam stays one function. */
@@ -307,7 +312,7 @@ function run(file, args, opts) {
   if (runner) return Promise.resolve(runner(file, args, opts));
   if (DRY_RUN) return Promise.resolve({ ok: true, stdout: '', dryRun: true });
   return new Promise((resolve) => {
-    const child = execFile(file, tmuxArgv(args, opts), {
+    const child = execImpl(file, tmuxArgv(args, opts), {
       encoding: 'utf8',
       timeout: (opts && opts.timeout) || 20000,
       env: { ...process.env, ...(opts && opts.env) },
@@ -2720,10 +2725,8 @@ function tmuxLaunchCommand(launch) {
        ALREADY-RUNNING server, so the pane inherits whichever account STARTED the
        server -- a value this process cannot inspect. The witness seeds a server
        before measuring, so this is the only case it can answer.
-       **COLD SERVER (not measured, and PLAUSIBLY the first-run path -- nobody
-       here has counted how often a Kosmos machine has no tmux server when this
-       launch runs, so that frequency is unmeasured too):** this
-       launch runs on the sign-in's own server (-L, kosmos#9604), so when it is not running
+       **COLD SERVER (the usual case since kosmos#9604: the sign-in runs its own server,
+       which tmux ends with its last session, and each sign-in ends its own):** when it is not running
        `new-session` STARTS one, and a fresh server inherits its launching
        client's environment -- meaning the leaked value is THIS process's own and
        IS inspectable.
@@ -2731,8 +2734,8 @@ function tmuxLaunchCommand(launch) {
        uninspectable full stop. **The evidence was scoped to a warm server and
        the sentence was not.** ⚠️ That witness runs on a PRIVATE socket with
        `-f /dev/null`, deliberately, so no config can mask the mechanism; this
-       launch reads the person's tmux config, so applying it here is an inference from
-       the mechanism, not a second measurement. It does not change the fix:
+       launch now starts its server the same way (kosmos#9604), but applying the witness here is
+       still an inference from the mechanism, not a second measurement. It does not change the fix:
        `env -u` strips the variable inside the pane whatever leaked it.
 
        `subscription.checkLive` already defends the READ side of exactly this
@@ -3716,7 +3719,7 @@ function resetForTests() {
 module.exports = {
   setMuslDetectForTests,
   detectMusl,   // #5419: pure, so each branch is tested
-  readReportQuietly, tmuxBinPath, tmuxArgv, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
+  readReportQuietly, tmuxBinPath, tmuxArgv, runForTests: run, setExecForTests, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
   muslLibsPresent, muslLibsMissing, setMuslLibsCheckForTests,   // #5419 review 24
   setRefreshExpiryReader, // #3326 test seam
   PHASE, SESSION, ACTIVE_PHASES,
