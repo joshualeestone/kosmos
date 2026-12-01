@@ -7,7 +7,7 @@ const path = require('node:path');
 const o = require('./outsideagents');
 
 const { agent, install } = require('../test-support/fleet');
-const BOARD = install([agent('ada', { state: 'idle' }), agent('ben', { state: 'idle' }), agent('cy', { state: 'idle', runner: 'codex', command: 'node', screen: '› Ask Codex to do anything\n' })]);
+const BOARD = install([agent('ada', { state: 'idle' }), agent('roo', { state: 'idle' }), agent('cy', { state: 'idle', runner: 'codex', command: 'node', screen: '› Ask Codex to do anything\n' })]);
 test.after(() => BOARD.restore());
 const ROSTER = BOARD.agents;
 test.beforeEach(() => o.resetForTests());
@@ -15,8 +15,8 @@ const F = path.resolve('/acct/f');
 const missing = (...names) => (n) => names.includes(n);
 const login = (map) => async (target) => { const k = Object.keys(map).find((n) => String(target).startsWith(n)); const v = k ? map[k] : null; if (v instanceof Error) throw v; return v; };
 
-test('fixture: ada and ben are running Claude agents of ours, cy is not Claude', () => {
-  assert.deepEqual(o.outsideOf(ROSTER, { jobMissing: () => true }).map((x) => x.name).sort(), ['ada', 'ben']);
+test('fixture: ada and roo are running Claude agents of ours, cy is not Claude', () => {
+  assert.deepEqual(o.outsideOf(ROSTER, { jobMissing: () => true }).map((x) => x.name).sort(), ['ada', 'roo']);
 });
 
 test('only an agent with no Kosmos job is read; one whose job cannot be read is left to the walk', () => {
@@ -27,16 +27,16 @@ test('only an agent with no Kosmos job is read; one whose job cannot be read is 
 });
 
 test('before a read every one is unread; after it, each is on its own account, the default when none is set', async () => {
-  const jm = missing('ada', 'ben');
-  assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).unread.sort(), ['ada', 'ben']);
-  assert.equal(await o.refresh(ROSTER, { jobMissing: jm, login: login({ ada: { ccd: '/acct/f/' }, ben: { ccd: undefined } }) }), 2);
+  const jm = missing('ada', 'roo');
+  assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).unread.sort(), ['ada', 'roo']);
+  assert.equal(await o.refresh(ROSTER, { jobMissing: jm, login: login({ ada: { ccd: '/acct/f/' }, roo: { ccd: undefined } }) }), 2);
   const k = o.known(ROSTER, { jobMissing: jm });
   assert.deepEqual(k.unread, []);
   assert.deepEqual(k.on(F, false), ['ada']);
   assert.deepEqual(k.on('/acct/other', false), [], 'CONTROL: another account');
-  assert.deepEqual(k.on('/home/.claude', true), ['ben'], 'an unset folder is the default account');
+  assert.deepEqual(k.on('/home/.claude', true), ['roo'], 'an unset folder is the default account');
   assert.deepEqual(k.on('/home/.claude', false), []);
-  assert.deepEqual(o.known(ROSTER, { jobMissing: missing('ben') }).on(F, false), [], 'an agent that has a job again is the walk\'s');
+  assert.deepEqual(o.known(ROSTER, { jobMissing: missing('roo') }).on(F, false), [], 'an agent that has a job again is the walk\'s');
 });
 
 test('a session on no login is on none and is not unread', async () => {
