@@ -1877,6 +1877,7 @@ _kosmos_beside_lock() {
           h1="$(cat "$d/pid" 2>/dev/null)"
           if _kosmos_beside_stale_h "$d" "$h1" && [ "$(cat "$d/pid" 2>/dev/null)" = "$h1" ] \
             && { [ -n "$h1" ] || _kosmos_beside_stale_h "$d" ""; }; then
+            _tr "BREAK h1=$h1 alive=$(kill -0 "$h1" 2>&1 && echo y || echo n)"
             rm -f "$d/pid" 2>/dev/null; rmdir "$d" 2>/dev/null || true
             rm -f "$d.break/$tk" 2>/dev/null; rmdir "$d.break" 2>/dev/null || true
             continue
@@ -1907,6 +1908,8 @@ _kosmos_beside_unlock() {   # _kosmos_beside_unlock <lock dir>: removes it only 
   fi
   return 0
 }
+_tr() { printf "%s %s %s\n" "$(date +%s.%N)" "${BASHPID:-$$}" "$*" >> "$TRACE"; }
+_ids() { grep -oE "w[0-9]+x[0-9]+" "$1" 2>/dev/null | sort -u | wc -l | tr -d " "; }
 kosmos_note_beside_run() {
   local f l id got=0 now; f="$(_kosmos_marker_dir)/beside-runs.log"; l="$f.lock"; now="$(date +%s)"
   # Review 5: a misspelled verb warns and returns 0 too (a set -e CI step must not die on a typo), before touching the dir.
@@ -1915,6 +1918,7 @@ kosmos_note_beside_run() {
   local what; what="$(printf '%s' "${3:-}" | tr '\n\r' '  ')"   # review 3: one record is one line
   id="$(printf '%s' "${2:-unnamed}" | tr ' \t\n\r' '____')"; [ -n "$id" ] || id=unnamed   # review 5: no -s (it squeezed "_" too)
   _kosmos_beside_lock "$l" && got=1
+  _tr "$id got=$got own=${_KOSMOS_BESIDE_OWN:-} pidfile=$(cat "$l/pid" 2>/dev/null)"
   # #9139 follow-up: a writer that could not get the lock (100 lost polls: reached under CI load, with 20 writers) used
   # to append to the log anyway, and a trim's rename running at that moment lost the line (CI, 11-26 19:06 UTC: 299 of
   # 300). It writes to a pending file of its own instead, which no trim touches; readers read the pending files too,
@@ -1940,6 +1944,7 @@ kosmos_note_beside_run() {
   # Review 4: the redirect inside a group, so a file that cannot be opened is silent and, under set -e, not fatal.
   if [ "$1" = start ]; then { printf 'S %s %s %s\n' "$id" "$now" "$what" >> "$out"; } 2>/dev/null || true
   else { printf 'E %s %s\n' "$id" "$now" >> "$out"; } 2>/dev/null || true; fi
+  grep -q " $id " "$out" 2>/dev/null && _tr "$id wrote $( [ "$out" = "$f" ] && echo log || echo pending) lines=$(wc -l < "$out" 2>/dev/null)" || _tr "$id WRITE-NOT-SEEN out=${out##*/} exists=$([ -e "$out" ] && echo y || echo n)"
   # The pending name keeps mktemp's unique suffix, and mv -n never replaces another writer's file.
   # Review 3: every step || true: a fold that took this temp file first (it is past 60 s on a stalled writer) made mv
   # fail, and under the caller's errexit that ended the caller. The line is in the log already then.
@@ -1958,6 +1963,7 @@ kosmos_note_beside_run() {
       mv "$pf" "$cf" 2>/dev/null || continue
       touch "$cf" 2>/dev/null || true   # review: mv keeps the mtime, so an old claim read as 60 s old and was folded twice
       { cat "$cf" >> "$f"; } 2>/dev/null && { rm -f "$cf" 2>/dev/null || true; }
+      _tr "$id folded ${cf##*.}"
     done
     # Review 2: a writer killed between its mktemp and its rename leaves a pending-tmp file nothing reads. Past 60 s its
     # writer is gone (a write is one printf), so it is folded too.
@@ -1965,6 +1971,7 @@ kosmos_note_beside_run() {
       [ -f "$pf" ] || continue
       [ $(( $(date +%s) - $(_kosmos_beside_mtime "$pf") )) -gt 60 ] || continue
       { cat "$pf" >> "$f"; } 2>/dev/null && { rm -f "$pf" 2>/dev/null || true; }
+      _tr "$id FOLD60 ${pf##*/}"
     done
   fi
   if [ "$got" = 1 ] && [ "$(wc -l < "$f" 2>/dev/null | tr -d ' ')" -gt 500 ] 2>/dev/null; then
@@ -1977,6 +1984,7 @@ kosmos_note_beside_run() {
     # "$f.tmp.$$", and $$ is the PARENT's pid in a ( ) & subshell, so writers shared one name and two trims at once (a
     # stale-lock break under load) wrote it together. It is a mktemp name now, and a trim installs its result only if it
     # kept at least the 400 lines a trim past 500 always keeps (a short file means the trim went wrong: keep the log).
+    local _b; _b=$(_ids "$f"); _tr "$id trim-start ids=$_b lines=$(wc -l < "$f") pidfile=$(cat "$l/pid" 2>/dev/null)"; local _b0=$_b
     local tf; tf="$(mktemp "$f.trim.XXXXXXXX" 2>/dev/null)" || tf="$f.trim.$$.$RANDOM"
     { awk -v keep=400 -v now="$now" 'NR == FNR { n = FNR; ln[FNR] = $2; ok = ($3 ~ /^[0-9]+$/ && $3 + 0 <= now + 86400)
            if (ok && $1 == "S" && (!($2 in bs) || $3 + 0 >= bsv[$2])) { bs[$2] = FNR; bsv[$2] = $3 + 0 }
@@ -1985,9 +1993,11 @@ kosmos_note_beside_run() {
          FNR == 1 { for (i = n - keep + 1; i <= n; i++) if (i > 0 && ln[i] != "") ids[ln[i]] = 1 }
          FNR > n - keep || (($2 in ids) && (FNR == bs[$2] || FNR == be[$2])) { print }' "$f" "$f" > "$tf"; } 2>/dev/null \
       && [ "$(wc -l < "$tf" 2>/dev/null | tr -d ' ')" -ge 400 ] 2>/dev/null && { mv -f "$tf" "$f" 2>/dev/null || true; }   # review: never ends an errexit caller
+    _tr "$id trim-end ids=$(_ids "$f") lines=$(wc -l < "$f") pidfile=$(cat "$l/pid" 2>/dev/null)"
     rm -f "$tf" 2>/dev/null || true
   fi
   # Review: only a lock that still carries this writer's own pid (a ceiling break may have given it to another).
+  _tr "$id unlock-check own=${_KOSMOS_BESIDE_OWN:-} pidfile=$(cat "$l/pid" 2>/dev/null) has=$(grep -c " $id " "$f" 2>/dev/null)"
   [ "$got" = 1 ] && _kosmos_beside_unlock "$l"
   return 0
 }
