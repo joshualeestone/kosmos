@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskpieces-9521
-diff_hash: 4cb2c11b03ebf69ab1dc29b99e5995885e493e745190b3386dd89c5297080dea
+diff_hash: e05c9119768f45a4dbf2672512dc8749b9e193b0a4d271ccd3d8240d6ee25364
 validation: focused
 subdir_audit: passed
 timestamp: 2026-12-01T05:24:42Z
@@ -20,6 +20,7 @@ converged: false
 - FOCUSED (#9486; CI runs the suite). `yarn test:pre-pr` PASSED 2026-11-30 on ab18db1adb: 603 test files and both gates, 5,323 tests, 5,315 passed, 8 skipped, 0 failed. It chose no tests for install/kosmos or server.js; this branch's CLI, engine, route and page tests ran beside it.
 - Six browser checks (render-subtasks-3861, render-tasks, render-tasks-view-3559, render-asknotask-7797, render-taskhover-4880, render-newlook-4470) passed on a hosted Mac on b7c8c5a6bf. After it the page got one rule (a finished parent does not fold open work), unit-tested only; CI runs the checks on the PR.
 - Earlier, before review 1's fixes: 6,440 tests (6,431 passed, 0 failed) and 11 browser checks on a hosted Mac.
+- CI's first node run went red on server.task-same-text-5319 (the note must end that arm of the CLI); fixed, and all 215 test files that read install/kosmos run: 2,818 tests, 2,812 passed, 6 skipped, 0 failed.
 - Mutants: 6 of 6 caught (the breaker, the bash body, search, a waiting row, staying open, who).
 - Both gates rc 0 after the rebase. subdir CLAUDE.md audit: passed.
 
