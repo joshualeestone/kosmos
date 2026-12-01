@@ -28,5 +28,18 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
 5. **The switch**: `musestatus.enabled('win32')` needs the Windows switch and the preview switch; default OFF; the tests
    that pin Mac-only keep pinning it by default. On only after Homer's live run on a served build (the card's done line).
 
-## Slice 1 (this commit's work)
-To be filled as it is built.
+## Slice 1: the install (built 12-01 13:2x)
+- Homer's `installMuseWin32` and its pure checks (`museCheckChannel`, `museCheckManifest`, `museSignedByMeta`), as
+  written, after `installAntigravityWin32` in `engine/runners.js`. Changed for main: **#9390's arm** before the Meta
+  check (a signature check that could not run is said as that, and the file is discarded either way); `authenticodeOf`
+  is main's, so #9389's no-PSModulePath environment comes with it.
+- `resolveBin('muse')` on win32: the managed copy, present only with the verified marker naming it. Changed from
+  Homer's: **a missing copy keeps the reason "Muse Code is not wired up on this computer yet"** until slice 4 offers the
+  install; otherwise `musestatus.installed()` would tell a Windows person to install it in Settings, where nothing
+  installs it yet. That keeps musestatus.test.js's "not wired up" pin true.
+- Test: Homer's `engine/runners.muse-win32-5953.test.js`, plus two #9390 arms (a check that could not run; a
+  could-not-run answer that names Meta anyway) and the kept reason. Three mutants, each red (the #9390 arm removed; the
+  kept reason removed; the Meta host allow-list removed).
+- Measured: the 18 runner, Muse and Windows-selection test files, 235 tests, 0 failed (36 skipped, Windows-only).
+- Still Homer's measurements of 10-12 (Muse Code 1.4.6): the channel and manifest shapes, the host, the signer
+  subject, the version line, the User-Agent redirect. Re-measurement asked through Splinter (12-01 13:1x).
