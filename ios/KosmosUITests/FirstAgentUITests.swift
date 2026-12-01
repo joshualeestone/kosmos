@@ -39,7 +39,7 @@ final class FirstAgentUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 6.0)   // past the sample's four-second read, so the note would have shown by now
         XCTAssertFalse(app.staticTexts[note].exists, "a set-up computer showed the board note")
         shoot(app, "firstagent-native-empty")
-        let before = (button: button.frame, title: app.staticTexts["agents-empty"].frame)
+        let before = (button: button.frame, title: app.staticTexts["agents-empty"].frame, enabled: button.isEnabled)
         button.tap()
         // The working dots, once drawn: shot straight after the tap catches the button mid-fade (run 1, 12-01). Read by
         // the button's LABEL: a query by name matches identifiers only, and the button keeps "agents-empty-setup" (run 2).
@@ -49,6 +49,9 @@ final class FirstAgentUITests: XCTestCase {
         XCTAssertEqual(during.button.width, before.button.width, accuracy: 1, "the reading button changed width")
         XCTAssertEqual(during.button.height, before.button.height, accuracy: 1, "the reading button changed height")
         XCTAssertEqual(during.title.minY, before.title.minY, accuracy: 1, "No agents yet moved while the computer was read")
+        // Design review 12-01: VoiceOver must hear it cannot be pressed yet (not enabled), and the idle button must be live.
+        XCTAssertFalse(button.isEnabled, "the reading button is spoken as live")
+        XCTAssertTrue(before.enabled, "the idle button is spoken as not enabled")
         Thread.sleep(forTimeInterval: 0.3)
         shoot(app, "firstagent-native-reading")
         XCTAssertTrue(app.staticTexts["What would you like to create?"].waitForExistence(timeout: 10), "the native New Agent did not open")

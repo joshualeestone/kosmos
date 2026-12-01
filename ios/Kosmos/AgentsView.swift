@@ -416,12 +416,17 @@ struct AgentsView: View {
                 Text("Make an agent").foregroundColor(Palette.card).opacity(creatingFirst ? 0 : 1)
                     .overlay { if creatingFirst { WorkingDots(color: Palette.card) } }
             }
-                // kosmos#8954: on the button itself. On the dots inside it the label never reached the button, which was
-                // spoken (and read by UI tests) as a button with no name while the computer was read (simulator, 12-01).
-                .accessibilityLabel(creatingFirst ? "Checking your computer" : "Make an agent")
                 .buttonStyle(.borderedProminent)
                 .allowsHitTesting(!creatingFirst)
                 .opacity(creatingFirst ? 0.5 : 1)
+                /* kosmos#8954: what VoiceOver (and a UI test) reads is a plain button with the name on the button itself (on
+                   the dots inside it the name never reached it, 12-01) and truly disabled while the computer is read, so it
+                   is spoken as dimmed (design review: without .disabled it read as live and a double-tap did nothing). The
+                   drawn button above stays the dark pill. */
+                .accessibilityRepresentation {
+                    Button(creatingFirst ? "Checking your computer" : "Make an agent") { createOnBoard() }
+                        .disabled(creatingFirst)
+                }
                 .padding(.top, 6)
                 .accessibilityIdentifier("agents-empty-setup")
             // kosmos#8957, wrapped by kosmos#8954 (agreed with Mona Lisa): only when the tap goes to the board, never while the

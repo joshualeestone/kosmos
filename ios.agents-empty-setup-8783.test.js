@@ -28,8 +28,11 @@ test('kosmos#8783: the empty Agents tab offers "Make an agent", which opens the 
     'no button that makes an agent (the words keep the width while the dots show, 12-01 design review)');
   assert.match(view, /\.allowsHitTesting\(!creatingFirst\)/, 'kosmos#8954 review 1: a second tap while the computer is read is not ignored');
   assert.match(view, /\.opacity\(creatingFirst \? 0\.5 : 1\)/, 'the reading button is the same pill, dimmed');
+  // 12-01 design review: VoiceOver reads a stand-in that is disabled while reading, so it is spoken as dimmed.
+  assert.match(view, /\.accessibilityRepresentation \{\s*Button\(creatingFirst \? "Checking your computer" : "Make an agent"\) \{ createOnBoard\(\) \}\s*\.disabled\(creatingFirst\)\s*\}/,
+    'what VoiceOver reads must be disabled while the computer is read');
   // 12-01 design review: a disabled bordered button draws a pale grey pill that read as the button gone.
-  assert.doesNotMatch(view, /\.disabled\(creatingFirst\)/, 'the reading button must not be drawn disabled');
+  assert.doesNotMatch(view.replace(/\.accessibilityRepresentation \{[\s\S]*?\n\s*\}\n/, ''), /\.disabled\(creatingFirst\)/, 'the reading button must not be DRAWN disabled');
   assert.match(fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8'),
     /private func makeFirstAgent\(\) \{\s*guard !firstAgentBusy else \{ return \}/, 'a tap during the read must be refused by makeFirstAgent too');
   const content = fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8');
