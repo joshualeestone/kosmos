@@ -64,8 +64,9 @@ struct ChatView: View {
     #endif
     static let rebuildsMax = 3
     // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one. Settings' "New chat list"
-    // switch chooses it (slice 5), OFF by default until the new list holds every behaviour the old one has (the slices in
-    // .claude/plans/uikitlist-s1-8221.md). Kept in an @State, so the switch never swaps the list under an open chat.
+    // switch chooses it (slice 5). ON by default since build 79 (kosmos#7420, 12-01: five build-78 captures showed the lazy list
+    // blanking on every route into its height estimate, which this list does not use); a person who turns it off keeps the lazy
+    // list, for one build. Kept in an @State, so the switch never swaps the list under an open chat.
     // Debug: KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch ("1" UIKit, anything else lazy), and a sample run
     // (KOSMOS_SAMPLE_AGENTS=1) reads the switch only with KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, so a switch a check left on
     // never moves another check onto the UIKit list. A Debug run with neither variable (your own phone) reads the switch.
@@ -76,7 +77,7 @@ struct ChatView: View {
         if let v = env["KOSMOS_SAMPLE_UIKITLIST"] { return v == "1" }
         if env["KOSMOS_SAMPLE_AGENTS"] == "1", env["KOSMOS_SAMPLE_UIKITLIST_SWITCH"] != "1" { return false }
         #endif
-        return UserDefaults.standard.bool(forKey: uikitListKey)
+        return (UserDefaults.standard.object(forKey: uikitListKey) as? Bool) ?? true   // never set: on (build 79)
     }
     @State private var uikitList = ChatView.uikitListChosen()
     // kosmos#8221: bumped to send the UIKit list to the newest message (a send, New messages).
@@ -672,9 +673,9 @@ struct ChatView: View {
 
     // kosmos#8221 slice 1: the UIKit list. The same rows as the lazy list, in the same order, then the sends on their way and
     // the room at the end (the working line is drawn over the strip above the box, kosmos#8283). Kept at the newest message by
-    // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Not here yet (later slices): earlier pages and their loading and failed lines, a
-    // reader's place as rows land above, the pull past the end for a read (#8072), the keyboard's settled looks, and the blank
-    // checks.
+    // the list itself (ChatList); a reader higher up is told of new messages by the capsule. Later slices added earlier pages
+    // (7), a reader's place as rows land above (3) and the pull past the end (9); build 79 added the blank check (diagCheckUIKit),
+    // which reports and never repairs. Not here, on purpose: the lazy list's keyboard settled looks and rebuilds.
     @ViewBuilder private func conversationUIKit(_ thread: Board.Thread) -> some View {
         let loaded = Board.shownRows(earlier, thread: thread)
         let rows = Board.chatFilter(loaded, agentName: shown.name, query: query)
@@ -736,6 +737,8 @@ struct ChatView: View {
             // kosmos#8221 slice 9: the pull past the newest message (#8072) on this list too. Its guard (allowed: at the
             // newest, not searching) reads endVisible, which this list's atEnd sets.
             endPull.attach(to: view)
+            // kosmos#7420 (build 79): the blank check's report reads this list's scroll view (its place, never moved by it).
+            scrollBox.view = view
         }, sampleUp: sampleUp, sampleRested: {
             #if DEBUG
             sampleScrollRested = true; Self.trace("debug scroll-up rested, atBottom \(atBottom)")
@@ -767,6 +770,13 @@ struct ChatView: View {
         .onAppear {
             diagThreadAt = Date(); diagEverDrew = !onScreen.isEmpty
             openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)
+            // kosmos#7420 (build 79): a list that never drew is looked at once the never-drew clock has passed, as on the lazy list.
+            DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
+        }
+        // kosmos#7420 (build 79): the new list's blank check, on the same tick the lazy list's uses (bumped by row() when the last
+        // row leaves), at the same waits. It reports; it never moves the list.
+        .onChange(of: diagTick) { _ in
+            for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheckUIKit(count: items.count, newest: Board.newestRowIds(items)) } }
         }
         // A reader higher up is not moved by a new message; the capsule offers the jump (not over a search).
         .onChange(of: Board.followKey(thread)) { _ in if !atBottom && !searching { unseenNew = true } }
@@ -1419,6 +1429,48 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
 
+    // kosmos#7420 (build 79): the report's lines up to its recent events, the same for both lists, so a capture from either reads
+    // alike. "list" says which list drew the chat (two from build 79), beside the anchor, which only the lazy list uses.
+    private func diagLines(why: String, count: Int, newest: [String]) -> [String] {
+        let info = Bundle.main.infoDictionary
+        let anchor = Board.anchorKind(positionId)
+        return ["Kosmos iPhone chat diagnostic (kosmos#7420)",
+                     "what: \(why)",
+                     "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
+                     "list \(Int(diagViewport.width))x\(Int(diagViewport.height)), stack width \(Int(diagContentWidth)), keyboard \(Int(diagKeyboard))",
+                     "messages \(count), on screen \(onScreen.count), end showing \(endVisible), top showing \(topVisible), at newest \(atBottom)",
+                     "chat list \(uikitList ? "uikit" : "lazy"), anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
+                     scrollBox.reading()?.line ?? "scroll: no scroll view found",
+                     // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
+                     // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
+                     Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
+                     ]
+    }
+
+    // kosmos#7420 (build 79): the new list's blank check, so a blank there is not invisible. It reports and never repairs: the
+    // rebuild is the lazy list's repair, and nothing in this list lands by an estimate. Once per chat open (diagDone), after
+    // the same looks as the lazy list's (diagCheckWaits) and blankConfirm again, so a list empty for an instant (a page of
+    // earlier messages landing, the rows reconfigured) is never reported. Needs rows to have drawn in this open, or the
+    // messages to have arrived over endNeverShownAfter ago with no end seen, as the lazy list's check does.
+    private func diagCheckUIKit(count: Int, newest: [String]) {
+        let neverShown = Board.endNeverShown(endSeen: endSeen, messagesFor: diagThreadAt.map { Date().timeIntervalSince($0) })
+        guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, count > 0, thread != nil, diagEverDrew || neverShown else {
+            if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
+                Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")
+            }
+            return
+        }
+        let chatAt = epoch
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
+            guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(thread?.rows.isEmpty ?? true) else { return }
+            diagDone = true
+            Self.trace("diag: no message on screen (uikit), reported, not repaired")
+            diagRebuilt = false
+            diagReport = (diagLines(why: "no message on screen", count: count, newest: newest) + ["recent events:"] + Self.diagRing).joined(separator: "\n")
+            announceDiag()
+        }
+    }
+
     // Once per open chat: the numbers at that moment and the last events, then one try at putting the newest message back,
     // and where the scroll was after it. Later empty lists in the same chat are put right without a report (see below).
     // Nothing leaves the phone unless the person shares it.
@@ -1448,19 +1500,7 @@ struct ChatView: View {
         if recover, diagDone { recoverEmpty(proxy, later: true); return }
         guard recover || !diagWideDone else { return }
         if recover { diagDone = true } else { diagWideDone = true }
-        let info = Bundle.main.infoDictionary
-        let anchor = Board.anchorKind(positionId)
-        var lines = ["Kosmos iPhone chat diagnostic (kosmos#7420)",
-                     "what: \(why)",
-                     "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
-                     "list \(Int(diagViewport.width))x\(Int(diagViewport.height)), stack width \(Int(diagContentWidth)), keyboard \(Int(diagKeyboard))",
-                     "messages \(count), on screen \(onScreen.count), end showing \(endVisible), top showing \(topVisible), at newest \(atBottom)",
-                     "anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
-                     scrollBox.reading()?.line ?? "scroll: no scroll view found",
-                     // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
-                     // smaller, so the miss looks like the newest rows' own heights. The line gives their heights as last recorded, or that none was.
-                     Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
-                     "recent events:"] + Self.diagRing
+        var lines = diagLines(why: why, count: count, newest: newest) + ["recent events:"] + Self.diagRing
         guard recover else { diagRebuilt = false; diagReport = lines.joined(separator: "\n"); announceDiag(); return }   // review 1: a width finding moves nobody
         Self.trace("diag: \(why), trying the newest message")
         let before = rebuilds.count
