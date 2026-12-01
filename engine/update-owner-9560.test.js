@@ -105,3 +105,23 @@ test('linux card: another board’s install gets no command line (it would updat
   await look('linux', 'x64', String(process.pid), { press: false });
   assert.match(String(update.manualOffer()?.command), /\/bin\/kosmos' update --if-newer --install$/, 'CONTROL: the install’s own board got no command');
 });
+
+test('a press with no board.pid says it cannot confirm, never that another board owns it; CONTROL, a foreign pid names the other board', async () => {
+  await look('darwin', 'arm64', null);
+  assert.equal(update.selfInstallRefusal('darwin'), update.UNKNOWN_BOARD_NO_UPDATE);
+  await look('darwin', 'arm64', OTHER_PID);
+  assert.equal(update.selfInstallRefusal('darwin'), update.OTHER_BOARD_NO_UPDATE);
+});
+
+test('an automatic install this gate holds back writes one line, once', async (t) => {
+  update.setAutoPref(() => ({ on: true }));
+  update.setInstallRunner(() => null);
+  const lines = [];
+  t.mock.method(console, 'log', (...a) => { lines.push(a.join(' ')); });
+  await look('darwin', 'arm64', OTHER_PID);
+  await look('darwin', 'arm64', OTHER_PID);
+  t.mock.restoreAll();
+  const held = lines.filter((l) => l.includes('automatic install held'));
+  assert.equal(held.length, 1, 'held lines: ' + JSON.stringify(lines));
+  assert.ok(held[0].includes(update.OTHER_BOARD_NO_UPDATE));
+});
