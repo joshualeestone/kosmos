@@ -82,6 +82,7 @@
  * allow-card screen stubs one phone asking to connect (see it below).
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts (the board below also gets its own roots)
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -486,7 +487,7 @@ async function openConsAgents(page) {
     const p = document.getElementById('panel-cons-agents'); const sw = document.querySelector('#panel-cons-agents .cons-agents-lay');
     return !!(p && !p.hidden && p.getClientRects().length && sw && sw.getClientRects().length);
   });
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');   // the reload can bring it back
+  await pastFirstRun(page);   // the reload can bring it back
   // Stable = open on 4 samples in a row, 250 ms apart: a signal, not a fixed sleep.
   const stable = async () => { for (let i = 0; i < 4; i++) { if (!(await shown())) return false; await page.waitForTimeout(250); } return true; };
   let last = null;
@@ -4834,7 +4835,7 @@ async function run() {
               try {
                 await page.goto((args.remote ? REMOTE_BASE : board.base) + '/', { waitUntil: 'load' });
                 await page.waitForTimeout(900);
-                if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+                await pastFirstRun(page);
                 await sc.go(page, ctxData);
                 await page.waitForTimeout(250);
                 const leaks = await leaksOn(page);

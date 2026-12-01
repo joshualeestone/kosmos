@@ -47,6 +47,7 @@
  */
 
 const playwright = require('playwright');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const path = require('node:path');
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
@@ -143,7 +144,7 @@ function initStub(qtext) {
 
   await page.addInitScript(initStub, Q_TEXT);
   await page.goto(PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
   // Activate the Projects tab, or #panel-projects stays display:none and the
   // project view (and the question block) has no layout box.
   await page.click('[data-tab="projects"]').catch(() => {});

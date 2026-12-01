@@ -17,6 +17,7 @@
  *   NODE_PATH=~/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-room-send-shows-now-6168.js
  */
 const path = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { chromium } = require('playwright');
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
@@ -110,7 +111,7 @@ async function postAndMeasure(page, words) {
   page.on('pageerror', (e) => errors.push(e.message));
   await page.addInitScript(initStub);
   await page.goto(PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
   await page.click('[data-tab="projects"]').catch(() => {});
   await page.evaluate(() => {
     document.querySelectorAll('body > [inert]').forEach((el) => el.removeAttribute('inert'));

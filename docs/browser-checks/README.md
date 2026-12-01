@@ -917,6 +917,12 @@ check that calls `ctx.close()`, `page.close()` or a plain `page.unroute()` on a 
 `unrouteAll({ behavior: 'ignoreErrors' })` on that page or context first, or the helper changes nothing there (#6022
 lists the checks that still do).
 
+### `lib-past-firstrun.js` is a library, not a check
+
+`pastFirstRun(page)` (kosmos#9519): after the page has asked about first run, dismisses that screen if it opened, and
+waits until it has closed. One look after load is a race on a slow machine; `tools.browser-checks-firstrun-9519.test.js`
+refuses a new one.
+
 ### `lib-firstrun-steps.js` is a library, not a check
 
 The other non-browser `.js` in here. The first-run wizard numbers its steps (`fr-pane-N`,

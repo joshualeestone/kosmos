@@ -5,6 +5,7 @@
    now the one-line chip "An update is available" with Update. Sandboxed
    server + local release host. */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -125,7 +126,7 @@ const RELPORT = freePort();
   p.on('pageerror', (e) => errs.push(String(e)));
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
 
     // The first status tick pokes the release host; the second renders the
     // verdict. Wait for the update chip (#3955): the engine-stale notice keeps the
@@ -358,7 +359,7 @@ const RELPORT = freePort();
     if ((await p.locator('.uchip button').count()) !== 1) die('the chip grew a second button back (it has one action, Update)');
     await p.evaluate(() => localStorage.setItem('kosmos-update-later', JSON.stringify({ v: '9.9.9', at: Date.now() })));
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForTimeout(6000);
     if (await p.isVisible('.uchip')) die('a Later note for this version did not quiet the chip');
     const remembered = await laterVersion(p);
@@ -372,7 +373,7 @@ const RELPORT = freePort();
        browser. This leg is the only place that exercises reading it. */
     await p.evaluate(() => localStorage.setItem('kosmos-update-later', '9.9.8'));
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForSelector('.uchip', { state: 'visible', timeout: 20000 });
     // ...and Check for Update clears the note, through the real button.
     await p.evaluate(() => localStorage.setItem('kosmos-update-later', JSON.stringify({ v: '9.9.9', at: Date.now() })));
@@ -398,7 +399,7 @@ const RELPORT = freePort();
     served = '9.9.9'; // the offer is back for the mobile pass
     await p.evaluate(async () => { await fetch('/api/update/check', { method: 'POST' }).then((r) => r.text()); });
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForSelector('.uchip', { state: 'visible', timeout: 20000 });
     const mboxes = {};
     for (const [k, sel] of [['toast', '.uchip'], ['newagent', '#new-agent'], ['burger', '.burger']]) {
@@ -427,6 +428,8 @@ const RELPORT = freePort();
       await p.setViewportSize({ width, height: 900 });
       // The passes above end in Settings > Updates and a reload keeps that page; a new user lands on the agents board.
       await p.goto(`http://127.0.0.1:${PORT}/?tab=agents`, { waitUntil: 'networkidle' });
+      await pastFirstRun(p);   // kosmos#9519: until the page has asked, the boot cover takes the click New agent is measured for
+      await p.waitForSelector('#boot-cover', { state: 'hidden', timeout: 30000 });
       await p.waitForSelector('.uchip', { state: 'visible', timeout: 20000 });
       // --topnotes-clear is written by a ResizeObserver after layout; measure once it holds the notice's clearance, and
       // say so when it never did, so a pass at clearance 0 is visible rather than silent.

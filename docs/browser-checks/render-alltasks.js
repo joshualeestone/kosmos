@@ -22,6 +22,7 @@
 // (#2518) the distinctive web/index.html tokens this check asserts, so a change to the
 // View-all door, its Tasks-view landing or the New task picker is required to update this check.
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -81,7 +82,7 @@ const say = (n, cond, note) => {
 
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
 
     /* TWO projects, so "across every project" is actually exercised. A
        single-project fixture would pass on a per-project screen, which is the
@@ -314,7 +315,7 @@ const say = (n, cond, note) => {
     /* The consolidated layout applies on the two tabs it merges, so land on Projects (a reload
        would come back on ?tab=tasks, which is its own page). */
     await p.goto(`http://127.0.0.1:${PORT}/?tab=projects`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForFunction(() => document.body.classList.contains('consolidated'), null, { timeout: 8000 }).catch(() => {});
     await p.click('#pj-list [data-project="' + made[0] + '"]', { timeout: 5000 }).catch(() => {});
     await p.waitForSelector('#pj-alltasks', { state: 'visible', timeout: 8000 }).catch(() => {});
@@ -337,7 +338,7 @@ const say = (n, cond, note) => {
     ph.on('pageerror', (e) => errs.push(String(e)));
     await ph.evaluate(() => 0).catch(() => {});
     await ph.goto(`http://127.0.0.1:${PORT}/?tab=tasks`, { waitUntil: 'networkidle' });
-    if (await ph.isVisible('#firstrun')) await ph.keyboard.press('Escape');
+    await pastFirstRun(ph);
     await ph.waitForFunction(() => !document.getElementById('panel-tasks').hidden, null, { timeout: 8000 }).catch(() => {});
     const narrow = await ph.evaluate(() => ({
       btn: document.getElementById('tsk-new').getClientRects().length > 0,

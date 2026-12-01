@@ -23,6 +23,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-room-scroll.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -69,7 +70,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
 
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.evaluate(async () => {
       const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ name: 'Scroll Repro' }) });
@@ -481,7 +482,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       ph.on('pageerror', (e) => errs.push('phone: ' + String(e)));
       try {
         await ph.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-        if (await ph.isVisible('#firstrun')) await ph.keyboard.press('Escape');
+        await pastFirstRun(ph);
         const tab = ph.locator('[data-tab="projects"]').first();
         if (await tab.isVisible().catch(() => false)) await tab.click();
         else await ph.evaluate(() => { const t = document.querySelector('[data-tab="projects"]'); if (t) t.click(); });
@@ -645,7 +646,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       ph.on('pageerror', (e) => errs.push('phone SE: ' + String(e)));
       try {
         await ph.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-        if (await ph.isVisible('#firstrun')) await ph.keyboard.press('Escape');
+        await pastFirstRun(ph);
         const tab = ph.locator('[data-tab="projects"]').first();
         if (await tab.isVisible().catch(() => false)) await tab.click();
         else await ph.evaluate(() => { const t = document.querySelector('[data-tab="projects"]'); if (t) t.click(); });
@@ -783,7 +784,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
     });
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.locator('#pj-list').getByText('Scroll Repro').first().click().catch(() => {});
     await p.waitForSelector('#pj-room', { state: 'visible' });
     /* #1712: bounded wait for the consolidated layout to apply, not a fixed

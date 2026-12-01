@@ -19,6 +19,7 @@
  *   SHOT_DIR=<dir> keeps the screenshots.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -69,7 +70,7 @@ function chk(ok, label, extra) {
     const errs = [];
     p.on('pageerror', (e) => errs.push(String(e)));
     await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     const made = await p.evaluate(async () => {
       const other = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Other place' }) });
       if (!other.ok) return { error: 'second project ' + other.status };
@@ -622,7 +623,7 @@ function chk(ok, label, extra) {
     // so it chooses tabs on the tablet first.
     await phone.addInitScript(() => { try { localStorage.setItem('kosmos-tablet-layout', 'tabs'); } catch { /* storage refused */ } });
     await phone.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-    if (await phone.isVisible('#firstrun')) await phone.keyboard.press('Escape');
+    await pastFirstRun(phone);
     await phone.evaluate(() => document.querySelector('[data-tab="projects"]').click());
     await phone.locator('#pj-list').getByText('Reply check', { exact: true }).first().tap();
     await phone.waitForSelector('#pj-room .rxn-reply', { state: 'attached', timeout: 15000 });

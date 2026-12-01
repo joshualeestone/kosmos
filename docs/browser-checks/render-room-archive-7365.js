@@ -19,6 +19,7 @@
  *   SHOT_DIR=<dir> keeps the screenshots.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -97,7 +98,7 @@ function findUnder(dir, name) {
     p.on('pageerror', (e) => errs.push(String(e)));
     const openRoom = async () => {
       await p.goto(base + '/', { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
       await p.click('[data-tab="projects"]');
       await p.locator('#pj-list').getByText('Archive check', { exact: true }).first().click();
       await p.waitForFunction(() => document.querySelectorAll('#pj-room .msg').length > 0, null, { timeout: 15000 });

@@ -33,6 +33,7 @@
  */
 
 const playwright = require('playwright');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const path = require('node:path');
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
@@ -119,7 +120,7 @@ function initStub() {
 
   await page.addInitScript(initStub);
   await page.goto(PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
 
   // Shorten the readiness window so the timeout arms run in ~1s, and seed the
   // board snapshot openRestartModal reads. These top-level `let`s are reachable

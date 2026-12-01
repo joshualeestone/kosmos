@@ -13,6 +13,7 @@
  * named as the member and every run typed the membership tell into that
  * agent, because sandboxing the store is not sandboxing delivery. */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -80,7 +81,7 @@ const MEMBER = 'taskmate';
   p.on('pageerror', (e) => errs.push(String(e)));
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
 
     // A project with one member, made through the real routes; a second bare
     // project exists to bounce through (the door's reveal resets on a
@@ -537,7 +538,7 @@ const MEMBER = 'taskmate';
     const openTasksTab = async () => {
       // The project's own door (openProjectTasks, what #pj-alltasks calls): the Tasks tab itself stays hidden under 25 tasks.
       await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
       await p.evaluate((id) => openProjectTasks(id), left.id);
       await p.waitForFunction(() => !document.getElementById('panel-tasks').hidden && /Two agents on it/.test(document.getElementById('tsk-groups').innerText), null, { timeout: 15000 });
     };
@@ -560,7 +561,7 @@ const MEMBER = 'taskmate';
     if (await p.locator('#tk-wholeft-row').isVisible()) die('#8137 CONTROL: a task page with one agent shows the line');
     /* The project column: the list most people see, since the Tasks tab stays hidden under 25 tasks. */
     await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.click('.tab[data-tab="projects"]');
     await p.locator('#pj-list').getByText('Who Is Left Check').first().click();
     await p.waitForSelector('#pj-one-view', { state: 'visible' });

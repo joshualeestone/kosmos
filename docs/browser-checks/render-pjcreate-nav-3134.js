@@ -23,6 +23,7 @@
  * Sandboxed roots; kills only what it starts.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -55,7 +56,7 @@ const PORT = freePort();
   p.on('pageerror', (e) => errs.push(String(e)));
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
 
     // Reads the view states + which project the detail is showing.
     const stateAfter = async () => p.evaluate(() => ({
@@ -81,7 +82,7 @@ const PORT = freePort();
     // ---- Consolidated view ----
     await p.evaluate(() => fetch('/api/style', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout: 'consolidated' }) }).then((r) => r.text()));
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.waitForTimeout(600);
     if (!(await p.evaluate(() => document.body.classList.contains('consolidated')))) die('the consolidated layout did not take (fixture control)');
     await p.click('#rail-projects-new');   // the rail's New project +
@@ -108,7 +109,7 @@ const PORT = freePort();
     // silent empty screen. This path is unchanged by the 6.70 reversal.
     await p.evaluate(() => fetch('/api/style', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout: 'tabs' }) }).then((r) => r.text()));
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.route('**/api/projects', async (route) => {
       if (route.request().method() === 'POST') {
         await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'ghost-unreadable', project: null }) });

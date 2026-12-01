@@ -23,6 +23,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-type-to-focus-3283.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -76,7 +77,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
 
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+    await pastFirstRun(p);
 
     // ---- NEGATIVE: a surface with NO composer (the Agents board) leaves the keystroke alone ----
     // activeComposer() returning null here (panel-detail + panel-projects both hidden) is
@@ -165,7 +166,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
        #867) rather than expecting the live PUT to repaint the current page. */
     await p.evaluate(() => fetch('/api/style', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout: 'consolidated' }) }));
     await p.goto(`http://127.0.0.1:${PORT}/?tab=projects`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+    await pastFirstRun(p);
     await p.waitForFunction(() => document.body.classList.contains('consolidated'), null, { timeout: 15000 }).catch(() => {});
     const consOn = await p.evaluate(() => document.body.classList.contains('consolidated'));
     // reach an open project in consolidated (auto-opens; else open it), then confirm pj-post is reachable.
@@ -193,7 +194,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
     try {
       const wp = await wb.newPage({ viewport: { width: 1400, height: 950 } });
       await wp.goto(`http://127.0.0.1:${PORT}/?tab=projects`, { waitUntil: 'networkidle' });
-      if (await wp.isVisible('#firstrun')) { await wp.keyboard.press('Escape'); await wp.waitForTimeout(300); }
+      await pastFirstRun(wp);
       await wp.waitForFunction(() => { const e = document.getElementById('pj-post'); return e && e.getClientRects().length > 0; }, null, { timeout: 15000 });
       await wp.evaluate(() => { const a = document.activeElement; if (a && a.blur) a.blur(); });
       const wkSetup = await wp.evaluate(() => document.activeElement === document.body || document.activeElement === document.documentElement || document.activeElement === null);

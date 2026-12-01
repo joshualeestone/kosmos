@@ -21,6 +21,7 @@
  * Sandboxed roots; kills only what it starts.
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -89,7 +90,7 @@ function sameLine(a, b) {
      being broken. */
   async function openProject(p, create) {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     if (create) {
       await p.evaluate(async () => {
         const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -150,7 +151,7 @@ function sameLine(a, b) {
         body: JSON.stringify({ layout: 'consolidated' }) });
     });
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await p.click('[data-tab="projects"]').catch(() => {});
     await p.locator('#pj-list').getByText('Head Row').first().click().catch(() => {});
     await p.waitForSelector('#pj-settings-link', { state: 'visible' });
