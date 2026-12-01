@@ -3701,8 +3701,8 @@ async function cancel() {
 
 /** Tests only: forget everything without touching disk records. */
 function resetForTests() {
-  execImpl = execFile;   // kosmos#9604: a test's fake program call never leaks into the next,
-  if (!runner) DRY_RUN = true;   // and with no runner left, nothing real may run
+  execImpl = execFile;   // kosmos#9604: a test's fake program call never leaks into the next (dry-run is left as it
+                         // was: suites that run their own stand-in binaries rely on a reset not turning it on)
   linuxTmuxMemo = null;   // #5419: the Linux tmux pick is held 30 s; a reset clears it like every other piece of state
   refreshExpiryReader = null; // #3326: a test's fake keychain reader never leaks into the next
   if (driver && driver.timer) clearInterval(driver.timer);
