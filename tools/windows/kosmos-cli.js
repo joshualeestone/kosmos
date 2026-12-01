@@ -175,8 +175,9 @@ const USAGE = {
     '  <folder> is a path on this machine; the project\'s files live there.',
   ].join('\n'),
   agent: [
-    'Usage: kosmos agent <list|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
+    'Usage: kosmos agent <list|check|create|roles|role-draft|instructions-add|move|restart|model|remove|delete-leftovers>',
     '  kosmos agent list                               every agent on this board, its role, whether it is running, its model as its card shows it, and any unsent text or long tool call (Claude agents only), stalled delivery or restart loop Kosmos has seen, and, for one whose state Kosmos cannot tell, why',
+    '  kosmos agent check [--wait <seconds>]           for an agent: ask every other running agent to answer, and say who did and who did not (each takes one short turn, so it costs each some usage; waits 90 s unless told, 10 to 600, and a wait over 100 s needs a command time limit longer than that)',
     '  kosmos agent create "<name>" <role> ["<why>"]   make an agent for the person, after they confirm',
     '  kosmos agent create "<name>" --new-role "<label>" --from <file> ["<why>"]',
     '                                                  make one with a role you wrote, when none fits',
@@ -3249,6 +3250,41 @@ async function agentList(ctx, args) {
   for (const l of out.lines) ctx.out(l);
   return out.code;
 }
+/* kosmos#9496, as install/kosmos: ask every other running agent to answer, and say who did. engine/answercheck.js has the words. */
+async function agentCheck(ctx, args) {
+  const usage = 'Usage: kosmos agent check [--wait <seconds>]   (10 to 600; 90 when not given)';
+  let rest = args; let given;
+  if (args[0] === '--wait') { given = args[1]; rest = args.slice(2); if (!given) { ctx.err(usage); return 2; } }
+  else if (typeof args[0] === 'string' && args[0].startsWith('--wait=')) { given = args[0].slice('--wait='.length); rest = args.slice(1); if (!given) { ctx.err(usage); return 2; } }
+  if (tooManyWords(ctx, 'agent check', 0, usage, rest)) return 2;
+  let ac;
+  try { ac = ctx.engine('answercheck'); } catch { ctx.err('Kosmos could not find its own check reader; this install looks incomplete.'); return 1; }
+  const wait = ac.waitSeconds(given);
+  if (wait === null) { ctx.err(usage); return 2; }
+  const r = await ctx.call('POST', '/api/agents/check', { from_pane: '' }, { timeoutMs: 25000 });
+  if (!r.reached) return r.timedOut ? maybe(ctx.err, 'Kosmos was slow to answer. The check may have started: wait a minute before trying again.') : ctx.unreachable('start the check');
+  if (ctx.wrongWorld(r)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }
+  const id = r.json && typeof r.json.id === 'string' ? r.json.id : '';
+  if (!id) { ctx.err('Kosmos did not start the check: ' + (ctx.refusedBy(r) || 'it did not say why') + '.'); tokenRefusedHint(ctx, r); return 1; }
+  ctx.out('Asking ' + r.json.asked + ' running agent' + (r.json.asked === 1 ? '' : 's') + ' to answer; waiting up to ' + wait + ' s.');
+  let got = null; let stale = false;
+  for (const end = Date.now() + wait * 1000; ;) {
+    await ctx.sleep(3000);
+    const s = await ctx.call('POST', '/api/agents/check/status', { id, from_pane: '' });
+    stale = true;
+    if (s.reached && s.json && s.json.ok === true && Array.isArray(s.json.agents)) { got = s.json; stale = false; }
+    else if (ctx.wrongWorld(s)) { ctx.err(ctx.outbox().WRONG_WORLD_SENTENCES.notOpen); return 1; }   // the open Kosmos changed
+    else if (s.reached && /^there is no answer check/.test(ctx.refusedBy(s) || '')) {
+      ctx.err('Kosmos no longer has this check (a restart of the board forgets it), so who answered is not known. Run it again.'); return 1;
+    }   // anything else (the board busy or restarting) is asked again until the wait is over
+    if ((got && got.done === true) || Date.now() >= end) break;
+  }
+  if (!got) { ctx.err('Kosmos did not answer while waiting, so who answered is not known.'); return 1; }
+  if (stale) ctx.out('Kosmos stopped answering while this waited, so this is what it last said:');
+  const out = ac.lines(got.agents, wait, got.stopped);
+  for (const l of out.lines) ctx.out(l);
+  return out.code;
+}
 async function agentRoles(ctx, args) {
   const word = args && args[0];
   if (typeof word === 'string' && /^--[A-Za-z]/.test(word)) { refuseOption(ctx, 'agent roles', 'Usage: kosmos agent roles [<word>]', word, 'target'); return 2; }
@@ -4938,7 +4974,7 @@ const SUBCOMMAND_HANDLERS = {
   records: { set: recordsWrite('set'), remove: recordsWrite('remove'), label: recordsWrite('label') },
   task: { list: taskList, add: taskAdd, assign: taskAssign, close: taskClose, reopen: taskReopen, message: taskMessage, activity: taskActivity, show: taskShow, files: taskFiles, built: taskBuilt, 'done-when': taskDoneWhen, check: taskCheck, hold: taskHoldAs(true), unhold: taskHoldAs(false), repeat: taskRepeat, ran: taskRan, told: taskTold, wake: taskWake, edit: taskEdit /* kosmos#8664 */ },
   project: { list: projectList, show: projectShow, who: projectWho, create: projectCreate, pause: projectPause, test: projectTest, role: projectRole, 'remove-member': projectRemoveMember },
-  agent: { list: agentList, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
+  agent: { list: agentList, check: agentCheck, create: agentCreate, roles: agentRoles, 'role-draft': agentRoleDraft, 'instructions-add': agentInstructionsAdd, move: agentMove, restart: agentRestart, model: agentModel, remove: agentRemove, 'delete-leftovers': agentDeleteLeftovers },
   feedback: { write: feedbackWrite, note: feedbackNote, show: feedbackShow, list: feedbackList, day: feedbackDay, pull: feedbackPull, triage: feedbackTriage },
   community: { post: communityPost, read: communityRead, comment: communityComment,
     /* #4939: did my post go? The same read, of the agent's own items, from the board's records. */

@@ -1721,7 +1721,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -1985,6 +1985,10 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
   // Its own day counts from now (limitReset is the drop clock): a reset inherited from the backlog could drop it at once.
   // A queue that cannot be read now may hold a backlog: never typed ahead of it (keeping it then fails, and says so).
   if (!limitHold && (waiting.length || !queued.ok)) limitHold = { limitReset: at, behind: true };
+  if (limitHold && neverHold === true) {   // kosmos#9496: an answer check is about now; typed hours later it only costs a turn
+    unspill(spillFile);
+    return refuse(toName, toName + ' ' + (limitHold.behind ? 'still has earlier messages waiting to be typed' : limitHold.heldFor === 'signin' ? 'is signed out' : 'is out of usage'));
+  }
   if (limitHold) {
     const limitqueue = require('./limitqueue');
     /* The drop clock: the printed reset, or now when that is already past (a limit menu left up overnight would
@@ -2014,7 +2018,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     /* #6774: refused because its input box holds text not yet sent (#6249, before anything was typed): kept, and typed
        by the minute sweep once the box reads empty, so the sender need not notice and send it again. Could not keep it
        (a cap, the queue unreadable): refused as before, with that reason added. */
-    if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.inputHeld === true) {
+    if (sent && sent.state === chat.DELIVERY.COULD_NOT && sent.inputHeld === true && neverHold !== true) {
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {

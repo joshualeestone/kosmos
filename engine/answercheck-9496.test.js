@@ -1,0 +1,149 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+
+/**
+ * kosmos#9496: engine/answercheck.js alone: what is sent, what counts as an answer, the words and the exit code.
+ *
+ *   node --test engine/answercheck-9496.test.js
+ */
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const ac = require('./answercheck');
+
+const T0 = Date.parse('2026-11-30T20:00:00.000Z');
+const at = (s) => new Date(T0 + s * 1000).toISOString();
+const targets = (...names) => names.map((n) => ({ session: n, name: n }));
+async function begun(names, send, now) {
+  ac.resetForTests();
+  const out = ac.start({ asker: 'writer', askerName: 'Writer', targets: targets(...names), send, now: now || T0 });
+  assert.equal(out.ok, true, out.because);
+  for (let i = 0; i < 50; i += 1) await null;
+  return out;
+}
+const row = (id, st) => ac.view(id, 'writer', () => st).agents[0];
+
+test('every target is sent one message that says nothing need be done, and a refusal is that agent\'s outcome', async () => {
+  const sent = [];
+  let busy = 0; let most = 0;
+  const out = await begun(['a', 'b', 'c', 'd', 'e', 'f'], async (to, text) => {
+    busy += 1; most = Math.max(most, busy); await null; await null; busy -= 1;
+    sent.push([to, text]);
+    if (to === 'b') return { state: 'could_not', because: 'it is signed out', id: 'm2' };
+    if (to === 'c') throw new Error('secret');
+    if (to === 'd') return { state: 'placed', id: 'm1', duplicate: true };   // another message's id: never read as this one's
+    return { state: 'placed', id: 'm' + sent.length };
+  });
+  assert.equal(out.asked, 6);
+  assert.deepEqual(sent.map((x) => x[0]).sort(), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.ok(most > 1 && most <= 4, 'sends at once: ' + most);
+  assert.ok(sent.every(([, t]) => t === sent[0][1]));
+  assert.match(sent[0][1], /^Answer check c[0-9a-f]{8}, asked for by Writer with kosmos agent check, .*just end your turn\.$/);
+  const v = ac.view(out.id, 'writer', (id) => ({ found: true, status: 'read_no_answer', at: at(0), turnEndedAt: at(4), id }));
+  assert.equal(v.done, true);
+  const by = Object.fromEntries(v.agents.map((x) => [x.name, x]));
+  assert.deepEqual([by.b.kind, by.b.words], ['no', 'not reached: it is signed out']);
+  assert.deepEqual([by.c.kind, by.c.words], ['no', 'not reached: Kosmos could not send to it']);
+  assert.equal(by.d.kind, 'no');
+  assert.deepEqual([by.a.kind, by.a.secs], ['answered', 4]);
+});
+
+test('two checks never use the same words, even across a board restart', async () => {
+  const texts = [];
+  for (let i = 0; i < 2; i += 1) await begun(['a'], async (to, text) => { texts.push(text); return { state: 'placed', id: 'm1' }; });
+  assert.notEqual(texts[0], texts[1]);
+});
+
+test('only a turn that ended after the message is an answer; only an agent nothing was typed to is past waiting for', async () => {
+  const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
+  const s = (status, more) => ({ found: true, status, at: at(0), ...more });
+  const want = [
+    [s('read_no_answer', { turnStartedAt: at(1), turnEndedAt: at(9) }), 'answered', /^answered$/, 9],
+    [s('reading', { turnStartedAt: at(3) }), 'waiting', /started its turn after 3 s and has not finished it/],
+    [s('maybe_read', { turnEndedAt: at(3) }), 'answered', /finished the turn it was in/, 3],
+    [s('in_turn'), 'waiting', /was already in a turn/],
+    [s('not_yet'), 'waiting', /no answer: it has not started a turn/],
+    [s('read_no_answer', { unsubmitted: true, turnEndedAt: at(9) }), 'waiting', /left unsent in its input box/],
+    [s('maybe_read', { unsubmitted: true, turnEndedAt: at(9) }), 'waiting', /left unsent in its input box/],
+    [s('not_yet', { unsubmitted: true }), 'waiting', /left unsent in its input box/],
+    [s('session_ended', { sessionAt: at(2) }), 'waiting', /session stopped or restarted/],
+    [s('not_delivered', { delivery: 'could_not' }), 'no', /could not type the message/],
+    [s('unknown', { because: 'no turn reports are recorded' }), 'waiting', /cannot tell: no turn reports are recorded/],
+    [{ found: false, because: 'gone' }, 'waiting', /cannot tell: gone/],
+    [null, 'waiting', /cannot tell: the message record could not be read/],
+  ];
+  for (const [st, kind, words, secs] of want) {
+    const r = row(id, st);
+    assert.equal(r.kind, kind, JSON.stringify(st));
+    assert.match(r.words, words);
+    if (secs !== undefined) assert.equal(r.secs, secs);
+    assert.equal(ac.view(id, 'writer', () => st).done, kind !== 'waiting', JSON.stringify(st));
+  }
+  assert.equal(ac.view(id, 'writer', () => { throw new Error('x'); }).agents[0].kind, 'waiting');
+});
+
+test('not done while messages are still being sent; a second check waits for it, and for a minute', async () => {
+  ac.resetForTests();
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const first = ac.start({ asker: 'writer', targets: targets('a'), send: () => gate.then(() => ({ state: 'placed', id: 'm1' })), now: T0 });
+  assert.equal(ac.view(first.id, 'writer', () => null).done, false);
+  assert.equal(ac.view(first.id, 'writer', () => null).agents[0].words, 'being sent');
+  const again = { asker: 'kai', targets: targets('a'), send: async () => ({ state: 'placed', id: 'm2' }) };
+  assert.equal(ac.start({ ...again, now: T0 + 120000 }).status, 409);
+  release();
+  for (let i = 0; i < 50; i += 1) await null;
+  assert.equal(ac.start({ ...again, now: T0 + 59000 }).status, 429);
+  assert.notEqual(ac.start({ ...again, targets: [], now: T0 - 5000 }).status, 429, 'a clock set back refused the check');
+  assert.equal(ac.start({ ...again, now: T0 + 120000 }).ok, true);
+});
+
+test('eight checks an hour at most', async () => {
+  ac.resetForTests();
+  const go = (now) => { const r = ac.start({ asker: 'writer', targets: targets('a'), send: async () => null, now }); return r.ok ? 'ok' : r.status; };
+  for (let i = 0; i < 8; i += 1) { assert.equal(go(T0 + i * 60000), 'ok', 'check ' + i); for (let k = 0; k < 50; k += 1) await null; }
+  assert.equal(go(T0 + 9 * 60000), 429);
+  assert.equal(go(T0 + 60 * 60000 + 1), 'ok');
+});
+
+test('a send that never settles is given up, so later checks still start', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  ac.resetForTests();
+  const c = ac.start({ asker: 'writer', targets: targets('a'), send: () => new Promise(() => {}), now: T0 });
+  t.mock.timers.tick(60000);
+  for (let i = 0; i < 50; i += 1) await null;
+  assert.equal(ac.view(c.id, 'writer', () => null).agents[0].words, 'not reached: the send did not finish in a minute');
+  assert.equal(ac.start({ asker: 'kai', targets: targets('a'), send: async () => null, now: T0 + 120000 }).ok, true);
+});
+
+test('only the agent that started a check reads it, and it is forgotten after half an hour', async () => {
+  const { id } = await begun(['a'], async () => ({ state: 'placed', id: 'm1' }));
+  assert.equal(ac.view(id, 'kai', () => null).status, 404);
+  assert.equal(ac.view('c9', 'writer', () => null).status, 404);
+  assert.equal(ac.view('<x>', 'writer', () => null).status, 404);
+  ac.start({ asker: 'writer', targets: targets('a'), send: async () => null, now: T0 + 31 * 60000 });
+  assert.equal(ac.view(id, 'writer', () => null).status, 404);
+  ac.resetForTests();
+  assert.equal(ac.start({ asker: 'writer', targets: [], send: async () => null, now: T0 }).status, 400);
+});
+
+test('the words, and an exit of 0 only when every agent answered', () => {
+  const yes = { name: 'Mara', session: 'mara', kind: 'answered', secs: 12, words: 'answered' };
+  const fast = { name: 'kai', session: 'kai', kind: 'answered', secs: 3, words: 'answered' };
+  const no = { name: 'al', session: 'al', kind: 'waiting', words: 'no answer: it\nhas not started a turn' };
+  assert.deepEqual(ac.lines([yes, fast, no], 60, ['Zed', 'al2']), { code: 1, lines: ['Answered:', '  kai  3 s', '  Mara (mara)  12 s',
+    'No answer within 60 s:', '  al  no answer: it has not started a turn',
+    '2 of 3 running agents answered.',
+    'Not asked (stopped, still starting, or its window is scrolled back): Zed, al2.'] });
+  assert.equal(ac.lines([yes, fast], 60).code, 0);
+  assert.equal(ac.lines([yes, fast], 60, ['Zed']).code, 0, 'an agent that is stopped on purpose failed the check');
+  assert.equal(ac.lines([yes, fast], 60).lines.length, 4);
+  assert.deepEqual(ac.lines([{ ...yes, words: 'finished the turn it was in' }], 60).lines[1], '  Mara (mara)  12 s (finished the turn it was in)');
+  assert.equal(ac.lines([], 60).code, 1);
+});
+
+test('--wait: a whole number from 10 to 600, 90 when not given', () => {
+  for (const [v, want] of [[undefined, 90], ['', 90], ['10', 10], ['600', 600], ['9', null], ['601', null], ['1e2', null], ['-5', null], ['12s', null]]) {
+    assert.equal(ac.waitSeconds(v), want, String(v));
+  }
+});

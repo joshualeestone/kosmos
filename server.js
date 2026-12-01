@@ -2397,6 +2397,22 @@ function presentedAgentToken(req, body) {
   return (req && req.headers && req.headers['x-kosmos-agent-token']) || (body && body.token) || undefined;
 }
 
+/* kosmos#8961, shared with kosmos#9496: what engine/msgstatus.status reads, for one asker. The log is read once, here. */
+function msgStatusReaders(roster, asker) {
+  return {
+    rows: messages.readLog(),
+    asker,
+    /* The short tail first; the longest one (4 MB, read synchronously) only when the short one is cut after the
+       send, since a busy agent's heartbeats fill the short one in well under an hour. */
+    history: (session, sentAt) => {
+      const short = selfreport.history(session);
+      if (!short || short.truncated !== true || (short.length && short[0].at <= sentAt)) return short;
+      return selfreport.history(session, selfreport.HISTORY_MAX_BYTES);
+    },
+    sessionOf: (name) => { const card = chat.resolveCard(roster, name); return (card && card.sessionName) || name; },
+  };
+}
+
 /**
  * #570: the sender of an agent-to-agent send (/api/msg, /api/post, /api/react)
  * when the caller PRESENTED an agent token, or null when it did not.
@@ -5342,7 +5358,8 @@ const outbox = require('./engine/outbox');
    sends the header on EVERY call, including person-side ones such as `kosmos
    open`'s board-nonce run from a terminal with no KOSMOS_WORLD, and those must
    never be refused for it. */
-const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find']);   // find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
+const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find',
+  'POST /api/agents/check', 'POST /api/agents/check/status']);   // agents/check: kosmos#9496, it sends as /api/msg does; find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
 
 /* #6071: when POST /api/toolfail last said each kind of line (a refusal reason, an agent's first failure of a run). */
 const TOOLFAIL_SAID = new Map();
@@ -7467,7 +7484,9 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
    here (decided on #4491, pinned in server.agent-token-gate-4491.test.js). Each read makes the board ask the
    service at most once (no cache, no valve, an 8 second limit): a looping token-only caller can do that as fast
    as any agent holding the board token already can. */
-const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/whoami', 'POST /api/react',
+const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status',
+  'POST /api/agents/check', 'POST /api/agents/check/status',   // kosmos#9496: it sends what that agent could send with POST /api/msg, at most one check a minute and 8 an hour on a board; the read answers the asker only
+  'POST /api/post', 'POST /api/whoami', 'POST /api/react',
   'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
@@ -21711,6 +21730,48 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
+  /* kosmos#9496: `kosmos agent check`: an agent asks whether every other running agent answers (engine/answercheck.js).
+     POST /api/agents/check sends each one a short FYI through the ordinary message send, under the asker's own name, and
+     answers at once with the check's id; POST /api/agents/check/status reads what happened, for that asker only. An
+     agent only, named as on /api/msg/status: a page request is refused, and on an enforcing board so is a pane claim
+     without the board token. */
+  if ((pathname === '/api/agents/check' || pathname === '/api/agents/check/status') && req.method === 'POST') {
+    readBody(req).then((buf) => {
+      let body = null;
+      try { body = JSON.parse(buf.toString('utf8') || '{}'); } catch { body = null; }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) { sendJson(res, 400, { error: 'we could not read that request' }); return; }
+      if (isViaScreen(req, body)) { sendJson(res, 403, { error: 'only an agent runs this check, with kosmos agent check' }); return; }
+      const roster = safeRoster();
+      if (roster === null) { sendJson(res, 503, { error: 'we could not check which agents are running, so nothing was sent' }); return; }
+      const denyPaneFallback = boardAuthState.on
+        && !boardauth.tokenOk({ token: boardAuthState.token, req, routingBase: ROUTING_BASE });
+      const caller = resolveAgentSender(req, body, roster, { denyPaneFallback,
+        denyBecause: 'this board only runs this check for the account that started it, or an agent with a token' });
+      if (!caller.ok) { sendJson(res, 403, { error: caller.because }); return; }
+      const me = caller.card.sessionName;
+      const answercheck = require('./engine/answercheck');
+      if (pathname === '/api/agents/check') {
+        // Running: a pane Kosmos can type into (three of the facts chat.addressable checks). The rest are named, not asked.
+        const others = roster.filter((c) => c && c.isNamedOurs === true && c.sessionName !== me);
+        const runs = (c) => Boolean(c.target) && c.isAgentPane === true;
+        const targets = others.filter(runs)
+          .map((c) => ({ session: c.sessionName, name: c.name || c.sessionName }));
+        const out = answercheck.start({ asker: me, askerName: caller.card.name || me, targets, stopped: others.filter((c) => !runs(c)).map((c) => c.name || c.sessionName),
+          send: (to, text) => messages.sendAsync({ sender: { ok: true, card: caller.card }, to, text, replyExpected: false, neverHold: true }, roster) });
+        if (!out.ok) sendJson(res, out.status, { error: out.because });
+        else sendJson(res, 200, { ok: true, id: out.id, asked: out.asked });
+        return;
+      }
+      const msgstatus = require('./engine/msgstatus');
+      const readers = msgStatusReaders(roster, me);
+      // Its own row only: a message the agent sent back may be an old one, kept and typed (or drained) just now.
+      const byId = new Map(readers.rows.filter((r) => r && r.kind === 'message').map((r) => [r.id, r]));
+      const out = answercheck.view(body.id, me, (id) => msgstatus.status(id, { ...readers, rows: byId.has(id) ? [byId.get(id)] : [] }));
+      if (!out.ok) sendJson(res, out.status, { error: out.because });
+      else sendJson(res, 200, out);
+    }).catch((err) => sendJson(res, (err && err.status) || 500, { error: 'we could not run that check just now; try again in a moment' }));
+    return;
+  }
   /* kosmos#8961: `kosmos msg --status <id>`: what happened to a direct message (engine/msgstatus.js). The caller is
      named as on /api/msg (its agent token, else its pane), and only the message's sender is answered. On
      an enforcing board a request with neither an agent token nor the board token is refused, as /api/report is: a
@@ -21735,18 +21796,7 @@ const server = http.createServer(async (req, res) => {
         const msgstatus = require('./engine/msgstatus');
         let out;
         try {
-          out = msgstatus.status(body.id, {
-            rows: messages.readLog(),
-            asker: caller.card.sessionName,
-            /* The short tail first; the longest one (4 MB, read synchronously) only when the short one is cut after the
-               send, since a busy agent's heartbeats fill the short one in well under an hour. */
-            history: (session, sentAt) => {
-              const short = selfreport.history(session);
-              if (!short || short.truncated !== true || (short.length && short[0].at <= sentAt)) return short;
-              return selfreport.history(session, selfreport.HISTORY_MAX_BYTES);
-            },
-            sessionOf: (name) => { const card = chat.resolveCard(roster, name); return (card && card.sessionName) || name; },
-          });
+          out = msgstatus.status(body.id, msgStatusReaders(roster, caller.card.sessionName));
         } catch { out = { found: false, because: 'we could not read the message record' }; }
         sendJson(res, 200, { ...out, sentence: msgstatus.sentence(out) });
       } catch {   // anything thrown above: a sentence, never an internal message

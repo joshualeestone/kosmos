@@ -45,7 +45,8 @@ const fleet = require('./test-support/fleet');
 const { WORLD_HEADER } = require('./engine/launchidentity');
 
 const TOK = 'BOARDTOKEN_1704_0123456789abcdef';
-const AGENT_ROUTES = ['/api/report', '/api/reply', '/api/msg', '/api/post', '/api/react'];
+const AGENT_ROUTES = ['/api/report', '/api/reply', '/api/msg', '/api/post', '/api/react',
+  '/api/agents/check', '/api/agents/check/status'];   // kosmos#9496
 
 let base;
 const realBooted = worldenv.bootedWorld;
