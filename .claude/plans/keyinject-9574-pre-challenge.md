@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: keyinject-9574
-diff_hash: 003376d8731a2ec11ed1adeb3b544d4bd3ebd4c6a57f57750c28ba01126f5861
-validation: alone on the mini - supervisor.provider-key-inject-3296.test.js 22/22 in 10.0 s (was 90 s); eleven more supervisor files 189 s to 41 s, 65/65; reviewer 2 ran all twelve together, 87 tests, 0 fail, 18 s; a sleep shim logged 37 supervisor rechecks (74 s) before, 0 after at the three fake-tmux harnesses. Stacked on gonerecheck-9574 (#9590): this hash is over the whole branch against origin/main and is recomputed after #9590 merges and this branch is rebased. Full suite left to CI.
+diff_hash: 88fb89634199be6259b13715c43bb1dc3f8e569f48e8ad515edb682b21866eec
+validation: alone on the mini - supervisor.provider-key-inject-3296.test.js 22/22 in 10.0 s (was 90 s); eleven more supervisor files 189 s to 41 s, 65/65; reviewer 2 ran all twelve together, 87 tests, 0 fail, 18 s; a sleep shim logged 37 supervisor rechecks (74 s) before, 0 after at the three fake-tmux harnesses. Was stacked on gonerecheck-9574 (#9590, merged 5972a865ba); rebased onto that main, so this hash covers only this branch's own commits. Full suite left to CI.
 subdir_audit: not run (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-01T13:48:20Z
+timestamp: 2026-12-01T14:48:38Z
 iterations: 2
 converged: true
 ---
