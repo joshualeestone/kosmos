@@ -138,3 +138,4 @@ None.
 - Every rule measured, with tools off, on both platforms before the card says it; unmeasured cases listed, not guessed
 - Each rule proven by a mutation that turns a test red (code spans, depth, Mac No arm, linked root, two-dot names, cache watch, scan race, git guard, real-folder resolution, answer memo)
 - The sentence is said last, never on a tile, and says only what is certain
+Rebased 13:1x CST onto main d2d49d001b (the 0.8.41 pin): clean, and `git range-diff` shows all eleven commits identical (=), and diff_hash, recomputed, is unchanged. pre-pr on the rebased branch PASSED: 618 test files, 5755 tests, 0 failed.
