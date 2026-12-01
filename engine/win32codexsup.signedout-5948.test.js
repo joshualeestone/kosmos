@@ -1043,3 +1043,34 @@ test('#5948 delete-leftover forgets a deleted name\'s kept messages (the call is
   assert.match(src, /require\('\.\/win32codexsup'\)\.forgetKept\(p\.name\)/, 'the full delete no longer forgets the kept messages');
   assert.equal(typeof require('./win32codexsup').forgetKept, 'function', 'the export the delete calls is gone');
 });
+
+/* A clear the timer retries never starts while a turn is running: that turn's own report could land between the clear's
+   read and its write and be overwritten. It runs when the turn ends. */
+test('#5948 a timer-retried clear waits for a running turn to end, then writes', async (t) => {
+  let idles = 0;
+  const board = fakeBoard({ refuse: (e) => e.state === 'idle' && ++idles === 1 });   // the first clear is refused
+  let releaseLong = null;
+  let phase = 'out';
+  const runTurn = async (o) => {
+    if (phase === 'out') { phase = 'in'; return OUT; }
+    if (o.message === 'long') return new Promise((r) => { releaseLong = () => r(OK); });
+    return OK;
+  };
+  const h = start(runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  await wait(60);   // the retry delivers m1; its clear is refused (owed, re-armed)
+  await settle();
+  h.send('long', () => {});
+  await settle();
+  assert.ok(releaseLong, 'setup: the long turn is running');
+  const before = board.reports.filter((r) => r.state === 'idle').length;
+  await wait(120);   // the timer comes due while the long turn runs
+  await settle();
+  assert.equal(board.reports.filter((r) => r.state === 'idle').length, before, 'a clear was written while a turn was running');
+  releaseLong();
+  await wait(60);
+  await settle();
+  assert.ok(board.reports.filter((r) => r.state === 'idle').length > before, 'the deferred clear never ran after the turn ended');
+});

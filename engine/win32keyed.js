@@ -248,14 +248,14 @@ function parseTurn(runner, stdout) {
       if (typeof ev.text === 'string' && ev.type === undefined) response = ev.text;
       if (typeof ev.session_id === 'string' && ev.session_id) sessionId = ev.session_id;
       if (ev.type === 'result') {
-        if (typeof ev.result === 'string') response = ev.result;
+        /* An error result's text is the error, not an answer (else "an answered turn is never held" would undo a hold). */
+        if (typeof ev.result === 'string' && ev.is_error !== true) response = ev.result;
         if (ev.is_error === true) {
           error = typeof ev.result === 'string' && ev.result ? ev.result : 'the Grok turn reported an error';
           /* NOT a hold. In this (unmeasured) shape `result` can be the model's own final text, so "gh is
              not signed in" or "rate limited" written by the model would hold the agent and re-run real model turns on the
-             timer. Only the CLI's own `{type:'error'}` (measured: grok exits 1 with it, signed out) holds, below. */
-          held = null;
-          because = null;
+             timer. Only the CLI's own `{type:'error'}` (measured: grok exits 1 with it, signed out) holds, below; a hold an
+             error line already set in this output is left as it is (a closing result line does not undo it). */
         }
       }
       if (ev.type === 'error') {
