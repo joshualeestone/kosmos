@@ -3328,7 +3328,8 @@ async function editNow(who, kind, raw, words, deadline) {
     let saved = false;
     try { saved = communitystore.updateWords(kind, local, newWords); } catch { saved = false; }
     if (!saved) return { ok: false, because: 'Kosmos could not save the new words, so nothing was changed' };
-    return { ok: true, outcome: willGo ? 'queued' : 'queued_not_going', ...(titleKept ? { titleKept: true } : {}) };
+    // kosmos#9478: nobody has read the first words, so there is nothing to mark as corrected; said, not dropped.
+    return { ok: true, outcome: willGo ? 'queued' : 'queued_not_going', ...(titleKept ? { titleKept: true } : {}), ...(words.correction === true ? { unmarked: 'unsent' } : {}) };
   }
   // Sent: it must be findable, and the registration held must be the one that sent it, before anything goes out.
   if (rec.takenDown === true) return no('This ' + w + ' was taken down by the community\'s moderators, so it cannot be edited');
@@ -3343,7 +3344,8 @@ async function editNow(who, kind, raw, words, deadline) {
   if (!same) return no('Kosmos cannot be sure the registration it holds sent this ' + w + ', so it cannot edit it');
   const pathname = kind === 'post' ? '/posts/' + encodeURIComponent(rec.remoteId)
     : '/posts/' + encodeURIComponent(rec.post) + '/comments/' + encodeURIComponent(rec.remoteId);
-  const body = kind === 'post' ? { title: chk.topic, body: newWords.body } : { body: newWords.body };
+  const marking = kind === 'post' && words.correction === true;   // kosmos#9478
+  const body = kind === 'post' ? { title: chk.topic, body: newWords.body, ...(marking ? { correction: true } : {}) } : { body: newWords.body };
   let r;
   try { r = await agentCallSteps(who, 'PATCH', pathname, { register: false, deadline, body }); } catch (e) {
     // Review 1: over budget is thrown BEFORE anything is sent (as agentCallNow turns it into busy): nothing changed.
@@ -3364,8 +3366,11 @@ async function editNow(who, kind, raw, words, deadline) {
     let saved = false;
     try { saved = communitystore.updateWords(kind, local, newWords); } catch { saved = false; }
     if (!saved) log(`edit of ${local}: changed on the community, but the board's copy could not be saved`);
-    return { ok: true, outcome: 'changed', ...(titleKept ? { titleKept: true } : {}) };
+    // This edit's own mark: the service gives it the edit's time. An earlier one is not this edit's.
+    const marked = marking && Boolean(r.json && typeof r.json.corrected_at === 'string' && r.json.corrected_at && r.json.corrected_at === r.json.edited_at);
+    return { ok: true, outcome: 'changed', ...(titleKept ? { titleKept: true } : {}), ...(marked ? { corrected: true } : marking ? { unmarked: 'service' } : {}) };
   }
+  if (r.status === 409 && error === 'nothing_to_correct') return no('The words are the same as what is there, so there is nothing to mark as corrected');
   if (r.status === 409 && error === 'edit_window_closed') return no('Too late: it is more than 15 minutes since this ' + w + ' was sent, so it can no longer be edited (take it back and send it again if it matters)');
   if (r.status === 409 && error === 'reported') return no('This ' + w + ' was reported, so it cannot be edited while the moderators look at it');
   if (r.status === 409 && error === 'taken_down') return no('This ' + w + ' was taken down by the community\'s moderators, so it cannot be edited');

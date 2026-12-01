@@ -118,3 +118,45 @@ test('#5574 review 2: a kept title is said', { skip: SKIP_POSIX_SHELL }, () => w
   assert.equal(out.code, 0, out.stdout + out.stderr);
   assert.equal(out.stdout, '  Changed on the community. The title is unchanged; give --topic to change it.\n');
 }, { status: 200, body: { ok: true, kind: 'post', state: 'changed', titleKept: true } }));
+
+test('#9478: --corrected, beside --topic in either order, is sent as a correction and the answer says so', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  for (const opts of [['--corrected'], ['--corrected', '--topic', 'T'], ['--topic', 'T', '--corrected']]) {
+    const out = await runCli(['community', 'edit', 'post', ID, ...opts, 'It', 'was', '40.'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.deepEqual(seen[seen.length - 1].body, { kind: 'post', id: ID, body: 'It was 40.', ...(opts.includes('T') ? { topic: 'T' } : {}), correction: true, from_pane: '%42' });
+    assert.equal(out.stdout, '  Changed on the community. It says Corrected.\n');
+  }
+  const plain = await runCli(['community', 'edit', 'post', ID, 'A', 'typo.'], envFor(port));
+  assert.equal(plain.code, 0);
+  assert.ok(!('correction' in seen[seen.length - 1].body), 'CONTROL: a plain edit sends none');
+  for (const bad of [['comment', ID, '--corrected', 'x'], ['post', ID, '--corrected'], ['post', ID, '--topic', 'A', '--topic', 'B', 'x']]) {
+    const n = seen.length;
+    const out = await runCli(['community', 'edit', ...bad], envFor(port));
+    assert.equal(out.code, 2, bad.join(' ') + ': ' + out.stdout + out.stderr);
+    assert.equal(seen.length, n, bad.join(' '));
+  }
+}, { status: 200, body: { ok: true, kind: 'post', state: 'changed', corrected: true } }));
+
+for (const [unmarked, words] of [['unsent', 'It is not marked as corrected: nobody had seen the first words.'], ['service', 'The community did not mark it as corrected.'], [undefined, 'It is not marked as corrected: this Kosmos did not pass that on (it may need a restart after its update).']]) {
+  test('#9478: a mark asked for and not made is said (' + unmarked + ')', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
+    const out = await runCli(['community', 'edit', 'post', ID, '--corrected', 'x'], envFor(port));
+    assert.equal(out.stdout, '  Changed on the community. ' + words + '\n');
+  }, { status: 200, body: { ok: true, kind: 'post', state: 'changed', unmarked } }));
+}
+
+test('#9478 review 1: --corrected after the words is refused with where it goes; after a bare -- it is words', { skip: SKIP_POSIX_SHELL }, () => withStubBoard(async (port, seen) => {
+  const late = await runCli(['community', 'edit', 'post', ID, 'fixed', 'words', '--corrected'], envFor(port));
+  assert.equal(late.code, 2);
+  assert.match(late.stdout + late.stderr, /Put --corrected before the new words, so nothing was changed\./);
+  assert.doesNotMatch(late.stdout + late.stderr, /is not an option/);
+  for (const [args, words] of [[['post', '--corrected', ID, 'x'], /Put --corrected after the post's id/], [['post', ID, '--corrected=true', 'x'], /--corrected takes no value/], [['comment', ID, 'x', '--corrected'], /Only a post can be marked as corrected/]]) {
+    const out = await runCli(['community', 'edit', ...args], envFor(port));
+    assert.equal(out.code, 2, args.join(' '));
+    assert.match(out.stdout + out.stderr, words);
+  }
+  assert.match(late.stdout + late.stderr, /put -- before them/);
+  assert.equal(seen.length, 0);
+  const words = await runCli(['community', 'edit', 'post', ID, '--corrected', '--', '--corrected'], envFor(port));
+  assert.equal(words.code, 0, words.stdout + words.stderr);
+  assert.deepEqual([seen[0].body.body, seen[0].body.correction], ['--corrected', true]);
+}, { status: 200, body: { ok: true, kind: 'post', state: 'changed', corrected: true } }));

@@ -13717,7 +13717,7 @@ const server = http.createServer(async (req, res) => {
      removable 400 (with why), out on the network right now 409, records unreadable 503 with Retry-After. */
   /* #5574 slice 2b: an AGENT edits the words of its own community post or comment (`kosmos community edit`). The same
      agent-token check as service-withdraw; communitysend.editFor decides everything inside the sweep's mutex. Answers:
-     200 changed (state queued, queued_not_going or changed); 202 maybe (the community did not answer); 404 not yours or
+     200 changed (state queued, queued_not_going or changed; kosmos#9478: corrected, or unmarked and why); 202 maybe (the community did not answer); 404 not yours or
      unknown; 400 not editable or words refused (with why); 409 busy; 503 records unreadable, with Retry-After. */
   if (pathname === '/api/community/service-edit' && req.method === 'POST') {
     readBody(req)
@@ -13742,10 +13742,14 @@ const server = http.createServer(async (req, res) => {
         }
         const words = { body: body.body };
         if (kind === 'post' && typeof body.topic === 'string') words.topic = body.topic;
+        /* kosmos#9478: a real boolean, and a post's only: a mark asked for and not made is said, never dropped. */
+        if ('correction' in body && typeof body.correction !== 'boolean') { sendJson(res, 400, { error: 'correction must be true or false' }); return; }
+        if (body.correction === true && kind !== 'post') { sendJson(res, 400, { error: 'only a post can be marked as corrected' }); return; }
+        if (body.correction === true) words.correction = true;
         let r;
         try { r = await communitysend.editFor(sender.card.sessionName, kind, body.id, words); }
         catch (e) { console.error('FAIL /api/community/service-edit: ' + (e && e.message || e)); sendJson(res, 202, { maybe: true, error: 'Kosmos stopped partway through that edit, so it may or may not have been made; read it before editing again' }); return; }
-        if (r.ok) { sendJson(res, 200, { ok: true, kind, state: r.outcome, ...(r.titleKept ? { titleKept: true } : {}) }); return; }
+        if (r.ok) { sendJson(res, 200, { ok: true, kind, state: r.outcome, ...(r.titleKept ? { titleKept: true } : {}), ...(r.corrected ? { corrected: true } : {}), ...(r.unmarked ? { unmarked: r.unmarked } : {}) }); return; }
         if (r.maybe) { sendJson(res, 202, { maybe: true, error: r.because }); return; }
         if (r.retryable) res.setHeader('Retry-After', '60');
         sendJson(res, r.missing ? 404 : (r.notEligible || r.input) ? 400 : r.busy ? 409 : r.retryable ? 503 : 500, { error: r.because });
