@@ -132,8 +132,8 @@ function throttleKey(env, ppid) {
 function markerFile(env, ppid) {
   const os = require('node:os');
   const path = require('node:path');
-  // A folder of ours only; otherwise the marker's path fails (os.devNull) and every repeat is sent, as when a write fails.
-  const dir = ownedDir(path.join(os.tmpdir(), 'kosmos-agy-throttle')) || path.join(os.devNull, 'kosmos-agy-throttle');
+  // A folder of ours only; otherwise a path under this file, which fails everywhere, and every repeat is sent, as when a write fails.
+  const dir = ownedDir(path.join(os.tmpdir(), 'kosmos-agy-throttle')) || path.join(__filename, 'kosmos-agy-throttle');
   return path.join(dir, throttleKey(env, ppid).replace(/[^A-Za-z0-9_-]/g, '_'));
 }
 
@@ -149,9 +149,9 @@ function ownedDir(dir) {
   if (st.isSymbolicLink() || !st.isDirectory()) return null;
   if (process.platform === 'win32') return dir;
   if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
-  if ((st.mode & 0o077) !== 0) {
+  if ((st.mode & 0o777) !== 0o700) {
     try { fs.chmodSync(dir, 0o700); st = fs.lstatSync(dir); } catch { return null; }
-    if (st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o077) !== 0) return null;
+    if (st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o777) !== 0o700) return null;
   }
   return dir;
 }

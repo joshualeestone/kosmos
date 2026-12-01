@@ -45,10 +45,28 @@ test('another user\'s folder is refused', { skip: !posix || process.getuid() ===
   assert.equal(ownedDir('/usr'), null);
 });
 
-test('the bridge\'s copy gives the same answers', () => {
-  const cases = ['n2', 'link', 'file', ''].map((n) => (n ? path.join(SB, n) : n));
-  if (posix && process.getuid() !== 0) cases.push('/usr');
-  for (const c of cases) assert.equal(bridge.ownedDir(c), ownedDir(c), 'they differ on ' + c);
+test('the bridge\'s copy gives the same answers, case by case, each on its own fixture', () => {
+  const kinds = {
+    fresh: (d) => d,
+    loose: (d) => { fs.mkdirSync(d); if (posix) fs.chmodSync(d, 0o755); return d; },
+    none: (d) => { fs.mkdirSync(d); if (posix) fs.chmodSync(d, 0o000); return d; },
+    link: (d) => { const t = d + '-t'; fs.mkdirSync(t); fs.symlinkSync(t, d); return d; },
+    file: (d) => { fs.writeFileSync(d, 'x'); return d; },
+  };
+  for (const [kind, make] of Object.entries(kinds)) {
+    const a = make(path.join(SB, 'eq-engine-' + kind));
+    const b = make(path.join(SB, 'eq-bridge-' + kind));
+    const got = [ownedDir(a) === a, bridge.ownedDir(b) === b];
+    assert.equal(got[0], got[1], 'they differ on a ' + kind + ' folder');
+    if (posix && got[0]) assert.equal(mode(a), 0o700, 'a ' + kind + ' folder was used without being 0700');
+  }
+  assert.equal(bridge.ownedDir(''), ownedDir(''));
+  if (posix && process.getuid() !== 0) assert.equal(bridge.ownedDir('/usr'), ownedDir('/usr'));
+});
+
+test('nothing can be made or written under a file, the place a refused folder points', () => {
+  assert.throws(() => fs.mkdirSync(path.join(__filename, 'x'), { recursive: true }));
+  assert.throws(() => fs.writeFileSync(path.join(__filename, 'x', 'y'), 'z'));
 });
 
 /* The Mac hook itself, with TMPDIR at a sandbox whose throttle folder is a link to another folder: the hook still
@@ -63,18 +81,22 @@ function runHook(tmp) {
   const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify(event), encoding: 'utf8', timeout: 20000,
     env: { ...process.env, KOSMOS_REPORT_CLI: cli, TMPDIR: tmp, KOSMOS_KILL_GUARD: 'off', TMUX_PANE: '%pd1', KOSMOS_AGENT_TOKEN: '', KOSMOS_WAIT_RETRY_S: '0' } });
   assert.equal(r.status, 0, 'the hook always exits 0: ' + r.stderr);
+  return r;
 }
 
 test('the Mac report hook keeps no state in a throttle folder that is not ours', { skip: !posix }, () => {
   const control = fs.mkdtempSync(path.join(SB, 'ctl-'));
+  fs.mkdirSync(path.join(control, 'kosmos-report-throttle'), { mode: 0o755 });   // as an earlier version left it
+  fs.chmodSync(path.join(control, 'kosmos-report-throttle'), 0o755);
   runHook(control);
   const kept = path.join(control, 'kosmos-report-throttle');
   assert.ok(fs.existsSync(kept) && fs.readdirSync(kept).length > 0, 'CONTROL: the event left no mark, so the arm below proves nothing');
-  assert.equal(mode(kept), 0o700, 'the hook made its folder open to others');
+  assert.equal(mode(kept), 0o700, 'the hook left its folder open to others (it was 0755)');
 
   const tmp = fs.mkdtempSync(path.join(SB, 'arm-'));
   const elsewhere = fs.mkdtempSync(path.join(SB, 'elsewhere-'));
   fs.symlinkSync(elsewhere, path.join(tmp, 'kosmos-report-throttle'));
-  runHook(tmp);
+  const r = runHook(tmp);
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
+  assert.doesNotMatch(r.stderr, /Not a directory/, 'the refused folder made the hook print errors');
 });

@@ -20,3 +20,16 @@ Tests: engine/privatedir.test.js (the rule, the copy, and the Mac hook run for r
 control showing the same event does write its mark). Perturbed: without the hook's check, that test fails.
 Weakest premise: that every place these folders are used is covered by these three sites; a later reader should
 search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
+
+## Review iteration 1
+- A fourth site: engine/orgchartfile.js's fixed working folder for the org chart read now passes the same rule, and a
+  refused folder answers unavailable (the read never runs in a folder that is not ours).
+- In the shell hook every write on these paths silences its error before the redirection (bash applies them left to
+  right), so a refused folder prints nothing; the test asserts it.
+- A refused folder now points under the hook's (or bridge's) own source file, where nothing can be made or written on any
+  system; the earlier null-device path was only shown to fail on POSIX.
+- The rule requires exactly 0700 (an odd umask could have made 000, which the earlier test let through), in both copies;
+  the copies are compared case by case on their own fixtures, the tighten path included; the shell test starts its
+  control from a 0755 folder, as an earlier version left it.
+- Accepted cost: a refused folder stays refused (nothing is ever removed or replaced), so that pane's working reports
+  are not throttled while it lasts.

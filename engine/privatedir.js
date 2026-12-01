@@ -21,9 +21,9 @@ function ownedDir(dir) {
   if (st.isSymbolicLink() || !st.isDirectory()) return null;
   if (process.platform === 'win32') return dir;
   if (typeof process.getuid === 'function' && st.uid !== process.getuid()) return null;
-  if ((st.mode & 0o077) !== 0) {
+  if ((st.mode & 0o777) !== 0o700) {
     try { fs.chmodSync(dir, 0o700); st = fs.lstatSync(dir); } catch { return null; }
-    if (st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o077) !== 0) return null;
+    if (st.isSymbolicLink() || !st.isDirectory() || (st.mode & 0o777) !== 0o700) return null;
   }
   return dir;
 }
