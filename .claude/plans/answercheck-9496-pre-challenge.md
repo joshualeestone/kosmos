@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: answercheck-9496
-diff_hash: 584e458e464c7ea61209b904c85a1b170a161f5c3c9ddc084a6f3680952057e4
+diff_hash: b0ad9e57d858d2c24b8f28fe60eacdccc15fd1e7c51483353cac649d92ef44fb
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-01T00:45:36Z
@@ -35,3 +35,7 @@ converged: true
 - [WARNING] "start it" was said of an agent still starting. Fixed.
 - [WARNING] No turn reports reads "cannot tell" and fails the check; the running turn (iteration 3). Deferred, stated in the plan.
 - [NIT] Early return still says "within N s"; poll cost; the board-wide cap. Deferred.
+
+#### After the rebase on main (2026-11-30 23:45 CST)
+
+Conflicts with #9501 and #9488 in server.js and server.agent-token-sender-570.test.js, resolved by keeping both sides: GET /api/find and the two agent-check routes in AGENT_TOKEN_ROUTES and WORLD_CHECKED_AGENT_ROUTES, and the pinned route list as their union (22). The five route and answercheck test files pass, 32 of 32. The hash above is of the rebased diff.
