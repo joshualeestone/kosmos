@@ -428,7 +428,8 @@ const SWAP_LOCK_STALE_MS = 15 * 60 * 1000;
    is in is the one that matters. Pure. */
 function swapLockFor(bin) {
   const p = String(bin || '').replace(/\//g, '\\').replace(/^\\\\\?\\(?=[a-z]:\\)/i, '');
-  const m = /^(.*\\openai)\\pkg\\/i.exec(p);
+  /* kosmos#5953 slice 4: Kosmos's Muse Code (one exe, <runners>\muse\muse.exe) has a lock of its own, beside it. */
+  const m = /^(.*\\openai)\\pkg\\/i.exec(p) || /^(.*\\muse)\\muse\.exe$/i.exec(p);
   return m ? `${m[1]}\\${SWAP_LOCK}` : null;
 }
 async function waitForSwap(bin, o = {}) {
@@ -1153,6 +1154,10 @@ function installMuseWin32(opts) {
     sweepMuseLeftovers(dir, tmpDir);
     let stage = 'download';
     let museSwap = null;   // review 2: the put-back, set once the swap starts, cleared once it is settled
+    /* kosmos#5953 slice 4: the swap lock (SWAP_LOCK, as Codex's, kosmos#8593), up from the swap until the job ends, so a
+       Windows Muse agent's next turn waits (win32codexsup, runners.waitForSwap) instead of meeting a missing or unproven
+       muse.exe. Taken down only while it still says what this job wrote. */
+    let museLockText = null;
     try {
       phase('download');
       // fetchJson's own unreadable-answer sentence names Google's list; this one is Meta's.
@@ -1184,6 +1189,9 @@ function installMuseWin32(opts) {
       stage = 'swap';
       phase('swap');
       fs.mkdirSync(dir, { recursive: true });
+      const lockText = JSON.stringify({ pid: process.pid, at: Date.now(), job: Math.random().toString(36).slice(2) }) + '\n';
+      fs.writeFileSync(path.join(dir, SWAP_LOCK), lockText);
+      museLockText = lockText;
       const bin = museWin32Bin();
       /* Review 4: a name of its own per install (pid AND time): a retry in the same board must never rename onto an
          earlier aside copy, which may be the only working Muse Code (a put-back that failed). */
@@ -1251,6 +1259,10 @@ function installMuseWin32(opts) {
       return { ok: false, because: museFailure(err, stage) };
     } finally {
       try { fs.rmSync(staging, { force: true }); } catch { /* best effort */ }
+      if (museLockText !== null) {
+        const lock = path.join(dir, SWAP_LOCK);
+        try { if (fs.readFileSync(lock, 'utf8') === museLockText) fs.rmSync(lock, { force: true }); } catch { /* gone, or it goes stale */ }
+      }
     }
   })().finally(() => { museWin32Job = null; });
   return museWin32Job;
