@@ -200,13 +200,27 @@ test('#7875: the real resolver (no seams): no token and no window is nobody', ()
 
 test('#7875: the Mac/Linux CLI\'s own day script runs: with nobody identified it refuses with exit 1 and prints nothing', () => {
   const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos'), 'utf8');
-  const arm = sh.slice(sh.indexOf('\n    day)\n'));
+  // kosmos#9552: the `note` branch comes first in this arm, so the day script is found by its own comment.
+  const arm = sh.slice(sh.indexOf('# kosmos#7875: the asking agent\'s own day on this computer'));
+  assert.ok(sh.indexOf('\n    day)\n') >= 0 && sh.indexOf('\n    day)\n') < sh.indexOf('# kosmos#7875: the asking agent\'s own day on this computer'), 'PRECONDITION: inside the day arm');
   const body = arm.slice(arm.indexOf('"$NODE" -e \'') + '"$NODE" -e \''.length, arm.indexOf('\' "$KOSMOS_HOME/app"'));
   assert.match(body, /recordWho/);
   const r = require('node:child_process').spawnSync(process.execPath, ['-e', body, path.join(__dirname, '..')],
     { env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /cannot tell which agent is asking, so it prints nobody's day/);
+  assert.equal(r.stdout, '');
+});
+
+test('kosmos#9552: the Mac/Linux CLI\'s note script runs: with nobody identified it refuses with exit 1 and keeps nothing', () => {
+  const sh = fs.readFileSync(path.join(__dirname, '..', 'install', 'kosmos'), 'utf8');
+  const arm = sh.slice(sh.indexOf('if [ "${1:-}" = note ]; then'));
+  const body = arm.slice(arm.indexOf('"$NODE" -e \'') + '"$NODE" -e \''.length, arm.indexOf('\' "$KOSMOS_HOME/app"'));
+  assert.match(body, /day\.addNote\(day\.recordWho\(/);
+  const r = require('node:child_process').spawnSync(process.execPath, ['-e', body, path.join(__dirname, '..'), 'built', 'it'],
+    { env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /cannot tell which agent is asking, so it keeps no note/);
   assert.equal(r.stdout, '');
 });
 
