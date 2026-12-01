@@ -3922,19 +3922,23 @@ extension Board {
     // units times 20, a rough proxy for what the kept value holds (review 5), so one 10,000-character message cannot
     // crowd out the rest; NSCache treats the limit as a hint and drops entries under memory pressure.
     private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
-    private static func keptCache<V: AnyObject>(units: Int) -> NSCache<NSString, V> {
+    private static func keptCache<V: AnyObject>(costLimit: Int) -> NSCache<NSString, V> {
         let c = NSCache<NSString, V>()
-        c.totalCostLimit = units
+        c.totalCostLimit = costLimit
         return c
     }
+    // How many real readings (a table parse, or a messageText) the kept readings have had to do: the logic suite checks
+    // that reading the same text again adds none (review 6), so removing the keeping fails a test, not only a timing.
+    static var keptReadings = 0
     private static func keptCost(_ s: String) -> Int { max(1, s.utf16.count) * 20 }
-    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(units: 20_000_000)
-    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(units: 40_000_000)
-    private static let keptSpoken: NSCache<NSString, NSString> = keptCache(units: 20_000_000)
+    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(costLimit: 20_000_000)
+    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(costLimit: 40_000_000)
+    private static let keptSpoken: NSCache<NSString, NSString> = keptCache(costLimit: 20_000_000)
 
     // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinks reads.
     static func messageTextKept(_ s: String) -> AttributedString {
         if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
+        keptReadings += 1
         let out = messageText(s)
         keptCells.setObject(Kept(out), forKey: s as NSString, cost: keptCost(s))
         return out
@@ -3945,6 +3949,7 @@ extension Board {
         guard s.unicodeScalars.contains("|") else { return [.text(s)] }
         let key = ((room ? "r" : "c") + s) as NSString
         if let hit = keptBlocks.object(forKey: key) { return hit.value }
+        keptReadings += 1
         let out = readBlocks(s, room: room)
         keptBlocks.setObject(Kept(out), forKey: key, cost: keptCost(s))
         return out

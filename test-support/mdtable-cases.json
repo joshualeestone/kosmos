@@ -142,7 +142,7 @@
       "name": "a colon followed by a combining mark is not an alignment colon (kosmos#9639)",
       "text": "| a |\n|:\u0301--|\n| 1 |",
       "tables": [],
-      "text_kept": ["| a |", "| 1 |"]
+      "text_kept": ["| a |", "|:\u0301--|", "| 1 |"]
     },
     {
       "name": "a dash followed by a combining mark is not a separator dash (kosmos#9639)",
