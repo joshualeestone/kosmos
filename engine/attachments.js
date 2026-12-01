@@ -688,7 +688,7 @@ function resolveForMessage(body, scope, owner, refusal) {
   const ids = Array.isArray(body && body.attachments) ? body.attachments.slice() : [];
   if (body && body.attachment) ids.unshift(body.attachment);
   if (!ids.length) return { ok: true, recs: [] };
-  if (ids.length > MAX_PER_MESSAGE) return { ok: false, because: 'a message can carry ' + MAX_PER_MESSAGE + ' files; send these first' };
+  if (ids.length > MAX_PER_MESSAGE) return { ok: false, tooMany: true, because: 'a message can carry ' + MAX_PER_MESSAGE + ' files; send these first' };
   const recs = [];
   const seen = new Set();
   for (const id of ids) {
