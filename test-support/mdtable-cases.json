@@ -128,6 +128,23 @@
       "text_kept": []
     },
     {
+      "name": "a fence close whose last backtick carries a combining mark does not close (kosmos#9639)",
+      "fence": true,
+      "text": "```\n| a |\n|---|\n```\u0301\n| b |\n|---|\n| 1 |",
+      "tables": [],
+      "room_tables": [
+        { "header": ["a"], "aligns": [""], "rows": [] },
+        { "header": ["b"], "aligns": [""], "rows": [["1"]] }
+      ],
+      "text_kept": []
+    },
+    {
+      "name": "a colon followed by a combining mark is not an alignment colon (kosmos#9639)",
+      "text": "| a |\n|:\u0301--|\n| 1 |",
+      "tables": [],
+      "text_kept": ["| a |", "| 1 |"]
+    },
+    {
       "name": "a dash followed by a combining mark is not a separator dash (kosmos#9639)",
       "text": "| a |\n|-\u0301-|\n| 1 |",
       "tables": [],

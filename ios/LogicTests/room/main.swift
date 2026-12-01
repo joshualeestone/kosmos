@@ -2332,6 +2332,15 @@ do {
     check(Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big), "#9639: a spoken label is kept by its own text")
     check(Board.messageLinks(big).count == 50 && Board.messageLinks("[l](https://example.com/z)").count == 1,
           "#9639: a message's links come from its own kept reading")
+    // Review 5: keys compare code unit by code unit, never by canonical equivalence: a precomposed é and an e followed by
+    // U+0301 are equal Swift Strings but different texts here, and each is handed back its own reading.
+    let pre = "caf\u{00E9}", dec = "cafe\u{0301}"
+    check(pre == dec, "#9639 control: Swift calls the two forms equal, so this test asks the right question")
+    _ = Board.messageTextKept(pre)
+    check(Array(String(Board.messageTextKept(dec).characters).unicodeScalars) == Array(dec.unicodeScalars)
+          && Array(String(Board.messageTextKept(pre).characters).unicodeScalars) == Array(pre.unicodeScalars),
+          "#9639 review 5: a kept reading is never handed to a canonically equal but different text")
+    check(Board.messageSpoken(big) == Board.messageSpoken(big), "#9639: a second reading of one text equals the first")
     check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
           "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.

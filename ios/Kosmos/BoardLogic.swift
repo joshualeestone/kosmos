@@ -3917,24 +3917,26 @@ extension Board {
     // draws as it always has.
     // kosmos#9639 item 1, measured: a maximum-size table took about 470 ms to speak and 260 ms to draw, on every body
     // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
-    // they are kept by text, for the table's pieces, its cells, its spoken label and the message's links.
-    // Each kept entry costs its text's length in UTF-16 units, so the caches are bounded by size, not only by count
-    // (review 4: one entry can be a whole 10,000-character message), and NSCache also drops entries under memory pressure.
+    // they are kept by text: a message's table pieces, its spoken label, and the drawn text of its cells and of every
+    // bubble (messageLinks reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
+    // units times 20, a rough proxy for what the kept value holds (review 5), so one 10,000-character message cannot
+    // crowd out the rest; NSCache treats the limit as a hint and drops entries under memory pressure.
     private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
     private static func keptCache<V: AnyObject>(units: Int) -> NSCache<NSString, V> {
         let c = NSCache<NSString, V>()
         c.totalCostLimit = units
         return c
     }
-    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(units: 1_000_000)
-    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(units: 2_000_000)
-    private static let keptSpoken: NSCache<NSString, NSString> = keptCache(units: 1_000_000)
+    private static func keptCost(_ s: String) -> Int { max(1, s.utf16.count) * 20 }
+    private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(units: 20_000_000)
+    private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(units: 40_000_000)
+    private static let keptSpoken: NSCache<NSString, NSString> = keptCache(units: 20_000_000)
 
-    // messageText, kept by text: what a table's cells and the bubbles holding tables are drawn with.
+    // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinks reads.
     static func messageTextKept(_ s: String) -> AttributedString {
         if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
         let out = messageText(s)
-        keptCells.setObject(Kept(out), forKey: s as NSString, cost: s.utf16.count)
+        keptCells.setObject(Kept(out), forKey: s as NSString, cost: keptCost(s))
         return out
     }
 
@@ -3944,7 +3946,7 @@ extension Board {
         let key = ((room ? "r" : "c") + s) as NSString
         if let hit = keptBlocks.object(forKey: key) { return hit.value }
         let out = readBlocks(s, room: room)
-        keptBlocks.setObject(Kept(out), forKey: key, cost: s.utf16.count)
+        keptBlocks.setObject(Kept(out), forKey: key, cost: keptCost(s))
         return out
     }
 
@@ -4030,7 +4032,7 @@ extension Board {
             case .table(let t): return tableSpoken(t)
             }
         }.joined(separator: "\n")
-        keptSpoken.setObject(out as NSString, forKey: s as NSString, cost: s.utf16.count + out.utf16.count)
+        keptSpoken.setObject(out as NSString, forKey: s as NSString, cost: keptCost(s))
         return out
     }
 
