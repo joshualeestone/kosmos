@@ -137,3 +137,22 @@ Splinter's replacement for a board on the PC: `.github/workflows/windows-rootacl
 - **Real board, ALL PASS:** profile start twice (nothing changed or said, %APPDATA%\Kosmos private); a folder under a loose parent (start 1: one line naming the folder and the undo; the folder and all 14 files the board wrote private; start 2: nothing); the off switch (left loose, said).
 - **Kill proof, 10 FAIL, a real product bug found:** the runner's %TEMP% is an 8.3 short path (`C:\Users\RUNNER~1\...`), and review 4's link check compared `realpath` with the path, so the short spelling read as a link: refused before any icacls call (so the child was never killed either). A person whose data path is spelt short would never have been protected. Fixed: each folder on the path, up to the drive, is asked whether it is itself a link (`lstat().isSymbolicLink()`, which Node reports for junctions and symlinks alike); an 8.3 alias is not. Stand-ins: a link at the folder, its parent, or the drive refuses; no link anywhere is protected and asks every folder; an unreadable one refuses. Two mutants, both red. The kill proof keeps `os.tmpdir()` (the short path) on purpose, so it covers this.
 - The temporary branch push trigger reruns the workflow with this fix.
+
+## #9641's Windows CI went red, and why (12-01, 15:15 to 15:35 CST)
+- Windows CI run 46743650105 (shard 2) ran engine/win32rootacl-8439.test.js at e68c613523: 13 tests, 0 skipped, 2 failed,
+  both lockout-guard arms (a folder that does not pass the person's access down, (OI)(NP) and (OI)(CI)(NP), with a
+  'started' marker: the walk must refuse). Homer's box had them passing. Splinter stopped the merge.
+- Diagnosis on the hosted runner itself, on a throwaway branch (`rootacl-8439-diag`, one job per push, never merged):
+  the runner is the built-in Administrator (RID 500), elevated, and there `icacls /inheritance:r` KEEPS the inherited
+  entries as explicit ones, so the person's own copied (OI)(CI) entry swallowed the narrow grant (runs 46747426298,
+  46747871417, every step dumped as the guard reads it). The folder really did pass the person's access down, and the
+  guard was right to allow the walk: the FIXTURE never built its scenario on that host. The product's own strip removes
+  loose accounts by name (`/remove:g`), so it does not depend on `/inheritance:r` removing them (the real-board CI run
+  on the same image made the folder private).
+- Fixed in the fixture (`narrowGrant`): inheritance off, then the person's own entry and Administrators removed, then the
+  narrow grant, then the person's entries read back exactly as the guard reads them; a fixture that cannot build its
+  scenario now fails loudly instead of testing something else.
+- Measured on the hosted runner with the fixed file (run 46748671881): **elevated (built-in Administrator) 13/13, and a
+  standard local user made for the job (not in Administrators) 13/13, 0 skipped each.** So the guard refuses for an
+  elevated board too (Splinter's point: some people run it so). The guard reads only the person's own entry, so where
+  only Administrators passes access down it refuses: the safe direction.

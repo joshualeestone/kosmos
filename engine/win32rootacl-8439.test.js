@@ -352,6 +352,28 @@ const WHOAMI = path.win32.join(SYS32, 'whoami.exe');
 const CMD = path.win32.join(SYS32, 'cmd.exe');
 const icacls = (...args) => { const r = spawnSync(ICACLS, args, { encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, 'icacls ' + args.join(' ') + ': ' + r.stdout + r.stderr); };
 const fileVerdict = async (f) => verdict(await recordacl.readAcls([f]));
+/* Measured on the GitHub-hosted runner (12-01, run 46748275721 and before): there the runner is the built-in Administrator,
+   elevated, and `icacls /inheritance:r` keeps the inherited entries as explicit ones, so the person's own copied (OI)(CI)
+   entry swallows a narrower grant made in the same or a later call: the fixture never builds its scenario, and the
+   guard is (rightly) satisfied. So the narrow entry is made in steps, the person's own copy removed first, and read back
+   exactly as the walk's guard reads it: a fixture that cannot build its scenario fails here, loudly, instead of testing
+   something else. */
+const PS = path.win32.join(SYS32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+function personRules(dir, sid) {
+  const script = "$a = (New-Object System.IO.DirectoryInfo $env:K_DIR).GetAccessControl(); "
+    + "foreach ($r in $a.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])) { "
+    + "if ($r.IdentityReference.Value -eq $env:K_SID) { [Console]::Out.WriteLine([string]$r.AccessControlType + '|' + [string]$r.InheritanceFlags + '|' + [string]$r.PropagationFlags) } }";
+  const r = spawnSync(PS, ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8', windowsHide: true, env: { ...process.env, K_DIR: dir, K_SID: sid } });
+  return String(r.stdout || '').trim().split(/\r?\n/).filter(Boolean);
+}
+function narrowGrant(dir, sid, grant, expect) {
+  icacls(dir, '/inheritance:r');
+  // Administrators too: on an elevated admin host its copied entry would let the person read everything anyway, and the
+  // arm's "shut out" read could then never fail.
+  icacls(dir, '/remove:g', `*${sid}`, '*S-1-5-32-544');
+  icacls(dir, '/grant:r', `*${sid}:${grant}F`, '*S-1-5-18:(OI)(CI)F');
+  assert.deepEqual(personRules(dir, sid), [expect], 'the fixture did not build its scenario: the person\'s entries on the folder are not exactly ' + expect);
+}
 
 test('#8439: a data folder under a loose parent: secrets in it are readable by Users, then the person\'s own', { skip: WINDOWS_ONLY }, async () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
@@ -439,7 +461,7 @@ test('#8439 review 4: a data folder that does not pass the person\'s own access 
     icacls(sub, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F');
     // The folder: the person for files directly in it only ((OI)(NP): the board's probe file works), SYSTEM for
     // everything. It reads as private and lets the person in, but does not pass their access down to folders.
-    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)(NP)F`, '*S-1-5-18:(OI)(CI)F');
+    narrowGrant(root, me, '(OI)(NP)', 'Allow|ObjectInherit|NoPropagateInherit');
     fs.writeFileSync(path.join(root, rootacl.MARKER), 'started\n');   // a start that died part way
     const r = await rootacl.ensurePrivateRoot(root);
     assert.equal(r.outcome, 'failed', JSON.stringify(r));
@@ -483,7 +505,7 @@ test('#8439 review 6: an entry for the person that stops one level down ((OI)(CI
     // Two levels down, the person's access is the folder's own entry. Made to inherit only, it would get nothing from
     // an (NP) entry above, so without the guard the read below fails.
     icacls(deep, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F');
-    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)(NP)F`, '*S-1-5-18:(OI)(CI)F');
+    narrowGrant(root, me, '(OI)(CI)(NP)', 'Allow|ContainerInherit, ObjectInherit|NoPropagateInherit');
     fs.writeFileSync(path.join(root, rootacl.MARKER), 'started\n');
     const r = await rootacl.ensurePrivateRoot(root);
     assert.equal(r.outcome, 'failed', JSON.stringify(r));
