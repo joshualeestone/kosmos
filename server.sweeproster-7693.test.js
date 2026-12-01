@@ -7,6 +7,8 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    idle-retire sweep itself, which removes agents, reads a fresh safeRoster().
    kosmos#8048 adds a ninth, the outside-agents read before each timed usage poll (outsideAgents.pollAfter): it sends
    nothing, it only counts the agents Kosmos did not start, so the plan knows where they run.
+   kosmos#9486: the reading is filled off the board's thread, so the idle-retire view (a route, which can wait) awaits it
+   through sweepRosterWait() and is no longer a sweepRoster() call site: eight, and the view's read is pinned below.
    Source-level, since these sweeps are wired inside server.js's start(). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,12 +16,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('the shared reading is used by exactly those seven sweeps, the idle-retire view and the outside-agents read', () => {
+test('the shared reading is used by exactly those seven sweeps and the outside-agents read, and awaited by the idle-retire view', () => {
   const uses = [...src.matchAll(/sweepRoster\(\)/g)].length;
-  assert.equal(uses, 9, 'sweepRoster() call sites: ' + uses);
+  assert.equal(uses, 8, 'sweepRoster() call sites: ' + uses);
   // kosmos#8048: the ninth is the outside-agents read, which only reads; it must stay inside pollAfter, never a send.
   assert.match(src, /const outsideStep = \(next\) => outsideAgents\.pollAfter\(\{[\s\S]{0,400}?roster: \(\) => sweepRoster\(\),/, 'the outside-agents read lost its shared roster');
-  assert.match(src, /const rows = fresh \? safeRoster\(\) : sweepRoster\(\);/, 'the idle-retire rows lost their fresh/shared split');
+  assert.match(src, /const rows = fresh \? safeRoster\(\) : kept;/, 'the idle-retire rows lost their fresh/shared split');
+  assert.equal([...src.matchAll(/idleRetireRows\(\{ fresh: false, kept: await sweepRosterWait\(\) \}\)/g)].length, 2, 'the idle-retire view (GET and PUT) does not read the shared reading');
   assert.match(src, /roster: \(\) => idleRetireRows\(\{ fresh: true \}\)/, 'the idle-retire sweep, which removes agents, does not read a fresh roster');
   assert.match(src, /const SWEEP_ROSTER_TTL_MS = 20 \* 1000;/);
 });

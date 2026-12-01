@@ -3400,12 +3400,57 @@ function refreshCommunityBlock() {
    paid only when one acts. A failed read is not kept. Two more since (0.7.91, 11-05): the delivery-stall tick and the
    crashloop, stuck-terminal and own-bounds tick, which only tell the person and never type. A sweep that types reads fresh. */
 const SWEEP_ROSTER_TTL_MS = 20 * 1000;
-let sweepRosterKept = null;   // { at, roster }
+/* kosmos#9486 slice 1 (measured 12-01: in both stretches Josh saw "tmnt isn't answering", 86 to 89% of the held time was
+   the board blocked on its own tmux calls, and every slow one came through safeRoster's snapshot). Filling this reading
+   blocked too, so it is now filled OFF the board's thread: one round (safeRosterUnheld) at a time, never two at once, and
+   sweepRoster() never waits for one. It answers the last complete reading while that is under SWEEP_ROSTER_TTL_MS old,
+   and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
+   roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
+   own. Rounds run every SWEEP_ROSTER_POLL_MS, but only while a sweep asked in the last SWEEP_ROSTER_WANTED_MS, so an
+   idle board pays nothing, and a sweep that asks first (or after a quiet spell) skips once while the first round runs.
+   Sends still read a fresh safeRoster() (above), and those stay synchronous in this slice. */
+const SWEEP_ROSTER_POLL_MS = 10 * 1000;
+const SWEEP_ROSTER_WANTED_MS = 90 * 1000;
+let sweepRosterKept = null;     // { at, roster }: the last complete reading, `at` when its round began
+let sweepRosterRound = null;    // the round in flight
+let sweepRosterAskedAt = null;  // when a sweep last asked
+let sweepRosterUnheld = safeRosterUnheld;   // the tests' seam (_sweepRosterForTest.setRead)
+function sweepRosterFresh(now) {
+  const kept = sweepRosterKept;
+  return kept && now - kept.at >= 0 && now - kept.at < SWEEP_ROSTER_TTL_MS ? kept : null;
+}
+function sweepRosterRoundNow() {
+  if (sweepRosterRound) return sweepRosterRound;
+  const began = Date.now();
+  sweepRosterRound = Promise.resolve()
+    .then(() => sweepRosterUnheld())
+    .then((roster) => { if (Array.isArray(roster)) sweepRosterKept = { at: began, roster }; }, () => {})
+    .finally(() => { sweepRosterRound = null; });
+  return sweepRosterRound;
+}
 function sweepRoster(now = Date.now()) {
-  if (sweepRosterKept && now - sweepRosterKept.at >= 0 && now - sweepRosterKept.at < SWEEP_ROSTER_TTL_MS) return sweepRosterKept.roster;
-  const roster = safeRoster();
-  sweepRosterKept = Array.isArray(roster) ? { at: now, roster } : null;
-  return roster;
+  sweepRosterAskedAt = now;
+  const kept = sweepRosterFresh(now);
+  if (kept) return kept.roster;
+  sweepRosterRoundNow();   // started, never waited for
+  return null;
+}
+/* For a reader that can wait (a Settings view): the reading under SWEEP_ROSTER_TTL_MS old, else the next round's. */
+async function sweepRosterWait() {
+  const kept = sweepRosterFresh(Date.now());
+  if (kept) return kept.roster;
+  await sweepRosterRoundNow();
+  const after = sweepRosterFresh(Date.now());
+  return after ? after.roster : null;
+}
+/* The poll's tick: a round only while some sweep wants the reading, and only where the sweeps themselves run. */
+function sweepRosterPollTick(now = Date.now(), allowed = liveExecution.liveExecutionAllowed()) {
+  if (!allowed || sweepRosterAskedAt === null || now - sweepRosterAskedAt > SWEEP_ROSTER_WANTED_MS) return false;
+  if (sweepRosterRound) return false;   // one round at a time
+  const kept = sweepRosterKept;
+  if (kept && now - kept.at >= 0 && now - kept.at + SWEEP_ROSTER_POLL_MS < SWEEP_ROSTER_TTL_MS) return false;   // still fresh at the next poll
+  sweepRosterRoundNow();
+  return true;
 }
 
 /* kosmos#9217: the live heavy jobs (engine/heavyjobs.js), never throwing, each with the agent's display name.
@@ -3446,8 +3491,20 @@ function heavyNow(roster, now = Date.now(), { hidden = false, startOf = null } =
   } catch { return { jobs: [], line: [] }; }
 }
 function safeRoster() {
+  let board;
+  try { board = snapshot(); } catch { return null; }
+  return rosterOf(board);
+}
+/* kosmos#9486: the same rows from a snapshot built without holding the board (status.snapshotUnheld: the pane list and
+   captures read through execFile, as GET /api/status reads them), for a reader that can wait and must not block. */
+async function safeRosterUnheld() {
+  let board;
+  try { board = await snapshotUnheld(); } catch { return null; }
+  return rosterOf(board);
+}
+/* The roster's rows from one snapshot: ONE derivation for both reads above. Never throws (null). */
+function rosterOf(board) {
   try {
-    const board = snapshot();
     const agents = (board && board.agents) || [];
     // ⚠️ REMOVED AGENTS COME OFF HERE TOO, exactly as they do on the board. Two
     // derivations of "the fleet" is this codebase's worst habit, and this was
@@ -5530,8 +5587,8 @@ function isSetupGuide(name) {
    (markGuide marks only /api/status's copies), so it is set here: true or false, or null when the guide marker could
    not be read (isGuideFolderStrict, the fail-closed form for automatic callers), which protects. `fresh` is for the
    sweep, which acts; the read-only view takes the sweeps' 20 s roster. */
-function idleRetireRows({ fresh = true } = {}) {
-  const rows = fresh ? safeRoster() : sweepRoster();
+function idleRetireRows({ fresh = true, kept = null } = {}) {
+  const rows = fresh ? safeRoster() : kept;   // kosmos#9486: the view passes the sweeps' reading, awaited (sweepRosterWait)
   if (!Array.isArray(rows)) return null;
   return rows.map((a) => {
     if (!a || typeof a !== 'object') return a;
@@ -15289,7 +15346,7 @@ const server = http.createServer(async (req, res) => {
      that reads as "nobody would be retired". PUT {on} or {days}, screen-only as the Recommender's. */
   if (pathname === '/api/idle-retire' && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
-      const rows = idleRetireRows({ fresh: false });
+      const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait() });
       if (!Array.isArray(rows)) { sendJson(res, 500, { error: 'the agent list could not be read' }); return; }
       sendJson(res, 200, require('./engine/idleretire').view(rows, undefined, undefined, { active: idleRetireActive() }));
     } catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
@@ -15297,7 +15354,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (pathname === '/api/idle-retire' && req.method === 'PUT') {
     readBody(req)
-      .then((buf) => {
+      .then(async (buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}') || {}; }
         catch { sendJson(res, 400, { error: 'we could not read that request' }); return; }
@@ -15306,7 +15363,7 @@ const server = http.createServer(async (req, res) => {
         const idleretire = require('./engine/idleretire');
         const saved = idleretire.writeSetting({ on: body.on, days: body.days });
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
-        const rows = idleRetireRows({ fresh: false });
+        const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait() });
         // Saved either way; without the agent list the screen re-reads, and that read says what failed.
         sendJson(res, 200, Array.isArray(rows) ? idleretire.view(rows, undefined, undefined, { active: idleRetireActive() }) : { setting: idleretire.readSetting(), choices: idleretire.DAY_CHOICES, verdicts: null, recent: null });
       })
@@ -31658,6 +31715,9 @@ function start(port = PORT) {
       /* kosmos#8952 slice (d): while a Claude agent's permission box is too tall for its window (its top cut, so it may
          only be refused from the phone or the board), make that window tall enough to draw the whole box, and put it
          back once the prompt is gone (engine/permgrow.js). Never a window a person is watching in a terminal. */
+      /* kosmos#9486: the sweeps' shared roster is filled off the board's thread, by this poll, while a sweep wants it. */
+      const sweepRosterPoll = setInterval(() => { try { sweepRosterPollTick(); } catch { /* best-effort */ } }, SWEEP_ROSTER_POLL_MS);
+      if (sweepRosterPoll && typeof sweepRosterPoll.unref === 'function') sweepRosterPoll.unref();
       const permGrowMemory = require('./engine/permgrow').newMemory();
       const permGrowSweep = setInterval(() => {
         if (!liveExecution.liveExecutionAllowed()) return;   // inert under test / before opt-in, like the sweep above
@@ -33401,7 +33461,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; }, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
