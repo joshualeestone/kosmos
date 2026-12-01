@@ -4,7 +4,7 @@ Card: kosmos#9577, filed from #9560's review round 6 (2026-11-30). Claimed by Re
 
 ## Finished looks like
 - `ios/Kosmos/UpdatesLogic.swift` reads `updateManual.held` (and a check answer's `manual.held`) into `State.manualHeld`.
-- `card()` has an arm after the download arm, in the page's order: "Version X is out. " plus the board's sentence, with Check for Update and nothing that installs. That is the web card's held arm (#9560), so a phone and the board's own page say the same thing.
+- `card()` has an arm after the download arm (the page puts its held arm before download; one offer never carries both, since the board sends `held` only off win32 and `download` only on it): "Version X is out. " plus the board's sentence, with Check for Update and nothing that installs. That is the web card's held arm (#9560), so a phone and the board's own page say the same thing.
 - Before this, a held offer fell through to the look arms and could read "Up to date" with a newer build out.
 
 ## Decided
@@ -18,3 +18,8 @@ That #9560 ships the `{ version, held }` shape as it is now. If its review chang
 ## Measured
 - ios/LogicTests/run-updates.sh (the only runner that compiles UpdatesLogic.swift): PASS 124/124, through queued-heavy, 00:32 CST.
 - Mutant (the held arm disabled, a copy given to run-updates.sh): FAIL 1 of 124, "a held offer says the version and why", 00:55 CST.
+
+## Review (challenge loop, 1 round, converged: NITs only)
+- Fixed: the arm-order sentence above, which claimed the page's order.
+- Not done, recorded: no case runs a held offer through `checked()` (the Check answer); it shares `manual()` with `state()`, which the held case covers.
+- Noted: while a Check runs, a held card keeps its line rather than "Checking.", as the command and download arms do and as the page's held arm does.
