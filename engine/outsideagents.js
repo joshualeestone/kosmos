@@ -47,6 +47,7 @@ function real(dir) { const r = path.resolve(dir); try { return fs.realpathSync(r
 /** Read each one's account now. One refresh at a time; a second call joins it. Never rejects. */
 function refresh(roster, deps = {}) {
   if (running) return running;
+  if (!Array.isArray(roster)) return Promise.resolve(0);   // review 4: a roster not read keeps every reading, and every count
   const now = deps.now || Date.now;
   const login = deps.login || ((target) => require('./status').paneAccountRead(target));
   running = (async () => {

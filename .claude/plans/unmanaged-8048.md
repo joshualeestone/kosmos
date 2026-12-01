@@ -38,3 +38,7 @@ Failed look read as none (this card's own bug again); an unread agent cancelled 
 - Taken: paneAccountRead says none only when the environment was read whole and another credential outranks the login. A doubled or empty CLAUDE_CONFIG_DIR, or the process changing between the two reads, is a failed look (null). ps -eo, as runningas.js reads the same table. The live numbers re-measured (above).
 - Named: the full process table is read once per agent (18 a poll, 668 ms, off the thread); one read per refresh would be cheaper, not needed for correctness. With emptyOnly, an account whose only agents are outside ones can still be picked as a move target: that is the room question, slice B.
 - Mutants: 7 of 7 red.
+
+## Review round 4 (sonnet, whole branch): 0 important, 6 minor; converged
+- Taken: a roster that could not be read no longer wipes every reading (it kept failing toward asking, but lost the last-account memory); a test, and its mutant red. The symlink test removes its folder.
+- Named: the timed poll's period lengthens by the read (under 1 s here, at most 60 s). On Windows and under a test pane source the read says none, as before this slice (null there would ask every account on every poll). A relative CLAUDE_CONFIG_DIR resolves against the board's folder; ps shows it expanded.

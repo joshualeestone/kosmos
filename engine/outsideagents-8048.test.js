@@ -77,8 +77,19 @@ test('a link to an account folder is the account it points at', { skip: require(
   fs.mkdirSync(path.join(dir, 'real'));
   fs.symlinkSync(path.join(dir, 'real'), path.join(dir, 'link'));
   const jm = missing('ada');
-  await o.refresh(ROSTER, { jobMissing: jm, login: login({ ada: { ccd: path.join(dir, 'link') } }) });
-  assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).on(path.join(dir, 'real'), false), ['ada']);
+  try {
+    await o.refresh(ROSTER, { jobMissing: jm, login: login({ ada: { ccd: path.join(dir, 'link') } }) });
+    assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).on(path.join(dir, 'real'), false), ['ada']);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('review 4: a roster that could not be read keeps what was read, rather than forgetting every agent', async () => {
+  const jm = missing('ada');
+  await o.refresh(ROSTER, { jobMissing: jm, login: login({ ada: { ccd: '/acct/f' } }) });
+  assert.equal(await o.refresh(null, { jobMissing: jm, login: login({}) }), 0);
+  assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).on(F, false), ['ada'], 'a failed roster read wiped the readings');
+  await o.refresh([], { jobMissing: jm, login: login({}) });
+  assert.deepEqual(o.known(ROSTER, { jobMissing: jm }).unread, ['ada'], 'CONTROL: a roster read as empty does replace them');
 });
 
 test('what the poll waits on always settles: a hung read ends at its bound, a throw costs only the read, and it is not read when not allowed', async () => {
