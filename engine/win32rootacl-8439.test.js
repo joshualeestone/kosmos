@@ -135,7 +135,8 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   }
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(new Error('boom')) })).r, { outcome: 'failed', detail: 'could not read its access list (boom)' });
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } })).r,
-    { outcome: 'failed', detail: 'could not make it private (Access is denied.); its inherited permissions were turned back on' });
+    { outcome: 'failed', detail: 'could not make it private (Access is denied.); turning its inherited permissions back on failed too, so it may let nobody in; run: icacls "D:\\data\\Kosmos" /inheritance:e' },
+    'review 5: the undo is said to have worked only when it did');
   assert.equal((await run({ fs: fakeFs(), read: seq(loose, loose) })).r.outcome, 'failed', 'read again after, and still loose');
 });
 
@@ -165,8 +166,16 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   // A folder that lets nobody but SYSTEM and Administrators in reads as private; with a 'started' marker it is never walked.
   x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(adminsOnly) });
   assert.equal(x.r.outcome, 'failed');
-  assert.match(x.r.detail, /does not let you in yourself, so nothing inside was changed/);
+  assert.match(x.r.detail, /does not let you in yourself/);
   assert.equal(walked, 0);
+  // Review 5: and without a marker (two failed calls on an earlier start, the marker then unreadable): said, never 'private'.
+  x = await run({ fs: fakeFs(), read: seq(adminsOnly) });
+  assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
+  assert.match(x.r.detail, /does not let you in yourself, so the board cannot use what is in it.*icacls "D:\\data\\Kosmos" \/inheritance:e/);
+  // After a change the re-read still guards the walk: a folder that lost the person is not walked.
+  let changed = 0;
+  x = await run({ fs: fakeFs(), read: async () => (changed ? adminsOnly : loose), icacls: async () => { changed++; } });
+  assert.deepEqual([x.r.outcome, walked], ['failed', 0]);
   x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv) });
   assert.equal(walked, 1, 'control: a resumed folder that lets the person in is walked');
   x = await run({ fs: fakeFs({ marker: 'started\n', probeFails: true }), read: seq(priv) });
@@ -178,6 +187,30 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
     assert.equal(x.r.outcome, 'failed', JSON.stringify(after));
     assert.equal(walked, 0, 'nothing inside is changed: ' + x.r.detail);
   }
+
+  // Review 5: a call that failed (a timeout on a large tree) after the folder was in fact made private is kept, not
+  // undone and spread again; one that left it loose or shutting the person out is undone.
+  let k = 0;
+  x = await run({ fs: fakeFs(), read: seq(loose, priv, priv), icacls: async () => { if (++k === 1) throw new Error('timed out'); } });
+  assert.equal(x.r.outcome, 'protected', JSON.stringify(x.r));
+  assert.equal(walked, 1);
+  const kept = []; k = 0;
+  await run({ fs: fakeFs(), read: seq(loose, priv, priv), icacls: async (a) => { kept.push(a); if (++k === 1) throw new Error('timed out'); } });
+  assert.ok(!kept.some((c) => c.includes('/inheritance:e')), 'a finished protection was undone');
+  for (const now of [loose, adminsOnly]) {
+    const calls = []; k = 0;
+    await run({ fs: fakeFs(), read: seq(loose, now), icacls: async (a) => { calls.push(a); if (++k === 1) throw new Error('timed out'); } });
+    assert.deepEqual(calls[calls.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'control: not private after: undone');
+  }
+
+  // Review 5: a path the walk could not handle fails the start even when nothing was counted bad, and links are named.
+  x = await run({ fs: fakeFs(), read: seq(loose, priv), resetContents: async () => ({ bad: 0, failed: ['D:\\data\\Kosmos\\locked'] }) });
+  assert.equal(x.r.outcome, 'failed');
+  assert.match(x.r.detail, /for example D:\\data\\Kosmos\\locked\); the next start tries again/);
+  const linkFs = fakeFs();
+  x = await run({ fs: linkFs, read: seq(loose, priv), resetContents: async () => ({ bad: 0, failed: [], links: 2, linkNames: ['D:\\data\\Kosmos\\worlds\\w1'] }) });
+  assert.equal(x.r.outcome, 'protected');
+  assert.match(x.r.detail, /2 link\(s\) inside were left as they are \(for example D:\\data\\Kosmos\\worlds\\w1\)/);
 
   // The marker comes first: when it cannot be written, nothing is changed at all.
   const noWrite = { ...fakeFs(), writeFileSync: () => { throw new Error('EACCES'); } };
@@ -295,12 +328,17 @@ test('#8439 review 4: a data folder that does not pass the person\'s own access 
     fs.mkdirSync(root);
     const me = spawnSync(WHOAMI, ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split(',').pop().replace(/"/g, '');
     assert.match(me, /^S-1-5-/, 'control: could read the person\'s SID');
-    const child = path.join(root, 'board.token');
+    // Review 5: the file sits in a subfolder whose access to the person is the subfolder's OWN entry. Made to inherit
+    // only, the subfolder would get nothing for the person from the folder above (no (CI)), so they would be shut out:
+    // without the walk's guard the read below fails, which is what makes this test able to fail.
+    const sub = path.join(root, 'members');
+    fs.mkdirSync(sub);
+    const child = path.join(sub, 'member.key');
     fs.writeFileSync(child, 'secret');
-    icacls(child, '/inheritance:r', '/grant:r', `*${me}:F`);   // the person's access to the file is its own entry only
-    // The folder: the person passed down to files only ((OI), not (CI): a folder made inside would not let them in, so
-    // the board's probe file still works), SYSTEM for everything. It reads as private and lets the person in.
-    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)F`, '*S-1-5-18:(OI)(CI)F');
+    icacls(sub, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F');
+    // The folder: the person for files directly in it only ((OI)(NP): the board's probe file works), SYSTEM for
+    // everything. It reads as private and lets the person in, but does not pass their access down to folders.
+    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)(NP)F`, '*S-1-5-18:(OI)(CI)F');
     fs.writeFileSync(path.join(root, rootacl.MARKER), 'started\n');   // a start that died part way
     const r = await rootacl.ensurePrivateRoot(root);
     assert.equal(r.outcome, 'failed', JSON.stringify(r));

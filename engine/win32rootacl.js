@@ -132,15 +132,18 @@ const CONTENTS_SCRIPT = [
   '$modify = [System.Security.AccessControl.FileSystemRights]::Modify',
   "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $r.IdentityReference.Value -eq $user -and (($r.InheritanceFlags -band $both) -eq $both) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } }",
   'if (-not $passes) { [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ refused = $true })); exit 0 }',
-  '$bad = 0; $failed = New-Object System.Collections.ArrayList',
+  /* Review 5: a folder that cannot be listed counts as bad, the listing is read whole inside its own try (a lazy one
+     could stop part way outside it), links left as they are are counted and named, and `complete` is printed only after
+     the walk, so a walk cut short is never read as a clean one. */
+  '$bad = 0; $failed = New-Object System.Collections.ArrayList; $links = 0; $linkNames = New-Object System.Collections.ArrayList',
   '$stack = New-Object System.Collections.Stack; $stack.Push($env:KOSMOS_ACL_ROOT)',
   'while ($stack.Count) {',
   '  $dir = $stack.Pop()',
-  '  try { $items = [System.IO.Directory]::EnumerateFileSystemEntries($dir) } catch { [void] $failed.Add($dir); continue }',
+  '  try { $items = @([System.IO.Directory]::GetFileSystemEntries($dir)) } catch { $bad++; if ($failed.Count -lt 5) { [void] $failed.Add($dir) }; continue }',
   '  foreach ($p in $items) {',
   '    try {',
   '      $attr = [System.IO.File]::GetAttributes($p)',
-  "      if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { continue }",
+  "      if ($attr -band [System.IO.FileAttributes]::ReparsePoint) { $links++; if ($linkNames.Count -lt 5) { [void] $linkNames.Add($p) }; continue }",
   "      $isDir = [bool] ($attr -band [System.IO.FileAttributes]::Directory)",
   '      if ($isDir) { $info = New-Object System.IO.DirectoryInfo $p } else { $info = New-Object System.IO.FileInfo $p }',
   '      $acl = $info.GetAccessControl()',
@@ -156,7 +159,7 @@ const CONTENTS_SCRIPT = [
   '    } catch { $bad++; if ($failed.Count -lt 5) { [void] $failed.Add($p) } }',
   '  }',
   '}',
-  '[Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ bad = $bad; failed = @($failed) }))',
+  '[Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ bad = $bad; failed = @($failed); links = $links; linkNames = @($linkNames); complete = $true }))',
 ].join('\n');
 
 function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_TIMEOUT_MS } = {}) {
@@ -169,8 +172,8 @@ function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICAC
         let r = null;
         try { r = JSON.parse(String(stdout).trim()); } catch { r = null; }
         if (!err && r && r.refused === true) { reject(new Error('the folder does not pass your own access down to what is inside, so nothing inside was changed')); return; }
-        if (err || !r || !Number.isInteger(r.bad)) { reject(new Error('the files inside could not be walked')); return; }
-        resolve({ bad: r.bad, failed: [].concat(r.failed || []) });
+        if (err || !r || !Number.isInteger(r.bad) || r.complete !== true) { reject(new Error('the files inside could not be walked')); return; }
+        resolve({ bad: r.bad, failed: [].concat(r.failed || []), links: Number.isInteger(r.links) ? r.links : 0, linkNames: [].concat(r.linkNames || []) });
       });
   });
 }
@@ -204,6 +207,9 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (first.verdict === 'unreadable') return { outcome: 'failed', detail: 'its access list could not be read' };
   if (first.verdict === 'shared') return { outcome: 'failed', detail: `${root} belongs to another person's account on this computer, which is also let in, so Kosmos does not change it; if it should be private, its owner can make it so` };
   const resumed = first.verdict === 'private' && readMarker(root, fsImpl) === 'started';
+  // Review 5: a folder that lets nobody but SYSTEM and Administrators in (two failed calls in a row on an earlier start
+  // can leave that, with the marker then unreadable) is said, not called private: the board could not read its files.
+  if (first.verdict === 'private' && !first.userIn) return { outcome: 'failed', detail: `${root} does not let you in yourself, so the board cannot use what is in it; Kosmos changes nothing there. Run: icacls "${root}" /inheritance:e` };
   if (first.verdict === 'private' && !resumed) return { outcome: 'private', detail: null };
   // Review 4: never through a link. A data folder that is (or sits under) a junction or symlink would have the list of
   // the folder it points at changed, which may not be Kosmos's; it is reported and left as it is.
@@ -220,15 +226,27 @@ async function ensurePrivateRoot(root, opts = {}) {
       if (first.foreignOwner) await icacls([root, '/setowner', `*${answer.user}`, '/Q'], opts);
       await icacls(icaclsArgs(root, answer.user, first.loose), opts);
     } catch (e) {
-      // Review 4: icacls can stop after /inheritance:r and before its grants, leaving the folder letting nobody in. Its
-      // inherited permissions are turned back on, as when the board is shut out below.
-      try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
-      return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); its inherited permissions were turned back on` };
+      // Review 5: a call stopped by its timeout on a large tree may have finished the folder itself; if a fresh read says
+      // it is private and lets the person in, that is kept and the start goes on, rather than undone and spread again.
+      let kept = false;
+      try { const now = decide(await read([root], opts)); kept = now.verdict === 'private' && now.userIn === true; } catch { kept = false; }
+      if (!kept) {
+        // Review 4: icacls can stop after /inheritance:r and before its grants, leaving the folder letting nobody in. Its
+        // inherited permissions are turned back on, as when the board is shut out below. Review 5: said only if it worked.
+        let undone = true;
+        try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { undone = false; }
+        return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); ` + (undone
+          ? 'its inherited permissions were turned back on'
+          : `turning its inherited permissions back on failed too, so it may let nobody in; run: icacls "${root}" /inheritance:e`) };
+      }
     }
     if (!boardCanUse(root, fsImpl)) {
-      try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
+      let undone = true;
+      try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { undone = false; }
       // Review 2: only inheritance is turned back on; the removed entries and any new owner stay as they were made.
-      return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay as made)` };
+      return { outcome: 'failed', detail: undone
+        ? 'after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay as made)'
+        : `after making it private the board could not write in it, and turning its inherited permissions back on failed; run: icacls "${root}" /inheritance:e` };
     }
     try { mid = decide(await read([root], opts)); } catch (e) { return { outcome: 'failed', detail: `made it private but could not read it again (${(e && e.message) || e}); nothing inside was changed` }; }
     if (mid.verdict !== 'private') return { outcome: 'failed', detail: 'it is still reachable by others after making it private; nothing inside was changed' };
@@ -241,13 +259,17 @@ async function ensurePrivateRoot(root, opts = {}) {
   // the data folder): each item taken back from another account, made to inherit only, and read again.
   let left;
   try { left = await (opts.resetContents || resetContents)(root, opts); } catch (e) { return { outcome: 'failed', detail: `made it private, but not what is inside yet (${(e && e.message) || e}); the next start tries again` }; }
-  if (left.bad > 0) {
-    return { outcome: 'failed', detail: `made it private, but ${left.bad} file(s) or folder(s) inside are still reachable by, or owned by, another account`
+  // Review 5: a path it could not handle is a failure even when nothing was counted bad.
+  if (left.bad > 0 || left.failed.length) {
+    return { outcome: 'failed', detail: `made it private, but ${Math.max(left.bad, left.failed.length)} file(s) or folder(s) inside are still reachable by, or owned by, another account, or could not be read`
       + (left.failed.length ? ` (for example ${left.failed.join(', ')})` : '') + '; the next start tries again' };
   }
   writeMarker(root, 'done', fsImpl);
-  return { outcome: 'protected', detail: resumed ? 'finished making everything in it private'
-    : 'it was reachable by other accounts on this computer until now, so the keys and tokens in it may already have been read' };
+  // Review 5: links inside are never entered (a junction, a symlink, a OneDrive placeholder), so they are named, not
+  // claimed private.
+  const links = left.links ? `; ${left.links} link(s) inside were left as they are (for example ${(left.linkNames || []).join(', ')})` : '';
+  return { outcome: 'protected', detail: (resumed ? 'finished making everything in it private'
+    : 'it was reachable by other accounts on this computer until now, so the keys and tokens in it may already have been read') + links };
 }
 
 /**
