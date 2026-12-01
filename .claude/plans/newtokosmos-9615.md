@@ -50,3 +50,10 @@ says plainly a code goes only to an address with an account. Rewording it is sli
   and that the UI check proves a web view opened, not which page (stated in the test).
 - The UI rerun on this commit was stopped at Splinter's 10:48 ruling (no simulator runs on this Mac while Josh uses
   it); the PR's CI sample-board job runs TextSetupUITests.
+
+## Review iteration 5
+- The line and note now show only where the caller passes useWebNote (its useWeb opens a page), so a caller whose
+  useWeb only closes a sheet can never show an untrue note; the note uses the app's hand-off note (OpensOnBoardNote),
+  as "Sign in with your company's account" does.
+- Close on the opened page returns to the tabs signed out, as the company link already does from the email step; now
+  reachable from the code step too. Not changed here.
