@@ -359,7 +359,7 @@ test('#5683 r1: an enrollment with no readable start time sends nothing', async 
 
 test('#5683 r1: a call in one tick and its sandbox result in the next is sent as a sandbox refusal', { skip: SKIP_MAC_SANDBOX }, async (t) => {
   const { s, c } = await enrolled(t, { backMs: 10000 });
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // Scout is seen listed   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // Scout is seen listed; kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('sp', 'Bash', { command: 'touch ' + path.join(s.root, 'x') }));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
   append(s.file, result('sp', 'touch: x: Operation not permitted', true));
