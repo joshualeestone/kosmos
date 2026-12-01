@@ -63,13 +63,22 @@ const BOARD_LABEL = 'com.kosmos.board';
    for it is `kosmos restart` -- the SAME CLI the software-update path drives --
    spawned detached so it outlives the board it stops. Injectable so tests never
    spawn a real kosmos or probe a real install. */
-/* kosmos#9559: a sandboxed board (any of sandbox.js's four folders set; a half-sandbox is refused at boot) never
-   restarts through the installed CLI. installedKosmosCli finds `bin/kosmos` beside the running code, and that CLI
-   stops the board in its OWN home's board.pid, so a sandbox started from a person's installed app would stop the
-   person's board (the Mac/Linux shape of #9557). Only the default lookup is guarded: a test that injects a stand-in
-   CLI through setInstalledCli is asking for that CLI on purpose. */
-function sandboxedBy(env = process.env) { return sandbox.DIRS.map(([k]) => k).filter((k) => env[k]); }
-function defaultInstalledCli(env = process.env, probeRoot) { return sandboxedBy(env).length ? null : installedKosmosCli(probeRoot); }
+/* kosmos#9559: a sandboxed board never restarts through the installed CLI. installedKosmosCli finds `bin/kosmos` beside
+   the running code, and that CLI stops the board in its OWN home's board.pid, so a sandbox started from a person's
+   installed app would stop the person's board (the Mac/Linux shape of #9557). Sandboxed is read from the PRE-WORLD
+   environment (worlds.preWorldEnv), as server.js's sandbox.audit reads the launch's own (#2628): a named world writes
+   its data, projects and workers roots into process.env, and that is a person's board, not a sandbox. Only the default
+   lookup is guarded: a test that injects a stand-in CLI through setInstalledCli is asking for that CLI on purpose. */
+let installProbeRoot;   // undefined: beside this code, as installedKosmosCli does; a test points it at a stand-in layout
+function setInstallProbeRoot(root) { installProbeRoot = root; }
+function sandboxedBy(env = process.env) {
+  const pre = worlds.preWorldEnv(env);
+  return sandbox.DIRS.map(([k]) => k).filter((k) => pre[k]);
+}
+function defaultInstalledCli(env = process.env) { return sandboxedBy(env).length ? null : installedKosmosCli(installProbeRoot); }
+/* The sandbox is the reason only when the lookup would otherwise have found an installed CLI; a sandboxed board run
+   from source finds none either way and keeps its own reason. */
+function sandboxRefusedCli() { return installedCliFn === defaultCliLookup && sandboxedBy().length > 0 && !!installedKosmosCli(installProbeRoot); }
 const SANDBOX_NO_RESTART = 'this board runs in a sandbox, so it never restarts the installed Kosmos (which would stop the board in that install\u2019s own folder); restart it by hand';
 const defaultCliLookup = () => defaultInstalledCli();
 let installedCliFn = defaultCliLookup;
@@ -227,7 +236,7 @@ function canSelfRestart(platform = process.platform) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
   // Neither path viable: surface the launchctl reason for the manual banner, or the sandbox's (kosmos#9559).
-  return { canRestart: false, because: sandboxedBy().length && installedCliFn === defaultCliLookup ? SANDBOX_NO_RESTART : la.because, via: null };
+  return { canRestart: false, because: sandboxRefusedCli() ? SANDBOX_NO_RESTART : la.because, via: null };
 }
 
 function linuxCanRestart() {
@@ -242,7 +251,7 @@ function linuxCanRestart() {
   if (cli) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
-  return { canRestart: false, because: sandboxedBy().length && installedCliFn === defaultCliLookup ? SANDBOX_NO_RESTART : can.because, via: null };
+  return { canRestart: false, because: sandboxRefusedCli() ? SANDBOX_NO_RESTART : can.because, via: null };
 }
 
 /**
@@ -366,4 +375,4 @@ function selfRestart(platform = process.platform, opts = {}) {
   return { ok: true };
 }
 
-module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, SANDBOX_NO_RESTART };
+module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, setInstallProbeRoot, SANDBOX_NO_RESTART };
