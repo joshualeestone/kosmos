@@ -54,6 +54,10 @@ final class FirstAgentUITests: XCTestCase {
         XCTAssertTrue(before.enabled, "the idle button is spoken as not enabled")
         Thread.sleep(forTimeInterval: 0.3)
         shoot(app, "firstagent-native-reading")
+        // Where the reading button is in that shot, in points, so its dots' contrast can be measured from the pixels.
+        let f = button.frame
+        let at = XCTAttachment(string: "reading-button \(f.minX) \(f.minY) \(f.width) \(f.height) of \(app.frame.width)")
+        at.name = "firstagent-native-reading-frame"; at.lifetime = .keepAlways; add(at)
         XCTAssertTrue(app.staticTexts["What would you like to create?"].waitForExistence(timeout: 10), "the native New Agent did not open")
         Thread.sleep(forTimeInterval: 0.5)
         shoot(app, "firstagent-native-newagent")

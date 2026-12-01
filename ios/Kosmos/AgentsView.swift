@@ -408,8 +408,8 @@ struct AgentsView: View {
                Settings to find it (a customer's first setup, 11-19). One tap, never an automatic jump. */
             Text("It takes a few steps, and you can stop at any point.").font(.subheadline).foregroundColor(Palette.secondary)
             // kosmos#8954: while the computer is read, the app's one wait, the working dots (the sweep suite allows no system spinner).
-            /* kosmos#8954 design review (Mona Lisa, 12-01): while reading, the same dark pill at the same size, dimmed, with
-               the dots where the words were, so nothing on the screen moves. The words stay in the layout (hidden) to hold
+            /* kosmos#8954 design review (Mona Lisa, 12-01): while reading, the same dark pill at the same size, its fill dimmed,
+               with the dots where the words were, so nothing on the screen moves. The words stay in the layout (hidden) to hold
                the width. Not .disabled: a disabled bordered button draws a pale grey pill that read as the button gone.
                A second tap is refused here and by makeFirstAgent's own guard. */
             Button { createOnBoard() } label: {
@@ -417,8 +417,10 @@ struct AgentsView: View {
                     .overlay { if creatingFirst { WorkingDots(color: Palette.card) } }
             }
                 .buttonStyle(.borderedProminent)
+                // Design review 12-01: the half is on the FILL only, so the dots stay fully the card colour (on the dimmed
+                // fill, about 3.6:1; a whole-button opacity dimmed them too, to 1.87:1).
+                .tint(Palette.primary.opacity(creatingFirst ? 0.5 : 1))
                 .allowsHitTesting(!creatingFirst)
-                .opacity(creatingFirst ? 0.5 : 1)
                 /* kosmos#8954: what VoiceOver (and a UI test) reads is a plain button with the name on the button itself (on
                    the dots inside it the name never reached it, 12-01) and truly disabled while the computer is read, so it
                    is spoken as dimmed (design review: without .disabled it read as live and a double-tap did nothing). The
