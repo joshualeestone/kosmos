@@ -36,3 +36,8 @@ test('#9608 control: that scan sees a multi-line rule that would undo the cut', 
 test('#9608: the setter gives the label its whole text as the hover title too', () => {
   assert.match(HTML, /talkLabel\.textContent = 'Direct Message to ' \+ name;\s*\n\s*talkLabel\.title = talkLabel\.textContent;/);
 });
+
+test('#9608: in the new look, above the phone width, the search then the crumb lead give way before the title', () => {
+  const m = /@media \(min-width: 40\.01rem\) \{\n  :root\[data-look="new"\] body:not\(\.consolidated\) #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{ flex-shrink: 1000; min-width: 9rem; \}\n  :root\[data-look="new"\] body:not\(\.consolidated\) #d-talk-box \.d-crumb-rootwrap \{ flex-shrink: 100; min-width: 5\.5rem; \}\n\}/.exec(HTML);
+  assert.ok(m, 'the new-look shrink order is not in the page');
+});
