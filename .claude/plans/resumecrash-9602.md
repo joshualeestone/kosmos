@@ -44,3 +44,19 @@ resume gets the line once: harmless, the numbers are right either way.
 - NIT, a `started` row without a numeric time --> FIXED: skipped, as sessionAfter skips it.
 - NIT, the 200-entry cap evicted by first insertion --> FIXED: an entry is deleted and re-set, so a live one moves last.
 - NIT, two `started` rows in the same millisecond share a key --> left: the 6 s window bounds it.
+
+## Review 2 (whole branch; no BLOCKER; two WARNINGs and two NITs, stated rather than built)
+
+- WARNING, MISSED (fails silent): a crash on the FIRST prompt of a resumed session. The history is `stopped` with no turn
+  row after it (the prompt's `working` row has not been written within the 0.25 s window measured on the card), which is
+  also exactly a clean quit, so unendedSession cannot tell them apart and says nothing, as before this change. A crash
+  in a run a startup began is caught even before its first turn (the newest event is `started`). Telling the first case
+  apart needs another signal, such as a person's message delivered after the `stopped`; left to a follow-up on the card.
+- WARNING, a false `pending` (fails noisy, harmless): a turn row that lands after the SessionEnd's `stopped` (the hook
+  retries turn-end reports in the background) makes the next resume read as a crash: 0.8 s more, and #9239's line,
+  whose numbers are true.
+- NIT, a crash-shaped resume that also has a pending wait gets the open-work line on the second ask (it got a second
+  `pending` before); no wait reminder is lost, since a reminder needs a `stopped` after the wait. A crash in a resumed
+  session that HAS a remindable wait gets the reminder and not the line (the branch needs no wait). Both stated.
+- NIT, the #9058 in-session /resume assertion now asks again after the `stopped` has landed; the case where it has still
+  not landed at the second ask (which gets the line) is not pinned. Left: the line is counts only.
