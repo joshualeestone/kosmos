@@ -539,7 +539,8 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
   fs.copyFileSync(path.join(__dirname, 'browser-checks-quarantine-guard.test.js'), path.join(dir, 'browser-checks-quarantine-guard.test.js'));
   /* #9104: every suite test file requires ./test-support/tmpscope first, so the copy needs it, and what it loads, beside
      it; without them step 1e's node --test fails to load the copy. Before #9120 the inherited NODE_TEST_CONTEXT made
-     that load failure exit 0, so the arms passed without step 1e checking anything; since #9120 release.sh clears it,
+     that load failure exit 0, so the arms passed without step 1e checking anything; since #9120 release.sh clears it
+     for step 1e's node --test child (env -u on that one invocation),
      so a missing copy now makes step 1e REFUSE loudly (the breakGuardLoad arm below pins exactly that). The copy stays
      required so the ordinary arms still load the guard and reach step 2. */
   fs.mkdirSync(path.join(dir, 'test-support'), { recursive: true });
@@ -547,8 +548,9 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
     fs.copyFileSync(path.join(__dirname, 'test-support', f), path.join(dir, 'test-support', f));
   }
   /* #9120: the guard's first require (line 2, after `'use strict'`) is `require('./test-support/tmpscope')`. Removing it reproduces the
-     measured pre-#9104 load failure on purpose: `node --test` throws at LOAD. release.sh now unsets
-     NODE_TEST_CONTEXT, so that is rc 1 and step 1e refuses; before the fix the inherited context made
+     measured pre-#9104 load failure on purpose: `node --test` throws at LOAD. release.sh now clears
+     NODE_TEST_CONTEXT for step 1e's node --test child (env -u on that invocation), so that is rc 1 and
+     step 1e refuses; before the fix the inherited context made
      it exit 0 and step 1e passed a guard that never loaded. The arm below pins this. */
   if (breakGuardLoad) fs.rmSync(path.join(dir, 'test-support', 'tmpscope.js'), { force: true });
   fs.cpSync(path.join(__dirname, 'docs', 'browser-checks'), path.join(dir, 'docs', 'browser-checks'), { recursive: true });
@@ -938,8 +940,10 @@ test('a clean tree in step with origin gets past the guard', { skip: SKIP_MAC_RE
    under `node --test` -- which is what these gate arms do (they spawn release.sh), and what step 3's
    own `yarn test` does when it later runs these arms. With it set, a `node --test` whose file throws
    at LOAD prints nothing and EXITS 0, so a guard that could not even load read as green and step 1e
-   checked nothing -- the exact masking #9104's review measured. release.sh now unsets
-   NODE_TEST_CONTEXT, so a load failure is rc 1 and step 1e refuses.
+   checked nothing -- the exact masking #9104's review measured. release.sh now clears
+   NODE_TEST_CONTEXT for step 1e's node --test child (env -u on that one invocation, not a script-wide
+   unset, so every other node child keeps the test-process marker engine/store.js reads), so a load
+   failure is rc 1 and step 1e refuses.
 
    This arm breaks the guard's load (removes the `./test-support/tmpscope` it requires first) and
    asserts step 1e REFUSES before step 2. Its positive control is INLINE below -- the same sandbox
