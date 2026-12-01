@@ -26,3 +26,21 @@ ask (touches install/kosmos, a hot file, and both hooks, when the server can tel
 
 **Weakest premise.** That an in-session /resume's background `stopped` lands within the hooks' 0.8 s pause. If not, that
 resume gets the line once: harmless, the numbers are right either way.
+
+## Review 1 (no BLOCKER; three WARNINGs, three NITs)
+
+- WARNING, a crash in a session a RESUME continued was missed (a resume writes no `started`, so the newest session event
+  was the earlier `stopped`) --> FIXED: unendedSession() also counts a newest `stopped` followed by automatic turn rows
+  (`by: auto`, working or idle, the rows the hook writes on every turn, as sessionsSinceWait reads them). Test added, and a
+  control: a resume after a quit that has not taken a turn yet is not a crash. Mutants: drop that arm (2 red), drop the
+  turn requirement (5 red). One more existing assertion moved for the same reason as the first: server.away-9049's
+  #9058 review-1 test asks as an in-session /resume whose `stopped` has not landed (a `stopped`, then turns), which now
+  reads `pending` for one ask; it then lands its `stopped` and asserts the wait is still not reminded a third time.
+- WARNING, two panes of one agent asking at once could leave one with nothing (the second ask deleted the entry)
+  --> FIXED: the entry stays for its 6 s window and every ask after the first in it gets the line.
+- WARNING, `kosmos away --hook --wait-only` typed by hand inside a live session now answers `pending`, then the line
+  --> accepted and stated here: those are the hook's own flags (the CLI refuses --wait-only without --hook), the line is
+  numbers and commands only, and #9049 already notes a hand ask answers what the next session end will say.
+- NIT, a `started` row without a numeric time --> FIXED: skipped, as sessionAfter skips it.
+- NIT, the 200-entry cap evicted by first insertion --> FIXED: an entry is deleted and re-set, so a live one moves last.
+- NIT, two `started` rows in the same millisecond share a key --> left: the 6 s window bounds it.

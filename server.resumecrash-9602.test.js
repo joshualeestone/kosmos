@@ -92,8 +92,9 @@ test('a resume after a crash: pending first, then the person\'s unanswered messa
       assert.equal(second.code, 200);
       assert.match(said(second), /2 direct messages from the person it has not answered: kosmos inbox --unanswered/);
       assert.doesNotMatch(said(second), /just before the crash|new one/, 'counts and commands only, never the words');
-      // A third ask is a new pair: it is pending again, not a repeat of the line.
-      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}');
+      // Review 1: inside the window every later ask gets the line too, so a second pane asking at the same time is not
+      // left with nothing (it was a new pair before, and one pane could take the other's line).
+      assert.match(said(await ask(tok, 'as=waithook')), /2 direct messages from the person/);
     } finally { sendertoken.revoke('leo'); }
   });
 });
@@ -159,6 +160,44 @@ test('a crash with nothing waiting on the agent says nothing on the second ask',
     try {
       assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}');
       assert.equal((await ask(tok, 'as=waithook')).text, '', 'no open tasks and no unanswered messages: no line');
+    } finally { sendertoken.revoke('leo'); }
+  });
+});
+
+test('review 1: a crash in a session a RESUME continued (no `started` of its own) is caught too', async () => {
+  await withBoard(async () => {
+    const t = Date.now();
+    writeHistory([
+      { state: 'started', by: 'auto', because: '', at: t - 90 * M },
+      { state: 'working', by: 'auto', because: 'answering a prompt', at: t - 80 * M },
+      { state: 'stopped', by: 'auto', because: '', at: t - 70 * M },   // a clean quit
+      { state: 'working', by: 'auto', because: 'answering a prompt', at: t - 10 * M },   // the resumed session's turns
+      { state: 'idle', by: 'auto', because: '', at: t - 2000 },
+    ]);   // ... and then a crash: no `stopped`
+    twoUnanswered(t);
+    const tok = sendertoken.mint('leo').token;
+    try {
+      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}');
+      assert.match(said(await ask(tok, 'as=waithook')), /2 direct messages from the person it has not answered/);
+    } finally { sendertoken.revoke('leo'); }
+  });
+});
+
+test('CONTROL: a resume after a quit, before the resumed session takes a turn, is not a crash', async () => {
+  await withBoard(async () => {
+    const t = Date.now();
+    writeHistory([
+      { state: 'started', by: 'auto', because: '', at: t - 90 * M },
+      { state: 'working', by: 'auto', because: 'answering a prompt', at: t - 80 * M },
+      { state: 'stopped', by: 'auto', because: '', at: t - 70 * M },
+      { state: 'needs_you', by: 'agent', because: 'may I merge', at: t - 75 * M },
+    ].sort((x, y) => x.at - y.at));
+    twoUnanswered(t);
+    const tok = sendertoken.mint('leo').token;
+    try {
+      const r = await ask(tok, 'as=waithook');
+      assert.notEqual(r.text, '{"pending":true}', 'a `stopped` with no turn after it is a clean end');
+      assert.doesNotMatch(r.text, /direct messages from the person/);
     } finally { sendertoken.revoke('leo'); }
   });
 });

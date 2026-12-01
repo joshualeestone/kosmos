@@ -7969,6 +7969,23 @@ function openWorkNow(req, name) {
 /* kosmos#9602: when each agent's resume was last answered `pending` for having no recorded session end. The hooks ask
    once more about 0.8 s after a `pending`; an ask within this window that still finds no `stopped` is that second ask. */
 const crashResumeAsks = new Map();
+/* kosmos#9602: the session the agent was in has no recorded end. Either its newest session event is a `started` (a crash
+   in the run a startup began), or a `stopped` followed by automatic turn rows (a crash in a session that a resume
+   continued: a resume writes no `started`, and the hook writes an automatic working or idle row on every turn, as
+   awaydigest.sessionsSinceWait reads them). Returns a key naming that session's first row, or null. Rows without a
+   numeric time are skipped, as sessionAfter skips them. */
+function unendedSession(history) {
+  const rows = Array.isArray(history) ? history : [];
+  let turned = false;
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const r = rows[i];
+    if (!r || !Number.isFinite(r.at)) continue;
+    if (r.state === 'started') return 'started@' + r.at;
+    if (r.state === 'stopped') return turned ? 'stopped@' + r.at : null;
+    if (r.by === 'auto' && (r.state === 'working' || r.state === 'idle')) turned = true;
+  }
+  return null;
+}
 const CRASH_RESUME_ASK_MS = 6000;
 /* #1307: a project webhook's call, POST /hooks/<id>/<secret>. It carries its own secret (checked
    against a hash by engine/webhooks.js in the handler), not the board token, so it is exempt from
@@ -20518,20 +20535,20 @@ const server = http.createServer(async (req, res) => {
            `pending`; both hooks ask once more about 0.8 s later, and if there is still no `stopped` then, the earlier
            session ended without one. Not a /clear, which always follows its own SessionEnd. Only the hooks' ask. */
         if (as === 'waithook' && !w && !clearing) {
-          let noEnd = false;
-          try { noEnd = away.sessionAfter(hist, -Infinity) === 'started'; } catch { noEnd = false; }
-          if (noEnd) {
-            // Keyed by the `started` row too, so only a repeat ask about the SAME ended session is the second ask.
-            let startedAt = NaN;
-            for (let i = hist.length - 1; i >= 0; i -= 1) { if (hist[i] && hist[i].state === 'started') { startedAt = hist[i].at; break; } }
+          let ended = null;
+          try { ended = unendedSession(hist); } catch { ended = null; }
+          if (ended) {
+            // Keyed by the row that began the unended session, so only a repeat ask about the SAME session is a second ask.
+            // Review 1: every ask inside the window after the first gets the line, so two panes asking at once cannot leave
+            // one with nothing; the window bounds it.
             const asked = crashResumeAsks.get(name);
-            if (!asked || asked.startedAt !== startedAt || now - asked.ms > CRASH_RESUME_ASK_MS) {
-              crashResumeAsks.set(name, { startedAt, ms: now });
+            if (!asked || asked.key !== ended || now - asked.ms > CRASH_RESUME_ASK_MS) {
+              crashResumeAsks.delete(name);   // review 1: re-set at the end of the Map, so a live entry is not evicted first
+              crashResumeAsks.set(name, { key: ended, ms: now });
               if (crashResumeAsks.size > 200) crashResumeAsks.delete(crashResumeAsks.keys().next().value);
               sendText(res, 200, '{"pending":true}');
               return;
             }
-            crashResumeAsks.delete(name);
             sendText(res, 200, away.hookJson(null, null, { openWork: openWorkNow(req, name) }));
             return;
           }
