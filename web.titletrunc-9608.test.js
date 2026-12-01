@@ -41,6 +41,6 @@ test('#9608: the setter gives the label its whole text as the hover title too', 
 test('#9608: in the new look, above the phone width, the search then the crumb lead give way before the title', () => {
   const block = /@media \(min-width: 40\.01rem\) \{([^]*?)\n\}/g;
   const inside = [...HTML.matchAll(block)].map((m) => m[1]).join('\n');
-  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 1000;[^}]*min-width: 6rem;/);
+  assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 1000;[^}]*min-width: 5\.5rem;/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 100;[^}]*min-width: 3rem;/);
 });
