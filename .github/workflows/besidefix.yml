@@ -1,0 +1,26 @@
+# NEVER MERGE: kosmos#9362, the fix on Ubuntu 26.04: the loop under disk load, the test file, and the test file against main's lib.
+name: besidefix-9362
+on: { push: { branches: ["besidefix-9362-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { lib: [fix, main] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          if [ "${{ matrix.lib }}" = main ]; then git show origin/main:tools/lib/cut-guard.sh > tools/lib/cut-guard.sh; fi
+          for i in 1 2 3; do (while :; do dd if=/dev/zero of=/tmp/io$i bs=1M count=200 conv=fsync 2>/dev/null; done) & done
+          timeout 1500 bash loop9362.sh 80 || echo "loop ended rc=$?"
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { lib: [fix, main] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          if [ "${{ matrix.lib }}" = main ]; then git show origin/main:tools/lib/cut-guard.sh > tools/lib/cut-guard.sh; fi
+          timeout 1200 bash tools/test-cut-guard.sh > /tmp/o.log 2>&1; echo "TEST ${{ matrix.lib }} rc=$?"; grep -E '9362|9139|9300' /tmp/o.log | sed 's/^/TEST /'; grep -E '^FAIL|FAILS' /tmp/o.log | sed 's/^/TESTF /' | tail -10
