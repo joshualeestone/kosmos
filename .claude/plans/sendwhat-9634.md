@@ -57,4 +57,5 @@ reach its computer: if not, it says so, keeps the report, and Try again or Share
   branch does not touch it.
 
 ## Not yet
-- The sample-board tap (a UI check): no simulator on this Mac before 18:00; CI or later.
+- The sample-board tap (a UI check): no simulator on this Mac before 18:00. Proven only when a CI log shows
+  ChatDiagSendUITests' two tests RAN (not skipped) and passed, on the lazy arm and the UIKit arm.
