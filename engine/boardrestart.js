@@ -72,7 +72,11 @@ const BOARD_LABEL = 'com.kosmos.board';
 let installProbeRoot;   // undefined: beside this code, as installedKosmosCli does; a test points it at a stand-in layout
 function setInstallProbeRoot(root) { installProbeRoot = root; }
 function sandboxedBy(env = process.env) {
-  const pre = worlds.preWorldEnv(env);
+  /* A marker that cannot be read is not trusted to name a world: preWorldEnv would drop every root for it, and a board
+     set up with AGENT_WORKFORCE_HALF_SANDBOX_OK and no launch folder would then read as the person's. So the raw
+     environment decides, which errs toward refusing. A person's own world always carries a readable marker. */
+  const marked = env[worlds.PRE_WORLD_ROOTS_ENV_VAR] !== undefined;
+  const pre = marked && !worlds.readWorldMarker(env) ? env : worlds.preWorldEnv(env);
   return sandbox.DIRS.map(([k]) => k).filter((k) => pre[k]);
 }
 function defaultInstalledCli(env = process.env) { return sandboxedBy(env).length ? null : installedKosmosCli(installProbeRoot); }

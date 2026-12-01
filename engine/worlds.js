@@ -625,6 +625,7 @@ module.exports = {
   envOverridesFor,
   WORLD_ROOT_ENV_VARS,
   PRE_WORLD_ROOTS_ENV_VAR,
+  readWorldMarker,   // kosmos#9559: boardrestart reads a marker it cannot trust as a sandbox's, not a world's
   applyAgentWorldEnv,
   applyWorldEnv,
   preWorldEnv,

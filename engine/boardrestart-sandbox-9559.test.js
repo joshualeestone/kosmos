@@ -5,8 +5,9 @@ require('../test-support/tmpscope'); // this file's temp dirs, removed when it e
  * home's board.pid, so a sandbox started from a person's installed app would stop the person's board (the Mac/Linux
  * shape of #9557). A stand-in installed layout (bin/kosmos + app/server.js) is built in a temp folder and the module's
  * real lookup is pointed at it (setInstallProbeRoot); spawns are recorded (setSpawner), never run, so nothing real is
- * started on any platform. The launchctl arm refuses here because the sandbox's LaunchAgents folder holds no board
- * plist, and the Linux arm refuses because the board is sandboxed, so the CLI fallback is the only way it could go.
+ * started on any platform. The launchctl arm refuses here because the LaunchAgents folder it reads holds no board
+ * plist, and the Linux arm because the systemd unit folder it reads is empty, so the CLI fallback is the only way the
+ * restart could go.
  *
  *   node --test engine/boardrestart-sandbox-9559.test.js
  */
@@ -84,6 +85,25 @@ for (const platform of ['darwin', 'linux']) {
     assert.deepEqual(spawned, [CLI + ' restart --force'], 'the control never spawned the stand-in, so the refusal above could be vacuous');
   });
 }
+
+test('canSelfRestart: a sandbox on a named world, and a board whose world marker cannot be read, are both refused', () => {
+  const cases = {
+    'a sandbox on a named world': { ...NAMED_WORLD, AGENT_WORKFORCE_LAUNCH: LAUNCH },
+    'an unreadable world marker with the roots set': { AGENT_WORKFORCE_DATA: '/x/data', AGENT_WORKFORCE_PROJECTS: '/x/p', AGENT_WORKFORCE_WORKERS: '/x/w', KOSMOS_PRE_WORLD_ROOTS: 'not json' },
+    'a marker with no roots in it': { AGENT_WORKFORCE_DATA: '/x/data', AGENT_WORKFORCE_PROJECTS: '/x/p', AGENT_WORKFORCE_WORKERS: '/x/w', KOSMOS_PRE_WORLD_ROOTS: JSON.stringify({ world: 'w2' }) },
+  };
+  for (const [name, vars] of Object.entries(cases)) {
+    useEnv(vars);
+    const { board, spawned } = fresh();
+    for (const platform of ['darwin', 'linux']) {
+      const can = board.canSelfRestart(platform);
+      assert.equal(can.canRestart, false, name + ' on ' + platform + ': ' + JSON.stringify(can));
+      assert.equal(can.because, board.SANDBOX_NO_RESTART, name + ' on ' + platform);
+      assert.equal(board.selfRestart(platform, {}).ok, false);
+    }
+    assert.deepEqual(spawned, [], name + ': the installed kosmos was spawned');
+  }
+});
 
 test('a sandboxed board run from source (no installed CLI beside it) keeps its own reason, not the sandbox sentence', () => {
   useEnv({ AGENT_WORKFORCE_DATA: '/tmp/sb/data', AGENT_WORKFORCE_PROJECTS: '/tmp/sb/p', AGENT_WORKFORCE_WORKERS: '/tmp/sb/w', AGENT_WORKFORCE_LAUNCH: LAUNCH });
