@@ -34,6 +34,7 @@ const taskchat = require('./taskchat');
 
 const SENTENCE_MAX = 200;
 const DETAIL_MAX = 2000;
+const PIECES_MAX = 50;   // kosmos#9521: the most pieces one create makes under its parent
 // #768: the cap on a task-conversation message. 2000 matches the TASK composer
 // (#tk-say maxlength) and DETAIL_MAX, and sits under taskchat's generic FIELD_MAX
 // (4000) so a valid message is never silently truncated on the way to disk. say()
@@ -434,7 +435,23 @@ function subtaskProgress(p, n) {
  * write; the number is issued inside the same atomic mutate that stores
  * the task, so two concurrent creates cannot share one.
  */
-function create(projectId, { sentence: asked, detail: askedDetail, who, parent, doneWhen, made: origin } = {}, roster) {
+/* kosmos#9521: the pieces of a task made with it, as the titles asked for; blank lines are no piece. Every one is judged
+   before anything is written, so one bad title refuses the whole ask and no half of it is left behind. */
+function piecesOf(asked) {
+  if (asked === undefined || asked === null) return [];
+  if (!Array.isArray(asked) || asked.some((s) => typeof s !== 'string')) throw new Error('the pieces have to be a list of titles');
+  const said = asked.filter((s) => s.trim());
+  if (!said.length) throw new Error('a list of pieces needs at least one');
+  if (said.length > PIECES_MAX) throw new Error(`that is ${said.length} pieces; a task is made with up to ${PIECES_MAX} at once`);
+  return said.map((s, i) => {
+    const fit = fitTitle(s, undefined);
+    const problem = taskProblem({ sentence: fit.sentence, detail: fit.detail });
+    if (problem) throw new Error(`piece ${i + 1}: ${problem}`);
+    return fit;
+  });
+}
+
+function create(projectId, { sentence: asked, detail: askedDetail, who, parent, doneWhen, pieces: askedPieces, made: origin } = {}, roster) {
   // A detail that is bad on its own is refused as itself, before any move, so a long title never changes its verdict.
   const ownDetail = (typeof asked === 'string' && asked.trim().length > SENTENCE_MAX) ? detailProblem(askedDetail) : null;
   if (ownDetail) throw new Error(ownDetail);
@@ -447,6 +464,8 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
       : `that title is over ${SENTENCE_MAX} characters, and moved into the detail it would still pass ${DETAIL_MAX}; shorten it`)
     : (taskProblem({ sentence, detail, who }) || doneWhenProblem(doneWhen)));
   if (problem) throw new Error(problem);
+  const parts = piecesOf(askedPieces);
+  if (parts.length && origin && origin.via === 'webhook') throw new Error('a task a webhook adds is made without pieces');
   // #5152: a webhook's words are outside text, so they never say what finished means for a task.
   if (origin && origin.via === 'webhook' && doneWhenValue(doneWhen)) {
     throw new Error('a task a webhook adds has no done-when checks; the agent or the person writes them');
@@ -461,6 +480,7 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     ? roster.some((a) => a && a.sessionName === whoKey)
     : (whoKey ? null : undefined);
   let made;
+  let pieces = [];
   projects.mutate(projectId, (p) => {
     // ⚠️ Membership is checked HERE, inside the same read that stores the
     // task, never from a separate earlier read. The screen only offers
@@ -511,10 +531,26 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
        Review 2: an agent's are marked with its name, so the agent the task goes to can see who set its bar. */
     if (made.doneWhen && made.addedVia === 'screen') made.doneWhenByPerson = true;
     else if (made.doneWhen && made.addedVia === 'process' && doneWhenSetter(made.addedBy)) made.doneWhenBy = doneWhenSetter(made.addedBy);
+    /* kosmos#9521: the pieces, in this same write and numbered straight after. Each is a plain task under the new one:
+       given to nobody (the --who is the parent's), no checks of its own, added by the same hand. */
+    pieces = parts.map((f, i) => ({
+      number: number + 1 + i,
+      sentence: f.sentence.trim(),
+      detail: (typeof f.detail === 'string' && f.detail.trim()) ? f.detail.trim() : null,
+      who: null,
+      whoSeen: undefined,
+      addedBy: made.addedBy,
+      addedVia: made.addedVia,
+      createdAt: made.createdAt,
+      closedAt: null,
+      dueDate: null,
+      parent: number,
+      doneWhen: null,
+    }));
     return {
       ...p,
-      taskCounter: number,
-      tasks: [...(p.tasks || []), made],
+      taskCounter: number + pieces.length,
+      tasks: [...(p.tasks || []), made, ...pieces],
     };
   });
   taskchat.record(projectId, made.number, {
@@ -529,6 +565,11 @@ function create(projectId, { sentence: asked, detail: askedDetail, who, parent, 
     ...(made.parent ? { parent: made.parent } : {}),
     ...(made.doneWhen ? { doneWhen: doneWhenWords(made.doneWhen) } : {}),
   });
+  for (const x of pieces) {
+    taskchat.record(projectId, x.number, { kind: 'created', sentence: x.sentence, detail: x.detail, addedBy: x.addedBy, addedVia: x.addedVia, who: null, parent: x.parent });
+  }
+  // kosmos#9521: the pieces made with it, for the route. Not enumerable, as titleMoved below: neither stored nor sent.
+  Object.defineProperty(made, 'pieces', { value: pieces, enumerable: false });
   // #6921: whether the title was shortened, for the route's note. Not enumerable, so it is neither stored nor sent.
   Object.defineProperty(made, 'titleMoved', { value: fit.moved, enumerable: false });
   return made;
@@ -3492,4 +3533,4 @@ module.exports = { droppedBuiltForWork /* kosmos#9178 */, WAITING_ON /* kosmos#8
   taskState, heldForPersonCount, waitingOnPerson, waitingOnOf, askingWithoutTask, waitingSinceOf, lastActivityOf, TASKS_TAB_MIN, parentProblem, parentOf, childrenOf, subtaskProgress, treeOf, ownerIn, rootIn, treeHolders, setParent, tasksEverCreated, tasksTabShown, claimWho,
   setDoneWhenCheck, setCheckResult, checkResultsOf, checkCounts, CHECK_HOW_MAX, partsOf, progressOf, whoOf, LIST_GROUPS, listGroup, builtFor, builtForReader, inListOrder, closedAtOf, leftUnder, retireOffers, agentOnlyHistory, addPart, assignPart, markMoveTold, setPartClosed, setDue, dueProblem, setDoneWhen, doneWhenProblem, DONE_WHEN_MAX, DONE_CHECK_MAX, say, isOnHold, setOnHold, holdUntilOf, holdUntilState, HOLD_UNTIL_MAX_MS,
   partValve, processPartWrites, agePartWritesForTests, PARTS_PER_HOUR, setPartsLimitForTests,
-  SENTENCE_MAX, DETAIL_MAX, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
+  SENTENCE_MAX, DETAIL_MAX, PIECES_MAX /* kosmos#9521 */, MESSAGE_MAX, WHO_MAX, fitTitle, setBuilt, clearBuilt, filesOf /* kosmos#9105 */, BUILT_FILES_MAX, withoutFilePaths, withoutLocalPaths, CLOSED_HOW, closedHowAt, closedHowOf, saveOnRemote, FINGERPRINT_RE, BUILT_NOTE_MAX, LANDED_FIELDS, landedValue, forAgent, sameTextOpen, nearOpen, isNearTitle, NEAR_TASK_WINDOW_MS, setRepeat, setWake, saveWakeMet, setReviewer, reviewerProblem, recordRun, versusTold, setTold };
