@@ -1050,7 +1050,7 @@ _qh_board_text() {
   done
   printf '%s' "${t//[[:cntrl:]]/ }"
 }
-# kosmos#9217: say on the board that a heavy job runs on this computer (`kosmos heavy start`), tied to this script's own
+# kosmos#9217, only when QUEUED_HEAVY_ANNOUNCE=1 (kosmos#9543, below): say on the board that a heavy job runs on this computer (`kosmos heavy start`), tied to this script's own
 # process, so the board's line clears itself when this script's process is gone (no end call in _qh_end): a zombie
 # wrapper counts as alive until reaped, and a call that lands after the script exited is refused unless the number was
 # already reused (then the 12 h ceiling bounds it). A heavy run only: a --light run is not announced, whichever lane it
@@ -1059,28 +1059,14 @@ _qh_board_text() {
 # KOSMOS_BUSY_WAIT), and the call's own output and exit status are discarded. One line says whether the board was asked,
 # so a run whose PATH has no kosmos (a tmux run-shell or launchd job) shows it; it cannot tell a refusal from success
 # (nor a kosmos too old to have the verb), since nothing waits to hear.
-# On or off: QUEUED_HEAVY_ANNOUNCE=1 turns it on and any other value off. Unset (or empty), it is on only when the run markers are the real ones
-# (KOSMOS_RUN_MARKER_DIR unset, or set to the real folder): every test points them at a private folder, so a test's queued-heavy never writes to a
-# real board, run by tools/run-tests.sh or on its own. The label is the run's own name, cut to 80 characters (bash's
-# count: a name with non-ASCII letters can be cut mid-letter under a C locale, or refused when it holds an emoji).
-# kosmos#9246: a caller that names the real folder itself (a launchd job, a pinning wrapper) is on the real markers
-# too, so it announces: the folder is compared with the real one as physical paths (so a trailing slash, `..` or a
-# symlink does not matter); this script made the folder near its start (mkdir -p "$(_qh_marker_dir_raw)"), so it
-# normally exists; where that failed (it says so, except when it has no git), only the exact spelling or unset announces.
-# Any other folder is a private one, and stays quiet as before. "Real" is $HOME's folder, as queued-heavy itself uses:
-# a sandbox HOME that names its own folder explicitly counts as real too (as unset markers under a sandbox HOME
-# already did), so a test still sets QUEUED_HEAVY_ANNOUNCE=0, as run-tests.sh and test-queued-heavy-4977.sh do.
-_qh_real_markers() {
-  local m="${KOSMOS_RUN_MARKER_DIR:-}" real="${HOME:-/tmp}/.cache/kosmos-run-markers" pm pr
-  [ -z "$m" ] && return 0
-  [ "$m" = "$real" ] && return 0
-  pm=$(CDPATH= cd -P -- "$m" 2>/dev/null && pwd -P) || return 1
-  pr=$(CDPATH= cd -P -- "$real" 2>/dev/null && pwd -P) || return 1
-  [ -n "$pm" ] && [ "$pm" = "$pr" ]
-}
-qh_announce="${QUEUED_HEAVY_ANNOUNCE:-}"
-[ -n "$qh_announce" ] || { _qh_real_markers && qh_announce=1 || qh_announce=0; }
-[ "$qh_announce" = 1 ] || qh_announce=0
+# On or off (kosmos#9543): OFF unless the caller sets QUEUED_HEAVY_ANNOUNCE=1. The board drew every announced run as a
+# box over whatever page the person was reading, so the fleet stopped announcing. Turns are unchanged: this script's
+# own queue (the run markers) decides them, and nothing on the fleet takes a turn from the board (`kosmos heavy take`:
+# no heavy-line.json existed on Agent1s, and no tool here calls it, measured 2026-11-30). A caller that still wants its
+# run on the board sets QUEUED_HEAVY_ANNOUNCE=1 itself. Before kosmos#9543 the default was on wherever the run markers
+# were the real folder (#9217, #9246); that rule is gone with the default, so a test no longer needs to opt out (it still may).
+qh_announce=0
+[ "${QUEUED_HEAVY_ANNOUNCE:-}" = 1 ] && qh_announce=1
 # LANE != side is defensive: a side turn is a --light run with QH_RUNS_BC=0, which the class test already leaves out.
 if [ "$LANE" != side ] && { [ "${KOSMOS_QUEUE_CLASS:-heavy}" != light ] || [ "$QH_RUNS_BC" = 1 ]; } \
   && [ "$qh_announce" = 1 ]; then
