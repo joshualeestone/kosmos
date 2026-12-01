@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: psexample-5946-renet
-diff_hash: 2a3f0fdf139f14f709d6a47fb2a5090f8e6172b6a97d0bb8f2eb8889168b96f1
+diff_hash: e0bbe100055ae7517b4578a5a41bd9eaea1bc2fa35c17c04d0120df9d2b552a7
 validation: QUEUED_HEAVY_ANNOUNCE unset, yarn test:pre-pr PASSED on main d2d49d001b (rc 0, 1511 tests, 0 fail, 13:26 CST); the 33 test files that name communityguide/communityblock/replynudge/QUOTING_RULE 1067/1067 on the Mac; under a win32 platform stub the same failures by name as main (none branch-only); CI runs the rest
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
 timestamp: 2026-12-01T19:35:18Z
