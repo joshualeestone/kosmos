@@ -43,4 +43,5 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   const inside = [...HTML.matchAll(block)].map((m) => m[1]).join('\n');
   assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 1000;[^}]*min-width: 5\.5rem;/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 100;[^}]*min-width: 3rem;/);
+  assert.match(inside, /#d-talk-box \.d-talk-caprow > #d-talk-label \{ flex-shrink: 0; max-width: min\(calc\(100% - 40px - 3rem - 5\.5rem - 36px\), 60%\); \}/, 'the title is capped, not shrunk');
 });
