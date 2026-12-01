@@ -28,3 +28,10 @@ in both CLIs before anything is sent; 6 the 429 says what was asked, blanks not 
 8 help and usage in both CLIs; 9 an old board exits 1, the count is the board's; 10 the weak assertions.
 Kept as they are: clearing a search refolds parents and drops ticks on rows no longer shown (a tick only covers a row on screen, the page's
 existing rule); pieces later given to different agents move to their own status groups, as any subtask does today.
+
+## Review 2 (blind): 0 BLOCKER, 1 MAJOR, 5 MINOR, 1 NIT
+Fixed: 1 MAJOR the flag in the title's place is refused in both CLIs (the Mac one filed a task named after it); 2 the 429 for an ask that only
+its pieces trip has its own true words; 3 the Windows PowerShell words are its own; 4 the agent is told its pieces' numbers; 5 open work under a
+finished parent is not folded; 6 a list too long for one request is refused in words (bash); 7 tests for --who, a list that went quiet, a webhook.
+Not done: a size cap on bash's read itself (the helper reads to the end; the list is capped at 50 after it). The page changed after the six
+hosted checks (the closed-parent rule, unit-tested); CI runs them on the PR.

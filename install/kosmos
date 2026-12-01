@@ -7295,6 +7295,8 @@ cmd_task() {
       case "${2:-}" in --who|--who=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --who <agent>"; exit 2 ;; esac
       # #5152 review 3: the same for --done.
       case "${2:-}" in --done|--done=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --done \"<check>\""; exit 2 ;; esac
+      # kosmos#9521: and for --pieces-stdin, or it would be the title and the list would be dropped.
+      case "${2:-}" in --pieces-stdin|--pieces-stdin=*) say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --pieces-stdin"; exit 2 ;; esac
       # #3861: --parent must carry a task number; checked here so a bad one is named even
       # when the board is stopped. Parsed for real in the add arm below.
       # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
@@ -7808,6 +7810,8 @@ cmd_task() {
 $KOSMOS_STDIN_TEXT
 KOSMOS_PIECES
         [ "$_pn" -gt 0 ] || { say "--pieces-stdin needs at least one piece, one per line, on standard input."; exit 2; }
+        # The request is one argument to curl, and a system caps an argument at about 128 KB; refuse in words instead.
+        [ "${#pieces}" -le 100000 ] || { say "The list of pieces is too long. Nothing was made. Give fewer or shorter pieces."; exit 2; }
       fi
       # Leading zeros off, so "007" is said back as task 7 (the Windows command does the same).
       if [ -n "$parent" ]; then parent=$(printf '%s' "$parent" | sed 's/^0*//'); parent="${parent:-0}"; fi

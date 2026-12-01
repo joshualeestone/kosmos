@@ -49,6 +49,12 @@ test('#9521: a bad title anywhere refuses the whole ask, and nothing is written'
   assert.equal(tasks.create(id, { sentence: 'Parent', pieces: Array.from({ length: tasks.PIECES_MAX }, (_, i) => 'piece ' + i) }, null).pieces.length, tasks.PIECES_MAX);
 });
 
+test('#9521: a webhook task is made without pieces, and says so', () => {
+  const id = fresh();
+  assert.throws(() => tasks.create(id, { sentence: 'Hook', pieces: ['a'], made: { via: 'webhook', by: 'w' } }, null), /webhook adds is made without pieces/);
+  assert.equal((stored(id).tasks || []).length, 0);
+});
+
 test('#9521: blank lines are no piece, and a long title becomes a detail as it does for one task', () => {
   const id = fresh();
   const made = tasks.create(id, { sentence: 'Parent', pieces: ['one', '', '  ', 'two', 'y'.repeat(tasks.SENTENCE_MAX + 5)] }, null);

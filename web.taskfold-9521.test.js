@@ -46,6 +46,10 @@ test('#9521: the group waiting on the person is not folded, nor any parent above
   const own = [row(1, null, 'decision'), row(2, 1)];
   assert.deepEqual(said(shown(own, {})(false)).map((s) => s.split(' ')[0]), ['1'], 'a waiting PARENT may fold its ordinary children');
 });
+test('#9521: open work under a finished parent is not folded behind it, and a finished family still folds', () => {
+  assert.deepEqual(said(shown([row(1, null, 'closed'), row(2, 1, 'open')], {})(false)).map((s) => s.split(' ')[0]), ['1', '2']);
+  assert.deepEqual(said(shown([row(1, null, 'closed'), row(2, 1, 'closed')], {})(false)).map((s) => s.split(' ')[0]), ['1']);
+});
 test('#9521: a family opened for a waiting row stays open once the row is answered', () => {
   const st = { opened: new Set() };
   const asks = [row(1), row(2, 1, 'decision'), row(3, 1)];

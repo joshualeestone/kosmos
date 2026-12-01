@@ -1751,7 +1751,10 @@ async function taskAdd(ctx, args) {
   let pieces = null;
   let oldBoard = false;
   if (piecing) {
-    if (ctx.psPipeline) return psPipelineRefused(ctx, 'Nothing was made', 'cmd /c "kosmos task add <project-id> <what-the-task-is> --pieces-stdin < pieces.txt"');
+    if (ctx.psPipeline) {   // its own words: psPipelineRefused's here-string advice would make the list the task's detail
+      ctx.err('Nothing was made: text piped into kosmos in PowerShell does not reach it. Save the pieces in a file, one per line, and run it from cmd: cmd /c "kosmos task add <project-id> ""<what the task is>"" --pieces-stdin < pieces.txt"');
+      return 2;
+    }
     const said = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES);
     if (said.overflow) { ctx.err('The list of pieces is too long.'); return 2; }
     if (!said.ended && said.text.trim()) { ctx.err('Nothing was made: the list of pieces went quiet before it ended, so it may be cut short. Pipe it in again.'); return 2; }
