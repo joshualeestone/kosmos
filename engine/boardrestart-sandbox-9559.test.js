@@ -64,6 +64,8 @@ test('the lookup offers the installed CLI only when its board.pid names this pro
   assert.equal(board.defaultInstalledCli(), null, 'offered a CLI that would stop another board');
   pidFile(null);
   assert.equal(board.defaultInstalledCli(), null, 'offered a CLI with no board.pid at all');
+  pidFile('');
+  assert.equal(board.defaultInstalledCli(), null, 'offered a CLI with an empty board.pid');
   pidFile('  ' + process.pid + '\n');
   assert.equal(board.defaultInstalledCli(), CLI, 'a pid file with whitespace around this pid is still this board');
 });
@@ -103,11 +105,11 @@ for (const platform of ['darwin', 'linux']) {
   });
 }
 
-test('no board.pid at all: refused with its own sentence, not blamed on another board', () => {
+test('no board.pid, or one holding no pid: refused with its own sentence, not blamed on another board', () => {
   useEnv({});
-  pidFile(null);
   const { board, spawned } = fresh();
-  for (const platform of ['darwin', 'linux']) {
+  for (const contents of [null, '', 'not a pid\n']) for (const platform of ['darwin', 'linux']) {
+    pidFile(contents);
     const can = board.canSelfRestart(platform);
     assert.equal(can.canRestart, false, platform);
     assert.equal(can.because, board.NO_RECORD_NO_RESTART, platform + ': ' + JSON.stringify(can));
@@ -144,6 +146,6 @@ test('a board run from source (no installed CLI beside it) keeps its own reason'
   for (const platform of ['darwin', 'linux']) {
     const can = board.canSelfRestart(platform);
     assert.equal(can.canRestart, false);
-    assert.notEqual(can.because, board.OTHER_BOARD_NO_RESTART, platform + ': another board was blamed where no installed CLI existed');
+    assert.ok(![board.OTHER_BOARD_NO_RESTART, board.NO_RECORD_NO_RESTART].includes(can.because), platform + ': a CLI refusal was given where no installed CLI existed: ' + can.because);
   }
 });

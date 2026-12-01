@@ -61,10 +61,12 @@ const BOARD_LABEL = 'com.kosmos.board';
    test that injects a stand-in CLI through setInstalledCli is asking for that CLI on purpose. */
 let installProbeRoot;   // undefined: beside this code, as installedKosmosCli does; a test points it at a stand-in layout
 function setInstallProbeRoot(root) { installProbeRoot = root; }
-/* The pid the CLI's home's board.pid names, or null when there is no readable file. */
+/* The pid the CLI's home's board.pid names, or null when there is no readable file or it holds no pid (empty, garbage). */
 function pidNamedFor(cli, env = process.env) {
   const home = env.KOSMOS_HOME || path.dirname(path.dirname(cli));
-  try { return fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { return null; }
+  let raw;
+  try { raw = fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { return null; }
+  return /^\d+$/.test(raw) ? raw : null;
 }
 /* A stale pid file that happens to name this process (pids are reused after a reboot) would offer the CLI. When the
    file names this process no other board is running from that home, so the restart stops only this board, which asked
@@ -84,7 +86,7 @@ function cliRefusal() {
   if (named === String(process.pid)) return null;
   return named === null ? NO_RECORD_NO_RESTART : OTHER_BOARD_NO_RESTART;
 }
-const OTHER_BOARD_NO_RESTART = 'restarting from here would stop your regular Kosmos instead of this one, so restart this one by hand';
+const OTHER_BOARD_NO_RESTART = 'the installed Kosmos beside this board is set up to restart a different board, so restart this one by hand';
 const NO_RECORD_NO_RESTART = 'the installed Kosmos has no record of which board it runs, so this board cannot restart itself through it; restart it by hand';
 const defaultCliLookup = () => defaultInstalledCli();
 let installedCliFn = defaultCliLookup;
@@ -221,7 +223,8 @@ function launchctlKeepAlive() {
  *                      supervise it (the login job daemonises `kosmos start` and
  *                      exits, RunAtLoad + no KeepAlive), so it is restarted with a
  *                      detached `kosmos restart` -- the SAME CLI the update path
- *                      drives. Gated on the installed layout (engine/clipath), so a
+ *                      drives. Gated on the installed layout (engine/clipath) AND on
+ *                      that install's board.pid naming this process (kosmos#9559), so a
  *                      from-source `node server.js` -- which a stop would never
  *                      bring back -- resolves to null and is NEVER restarted.
  * Every uncertainty -> canRestart:false, and the caller reports restartRequired for
