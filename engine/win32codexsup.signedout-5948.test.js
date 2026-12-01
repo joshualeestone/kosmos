@@ -1288,3 +1288,65 @@ for (const arm of ['ordinary turn running', 'held retry running']) {
     assert.equal((kept.meta.get('grokker') || {}).kind, 'quota', 'on disk it no longer reads as the hold it was');
   });
 }
+
+/* #9626 (Kitty's last question): the DRAIN branch of a late read. Its clear is deferred, not made under the running turn.
+   If the process stops after the drain's last send but before that clear settles, the kept file must list no message
+   (nothing sent twice) and still record the clear as owed, and the next start must make the clear and run no turn.
+   The first clear after the read is unanswered (so it stays owed and the drain goes on); the next one hangs; the run is
+   stopped there. */
+test('#5948 a stop between a late-read drain\'s last send and its clear leaves no message and the clear owed; the next start clears, sends nothing', async (t) => {
+  const kept = memKept({ grokker: ['old'] });
+  kept.meta.set('grokker', { kind: 'draining', owed: true });
+  let fails = 1;
+  const load = kept.load.bind(kept);
+  kept.load = (name) => (fails-- > 0 ? { ok: false, because: 'its kept messages could not be read (EBUSY)' } : load(name));
+  let mode = 'answer';
+  let standingCalls = 0;
+  const reports = [];
+  const board = {
+    reports,
+    async report(entry) { reports.push(entry); return { ok: true, recorded: true }; },
+    async standing() {
+      standingCalls += 1;
+      if (mode === 'fail') { mode = 'hang'; throw new Error('board did not answer'); }
+      if (mode === 'hang') return new Promise(() => {});
+      return { found: true, state: 'blocked', on: 'provider api (rate_limit)' };
+    },
+  };
+  const seen = [];
+  let release = null;
+  const runTurn = async (o) => {
+    seen.push(o.message);
+    if (o.message.includes('early')) { await new Promise((r) => { release = r; }); }
+    return OK;
+  };
+  const h = start(runTurn, { board, keptStore: kept });
+  t.after(() => { if (release) release(); h.stop(); });
+  await settle();
+  await wait(20);
+  h.send('early', () => {});
+  await settle();
+  await wait(60);   // the reload reads the draining file while 'early' runs
+  assert.ok(release, 'control: a turn is running when the file is read');
+  mode = 'fail';
+  release();
+  await settle();
+  await wait(400);   // the drain sends 'old'; the retried clear then hangs
+  assert.equal(seen.filter((m) => m.includes('old')).length, 1, 'the drained message was sent once: ' + JSON.stringify(seen));
+  assert.equal(mode, 'hang', 'control: the clear after the drain is the one left hanging');
+  h.stop();
+  await settle();
+  assert.deepEqual(kept.files.get('grokker') || [], [], 'a sent message is still on disk and would be sent twice');
+  assert.equal((kept.meta.get('grokker') || {}).owed, true, 'the clear is no longer on record as owed');
+
+  // The next start: the clear is made, and no turn runs.
+  const seen2 = [];
+  const board2 = fakeBoard();
+  board2.setStanding({ found: true, state: 'blocked', on: 'provider api (rate_limit)' });
+  const h2 = start(async (o) => { seen2.push(o.message); return OK; }, { board: board2, keptStore: kept });
+  t.after(() => h2.stop());
+  await settle();
+  await wait(60);
+  assert.deepEqual(seen2, [], 'the next start sent something again');
+  assert.ok(board2.reports.some((r) => r.state === 'idle' && r.auto === false), 'the owed clear was not made on the next start: ' + JSON.stringify(board2.reports));
+});
