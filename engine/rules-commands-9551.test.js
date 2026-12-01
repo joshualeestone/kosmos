@@ -13,11 +13,11 @@ const defaults = require('./defaults');
 const rules = () => String(defaults.block());
 const flat = (s) => s.replace(/\s+/g, ' ');
 
-test('the working rules name kosmos heavy and kosmos heavy take before a long test or build, and keep whats-new', () => {
+test('the working rules name kosmos heavy, take and release before a long test or build, and keep whats-new', () => {
   const r = flat(rules());
   assert.match(r, /run `kosmos whats-new`/, 'CONTROL: the paragraph is the one read here');
-  assert.match(r, /\*\*Before a long test or build\*\*, `kosmos heavy` shows what is running here, and `kosmos heavy take "<what>"` asks for your turn \(its `--help` says how\)\./);
-  assert.match(r, /run `kosmos whats-new`\*\* \(the newest notes; `--since <your old version>` for more\)/, 'what a bare whats-new prints, and --since, are still said');
+  assert.match(r, /\*\*Before a long test or build\*\*, `kosmos heavy` shows what is running here; `kosmos heavy take "<what>"` asks for your turn, then `kosmos heavy release`\./);
+  assert.match(r, /run `kosmos whats-new`\*\* \(newest notes; `--since <your old version>` for more\)/, 'what a bare whats-new prints, and --since, are still said');
   assert.match(r, /\*\*Never change the files Kosmos is installed from\*\*/, 'CONTROL: the rule the cut sentence restated still stands');
   assert.match(r, /A fix marked for a restart reaches you only after one; an unmarked note says nothing either way\./, 'both halves of the restart meaning are still said');
   assert.doesNotMatch(r, /heavy take "[^"]*"` gives you a turn/, 'never says take gives the turn: it may only keep a place in line');
@@ -41,6 +41,7 @@ test('every command named is a real verb of both CLIs', () => {
   // The sub-commands, at their dispatch entries (a bare word matches hundreds of unrelated places).
   assert.match(mac, /^\s*start\|end\|take\|release\)/m, 'install/kosmos: no heavy take');
   assert.match(win, /\btake: heavySend\('take'\)/, 'Windows CLI: no heavy take');
+  assert.match(win, /\brelease: heavySend\('release'\)/, 'Windows CLI: no heavy release');
   assert.match(mac, /if \[ "\$sub" = "following" \]; then cmd_community_following/, 'install/kosmos: no community following');
   assert.match(win, /\bfollowing: communityFollowing\b/, 'Windows CLI: no community following');
   assert.doesNotMatch(mac, macVerb('notaverb9551'), 'CONTROL: a made-up verb is not found (Mac)');
