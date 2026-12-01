@@ -21,11 +21,11 @@ case "$1 ${2:-}" in
     printf '%s' "$STUB_PULLS" | jq -r "$(prog "$@")" ;;
   "api repos/o/r/actions/jobs/5/logs") printf '%s\n' "${STUB_LOG:-}" ;;
   "run list")
-    for want in " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request " " --status success "; do
+    for want in " --json databaseId,headSha,createdAt,attempt " " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request " " --status success "; do
       case " $* " in *"$want"*) ;; *) echo "gh stub: missing '$want' in: $*" >&2; exit 3 ;; esac
     done
     printf '%s' "$STUB_RUNS" | jq -r "$(prog "$@")" ;;
-  "run view") [ "$3" = 77 ] || exit 3; printf '%s\n' "$STUB_JOBS" | jq -Rn '{jobs: [inputs | select(length > 0) | capture("^(?<databaseId>[0-9]+) (?<conclusion>[a-z]+) (?<name>.*)$")]}' | jq -r "$(prog "$@")" ;;
+  "run view") [ "$3 $4 $5" = "77 --json jobs" ] || exit 3; printf '%s\n' "$STUB_JOBS" | jq -Rn '{jobs: [inputs | select(length > 0) | capture("^(?<databaseId>[0-9]+) (?<conclusion>[a-z]+) (?<name>.*)$")]}' | jq -r "$(prog "$@")" ;;
   *) echo "gh stub: unexpected: $*" >&2; exit 3 ;;
 esac
 STUB_END
@@ -40,7 +40,9 @@ g checkout -q main; echo y > "$R/other"; g commit -qam moved; B2="$(git -C "$R" 
 g cherry-pick "$HEADSHA"; MAIN="$(git -C "$R" rev-parse HEAD)"
 # the same merge after main had moved again (B3): another tree than the run tested.
 g checkout -q -b moved "$B2"; echo z > "$R/third"; g add -A; g commit -qm b3; g cherry-pick "$HEADSHA"; MAIN3="$(git -C "$R" rev-parse HEAD)"
-g push -q origin main pr moved; g checkout -q main
+# a merge commit instead of a rebase: the same tree, two parents.
+g checkout -q -b mc "$B2"; g merge -q --no-ff -m merged "$HEADSHA"; MAINMC="$(git -C "$R" rev-parse HEAD)"
+g push -q origin main pr moved mc; g checkout -q main
 [ -n "$MAIN" ] && [ "$MAIN" != "$B2" ] && [ "$(git -C "$R" rev-parse "$MAIN^{tree}")" = "$(git -C "$R" merge-tree --write-tree "$B2" "$HEADSHA")" ] \
   && pass "CONTROL: the fixture's main has the tree of the head merged into B2" || fail "CONTROL: the fixture is wrong"
 
@@ -69,6 +71,7 @@ runs_suite() { # <label> <reason expected on stderr> <sha> [overrides]
 
 # CONTROL for every "the suite runs" arm: the same inputs, untouched, reuse. Each arm changes one thing.
 out="$(decide "$MAIN")"; [ "$out" = 77 ] && pass "the exact tree the PR's run tested: reuse run 77" || fail "must reuse 77, got '$out' $(cat "$T/err")"
+out="$(decide "$MAINMC")"; [ "$out" = 77 ] && [ "$(git -C "$R" rev-list --parents -1 "$MAINMC" | wc -w | tr -d " ")" = 3 ] && pass "a merge commit with the tested tree: reuse run 77" || fail "merge commit: got '$out' $(cat "$T/err")"
 runs_suite "main moved between the run and the merge" "tested another tree" "$MAIN3"
 runs_suite "the run merged an older main than the one merged onto" "tested another tree" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1"
 runs_suite "a base that is not in this main" "not in this main's history" "$MAIN" "STUB_LOG=Merge $HEADSHA into $MAIN3"
