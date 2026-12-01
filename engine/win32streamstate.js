@@ -1009,7 +1009,7 @@ function publisher(name, opts) {
           /* kosmos#9649 half 1 (review 2): the first turn after the supervisor's told line is that line's, written first
              into a fresh process, so it credits no message: a message written while the process was still starting
              would otherwise be marked started by it, and lost unsaid if it then died in its own turn. */
-          if (current.toldPending === true) current.toldPending = false;
+          if (current.toldPending === true) { current.toldPending = false; current.inToldTurn = true; }
           else {
           /* Review 15: a message not yet reported comes first (a resend's own turn is the resend's: the 11-23 agent ran the
              next message normally); a reported one is credited only when no other is ready (a late start). */
@@ -1108,6 +1108,13 @@ function publisher(name, opts) {
       }
       /* kosmos#8979: a turn on the restarted process that reached the model and ended without an error (the rule that
          clears the sign-in and the limit above) ends the restart's story. */
+      /* kosmos#9649 review 4: the told turn reached the model and ended well: the session read the told line, so its
+         messages are told; a later death before any real message runs does not tell them again. The card's report
+         stays until a real later message, as decided (review 2 S3). */
+      if (current.inToldTurn === true && e && e.type === 'result') {
+        current.inToldTurn = false;
+        if (e.is_error !== true && !e.api_error && current.reachedModel === true && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) current.lostKeys = [];
+      }
       let restartCleared = false;
       if (current.restarted && e && e.type === 'result' && e.is_error !== true && !e.api_error && current.reachedModel === true
         && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) {   // an `error...` subtype is an error, as restartWhy reads it
