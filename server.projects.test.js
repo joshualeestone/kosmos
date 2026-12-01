@@ -3451,6 +3451,42 @@ test('the room serves a blocked agent\'s refusal as its own row, and the text ta
   });
 });
 
+test('#9521: POST a task with pieces makes them all, says their numbers, and one ask is counted as that many against the runaway breaker', async () => {
+  const projectId = projects.create({ name: 'Pieces route' }).id;
+  const add = async (body) => {
+    const res = await fetch(base + '/api/project/' + projectId + '/tasks', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const said = await res.text();
+    return { status: res.status, body: JSON.parse(said), text: said };
+  };
+  const one = await add({ sentence: 'Plain' });
+  assert.equal(one.status, 200, one.text);
+  assert.equal('pieces' in one.body, false, 'a plain add grew a pieces field');
+  const many = await add({ sentence: 'House', pieces: ['Frame', '', 'Roof', 'Doors'] });
+  assert.equal(many.status, 200, many.text);
+  assert.deepEqual(many.body.pieces.length, 3);
+  const n = many.body.task.number;
+  assert.deepEqual(many.body.pieces, [n + 1, n + 2, n + 3]);
+  const bad = await add({ sentence: 'Bad', pieces: ['ok', 5] });
+  assert.equal(bad.status, 400, bad.text);
+  const list = projects.readAll().find((p) => p.id === projectId).tasks;
+  assert.equal(list.filter((x) => x.sentence === 'Bad' || x.sentence === 'ok').length, 0, 'a refused list left a task behind');
+  assert.equal(list.filter((x) => x.parent === n).length, 3);
+  // The breaker: everything an unvouched process made is counted, so start from what is on the books, across projects.
+  const onBooks = projects.readAll().flatMap((p) => p.tasks || []).filter((x) => x.addedVia === 'process' && Date.parse(x.createdAt) > Date.now() - 3600000).length;
+  setAgentRunawayLimitForTests(onBooks + 3);
+  let tooMany; let fits;
+  try {
+    tooMany = await add({ sentence: 'Loop', pieces: ['a', 'b', 'c'] });
+    fits = await add({ sentence: 'Fits', pieces: ['a', 'b'] });
+  } finally { setAgentRunawayLimitForTests(); }
+  assert.equal(tooMany.status, 429, 'four tasks in one ask went past a limit of three: ' + tooMany.text);
+  assert.equal(typeof tooMany.body.retry_after_secs, 'number');
+  assert.equal(fits.status, 200, 'three tasks were refused at a limit of three: ' + fits.text);
+  assert.equal(projects.readAll().find((p) => p.id === projectId).tasks.filter((x) => x.sentence === 'Loop').length, 0);
+});
+
 test('a project records who asked for it, and a process runaway is paused while the screen never is (#327)', async () => {
   reset();
   const projectsEngine = require('./engine/projects');
