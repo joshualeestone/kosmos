@@ -102,7 +102,7 @@ function known(roster, { now = Date.now, jobMissing } = {}) {
 function settled({ allowed, roster, ms = 60000, refresh: go = refresh }) {
   let timer = null;
   const bound = new Promise((resolve) => { timer = setTimeout(resolve, ms); if (timer.unref) timer.unref(); });
-  const work = Promise.resolve().then(() => (allowed() === true ? go(roster()) : null)).catch(() => null);
+  const work = Promise.resolve().then(() => (allowed() === true ? Promise.resolve(roster()).then((r) => go(r)) : null)).catch(() => null);   // kosmos#9486: roster() may be a promise
   return Promise.race([work, bound]).then(() => undefined).finally(() => clearTimeout(timer));
 }
 /** Whether the read may run: only where the usage poll itself may run live, and with auto-balance on. Each part is a

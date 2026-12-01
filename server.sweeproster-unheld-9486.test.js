@@ -142,9 +142,11 @@ test('#9486: the poll runs a round only while a sweep wants the reading, one at 
     h.calls[0].resolve(ROWS);
     await sr.round();
     const at = Date.now();
-    assert.equal(sr.sweepRosterPollTick(at, true), false, 'a reading still fresh at the next poll was read again');
-    assert.equal(sr.sweepRosterPollTick(at + sr.TTL - sr.POLL + 1, false), false, 'a round ran where live execution is off');
-    assert.equal(sr.sweepRosterPollTick(at + sr.TTL - sr.POLL + 1, true), true, 'CONTROL: a reading that would be stale by the next poll was not refreshed');
+    /* The last round took about 0 ms here, so the margin is its floor: a round starts MARGIN_MIN before the TTL. */
+    assert.equal(sr.sweepRosterPollTick(at, true), false, 'a fresh reading was read again');
+    assert.equal(sr.sweepRosterPollTick(at + sr.TTL - sr.MARGIN_MIN - 1000, true), false, 'a round started well before the reading neared its TTL (the poll would read every tick)');
+    assert.equal(sr.sweepRosterPollTick(at + sr.TTL - sr.MARGIN_MIN + 1000, false), false, 'a round ran where live execution is off');
+    assert.equal(sr.sweepRosterPollTick(at + sr.TTL - sr.MARGIN_MIN + 1000, true), true, 'CONTROL: a reading about to age out was not refreshed');
     await Promise.resolve();
     assert.equal(h.calls.length, 2);
     h.calls[1].resolve(ROWS);
@@ -157,7 +159,8 @@ test('#9486: start() runs the poll on its own timer at SWEEP_ROSTER_POLL_MS', ()
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /const sweepRosterPoll = setInterval\(\(\) => \{ try \{ sweepRosterPollTick\(\); \} catch \{[^}]*\} \}, SWEEP_ROSTER_POLL_MS\);/);
   assert.match(src, /let sweepRosterUnheld = safeRosterUnheld;/, 'the rounds do not read through the unheld snapshot');
-  assert.equal(sr.POLL < sr.TTL, true, 'a poll slower than the TTL leaves every sweep a stale (null) reading');
+  assert.equal(sr.POLL < sr.MARGIN_MIN, true, 'a poll slower than the margin can let the reading age out between looks');
+  assert.equal(sr.MARGIN_MAX < sr.TTL, true);
 });
 
 /* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose every read sleeps, the real
@@ -309,28 +312,46 @@ test('#9486: the stuck-input sweep takes a roster that is a promise, and decides
   assert.match(src, /const stuckInputTick = require\('\.\/engine\/stuckinput'\)\.makeTick\(\{[\s\S]{0,400}?roster: \(\) => safeRosterUnheld\(\),/);
 });
 
-test('#9486: POST /api/report finds its sender with its own gather, never one already under way', async () => {
+test('#9486: POST /api/report reads from a gather that starts after it arrived; a burst shares one, in the order they came', async () => {
   const st = require('./engine/status');
   const { line } = require('./test-support/fleet');
   let panes = line({ session: 'old-discord' });
+  let lists = 0;
   const gates = [];
-  st.setPaneSource(() => panes);
+  st.setPaneSource(() => { lists += 1; return panes; });
   st.setCaptureAsync(() => new Promise((resolve) => { gates.push(resolve); }));
+  const turn = () => new Promise((resolve) => { setImmediate(resolve); });
+  /* Release every capture asked for until all the given reads have settled: no count of microtask hops is assumed. */
+  const settle = async (ps) => {
+    let done = false;
+    Promise.allSettled(ps).then(() => { done = true; });
+    for (let i = 0; i < 200 && !done; i += 1) { while (gates.length) gates.shift()(''); await turn(); }
+    assert.ok(done, 'the reads never settled');
+  };
   try {
-    const shared = st.snapshotUnheld();            // lists the panes now: only "old"
-    await new Promise((resolve) => { setImmediate(resolve); });
+    const shared = st.snapshotUnheld();                // lists the panes now: only "old"
+    await turn();
     panes = [line({ session: 'old-discord' }), line({ session: 'new-discord' })].join('\n');   // an agent just started
-    const joined = st.snapshotUnheld();            // joins the gather above
-    const own = st.snapshotUnheld({ own: true });  // its own list
-    await new Promise((resolve) => { setImmediate(resolve); });
-    for (const g of gates) g('');
-    await new Promise((resolve) => { setImmediate(resolve); });
-    for (const g of gates) g('');
+    const joined = st.snapshotUnheld();                // joins the gather above
+    const order = [];
+    const reports = [1, 2, 3].map((n) => st.snapshotUnheld({ after: true }).then((b) => { order.push(n); return b; }));
+    await settle([shared, joined, ...reports]);
     const names = async (p) => (await p).agents.map((a) => a.sessionName).sort();
-    assert.deepEqual(await names(own), ['new', 'old'], 'the own gather did not see the agent that just started');
+    for (const r of reports) assert.deepEqual(await names(r), ['new', 'old'], 'a report\'s gather did not see the agent that just started');
     assert.deepEqual(await names(joined), ['old'], 'CONTROL: a joined gather saw it too, so this test cannot tell the two apart');
-    await shared;
+    assert.deepEqual(order, [1, 2, 3], 'reports were answered out of the order they arrived');
+    assert.equal(lists, 2, 'three reports in one burst did not share one gather (one list each is one gather each)');
+    /* A report arriving while that gather runs waits for the next one, never joins it. */
+    lists = 0;
+    const first = st.snapshotUnheld({ after: true });
+    await turn();
+    panes = [panes, line({ session: 'newer-discord' })].join('\n');
+    const second = st.snapshotUnheld({ after: true });
+    await settle([first, second]);
+    assert.deepEqual(await names(second), ['new', 'newer', 'old'], 'a report joined a gather that started before it arrived');
+    assert.deepEqual(await names(first), ['new', 'old'], 'CONTROL: the earlier gather did see the later pane, so this cannot tell joining from waiting');
+    assert.equal(lists, 2);
   } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); }
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /const roster = await safeRosterUnheld\(\{ own: true \}\);\n\s*if \(roster === null\) \{\n\s*noteTurnEndRefusal\(body, 'we could not check which agents are running'\);/);
+  assert.match(src, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{\n\s*noteTurnEndRefusal\(body, 'we could not check which agents are running'\);/);
 });
