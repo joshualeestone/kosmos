@@ -6,8 +6,8 @@
  * `heavyJobs: [{agent,label,since}]`, already cleared by engine/heavyjobs.js of a record whose process or agent is gone.
  *
  * 🔑 WHAT CAN RETURN THE DANGEROUS ANSWER: with a job running, at desktop and phone widths, light and dark, on every
- * view, two scans for the job's words (its label, its agent's display name, a name used nowhere else, and "heavy
- * job"): no visible element outside the Settings line holds them in its own text, and no visible fixed, absolute or
+ * view, two scans for the job's words (its label; its agent's display name, chosen to appear nowhere else on the page;
+ * and "heavy job"), each only after the poll has painted (a view that never paints fails): no visible element outside the Settings line holds them in its own text, and no visible fixed, absolute or
  * sticky element holds them in its innerText (so a positioned box built from nested elements is seen). The agent's
  * name catches a box however it is worded; "long job" is left out because unrelated copy uses it. Not seen: an
  * in-flow element whose words are split across its children, a positioned box inside a positioned ancestor of the
@@ -64,7 +64,8 @@ const LINE_AT = 'settings&sec=mac';
     });
     // 'load', not 'networkidle': Settings keeps asking the board for things, so it is never idle (the first run timed out).
     await page.goto(BASE + '/?tab=' + tab, { waitUntil: 'load' });
-    await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).catch(() => {});
+    // The scans mean something only once the poll has painted, so a view where it never did is a failure, not a pass.
+    const painted = await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).then(() => true, () => false);
     await page.waitForTimeout(500); // the poll that painted the line has also painted everything else
     const got = await page.evaluate(({ label, name, plant }) => {
       if (plant === 'fixed') {
@@ -93,7 +94,7 @@ const LINE_AT = 'settings&sec=mac';
       return { strays, line: line ? { text: line.textContent || '', shown: shown(line), hidden: line.hidden } : null };
     }, { label: LABEL, name: NAME, plant });
     await ctx.close();
-    return got;
+    return Object.assign(got, { painted });
   }
 
   // Today at 09:05 in this machine's zone (the browser's too), so the line prints no day whenever the check runs.
@@ -105,7 +106,7 @@ const LINE_AT = 'settings&sec=mac';
     for (const scheme of SCHEMES) {
       for (const tab of TABS) {
         const g = await look(job, tab, viewport, scheme);
-        check(`${size} ${scheme} ${tab}: a running job draws nothing over the page`, g.strays.length === 0, JSON.stringify(g.strays));
+        check(`${size} ${scheme} ${tab}: a running job draws nothing over the page`, g.painted && g.strays.length === 0, (g.painted ? '' : 'NOT PAINTED ') + JSON.stringify(g.strays));
         if (tab === LINE_AT) {
           check(`${size} ${scheme} settings, Computer: the quiet line says who and since when, and shows`,
             !!g.line && g.line.text === NAME + ' is running a long job on this computer, since 09:05.' && g.line.shown, JSON.stringify(g.line));
