@@ -84,7 +84,7 @@ function runHook(tmp, name = 'PreToolUse') {
   return r;
 }
 
-test('the Mac report hook keeps no state in a throttle folder that is not ours', { skip: !posix }, () => {
+test('the Mac report hook keeps no state in a throttle folder that is not ours', { skip: !posix }, async () => {
   const control = fs.mkdtempSync(path.join(SB, 'ctl-'));
   fs.mkdirSync(path.join(control, 'kosmos-report-throttle'), { mode: 0o755 });   // as an earlier version left it
   fs.chmodSync(path.join(control, 'kosmos-report-throttle'), 0o755);
@@ -92,6 +92,14 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
   const kept = path.join(control, 'kosmos-report-throttle');
   assert.ok(fs.existsSync(kept) && fs.readdirSync(kept).length > 0, 'CONTROL: the event left no mark, so the arm below proves nothing');
   assert.equal(mode(kept), 0o700, 'the hook left its folder open to others (it was 0755)');
+  /* A Stop's turn-end marks are written in the background: the control waits for one, and the arm below then waits
+     as long again (and more) before saying nothing arrived. */
+  const started = Date.now();
+  runHook(control, 'Stop');
+  const seen = path.join(kept, '_pd1.agentseen');
+  while (!fs.existsSync(seen) && Date.now() - started < 5000) await new Promise((r) => setTimeout(r, 50));
+  assert.ok(fs.existsSync(seen), 'CONTROL: the Stop left no background mark, so the Stop arm below proves nothing');
+  const took = Date.now() - started;
 
   const tmp = fs.mkdtempSync(path.join(SB, 'arm-'));
   const elsewhere = fs.mkdtempSync(path.join(SB, 'elsewhere-'));
@@ -100,6 +108,7 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
     const r = runHook(tmp, name);
     assert.doesNotMatch(r.stderr, /Not a directory/, 'the refused folder made the hook print errors on ' + name);
   }
+  await new Promise((r) => setTimeout(r, took * 2 + 500));
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
 });
 

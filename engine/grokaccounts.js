@@ -850,6 +850,10 @@ function sameAccountFor(email, exceptDir) {
   return t;
 }
 
+/* The sign-in's leader socket in `dir` (a folder of ours), named by the first 12 hex of the session id. A socket path
+   has a hard limit (104 bytes on a Mac, the smaller); grokaccounts' test holds a long temp folder to it. */
+function grokSocketPath(dir, sessionId) { return path.join(dir, String(sessionId).slice(0, 12) + '.sock'); }
+
 /**
  * Start a Grok subscription sign-in. Non-blocking; poll grokLoginStatus.
  * `reauthDir` signs in again AS that existing subscription account (see above); `label`
@@ -857,10 +861,6 @@ function sameAccountFor(email, exceptDir) {
  * @param {{label?:string, grokBin:string, reauthDir?:string}} args
  * @returns {{ok:true, sessionId:string} | {ok:false, because:string}}
  */
-/* The sign-in's leader socket in `dir` (a folder of ours), named by the first 12 hex of the session id. A socket path
-   has a hard limit (104 bytes on a Mac, the smaller); grokaccounts' test holds a long temp folder to it. */
-function grokSocketPath(dir, sessionId) { return path.join(dir, String(sessionId).slice(0, 12) + '.sock'); }
-
 function startGrokLogin({ label, grokBin, reauthDir } = {}) {
   const bin = String(grokBin || '');
   if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
@@ -883,7 +883,7 @@ function startGrokLogin({ label, grokBin, reauthDir } = {}) {
   envDelete(env, 'XAI_API_KEY');
   /* The leader socket: grok's default is ~/.grok/leader.sock, the machine's own. A
      path inside the account dir can pass macOS's 104-byte socket-path limit for a long
-     name, so it goes in the temp dir under a short per-sign-in name instead. */
+     name, so it goes in a folder of ours under the temp dir (kosmos-grok), under a short per-sign-in name. */
   /* Read BEFORE the spawn, so nothing grok writes can be mistaken for what was already there. */
   const preexisting = spot.madeDir ? [] : GROK_WRITES.filter((n) => fs.existsSync(path.join(spot.dir, n)));
   const sessionId = crypto.randomBytes(16).toString('hex');
