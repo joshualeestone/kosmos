@@ -103,6 +103,19 @@ for (const platform of ['darwin', 'linux']) {
   });
 }
 
+test('no board.pid at all: refused with its own sentence, not blamed on another board', () => {
+  useEnv({});
+  pidFile(null);
+  const { board, spawned } = fresh();
+  for (const platform of ['darwin', 'linux']) {
+    const can = board.canSelfRestart(platform);
+    assert.equal(can.canRestart, false, platform);
+    assert.equal(can.because, board.NO_RECORD_NO_RESTART, platform + ': ' + JSON.stringify(can));
+    assert.equal(board.selfRestart(platform, {}).ok, false);
+  }
+  assert.deepEqual(spawned, []);
+});
+
 test('the spawned restart keeps KOSMOS_HOME, so the CLI resolves the same home whose board.pid was read', () => {
   const home = tmp('kosmoshome2');
   fs.writeFileSync(nodePath.join(home, 'board.pid'), String(process.pid));
