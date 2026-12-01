@@ -1150,3 +1150,56 @@ test('#5948 a kept file unreadable at start is read again on the timer; once it 
   assert.ok(seen.some((m) => m.includes('old')), 'the earlier run\'s kept message is delivered once the file reads: ' + JSON.stringify(seen));
   assert.deepEqual(kept.files.get('grokker') || [], [], 'delivered, so no message is left on the record (only the owed clear may be)');
 });
+
+/* A file a hold left comes back as a hold however it is read: at start or, after a bad moment at start, on the reload
+   timer. Read late, it used to come back as an ordinary drain: no note that the stopped turn may have acted, and one
+   network blip dropped the batch for good. Both arms run the same file and the same turns; the start arm is the control. */
+for (const late of [false, true]) {
+  test('#5948 a kept quota file read ' + (late ? 'late, on the reload timer,' : 'at start (control)') + ' is a hold: the note goes with it and a blip is retried (review 7 W1, 12-01)', async (t) => {
+    const kept = memKept({ grokker: ['old'] });
+    kept.meta.set('grokker', { kind: 'quota', owed: true });
+    kept.aside = [];
+    kept.setAside = (name, parts) => { kept.aside.push(parts.slice()); return { ok: true, file: 'grokker.json.undelivered-1' }; };
+    let fails = late ? 1 : 0;
+    const load = kept.load.bind(kept);
+    kept.load = (name) => (fails-- > 0 ? { ok: false, because: 'its kept messages could not be read (EBUSY)' } : load(name));
+    const seen = [];
+    let n = 0;
+    const h = start(async (o) => { seen.push(o.message); n += 1; return n === 1 ? { ok: false, error: 'network blip' } : OK; },
+      { board: fakeBoard(), keptStore: kept });
+    t.after(() => h.stop());
+    await settle();
+    await wait(400);
+    await settle();
+    const withOld = seen.filter((m) => m.includes('old'));
+    assert.ok(withOld.length >= 2, 'the batch is tried again after the blip, not dropped: ' + JSON.stringify(seen));
+    assert.ok(withOld[0].includes('done part of the work'), 'the first try carries the out-of-usage note');
+    assert.deepEqual(kept.aside, [], 'delivered on the retry, so nothing is set aside');
+    assert.deepEqual(kept.files.get('grokker') || [], [], 'delivered, so no message is left on the record');
+  });
+}
+
+/* A name deleted for good leaves no set-aside copy of its messages behind either, and another name's files are kept,
+   including one whose name starts the same way (review 7 NIT, 12-01). */
+test('#5948 forgetKept also removes the copies set aside beside the kept file, and only that name\'s', () => {
+  const store = require('./store');
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const { forgetKept } = require('./win32codexsup');
+  const dir = path.join(store.ROOT, 'win32-kept');
+  const real = keptStoreAt(dir);
+  assert.equal(real.save('gone7', ['kept one'], 'quota', true).ok, true);
+  const aside = real.setAside('gone7', ['undelivered one']);
+  assert.equal(aside.ok, true);
+  fs.writeFileSync(path.join(dir, 'gone7.json.unreadable-1'), 'torn');
+  assert.equal(real.save('gone7b', ['neighbour'], 'quota', false).ok, true);
+  assert.equal(real.setAside('gone7b', ['neighbour aside']).ok, true);
+  const before = fs.readdirSync(dir).filter((f) => f.startsWith('gone7'));
+  assert.equal(before.length, 5, 'control: every file is there first: ' + JSON.stringify(before));
+  assert.equal(forgetKept('gone7').ok, true);
+  const after = fs.readdirSync(dir).filter((f) => f.startsWith('gone7'));
+  assert.deepEqual(after.filter((f) => f.startsWith('gone7.')), [], 'a set-aside copy outlived the name: ' + JSON.stringify(after));
+  assert.equal(after.filter((f) => f.startsWith('gone7b.')).length, 2, 'another name\'s files were removed: ' + JSON.stringify(after));
+  assert.deepEqual(real.load('gone7b').parts, ['neighbour']);
+  forgetKept('gone7b');
+});
