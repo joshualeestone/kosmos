@@ -11,3 +11,10 @@ four (a long question would push the suggestion, which comes last, off again); m
 board's wording and order are shared on purpose).
 
 **Weakest premise:** that a for-you question stays short enough that a whole one is a fair row; an agent can write a long one.
+
+**Review 1 (sonnet): nothing above a NIT.** Taken: rowLine asks the same rule. Left: a source check is not the drawing (the shot is).
+
+**Seen 2026-11-30 21:19 CST** (simulator, iPhone 17, iOS 26.5, sample data with a for-you hold, a scratch copy of this branch one commit
+earlier, the row's drawing the same): the question, the suggestion and the last line all show, light and dark, and at an
+accessibility size, where it runs on under the tab bar as rows there do. Control, TestFlight 76's commit: cut at "which photo
+goes on the co...". Shots: ~/work/design-shots/kosmos-8405/.
