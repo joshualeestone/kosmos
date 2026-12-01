@@ -1,7 +1,8 @@
 'use strict';
 /**
  * #6004: install Meta's Muse Code the way Kosmos installs every provider's terminal agent: on a Confirm press,
- * never on a poll, and a person is never told to open a Terminal (#996). Mac only, as the Muse runner is.
+ * never on a poll, and a person is never told to open a Terminal (#996). On a Mac with Meta's installer; on Windows,
+ * where Meta has none, with Kosmos's own (kosmos#5953, installWindows below).
  *
  * Meta documents one install route: its installer script, fetched over https from dev.meta.ai (measured on the
  * Mortals Mac 2026-09-26 and 2026-10-12, sha256 5196d820...0a0ca both times, no sudo). It fetches a launcher from
