@@ -950,8 +950,9 @@ const squash = (s) => String(s == null ? '' : s).replace(/[\s ]+/g, '');
 /* kosmos#6717: Claude Code folds a long paste into a chip: "[Pasted text #N]" for one line, "[Pasted text #N +K lines]"
    for several (measured on 2.1.305; N rises through the session and is not reused after the box is cleared). The words
    are then not on screen, so a box showing only a chip cannot be compared with what was pasted. A message from Kosmos
-   is always one line (cleanMessage), so only the one-line form (squashed: "[Pastedtext#N]") can be ours, alone or, since
-   #6249, several of them with runs of ours between (foldedFromOurs). A chip counts as ours only when something ties it
+   is always one line (cleanMessage), so the one-line form (squashed: "[Pastedtext#N]") is the usual fold, alone or, since
+   #6249, several of them with runs of ours between (foldedFromOurs); under load a chunk can fold to the multi-line form too,
+   ours only as whole chips, exactly one per chunk (multiLineFoldOfOurs, kosmos#8333). A chip counts as ours only when something ties it
    to our own paste (`chip` below); otherwise it is someone else's text, never pressed, never read as "ours went". */
 /* Measured on 2.1.305: a paste of 800 characters stays as text, one of 1,000 folds. A line shorter than this can never
    come back as a chip, so a chip after it is never ours. */
@@ -986,7 +987,8 @@ function isChipBox(text, wire = '') {
    is our end, and one between two chips is a run of ours after the piece before it. Text a person adds after ours is
    not our end, so it never passes. */
 function foldedFromOurs(t, wire) {
-  if (/\[Pastedtext#\d+\+\d+lines\]/.test(t)) return false;
+  if (/\[Pastedtext#\d+\+\d+lines\]/.test(t)) return multiLineFoldOfOurs(t, wire);
+  if (String(wire).length < CHIP_MIN_CHARS) return false;   // kosmos#8333: the one-line rule as before (the tie used to hold this floor)
   const chips = t.match(ONE_LINE_CHIP_ANY);
   if (!chips) return false;
   const pieces = t.split(ONE_LINE_CHIP_ANY);
@@ -1006,6 +1008,24 @@ function foldedFromOurs(t, wire) {
     gap = 1;
   }
   return w.length - pieces[last].length - at >= gap * CHIP_HIDES_MIN;
+}
+/* kosmos#8333: our one-line message can still show as MULTI-line chips. Measured on this Mac's board 11-30 16:41Z, under
+   load 77: a 478-character room post (two 256-byte paste chunks) was read before the Enter as exactly two
+   "[Pasted text #N +K lines]" chips and nothing else, in a box read empty before the paste; the same post reached its
+   recipients' transcripts a second later. Not reproduced at idle (Claude Code 2.1.333, 80 columns: the same two chunks
+   stay text), so the fold is taken as load-dependent. Ours only in the strictest shape: the box is whole multi-line
+   chips and nothing else (no typed text, no one-line chip beside them), exactly one chip per paste chunk we sent, for
+   a message of two chunks or more (each chunk is one paste; a lone chip on a one-chunk message is what a person's paste in
+   the gap looks like, so it stays other, as does any other count), and their numbers consecutive (N rises per paste in a session,
+   so our chunks fold to N, N+1, ...). The caller still requires the box read empty before our paste (chip === true),
+   or the exact pinned form. */
+function multiLineFoldOfOurs(t, wire) {
+  const chips = t.match(/\[Pastedtext#\d+\+\d+lines\]/g);
+  if (!chips || chips.join('') !== t) return false;
+  const chunks = chunkUtf8(String(wire || ''), PASTE_CHUNK_BYTES).length;
+  if (chunks < 2 || chips.length !== chunks) return false;
+  const nums = chips.map((c) => Number(/#(\d+)/.exec(c)[1]));
+  return nums.every((n, i) => i === 0 || n === nums[i - 1] + 1);
 }
 /* 'empty', 'ours' (what is there is a piece of what we pasted, and nothing else), or 'other'. `chip` ties a chip to our
    paste: true for a box read right after we pasted into it while it was empty (the delivery holds the pane, so no
@@ -2844,7 +2864,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
      seen BEFORE our Enter (our fold happens while we paste; the Enter then submits what is there). That chip is pinned
      (ourChip) for the watch after the Enter and its retry. A chip seen for the first time after our Enter is never
      ours: nothing ties it to our paste. */
-  const chipTie = emptyBefore && String(wire).length >= CHIP_MIN_CHARS ? true : null;
+  /* kosmos#8333: or two paste chunks or more, which under load can fold one chip per chunk (multiLineFoldOfOurs); the one-line
+     rule keeps its own CHIP_MIN_CHARS floor in foldedFromOurs. */
+  const chipTie = emptyBefore && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2) ? true : null;
   let ourChip = null;
 
   // ⚠️ TWO STEPS, in this order, never one: put the text in, THEN a SEPARATE
@@ -2961,8 +2983,9 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     const before = readComposer(target);
     /* kosmos#6717, #6249: our fold here (one chip, several, or chips with runs of ours between them) is our own paste:
        the box was read empty before it, under this pane's delivery lock, within the gap (chip: true). A person's paste
-       in that same second is the one case it cannot tell from ours; a multi-line chip never is ours (our line is one
-       line). The whole folded form is what is pinned. */
+       in that same second is the one case it cannot tell from ours; a multi-line chip is ours only as whole chips, exactly
+       one per paste chunk (two or more), numbered in a row (multiLineFoldOfOurs, kosmos#8333). The whole folded form is what is
+       pinned. */
     let box = before;
     if (box.ok && chipTie && isChipBox(box.text, wire)) {
       /* #6249: a fold can still be drawing (one chip showing of several), so the form is pinned once two reads a look
