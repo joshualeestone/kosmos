@@ -406,3 +406,87 @@ test('#9649 review 4 N2: a long header is cut in the middle and keeps how to ans
   assert.ok(!line.includes('P'.repeat(200)), 'cut in the middle');
   r.h.stop();
 });
+
+/* Review 5: the told turn below ends in an error, so the review-4 clear (a told turn that ended well) is not what keeps a
+   message from being told again: each guard under test is the only one standing. */
+const errTold = (r, result) => {
+  r.stream.event({ type: 'system', subtype: 'init' });
+  r.stream.event({ type: 'assistant', message: { content: [] } });
+  r.stream.event(Object.assign({ type: 'result' }, result || { is_error: true }));
+};
+const A = '[message from your colleague ann · m1 · to answer] one';
+const B = '[message from your colleague bob · m2 · to answer] two';
+const C = '[message from your colleague cy · m3 · to answer] three';
+
+test('#9649 review 5: endReport clears the carried keys (told turn errored; a later report ended; a new one is lost)', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  errTold(r);
+  r.clock.t += 3 * 60 * 1000;
+  r.h.send(B); r.turn();                   // the carried report ran and, past its hold, ended
+  r.h.send(C); r.clock.t += 5 * 60 * 1000 + 1; r.fireDeadline();
+  r.clock.t += 1000; r.kids[1].die(3);
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('cy · m3') && !last.includes('ann · m1'), last);
+  r.h.stop();
+});
+
+test('#9649 review 5: the review-17 narrowing clears the carried keys (told turn errored)', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  errTold(r);
+  r.h.send(B); r.clock.t += 5 * 60 * 1000 + 1; r.fireDeadline();   // B reported on the new process
+  r.h.send(C); r.turn();                   // C runs: the carried part is over, the report is B's alone
+  r.clock.t += 60 * 1000; r.kids[1].die(3);
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('bob · m2') && !last.includes('ann · m1'), last);
+  r.h.stop();
+});
+
+test('#9649 review 5: a carried report that ran (inside its hold) is not carried (told turn errored)', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  errTold(r);
+  r.h.send(B); r.turn();                   // the report ran, still inside its hold
+  r.clock.t += 30 * 1000;
+  r.h.send(C); r.stream.event({ type: 'system', subtype: 'init' });
+  r.clock.t += 2000; r.kids[1].die(3);
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('cy · m3') && !last.includes('ann · m1'), last);
+  r.h.stop();
+});
+
+for (const [why, result] of [['is_error', { is_error: true }], ['api_error', { is_error: false, api_error: 'overloaded' }], ['an error subtype', { is_error: false, subtype: 'error_during_execution' }]]) {
+  test('#9649 review 5: a told turn that ends with ' + why + ' leaves the message for the second tell', () => {
+    const r = rig();
+    r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+    errTold(r, result);
+    r.clock.t += 1000; r.kids[1].die(3);
+    assert.equal(toldLines(r).length, 2, 'told again: the told turn did not end well');
+    r.h.stop();
+  });
+}
+
+test('#9649 review 5: a deadline-reported message carried (not a fresh loss) gets its second tell', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 5 * 60 * 1000 + 1; r.fireDeadline();
+  r.clock.t += 60 * 1000; r.kids[0].die(3);        // carried, not fresh
+  r.stream.event({ type: 'system', subtype: 'init' });
+  r.clock.t += 500; r.kids[1].die(3);              // the told turn dies before it ends
+  assert.equal(toldLines(r).length, 2);
+  r.h.stop();
+});
+
+test('#9649 review 5 N1: a message written during the told turn does not undo that the session read the told line', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  r.stream.event({ type: 'system', subtype: 'init' });
+  r.stream.event({ type: 'assistant', message: { content: [] } });   // the told turn reached the model
+  r.h.send(B);                                                       // the person writes during it
+  r.stream.event({ type: 'result', is_error: false });              // and it ends well
+  r.clock.t += 1000; r.kids[1].die(3);                               // death before B's turn
+  const last = toldLines(r).pop() || '';
+  assert.equal(toldLines(r).length, 2, 'B is told');
+  assert.ok(last.includes('bob · m2') && !last.includes('ann · m1'), 'A, read in the told turn, is not: ' + last);
+  r.h.stop();
+});
