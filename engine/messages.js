@@ -1705,6 +1705,30 @@ function trackInFlight(key, pending) {
   pending.then(clear, clear);
   return pending;
 }
+/* kosmos#9637: a send id is 32 lowercase hex characters, made by the sender's CLI for one message (the same message
+   sent again carries the same one). */
+function sendIdOk(v) { return typeof v === 'string' && /^[0-9a-f]{32}$/.test(v); }
+/* kosmos#9637: the newest message row this sender wrote with this send id, or null. Kept as an index over the reader's
+   rows, extended by the rows appended since (as lastPostAt is), so a send pays for the new rows, never the whole log. */
+let SEND_IDS = null; // { rows, n, map }
+function sentWithId(from, sid) {
+  const got = record();
+  if (!got.ok) return null;
+  const rows = READ_CACHE ? READ_CACHE.rows : [];
+  if (!SEND_IDS || SEND_IDS.rows !== rows || SEND_IDS.n > rows.length) SEND_IDS = { rows, n: 0, map: new Map() };
+  const note = (map, r) => { if (r && r.kind === 'message' && typeof r.from === 'string' && sendIdOk(r.send_id)) map.set(r.from + '\u0000' + r.send_id, r); };
+  for (; SEND_IDS.n < rows.length; SEND_IDS.n++) note(SEND_IDS.map, rows[SEND_IDS.n]);
+  const key = from + '\u0000' + sid;
+  // A half-appended last line is read for this answer only, as record() and lastPostAt do.
+  if (READ_CACHE && READ_CACHE.fragment) {
+    const fragRows = [];
+    parseLinesInto(READ_CACHE.fragment, fragRows, []);
+    const tail = new Map();
+    for (const r of fragRows) note(tail, r);
+    if (tail.has(key)) return tail.get(key);
+  }
+  return SEND_IDS.map.get(key) || null;
+}
 function recentSameSend(log, atIso, isSame) {
   const now = Date.parse(atIso);
   if (!Number.isFinite(now)) return null;
@@ -1721,7 +1745,7 @@ function recentSameSend(log, atIso, isSame) {
   return null;
 }
 
-function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold }, roster, deliverToPane) {
+function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyTo, replyExpected, neverHold, sendId }, roster, deliverToPane) {
   const at = new Date().toISOString();
   /* #570: a route that already resolved the sender from an AGENT TOKEN passes it
      here (a Windows agent has no pane to derive one from). Without one, the pane
@@ -1838,6 +1862,18 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     replyTo = wanted;
   }
 
+  /* kosmos#9637: a send id the sender's CLI made for this message (sendIdOk). The same id again from the same sender is
+     that send: answered with its own receipt, before anything is delivered, at any age and across a board restart (read
+     from the log, not from memory as the fold below is). Only for a row already written; one still being delivered is
+     the in-flight twin's, below, since the CLI sends the same words with the same id. */
+  const sid = sendIdOk(sendId) ? sendId : null;
+  const sameId = sid ? sentWithId(from, sid) : null;
+  /* A kept copy (an agent out of usage, #5805) is left to the kept-copy folds below, which answer with its held receipt
+     at any age; the same id always comes with the same words, so they find it. */
+  if (sameId && sameId.state !== HELD_STATE) {
+    return { state: sameId.state, because: sameId.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null,
+      id: sameId.id, at: sameId.at, duplicate: true, ...(sameId.queued === true ? { queued: true } : {}) };
+  }
   /* #4580: the same send again (sender, recipient, text and the message it answers) is folded into the first,
      BEFORE the pair valve: a retry must never be refused at the cap its own first copy reached. Only agents reach
      this function (the sender is always an agent's card: /api/msg and the outbox drain), so no person guard is
@@ -2009,7 +2045,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     }
     // The printed reset while it is ahead; past it (the card still reads capped) no time is promised.
     const until = Date.parse(limitHold.limitReset) > Date.parse(at) ? limitHold.limitReset : null;
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: HELD_STATE, heldUntil: until });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: until });
     return heldReceipt(toName, id, at, until, false, limitHold.behind === true, limitHold.heldFor === 'signin',
       { behindInput: limitHold.behind === true && waiting.some((e) => e.input === true) });   // the same rule as the flag
   }
@@ -2022,7 +2058,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
       const limitqueue = require('./limitqueue');
       const why = limitqueue.addOrWhy(qName, { id, from, envelope, at, reset: at, key: msgKey, spill: spillFile, input: true });
       if (!why) {
-        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: HELD_STATE, heldUntil: null });
+        appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: HELD_STATE, heldUntil: null });
         return heldReceipt(toName, id, at, null, false, false, false, { input: true });
       }
       unspill(spillFile);
@@ -2046,7 +2082,7 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     const isQueued = sent.queued === true;
     /* #6249: a line the board saw left in the recipient's input box, unsent, says so in the log and the answer. */
     const unsent = sent.unsubmitted === true ? { unsubmitted: true } : {};
-    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
+    appendLog({ kind: 'message', id, from, to: toName, text: cleaned, in_reply_to: replyTo, ...ackRow, ...(sid ? { send_id: sid } : {}), at, state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent });
     if (sent.unsubmitted === true && Number.isInteger(sent.unsentSeq)) noteUnsent(sent.unsentSeq, { id, from, to: toName });   // #6256 item 2
     return { state: sent.state, ...(isQueued ? { queued: true } : {}), ...unsent, ...(sent.paneNote ? { paneNote: sent.paneNote } : {}), because: sent.because || null, id, at };
   };
@@ -5348,6 +5384,7 @@ module.exports = {
   staleHeld, memberAfter, HELD_TELL_MAX_MS, HELD_ASKED_MAX_MS, ROOM_READ_ROWS, ROOM_READ_KINDS,
   CLOSING_POST_MIN,   // #6925: the room's text view states it
   SEND_DEDUP_WINDOW_MS,
+  sendIdOk,   // kosmos#9637: server.js refuses a malformed send_id with it
   // #4580: test seams, so a test can hold a delivery open and send the same thing again meanwhile.
   _sendWithDelivery: sendWithDelivery,
   _nextIdForTests: nextIdForTests, // #4888
