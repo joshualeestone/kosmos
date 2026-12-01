@@ -109,7 +109,7 @@ test('#8652 a starting agent whose row appears a moment later is waited for and 
 test('#8652 CONTROL: with the wait off, the same starting agent is not reached (the race this file must be able to see)', async () => {
   app._setStartWaitForTest({ maxMs: 0 });
   worker('newbie2'); recordRow('newbie2', 1000);
-  roster.name = 'newbie2'; roster.visibleAt = Date.now() + 300;
+  roster.name = 'newbie2'; roster.visibleAt = Date.now() + 60000;   // after the send, however slow the machine (kosmos#9527)
   const r = await send('newbie2', 'hello');
   assert.ok(r.status === 404 || r.status === 409, 'the control cannot see the race: ' + r.status);
   assert.equal(r.json && r.json.error && /no agent by that name|still starting/.test(r.json.error), true, JSON.stringify(r.json));
@@ -123,7 +123,7 @@ test('#8652 a starting agent that never appears is refused as starting (409), no
   assert.equal(r.json.because, 'starting');
   assert.match(r.json.error, /slowpoke is still starting, so nothing was sent/);
   assert.ok(r.ms >= 2900, 'it answered before the wait ran out: ' + r.ms + ' ms');
-  assert.ok(waitReads.length > 1, 'CONTROL: a send that waits asks for fresh reads, so none means it did not wait');
+  assert.ok(waitReads.length >= 1, 'CONTROL: a send that waits asks for fresh reads, so none means it did not wait');
   // The first read comes a step into the wait and none starts past its end, so they span under 3 s however slow the machine.
   assert.ok(waitReads[waitReads.length - 1] - waitReads[0] < 3000, 'it waited far past the bound: ' + (waitReads[waitReads.length - 1] - waitReads[0]) + ' ms');
 });
@@ -187,13 +187,12 @@ test('#8719 an agent on the board whose window Kosmos did not start is refused w
    from before. Only the wait's fresh read (refreshAsync) can show it inside the 1.5 s bound, because the cache
    serves its first answer unchanged for a minute here. */
 const win32roster = require('./engine/win32roster');
-/* Registers by itself after `afterMs`, or when the caller says so (afterMs null). */
-function windowsRoster(name, sessionId, afterMs = 300) {
+/* Not registered until the caller says so, or (`afterFirstRead`) as soon as the roster's cache has been filled without it. */
+function windowsRoster(name, sessionId, afterFirstRead) {
   let registered = false;
   const liveNow = () => (registered ? [{ pid: 4242, cwd: 'x', kind: 'interactive', startedAt: 1, sessionId, name, status: 'idle' }] : []);
-  const cached = win32roster.makeCachedRun({ run: liveNow, runAsync: (cb) => setTimeout(() => cb(liveNow()), 20), freshMs: 60000, staleMs: 120000 });
+  const cached = win32roster.makeCachedRun({ run: () => { const now = liveNow(); if (afterFirstRead) registered = true; return now; }, runAsync: (cb) => setTimeout(() => cb(liveNow()), 20), freshMs: 60000, staleMs: 120000 });
   status.setPaneSource(win32roster.make({ run: cached, codexLive: () => [] }));
-  if (afterMs !== null) setTimeout(() => { registered = true; }, afterMs);
   cached.register = () => { registered = true; };
   cached.isRegistered = () => registered;
   return cached;
@@ -207,7 +206,7 @@ test('#8652 Windows roster: the wait reads the roster afresh and finds the sessi
   worker('winnew'); recordRow('winnew', 1000);
   /* kosmos#9527: counted in fresh reads, not ms. The session registers just before the third; the wait's bound is far
      longer than the test takes, so a send that went on waiting would show as more reads. */
-  const cached = windowsRoster('winnew', recordedId('winnew'), null);
+  const cached = windowsRoster('winnew', recordedId('winnew'), false);
   let reads = 0;
   app._setStartWaitForTest({ maxMs: 120000, stepMs: 20, refresh: () => {
     reads += 1;
@@ -221,7 +220,7 @@ test('#8652 Windows roster: the wait reads the roster afresh and finds the sessi
 
 test('#8652 Windows roster CONTROL: without the fresh read, the cached roster hides the session for the whole wait', async () => {
   worker('winold'); recordRow('winold', 1000);
-  const cached = windowsRoster('winold', recordedId('winold'));
+  const cached = windowsRoster('winold', recordedId('winold'), true);
   app._setStartWaitForTest({ maxMs: 1500, stepMs: 100, refresh: null });
   const r = await send('winold', 'hello');
   assert.equal(r.status, 409, 'the cache showed the session without a fresh read, so the arm above proves nothing: ' + JSON.stringify(r.json));
@@ -232,7 +231,7 @@ test('#8652 a roster read slower than the time left does not stretch the wait', 
   worker('slowread'); recordRow('slowread', 1000);
   // kosmos#9527: the answer came while the read was still out, whatever the clock said.
   let landed = false, asked = 0;
-  app._setStartWaitForTest({ maxMs: 800, stepMs: 100, refresh: () => { asked += 1; return new Promise((res) => setTimeout(() => { landed = true; res(); }, 30000).unref()); } });
+  app._setStartWaitForTest({ maxMs: 3000, stepMs: 100, refresh: () => { asked += 1; return new Promise((res) => setTimeout(() => { landed = true; res(); }, 60000).unref()); } });
   const r = await send('slowread', 'hello');
   assert.equal(r.status, 409, JSON.stringify(r.json));
   assert.equal(asked, 1, 'CONTROL: the slow read was asked for');

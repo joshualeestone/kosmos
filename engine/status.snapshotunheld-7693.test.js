@@ -80,7 +80,7 @@ test('#7693: a hung pane cannot hold the answer past the wait', async () => {
        for, that the answer waited for it, and that the answer came when it ended. */
     const real = global.setTimeout;
     const waits = [];
-    global.setTimeout = function (fn, ms, ...rest) { const t = real(fn, ms, ...rest); if (ms >= 1000) waits.push({ fn, ms }); return t; };
+    global.setTimeout = function (fn, ms, ...rest) { if (ms >= 1000) { waits.push({ fn, ms }); return real(fn, 3600000, ...rest); } return real(fn, ms, ...rest); };   // an hour off, and cleared by the gather
     let board = null;
     try {
       const asked = st.snapshotUnheld().then((b) => { board = b; return b; });

@@ -72,14 +72,14 @@ else process.stdout.write(s);
 `);
 fs.chmodSync(fake, 0o755);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-/* The grandchild the fake started is gone (polled briefly: a SIGKILL is delivered asynchronously). Its record is taken
+/* The grandchild the fake started is gone (polled, up to 30 s: a SIGKILL is delivered asynchronously, and a slow machine is slow to reap). Its record is taken
    away, so a later read can only pass on a grandchild of its own (kosmos#9527). */
 async function grandchildGone() {
   assert.ok(fs.existsSync(gpid), 'the fake recorded no grandchild');
   const pid = Number(fs.readFileSync(gpid, 'utf8'));
   fs.rmSync(gpid);
   assert.ok(pid > 1, 'the fake recorded no grandchild');
-  for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
+  for (let i = 0; i < 600 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
   const left = alive(pid);
   if (left) process.kill(pid, 'SIGKILL');   // exact pid this test's fake started; never a pattern
   assert.equal(left, false, 'Codex\'s own child outlived the read');
@@ -216,7 +216,7 @@ test('a hung Codex ends at the timeout; a stopped read ends at once', { skip: SK
   fs.writeFileSync(script, 'hang');
   /* kosmos#9527: each ending comes once the fake has started its grandchild, not after a number of ms a slow machine can
      spend starting it. The read's own timer is held here and fired by hand; it is found by its length. */
-  const LIMIT = 600123;
+  const LIMIT = 90123;
   const started = async (reading) => {
     let over = false;
     reading.then(() => { over = true; });
@@ -225,25 +225,25 @@ test('a hung Codex ends at the timeout; a stopped read ends at once', { skip: SK
   };
   const realSetTimeout = global.setTimeout;
   let fire = null;
+  const ctls = [new AbortController(), new AbortController()];   // both stopped at the end, so a failure leaves nothing running
   global.setTimeout = function (fn, ms, ...rest) {
     if (ms === LIMIT) fire = fn;
     return realSetTimeout(fn, ms, ...rest);
   };
   c.setTimeoutMs(LIMIT);
   try {
-    const timedOut = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, null);
+    const timedOut = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, ctls[0].signal);
     await started(timedOut);
     assert.equal(typeof fire, 'function', 'the read set no timer of the length it was given');
     fire();
     assert.deepEqual(await timedOut, { ok: false, because: 'reading the file took too long' });
     await grandchildGone();
-    const ctl = new AbortController();
-    const stopped = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, ctl.signal);
+    const stopped = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, ctls[1].signal);
     await started(stopped);
-    ctl.abort();   // its own timer is 10 minutes off, so an answer at all is the stop's
+    ctls[1].abort();   // its own timer ends it too, 90 s on, in other words
     assert.deepEqual(await stopped, { ok: false, because: 'the read was stopped' });
     await grandchildGone();
-  } finally { c.setTimeoutMs(null); global.setTimeout = realSetTimeout; }
+  } finally { for (const x of ctls) x.abort(); c.setTimeoutMs(null); global.setTimeout = realSetTimeout; }
 });
 
 test('an answer that is not JSON, and no answer at all, are refusals', { skip: SKIP_READER_OFF }, async () => {

@@ -639,36 +639,37 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
   assert.equal(adds.pending('sally'), null);
   assert.equal(adds.propose('sally', 'We added on a new rule.', 'Ops lead').ok, true, 'CONTROL: the words in a sentence are fine');
 });
-/* kosmos#9527: two sizes compared, not a limit in ms a slow machine can cross. Four times the input is about four times the
-   work when linear and sixteen when quadratic; the line is eight. CPU time of this process, so waiting does not count. A
-   noisy moment can only make one try look worse, so any one of four tries under the line is enough: quadratic work is
-   over it on every one. */
-function linear(what, work, small) {
-  const cpuMs = (n) => {
-    const go = work(n);   // what it sets up is not counted
-    const a = process.cpuUsage();
-    go();
-    const b = process.cpuUsage(a);
-    return (b.user + b.system) / 1000;
+/* kosmos#9527: compared with the same length of letters, not with a limit in ms a slow machine can cross. Linear work costs
+   about the same for both (measured: 0.7 times, in either); one quadratic trim put in made it 11 times for the text and 48
+   for the file, so the line is four. CPU time of this process, the least of five goes each, so
+   waiting does not count and one noisy moment cannot decide it. At least 16 ms is taken for the letters: Windows counts
+   CPU time in steps of about that. */
+function asCheapAsLetters(what, cycles, setUp) {
+  const least = (ch) => {
+    let min = Infinity;
+    for (let i = 0; i < 5; i += 1) {
+      let ms = 0;
+      for (let k = 0; k < cycles; k += 1) {
+        const text = setUp(ch);   // not counted
+        const a = process.cpuUsage();
+        assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
+        assert.equal(adds.apply('sally').ok, true);
+        assert.equal(adds.undo('sally').ok, true);
+        const b = process.cpuUsage(a);
+        ms += (b.user + b.system) / 1000;
+      }
+      min = Math.min(min, ms);
+    }
+    return min;
   };
-  const tries = [];
-  for (let i = 0; i < 4; i += 1) {
-    const a = cpuMs(small), b = cpuMs(small * 4);
-    tries.push(a.toFixed(1) + ' then ' + b.toFixed(1) + ' ms');
-    if (b < 8 * Math.max(a, 1)) return;
-  }
-  assert.fail(what + ': four times the input took over eight times the work on every try: ' + tries.join('; '));
+  const letters = Math.max(16, least('y')), run = least(what === 'file' ? '\n' : ' ');
+  assert.ok(run < 4 * letters, 'a long run of whitespace in the ' + what + ' cost ' + run.toFixed(1) + ' ms of work, the same length of letters ' + letters.toFixed(1) + ' ms');
 }
-const addAndUndo = (text) => () => {
-  assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
-  assert.equal(adds.apply('sally').ok, true);
-  assert.equal(adds.undo('sally').ok, true);
-};
 test('review 12: a long run of whitespace in the file is handled in linear time', () => {
-  linear('newlines in the file', (n) => { makeAgent('sally', BASE + '\n'.repeat(n) + 'end\n'); return addAndUndo('x'); }, 30000);
+  asCheapAsLetters('file', 2, (ch) => { makeAgent('sally', BASE + ch.repeat(30000) + 'end\n'); return 'x'; });
 });
 test('review 12: a long run of whitespace in the text is handled in linear time', () => {
-  linear('spaces in the text', (n) => { makeAgent('sally'); return addAndUndo(' '.repeat(n) + 'x' + ' '.repeat(100)); }, 3900);
+  asCheapAsLetters('text', 6, (ch) => { makeAgent('sally'); return ch.repeat(15600) + 'x' + ch.repeat(100); });
 });
 
 /* Review 13 (sonnet, blind). */
