@@ -706,6 +706,11 @@ final class RoomStore: ObservableObject {
             var row: [String: Any] = ["kind": "post", "id": "p\(i + 1)", "at": at]
             row["from"] = who[i % 3]
             row["text"] = "Post \(i + 1) of \(n)."
+            // kosmos#9644: KOSMOS_SAMPLE_ROOM_TALL=1 makes two posts near the end tall (about 30 lines each), the room the card
+            // counts blanks on: 200 posts, two tall ones, the box tapped and ten sent.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_TALL"] == "1", i == n - 12 || i == n - 4 {
+                row["text"] = "Post \(i + 1) of \(n), a tall one." + String(repeating: "\nA line of a long post, so this post is far taller than a screen row.", count: 30)
+            }
             row["mentioned"] = [String]()
             rows.append(row)
         }

@@ -89,6 +89,9 @@ merge and is then rebased onto main; until then this branch's diff includes #964
     follows is counted (1a), not offered as a report.
 
 ## Simulator (after 18:00, after 79's checks)
+Prepared: KOSMOS_SAMPLE_ROOM_LONG=200 (exists, #7645) plus KOSMOS_SAMPLE_ROOM_TALL=1 (new, Debug only: posts n-11 and n-3
+about 30 lines each). The measuring recipe is #8221 batch 1's, on the never-merged experiment branch uikitlist-8221 at
+ae2d2be9fb: a fresh simulator per run, rows on screen sampled every 0.2 s from 5 s to 38 s; reuse it for the room.
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
 counted the chat (15 of 15 box-flip runs). Both lists once slice 3 exists. A count of zero on the old list makes this card the
 plan only, as it says.
