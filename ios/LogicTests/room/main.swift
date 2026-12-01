@@ -649,22 +649,19 @@ check(listGeometrySource.contains("Set(before[..<was]) != Set(now[..<at])"),
 check(chatSource.contains("else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }"),
       "kosmos#8221 slice 7: keepAnchor stays the lazy list's")
 check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(maxY(sv))), size \\(Int(sv.contentSize.height)), height \\(Int(sv.bounds.height)), inset \\(Int(sv.adjustedContentInset.bottom))\""), "kosmos#8221: the UIKit list's geometry in the record is five point values and nothing else")
-// kosmos#8221 slice 5: Settings' "New chat list" switch. Default ON since build 79 (kosmos#7420: a phone that never touches it gets
-// the UIKit list; one that turned it off keeps the lazy list), one
-// key read and written, the choice read once per chat open (an @State, so the switch never swaps an open chat's list), and
-// each open's record says which list drew it, in two fixed words.
+// kosmos#8221 slice 5: Settings' "New chat list" switch. Default ON since build 79 (kosmos#7420: a phone that never touches it
+// gets the UIKit list; one that turned it off keeps the lazy list), one key read and written, the choice read once per chat
+// open (an @State, so the switch never swaps an open chat's list), and each open's record says which list drew it, in two
+// fixed words.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
 check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
 check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)"), "kosmos#7420: ChatView reads the switch's key through Board.uikitListChosen")
 check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
-// Settings' @AppStorage default and Board.uikitListChosen's never-set answer agree (both on), or the switch would show one
-// thing while the chat draws the other.
-do {
-    let suite = "kosmos.logic.uikitagree"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
-    check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true") && Board.uikitListChosen(d, key: "kosmos.chat.uikitlist") == true,
-          "kosmos#7420: Settings' default and ChatView's default agree (both on)")
-    d.removePersistentDomain(forName: suite)
-}
+// kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
+// its confirm wait, and looks again once the scroll rests, as the lazy list's does.
+check(chatSource.contains("if onScreen.isEmpty, visible, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
+      && chatSource.contains("guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait"),
+      "kosmos#7420: the new list's blank check is never taken under a finger or a fling")
 // The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
 do {
     let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)

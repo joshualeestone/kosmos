@@ -67,7 +67,8 @@ done
 # kosmos#8053: BlankRingUITests, the ring's real timing with the blank held back, and a normal open never showing it (5 checks).
 # kosmos#8055: WarmReturnChatUITests, an open chat stays open across a return to the front, plainly and through a brief
 #   Kosmos+ outage (the second fails without the fix), and one opened during the first connect stays open (3 checks).
-# kosmos#8221 slice 5: NewChatListSwitchUITests, Settings' "New chat list" switch choosing the list for the next chat, and (kosmos#7420) a never-touched switch on by default (2 checks;
+# kosmos#8221 slice 5: NewChatListSwitchUITests, Settings' "New chat list" switch choosing the list for the next chat,
+#   and (kosmos#7420) a never-touched switch on by default (2 checks;
 #   it sets no list by environment, so it runs in this lazy-arm run only).
 # kosmos#8959: TextSetupUITests, "Use text messages instead" opening the number screen (no web page) and back, and the
 #   texted-code and refused-number screens, and (kosmos#9615) the way out for a new person on the email and code
