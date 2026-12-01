@@ -177,9 +177,11 @@ test('#9557: a HOME-only sandbox\'s boot writes nothing to the anchor: no anchor
 /* Review 1, CONVENTION: the own-task control above builds its expected path with the guard's own calculation. This one
    round-trips the XML the boot REALLY writes: registered with the guard off (a task a sandbox registered before this
    rule), then refreshed by a guarded boot after the sandbox's DATA is spelled differently (case, a trailing backslash).
-   The other spelling is Windows' only: on a Mac or Linux the upper-cased name is another folder and a backslash is
-   part of the name, so off Windows the round trip runs with the folder's own spelling. */
-test('#9557: control, round trip: board and watchdog tasks holding the XML the boot writes are the sandbox\'s own, however DATA is spelled', () => {
+   Windows only: install writes the task line with the platform's own path.join while the guard's expected path uses
+   path.win32 (as Windows does), so off Windows the two can never match, and the anchor folder would be made as one
+   folder whose name holds backslashes. */
+const ROUND_TRIP_SKIP = process.platform !== 'win32' && 'Windows only: the task line is joined with the platform\'s own path, the guard\'s with path.win32';
+test('#9557: control, round trip: board and watchdog tasks holding the XML the boot writes are the sandbox\'s own, however DATA is spelled', { skip: ROUND_TRIP_SKIP }, () => {
   const anchorAt = nodePath.win32.dirname(job.sandboxAnchoredPath('board-boot.js'));
   fs.mkdirSync(anchorAt, { recursive: true });
   board.setAnchorer(() => ({ ok: true, node: nodePath.join(anchorAt, 'node.exe'), dir: anchorAt }));
@@ -188,7 +190,7 @@ test('#9557: control, round trip: board and watchdog tasks holding the XML the b
   const first = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });   // guard off
   assert.equal(first.action, 'registered', JSON.stringify(first));
   assert.equal(first.watchdog && first.watchdog.ok, true, JSON.stringify(first));
-  process.env.AGENT_WORKFORCE_DATA = process.platform === 'win32' ? sandboxDir.toUpperCase() + '\\' : sandboxDir;
+  process.env.AGENT_WORKFORCE_DATA = sandboxDir.toUpperCase() + '\\';
   board.setSandboxGuard(true);
   calls.length = 0;
   const again = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });
