@@ -15,8 +15,8 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
 1. `sweepRoster()` (the sweeps' 20 s reading) is filled by an async round (`safeRosterUnheld`, built
    on `status.snapshotUnheld`), one at a time, never waited on. Under 20 s old it answers; otherwise
    null ("could not read", which every reader skips). The poll starts a round when the reading nears
-   its TTL (margin: twice the last round, 4 to 10 s), about one per 16 s, while anything asked sweepRoster() in
-   the last 90 s (the sweeps and the usage poll's plan alike; both also count toward the refusal line). The outside-agents read before each timed usage poll awaits a round. The start-up plan
+   its TTL (margin: twice the last round, 4 to 10 s), about one per 16 s, while a LAZY reader (sweepRoster()) asked in
+   the last 90 s; readers that await (sweepRosterWait) never keep it running. Both kinds count toward the refusal line. The outside-agents read before each timed usage poll awaits a round. The start-up plan
    keeps its own fresh walk. The idle-retire view awaits a round (`sweepRosterWait`).
 2. The usage poll's plan walks agents from that shared reading (`readRoster`); no reading makes the
    walk incomplete, so the account is asked. A reading under 20 s old can miss an agent started since,
@@ -31,7 +31,9 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
 ## Review 3 changes
 - Cost: the four minute sweeps AWAIT the reading (sweepRosterWait), so steady state is about one round per stale ask,
   shared, as before; the poll runs only while a lazy reader (permgrow, Antigravity quota, Assigner, the usage plan) asks.
-  A failed round is followed by the next no sooner than 10 s later.
+  A failed round is followed by the next no sooner than 10 s later, from the poll or a lazy reader (review 4).
+- Review 4: awaiting readers record refusals and recoveries too; the slow-tmux proof sleeps 2 s per call against a
+  1 s bound.
 - The triggered empty-account usage read walks with the auto-balance tick's own fresh walk.
 - Known gap, deferred: a report arriving while a report gather runs waits for that one and its own (each bounded:
   list-panes 5 s kill, captures 2.5 s). agy's report bridge times out at 1.5 s, but it is fire-and-forget (marker
