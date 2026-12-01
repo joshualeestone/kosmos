@@ -641,10 +641,9 @@ async function takeAway(io) {
     if (!res) return '';
     let t = '';
     try { t = String(await res.text()); } catch { return ''; }   // read on every answer, so the response is finished
-    // kosmos#9601: an answer below 500 (what it had to say, or a refusal) would be the same if asked again, so the caller
-    // does not ask again; a 5xx or no answer at all leaves answered.ok unset.
-    if (res.status < 500 && o.answered && typeof o.answered === 'object') o.answered.ok = true;
     if (res.status !== 200) return '';
+    // kosmos#9601: only a 200 is an answer; any other status, like no answer at all, leaves answered.ok unset.
+    if (o.answered && typeof o.answered === 'object') o.answered.ok = true;
     if (o.waitOnly === true && t.replace(/\n$/, '') === '{"pending":true}') return 'pending';   // kosmos#9049: ask once more
     if (!t.startsWith('{"hookSpecificOutput":')) return '';
     return t;

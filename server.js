@@ -2243,9 +2243,6 @@ const os = require('node:os');
    INBOX_DROP is C0 and C1 controls (tab kept) plus the bidirectional marks and overrides that can reorder a row. */
 const INBOX_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
 const INBOX_DROP = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-/* #7155: `kosmos inbox --since <time>`. A date WITH a clock time, as ISO (Z or an offset) or "YYYY-MM-DD HH:MM" (read
-   as this computer's local time, which is the board's). A bare date is refused: Date.parse reads it as UTC midnight,
-   which is not what someone in Central time means by "since the 25th". */
 /* kosmos#9601: a bare clock time ("08:00", "8:00", "08:00:30") takes today's date on this computer's clock (Date's
    setHours, so a clock-change day reads as setHours does). inboxClockToday returns that time in ms, or null when `raw` is not a bare
    clock time (NaN when it is one out of range), so the route can refuse one still ahead instead of reading it as
@@ -2260,6 +2257,10 @@ function inboxClockToday(raw, nowMs) {
   d.setHours(h, mi, se, 0);
   return d.getTime();
 }
+/* #7155: `kosmos inbox --since <time>`. A date WITH a clock time, as ISO (Z or an offset) or "YYYY-MM-DD HH:MM" (read
+   as this computer's local time, which is the board's), or (kosmos#9601) a bare clock time, read by inboxClockToday
+   above. A bare date is refused: Date.parse reads it as UTC midnight, which is not what someone in Central time means
+   by "since the 25th". */
 function inboxSince(raw, nowMs) {
   const s = String(raw == null ? '' : raw).trim();
   const clock = inboxClockToday(s, nowMs);

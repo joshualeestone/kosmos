@@ -109,13 +109,14 @@ test('#9601: a prompt whose own report the board did not take keeps the mark for
   assert.equal(up.printed.length, 1);
 });
 
-test('#9601: a refusal (403) at the startup is an answer, not a miss; a 503 is a miss', async () => {
-  const a = agent();
-  await a.run('SessionStart', [{ status: 403, body: '' }]);
-  assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0, 'a 403 is asked again for nothing');
-  const b = agent();
-  await b.run('SessionStart', [{ status: 503, body: '' }]);
-  assert.equal((await b.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, 'a 503 is retried');
+/* Only a 200 is an answer: a refusal on a board just up after a reboot can be a race (the roster row not yet there), and
+   one more ask, once, costs less than the person's messages going unsaid. */
+test('#9601: any answer but a 200 at the startup (a 403, a 503) is retried at the next prompt', async () => {
+  for (const status of [403, 503]) {
+    const a = agent();
+    await a.run('SessionStart', [{ status, body: '' }]);
+    assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, status + ' was not retried');
+  }
 });
 
 test('#9601: a session that ends, or a /clear, drops its miss; a turn end does not', async () => {
