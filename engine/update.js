@@ -435,9 +435,10 @@ function manualOffer() {
     /* kosmos#9560: an install this board does not run gets neither the button (its press is refused) nor the Linux
        command (it would update that install): the version and the reason, with no action, so the card does not read
        "Up to date" with a newer build out. */
-    if (!installIsThisBoards()) {
+    const owner = installOwner();   // read once, so the sentence matches the answer
+    if (owner !== 'this') {
       const out = available();
-      return out ? { version: out.version, held: selfInstallRefusal() } : null;
+      return out ? { version: out.version, held: ownerRefusal(owner) } : null;
     }
     if (updatePlatform() !== 'linux') return null;
     const newer = available();
@@ -902,7 +903,7 @@ let ownerCheckForTests = false;
 let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
-const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone. Starting Kosmos from this install records that, and that board can then update it.';
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so it cannot confirm that this board is the one, and it leaves the install alone.';
 /* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
 function installOwner(platform = updatePlatform()) {
   if (platform === 'win32') return 'this';
@@ -913,6 +914,7 @@ function installOwner(platform = updatePlatform()) {
   if (pid === null) return 'unknown';
   return pid === String(process.pid) ? 'this' : 'other';
 }
+function ownerRefusal(owner) { return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE; }
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
 
 /**
@@ -951,8 +953,7 @@ function installIsThisBoards(platform = updatePlatform()) { return installOwner(
  */
 function selfInstallRefusal(platform = updatePlatform()) {
   const owner = installOwner(platform);   // kosmos#9560
-  if (owner === 'other') return OTHER_BOARD_NO_UPDATE;
-  if (owner === 'unknown') return UNKNOWN_BOARD_NO_UPDATE;
+  if (owner !== 'this') return ownerRefusal(owner);
   // kosmos#8786: read fresh, because this is the press (the route and beginInstall), not the card's poll.
   if (canPressUpdate(platform, { fresh: true })) {
     if (platform === 'linux' && externalInstallUnderWay()) return EXTERNAL_INSTALL_SENTENCE;
