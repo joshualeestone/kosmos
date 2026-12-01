@@ -15,11 +15,12 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
 1. `sweepRoster()` (the sweeps' 20 s reading) is filled by an async round (`safeRosterUnheld`, built
    on `status.snapshotUnheld`), one at a time, never waited on. Under 20 s old it answers; otherwise
    null ("could not read", which every reader skips). The poll starts a round when the reading nears
-   its TTL (margin: twice the last round, 4 to 10 s), about one per 16 s, while a sweep asked in the
-   last 90 s. The outside-agents read before each timed usage poll awaits a round. The start-up plan
+   its TTL (margin: twice the last round, 4 to 10 s), about one per 16 s, while anything asked sweepRoster() in
+   the last 90 s (the sweeps and the usage poll's plan alike; both also count toward the refusal line). The outside-agents read before each timed usage poll awaits a round. The start-up plan
    keeps its own fresh walk. The idle-retire view awaits a round (`sweepRosterWait`).
 2. The usage poll's plan walks agents from that shared reading (`readRoster`); no reading makes the
-   walk incomplete, so the account is asked. The auto-balance mover keeps its own fresh walk.
+   walk incomplete, so the account is asked. A reading under 20 s old can miss an agent started since,
+   so that account may go unasked for one poll. The auto-balance mover keeps its own fresh walk.
 3. POST /api/report reads from a non-blocking gather that starts after it arrived (`snapshotUnheld({ after: true })`):
    one such gather at a time, shared by every report arriving before it starts, so reports keep their order
    and a burst costs at most two gathers.

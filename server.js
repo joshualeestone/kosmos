@@ -3733,8 +3733,10 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
   /* The agents Kosmos could move: only these make an account need targets, since nothing moves the others. */
   const hasMovable = (a) => {
     /* kosmos#9486: which accounts to ASK is decided from the sweeps' shared reading, never a blocking capture (the
-       09:50 stall of 12-01 was this walk). No reading: incomplete, so the account is asked, the safe way. A walk handed
-       in (the sweep's own, which moves agents) is its own fresh read, unchanged. */
+       09:50 stall of 12-01 was this walk). No reading: incomplete, so the account is asked, the safe way. A reading up to
+       its 20 s TTL old reads as complete even if an agent started since: that agent's account may go unasked for one poll,
+       and the next poll has it (Mona Lisa's review). A walk handed in (the sweep's own, which moves agents) is its own
+       fresh read, unchanged. */
     if (!walk) walk = autobalanceSweepDeps({ readRoster: () => sweepRoster() });
     const on = walk.agentsOn(a.dir, a.isDefault === true);
     if (!on || on.complete !== true) throw new Error('incomplete');
