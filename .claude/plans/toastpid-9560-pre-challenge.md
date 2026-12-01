@@ -23,3 +23,6 @@ converged: true
 - Clean: the pid (mutated to process.pid it is red), the folder and symlinks, the race, the coverage, other checks.
 
 **Departure from the skill:** the fix was not reviewed again; the reviewer had proposed and measured it.
+
+**Not verified by the reviewer:** that board.pid names the board on two Macs (I measured it), and the red on main (I reproduced it).
+**After the fix:** the check green twice; the 132 tests about the browser checks, 0 failed.
