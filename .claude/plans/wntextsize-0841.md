@@ -22,3 +22,5 @@ person noticed.
 **Checked:** `whats-new-pool.js build 0.8.41 --offline --out=<scratch>` chooses both; the seven What's New test files
 pass (74 of 74, and test-whats-new-early-7349.sh); control: the same build refuses the Text Size line with "on this Mac"
 in it. The real build for 0.8.41 waits until 0.8.40 is on prod (Baron), so the pool records it as shown.
+
+**Added 2026-12-01 07:3x (Baron m7979):** "Zoomed PDF pages stay sharp": In a file preview, a PDF page you zoom into is drawn again at a higher size, so its words stay sharp. Tagged platforms ["mac"] (Mac only, per Baron), since 0.8.41 (#9546 merged after 0.8.40), rank 10.5, icon spark. Rebuilt: 3 highlights (mac 3, windows 2); the build also recorded Windows prod 0.8.40 (lastProdWin).

@@ -3326,7 +3326,18 @@
       "rank": 10.4,
       "since": "0.8.40",
       "status": "pending"
+    },
+    {
+      "title": "Zoomed PDF pages stay sharp",
+      "line": "In a file preview, a PDF page you zoom into is drawn again at a higher size, so its words stay sharp.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 10.5,
+      "since": "0.8.41",
+      "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.39"
+  "lastProdWin": "0.8.40"
 }
