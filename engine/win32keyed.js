@@ -136,19 +136,109 @@ function jsonObjects(text) {
   return out;
 }
 
+/* 🔑 #5948: A SIGN-IN FAILURE OR A USAGE LIMIT IS NOT ANY OTHER FAILURE. A turn that failed on either is
+   kept and retried (win32codexsup), every other failed turn is not, so these must match those two and
+   nothing else. They are told apart because the board says different things (signed out, out of usage).
+   MEASURED on this box, 2026-10-12, in throwaway homes with no account touched:
+     grok 1.0.41, no key and no sign-in: exit 1, stdout ONE line
+       {"type":"error","message":"Not signed in. To authenticate without a browser, run:\n  grok login --device-code\n\n..."}
+     gemini 0.61.0, no key: exit 41, on stderr { session_id, error: { type, code: 41, message: "Please set an Auth method in
+       your <home>\.gemini\settings.json or specify one of the following environment variables before running: GEMINI_API_KEY, ..." } }
+     gemini 0.61.0, a key Google refuses: on stderr { error: { code: 400, message: <Google's JSON as a string, carrying
+       "API key not valid. Please pass a valid API key." and reason API_KEY_INVALID> } }
+   NOT MEASURED, read from gemini's own sources: "Manual authorization is required" (the NO_BROWSER exit, a Google login
+   with no key) and a 401 UNAUTHENTICATED.
+   USAGE LIMITS, checked FIRST so a limit is never read as signed out (the account is fine, it is out of usage):
+     gemini: Google's 429 (the error's own code, or RESOURCE_EXHAUSTED in Google's nested JSON) and gemini's
+       daily-quota wording. Reported on Josh's Windows box (#5948, 2026-10-12, 0.7.38): "You have exhausted your daily
+       quota on this model", 429, for hours. Not induced here: it needs a real account at its limit.
+     grok: NOT MEASURED. xAI's shape for an exhausted team or credits is unknown, so only plain limit words count.
+   Only the CLI's own error is read (its error object, or the last lines of its stderr), never the agent's answer, so an agent that writes "not signed in" or "quota" in
+   a reply cannot trip this. */
+const GROK_SIGNED_OUT = /not signed in/i;
+const GEMINI_SIGNED_OUT = /API_KEY_INVALID|API key not valid|API key expired|Please set an Auth method|Manual authorization is required/i;
+/* Google's gRPC status token, matched as written (upper case): a tool's own "unauthenticated" error passed
+   through as the turn's error is not this account signed out. */
+const GEMINI_UNAUTHENTICATED = /\bUNAUTHENTICATED\b/;
+const GEMINI_QUOTA = /RESOURCE_EXHAUSTED|exhausted your (daily )?quota|exceeded your current quota|Quota exceeded for (quota )?metric|"code":\s*429\b/i;
+/* Narrow on purpose: a quota hold lasts until a turn gets through, so a stray "quota" in some other error (a disk
+   quota, say) must not hold the agent. Each arm is a limit phrase, not a bare word. */
+const GROK_QUOTA = /\b429\b[^\n]{0,40}(too many requests|rate)|rate.?limit(ed| exceeded| reached)|(exceeded|exhausted|reached) (your |the )?(usage |team |monthly |daily )?(quota|credits|spending limit)|out of credits|insufficient credits/i;
+/* gemini's own notice that it is retrying after a passing 429; it is not the turn's error. */
+const GEMINI_RETRY_NOTICE = /retrying/i;
+
+/* The vendor's own sentence, readable: gemini nests Google's JSON inside its message as a string, so dig to the
+   innermost message; whitespace runs collapse to one space. Capped: it is evidence on a card, not a log. */
+function heldSentence(message) {
+  let m = String(message == null ? '' : message);
+  for (let i = 0; i < 4; i++) {
+    const t = m.trim();
+    if (t[0] !== '{') break;
+    let v;
+    try { v = JSON.parse(t); } catch { break; }
+    const inner = v && v.error && typeof v.error === 'object' ? v.error.message : (v && v.message);
+    if (typeof inner !== 'string' || !inner) break;
+    m = inner;
+  }
+  /* gemini's no-key sentence names the settings file by its full path, the person's user folder with it: the card
+     only needs to say which file. */
+  m = m.replace(/in your [^\n]*?[\\/]\.gemini[\\/]settings\.json/i, 'in your Gemini settings.json');
+  /* The sentence goes onto a card: should a vendor ever echo a key in it, it does not travel. */
+  m = m.replace(/AIza[0-9A-Za-z_-]{20,}|xai-[0-9A-Za-z_-]{20,}|\b(key|api_key|token)=[^\s&"']+/gi, '[redacted]');
+  return m.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
+/* A gemini usage limit said only as plain text on stderr, with no JSON error object (gemini prints a quota
+   error that way when it gives up after its own retries). Only the CLI's stderr is read, and only for a turn
+   that already failed. Returns { quota, because } or {}. */
+function plainQuota(runner, stderr) {
+  if (runner !== 'gemini') return {};
+  /* The turn's own last words only: gemini prints retry notices for a passing 429 earlier on stderr, and a turn that
+     then failed for another reason is not out of usage. */
+  const tail = String(stderr == null ? '' : stderr).split(/\r?\n/)
+    .filter((l) => l.trim() && !/^\s+at /.test(l) && !GEMINI_RETRY_NOTICE.test(l)).slice(-3);
+  const line = tail.find((l) => GEMINI_QUOTA.test(l));
+  return line ? { quota: true, because: heldSentence(line) } : {};
+}
+
+/* Which held outcome a CLI error is, or null: 'quota' (checked first), then 'signedOut'. */
+function heldKindOf(runner, message, code) {
+  const m = String(message == null ? '' : message);
+  if (runner === 'gemini') {
+    /* Any 429 gemini's own retries could not get past holds the agent, a passing per-minute limit
+       included: a 10-minute hold beats dropping the batch (a decision, see the #5948 plan). */
+    if (Number(code) === 429 || GEMINI_QUOTA.test(m)) return 'quota';
+    if (GEMINI_SIGNED_OUT.test(m) || GEMINI_UNAUTHENTICATED.test(m)) return 'signedOut';
+  } else if (runner === 'grok') {
+    if (GROK_QUOTA.test(m)) return 'quota';
+    if (GROK_SIGNED_OUT.test(m)) return 'signedOut';
+  }
+  return null;
+}
+
 /**
  * Read a turn's stdout. Pure.
- * @returns {{ response: string, sessionId: string|null, error: string|null }}
+ * @returns {{ response: string, sessionId: string|null, error: string|null, signedOut?: true, quota?: true, because?: string }}
+ *   #5948: `signedOut` when the CLI's own error says this account is not signed in (or has no usable key),
+ *   `quota` when it says the account is out of usage; never both. `because` is that error in the vendor's words.
  */
 function parseTurn(runner, stdout) {
   let response = '';
   let sessionId = null;
   let error = null;
+  let held = null;
+  let because = null;
   for (const ev of jsonObjects(stdout)) {
     if (runner === 'gemini') {
       if (typeof ev.session_id === 'string' && ev.session_id) sessionId = ev.session_id;
       if (typeof ev.response === 'string') response = ev.response;
-      if (ev.error) error = typeof ev.error.message === 'string' ? ev.error.message : 'the Gemini turn reported an error';
+      if (ev.error) {
+        error = typeof ev.error.message === 'string' ? ev.error.message : 'the Gemini turn reported an error';
+        /* The held reason always describes the LAST error, the one the turn reports. */
+        const kind = typeof ev.error.message === 'string' ? heldKindOf('gemini', ev.error.message, ev.error.code) : null;
+        held = kind;
+        because = kind ? heldSentence(ev.error.message) : null;
+      }
     } else if (runner === 'grok') {
       /* MEASURED with a real key (grok 1.0.41, Windows, 2026-09-25): a turn prints ONE
          pretty-printed object `{ text, stopReason, sessionId, usage, ... }`. The claude-shaped
@@ -159,12 +249,23 @@ function parseTurn(runner, stdout) {
       if (typeof ev.session_id === 'string' && ev.session_id) sessionId = ev.session_id;
       if (ev.type === 'result') {
         if (typeof ev.result === 'string') response = ev.result;
-        if (ev.is_error === true) error = typeof ev.result === 'string' && ev.result ? ev.result : 'the Grok turn reported an error';
+        if (ev.is_error === true) {
+          error = typeof ev.result === 'string' && ev.result ? ev.result : 'the Grok turn reported an error';
+          const kind = typeof ev.result === 'string' ? heldKindOf('grok', ev.result) : null;
+          held = kind;
+          because = kind ? heldSentence(ev.result) : null;
+        }
       }
-      if (ev.type === 'error') error = typeof ev.message === 'string' ? ev.message : 'the Grok turn reported an error';
+      if (ev.type === 'error') {
+        error = typeof ev.message === 'string' ? ev.message : 'the Grok turn reported an error';
+        const kind = typeof ev.message === 'string' ? heldKindOf('grok', ev.message) : null;
+        held = kind;
+        because = kind ? heldSentence(ev.message) : null;
+      }
     }
   }
-  return { response: response.trim(), sessionId, error };
+  const out = { response: response.trim(), sessionId, error };
+  return held ? Object.assign(out, { [held]: true, because }) : out;
 }
 
 /* A resume the CLI says it cannot find. The id is dropped so the next turn starts a new
@@ -195,7 +296,10 @@ function spawner() { return spawnFn || spawn; }
  * @param {string}  [opts.name]       the agent, for its project folders (gemini, #5812)
  * @param {string[]} [opts.includeDirs] seam: those folders, instead of reading projects.json
  * @returns {Promise<{ ok: boolean, response?: string, sessionId: string|null,
- *                     resetSession?: boolean, error?: string }>}
+ *                     resetSession?: boolean, error?: string, signedOut?: true, quota?: true, because?: string }>}
+ *   `signedOut` / `quota` (#5948): this turn failed because the account is not signed in, or is out of
+ *   usage (see parseTurn); the supervisor keeps the batch rather than dropping it. `because` is the
+ *   vendor's own sentence.
  *   `sessionId` is the conversation the NEXT turn should resume, or null to start fresh.
  */
 function runKeyedTurn(opts) {
@@ -263,6 +367,9 @@ function runKeyedTurn(opts) {
         resetSession: !resuming || lost,
         response: parsed.response,
         error: `exit ${code}${why ? '; ' + String(why).slice(0, 300) : ''}`,
+        ...(parsed.signedOut ? { signedOut: true, because: parsed.because } : {}),
+        ...(parsed.quota ? { quota: true, because: parsed.because } : {}),
+        ...(!parsed.signedOut && !parsed.quota ? plainQuota(runner, err) : {}),
       });
     });
   });
@@ -437,4 +544,5 @@ module.exports = {
   CANON_READS,
   KEYED_RUNNERS, DEFAULT_MODEL, KEY_VAR, GROK_COMPAT_OFF, isKeyedRunner,
   turnArgs, parseTurn, runKeyedTurn, turnEnv, setSpawn, defaultGrokBridge,
+  GROK_SIGNED_OUT, GEMINI_SIGNED_OUT, GROK_QUOTA, GEMINI_QUOTA, heldSentence, heldKindOf,
 };
