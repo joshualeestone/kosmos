@@ -943,13 +943,13 @@ struct ChatView: View {
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
                 .onChange(of: diagTick) { _ in
-                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count) } }
+                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count, newest: items.suffix(3).map(\.id)) } }
                 }
                 // Review 1: a row wider than the list, measured in one pass (diagContentWidth carries the list's width beside it)
                 // and still so 0.3 s later, so a rotation or resize between two readers cannot fire it.
                 .onChange(of: diagWide) { wide in
                     guard wide else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, recover: false) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, newest: items.suffix(3).map(\.id), recover: false) } }
                 }
                 // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
                 .modifier(BlankListRing(isBlank: {
@@ -1370,7 +1370,7 @@ struct ChatView: View {
 
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
-    private func diagCheck(_ proxy: ScrollViewProxy, count: Int) {
+    private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String] = []) {
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
         // row leaves too, and that is not a fault.
         // Review 3 and 4: a list whose end never showed never moved the end marker, so that arm needs the messages to have arrived
@@ -1398,11 +1398,11 @@ struct ChatView: View {
                 guard epoch == chatAt, listEpoch == listAt, visible, onScreen.isEmpty, !endSeen,
                       scenePhase == .active, !searchMode, !(rebuilds.last.map { Date().timeIntervalSince($0) < Board.rebuildGrace } ?? false) else { return }
                 if personScrolling || scrollBox.underFinger { diagLookAgain(); return }   // nothing else looks again once a scroll ends
-                diagCapture(proxy, why: "no message on screen", count: count)
+                diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
             }
             return
         }
-        diagCapture(proxy, why: "no message on screen", count: count)
+        diagCapture(proxy, why: "no message on screen", count: count, newest: newest)
     }
 
     private func diagLookAgain() {
@@ -1422,7 +1422,7 @@ struct ChatView: View {
     // Once per open chat: the numbers at that moment and the last events, then one try at putting the newest message back,
     // and where the scroll was after it. Later empty lists in the same chat are put right without a report (see below).
     // Nothing leaves the phone unless the person shares it.
-    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, recover: Bool = true) {
+    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, newest: [String] = [], recover: Bool = true) {
         guard visible, scenePhase == .active else { return }
         // kosmos#7420 (build 22, 10-30): reported once per chat. A later empty list (or the same one at the 1.5 s check) is
         // put right only as Board.emptyRecovery says: past the content's end, or (build 24) rebuilt when within the content
@@ -1457,6 +1457,9 @@ struct ChatView: View {
                      "messages \(count), on screen \(onScreen.count), end showing \(endVisible), top showing \(topVisible), at newest \(atBottom)",
                      "anchor \(anchor), id anchor \(Self.idAnchor), searching \(searchMode), keyboard focus \(composerFocused)",
                      scrollBox.reading()?.line ?? "scroll: no scroll view found",
+                     // kosmos#7420 (12-01): build 76 missed the end by 2407 pt, and by 2244 pt after a rebuild whose estimate was six times
+                     // smaller, so the miss looks like the newest rows' own heights. Their last measured heights say so, or that they never drew.
+                     Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off),
                      "recent events:"] + Self.diagRing
         guard recover else { diagRebuilt = false; diagReport = lines.joined(separator: "\n"); announceDiag(); return }   // review 1: a width finding moves nobody
         Self.trace("diag: \(why), trying the newest message")
@@ -1476,7 +1479,8 @@ struct ChatView: View {
                 return
             }
             // kosmos#7420 (10-29): onScreen counts rows SwiftUI said appeared, not rows drawn; the scroll's place is measured.
-            lines.append("after one try\(rebuilt ? " (list rebuilt)" : ""): " + (scrollBox.reading()?.line ?? "scroll: no scroll view found") + "; rows said to appear \(onScreen.count); " + Board.rowsAgainstScreen(rowTops.y.values.map(\.content), showing: scrollBox.showing(), ends: rowTops.y.values.map(\.end)))
+            lines.append("after one try\(rebuilt ? " (list rebuilt)" : ""): " + (scrollBox.reading()?.line ?? "scroll: no scroll view found") + "; rows said to appear \(onScreen.count); " + Board.rowsAgainstScreen(rowTops.y.values.map(\.content), showing: scrollBox.showing(), ends: rowTops.y.values.map(\.end))
+                         + "; " + Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off))
             diagRebuilt = rebuilt
             diagReport = lines.joined(separator: "\n")
             announceDiag()
@@ -4097,6 +4101,7 @@ final class RowTops {
     var y: [String: RowReading] = [:]
     var last: [String: Double] = [:]   // each row's last place in the content, kept after it stops being drawn (one per row
                                        // drawn in this chat; a fresh chat clears it)
+    var height: [String: Double] = [:]   // kosmos#7420: each row's last measured height, kept as `last` is, for a capture
     var watch: (id: String, seen: (RowReading?) -> Void)?
     #if DEBUG
     var isChat = false   // kosmos#7420: set by ChatView, so the Debug height lines and walk skip a room's list
@@ -4105,11 +4110,11 @@ final class RowTops {
     func set(_ id: String, _ r: RowReading?) {
         if KeyboardHold.Probe.off { return }   // the hold is off (below iOS 26, or the Debug control): nothing reads these
         y[id] = r
-        if let r { last[id] = r.content }
+        if let r { last[id] = r.content; height[id] = r.end - r.content }
         if let w = watch, w.id == id { w.seen(r) }
     }
     func tops() -> [String: Double] { y.mapValues(\.top) }
-    func reset() { y = [:]; last = [:]; watch = nil }   // a fresh chat
+    func reset() { y = [:]; last = [:]; height = [:]; watch = nil }   // a fresh chat
 }
 
 struct ContentSpace: ViewModifier {
