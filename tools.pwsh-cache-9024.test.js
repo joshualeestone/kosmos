@@ -112,7 +112,7 @@ test('#9494: pwsh is skipped on the old mini\'s own runners only, with the reaso
     assert.ok(said.includes(r) && said.includes('#9494'), said);
     assert.equal(pwshTooSlowHere('win32', r), null, 'Windows is where these cases must run');
   }
-  for (const r of ['', undefined, 'GitHub Actions 1000053674', 'kosmos-ci-mortals-1', 'kosmos-ci-agent1s-', 'xkosmos-ci-agent1s-2', 'kosmos-ci-agent1s-2x']) {
+  for (const r of ['', null, 'GitHub Actions 1000053674', 'kosmos-ci-mortals-1', 'kosmos-ci-agent1s-', 'xkosmos-ci-agent1s-2', 'kosmos-ci-agent1s-2x']) {
     assert.equal(pwshTooSlowHere('darwin', r), null, 'a runner that is not the mini was skipped: ' + r);
   }
 });
