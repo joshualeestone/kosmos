@@ -18,8 +18,15 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
 - Normalising the text (NFC) first: it changes the cell text the person wrote, and the board does not do it.
 
 ## Measured
-- Three shared cases (a pipe, a dash and a backtick followed by U+0301), checked against the board's pjRich, pjBody and
-  pjProse: 4/4.
+- Shared cases with U+0301 after a delimiter: a pipe inside a row, a header's only pipe, a body row's only pipe, a space
+  at a cell's edge, a dash, a backtick. web.mdtable-cases-9619.test.js runs each against pjRich and pjBody (and pjProse,
+  fence cases aside): its 4 tests pass. The dash case and the guards in tableAligns and the no-pipe fast path cannot
+  change a result (a separator whose pipe carries a mark fails the dash rule anyway): kept for consistency, not counted
+  as fixes.
 - Room logic suite on the new parser 1095/1095. CONTROL: the same suite against #9643's parser (run-room.sh given that
   worktree's sources) fails exactly 5 checks, all in the new cases; the dash case passes on both (the old code rejected
   it too), kept as a parity pin.
+- Round 1 (sonnet): my header comment named the wrong mark and lost its wrap: reworded. Two cases now also check their
+  text stays text. Round 2 (opus): the header-pipe and body-row-pipe tests and the space-before-mark trim had no case:
+  three cases added, each checked on the board first. Room 1104/1104; against #9643's parser 11 checks fail, all in
+  the new cases (the trim case passes on both: a parity pin).
