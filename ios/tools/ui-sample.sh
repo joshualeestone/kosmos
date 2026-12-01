@@ -142,6 +142,9 @@ classes="$classes FailureScreensUITests:3"
 # kosmos#9639 item 3: TableBubbleUITests, a Markdown table in a chat bubble (KOSMOS_SAMPLE_TABLE): a narrow table keeps its
 #   bubble narrow, and a sideways drag scrolls a wide one and opens no actions sheet, each with a control (2 checks; both arms).
 classes="$classes TableBubbleUITests:2"
+# kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
+#   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
+classes="$classes ChatDiagSendUITests:2"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
