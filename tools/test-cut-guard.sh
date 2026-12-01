@@ -1597,9 +1597,6 @@ rm -rf "$MB/beside-runs.log.lock"; KOSMOS_RUN_MARKER_DIR="$MB" kosmos_note_besid
   || fail "#9362 a pending-tmp line past 60 s was not folded (log: $(grep -c . "$MB/beside-runs.log"); files: $(ls "$MB" | tr '\n' ' '))"
 rm -f "$MB"/beside-runs.log.pending* 2>/dev/null; rm -rf "$MB/beside-runs.log.lock"
 rm -rf "$MB/beside-runs.log.lock.break"
-# Review 6 (besidefix): a lock just taken names a LIVE holder, the one the release checks, and does not read as stale.
-# Taking the pid inside $( ) named the substitution's own subshell, gone at once, so the next writer broke a held lock
-# (measured: 299 of 300). Run in a ( ) subshell, as the writers are, where $$ is not the holder either.
 # kosmos#9362: Ubuntu 26.04's mkdir (uutils coreutils 0.10.0) answers success to a loser of the race. A stand-in that
 # answers success for a dir that is already there (the same answer, every time) must not give out a held lock.
 rm -rf "$MB/uu.lock" "$MB/uubin"; mkdir "$MB/uubin" "$MB/uu.lock"; : > "$MB/uu.lock/own"; echo $$ > "$MB/uu.lock/pid"
@@ -1613,10 +1610,13 @@ for _p in $uwp; do wait "$_p" || true; done
 [ "$(ls "$MB/uu.won" | wc -l | tr -d ' ')" = 1 ] && pass "#9362 of eight that mkdir told they made the lock, one holds it" || fail "#9362 $(ls "$MB/uu.won" | wc -l | tr -d ' ') of eight hold one lock"
 rm -rf "$MB/uu.lock"; uf9362="$( ( PATH="$MB/uubin:$PATH"; _kosmos_beside_lock "$MB/uu.lock" && printf took; [ -e "$MB/uu.lock/own" ] && printf +own; _kosmos_beside_unlock "$MB/uu.lock"; [ -e "$MB/uu.lock" ] || printf +gone ) 2>/dev/null )"
 [ "$uf9362" = took+own+gone ] && pass "#9362 CONTROL: under the same mkdir a free lock is taken, claimed and released whole" || fail "#9362 a free lock was not taken and released ($uf9362)"
-rm -rf "$MB/uu.lock"; mkdir "$MB/uu.lock"; : > "$MB/uu.lock/own"; echo 999999 > "$MB/uu.lock/pid"
+rm -rf "$MB/uu.lock"; mkdir "$MB/uu.lock"; : > "$MB/uu.lock/own"; echo "$DEAD" > "$MB/uu.lock/pid"
 ub9362="$( ( KOSMOS_BESIDE_LOCK_TRIES=3 _kosmos_beside_lock "$MB/uu.lock" && printf took ) 2>/dev/null )"
 [ "$ub9362" = took ] && pass "#9362 a claimed lock whose holder is gone is broken, claim and all" || fail "#9362 a claimed lock of a dead holder was not broken ($ub9362; left: $(ls "$MB/uu.lock" | tr '\n' ' '))"
 rm -rf "$MB/uu.lock" "$MB/uubin" "$MB/uu.won"
+# Review 6 (besidefix): a lock just taken names a LIVE holder, the one the release checks, and does not read as stale.
+# Taking the pid inside $( ) named the substitution's own subshell, gone at once, so the next writer broke a held lock
+# (measured: 299 of 300). Run in a ( ) subshell, as the writers are, where $$ is not the holder either.
 rm -rf "$MB/own.lock"; own9139="$( ( _kosmos_beside_lock "$MB/own.lock" || exit 1; h="$(cat "$MB/own.lock/pid")"
   kill -0 "$h" 2>/dev/null && [ "$h" = "$_KOSMOS_BESIDE_OWN" ] && [ "$h" != "$$" ] && ! _kosmos_beside_stale "$MB/own.lock" && echo live ) 2>/dev/null )"
 rm -rf "$MB/own.lock"

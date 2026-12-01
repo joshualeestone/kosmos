@@ -1,0 +1,16 @@
+# NEVER MERGE: kosmos#9362 control: the branch's test file against main's lib, and its own lib, on 26.04.
+name: besidectl-9362
+on: { push: { branches: ["besidectl-9362-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy: { fail-fast: false, matrix: { lib: [main, branch] } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          git show origin/${{ matrix.lib == 'main' && 'main' || 'besidelock-9362' }}:tools/lib/cut-guard.sh > tools/lib/cut-guard.sh
+          rc=0; timeout 1200 bash tools/test-cut-guard.sh > /tmp/o.log 2>&1 || rc=$?
+          echo "TEST ${{ matrix.lib }} rc=$rc"; grep -E '9362' /tmp/o.log | sed 's/^/TEST /' || true; grep -E '^FAIL' /tmp/o.log | sed 's/^/TESTF /' || true
