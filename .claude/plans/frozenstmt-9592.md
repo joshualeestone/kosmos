@@ -102,3 +102,9 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - Marked rounds 1 to 4 as superseded by round 5's design.
 - Noted: four arms (regex quote, apostrophe in a block comment, ANSI string, bracket in a comment) also pass on main, which reads those single-line declarations as one statement. They guard the new scanner against a future widening, and their mutants are red.
 - Round 8's reviewer could not build valid JavaScript where `firstLineEnd` answers and the statement does not end there.
+
+## After #9564 merged (08:3x CST 12-01)
+- Rebased onto main c5c945a72e (clean). Removed both FOLDER_MEMO entries from `KNOWN`, which is empty again.
+- `node tools/check-frozen-roots.js engine`: rc 0, with no KNOWN line printed.
+- CONTROL: with this branch's new rule turned off and `KNOWN` still empty, the same command flags `engine/win32job.js:1048 FOLDER_MEMO` and exits 1. So the removal is enforced by the fix, not by luck.
+- Against main's current checker over 1574 engine/ files plus server.js: nothing is flagged only on this branch. 17 are flagged only on main: FOLDER_MEMO, plus the 16 test-file trailing-comment false positives.
