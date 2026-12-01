@@ -28,6 +28,9 @@ before the crash was not mentioned in the next session; the agent found it in `k
    end and a compaction do not.
 
 ## Not changed
+- A startup whose own `started` report failed (the board not yet listening at all) is not marked: the agent is told
+  "reporting is OFF" as before, and the greeting is not asked again. A later as=hook there would read the window of
+  the previous session's `started` (this one never recorded one), which would be wrong rather than late. Left open.
 - The resume path (as=waithook, the SessionStart resume block): Ice Cream Kitty's #9602, split agreed on both cards.
 - awaydigest.openWorkText, contextText and server.js unansweredOf: unchanged in name, signature and wording.
 - The Mac startup's own 1 s cap (install/kosmos `away --hook`, `-m 1`): the Mac asks before `started`, and its next
