@@ -7,6 +7,11 @@
       "line": "The box about a long job no longer covers what you are reading: Settings, Computer says it in one quiet line."
     },
     {
+      "icon": "list",
+      "title": "A narrow window keeps the conversation",
+      "line": "In a narrow window, an agent's panel becomes a thin rail of icons beside the conversation, with a chevron to open it."
+    },
+    {
       "icon": "spark",
       "title": "Click to zoom a file preview",
       "line": "Click a picture, or a PDF page where Kosmos draws one, in a file preview to zoom in, then drag to look around."
