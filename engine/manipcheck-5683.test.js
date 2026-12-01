@@ -337,7 +337,10 @@ async function enrolled(t, tag, opts) {
   await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
   /* kosmos#9574: a test on the fake clock (ticks with `now` in the past instead of sleeping) needs the enrollment in
      the past too, or an event it places before a later boundary would also fall before the enrollment and be left out
-     for that reason instead. enroll stamps enrolledAt with the real clock, so the stored record is moved back here. */
+     for that reason instead. enroll stamps enrolledAt with the real clock, so the stored record is moved back here.
+     ⚠️ Only for a transcript EMPTY at the backdated turn-on tick: one created before that tick is born after the moved
+     turn-on, so it is read from 0 where on main it would start at its end (plan, review 3). Write a file's lines after
+     the first tick, or keep that test on real time. */
   if (opts && Number.isFinite(opts.backMs)) {
     const file = path.join(root, oe.ENROLLMENT_FILE);
     const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
