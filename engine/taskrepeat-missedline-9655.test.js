@@ -107,16 +107,16 @@ const dn = (a, b) => ({ from: a, to: b });
 test('#9655 slice B: Kosmos not running at the due time: said, and only for the runs it covers', () => {
   const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12))]),
-    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them while Kosmos was not running.');
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them due while Kosmos was not running.');
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 28, 12), NOW)]),
-    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, all while Kosmos was not running.');
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, all due while Kosmos was not running.');
   const one = daily({ lastRunAt: iso(at(2026, 10, 30, 9, 5)) });
   assert.equal(taskrepeat.missedLine(one, NOW, [dn(at(2026, 11, 1, 8), at(2026, 11, 1, 10))]),
-    'The last run was yesterday at 9:05am; the run due today at 9am did not happen, when Kosmos was not running.');
+    'The last run was yesterday at 9:05am; the run due today at 9am did not happen; Kosmos was not running when it was due.');
   // Past the cap only the counted slots are looked at, so the clause says "at least".
   const long = daily({ createdAt: iso(NOW - 400 * D), repeatSetAt: iso(NOW - 400 * D), lastRunAt: iso(NOW - 300 * D) });
   assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 350 * D, NOW)]),
-    /; more than \d+ scheduled runs since then did not happen, at least \d+ of them while Kosmos was not running\.$/);
+    /; more than \d+ scheduled runs since then did not happen, at least \d+ of them due while Kosmos was not running\.$/);
   // CONTROL: a down time that covers no missed slot changes nothing.
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 10), at(2026, 10, 29, 11))]), taskrepeat.missedLine(t, NOW, []));
 });
@@ -161,7 +161,7 @@ test('#9655 slice B end to end: a down time boardup kept reaches fieldsOf, and t
   boardup.atStart(at(2026, 10, 28, 12));
   boardup.atStart(at(2026, 10, 30, 12));   // down from Nov 28 noon to Nov 30 noon: the 29th and 30th at 9am
   assert.equal(taskrepeat.fieldsOf(t, NOW).repeatMissedLine,
-    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them while Kosmos was not running.');
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them due while Kosmos was not running.');
   // CONTROL: no down time, no clause.
   fs.rmSync(boardup.file(), { force: true });
   boardup.atStart(at(2026, 10, 28, 12));

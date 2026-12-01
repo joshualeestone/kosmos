@@ -17,7 +17,9 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
 - Left as they are: the once-per-slot due tell (repeatdue.js, #8581) and the reviewer miss tell
   (missedtell.js, #4787).
 
-## Slice B: "while Kosmos was not running"
+## Slice B: "due while Kosmos was not running"
+- The clause names the due time, not a cause (review round 4): the down time is looked up at the
+  slot itself, so Kosmos may have come back inside the grace, or stopped just after the slot.
 - `engine/boardup.js` keeps board-up.json: a beat once a minute; at a start or a beat, a gap of
   more than 3 minutes since the last beat is kept as a down time (90 days, at most 200). So a
   sleep the board process survives counts too (review round 1).

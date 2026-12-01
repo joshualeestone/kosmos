@@ -14,7 +14,7 @@
  * the computer was off, nor that an agent could not have run the task by itself. A down time can start up to a minute
  * late (it starts at the last beat).
  *
- * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller. A file it cannot read reads as no down
+ * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller given a real time (the default). A file it cannot read reads as no down
  * times, and the next beat or start replaces it with a fresh record (its down times are lost, which only drops the clause
  * from the sentence).
  */

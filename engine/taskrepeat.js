@@ -405,7 +405,7 @@ function recordBy(rule, at, now = Date.now()) {
    due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
    did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
-   in them are said as such ("2 of them while Kosmos was not running"). Nothing else about why is known here. */
+   in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
 function missedLine(t, now = Date.now(), downs = []) {
   if (t && t.onHold === true) return '';   // the card: a task on hold misses nothing (Kosmos neither nudges nor hands it out, #4771)
   const missed = missedRuns(t, now);
@@ -420,9 +420,11 @@ function missedLine(t, now = Date.now(), downs = []) {
     if (wasDown(slot, downs)) off.push(slot);
   }
   const single = missed.count === 1 && !missed.more;
-  const offWords = !off.length ? '' : single ? ', when Kosmos was not running'
-    : off.length === missed.count && !missed.more ? ', all while Kosmos was not running'
-      : ', ' + (missed.more ? 'at least ' : '') + off.length + ' of them while Kosmos was not running';   // past the cap, only the counted slots were looked at
+  /* The words name the due time, not a cause: a down time is looked up at the slot itself, so Kosmos may have been back
+     inside the grace, or gone just after it. */
+  const offWords = !off.length ? '' : single ? '; Kosmos was not running when it was due'
+    : off.length === missed.count && !missed.more ? ', all due while Kosmos was not running'
+      : ', ' + (missed.more ? 'at least ' : '') + off.length + ' of them due while Kosmos was not running';   // past the cap, only the counted slots were looked at
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
