@@ -13,7 +13,8 @@ reply all landed correctly with the re-looks off), so the next phone blank has t
 
 A blank capture ("no message on screen") carries one line with the newest three message rows' heights as
 last recorded, oldest first, or "no height recorded" for each row with none; the same line follows the
-"after one try" reading. A logic test pins the line's wording and a
+"after one try" reading, prefixed "since the rebuild, " when the recovery rebuilt the list (the rebuild
+clears every row's record). The width capture ("a row wider than the screen") carries the line too. A logic test pins the line's wording and a
 control shows a row with a height and one without read differently.
 
 ## Changes

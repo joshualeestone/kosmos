@@ -1370,7 +1370,7 @@ struct ChatView: View {
 
     // kosmos#7265 debug: KOSMOS_SAMPLE_TRACE=1 appends the chat's scroll state to Documents/trace.txt.
     // kosmos#7420 diagnostic: no message on screen for half a second while the conversation has some (the black list).
-    private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String] = []) {
+    private func diagCheck(_ proxy: ScrollViewProxy, count: Int, newest: [String]) {
         // Review 1: only for the chat on screen with the app in front: under the info page, another tab or Quick Look every
         // row leaves too, and that is not a fault.
         // Review 3 and 4: a list whose end never showed never moved the end marker, so that arm needs the messages to have arrived
@@ -1422,7 +1422,7 @@ struct ChatView: View {
     // Once per open chat: the numbers at that moment and the last events, then one try at putting the newest message back,
     // and where the scroll was after it. Later empty lists in the same chat are put right without a report (see below).
     // Nothing leaves the phone unless the person shares it.
-    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, newest: [String] = [], recover: Bool = true) {
+    private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, newest: [String], recover: Bool = true) {
         guard visible, scenePhase == .active else { return }
         // kosmos#7420 (build 22, 10-30): reported once per chat. A later empty list (or the same one at the 1.5 s check) is
         // put right only as Board.emptyRecovery says: past the content's end, or (build 24) rebuilt when within the content
@@ -1480,7 +1480,8 @@ struct ChatView: View {
             }
             // kosmos#7420 (10-29): onScreen counts rows SwiftUI said appeared, not rows drawn; the scroll's place is measured.
             lines.append("after one try\(rebuilt ? " (list rebuilt)" : ""): " + (scrollBox.reading()?.line ?? "scroll: no scroll view found") + "; rows said to appear \(onScreen.count); " + Board.rowsAgainstScreen(rowTops.y.values.map(\.content), showing: scrollBox.showing(), ends: rowTops.y.values.map(\.end))
-                         + "; " + Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off))
+                         // The rebuild cleared every row's record (rowTops.reset), so its line says what it counts from.
+                         + "; " + (rebuilt ? "since the rebuild, " : "") + Board.newestHeights(newest, heights: rowTops.height, kept: !KeyboardHold.Probe.off))
             diagRebuilt = rebuilt
             diagReport = lines.joined(separator: "\n")
             announceDiag()
@@ -4119,7 +4120,7 @@ final class RowTops {
         height[id] = h
     }
     func tops() -> [String: Double] { y.mapValues(\.top) }
-    func reset() { y = [:]; last = [:]; height = [:]; watch = nil }   // a fresh chat
+    func reset() { y = [:]; last = [:]; height = [:]; watch = nil }   // a fresh chat, or a rebuilt list
 }
 
 struct ContentSpace: ViewModifier {
