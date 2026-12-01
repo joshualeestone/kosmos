@@ -1143,7 +1143,8 @@ ok "#9543: a symlink to the real marker folder asks nothing too" '[[ "$o" == *"E
 rm -f $S/kosmos-calls
 # kosmos#9543: only the exact value 1 turns it on. A truthy-looking word, on the real markers with a pane named (the
 # setup where a looser check would really announce), asks nothing. This replaces #9246's round-7 arm (another folder
-# under the same HOME stays quiet), which tested the real-folder comparison that #9543 removed.
+# under the same HOME stays quiet), which tested the real-folder comparison that #9543 removed. It passes before #9543
+# as well, so it guards against a looser check later, not against a revert.
 o=$(cd /tmp && unset KOSMOS_RUN_MARKER_DIR; HOME=$S/home QUEUED_HEAVY_ANNOUNCE=yes TMUX_PANE=%42 /bin/bash $QH "said yes" true 2>&1); sleep 3
 ok "#9543: QUEUED_HEAVY_ANNOUNCE=yes (not 1), on the real markers with a pane, asks nothing and says nothing" '[[ "$o" == *"END rc=0"* && "$o" != *"the board"* ]] && [ ! -e $S/kosmos-calls ]'
 rm -f $S/kosmos-calls
