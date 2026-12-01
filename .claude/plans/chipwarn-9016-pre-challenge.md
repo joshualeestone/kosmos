@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: chipwarn-9016
-diff_hash: 4db56d74e4f65aeb661ef0450407e37f9902ce16be4fac3c4eb62d44951236d8
-validation: ios/ only. Every iOS logic suite passes after the rebase onto main (run.sh 2756/2756); CI builds the app (the view edits compile only there)
+diff_hash: e5873a3e1dfcd118ea7f311bd8f18d1b6a68ad6100e02adb35b82bbf1cee48c0
+validation: ios/ only. Rebased onto main 2026-11-30 with the same added and removed lines; every iOS logic suite passes there (30 of 30 scripts, rc 0); CI builds the app and runs the UI tests
 subdir_audit: passed
-timestamp: 2026-11-25T14:01:04Z
+timestamp: 2026-12-01T01:59:16Z
 iterations: 1
 converged: true
 ---
@@ -24,3 +24,5 @@ converged: true
 - [NIT] VoiceOver read the name and warning separately --> FIXED (combined; Remove's hint says why)
 - [NIT] nothing runs the composer wiring --> DEFERRED, recorded (needs a UI test or screenshot)
 - [NIT] five lines at the largest text sizes --> ACCEPTED, recorded
+
+Rebase 2026-11-30: the red UI job of 11-25 was main's (TaskPageActionsUITests, two tests #9110 fixed after this branch's base), not this branch's.
