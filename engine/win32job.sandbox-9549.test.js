@@ -238,6 +238,27 @@ test("#9549 review 1: install (/Create /F) over a REAL agent's task is refused b
   }
 });
 
+test('#9549 review 4: on another Windows language an absent task is known absent from the machine list, not "unreadable"', () => {
+  sandboxed();
+  job.setSandboxGuard(true);
+  const GERMAN = 'FEHLER: Das System kann die angegebene Datei nicht finden.';   // NO_SUCH_TASK does not match it
+  let listed = ['\\Microsoft\\Windows\\Fixture\\Task'];
+  const calls = [];
+  job.setRunner((args) => {
+    calls.push(args);
+    if (args[0] === '/Query' && args.includes('/XML')) return { ok: false, out: GERMAN };
+    if (args[0] === '/Query' && !args.includes('/TN')) return { ok: true, out: listed.map((t) => '"' + t + '","N/A","Bereit"').join('\r\n') };
+    return { ok: true, out: 'ERFOLGREICH' };
+  });
+  assert.equal(job.sandboxRefusal('zznew'), null, 'a task the whole machine list does not have is absent: a new task of its own must install');
+  // Control: the same German answer for a task the machine DOES list stays refused (unreadable, so not shown to be its own).
+  listed = listed.concat(['\\Kosmos\\agent-homer']);
+  const r = job.sandboxRefusal('homer');
+  assert.equal(r && r.refused, 'sandbox');
+  assert.match(r.because, /could not read what it runs/);
+  assert.deepEqual(mutated(calls), []);
+});
+
 test('#9549 review 1: the shim is matched as the quoted argument, so a longer path that starts with it is not this board\'s', () => {
   sandboxed();
   job.setSandboxGuard(true);

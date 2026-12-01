@@ -267,7 +267,7 @@ const EXCUSED = {
   setSay: 'test seam (#9469): where engine/win32signin.js writes what happened to the sign-in page, so a suite reads the lines; production writes the board log.',
   setLinkCatcher: 'test seam (#9481): replaces engine/win32signin.js\'s one-use pipe for the link Claude gives its opener, so a suite opens no pipe.',
   setCatchWaitForTests: 'test seam (#9481): how long engine/win32signin.js waits for that link; production waits CATCH_WAIT_MS.',
-  setSandboxGuard: 'test seam (#9549): turns engine/win32job.js\'s sandbox guard on under a stand-in schtasks, which otherwise skips it (a stand-in reaches no real task); production never sets a stand-in, so the guard is always on there.',
+  setSandboxGuard: 'test seam (#9549): turns engine/win32job.js\'s sandbox guard on under a stand-in schtasks, which otherwise skips it (a stand-in reaches no real task); production never sets a stand-in, so there the guard is armed whenever the board is sandboxed.',
   setPortFinder: 'test seam (#3288): replaces engine/win32signin.js\'s netstat lookup of the sign-in program\'s listening port, so a suite never runs netstat.',
   setWindowsSigninHostForTests: 'test seam (win32-claude-signin-host): forces engine/win32signin.js on or off under test (null follows WINDOWS_SIGNIN_HOST_ENABLED, which ships true since the L-1 live check, #3288). Off keeps the kill-switch path covered. Refuses outside a node --test process.',
   setPlatformForTests: 'test seam (#1704 PR3): engine/worldstarts.js picks the platform arm for a caller that does not pass one. The switch route never passes one, so server.world-switch-agents-1704.test.js states the Mac arm through this and drives it with remove.setRunner from any host. Production uses process.platform.',

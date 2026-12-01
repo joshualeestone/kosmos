@@ -461,7 +461,7 @@ function installPlan(spec) {
      install and installSteps. */
   const refused = sandboxRefusal(s.name, world);
   if (refused) return refused;
-  /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP, before anything can
+  /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP (after only the sandbox refusal above, which changes nothing), before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
      can carry a different account or model, and a cache kept across that would
      hand out the OLD one on a SAFETY check or to the next setter.
@@ -623,6 +623,13 @@ function sandboxRefusal(name, worldId) {
   const tn = taskName(name, worldId);
   const read = readTaskXml(name, worldId);
   if (read.known && !read.registered) return null;
+  /* Review 4: "no such task" is read from schtasks' ENGLISH sentence (NO_SUCH_TASK), so on another Windows language an
+     absent task comes back unreadable, and a sandbox could not register even a new task of its own. The machine's whole
+     task list is the locale-free answer (machineTaskPaths): a task it does not list is absent. */
+  if (!read.known) {
+    const all = machineTaskPaths();
+    if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return null;
+  }
   const line = read.known ? taskLineFromXml(read.xml) : null;
   if (lineRunsBoot(line, boot)) return null;
   /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read". */
