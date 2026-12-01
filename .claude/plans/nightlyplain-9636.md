@@ -30,3 +30,11 @@ filed like any nightly red.
   browser-checks-full); the extractor test has no indented-line control (node prints it flush-left, measured); with
   the self-hosted runner offline the job waits to its 60-minute limit with no hosted fallback (test.yml's scope
   fallback is not here; the card then reports the failure).
+
+## Review round 2 (opus, 2026-12-01 14:50): one should-fix, fixed
+- With KOSMOS_CI_RUNNER off, the job fell back to macos-latest, where one unsharded node part was cut at 45 minutes
+  (#9526), so every night would end cancelled and the card would read "not green, none captured". Now the job runs
+  only on the self-hosted Mac (job-level if on the switch) and the card job skips a skipped night; that `if` is one
+  more named substitution in the held-equal test. Rejected: sharding the nightly like test.yml (three jobs and a
+  joined result for a run that exists for the self-hosted Mac). Weakest premise: with the switch off the plain arm
+  runs nowhere in CI, visible only as a skipped run in the Actions list.
