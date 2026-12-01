@@ -64,3 +64,23 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
   released (a later install runs). NIT declined: a non-default port or userinfo on Meta's host (`museHostedUrl`); the
   bytes are still gated by Meta's sha256 and signature, and Meta's own URLs carry neither.
 - Nine mutants, each red. The 18 runner, Muse and Windows-selection files: 238 tests, 0 failed.
+
+### Slice 1, review 2 (opus): 2 WARNING, 4 NIT
+- WARNING, fixed: the one-hour sweep could delete a working copy, because a rename keeps a file's last-write time (the
+  reviewer measured it). A copy set aside is now touched on the move, and `.old` copies are swept only while a verified
+  `muse.exe` is in place; with none, an `.old` copy IS the working copy (a put-back that failed) and is kept.
+- WARNING, fixed: the rollback said "kept" when the put-back had failed, deleted the new copy before moving the old one
+  back (a rename replaces anyway), and was skipped by any throw after the move aside (a full disk on the marker write).
+  `putBack` now returns whether the old copy and marker are back, never deletes first, and runs from the outer catch for
+  anything after the move aside; the message names where the old copy is when it could not be put back.
+- NIT taken: an arm where the move aside itself fails (copy and marker untouched).
+- NIT taken: a first install whose copy does not start removes it, so nothing unproven sits at `muse.exe` for create.js's
+  `isRunnable` preflight to find once slice 5 is on (Antigravity's install has the same shape; noted for slice 5).
+- NIT declined: the marker names a path, not a copy (two boards installing at once). Comparing the sha256 on every
+  resolveBin would hash about 400 MB per read; Antigravity's install has the same gap; it needs two concurrent installs
+  on one runners folder. Revisit if Homer ever sees two boards share one.
+- NIT for Homer's live run: record the redirect chain of the exe download with Kosmos's User-Agent (it must stay on
+  lookaside.facebook.com, or every install is refused as sent elsewhere).
+- Homer's 12-01 measurement (Muse Code 1.4.25-R9361.1): the signer subject now ends with three OID fields; the check tests
+  CN and O separately, so it passes; an arm pins his exact subject and version line.
+- Six mutants of round 2's fixes, each red. The test file: 13 tests, 0 failed.
