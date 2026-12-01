@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: pjAttachmentCard, pjAttachmentCards, attachPaint
+// Browser-check-functions: pjAttachmentCard pjAttachmentCards attachPaint
 
 /**
  * kosmos#9016: a file kept though its end is missing (a zip-based office file) says so beside it: "incomplete upload, please

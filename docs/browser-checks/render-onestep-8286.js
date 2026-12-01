@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card
+// Browser-check-functions: stateReason card
 
 /**
  * kosmos#8286: a working agent that has been on one tool call for minutes says so, as #6249's sentence does (on its card's

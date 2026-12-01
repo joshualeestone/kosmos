@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: acctUsageHtml, moveAccountAgents, stopAccountMove, acctStopClick, acctStopLabel, acctMoveCountShow, engineRestartClick
+// Browser-check-functions: acctUsageHtml moveAccountAgents stopAccountMove acctStopClick acctStopLabel acctMoveCountShow engineRestartClick
 
 /**
  * kosmos#6214: Stop a running account move from its row in Settings > AI Models.

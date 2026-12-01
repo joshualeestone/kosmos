@@ -1,5 +1,5 @@
 'use strict';
-// Browser-check-functions: stateReason, card
+// Browser-check-functions: stateReason card
 
 /**
  * #6249: an agent whose input box has held unsent text for a few minutes says so (since #6716 on its card's pill: the
