@@ -4648,7 +4648,7 @@ function readBody(req, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { reject(new Error('file is too large')); req.destroy(); return; }
+      if (size > max) { reject(Object.assign(new Error('file is too large'), { code: 'TOO_LARGE' })); req.destroy(); return; }   // kosmos#9603: told apart from a dropped read
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -6710,6 +6710,17 @@ function withAgentSortFields(list, supplied) {
       createdAt,
     };
   });
+}
+
+/* kosmos#9603: a refusal of the agent thread route that can NEVER clear if the same request is sent again unchanged (a
+   bad body, a value of the wrong type, too many files). The route's catch answers it with retry: false and
+   because: 'invalid', so a listener that retries can skip it instead of holding its queue forever. Only throws marked
+   here: the catch's default 400 also covers faults that can clear, so a bare 400 never means false. */
+function neverClears(message, status) {
+  const e = new Error(message);
+  e.status = status || 400;
+  e.retry = false;
+  return e;
 }
 
 function decodeSegment(segment) {
@@ -22697,7 +22708,7 @@ const server = http.createServer(async (req, res) => {
 
   if (dm && req.method === 'POST') {
     const name = decodeSegment(dm[1]);
-    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read' }); return; }
+    if (name === null) { sendJson(res, 400, { error: 'that is not a name we can read', because: 'invalid', retry: false }); return; }   // kosmos#9603
     let retryKey = null;   // kosmos#6720: set while this request is sending a failed row again; released below
     readBody(req)
       .then(async (buf) => {
@@ -22705,13 +22716,13 @@ const server = http.createServer(async (req, res) => {
         try {
           body = JSON.parse(buf.toString('utf8') || '{}') || {};
         } catch {
-          throw new Error('we could not read that request');
+          throw neverClears('we could not read that request');   // kosmos#9603: the same bytes never parse
         }
         // Refused before anything is looked up, so a message we would never
         // send does not cost a tmux fan-out.
         // #3679: storedProblem too, because this route keeps the stored form.
         const problem = chat.messageProblem(body.text) || chat.storedProblem(body.text);
-        if (problem) throw new Error(problem);
+        if (problem) throw neverClears(problem);   // kosmos#9603: both are pure functions of the text
         /**
          * ⚠️ `chose` IS THE OPTION'S OWN WORDS, and it is bounded like any
          * other text off the wire. It rides only on a button send: the bubble
@@ -22744,16 +22755,16 @@ const server = http.createServer(async (req, res) => {
            read loosely is a flag nobody can trust). And plain text only, since a menu answer, a reply or an
            attachment is always the person's own act. */
         if (body.automatic !== undefined && body.automatic !== true) {
-          throw new Error('automatic is true or left out');
+          throw neverClears('automatic is true or left out');
         }
         const automatic = body.automatic === true;
         if (body.asked !== undefined && body.asked !== null && typeof body.asked !== 'string') {
-          throw new Error('a question identity is text');   // #5406 slice C: never ignored, or the checks below would be skipped
+          throw neverClears('a question identity is text');   // #5406 slice C: never ignored, or the checks below would be skipped
         }
         if (automatic && (body.chose !== undefined || (body.asked !== undefined && body.asked !== null) || (body.request !== undefined && body.request !== null)   // #7020
           || (body.reply_to !== undefined && body.reply_to !== null)
           || body.attachment || (Array.isArray(body.attachments) && body.attachments.length))) {
-          throw new Error('an automatic message is plain text');
+          throw neverClears('an automatic message is plain text');
         }
 
         // The write gate FIRST, then the expensive look. The gate's one roster
@@ -22825,11 +22836,11 @@ const server = http.createServer(async (req, res) => {
            typed. */
         const retryOf = body.retry_of === undefined || body.retry_of === null ? null : body.retry_of;
         if (retryOf !== null) {
-          if (typeof retryOf !== 'string' || !retryOf) throw new Error('retry_of names a message by its at');
+          if (typeof retryOf !== 'string' || !retryOf) throw neverClears('retry_of names a message by its at');
           if (automatic || body.chose !== undefined || (body.asked !== undefined && body.asked !== null)
             || (body.reply_to !== undefined && body.reply_to !== null) || body.attachment
             || (Array.isArray(body.attachments) && body.attachments.length) || body.anyway !== undefined) {
-            throw new Error('a message sent again is its own words only');
+            throw neverClears('a message sent again is its own words only');
           }
           const key = name + '\u0000' + retryOf;
           if (DM_RETRYING.has(key)) {
@@ -22907,9 +22918,7 @@ const server = http.createServer(async (req, res) => {
            is refused before anything else is looked at. */
         const requestGiven = body.request !== undefined && body.request !== null;
         if (requestGiven && !(typeof body.request === 'string' && /^[0-9a-f]{64}$/.test(body.request))) {
-          const bad = new Error('that press names a request Kosmos did not make, so we did not send it.');
-          bad.status = 400;
-          throw bad;
+          throw neverClears('that press names a request Kosmos did not make, so we did not send it.');   // kosmos#9603
         }
         if (chose || askedGiven || requestGiven) {
           /**
@@ -23099,7 +23108,8 @@ const server = http.createServer(async (req, res) => {
         /* An attached file (#358): the record rides the row, and the pane is
            told the file's path in the bracketed line so the agent can open it. */
         const files = attachments.resolveForMessage(body, 'agent', name, 'that attachment is not one this conversation can send');
-        if (!files.ok) throw new Error(files.because);
+        // kosmos#9603: only too many files never clears; an unknown one may still be uploading, so it carries no flag.
+        if (!files.ok) throw (files.tooMany === true ? neverClears(files.because) : new Error(files.because));
         /* #1668: carry the operator's local time in the prefix when a timezone
            has been set in Settings, so the agent is told the time on every direct
            operator message rather than having to be instructed to know it. No
@@ -23111,7 +23121,7 @@ const server = http.createServer(async (req, res) => {
         let answered = null;
         if (!chose && body.reply_to !== undefined && body.reply_to !== null) {   // a menu answer is never a reply, so it is not checked as one
           if (typeof body.reply_to !== 'string' || !body.reply_to) {
-            const bad = new Error('That is not a message you can reply to.'); bad.status = 400; throw bad;
+            throw neverClears('That is not a message you can reply to.');   // kosmos#9603
           }
           /* Could not read is not gone (the room draws them apart too): a read that failed says so and
              leaves the reply for a retry, rather than telling the person their original has left. */
@@ -23312,7 +23322,10 @@ const server = http.createServer(async (req, res) => {
             const dupDelivery = dupAnswer(keptCopy);
             const dupRow = chat.appendMessage(chat.DIRECT, name, { ...attachments.rowFields(files.recs), text: body.text, wire: null, at: dupDelivery.at, delivery: dupDelivery,
               ...(answered ? { replyTo: answered.at } : {}) });
-            sendJson(res, 200, { delivery: dupDelivery, recorded: dupRow.recorded === true, recordedBecause: dupRow.because || null });
+            /* kosmos#9603: sending it again can never do anything (the kept copy still goes), so retry: false, with its
+               own reason 'kept' so a listener never reads the skip as a loss. */
+            sendJson(res, 200, { delivery: dupDelivery, recorded: dupRow.recorded === true, recordedBecause: dupRow.because || null,
+              retry: false, because: 'kept' });
             return;
           }
           let hold = null;
@@ -23529,7 +23542,9 @@ const server = http.createServer(async (req, res) => {
       .catch((err) => sendJson(res, (err && err.status) || ((err && err.code === 'UNREADABLE') ? 500 : 400),
         { error: String((err && err.message) || 'we could not read that request'),
           ...(err && (err.because === 'starting' || err.because === 'untied' || err.because === 'unreadable') ? { because: err.because } : {}),
-          ...(err && err.retry === true ? { retry: true } : {}) }))   // kosmos#8652, #8719, #9085
+          ...(err && err.retry === true ? { retry: true } : {}),   // kosmos#8652, #8719, #9085
+          // kosmos#9603: only a throw this route marked, or a body over the size limit, never a bare 400.
+          ...(err && (err.retry === false || err.code === 'TOO_LARGE') ? { retry: false, because: 'invalid' } : {}) }))
       .finally(() => { if (retryKey) DM_RETRYING.delete(retryKey); });   // kosmos#6720: after the verdict is written
     return;
   }

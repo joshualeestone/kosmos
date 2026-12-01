@@ -1,0 +1,27 @@
+# kosmos#9603: retry: false on a thread-route answer that can never clear
+
+## Goal
+POST /api/agent/<name>/thread marks every answer that can never succeed if the same request is sent again unchanged
+with `retry: false` and a reason, so a retrying listener (homer-listener) can skip it instead of holding its queue.
+
+## Decisions
+- Two reasons so a skip never reads as a loss: `because: 'invalid'` (a 4xx body the route will never accept) and
+  `because: 'kept'` (200 could_not with duplicateOf: the same words are already kept and still go). Splinter asked for
+  the second to have its own reason.
+- Only throws the route marks itself (`neverClears`) get false. The catch's default 400 also covers faults that can
+  clear, so a bare 400 never means false.
+- A body over the upload limit: readBody's error gains `code: 'TOO_LARGE'` (no other route reads codes), so this route
+  can tell it from a dropped read. readBody destroys the request, so the answer may not arrive.
+- Too many attachments never clears; an unknown attachment may still be uploading, so it carries no flag
+  (`tooMany: true` on resolveForMessage's refusal).
+- Rejected: flagging could_not 200s other than duplicateOf (busy, quiet hours, usage cap can all clear); flagging
+  BAD_THREAD (unsure until traced).
+
+## Weakest premise
+That messageProblem and storedProblem are pure functions of the text (traced in chat.js 687, 726). If either reads
+state, a body refused today could pass later.
+
+## Tests
+server.dm-retryflag-9603.test.js: one per never-clears answer, controls (409 unreadable keeps true, 404 and an unknown
+attachment carry no false, a plain send has no flag, other words are not answered as kept), duplicateOf end to end.
+Mutants: each marked site reverted is red; flagging every bare 400 false is red.
