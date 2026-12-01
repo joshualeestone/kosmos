@@ -18,6 +18,7 @@ const path = require('node:path');
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-upd9557-data-'));
 process.env.AGENT_WORKFORCE_DATA = SANDBOX;
 const update = require('./update');
+require('./win32job');   // loaded under the sandbox root, whichever arm runs first (review 4)
 
 const KEYS = ['AGENT_WORKFORCE_DATA', 'AGENT_WORKFORCE_HOME'];
 let saved = {};
@@ -58,4 +59,52 @@ test('#9557: control: in a test run with the check off, a sandboxed board keeps 
 test('#9557: the Mac and Linux owner rule (#9560) is not changed by the Windows sandbox answer', () => {
   process.env.AGENT_WORKFORCE_DATA = SANDBOX;
   for (const plat of ['darwin', 'linux']) assert.doesNotMatch(String(update.selfInstallRefusal(plat)), SANDBOX_WORDS, plat);
+});
+
+/* Review 4: a rollback swaps the installed folder and restarts the board's task just as an update does. A sandboxed
+   Windows board offers none, the press is refused with the sandbox sentence, and beginRollback starts nothing. */
+function standInWindowsInstall() {
+  const root = path.join(SANDBOX, 'StandInInstall');
+  update.setPlatform('win32');
+  update.setInstalledRoot(() => root);
+  update.setWindowsBundleRoot(() => root);
+  update.setKeptPreviousBuild(() => ({ version: '0.8.1', dir: path.join(root, 'prev') }));
+  let ran = 0;
+  update.setWindowsRollback(async () => { ran += 1; return { ok: false, because: 'stand-in' }; });
+  return () => ran;
+}
+function clearStandIns() {
+  update.setPlatform(null); update.setInstalledRoot(null); update.setWindowsBundleRoot(null);
+  update.setKeptPreviousBuild(null); update.setWindowsRollback(null); update.resetCache();
+}
+
+test('#9557: a sandboxed Windows board offers no rollback, refuses its press with the sentence, and starts none', async () => {
+  process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+  const runs = standInWindowsInstall();
+  try {
+    assert.equal(update.rollbackOffer(), null, 'a sandboxed board offered the rollback');
+    assert.match(String(update.updateOwnerRefusal()), SANDBOX_WORDS, 'the rollback route would not say why');
+    update.beginRollback();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(runs(), 0, 'beginRollback reached the rollback helper from a sandbox');
+    assert.equal(update.alreadyInstalling(), false, 'a refused rollback held the single-flight');
+  } finally { clearStandIns(); }
+});
+
+test('#9557: control: the product (no sandbox root) still offers the rollback and its press reaches the helper', async () => {
+  delete process.env.AGENT_WORKFORCE_DATA;
+  delete process.env.AGENT_WORKFORCE_HOME;
+  const runs = standInWindowsInstall();
+  try {
+    assert.deepEqual(update.rollbackOffer(), { version: '0.8.1' });
+    assert.equal(update.updateOwnerRefusal(), null);
+    update.beginRollback();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(runs(), 1, 'the product\'s rollback did not reach the helper');
+  } finally { clearStandIns(); }
+});
+
+test('#9557: off Windows the rollback route\'s owner answer is null (rollback is Windows-only; #9560 keeps its own)', () => {
+  process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+  for (const plat of ['darwin', 'linux']) assert.equal(update.updateOwnerRefusal(plat), null, plat);
 });
