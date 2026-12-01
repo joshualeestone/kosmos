@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: taskreview-9515
-diff_hash: 33247320e5156159c20bdfb4259f2996bf6301cef82d7e065f2dd0a944a886f2
-validation: passed (Mortals)
+diff_hash: 3993b6878a165ba34fdb2cbed755e36fd1f180f24540eb6c7316fe4b2effafd5
+validation: passed (Mortals) at c622c94f64 before the rebase; after it onto main 41610f5b13, yarn test:pre-pr passed (1,121 tests, 0 failed, both gates). CI runs the rest
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-01T02:25:21Z
+timestamp: 2026-12-01T06:39:00Z
 iterations: 2
 converged: true
 ---
@@ -16,7 +16,8 @@ converged: true
 **Converged:** Yes. Round 2 found no BLOCKER or SHOULD-FIX.
 **Fixed:** two SHOULD-FIXes and two NITs. **Deferred:** NITs, stated below. **Asked (awaiting user):** 0
 
-Validation: full validation on Mortals at c622c94f64, rc 0, entry clean, hash equal on both sides.
+Validation: full validation on Mortals at c622c94f64, rc 0, entry clean, hash 33247320e515 equal on both sides. Rebased since (clean; the branch's
+own commits unchanged), so the diff hash above is the rebased one.
 Mutants, each red against 24 or 25 tests: eight on the first version, six on round 1's fixes. Those eight were run before the
 round 1 fixes and not again after them.
 
