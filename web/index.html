@@ -1412,8 +1412,6 @@ body:has(> .restart-back, > .upd-back, > .cswitch-back) > .stepup-ask { display:
 .utoast.dmg .dmgput[aria-disabled="true"] { opacity: .5; cursor: default; }
 @media (pointer: coarse) { .utoast.dmg .dmgput { min-height: 44px; } }
 .utoast.rline { --utone: var(--label-2); align-items: flex-start; flex-wrap: wrap; }   /* kosmos#7411: a choice, not an alarm */
-.utoast.heavy { --utone: var(--label-2); }   /* kosmos#9217: a fact that can stand for hours, not an alarm */
-.utoast.heavy .utxt { min-width: 0; overflow-wrap: anywhere; }
 .utoast.rline .utxt { flex: 1 1 260px; min-width: 0; }
 .utoast.rline .utxt b { color: var(--label); }
 .utoast.rline .utxt small.rlfix { display: block; margin-top: 2px; }
@@ -2336,7 +2334,7 @@ html[data-scrollbar-classic]:not([data-layout="consolidated"]):not(.tip-dimming)
 @media (max-width: 959.98px) { .userpop-row-view { display: none; } }
 .headleft { display: flex; align-items: center; gap: var(--space-5); }
 /* An empty slot is a flex item and would spend one trailing gap. */
-#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #heavy-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
+#cwnote-slot:empty, #sknote-slot:empty, #utoast-slot:empty, #uabort-slot:empty, #login-adv-slot:empty, #survival-report-slot:empty, #survival-slot:empty, #reviewer-slot:empty, #recovery-slot:empty, #rline-slot:empty, #reboot-slot:empty, #damaged-slot:empty, #runfolder-slot:empty, #streak-slot:empty, #uoffline-slot:empty { display: none; }
 .klink { border: 0; background: none; padding: 0; cursor: pointer; display: block; line-height: 0; }
 /* #1704 slice-3: the multiple-Kosmos switcher beside the K mark. A disclosure
    button showing the active world's name, opening a menu of the person's worlds
@@ -13491,9 +13489,6 @@ window.kosmosMeasureScrollbarWidth();
          post-update note and the offline note rather than overwriting either; a
          machine that cannot update is a state worth its own line. -->
     <div id="uabort-slot"></div>
-    <!-- kosmos#9217: the heavy jobs recorded with kosmos heavy start, whose and since when.
-         Painted by paintHeavyJobs from data.heavyJobs and data.heavyLine (kosmos#9217 slice 2); empty, and so hidden, when nothing is running and nobody waits. -->
-    <div id="heavy-slot"></div>
     <!-- #3532: login-expiry advisory. Warns, per account, before a Claude login
          expires so agents do not silently die. Its own slot so it co-occurs with
          the update/offline notices rather than overwriting them; role=status per
@@ -19953,6 +19948,10 @@ window.kosmosMeasureScrollbarWidth();
       <h3 class="dlab">Keeping agents running</h3>
       <div id="set-machine"><p class="dhint">Checking this computer…</p></div>
       <p class="dhint" id="set-machine-msg" role="status" hidden></p>
+      <!-- kosmos#9543: who is running a long job on this computer, and since when. It used to be a box over every page
+           (kosmos#9217), and it covered what the person was reading. Now it is one quiet line here, in the
+           box about this computer, and nowhere else: no badge, no toast. Painted by paintHeavyJobs; hidden when none. -->
+      <p class="dhint" id="set-heavy" hidden style="margin:12px 0 0;"></p>
       <!-- 🔑 ACCESSIBILITY, SAID AND OPENABLE (kosmos#1344). Josh, from the
            fresh-machine install: "I'd love to see a message to say 'Turning
            accessibility on so that Kosmos agents can work on this computer' and
@@ -25654,38 +25653,38 @@ let SERVED_VERSION = null;
    code. Null until a poll says otherwise. */
 let ENGINE_STALE = null;
 
-/* kosmos#9217: one line naming each heavy job an agent said is running here (engine/heavyjobs.js clears a record whose
- * process or agent is gone). Built from text nodes, so a label can never become markup; repainted only on a change. */
-function paintHeavyJobs(jobs, line, now = Date.now()) {
-  const slot = document.getElementById('heavy-slot');
-  if (!slot) return;
+/* kosmos#9543: one quiet line in Settings ("Keeping agents running") naming who is running a long job on this computer
+ * and since when; kosmos#9217 drew the same fact as a box over every page. In a person's words: the agent's display
+ * name and the time only. The job's label is the agent's own shorthand (often a card number), and the line of turns
+ * is the agents' business, so neither is shown. engine/heavyjobs.js already cleared a record whose process or agent
+ * is gone. One entry per agent, with its earliest time. Text only, so a name can never become markup; repainted only
+ * on a change. */
+function paintHeavyJobs(jobs, now = Date.now()) {
+  const el = document.getElementById('set-heavy');
+  if (!el) return;
   const ok = (j) => j && typeof j.label === 'string' && typeof j.agent === 'string' && Number.isFinite(j.since);
-  const list = Array.isArray(jobs) ? jobs.filter(ok) : [];
-  const next = Array.isArray(line) ? line.filter(ok) : [];   // kosmos#9217 slice 2: the line of turns, oldest place first
   const who = (j) => (typeof j.name === 'string' && j.name ? j.name : j.agent);   // the display name the server adds
+  const byAgent = new Map();
+  for (const j of Array.isArray(jobs) ? jobs.filter(ok) : []) {
+    const had = byAgent.get(who(j));
+    byAgent.set(who(j), had ? { since: Math.min(had.since, j.since), n: had.n + 1 } : { since: j.since, n: 1 });
+  }
   const today = new Date(now).toDateString();
-  const key = JSON.stringify([list.map((j) => [who(j), j.label, j.since]), next.map(who), today]);
-  if (slot.dataset.k === key) return;
-  slot.dataset.k = key;
-  slot.textContent = '';
-  if (!list.length && !next.length) return;
+  const key = JSON.stringify([[...byAgent].map(([n, v]) => [n, v.since, v.n]), today]);
+  if (el.dataset.k === key) return;
+  el.dataset.k = key;
+  if (!byAgent.size) { el.textContent = ''; el.hidden = true; return; }
   const two = (n) => String(n).padStart(2, '0');
   // A job not started today says its day too (Baron, 0.8.29 review): "since 14:05" alone is ambiguous past midnight.
   const when = (t) => (t.toDateString() === today ? '' : t.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ') + two(t.getHours()) + ':' + two(t.getMinutes());
-  const parts = list.map((j) => j.label + ' (' + who(j) + ', since ' + when(new Date(j.since)) + ')');
-  const box = document.createElement('div');
-  box.className = 'utoast heavy';
-  box.setAttribute('role', 'status');
-  const dot = document.createElement('span');
-  dot.className = 'udot';
-  dot.setAttribute('aria-hidden', 'true');
-  const txt = document.createElement('div');
-  txt.className = 'utxt';
-  const then = next.length ? (list.length ? ' Next: ' : 'No heavy job is running; next in line: ') + next.map(who).join(', then ') + '.' : '';
-  txt.textContent = (list.length ? (list.length === 1 ? 'A heavy job is running on this computer: ' : 'Heavy jobs are running on this computer: ') + parts.join('; ') + '.' : '') + then;
-  box.appendChild(dot);
-  box.appendChild(txt);
-  slot.appendChild(box);
+  const list = [...byAgent];
+  if (list.length === 1) {
+    const [name, v] = list[0];
+    el.textContent = name + ' is running ' + (v.n === 1 ? 'a long job' : 'long jobs') + ' on this computer, since ' + when(new Date(v.since)) + '.';
+  } else {
+    el.textContent = 'Long jobs are running on this computer: ' + list.map(([name, v]) => name + ' since ' + when(new Date(v.since))).join(', ') + '.';
+  }
+  el.hidden = false;
 }
 
 /**
@@ -28621,7 +28620,7 @@ async function tick() {
     renderUpdateToast(data.update, data.updateManual);   // kosmos#7938
     paintLoginAdvisories(data.loginAdvisories); // #3532: warn before a login expires
     paintUpdateAbort(data.updateAbort); // #2055: null-when-healthy; renders only on this successful read
-    paintHeavyJobs(data.heavyJobs, data.heavyLine);     // kosmos#9217 (and slice 2's line of turns)
+    paintHeavyJobs(data.heavyJobs);     // kosmos#9543: a quiet line in Settings, not a box over the page (kosmos#9217)
     paintUpdateCard(data.version, data.update, data.updateLook, data.updateManual, data.updateChannel, data.updateRollback);
     LAST_VERSION = data.version || LAST_VERSION;
     LAST_BOOTED_AT = data.bootedAt || LAST_BOOTED_AT;
