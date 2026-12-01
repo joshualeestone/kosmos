@@ -10,9 +10,11 @@ PATH logged 37 calls of `sleep 2`, 74 s, every one the supervisor's pause betwee
 **The change, test file only.** The three harnesses that run the supervisor against a FAKE tmux (the key-inject
 launcher, the door-key launcher, the grok subscription launcher) set AGENT_WORKFORCE_GONE_RECHECK_SECS=0. Each fake
 answers has-session with a fixed code, so the second answer cannot differ from the first and the pause tests nothing.
-The test that runs a REAL tmux (the tmux-env claims, on its own -L socket) keeps the shipped 2 s.
+The test that runs a REAL tmux (the tmux-env claims, on its own -L socket) calls tmux directly and never runs the
+supervisor, so the setting does not apply to it (review 1 corrected my first wording, which said it "keeps 2 s").
 
-**Rejected.** Setting it in process.env for the whole file (it would reach the real-tmux test too).
+**Rejected.** Setting it in process.env for the whole file: harmless (no other test runs the supervisor), but each
+harness that runs a fake tmux says why it needs the setting where it sets it.
 
 **Weakest premise.** That no test here reads what happens during the pause. All 22 pass, and the supervisor still
 reaches its token retirement (the fake's second answer is the same).
