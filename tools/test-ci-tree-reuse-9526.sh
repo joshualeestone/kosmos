@@ -89,7 +89,7 @@ runs_suite "the pull request cannot be read" "could not ask" "$MAIN" "STUB_FAIL=
 runs_suite "no green run at the head" "no pull request run" "$MAIN" "STUB_RUNS=[]"
 runs_suite "the run is green only after a rerun" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 2)"
 runs_suite "an earlier run at the same head was red" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "" failure)"
-rm -f "$T/x"; out="$(decide "$MAIN" "STUB_RUNS=$(runs 60 1 "$HEADSHA" cancelled)")"; [ "$out" = 77 ] && pass "an earlier run that was only cancelled (a newer push) does not count: reuse 77" || fail "cancelled: got '$out' $(cat "$T/err")"
+out="$(decide "$MAIN" "STUB_RUNS=$(runs 60 1 "$HEADSHA" cancelled)")"; [ "$out" = 77 ] && pass "an earlier run that was only cancelled (a newer push) does not count: reuse 77" || fail "cancelled: got '$out' $(cat "$T/err")"
 runs_suite "a run at this head still going" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "$HEADSHA" "in progress")"
 runs_suite "a listed run at another head" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "$B1")"
 runs_suite "the green run is over six hours old" "over 21600s" "$MAIN" "STUB_RUNS=$(runs 21700)"

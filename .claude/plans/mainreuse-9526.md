@@ -5,7 +5,8 @@ equals a tree a PR run already passed; build it if safe.
 
 **Measured 2026-11-30.** Main pushes: 17 node jobs, 377 of the day's 1,394 node minutes (27%). Of 45 recent merges, 14
 (31%) landed exactly the tree their PR's run tested (the base from the run's log, merged with git and compared). So about
-8% of node time. Dry run of the decider on main's last 40 commits: 7 of the 17 pull request heads would reuse.
+8% of node time. Dry run of the decider as it is now, on main's last 40 commits: 3 of
+13 pull request heads would reuse (the first version, over an older window, 7 of 17; it is stricter now).
 
 **Change.** On a push, test.yml's scope job runs tools/ci-tree-reuse.sh; a run id it prints skips the suite, as a
 plans-only PR push already does (#5488), and `test` stays the one check. Any doubt runs the suite. One new read
@@ -20,5 +21,6 @@ the release cut's own suite are separate and unchanged.
 **Rejected.** A commit status or artifact naming the tested tree (a write permission, or a file PR code can write).
 Comparing only commit times (it misses a merge between run and merge).
 
-**Weakest premise.** The base comes from the run's log line; a PR of this repo could print a false one, as it could edit
+**Weakest premise.** Tests that read this repo's history can differ between a PR's merge commit and main's with the same
+tree; only a commit id the change adds is caught. The base comes from the run's log line; a PR of this repo could print a false one, as it could edit
 the workflow. And a second sample of the same files is lost, which is one way a flaky test shows.
