@@ -46,6 +46,7 @@ const { envDelete } = require('./win32env');   // #5386: env copies keep names a
 const path = require('node:path');
 const { execFileSync, spawn } = require('node:child_process');
 const { installedKosmosCli } = require('./clipath');
+const sandbox = require('./sandbox');
 const worlds = require('./worlds');
 const launchidentity = require('./launchidentity');
 
@@ -62,7 +63,16 @@ const BOARD_LABEL = 'com.kosmos.board';
    for it is `kosmos restart` -- the SAME CLI the software-update path drives --
    spawned detached so it outlives the board it stops. Injectable so tests never
    spawn a real kosmos or probe a real install. */
-let installedCliFn = () => installedKosmosCli();
+/* kosmos#9559: a sandboxed board (any of sandbox.js's four folders set; a half-sandbox is refused at boot) never
+   restarts through the installed CLI. installedKosmosCli finds `bin/kosmos` beside the running code, and that CLI
+   stops the board in its OWN home's board.pid, so a sandbox started from a person's installed app would stop the
+   person's board (the Mac/Linux shape of #9557). Only the default lookup is guarded: a test that injects a stand-in
+   CLI through setInstalledCli is asking for that CLI on purpose. */
+function sandboxedBy(env = process.env) { return sandbox.DIRS.map(([k]) => k).filter((k) => env[k]); }
+function defaultInstalledCli(env = process.env, probeRoot) { return sandboxedBy(env).length ? null : installedKosmosCli(probeRoot); }
+const SANDBOX_NO_RESTART = 'this board runs in a sandbox, so it never restarts the installed Kosmos (which would stop the board in that install\u2019s own folder); restart it by hand';
+const defaultCliLookup = () => defaultInstalledCli();
+let installedCliFn = defaultCliLookup;
 function setInstalledCli(fn) {
   installedCliFn = fn;   // #4918 review 14: unchanged seam; the Linux tests pass functions
 }
@@ -216,8 +226,8 @@ function canSelfRestart(platform = process.platform) {
   if (cli) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
-  // Neither path viable: surface the launchctl reason for the manual banner.
-  return { canRestart: false, because: la.because, via: null };
+  // Neither path viable: surface the launchctl reason for the manual banner, or the sandbox's (kosmos#9559).
+  return { canRestart: false, because: sandboxedBy().length && installedCliFn === defaultCliLookup ? SANDBOX_NO_RESTART : la.because, via: null };
 }
 
 function linuxCanRestart() {
@@ -232,7 +242,7 @@ function linuxCanRestart() {
   if (cli) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
-  return { canRestart: false, because: can.because, via: null };
+  return { canRestart: false, because: sandboxedBy().length && installedCliFn === defaultCliLookup ? SANDBOX_NO_RESTART : can.because, via: null };
 }
 
 /**
@@ -356,4 +366,4 @@ function selfRestart(platform = process.platform, opts = {}) {
   return { ok: true };
 }
 
-module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid };
+module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, SANDBOX_NO_RESTART };
