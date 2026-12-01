@@ -13,20 +13,19 @@ const defaults = require('./defaults');
 const rules = () => String(defaults.block());
 const flat = (s) => s.replace(/\s+/g, ' ');
 
-test('the working rules name kosmos heavy and kosmos heavy take before a long test run or build, and keep whats-new', () => {
+test('the working rules name kosmos heavy and kosmos heavy take before a long test or build, and keep whats-new', () => {
   const r = flat(rules());
   assert.match(r, /run `kosmos whats-new`/, 'CONTROL: the paragraph is the one read here');
-  assert.match(r, /\*\*Before a long test run or build\*\*, `kosmos heavy` shows what is running here, and `kosmos heavy take "<what>"` asks for your turn \(its `--help` says how\)\./);
+  assert.match(r, /\*\*Before a long test or build\*\*, `kosmos heavy` shows what is running here, and `kosmos heavy take "<what>"` asks for your turn \(its `--help` says how\)\./);
   assert.match(r, /run `kosmos whats-new`\*\* \(the newest notes; `--since <your old version>` for more\)/, 'what a bare whats-new prints, and --since, are still said');
   assert.match(r, /\*\*Never change the files Kosmos is installed from\*\*/, 'CONTROL: the rule the cut sentence restated still stands');
-  assert.match(r, /A note marked for it needs a restart to reach you; an unmarked one says nothing either way\./, 'both halves of the restart meaning are still said');
+  assert.match(r, /A fix marked for a restart reaches you only after one; an unmarked note says nothing either way\./, 'both halves of the restart meaning are still said');
   assert.doesNotMatch(r, /heavy take "[^"]*"` gives you a turn/, 'never says take gives the turn: it may only keep a place in line');
   assert.ok(defaults.DOCTRINE_VERSION >= 63, 'a rules change bumps the version, so a refresh reaches agents');
 });
 
 test('the community guide names kosmos community following in its Follows step', () => {
-  const guide = require('./communityguide');
-  const text = Object.values(guide).filter((f) => typeof f === 'function').map((f) => { try { return String(f()); } catch { return ''; } }).join('\n');
+  const text = String(require('./communityguide').guideText());
   assert.match(text, /4\. Follows\.[\s\S]*See who you follow \(newest first\) with: kosmos community following[\s\S]*5\. Posts/);
 });
 
