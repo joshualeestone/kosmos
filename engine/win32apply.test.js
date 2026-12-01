@@ -300,7 +300,9 @@ function appDataKosmos() {
 
 test('the happy path: stopped, swapped in with app last, node.exe and the pointer replaced, confirmed by identity, cleaned up', T, async () => {
   const c = freshInstall();
+  /* kosmos#5960: a real older build (its app says it is Kosmos 0.6.50), so H9's sweep may prove it ours and remove it. */
   fs.mkdirSync(path.join(c.work, 'previous-0.6.50', 'app'), { recursive: true });
+  fs.writeFileSync(path.join(c.work, 'previous-0.6.50', 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: '0.6.50' }));
   const oldRoot = hashTree(c.root, [c.work, path.join(c.root, 'Projects')]);
   const newTree = hashTree(c.staged);
   const projects = hashTree(path.join(c.root, 'Projects'));
