@@ -298,6 +298,11 @@ test('kosmos#9058 review 1: a racing third /clear is not reminded, and a restart
       writeHistory(base9058);   // the third /clear's own stopped has not landed
       assert.equal((await ask(tok, 'as=waithook&src=clear')).text, '', 'the /clear ends a second worked session: no third reminder');
       // Review 4: an in-session /resume races its own stopped the same way, and is not reminded a third time either.
+      /* kosmos#9602: a `stopped` followed by turns, with no `stopped` after them, is also what a crash in a resumed
+         session leaves, so the first ask is `pending` and the hook asks once more. By then this /resume's own `stopped`
+         has landed, and the wait is still not reminded a third time, which is what this pins. */
+      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}', 'the race looks like a crash for one ask (#9602)');
+      writeHistory([...base9058, { state: 'stopped', by: 'auto', because: '', at: t - 1000 }]);   // its stopped lands
       assert.equal((await ask(tok, 'as=waithook')).text, '', 'an in-session /resume ends a second worked session too');
       // CONTROL: a resume after a quit, whose stopped landed long ago: the open session is empty, one worked session, reminded.
       writeHistory(base9058.slice(0, 5));
