@@ -288,7 +288,15 @@ function main(argv, deps) {
      launch, so no suite that drives the loops directly grows a flag. A function,
      asked at every (re)launch, so an install that finishes while this agent runs
      reaches it on its next restart. Claude only for now; codex is a follow-up. */
-  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity';   // #3568: agy too (engine/win32agy.js)
+  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity'   // #3568: agy too (engine/win32agy.js)
+    || spec.runner === 'muse';   // kosmos#5953: Meta's Muse Code too (engine/win32muse.js)
+  /* kosmos#5953 (Homer's 10-12 build): a Muse turn runs through engine/muserun.js, which goes live only once a real-start
+     path has said so (CLAUDE.md convention 3). This is the Windows Muse agent's real start, as musefront.main() is the
+     Mac pane's; never in a test process, which stays fail-closed. */
+  if (spec.runner === 'muse') {
+    const gate = require('./live-execution');
+    if (!gate.inTestProcess()) gate.allowLiveExecution();
+  }
   if (!perTurn) {
     const browser = d.agentBrowser || browserFor(spec, d.agentBrowserModule, endOrphansFor(deps));
     spec.mcpConfig = () => browser();

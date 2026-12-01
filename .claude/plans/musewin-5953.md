@@ -115,3 +115,22 @@ removed.
 - NIT declined: a failed rm of the old marker plus a crash between the move into place and `--version` would leave an
   unproven copy behind the old marker. Same class as the declined "marker names a path"; needs two faults.
 **Slice 1 converged after 5 rounds.**
+
+## Slice 2: the runner (built 12-01, committed about 14:57 CST)
+From Homer's 10-12 build, on main's current files:
+- `engine/muserun.js`: on Windows the turn is an ordinary hidden child in the supervisor's env (`input.env`), stopped by a
+  tree kill (`win32agy.killTree`, a seam `treeKill`); the platform gate lets win32 through; `NOT_SIGNED_IN` exported.
+  The signed-out match `/missing meta credential/` still reads Muse Code 1.4.25's new wording (Homer, 12-01).
+- `engine/musestatus.js`: `configHome()` (XDG_CONFIG_HOME, else ~/.config), and `authFile()` built from it.
+- `engine/win32muse.js` (new): `museEnv` (XDG_CONFIG_HOME = configHome, TBH_CREDENTIAL_BACKEND=file, no auto-update,
+  no PATH edit, MUSE_LOGIN 0 for a turn), `turnEnv`, `runMuseTurn` (the session kept in the agent's folder through
+  musefront.loadSession, the model through keepModel, signed-out said in words). **Changed from Homer's: no LocalLow
+  sweep** (decided on the card: a live folder cannot be told from a leftover); a test pins that the module deletes nothing.
+- Lists: win32codexsup (runner, turn, turn env), win32codexlive PER_TURN, win32supervisor perTurn (and live execution
+  allowed at the Windows Muse agent's real start, never in a test process), win32launch (the PowerShell policy for
+  `kosmos reply`, and BARE).
+- Inert: nothing makes a Muse agent on Windows until slice 5 (create refuses Muse off darwin while enabled('win32') is false).
+- Measured: the 21 files of the Windows supervisor, launch, agy, keyed, Muse and shell tests: 386 tests, 0 failed (18 skipped).
+- A mutant run was stopped by hand: removing 'muse' from win32codexsup's runner choice made a test HANG (the turn never
+  came) rather than fail; the runner was paused, the mutant undone by hand, and the 21 files rerun green on the restored
+  tree. Mutants are rerun with a per-mutant time limit.

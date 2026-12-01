@@ -482,11 +482,11 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled 
   }
 });
 
-test('#3939 round 3: on anything but a Mac, runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
+test('#3939 round 3: on anything but a Mac or Windows (kosmos#5953), runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
   const marker = path.join(SANDBOX, 'win-ran.txt');
   fakeMuse('touch "' + marker + '"\nexit 0');
   process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
-  run.setForTests({ platform: 'win32' });
+  run.setForTests({ platform: 'linux' });
   gate.allowLiveExecution();
   try {
     const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
