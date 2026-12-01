@@ -46,3 +46,7 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   1e8, lead 1e6, title 1): the title's share before the others reach their floors is far under the 1/64 px a layout can
   show. The check pins the new look's row to 440 px with read-aloud on and with the My Agents layout, and requires a short
   title whole in both and a long one cut.
+- On d6718bd9df (shrink factors, no sizes written in): render-titletrunc-9608.js ALL PASS, with the 440 px row in the
+  plain, read-aloud and My Agents layouts and the 500 px read-aloud row; render-newlook-4470.js and
+  render-agentdm-3414.js exit 0. Measured there: with read-aloud on, a 440 px row is truly too short for a 221 px title
+  (it got 180 px, only after the search and the lead were at their floors).
