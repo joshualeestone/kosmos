@@ -298,7 +298,7 @@ async function ensurePrivateRoot(root, opts = {}) {
   // Review 5: links inside are never entered (a junction, a symlink, a OneDrive placeholder), so they are named, not
   // claimed private.
   const links = left.links ? `; ${left.links} link(s) inside were left as they are (for example ${(left.linkNames || []).join(', ')})` : '';
-  return { outcome: 'protected', detail: (resumed ? 'finished making everything in it private'
+  return { outcome: 'protected', first: !resumed, detail: (resumed ? 'finished making everything in it private'
     : 'it was reachable by other accounts on this computer until now, so the keys and tokens in it may already have been read') + links };
 }
 
@@ -320,4 +320,38 @@ function dataRoots({ base, storeRoot, legacyRoot }) {
   return out;
 }
 
-module.exports = { OFF_VAR, turnedOff, decide, icaclsSteps, dataRoots, ensurePrivateRoot, MARKER };
+/**
+ * The board's start hook (server.js, onListening), here so a test can drive it: for each of Kosmos's data folders,
+ * ensurePrivateRoot, and one log line for what it found. Splinter's conditions (12-01):
+ *   - only when board auth is enforced (a real board; a fully sandboxed fixture never);
+ *   - never when the off switch is set (one line says so, and no folder is read);
+ *   - a test process never touches a folder under the real profile's Roaming folder (realParent), nor any when that
+ *     folder is unknown;
+ *   - the FIRST change to a folder writes where it wrote and how to undo it, in one line;
+ *   - it never rejects: a failure is one log line, and the board has already started (the caller runs it from
+ *     setImmediate).
+ * Resolves to the results, for the tests.
+ */
+async function protectDataRoots({ enforced, platform = process.platform, env = process.env, base = null, storeRoot, legacyRoot = null,
+  isTest = false, realParent = null, ensure = ensurePrivateRoot, write = (line) => process.stderr.write(line) } = {}) {
+  const results = [];
+  try {
+    if (!enforced || platform !== 'win32') return results;
+    if (turnedOff(env)) { write(`Kosmos: the data folders' permissions are not checked or changed: turned off by ${OFF_VAR}\n`); return results; }
+    for (const root of dataRoots({ base, storeRoot, legacyRoot })) {
+      if (isTest && (!realParent || (path.win32.resolve(root).toLowerCase() + '\\').startsWith(realParent))) continue;
+      const r = await ensure(root, { env });
+      results.push({ root, ...r });
+      if (r.outcome === 'off') { write(`Kosmos: the data folders' permissions are not checked or changed: ${r.detail}\n`); break; }
+      if (r.outcome === 'protected' && r.first) {
+        write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}. To undo: setx ${OFF_VAR} 0, restart Kosmos, then run: icacls "${root}" /inheritance:e (files' own earlier entries are not restored). Until then Kosmos keeps it private on every start\n`);
+      } else if (r.outcome === 'protected') write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}\n`);
+      else if (r.outcome === 'network' || r.outcome === 'fat' || r.outcome === 'failed') write(`Kosmos: the data folder ${root} is not private: ${r.detail}\n`);
+    }
+  } catch (err) {
+    write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
+  }
+  return results;
+}
+
+module.exports = { protectDataRoots, OFF_VAR, turnedOff, decide, icaclsSteps, dataRoots, ensurePrivateRoot, MARKER };

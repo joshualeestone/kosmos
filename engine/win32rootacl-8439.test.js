@@ -264,17 +264,75 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   assert.equal(x.r.outcome, 'private');
 });
 
-test('#8439: a real board makes its data folders private beside the Mac\'s owner-only step, off the boot path, never in a test on the real folder', () => {
+test('#8439: a real board makes its data folders private beside the Mac\'s owner-only step, off the boot path, only when auth is enforced', () => {
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = server.indexOf('const r = await rootacl.ensurePrivateRoot(root);');
-  assert.ok(at > 0, 'server.js no longer makes the data folders private');
+  const at = server.indexOf('rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });');
+  assert.ok(at > 0, 'server.js no longer makes the data folders private, or not with its enforced state and every folder');
+  assert.equal(server.split('rootacl.protectDataRoots(').length - 1, 1, 'called once');
   const posix = server.lastIndexOf('const mode = store.secureRoot();', at);
-  assert.ok(posix > 0 && at - posix < 4000, 'not beside #1760\'s owner-only step (a real board only)');
+  assert.ok(posix > 0 && at - posix < 4000, 'not beside #1760\'s owner-only step');
   const block = server.slice(posix, at);
-  assert.match(block, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(async \(\) => \{\s*try \{/, 'not Windows-only, off the boot path, and caught');
-  assert.match(block, /rootacl\.dataRoots\(\{ base, storeRoot: store\.ROOT, legacyRoot \}\)/, 'not every data folder');
-  assert.match(block, /store\.isTestProcess\(process\.env\) && \(!realParent \|\|/, 'a test process could change the real folder');
-  assert.match(server.slice(at, at + 400), /r\.outcome === 'off'\) \{ process\.stderr\.write\(.*\); break; \}/, 'the off switch is not said in the log');
+  // Inside #1760's `if (boardAuthState.on)` block: the nearest opening `if (` before the owner-only step is that one.
+  const guard = server.lastIndexOf('if (boardAuthState.on) {', posix);
+  assert.ok(guard > 0 && posix - guard < 200, 'not inside the enforced-only block');
+  assert.match(block, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(\(\) => \{\s*try \{/, 'not Windows-only, off the boot path, and caught');
+  assert.match(block, /const isTest = store\.isTestProcess\(process\.env\);/, 'a test process could change the real folder');
+  assert.doesNotMatch(server.slice(at - 30, at), /await/, 'the board must not wait for it');
+});
+
+test('#8439 Splinter (b): the hook calls the folder step once per Kosmos folder, only when enforced, never when off, and never fails the start', async () => {
+  const lines = [];
+  const write = (l) => lines.push(l);
+  const roots = { base: 'D:\\d\\Kosmos', storeRoot: 'D:\\d\\Kosmos\\worlds\\w1\\Kosmos', legacyRoot: 'D:\\d\\AgentWorkforce' };
+  const seen = [];
+  const ensure = async (root) => { seen.push(root); return { outcome: 'private', detail: null }; };
+
+  let r = await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, ...roots, ensure, write });
+  assert.deepEqual(seen, ['D:\\d\\Kosmos', 'D:\\d\\AgentWorkforce'], 'each Kosmos folder once, a world inside the base left to it');
+  assert.deepEqual(lines, [], 'a private folder says nothing');
+
+  for (const [why, o] of [['not enforced (a fully sandboxed board)', { enforced: false, platform: 'win32', env: {} }],
+    ['not Windows', { enforced: true, platform: 'darwin', env: {} }],
+    ['the switch is off', { enforced: true, platform: 'win32', env: { [rootacl.OFF_VAR]: '0' } }]]) {
+    seen.length = 0; lines.length = 0;
+    r = await rootacl.protectDataRoots({ ...o, ...roots, ensure, write });
+    assert.deepEqual([seen.length, r.length], [0, 0], why + ': the folder step was called');
+  }
+  assert.deepEqual(lines, [`Kosmos: the data folders' permissions are not checked or changed: turned off by ${rootacl.OFF_VAR}\n`], 'the switch is said once');
+
+  // A test process: never a folder under the real Roaming folder, and none when that folder is unknown.
+  seen.length = 0;
+  await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, ...roots, isTest: true, realParent: 'd:\\d\\', ensure, write });
+  assert.deepEqual(seen, []);
+  await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, ...roots, isTest: true, realParent: null, ensure, write });
+  assert.deepEqual(seen, []);
+  await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, ...roots, isTest: true, realParent: 'c:\\users\\me\\appdata\\roaming\\', ensure, write });
+  assert.equal(seen.length, 2, 'control: a test folder elsewhere is handled');
+
+  // A failure in it never rejects (the board has started already; this is one log line).
+  lines.length = 0;
+  r = await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, ...roots, ensure: async () => { throw new Error('boom'); }, write });
+  assert.deepEqual(r, []);
+  assert.deepEqual(lines, ['Kosmos: could not check whether the data folder is private: boom\n']);
+
+  // The FIRST change says where it wrote and how to undo it, in one line; a resumed finish does not repeat the undo.
+  lines.length = 0;
+  await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, base: 'D:\\d\\Kosmos', storeRoot: 'D:\\d\\Kosmos', write,
+    ensure: async () => ({ outcome: 'protected', first: true, detail: 'it was reachable by other accounts' }) });
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].split('\n').length, 2, 'one line');
+  assert.match(lines[0], /^Kosmos: made the data folder D:\\d\\Kosmos private \(it was reachable by other accounts\)\. To undo: setx KOSMOS_PRIVATE_DATA_FOLDER 0, restart Kosmos, then run: icacls "D:\\d\\Kosmos" \/inheritance:e/);
+  lines.length = 0;
+  await rootacl.protectDataRoots({ enforced: true, platform: 'win32', env: {}, base: 'D:\\d\\Kosmos', storeRoot: 'D:\\d\\Kosmos', write,
+    ensure: async () => ({ outcome: 'protected', first: false, detail: 'finished making everything in it private' }) });
+  assert.doesNotMatch(lines[0], /To undo/, 'control: only the first change carries the undo');
+  // ensurePrivateRoot marks its first change, not a resumed one.
+  const seq = (...a) => { let i = 0; return async () => a[Math.min(i++, a.length - 1)]; };
+  const loose = one([allow(USER), allow('S-1-5-32-545')]);
+  const priv = one([allow(USER), allow('S-1-5-18')]);
+  const go = (o) => rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q, ...o });
+  assert.equal((await go({ fs: fakeFs(), read: seq(loose, priv) })).first, true);
+  assert.equal((await go({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv) })).first, false);
 });
 
 const WINDOWS_ONLY = process.platform !== 'win32' && 'Windows only: it reads and sets real access lists with PowerShell and icacls';

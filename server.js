@@ -31345,7 +31345,7 @@ function start(port = PORT) {
            still read its token from. A no-op in the person's profile (already so); a folder moved elsewhere is protected
            once. Off the boot path: it never delays or fails the board. A test process never touches the real folder. */
         if (process.platform === 'win32') {
-          setImmediate(async () => {
+          setImmediate(() => {
             try {
               const rootacl = require('./engine/win32rootacl');
               let base = null;
@@ -31353,15 +31353,10 @@ function start(port = PORT) {
               try { base = require('./engine/worldenv').bootedBaseDir(); } catch { /* the running store alone, then */ }
               try { legacyRoot = store.resolveDataRoot(process.platform, process.env.AGENT_WORKFORCE_HOME || require('os').homedir(), process.env, store.LEGACY_APP); } catch { /* none */ }
               // The real profile's Roaming folder (the real root's parent, so the old leaf too), never touched by a test.
-              const realRoot = store.isTestProcess(process.env) ? store.realDefaultRoot(process.platform) : null;
+              const isTest = store.isTestProcess(process.env);
+              const realRoot = isTest ? store.realDefaultRoot(process.platform) : null;
               const realParent = realRoot ? path.win32.dirname(realRoot).toLowerCase() + '\\' : null;
-              for (const root of rootacl.dataRoots({ base, storeRoot: store.ROOT, legacyRoot })) {
-                if (store.isTestProcess(process.env) && (!realParent || (path.win32.resolve(root).toLowerCase() + '\\').startsWith(realParent))) continue;
-                const r = await rootacl.ensurePrivateRoot(root);
-                if (r.outcome === 'off') { process.stderr.write(`Kosmos: the data folders' permissions are not checked or changed: ${r.detail}\n`); break; }
-                if (r.outcome === 'protected') process.stderr.write(`Kosmos: made the data folder ${root} private${r.detail ? ` (${r.detail})` : ''}. Kosmos keeps it private: it checks again on every start\n`);
-                else if (r.outcome === 'network' || r.outcome === 'fat' || r.outcome === 'failed') process.stderr.write(`Kosmos: the data folder ${root} is not private: ${r.detail}\n`);
-              }
+              rootacl.protectDataRoots({ enforced: boardAuthState.on, base, storeRoot: store.ROOT, legacyRoot, isTest, realParent });
             } catch (err) {
               process.stderr.write(`Kosmos: could not check whether the data folder is private: ${String(err && err.message)}\n`);
             }
