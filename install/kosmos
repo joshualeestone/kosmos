@@ -5050,7 +5050,7 @@ cmd_inbox() {
   [ "$_unans" = 1 ] && _extra="&unanswered=1"
   if [ "$_hassince" = 1 ]; then
     case "$_since" in
-      ''|-*|*[!0-9A-Za-z:.+\ -]*) say "--since takes a date and a clock time, like 2026-10-25T05:22:00Z or \"2026-10-25 05:22\"."; exit 2 ;;
+      ''|-*|*[!0-9A-Za-z:.+\ -]*) say "--since takes a date and a clock time, like 2026-10-25T05:22:00Z or \"2026-10-25 05:22\", or a clock time alone for today, like 08:00."; exit 2 ;;
     esac
     _extra="$_extra&since=$(printf '%s' "$_since" | sed 's/+/%2B/g; s/ /%20/g; s/:/%3A/g')"
   fi
@@ -6797,7 +6797,7 @@ if [ "$_kosmos_help" = 1 ]; then
     inbox)
       # #4784 review 1: NOT with the read-only group below. Run bare, inbox prints the person's private
       # messages, which is not what --help promises.
-      printf 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z or "2026-10-25 05:22")\n'
+      printf 'Usage: kosmos inbox [--limit N] [--unanswered] [--since <time>]   (your recent messages with the person, newest last; 10 by default, 50 at most. --unanswered: only theirs since your last reply. --since: only those at or after a time, like 2026-10-25T05:22:00Z, "2026-10-25 05:22" or 08:00 for today)\n'
       exit 0 ;;
     fingerprint)
       printf 'Usage: kosmos fingerprint <file> [expected]   (prints the fingerprint kosmos task built --file sends and kosmos handoff prints: sha256:<hex> is the plain sha256 of the file, what shasum prints; pdf-normalized:<hex> is a PDF with its creation and change dates and document ID left out, so the same source rendered twice matches, and is not what shasum prints; a PDF over 64 MB is hashed as plain bytes. With an expected value it compares like with like and says which kind: a bare 64-hex value or sha256: is checked against the plain sha256)\n'
