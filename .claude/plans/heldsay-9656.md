@@ -1,0 +1,20 @@
+# kosmos#9656: a held message says so at once, why and until when; a task reply says whether the answered one is told
+
+## State on main (8a9f76c7b9, read 12-01 17:50)
+- #8021 is NOT this: it is the log line for a box that stays full (autohandoff-sweep promptLogLine), not a line to the
+  sender. So item 1 is still to build, but much of it exists:
+- `kosmos msg` to an agent whose input box holds unsent text ALREADY answers at once: engine/messages.js heldReceipt
+  (~2068) builds `held: <name>'s input box holds text not yet sent; Kosmos types it once the box is clear, or, after 2
+  hours with the box still full, drops it and tells you` (heldFor 'input'), and install/kosmos ~3228 prints "Held for
+  $to: ...; do not re-send." The drop after 2 hours is HELD_TELL_MAX_MS (messages.js ~1516) and its notice exists.
+- So what the feedback lacked, measured against the card: (a) a CLOCK time ("kept until 19:47") rather than "after 2
+  hours"; (b) since when the box has held text (the chat verdict carries `at`; check whether the box's first-seen time
+  is known anywhere, else say "since at least <send time>"); (c) a second line to the sender if still held after 10
+  minutes (nothing does this today: find how the drop notice reaches the sender and reuse that path); (d) the other
+  senders: a room post (roomhold.noteInput, messages.js ~3665) and a task message: check what each prints at once.
+- Item 2 (task reply notifies the one it answers): not read yet. Start at the task-message route and `kosmos task
+  msg --in-reply-to` (or whatever the reply flag is) in install/kosmos and the Windows CLI.
+
+## Next
+Read (c) and (d) and item 2's route, then decide; write the call, rejected options and weakest premise on the card.
+Windows CLI (tools/windows/kosmos-cli.js) prints the same receipts: change both, per the verbs-parity tests.
