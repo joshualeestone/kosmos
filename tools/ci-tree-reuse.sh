@@ -70,8 +70,18 @@ EOF
 if [ "$suites" -lt 2 ]; then say "run $id did not run the suite itself: run the suite"; exit 0; fi
 case "$scope_id" in ''|*[!0-9]*) say "run $id has no scope job to read the merged base from: run the suite"; exit 0 ;; esac
 
-base="$(gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" 2>/dev/null \
-  | sed -nE "s/.*Merge $HEAD_SHA into ([0-9a-f]{40}).*/\1/p" | sort -u)"
+# The read and the parse are told apart (kosmos#9526, 12-01): the first main push after this merged said "does not say
+# one base" for a log that does say it, because the read failed inside the runner and its error went to /dev/null.
+# A failed read now names itself and gh's first error line, so a decline says which of the two it was.
+logerr="$(mktemp "${TMPDIR:-/tmp}/ci-tree-reuse-err.XXXXXXXXXX" 2>/dev/null)" || logerr=/dev/null
+if ! log="$(gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" 2>"$logerr")"; then
+  why="$(grep -m1 . "$logerr" 2>/dev/null | cut -c1-200)"
+  [ "$logerr" = /dev/null ] || rm -f "$logerr"
+  say "could not read run $id's scope log (job $scope_id): ${why:-no error text}: run the suite"; exit 0
+fi
+[ "$logerr" = /dev/null ] || rm -f "$logerr"
+if [ -z "$log" ]; then say "run $id's scope log (job $scope_id) came back empty: run the suite"; exit 0; fi
+base="$(printf '%s\n' "$log" | sed -nE "s/.*Merge $HEAD_SHA into ([0-9a-f]{40}).*/\1/p" | sort -u)"
 if ! sha40 "$base"; then say "run $id's log does not say one base it merged: run the suite"; exit 0; fi
 if ! git merge-base --is-ancestor "$base" "$SHA" 2>/dev/null; then say "$base is not in this main's history: run the suite"; exit 0; fi
 
