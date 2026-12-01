@@ -1,0 +1,70 @@
+# kosmos#9619: the iPhone chat draws a Markdown table as a table
+
+Josh, 2026-12-01 10:46 CST: "Is there a way that we could render charts better on the mobile app, kind of like we do on
+the desktop app?" The screenshot is a Markdown table drawn as raw pipes. Splinter's review (on the card) is the spec.
+
+## State on main (cbafb016f1, read 12-01)
+- iOS draws every message bubble as ONE `Text(Board.messageText(s))` (BoardLogic.swift ~1506): Foundation's
+  `AttributedString(markdown:)` with `.inlineOnlyPreservingWhitespace`. Inline only, so a table can never come out of it.
+  Callers: ChatView `formatted` (~3426, the DM bubble), RoomView ~1882 (room rows), TaskPageView ~242.
+- April's open PR #9509 (#9490) changes `messageText` to go through a new `inlineMarkdown` (single tildes stay
+  tildes). This card builds on that: every prose piece and every cell goes through `messageText`, so a tilde in a cell
+  behaves as in a sentence. My new code sits away from her hunk so the two merge cleanly in either order.
+- The board's table rules (web/index.html ~80380, #2701): `pjTableCells` (split on `|`, a leading and trailing `|` is
+  framing), `pjTableAligns` (a separator row needs a `|` and a `-`, every cell `:?-+:?`), and the loop in `pjProse`: a
+  line is a table header ONLY when the next line is a valid separator; body rows run until a blank line or a line with
+  no `|`. Missing cells draw empty, extra cells are dropped (header count rules). The board scrolls a wide table inside
+  `.mdtablewrap` rather than widening the bubble.
+- The chat list is a UICollectionView whose self-sizing cells host the SwiftUI rows (ChatList.swift, #8221). #7420 is
+  rows whose height changes after the list is laid out.
+
+## The call
+1. **One parser, the board's rules, one shared corpus.** `Board.messageBlocks(_ s: String) -> [MessageBlock]`
+   (`.text(String)` or `.table(header: [String], aligns: [Align], rows: [[String]])`), a straight port of the three
+   functions above, in a new BoardLogic section (not near messageText). Fenced code (```) is never scanned for tables,
+   as on the board, where pjBody hands only prose to pjProse.
+   A corpus file `test-support/mdtable-cases.json` (input, expected blocks) is run by BOTH a node test against the
+   board's own functions (extracted from web/index.html the way the existing web.* tests read it) and a Swift logic
+   test (LogicTests/room) against `messageBlocks`. A rule change on either side then fails one of them. Cases: framed
+   and unframed, alignment colons, stray pipes in prose, a pipe line above `---` (text plus rule, not a table), blank
+   line ends a table, a row with fewer and more cells, CRLF, a table inside a fence, bold/code/links in cells, a table
+   at the very start and very end, two tables in one message.
+2. **Drawing.** The bubble's body becomes a VStack of the blocks: prose as today's `Text(messageText(...))`, a table as
+   a SwiftUI `Grid` (shaded header row, hairline borders, each cell `Text(messageText(cell))`, aligned per column).
+   A table that fits the bubble width wraps its cells; a wider one scrolls sideways inside the bubble
+   (`ScrollView(.horizontal)`) and never widens the bubble. Choice between the two by `ViewThatFits(in: .horizontal)`.
+   **Height in one pass:** no GeometryReader, no @State set from a measurement, no `onAppear` resize. Grid,
+   ViewThatFits and a horizontal ScrollView all size during the first layout. A message with no table draws exactly as
+   today (the same single Text), so no existing row changes. Whether this holds inside ChatList's self-sizing cells
+   is the question for Angel (below), and the iOS 27 long-chat run is how it is measured.
+3. **Accessibility and copy.** Each row is one VoiceOver element reading "header: value" for each cell; the header row
+   is marked a header. Copy keeps giving the message's original text (the context menu already copies the raw string:
+   check, do not assume). Dynamic Type: cells use the bubble's font, so the largest size wraps or scrolls, never clips.
+4. **Other text surfaces.** Search: the iPhone chat has none. Quote/reply and the notification text: find where each
+   reads the message and measure what a table message shows there; if it is raw `|---|`, give those a plain form (the
+   separator line dropped, cells joined by spaces). Not built until measured.
+
+## Rejected
+- A WKWebView per table (the board's HTML): a web view sizes itself after load, which is exactly #7420's row that
+  changes height, and costs a process per bubble.
+- Swift's full `AttributedString(markdown:)` (not inline-only): Foundation's parser has no tables either, and it would
+  change how every existing message draws.
+- Measuring the table in a second pass to pick wrap or scroll: #7420's fault line, named on the card.
+- Charts (drawn graphs): not in this card, the board draws none in a message either (card's own scope line).
+
+## Weakest premises
+- That `ViewThatFits` + `Grid` inside a UIHostingConfiguration/self-sizing cell gives its final height on the first
+  sizing pass. Angel knows the cell; I ask before building the view (the parser and corpus do not depend on it).
+- That "charts" means tables (the card's own weakest premise; the screenshot is a table).
+
+## Constraints today (Splinter, 10:49): no simulator boot or simulator test run on this Mac until 18:00; Swift builds
+at background priority through the queue. So: logic suite (run.sh) through the queue here; the shots and the iOS 27
+long-chat run go to CI. Branch only until Baron pins 0.8.41.
+
+## Tests
+- node: web.mdtable-corpus-9619.test.js runs the corpus against the board's pjTableCells/pjTableAligns/pjProse.
+- Swift: LogicTests/room cases for messageBlocks over the same corpus, plus the a11y row label function.
+- Mutants: drop the "next line must be a separator" rule; drop the separator's pipe requirement; scan inside fences;
+  stop body rows at a pipe-less line no more. Each must turn a corpus case red on BOTH sides.
+- iOS 27 (CI): sample board with a 2, 3 and 6 column table in a long chat opens at the newest message; shots light
+  and dark, default and largest text size, beside the board's drawing.
