@@ -266,7 +266,7 @@ let runMuse = (bin, args, opts, done) => {
   /* Round 3: once the launcher has exited, its group number is no longer ours to signal. A helper that
      left the group can still hold the output open, and by then the number may have been reused by
      some other process on this shared Mac. So after the exit, stopping means dropping the output
-     (which ends the turn), never a signal to -pid. (POSIX; runTurn refuses anything but a Mac.) */
+     (which ends the turn), never a signal to -pid. (POSIX; on Windows the stop is a tree kill instead, kosmos#5953.) */
   child.on('exit', () => { exited = true; });
   const killGroup = () => {
     killed = true;
@@ -325,7 +325,7 @@ function runTurn(input) {
       catch { /* a caller that throws here does not get to stop the turn */ }
     }
     try {
-      // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform, and the stop above is POSIX.
+      // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform; the stop is POSIX on a Mac.
       // kosmos#5953: and Windows, whose stop is a tree kill (runMuse). Nothing reaches a Windows turn until a Muse agent
       // can be made there (musestatus.enabled('win32'), off until the Windows switch).
       if (platform !== 'darwin' && platform !== 'win32') { fail(NOT_WIRED_UP); return; }
