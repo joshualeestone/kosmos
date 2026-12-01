@@ -91,6 +91,48 @@ test('kosmos#9286: the shards run every selected file exactly once, and a bad sh
   assert.deepEqual(w.forFiles({ 'a.test.js': 1, 'b.test.js': 2 }, ['b.test.js']), { 'b.test.js': 2 });
 });
 
+/* kosmos#9562: the split is by time, from tools/windows-test-times.json. A stale table must cost minutes, never a
+   file: whatever the table holds (nothing, part of the selection, files that no longer exist), every selected file
+   runs exactly once, and one it does not know lands on the lightest shard and is named. */
+test('kosmos#9562: whatever the time table says, the shards run every selected file exactly once', () => {
+  const files = w.selectTree(ROOT);
+  const half = Object.fromEntries(files.filter((_, i) => i % 2 === 0).map((f, i) => [f, (i * 7) % 300]));
+  const [f0, f1, f2, f3] = files;
+  const bad = { ...half, [f0]: 'slow', [f1]: -50, [f2]: null, [f3]: Number.NaN };
+  const tables = { real: w.loadTimes(), empty: {}, half, gone: { ...half, 'no/such-file.test.js': 9999 }, bad };
+  for (const [name, times] of Object.entries(tables)) {
+    for (const n of [1, 2, 4, 7]) {
+      const seen = [];
+      for (let k = 1; k <= n; k += 1) seen.push(...w.shardFiles(files, w.parseShard(`${k}/${n}`), times));
+      assert.deepEqual(seen.sort(), [...files].sort(), `table "${name}": the ${n} shards do not cover the selection once each`);
+    }
+  }
+  assert.deepEqual(w.loadTimes(path.join(ROOT, 'no-such-times.json')), {}, 'a missing table must read as empty, not throw');
+  // A name listed twice runs twice in all, once per listing, never once per shard.
+  const twice = [1, 2].flatMap((k) => w.shardFiles(['a.test.js', 'a.test.js', 'b.test.js'], w.parseShard(`${k}/2`), {}));
+  assert.deepEqual(twice.sort(), ['a.test.js', 'a.test.js', 'b.test.js']);
+});
+
+test('kosmos#9562: a file the table does not know runs on the lightest shard and is named', () => {
+  const times = { 'a.test.js': 100, 'b.test.js': 100, 'c.test.js': 100, 'd.test.js': 10 };
+  const files = ['a.test.js', 'b.test.js', 'c.test.js', 'd.test.js', 'new.test.js'];
+  const shards = [1, 2, 3, 4].map((k) => w.shardFiles(files, w.parseShard(`${k}/4`), times));
+  const withNew = shards.findIndex((s) => s.includes('new.test.js'));
+  assert.deepEqual(shards[withNew], ['d.test.js', 'new.test.js'], 'the unknown file did not go to the lightest shard (the one with d, 10 s)');
+  assert.deepEqual(w.untimed(files, times), ['new.test.js']);
+  assert.deepEqual(w.untimed(['a.test.js'], times), []);
+});
+
+test('kosmos#9562: on the real table the shards are balanced by time, no two further apart than the longest file', () => {
+  const files = w.selectTree(ROOT);
+  const times = w.loadTimes();
+  const known = files.filter((f) => Object.prototype.hasOwnProperty.call(times, f));
+  assert.ok(known.length > files.length * 0.8, `the time table knows only ${known.length} of ${files.length} selected files; rebuild it with tools/windows-test-times.js`);
+  const longest = Math.max(...known.map((f) => times[f]));
+  const sums = [1, 2, 3, 4].map((k) => w.shardFiles(known, w.parseShard(`${k}/4`), times).reduce((s, f) => s + times[f], 0));
+  assert.ok(Math.max(...sums) - Math.min(...sums) <= longest, `shard seconds ${sums.join(', ')} differ by more than the longest file (${longest} s)`);
+});
+
 test('selection on the real tree: named files are in, and the count has not shrunk', () => {
   const got = w.selectTree(ROOT);
   // 99 when this was written (#1777). A narrowed rule or a mass rename shows here; a new file

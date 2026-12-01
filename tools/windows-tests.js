@@ -372,8 +372,8 @@ const START_BUDGET_MS = 33 * 60000;
 
 /* kosmos#9286: the selection is run in SHARDS, one Windows job each (the workflow's matrix), because one job reached
    29 of its 33 minutes with 373 files and #8378 roughly doubled the files that run there. WINDOWS_TESTS_SHARD is
-   "k/n" (shard k of n, from 1): this job runs every n-th file of the sorted selection, starting at the k-th, so the
-   n shards together run every selected file exactly once. Unset runs them all (your own Windows computer). Anything
+   "k/n" (shard k of n, from 1): this job runs its part of a split by time (shardFiles, kosmos#9562), and the n shards
+   together run every selected file exactly once. Unset runs them all (your own Windows computer). Anything
    else is refused, so a typo in the workflow cannot quietly run nothing or everything. */
 function parseShard(spec) {
   if (spec === undefined || spec === '') return null;
@@ -381,9 +381,49 @@ function parseShard(spec) {
   if (!m || Number(m[1]) > Number(m[2])) return { error: `WINDOWS_TESTS_SHARD is "${spec}"; it must be k/n with 1 <= k <= n` };
   return { k: Number(m[1]), n: Number(m[2]) };
 }
-function shardFiles(files, shard) {
+/* kosmos#9562: the shards are split by TIME, not by name. Every n-th name put engine/win32apply and engine/remote
+   (about 11 minutes together) in one shard every run, so one job took 25 to 28 file-minutes while the other three
+   took 7 to 13, and the required check waits for the slowest. tools/windows-test-times.json holds each file's
+   seconds on the runner (rebuilt by tools/windows-test-times.js); the longest file goes first, each into the shard
+   with the least time so far (fewest files on a tie, since half the files read 0 s), lowest shard number on a full tie.
+   Every shard computes the same whole split from the same selection and table, so the n shards still run every file
+   exactly once (engine/windows-tests-1777.test.js). A file the table does not know still runs: it is placed after
+   the known ones, at the table's mean time, on the lightest shard, and the run names it (untimed below). So a stale
+   table costs minutes, never a file. */
+const TIMES_FILE = path.join(__dirname, 'windows-test-times.json');
+function loadTimes(file = TIMES_FILE) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')).seconds || {}; } catch { return {}; }
+}
+const TIMES = loadTimes();
+function untimed(files, times = TIMES) {
+  return files.filter((f) => !Object.prototype.hasOwnProperty.call(times, f));
+}
+function shardFiles(files, shard, times = TIMES) {
   if (!shard) return files;
-  return files.filter((_, i) => i % shard.n === shard.k - 1);
+  const has = (f) => Object.prototype.hasOwnProperty.call(times, f);
+  const secs = (f) => Math.max(0, Number(times[f]) || 0);   // a bad or negative entry counts as 0, the same in every job
+  const vals = files.filter(has).map(secs);
+  const guess = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  const cost = files.map((f) => (has(f) ? secs(f) : guess));
+  // Positions, not names, so even a repeated name is run once per time it is listed, as the old split did.
+  const byName = (i, j) => (files[i] < files[j] ? -1 : files[i] > files[j] ? 1 : i - j);
+  const idx = files.map((_, i) => i);
+  const order = [
+    ...idx.filter((i) => has(files[i])).sort((i, j) => cost[j] - cost[i] || byName(i, j)),
+    ...idx.filter((i) => !has(files[i])).sort(byName),
+  ];
+  const load = Array.from({ length: shard.n }, () => ({ s: 0, count: 0 }));
+  const mine = new Set();
+  for (const i of order) {
+    let best = 0;
+    for (let b = 1; b < shard.n; b += 1) {
+      if (load[b].s < load[best].s || (load[b].s === load[best].s && load[b].count < load[best].count)) best = b;
+    }
+    load[best].s += cost[i];
+    load[best].count += 1;
+    if (best === shard.k - 1) mine.add(i);
+  }
+  return files.filter((_, i) => mine.has(i));   // in the selection's own order
 }
 /* The judge's lists, cut to the files this shard runs: a KNOWN_RED entry for a file another shard runs is that
    shard's to judge, and would otherwise read here as "not run", a stale entry. So judge's "not run" arm is not reached
@@ -607,6 +647,9 @@ function main() {
   const selected = selectTree(root);
   const files = shardFiles(selected, shard);
   console.log(`windows-tests: ${files.length} files${shard ? ` (shard ${shard.k} of ${shard.n}; ${selected.length} selected in all)` : ''}, node ${process.version}, ${process.platform}`);
+  // kosmos#9562: a file the time table does not know still runs here; name it, so the table gets rebuilt.
+  const notTimed = shard ? untimed(files) : [];
+  if (notTimed.length) console.log(`windows-tests: ${notTimed.length} file(s) not in tools/windows-test-times.json, placed by a guess at the table's mean time (rebuild it with tools/windows-test-times.js): ${notTimed.join(' ')}`);
   const knownRed = forFiles(KNOWN_RED, files); const allSkipOk = forFiles(ALL_SKIP_OK, files); const flaky = forFiles(FLAKY, files);
   const env = childEnv();
   const line = schedulerLine();
@@ -669,6 +712,6 @@ function main() {
   return failed.length || blocking ? 1 : 0;
 }
 
-module.exports = { refusal, USAGE, HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
+module.exports = { refusal, USAGE, HOST_BRANCH, WINDOWS_FIXTURE, speaksWindows, selectTree, parseShard, shardFiles, untimed, loadTimes, forFiles, childEnv, onCi, guardsScheduler, schedulerLine, PRELOAD, selectFiles, failingTests, failureDetail, judge, staleBlocks, FLAKY, ALSO, ALSO_ROOT, HOST_BRANCH_EXCLUDED, ALL_SKIP_OK, KNOWN_RED, PER_FILE_TIMEOUT_MS, START_BUDGET_MS };
 
 if (require.main === module) process.exitCode = main();
