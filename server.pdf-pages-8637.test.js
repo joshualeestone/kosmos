@@ -43,7 +43,7 @@ const seam = { pages: 3, counts: [], renders: [] };
 function useSeam() {
   pdfpages.setImplForTest({
     count: (file) => { seam.counts.push(file); return seam.pages; },
-    render: (file, index, out) => { seam.renders.push({ file, index }); fs.writeFileSync(out, Buffer.concat([PNG, Buffer.from('page-' + (index + 1) + ':'), fs.readFileSync(file)])); return true; },
+    render: (file, index, out, side) => { seam.renders.push({ file, index, side }); fs.writeFileSync(out, Buffer.concat([PNG, Buffer.from('page-' + (index + 1) + ':'), fs.readFileSync(file)])); return true; },
   });
 }
 function reset(pages) { seam.pages = pages; seam.counts.length = 0; seam.renders.length = 0; }
@@ -210,9 +210,9 @@ test('filepreview.preview refuses a page that is not a whole number from 1', asy
 test('attachment: a PDF uploaded as "pages.txt" (or any page-file name) is never overwritten by its own count or pages', async () => {
   reset(3);
   const body = Buffer.from('%PDF-1.4 the only copy');
-  for (const name of ['pages.txt', '.pdf-pages', 'preview-p2.png', '.pdf-page-2.png']) {
+  for (const name of ['pages.txt', '.pdf-pages', 'preview-p2.png', '.pdf-page-2.png', '.pdf-zoom-2.jpg']) {
     const rec = attachments.save('agent', 'ava', { name, type: 'application/pdf', bytes: body });
-    assert.ok(!['.pdf-pages', '.pdf-page-2.png'].includes(path.basename(rec.file)), 'stored under a page file\'s name: ' + rec.file);
+    assert.ok(!['.pdf-pages', '.pdf-page-2.png', '.pdf-zoom-2.jpg'].includes(path.basename(rec.file)), 'stored under a page file\'s name: ' + rec.file);
     const h = await fetch(`${base()}/api/attachment/${rec.id}/preview`, { method: 'HEAD' });
     if (rec.kind === 'pdf') {
       assert.equal(h.headers.get('x-kosmos-pdf-pages'), '3', name);
@@ -308,4 +308,108 @@ test('Files list: later pages are capped across the whole cache, oldest first; f
     assert.equal(fs.readdirSync(d).filter((n) => /^a{31}\d\.(png|pages)$/.test(n)).length, 2, 'a first page or a count was removed in ' + d);
     fs.rmSync(d, { recursive: true, force: true });
   }
+});
+
+/* kosmos#9470: the zoom's larger picture of a page, on both routes. */
+test('#9470 attachment: ?zoom=1 draws the page at 4096 once and keeps it apart; anything else is the plain page', async () => {
+  reset(3);
+  const rec = pdfRec();
+  for (const [q, n] of [['?zoom=1', 1], ['?page=2&zoom=1', 2], ['?page=2&zoom=1', 2]]) {
+    const res = await fetch(`${base()}/api/attachment/${rec.id}/preview${q}`);
+    assert.equal(res.status, 200, q);
+    assert.equal(res.headers.get('content-type'), 'image/jpeg');
+    assert.match(Buffer.from(await res.arrayBuffer()).toString('latin1'), new RegExp('page-' + n + ':%PDF'));
+  }
+  assert.deepEqual(seam.renders.map((r) => [r.index, r.side]), [[0, 4096], [1, 4096]], 'one drawing per page, at the zoom size');
+  for (const q of ['?page=2', '?page=2&zoom=2', '?page=2&zoom=', '?page=2&zoom=true']) assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview${q}`)).status, 200, q);
+  assert.deepEqual(seam.renders.slice(2).map((r) => [r.index, r.side]), [[1, 1024]], 'the plain page is its own picture, drawn once');
+  for (const q of ['?page=4&zoom=1', '?page=0&zoom=1', '?page=x&zoom=1']) assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview${q}`)).status, 404, q);
+  reset(3);
+  const head = await fetch(`${base()}/api/attachment/${rec.id}/preview?zoom=1`, { method: 'HEAD' });
+  assert.equal(head.headers.get('x-kosmos-pdf-pages'), '3');
+  assert.equal(seam.renders.length, 0, 'a HEAD drew a larger page');
+});
+
+test('#9470 attachment: at most ZOOM_KEEP larger pages are kept, and the plain ones are not touched', async () => {
+  reset(20);
+  const rec = pdfRec();
+  assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview?page=2`)).status, 200);
+  for (let n = 1; n <= pdfpages.ZOOM_KEEP + 2; n++) assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview?page=${n}&zoom=1`)).status, 200);
+  const names = fs.readdirSync(rec.dir);
+  assert.equal(names.filter((x) => /^\.pdf-zoom-\d+\.jpg$/.test(x)).length, pdfpages.ZOOM_KEEP);
+  assert.ok(names.includes('.pdf-page-2.png'));
+});
+
+test('#9470: an image answers its own bytes with ?zoom=1, already full size', async () => {
+  const bytes = Buffer.concat([PNG, Buffer.from('the whole picture')]);
+  const rec = attachments.save('agent', 'ava', { name: 'photo.png', type: 'image/png', bytes });
+  const res = await fetch(`${base()}/api/attachment/${rec.id}/preview?zoom=1`);
+  assert.equal(res.status, 200);
+  assert.ok(Buffer.from(await res.arrayBuffer()).equals(bytes), 'the preview is not the file itself');
+});
+
+test('#9470 Files list: ?zoom=1 draws the page larger from a private copy, kept beside the plain one; past the end is 404', async () => {
+  reset(3);
+  fs.writeFileSync(path.join(FILES, 'zoomed.pdf'), '%PDF-1.4 zoomed');
+  const url = `${base()}/api/agent/ava/files/preview?name=zoomed.pdf`;
+  for (const [q, n] of [['&zoom=1', 1], ['&page=2&zoom=1', 2], ['&page=2&zoom=1', 2], ['&page=2', 2]]) {
+    const res = await fetch(url + q);
+    assert.equal(res.status, 200, q);
+    assert.match(Buffer.from(await res.arrayBuffer()).toString('latin1'), new RegExp('page-' + n + ':%PDF'));
+  }
+  assert.deepEqual(seam.renders.map((r) => [r.index, r.side]), [[0, 4096], [1, 4096], [1, 1024]]);
+  assert.ok(seam.renders.every((r) => r.file !== path.join(FILES, 'zoomed.pdf')), 'the renderer was given the person\'s own path');
+  assert.equal((await fetch(url + '&page=4&zoom=1')).status, 404);
+  const kept = fs.readdirSync(CACHE()).flatMap((d) => { try { return fs.readdirSync(path.join(CACHE(), d)); } catch { return []; } });
+  assert.ok(kept.some((x) => /^[0-9a-f]{32}-p1z\.jpg$/.test(x)) && kept.some((x) => /^[0-9a-f]{32}-p2z\.jpg$/.test(x)) && kept.some((x) => /^[0-9a-f]{32}-p2\.png$/.test(x)), kept.join(' '));
+});
+
+test('#9470: a larger page that would not draw is not tried again at once, and the plain page is not affected', async () => {
+  reset(3);
+  const rec = pdfRec();
+  pdfpages.setImplForTest({ count: () => 3, render: (f, i, out, side) => { seam.renders.push({ index: i, side }); if (side === pdfpages.ZOOM_SIDE) return false; fs.writeFileSync(out, 'plain'); return true; } });
+  try {
+    for (let k = 0; k < 2; k++) assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview?page=2&zoom=1`)).status, 404);
+    assert.equal((await fetch(`${base()}/api/attachment/${rec.id}/preview?page=2`)).status, 200);
+    assert.deepEqual(seam.renders.map((r) => r.side), [4096, 1024]);
+  } finally { useSeam(); }
+});
+
+test('#9470 Files list: the larger page is a JPEG, a failed drawing is remembered and a changed file drops the old one', async () => {
+  reset(3);
+  const f = path.join(FILES, 'drops.pdf');
+  fs.writeFileSync(f, '%PDF-1.4 drops v1');
+  const url = filesUrl('drops.pdf', '&page=2&zoom=1');
+  const one = await fetch(url);
+  assert.equal(one.headers.get('content-type'), 'image/jpeg');
+  await one.arrayBuffer();
+  const zs = () => fs.readdirSync(CACHE()).flatMap((d) => { try { return fs.readdirSync(path.join(CACHE(), d)).filter((x) => /-p2z\.jpg$/.test(x)).map((x) => d + '/' + x); } catch { return []; } });
+  const before = zs();
+  fs.writeFileSync(f, '%PDF-1.4 drops v2, longer than it was');
+  await (await fetch(url)).arrayBuffer();
+  const after = zs();
+  assert.equal(after.length, before.length, 'the old file\'s larger page stayed: ' + after.join(' '));
+  assert.notDeepEqual(after, before);
+  fs.writeFileSync(f, '%PDF-1.4 drops v3, which will not draw larger at all');
+  pdfpages.setImplForTest({ count: () => 3, render: (x, i, out, side) => { seam.renders.push({ index: i, side }); return false; } });
+  try {
+    const n = seam.renders.length;
+    for (let k = 0; k < 2; k++) assert.equal((await fetch(url)).status, 404);
+    assert.equal(seam.renders.length - n, 1, 'a page that would not draw was drawn again at once');
+  } finally { useSeam(); }
+});
+
+test('#9470 Files list: at most 40 larger pages in all, and they never push out a plain one', async () => {
+  reset(9);
+  const dir = path.join(CACHE(), 'f'.repeat(32));
+  fs.mkdirSync(dir, { recursive: true });
+  const h = 'e'.repeat(32);
+  for (let n = 1; n <= 60; n++) fs.writeFileSync(path.join(dir, h + '-p' + n + 'z.jpg'), 'x');
+  fs.writeFileSync(path.join(dir, h + '-p1.png'), 'plain');
+  fs.writeFileSync(path.join(FILES, 'capped.pdf'), '%PDF-1.4 capped');
+  await (await fetch(filesUrl('capped.pdf', '&page=3&zoom=1'))).arrayBuffer();
+  const all = fs.readdirSync(CACHE()).flatMap((d) => { try { return fs.readdirSync(path.join(CACHE(), d)); } catch { return []; } });
+  assert.equal(all.filter((x) => /^[0-9a-f]{32}-p\d+z\.jpg$/.test(x)).length, 40);
+  assert.ok(fs.existsSync(path.join(dir, h + '-p1.png')), 'a plain page was pushed out');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

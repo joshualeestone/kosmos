@@ -117,6 +117,11 @@ test('pvPdfPager: three pages get arrows and "Page 1 of 3"; the arrows and pvFli
   img.fire('load');
   assert.equal(img.style.opacity, '', 'the next page stayed hidden after it loaded');
   assert.equal(img.src, ATT + '?page=2');
+  // kosmos#9470: the larger picture of a page, landing after a flip has dimmed it, does not undim it.
+  img.style.opacity = '.4'; img.src = ATT + '?page=2&zoom=1'; img.fire('load');
+  assert.equal(img.style.opacity, '.4', 'a late larger picture ended the dim');
+  img.src = ATT + '?page=2'; img.fire('load');
+  assert.equal(img.style.opacity, '', 'control: the plain page ends it');
   assert.equal(note.textContent, 'Page 2 of 3');
   assert.equal(img.alt, 'Page 2 of three.pdf');
   assert.equal(img.dataset.pvPage, '2');
@@ -171,7 +176,7 @@ test('pvPdfPager: a sideways touch swipe flips; a short, a mostly-vertical and a
   assert.match(fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8'), /\.pv-media\.pv-zoomable \{[^}]*touch-action: none;/);
   // A zoomed page pans: a swipe on it does not flip, nor does the end of a pinch; back to whole, it flips again.
   let on = true; let pinched = false;
-  back.pvZoom = { on: () => on, pinched: () => pinched, reset() {} };
+  back.pvZoom = { on: () => on, pinched: () => pinched, reset() {}, turned() {} };
   swipe('touch', 300, 100, 200, 100);
   on = false; pinched = true;
   swipe('touch', 300, 100, 200, 100);
