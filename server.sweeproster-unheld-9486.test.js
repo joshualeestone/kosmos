@@ -40,7 +40,12 @@ function heldReads() {
   const read = () => new Promise((resolve, reject) => { calls.push({ resolve, reject }); });
   return { calls, read };
 }
-function fresh() { sr.reset(); sr.setRead(null); }
+function fresh() {
+  /* A round still in flight would read through whatever read is set when its microtask runs, the REAL one after this
+     resets it, and start a real gather a later test joins. So a test must await its rounds; this says when one did not. */
+  assert.equal(sr.round(), null, 'a test left a round in flight');
+  sr.reset(); sr.setRead(null);
+}
 const ROWS = [{ sessionName: 'one', name: 'One', state: 'idle' }];
 
 test('#9486: sweepRoster() never waits: with no reading it answers null at once and starts one round', async () => {
@@ -224,4 +229,108 @@ test('CONTROL #9486: the blocking read the round replaced holds the thread on th
     process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('#9486: a stretch of refusals is said once after SAY ms, with the last round, and said again when a reading returns', async () => {
+  fresh();
+  const h = heldReads();
+  sr.setRead(h.read);
+  const said = [];
+  sr.setSay((line) => said.push(line));
+  try {
+    const t0 = Date.now();
+    assert.equal(sr.sweepRoster(t0), null);
+    assert.equal(sr.sweepRoster(t0 + sr.SAY - 1), null);
+    assert.equal(said.length, 0, 'said before SAY ms of refusals');
+    assert.equal(sr.sweepRoster(t0 + sr.SAY), null);
+    assert.equal(said.length, 1, 'CONTROL: SAY ms of refusals were never said');
+    assert.match(said[0], /^\[sweep-roster\] the sweeps have had no reading for 120 s and are skipping their ticks; no round has finished yet$/);
+    sr.sweepRoster(t0 + sr.SAY + 5000);
+    assert.equal(said.length, 1, 'one stretch was said twice');
+    await Promise.resolve();
+    h.calls[0].resolve(ROWS);
+    await sr.round();
+    assert.deepEqual(sr.sweepRoster(), ROWS);
+    assert.equal(said.length, 2, 'the recovery was not said');
+    assert.match(said[1], /^\[sweep-roster\] the sweeps have a reading again, after \d+ s without one$/);
+    sr.sweepRoster();
+    assert.equal(said.length, 2, 'a reading that keeps answering was said again');
+  } finally { sr.setSay(null); fresh(); }
+});
+
+test('#9486: a refusal line names the last round, and a short gap is never said', async () => {
+  fresh();
+  const said = [];
+  sr.setSay((line) => said.push(line));
+  sr.setRead(() => Promise.resolve(null));
+  try {
+    const t0 = Date.now();
+    sr.sweepRoster(t0);
+    await sr.round();
+    sr.sweepRoster(t0 + sr.SAY);
+    assert.equal(said.length, 1);
+    assert.match(said[0], /the last round took \d+ ms and could not read them$/);
+    await sr.round();   // the round that ask started, so it never outlives this test's read
+  } finally { sr.setSay(null); fresh(); }
+});
+
+test('#9486: the Gemini quota sweep skips a tick with no reading rather than reading it as an empty fleet', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const roster = sweepRoster\(\);\n\s*if \(!Array\.isArray\(roster\)\) return;[^\n]*\n\s*geminiQuota\.sweepOnce\(\{\n\s*roster, book: GEMINI_QUOTA_BOOK/);
+  /* CONTROL: why it matters. sweepOnce reads a non-array as [] and forgets every answer it spaced. */
+  const gq = require('./engine/geminiquota');
+  const book = new Map([['x', Date.now()]]);
+  gq.sweepOnce({ roster: null, book, answer: () => ({ ok: true }) });
+  assert.equal(book.size, 0, 'CONTROL: a null roster no longer empties the book, so the guard above is not what protects it');
+});
+
+test('#9486: the usage poll decides whom to ask from the shared reading; the mover\'s own walk is unchanged', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRoster\(\) \}\);/);
+  assert.match(src, /const roster = typeof readRoster === 'function' \? readRoster\(\) : safeRoster\(\);\n\s*let complete = roster !== null;/, 'a walk with no reading must be incomplete, never empty');
+  assert.match(src, /const sweepDeps = autobalanceSweepDeps\(\);/, 'the sweep that moves agents lost its own fresh walk');
+});
+
+test('#9486: the stuck-input sweep takes a roster that is a promise, and decides from it exactly as from a plain one', async () => {
+  const stuck = require('./engine/stuckinput');
+  const card = { sessionName: 's1', name: 'S1', state: 'idle', unsentInput: { since: new Date(Date.now() - 20 * 60000).toISOString() } };
+  for (const shape of ['plain', 'promise']) {
+    const tried = [];
+    const tick = stuck.makeTick({
+      allowed: () => true,
+      roster: () => (shape === 'promise' ? Promise.resolve([card]) : [card]),
+      recover: async (c) => { tried.push(c.sessionName); return { outcome: 'waiting', because: 'test' }; },
+      stuckMs: 10 * 60000, log: () => {},
+    });
+    await tick();
+    assert.deepEqual(tried, ['s1'], `a ${shape} roster was not read`);
+  }
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const stuckInputTick = require\('\.\/engine\/stuckinput'\)\.makeTick\(\{[\s\S]{0,400}?roster: \(\) => safeRosterUnheld\(\),/);
+});
+
+test('#9486: POST /api/report finds its sender with its own gather, never one already under way', async () => {
+  const st = require('./engine/status');
+  const { line } = require('./test-support/fleet');
+  let panes = line({ session: 'old-discord' });
+  const gates = [];
+  st.setPaneSource(() => panes);
+  st.setCaptureAsync(() => new Promise((resolve) => { gates.push(resolve); }));
+  try {
+    const shared = st.snapshotUnheld();            // lists the panes now: only "old"
+    await new Promise((resolve) => { setImmediate(resolve); });
+    panes = [line({ session: 'old-discord' }), line({ session: 'new-discord' })].join('\n');   // an agent just started
+    const joined = st.snapshotUnheld();            // joins the gather above
+    const own = st.snapshotUnheld({ own: true });  // its own list
+    await new Promise((resolve) => { setImmediate(resolve); });
+    for (const g of gates) g('');
+    await new Promise((resolve) => { setImmediate(resolve); });
+    for (const g of gates) g('');
+    const names = async (p) => (await p).agents.map((a) => a.sessionName).sort();
+    assert.deepEqual(await names(own), ['new', 'old'], 'the own gather did not see the agent that just started');
+    assert.deepEqual(await names(joined), ['old'], 'CONTROL: a joined gather saw it too, so this test cannot tell the two apart');
+    await shared;
+  } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); }
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const roster = await safeRosterUnheld\(\{ own: true \}\);\n\s*if \(roster === null\) \{\n\s*noteTurnEndRefusal\(body, 'we could not check which agents are running'\);/);
 });

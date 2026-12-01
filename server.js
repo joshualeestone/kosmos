@@ -3415,6 +3415,13 @@ let sweepRosterKept = null;     // { at, roster }: the last complete reading, `a
 let sweepRosterRound = null;    // the round in flight
 let sweepRosterAskedAt = null;  // when a sweep last asked
 let sweepRosterUnheld = safeRosterUnheld;   // the tests' seam (_sweepRosterForTest.setRead)
+/* Refusals are said, so a stretch of skipped sweeps is never silent: once SWEEP_ROSTER_SAY_MS of asking has had no
+   reading, one board-log line with the last round's time and outcome, and one more when a reading answers again. */
+const SWEEP_ROSTER_SAY_MS = 2 * 60 * 1000;
+let sweepRosterRefusedSince = null;
+let sweepRosterRefusalSaid = false;
+let sweepRosterLastRound = null;   // { ms, ok }
+let sweepRosterSay = (line) => console.warn(line);
 function sweepRosterFresh(now) {
   const kept = sweepRosterKept;
   return kept && now - kept.at >= 0 && now - kept.at < SWEEP_ROSTER_TTL_MS ? kept : null;
@@ -3424,14 +3431,30 @@ function sweepRosterRoundNow() {
   const began = Date.now();
   sweepRosterRound = Promise.resolve()
     .then(() => sweepRosterUnheld())
-    .then((roster) => { if (Array.isArray(roster)) sweepRosterKept = { at: began, roster }; }, () => {})
+    .then((roster) => roster, () => null)
+    .then((roster) => {
+      sweepRosterLastRound = { ms: Date.now() - began, ok: Array.isArray(roster) };
+      if (Array.isArray(roster)) sweepRosterKept = { at: began, roster };
+    })
     .finally(() => { sweepRosterRound = null; });
   return sweepRosterRound;
 }
 function sweepRoster(now = Date.now()) {
   sweepRosterAskedAt = now;
   const kept = sweepRosterFresh(now);
-  if (kept) return kept.roster;
+  if (kept) {
+    if (sweepRosterRefusalSaid) sweepRosterSay(`[sweep-roster] the sweeps have a reading again, after ${Math.round((now - sweepRosterRefusedSince) / 1000)} s without one`);
+    sweepRosterRefusedSince = null;
+    sweepRosterRefusalSaid = false;
+    return kept.roster;
+  }
+  if (sweepRosterRefusedSince === null || now < sweepRosterRefusedSince) sweepRosterRefusedSince = now;
+  if (!sweepRosterRefusalSaid && now - sweepRosterRefusedSince >= SWEEP_ROSTER_SAY_MS) {
+    sweepRosterRefusalSaid = true;
+    const last = sweepRosterLastRound;
+    sweepRosterSay(`[sweep-roster] the sweeps have had no reading for ${Math.round((now - sweepRosterRefusedSince) / 1000)} s and are skipping their ticks; `
+      + (last ? `the last round took ${last.ms} ms and ${last.ok ? 'read the agents' : 'could not read them'}` : 'no round has finished yet'));
+  }
   sweepRosterRoundNow();   // started, never waited for
   return null;
 }
@@ -3497,9 +3520,9 @@ function safeRoster() {
 }
 /* kosmos#9486: the same rows from a snapshot built without holding the board (status.snapshotUnheld: the pane list and
    captures read through execFile, as GET /api/status reads them), for a reader that can wait and must not block. */
-async function safeRosterUnheld() {
+async function safeRosterUnheld({ own = false } = {}) {
   let board;
-  try { board = await snapshotUnheld(); } catch { return null; }
+  try { board = await snapshotUnheld({ own }); } catch { return null; }
   return rosterOf(board);
 }
 /* The roster's rows from one snapshot: ONE derivation for both reads above. Never throws (null). */
@@ -3552,8 +3575,10 @@ function rosterOf(board) {
 /* The agents an account walk looks at: the roster's cards, plus every profile Kosmos knows that is not removed.
    { names, complete, roster }; `complete` is false whenever any source could not be read (see below). #5948: shared
    with GET /api/accounts' unlisted rows, so the two walks read one set of names. */
-function knownAgentNames() {
-  const roster = safeRoster();
+/* kosmos#9486: `readRoster` lets a caller that only decides hand in the sweeps' shared reading (sweepRoster) instead of
+   this blocking read; its null (no reading) makes the walk incomplete, as a failed read always has. */
+function knownAgentNames({ readRoster = null } = {}) {
+  const roster = typeof readRoster === 'function' ? readRoster() : safeRoster();
   let complete = roster !== null;
   // register.known() separates "nothing was ever written" (ok, empty) from "we
   // could not look" (not ok) -- an unreadable profiles dir makes this INCOMPLETE
@@ -3578,8 +3603,8 @@ function knownAgentNames() {
 /* #6108: the ONE walk over this computer's agents and the account folder each runs on, so the account guards and the
    accounts list cannot drift. Fail-closed: `complete` is false whenever anything could not be
    read. `skipGuide` leaves the setup guide out (lists, #3739); a guard that must count every agent leaves it in. */
-function agentsByAccountWalk(runner, { skipGuide = false } = {}) {
-  const known = knownAgentNames();
+function agentsByAccountWalk(runner, { skipGuide = false, readRoster = null } = {}) {
+  const known = knownAgentNames({ readRoster });
   let complete = known.complete;
   const entries = [];   // { sessionName, home } with home null for the default account
   let guideFolderName = null;
@@ -3700,7 +3725,10 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
   let outside = null;   // kosmos#8048: the agents Kosmos did not start, by the account their own session is on
   /* The agents Kosmos could move: only these make an account need targets, since nothing moves the others. */
   const hasMovable = (a) => {
-    if (!walk) walk = autobalanceSweepDeps();
+    /* kosmos#9486: which accounts to ASK is decided from the sweeps' shared reading, never a blocking capture (the
+       09:50 stall of 12-01 was this walk). No reading: incomplete, so the account is asked, the safe way. A walk handed
+       in (the sweep's own, which moves agents) is its own fresh read, unchanged. */
+    if (!walk) walk = autobalanceSweepDeps({ readRoster: () => sweepRoster() });
     const on = walk.agentsOn(a.dir, a.isDefault === true);
     if (!on || on.complete !== true) throw new Error('incomplete');
     return on.names.length > 0;
@@ -3728,14 +3756,14 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
   return usagePoll.planPoll({ list, last, lastDid, settingOn, hasAgents, hasMovable, emptyOnly, busyAtRiskNow });
 }
 
-function autobalanceSweepDeps() {
+function autobalanceSweepDeps({ readRoster = null } = {}) {
   const usagePoll = require('./engine/usagepoll');
   let walk = null;
   let walkFailed = null;   // review 14: a walk that threw is not tried again for every account in the same tick
   const walkNow = () => {
     if (walk) return walk;
     if (walkFailed) throw walkFailed;
-    try { walk = claudeAgentsByAccount(); } catch (err) { walkFailed = err; throw err; }
+    try { walk = claudeAgentsByAccount({ readRoster }); } catch (err) { walkFailed = err; throw err; }
     return walk;
   };
   const agentsOn = (dir, isDefault) => {
@@ -4062,8 +4090,8 @@ function noteMoveOutcome(name, outcome, startedBefore, fromDir, deps = {}, known
 /* #6108: every Claude agent on this computer grouped by the account folder it runs on, in ONE pass, for the accounts
    list (which used to need a full walk per account row). The same reading as enumerateAgentsOnAccount: a job with no
    configDir runs on the default account; `complete` is false when anything could not be read. */
-function claudeAgentsByAccount() {
-  const walk = agentsByAccountWalk('claude', { skipGuide: true });
+function claudeAgentsByAccount({ readRoster = null } = {}) {
+  const walk = agentsByAccountWalk('claude', { skipGuide: true, readRoster });
   let complete = walk.complete;
   const byDir = new Map(), onDefault = [];
   for (const { sessionName, home } of walk.entries) {
@@ -21118,7 +21146,7 @@ const server = http.createServer(async (req, res) => {
        refuse rather than falling back to the pane. A caller free to choose
        which identity check judges it would choose the weakest one. */
     readBody(req)
-      .then((buf) => {
+      .then(async (buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}'); } catch {
           const bad = new Error('that request is not something we can read');
@@ -21160,7 +21188,9 @@ const server = http.createServer(async (req, res) => {
             bad.status = 400; throw bad;
           }
         }
-        const roster = safeRoster();
+        /* kosmos#9486: the sender is found without holding the board (12-01's 10:48 stall). Its OWN gather, never one
+           already under way, so an agent reporting the moment it starts is in the pane list it is looked up in. */
+        const roster = await safeRosterUnheld({ own: true });
         if (roster === null) {
           noteTurnEndRefusal(body, 'we could not check which agents are running');
           sendJson(res, 200, { recorded: false, because: 'we could not check which agents are running, so we could not tell who this is from' });
@@ -31789,7 +31819,9 @@ function start(port = PORT) {
       chat.setDraftSaver((session, text, opts) => require('./engine/unsentdrafts').add(session, text, opts));
       const stuckInputTick = require('./engine/stuckinput').makeTick({
         allowed: () => liveExecution.liveExecutionAllowed() && process.env.AGENT_WORKFORCE_STUCK_INPUT_OFF !== '1',
-        roster: () => safeRoster(),
+        /* kosmos#9486: its minute's decision read no longer holds the board (12-01's 10:48 stall). It types only after
+           chat.recoverStuckInput re-reads the box and the agent's idle state at the moment of the clear. */
+        roster: () => safeRosterUnheld(),
         recover: (card, since) => chat.recoverStuckInput(card, since),
         stuckMs: chat.STUCK_INPUT_MS,
         log: (line) => process.stdout.write(line),
@@ -31894,8 +31926,10 @@ function start(port = PORT) {
       const geminiQuotaSweep = setInterval(() => {
         if (!liveExecution.liveExecutionAllowed() || process.env.AGENT_WORKFORCE_GEMINI_QUOTA_OFF === '1') return;
         try {
+          const roster = sweepRoster();
+          if (!Array.isArray(roster)) return;   // kosmos#9486: no reading skips the tick; as [] it would empty the answer book
           geminiQuota.sweepOnce({
-            roster: sweepRoster(), book: GEMINI_QUOTA_BOOK, now: Date.now(),
+            roster, book: GEMINI_QUOTA_BOOK, now: Date.now(),
             answer: (session, roster) => chat.answerGeminiQuotaStop(session, roster),
             log: (r) => process.stdout.write(`gemini-quota: ${r.name} (${r.session}) ${r.answered ? 'answered Stop' : 'not answered'} - ${r.because}\n`),
           });
@@ -33461,7 +33495,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; }, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it

@@ -1787,15 +1787,20 @@ function timedSnapshot() {
     if (took >= 1000) slowSnapshotLine('[slow-snapshot] ' + took + ' ms');
   }
 }
-async function snapshotUnheld() {
+/* kosmos#9486: `own` gathers for this caller alone rather than joining one under way, for a caller that must see panes
+   that appeared after that one listed them (an agent reporting the moment it starts). */
+async function snapshotUnheld({ own = false } = {}) {
   if (paneCapture) return timedSnapshot();   // a test seam, or a Windows board's own capture
-  if (!gathering) {
-    gathering = gatherCaptures().catch((e) => {
-      console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
-      return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
-    }).finally(() => { gathering = null; });
+  const failed = (e) => {
+    console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
+    return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
+  };
+  let got;
+  if (own) got = await gatherCaptures().catch(failed);
+  else {
+    if (!gathering) gathering = gatherCaptures().catch(failed).finally(() => { gathering = null; });
+    got = await gathering;
   }
-  const got = await gathering;
   await new Promise((resolve) => { setImmediate(resolve); });   // requests sharing a gather each take their own turn of the loop
   gathered = { ...got, held: new Set() };
   try { return timedSnapshot(); } finally { gathered = null; }
