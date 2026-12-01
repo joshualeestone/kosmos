@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
+const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-win32muse-')));
@@ -169,10 +170,13 @@ test('the Windows launch pieces know muse: the PowerShell policy for kosmos repl
 /* ---- a real turn on a Windows host ------------------------------------------------------------ */
 
 /* Point muse at node itself, with the fake loaded first in the child (its NODE_OPTIONS). */
+/* Review 4: node's NODE_OPTIONS parser treats a backslash inside double quotes as an escape, so a quoted Windows path
+   (C:\a\kosmos\...) loses its backslashes; review 3's plain quotes broke every Windows arm. JSON.stringify doubles them and
+   still quotes a path with a space. */
+function requireOption(file) { return '--require ' + JSON.stringify(file); }
 function fakeMuseEnv(extra) {
   const env = wm.turnEnv(Object.assign({}, process.env, extra || {}));
-  // Review 3: quoted, so a checkout path with a space still loads the fake (node's NODE_OPTIONS parser takes "...").
-  env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' --require "' + FAKE + '"').trim();
+  env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' ' + requireOption(FAKE)).trim();
   return env;
 }
 function withFakeBin(fn) {
@@ -241,4 +245,21 @@ test('kosmos#5953: the Windows supervisor treats muse as per-turn and opens live
   assert.match(src, /const perTurn = [^;]*\|\| spec\.runner === 'muse';/, 'muse is not a per-turn runner in the supervisor');
   assert.match(src, /if \(spec\.runner === 'muse'\) \{\s*const gate = require\('\.\/live-execution'\);\s*if \(!gate\.inTestProcess\(\)\) gate\.allowLiveExecution\(\);\s*\}/,
     'live execution is not opened at a Muse agent\'s real start, or is opened in a test process');
+});
+
+test('kosmos#5953 review 4: the --require option for the fake survives a backslash and a space in its path (runs on any computer)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-reqopt-'));
+  try {
+    // A folder whose name holds a backslash and a space: on a Mac a backslash is an ordinary name character, so this
+    // reproduces what a Windows path meets in NODE_OPTIONS.
+    const odd = path.join(dir, process.platform === 'win32' ? 'a b' : 'a\\b c');
+    fs.mkdirSync(odd);
+    const pre = path.join(odd, 'pre.js');
+    fs.writeFileSync(pre, "process.stdout.write('LOADED');\n");
+    const run = (opt) => spawnSync(process.execPath, ['-e', ''], { encoding: 'utf8', env: Object.assign({}, process.env, { NODE_OPTIONS: opt }) });
+    assert.equal(run(requireOption(pre)).stdout, 'LOADED', 'the fake would not load from a path with a backslash or a space');
+    if (process.platform !== 'win32') {
+      assert.notEqual(run('--require "' + pre + '"').stdout, 'LOADED', 'CONTROL: plain quotes lose the backslash');
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

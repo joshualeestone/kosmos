@@ -81,7 +81,7 @@ const BASELINE = {
   "engine/register.js": 1,
   "engine/restoresink.js": 1,
   "engine/restoreworld.js": 5,
-  "engine/runners.js": 8,
+  "engine/runners.js": 10,   // kosmos#5953: Muse Code's verified marker, and its put-back of the old one (a torn marker fails JSON.parse in museWin32Verified, which reads as not installed)
   "engine/securewrite.js": 1,
   "engine/sendertoken.js": 3,
   "engine/setup-assistant.js": 7,
