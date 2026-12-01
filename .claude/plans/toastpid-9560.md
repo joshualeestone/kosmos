@@ -5,8 +5,9 @@
 that install's `board.pid` names it. The check boots its board from a throwaway install that had no `board.pid`, so the
 board is right to hold the offer and the check described the old rule. Reproduced on main here.
 
-**Change.** The check writes `board.pid` (the pid it spawned) into its throwaway install, as `board-run` does in the
-shipped case. Nothing that ships changes.
+**Change.** The check writes `board.pid` (the pid it spawned) into its throwaway install, as a real one has. Review 1: that
+also lets the board start an automatic install there (stopped only by the fake host's 404), so the check turns automatic
+updates off in its sandbox. Nothing that ships changes.
 
 **Checked.** Red on main (1 of 1), green with it (2 of 2). On real installs `board.pid` names the listening board:
 measured on two Macs.

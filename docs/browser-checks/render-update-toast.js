@@ -99,6 +99,10 @@ const RELPORT = freePort();
   const tipsFile = require(path.join(REPO, 'engine', 'tips')).FILE();
   fs.mkdirSync(path.dirname(tipsFile), { recursive: true });
   fs.writeFileSync(tipsFile, JSON.stringify({ seen: [], off: true }));
+  /* kosmos#9560: with board.pid written below this board IS its install's, so an automatic update would start (a missing
+     autoupdate.json reads as on). Off in this sandbox: the chip and its dialog are what this check tests, and it starts
+     no install, pressed or automatic. */
+  fs.writeFileSync(path.join(path.dirname(tipsFile), 'autoupdate.json'), JSON.stringify({ on: false }));
   const home = made('ut-drive-home-');
   fs.mkdirSync(path.join(home, 'runtime', 'bin'), { recursive: true });
   fs.writeFileSync(path.join(home, 'runtime', 'bin', 'node'), '#!/bin/sh\nexec node "$@"\n', { mode: 0o755 });
@@ -117,8 +121,8 @@ const RELPORT = freePort();
     },
     stdio: 'ignore',
   });
-  /* kosmos#9560: a board offers to update an install only when that install's board.pid names it, as board-run writes it
-     in the shipped case. Without it the chip says "A newer version is out, see Settings, Updates", which is right for a
+  /* kosmos#9560: a board offers to update an install only when that install's board.pid names it (in the
+     shipped case board-run records itself). Without it the chip says "A newer version is out, see Settings, Updates", which is right for a
      board nobody recorded as running this install (and turned this check red in the 0.8.41 cut). */
   fs.writeFileSync(path.join(home, 'board.pid'), String(srv.pid));
   const die = (msg) => { srv.kill(); rel.close(); console.error('FAIL', msg); process.exit(1); };
