@@ -1658,6 +1658,14 @@ struct ChatView: View {
                     goNewest(proxy)
                 }
             }
+            // kosmos#7420 (Josh 11-30 12:52, build 76, a send with the keyboard up): the rebuilt list's asks went to the end over
+            // rows it had only estimated, and when they were measured the end was pushed below the box (y 39692, its end 41936):
+            // the recovery itself left the screen blank. The same as a chat of tall replies opening short (#9089), so the new
+            // list gets the open's looks too, counted from the last ask; each still stops on the person's own scroll.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                guard listEpoch == listAt, epoch == chatAt else { return }
+                landOnNewest(proxy)
+            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {   // queued after the last ask, so a slow layout cannot lift the hide ahead of it
                 DispatchQueue.main.asyncAfter(deadline: .now() + Self.rebuildHideAfterLastAsk) {
                     guard listEpoch == listAt else { return }

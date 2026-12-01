@@ -124,7 +124,8 @@ classes="$classes ConnUITests:1"
 #   opened above the newest (3 of 3 before the fix), the UIKit list already passed. 20 messages, so not the 260-message
 #   chat's query limit that keeps ChatOpensAtNewestUITests by hand. Its own line, as above.
 # kosmos#9212: plus one check that re-opens that chat 20 times in one launch (the app froze on a re-open about one run in two).
-classes="$classes ChatTallOpenUITests:3"
+# kosmos#7420 (11-30): plus one check that the same chat, rebuilt by the blank-list recovery, shows its newest wholly.
+classes="$classes ChatTallOpenUITests:4"
 # kosmos#9002: DuoFoldUITests, two panes, a fold with a project's room open, its page opened folded, then an unfold and a chat three pages deep, and an
 #   upright phone keeping its tabs out of a project's room, page and task (2 checks).
 classes="$classes DuoFoldUITests:2"

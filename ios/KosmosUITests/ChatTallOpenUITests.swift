@@ -87,6 +87,33 @@ final class ChatTallOpenUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.0)
         XCTAssertTrue(back.waitForExistence(timeout: 10), "after the last re-open: the app stopped answering")
     }
+    // kosmos#7420 (Josh 11-30, build 76): a blank list's recovery rebuilt it, and the rebuilt list's asks for its end went over
+    // rows it had only estimated, so when they were measured the end sat below the box and the screen stayed blank. The same
+    // chat of tall replies, rebuilt once by the recovery (KOSMOS_SAMPLE_REBUILD, 3 s after the open, at the newest), shows its
+    // newest message wholly once the list is still. TEST_RUNNER_KOSMOS_NOOPENLAND=1 leaves the looks out: the control.
+    func testARebuiltChatOfTallRepliesShowsItsNewest() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        if UIKitListArm.on { throw XCTSkip("the UIKit list never rebuilds (kosmos#8221); the rebuild belongs to the lazy list") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "tall20",
+                                 "KOSMOS_SAMPLE_REBUILD": "1", "KOSMOS_SAMPLE_TRACE": "1"]
+        if ProcessInfo.processInfo.environment["KOSMOS_NOOPENLAND"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOOPENLAND"] = "1" }
+        UIKitListArm.set(app)
+        app.launch()
+        XCTAssertTrue(composer(app).waitForExistence(timeout: 20), "the chat did not open")
+        let rebuilt = app.descendants(matching: .any).matching(identifier: "sample-rebuilt").firstMatch
+        XCTAssertTrue(rebuilt.waitForExistence(timeout: 40), "the rebuild marker never showed")
+        XCTAssertEqual(rebuilt.label, "sample rebuilt 1", "not rebuilt exactly once")
+        // The marker is counted after the rebuild's last check; the looks end 2.0 s after its last ask, well before.
+        let any = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", ": Message ")).firstMatch
+        var last = CGRect.null
+        for _ in 0..<12 { let now = any.exists ? any.frame : .null; if now == last && !now.isNull { break }; last = now; Thread.sleep(forTimeInterval: 0.5) }
+        let n = newest(app), top = app.navigationBars.firstMatch.frame.maxY, bottom = composer(app).frame.minY
+        let a = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); a.name = "tall20, rebuilt"; a.lifetime = .keepAlways; add(a)
+        print("UI-NOTE kosmos#7420 rebuilt tall20: newest exists \(n.exists)\(n.exists ? " \(Int(n.frame.minY))-\(Int(n.frame.maxY))" : ""), band \(Int(top))-\(Int(bottom))")
+        XCTAssertTrue(n.exists, "rebuilt: the newest message is not drawn (the rebuilt list landed above it)")
+        XCTAssertTrue(n.frame.minY >= top - 1 && n.frame.maxY <= bottom + 1, "rebuilt: the newest message is not wholly on screen: \(n.frame), band \(top) to \(bottom)")
+    }
     // CONTROL: the same 20 messages, one line each.
     func testTheSameChatInOneLinersOpensOnItsNewest() throws { try run("short20") }
 }
