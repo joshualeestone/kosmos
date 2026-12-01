@@ -14,7 +14,9 @@ Card: kosmos#9559 (found reading #9557's Mac and Linux side). Splinter claimed i
 - Windows (`schtasks`) is #9557's, Homer's lane; not touched.
 
 ## Weakest premise
-That nothing else on such a board touches the person's install. `update.installedRoot()` (update.js:833-846) would run setup.sh against it; carded as #9560.
+That every way a person's installed board is started writes ITS OWN pid to board.pid. Read for both install/kosmos start paths (the direct start's `$!` after the exec chain env/nohup/node; the supervised run's `$$` then exec). Measured on this Mac at 23:12 CST 11-30: board.pid reads 16974, and the live board is pid 16974, started at 17:03 today, so after a real restart cycle. A board started some other way (a wrapper that does not exec, or a pid file clobbered by a failed second start) would be refused with NO_RECORD or OTHER_BOARD and lose self-restart. That is the safe direction, and it is the residual challenge round 8 named.
+
+Also: that nothing else on such a board touches the person's install. `update.installedRoot()` (update.js:833-846) would run setup.sh against it; carded as #9560.
 
 ## Measured
 - engine/boardrestart-sandbox-9559.test.js: 10/10 at the final commit. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
