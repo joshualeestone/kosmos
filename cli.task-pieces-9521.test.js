@@ -31,8 +31,8 @@ function makeHome() {
   fs.writeFileSync(path.join(root, 'board.token'), 'boardtoken9521');
   return home;
 }
-const ANSWER = (old, pieces) => JSON.stringify({ task: { number: 7, sentence: 'x', who: null }, told: null, heard: null, ...(old ? {} : { pieces }) });
-function withStub(old, fn) {
+const ANSWER = (old, pieces, who = null) => JSON.stringify({ task: { number: 7, sentence: 'x', who }, told: null, heard: null, ...(old ? {} : { pieces }) });
+function withStub(old, fn, who = null) {
   const seen = [];
   const server = http.createServer((req, res) => {
     if (req.method === 'POST') {
@@ -41,7 +41,7 @@ function withStub(old, fn) {
         let body; try { body = JSON.parse(raw); } catch { body = { unparseable: raw }; }
         seen.push(body);
         res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(ANSWER(old, Array.isArray(body.pieces) ? body.pieces.map((_, i) => 8 + i) : undefined));
+        res.end(ANSWER(old, Array.isArray(body.pieces) ? body.pieces.map((_, i) => 8 + i) : undefined, who));
       });
       return;
     }
@@ -65,17 +65,17 @@ function sh(port, home, args, input) {
     c.stdin.end(input);
   });
 }
-async function win(argv, input, old) {
+async function win(argv, input, old, { who = null, ended = true } = {}) {
   const calls = []; const out = []; const err = [];
   const code = await wincli.main(argv, {
     env: { KOSMOS_AGENT_TOKEN: TOKEN },
     hook: { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => 'cd'.repeat(32), agentToken: realHook.agentToken },
     out: (s) => out.push(s), err: (s) => err.push(s),
-    readStdin: async () => ({ text: input, ended: true }),
+    readStdin: async () => ({ text: input, ended }),
     fetch: async (url, init) => {
       const body = init.body ? JSON.parse(init.body) : undefined;
       calls.push(body);
-      return { status: 200, text: async () => ANSWER(old, body && Array.isArray(body.pieces) ? body.pieces.map((_, i) => 8 + i) : undefined) };
+      return { status: 200, text: async () => ANSWER(old, body && Array.isArray(body.pieces) ? body.pieces.map((_, i) => 8 + i) : undefined, who) };
     },
   });
   return { code, calls, out: out.join('\n') + '\n' + err.join('\n') };
@@ -157,4 +157,36 @@ test('#9521 install/kosmos: a list that stops without ending is refused, and a s
   const i = src.indexOf('if [ -n "$_piecing" ]; then\n        local _prc=0');
   assert.ok(i > 0, 'the pieces reader is not where this looks');
   assert.match(src.slice(i, i + 400), /_read_stdin_quiet "\$KOSMOS_STDIN_CARDS_QUIET_S" strict/, 'the reader no longer uses the bounded helper cli.community-quiet-stdin-8905 proves');
+});
+test('#9521 the flag where the title goes is refused, never filed as a task, in both CLIs', { skip: SKIP_POSIX_SHELL }, async () => {
+  const home = makeHome();
+  await withStub(false, async (port, seen) => {
+    for (const bad of [['task', 'add', 'p9521', '--pieces-stdin', 'Build the house'], ['task', 'add', 'p9521', '--pieces-stdin=x']]) {
+      const r = await sh(port, home, bad, 'a\nb\n');
+      assert.equal(r.code, 2, r.out); assert.match(r.out, /Put what the task is first/);
+    }
+    assert.equal(seen.length, 0);
+  });
+  const w = await win(['task', 'add', 'p9521', '--pieces-stdin', 'Build the house'], 'a\nb\n', false);
+  assert.equal(w.code, 2); assert.equal(w.calls.length, 0);
+});
+test('#9521 with --who, both CLIs say all the pieces are for that agent', { skip: SKIP_POSIX_SHELL }, async () => {
+  const home = makeHome();
+  await withStub(false, async (port) => {
+    const r = await sh(port, home, ['task', 'add', 'p9521', 'House', '--who', 'mara', '--pieces-stdin'], 'a\nb\n');
+    assert.equal(r.code, 0, r.out); assert.match(r.out, /With 2 pieces under it: tasks 8, 9\. All for mara\./);
+  }, 'mara');
+  const w = await win(['task', 'add', 'p9521', 'House', '--who', 'mara', '--pieces-stdin'], 'a\nb\n', false, { who: 'mara' });
+  assert.match(w.out, /With 2 pieces under it: tasks 8, 9\. All for mara\./);
+});
+test('#9521 the Windows CLI refuses a list that went quiet without ending', async () => {
+  const w = await win(ADD, 'a\nb', false, { ended: false });
+  assert.equal(w.code, 2); assert.equal(w.calls.length, 0); assert.match(w.out, /went quiet before it ended/);
+});
+test('#9521 install/kosmos: a list too long for one request is refused in words', { skip: SKIP_POSIX_SHELL }, async () => {
+  const home = makeHome();
+  await withStub(false, async (port, seen) => {
+    const r = await sh(port, home, ADD, Array.from({ length: 50 }, () => 'x'.repeat(2100)).join('\n'));
+    assert.equal(r.code, 2, r.out.slice(0, 300)); assert.match(r.out, /too long/); assert.equal(seen.length, 0);
+  });
 });

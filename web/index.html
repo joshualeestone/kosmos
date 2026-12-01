@@ -75509,8 +75509,11 @@ function tskList(rows, waits = false) {
   const byKey = new Map(rows.map((t) => [tskKey(t), t]));
   const showing = new Set();
   for (const t of rows) {
+    const up = parentKey(t);
+    /* Open work under a finished parent is never folded behind it (a closed parent, an open child). */
+    if (up !== null && byKey.has(up) && byKey.get(up).state === 'closed' && t.state !== 'closed') showing.add(up);
     if (t.state !== 'decision') continue;
-    for (let pk = parentKey(t); pk !== null && byKey.has(pk) && !showing.has(pk); pk = parentKey(byKey.get(pk))) showing.add(pk);
+    for (let pk = up; pk !== null && byKey.has(pk) && !showing.has(pk); pk = parentKey(byKey.get(pk))) showing.add(pk);
   }
   /* Once it has been open for a waiting row it stays open: the row being answered never folds the family away under the person. */
   if (TSK.opened) for (const k of showing) if (!(TSK.fold && TSK.fold.has(k))) TSK.opened.add(k);
