@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sandbox-board-9557
-diff_hash: 927b30b8f1b8114d2b881879d1fdabdb5a3aab0b45fb11fb19c65994ba756204
+diff_hash: 8fd7a51fee5e673755f513ca145a6c72760538633aadebe8f589100ad0db75ae
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
 timestamp: 2026-12-01T16:03:47Z
@@ -47,3 +47,5 @@ converged: true
 
 #### Iteration 6
 No new BLOCKER, WARNING or CONVENTION. NITs: comment and plan wording (fixed); AGENT_WORKFORCE_DATA=%LOCALAPPDATA% (left, on record).
+
+**Amended after review (12-01, Mac CI):** the round-trip control respelled AGENT_WORKFORCE_DATA (upper case plus a trailing backslash) on every platform. On a Mac that spelling names another folder, so the control failed there (Baron Draxum, three TMPDIR forms, 7 of 8 passing). The respelling is now Windows-only, and off Windows the round trip runs with the folder's own spelling. This is a test-only change. On Windows the arm still passes and still goes red when win32job.lineRunsBoot's case folding is removed (checked). diff_hash recomputed.
