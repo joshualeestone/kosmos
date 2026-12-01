@@ -239,3 +239,11 @@ test('#5948 runKeyedTurn: an answered gemini turn with a 429 error object is not
   const plain = await keyed.runKeyedTurn({ runner: 'gemini', bin: 'C:\\r\\gemini.exe', message: 'hi', newSessionId: 'n2', platform: 'win32' });
   assert.equal(plain.quota, true, 'control: a plain-text limit with no JSON and no answer is still held: ' + JSON.stringify(plain));
 });
+
+/* grok's own error line followed by a closing result line (the claude-shaped pattern): the error line's hold stands. */
+test('#5948 grok: an error line then a closing result line is still the sign-in hold', () => {
+  const out = JSON.stringify({ type: 'error', message: 'Not signed in. Run grok login.' }) + '\n'
+    + JSON.stringify({ type: 'result', is_error: true, result: 'Error: the turn ended' }) + '\n';
+  const r = keyed.parseTurn('grok', out);
+  assert.equal(r.signedOut, true, 'the closing result line undid the sign-in hold: ' + JSON.stringify(r));
+});

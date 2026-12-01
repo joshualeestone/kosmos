@@ -404,6 +404,7 @@ function superviseCodexStreaming(spec, opts) {
   let held = null;           // null, or the HOLDS key the last turn failed on; while set the queue holds
   let heldBecause = null;    // the vendor's sentence for the current spell
   let retryDue = false;      // the retry timer fired: the next pump may run while held
+  let clearDue = false;      // the timer's clear came due during a turn: it runs when that turn ends (pump)
   let boardRefuses = null;   // why the board can never take this run's reports (no token, another Kosmos), once known
   let keptOff = false;       // the kept file could not be read and is still where it was: never overwrite or delete it this run
   let keptSaved = true;      // the last save of the kept file landed
@@ -467,7 +468,9 @@ function superviseCodexStreaming(spec, opts) {
       if (held) { retryDue = true; pump(); if (!turning && !clearing) retryDue = false; }
       /* A clear the board did not take is tried again too: until it lands the board holds
          this agent's messages, and nothing else would ever send it. */
-      if (!held && clearOwed) clearSeam();
+      /* Never while a turn runs: its own report (a needs_you, say) could land between the clear's read and its write and
+         be overwritten. The turn's end runs it (pump). */
+      if (!held && clearOwed) { if (turning) clearDue = true; else clearSeam(); }
     }, retryMsFor(held));
     if (retryTimer && typeof retryTimer.unref === 'function') retryTimer.unref();
   }
@@ -782,6 +785,8 @@ function superviseCodexStreaming(spec, opts) {
   }
 
   function pump() {
+    /* A clear the timer deferred because a turn was running goes first, before any next turn (clearSeam holds turns). */
+    if (clearDue && !turning && running) { clearDue = false; if (clearOwed && !held) { clearSeam(); return; } }
     if (turning || hookPending || !running || queue.length === 0) return;
     /* #5948: held (signed out or out of usage), the queue holds; only the retry timer (or a restart) runs a turn. */
     if (held && !retryDue) return;
