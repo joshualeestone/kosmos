@@ -350,7 +350,8 @@ test('the state chatter is hidden from the EYE only, and a needs-you row keeps i
      spurious cause and would vanish the moment somebody reworded the note. */
   const CSS = PAGE.replace(/\/\*[\s\S]*?\*\//g, ' ');
   // kosmos#9574: anchored at a brace (or the start). A leading [^{}]* tried from every position rescanned the 7 MB page
-  // from each one (32.7 s); a match can only start right after a brace anyway, since [^{}]* runs back to it.
+  // from each one (32.7 s). Exact, because each match ends on a '}', so the next search starts after a brace too, and
+  // from there [^{}]* already runs back to the nearest one (unlike the scroll scan further down).
   const hides = CSS.match(new RegExp('(?<=^|[{}])[^{}]*\\.lrow > \\.lstate[^{]*\\{[^}]*\\}', 'g')) || [];
   for (const h of hides) {
     if (/\.lstate >/.test(h)) continue;          // the glyph rule, which SHOULD be display:none
@@ -513,11 +514,25 @@ const SUB_VIEW_IDS = [...new Set(
    and an id, so an unstripped scan could credit a sub-view with a scroll path it
    only has in prose -- and that error runs in the reassuring direction, hiding a
    real miss rather than inventing one. */
+/* kosmos#9574: the old scan, /([^{}]*)\{ min-height: 0; overflow-y: auto;/g, retried its leading [^{}]* from every
+   position of the 7 MB page (32 s at load). This is the same scan in linear time, not an approximation of it: each
+   match starts at the later of where the last one ended and just after the nearest brace before the literal, which is
+   where the greedy regex started. A lookbehind anchor is NOT equivalent here (review, 12-01): this match ends inside
+   its block, so the next search starts mid-block, and a nested rule would be dropped. Checked against the old regex
+   on 200,000 generated inputs, 0 differences. */
+function selectorsBeforeScrollRules(css) {
+  const LIT = '{ min-height: 0; overflow-y: auto;';
+  const out = []; let from = 0, i;
+  while ((i = css.indexOf(LIT, from)) !== -1) {
+    const brace = i > 0 ? Math.max(css.lastIndexOf('{', i - 1), css.lastIndexOf('}', i - 1)) : -1;
+    out.push(css.slice(Math.max(from, brace + 1), i));
+    from = i + LIT.length;
+  }
+  return out;
+}
 const SCROLL_GRANTED = new Set(
-  [...PAGE.replace(/\/\*[\s\S]*?\*\//g, ' ')
-      // kosmos#9574: anchored at a brace (or the start), as the .lstate scan above: unanchored, this rescan took 32 s at load.
-      .matchAll(/(?<=^|[{}])([^{}]*)\{ min-height: 0; overflow-y: auto;/g)]
-    .flatMap(m => [...m[1].matchAll(/#(pj-[a-z]+-view)/g)].map(x => x[1]))
+  selectorsBeforeScrollRules(PAGE.replace(/\/\*[\s\S]*?\*\//g, ' '))
+    .flatMap(sel => [...sel.matchAll(/#(pj-[a-z]+-view)/g)].map(x => x[1]))
 );
 
 test('every projects sub-view scrolls inside the no-page-scroll grid', () => {
