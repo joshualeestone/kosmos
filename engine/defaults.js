@@ -408,15 +408,14 @@ const LINES = [
   'installed (on a Mac, the folder ~/.local/share/kosmos). It is what',
   'every agent on this computer runs on: a wrong edit stops them all, and the',
   'next update throws any edit away. If you think Kosmos itself has a bug,',
-  'say so and describe it. Do not patch the installed copy, even to fix',
-  'something. Updating Kosmos with its own update or its install line is fine:',
-  'that replaces it whole, which is not an edit.',
+  'say so and describe it. Updating Kosmos with its own update or its install',
+  'line is fine: that replaces it whole, which is not an edit.',
   '',
-  '**To see what an update changed, run `kosmos whats-new`** (or `--since',
-  '<your old version>`). A note marked for it needs a restart to reach you; an',
-  'unmarked one says nothing either way. **Before a long test run or build**,',
-  '`kosmos heavy` shows what is running here; its `--help` says how to wait',
-  'your turn.',
+  '**To see what an update changed, run `kosmos whats-new`** (the newest notes;',
+  '`--since <your old version>` for more). A note marked for it needs a',
+  'restart to reach you; an unmarked one says nothing either way. **Before a',
+  'long test run or build**, `kosmos heavy` shows what is running here, and',
+  '`kosmos heavy take "<what>"` asks for your turn (its `--help` says how).',
   '',
   ...onlyOn(['darwin'], [
     '### When your work reaches outside your own folder',
@@ -1347,12 +1346,13 @@ function block() {
  *     `--held`; the flag is named, so a wrong guess costs one refused or plain report, not a buzz.
  * 63. kosmos#9551 (agent feedback, 11-30: agents asked for `kosmos heavy`, which ships, because nothing they read
  *     named it). The `kosmos whats-new` paragraph in "Kosmos itself is not yours to edit" is said in fewer words and
- *     names `kosmos heavy` before a long test run or build, pointing at its `--help` for the turn (`take` keeps a place
- *     in line when someone is ahead, which one clause here would misstate). A running agent whose rules are Kosmos's
+ *     names `kosmos heavy` and `kosmos heavy take` before a long test run or build ("asks for your turn": `take` keeps a
+ *     place in line when someone is ahead, and its `--help` says how). "Do not patch the installed copy, even to fix
+ *     something" goes, to pay for it: the paragraph's first sentence already says never change those files. A running agent whose rules are Kosmos's
  *     unedited text is told at board start to read them again, so it hears of the command once; one whose person
  *     edited the rules hears of it when the person accepts the refresh. `kosmos community following` is named in
  *     the community guide's Follows step instead (engine/communityguide.js), where follows come up.
- *     Within #8735's ceiling: pm 42,453 to 42,493 of 42,500. A new instructions block was built first and dropped:
+ *     Within #8735's ceiling: pm 42,453 to 42,497 of 42,500. A new instructions block was built first and dropped:
  *     its heading and markers alone cost about 560 characters in every brief.
  *     WEAKEST PREMISE, NAMED: that an agent about to run a long job reads this section; the command is named where
  *     the need is, which is what the card asked for, but this section is about Kosmos itself, not about the machine.
