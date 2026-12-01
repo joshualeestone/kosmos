@@ -68,3 +68,24 @@ test('kosmos#8846 review 3: through the real walk, a busy account at risk gets i
   const trig = server._usagePollPlanForTest(withDefault, run({ atRisk: [{ from: withDefault[0].dir, kind: 'usage' }], moves: [], unmeasured: [] }), { emptyOnly: true });
   assert.deepEqual(trig.asked.map((a) => a.label), ['a', 'b'], 'the triggered read asked the busy account again');
 });
+
+/* kosmos#8048: an agent of ours that Kosmos did not start has no job, and its account was read as empty and never asked. */
+test('kosmos#8048: an account with only an agent Kosmos did not start is asked, and nothing at risk there needs targets', async () => {
+  setting.write({ on: true });
+  const outside = require('./engine/outsideagents');
+  const status = require('./engine/status');
+  const fleet = require('./test-support/fleet');
+  outside.resetForTests();
+  const board = fleet.install([fleet.agent('zed', { state: 'idle' })]);
+  try {
+    const unread = server._usagePollPlanForTest(list, run(null));
+    assert.deepEqual(unread.asked.map((a) => a.label), ['a', 'b'], 'not read yet: which account it is on cannot be told, so both are asked');
+    await outside.refresh(status.snapshot().agents, { login: async () => ({ ccd: list[1].dir }) });
+    assert.deepEqual(outside.known(status.snapshot().agents).on(list[1].dir, false), ['zed'], 'premise: zed has no job and is read on b');
+    const plan = server._usagePollPlanForTest(list, run(null));
+    assert.deepEqual(plan.asked.map((a) => a.label), ['b'], 'the account it is on is asked, and the empty one is not');
+    const risk = server._usagePollPlanForTest(list, run({ atRisk: [{ from: list[1].dir, kind: 'usage' }], moves: [], unmeasured: [] }));
+    assert.equal(risk.needTargets, false, 'an agent nothing can move needed a target read');
+    assert.deepEqual(risk.asked.map((a) => a.label), ['b']);
+  } finally { board.restore(); outside.resetForTests(); }
+});

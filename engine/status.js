@@ -9801,6 +9801,9 @@ async function readPaneLogin(target) {
   return login ? { pid, ccd: login.ccd } : null;
 }
 
+/* kosmos#8048: the same read for a caller outside the cards (engine/outsideagents.js). */
+function paneLoginRead(target) { return Promise.resolve().then(() => (paneLoginReader || readPaneLogin)(target)); }
+
 /* Resolve the CCD an agent's claude process actually reads. pane_pid IS the claude process (tmux
  * runs it as the pane leader -- measured), so `ps eww <pane_pid>` carries its env. Returns { ccd, pid, cmd }: ccd is
  * the CCD string, null (env read, genuinely unset), or undefined (could not resolve -> caller SKIPS it, never guesses
@@ -11050,7 +11053,7 @@ module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */,
   sessionStartedAtFromTmux, transcriptForSession, setSessionSource,
   identityFromText, configRoots, transcriptCwd,
   swarmField,   // #3564: exported so the meter's owner test is tested through the real folder search
-  countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
+  paneLoginRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
