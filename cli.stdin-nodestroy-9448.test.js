@@ -12,9 +12,8 @@ const path = require('node:path');
 
 test('#9448: no reader in install/kosmos destroys or closes its own stdin', () => {
   const src = fs.readFileSync(path.join(__dirname, 'install', 'kosmos'), 'utf8');
-  const code = src.replace(/\/\*[\s\S]*?\*\//g, '');
-  assert.equal((code.match(/const input = process\.stdin/g) || []).length >= 2, true, 'the readers are not where this looks');
-  assert.deepEqual(code.match(/(input|stdin)\.destroy\s*\(/g) || [], []);
-  assert.deepEqual(code.match(/closeSync\s*\(\s*0\s*\)/g) || [], []);
-  assert.equal((code.match(/input\.pause\(\); if \(typeof input\.unref === "function"\) input\.unref\(\);/g) || []).length, 2, 'both readers pause and let go');
+  assert.equal((src.match(/const input = process\.stdin/g) || []).length >= 2, true, 'the readers are not where this looks');
+  assert.deepEqual(src.match(/(input|stdin)\s*\??\.?\s*(?:\[\s*["']destroy["']\s*\]|destroy)\s*(?:\?\.)?\s*\(/g) || [], []);
+  assert.deepEqual(src.match(/closeSync\s*\(\s*0\s*\)/g) || [], []);
+  assert.equal((src.match(/input\.pause\(\); if \(typeof input\.unref === "function"\) input\.unref\(\);/g) || []).length, 2, 'both readers pause and let go');
 });

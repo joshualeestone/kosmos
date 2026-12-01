@@ -727,7 +727,7 @@ _read_stdin_quiet() {
       process.stdout.write(Buffer.concat(chunks), () => process.exit(0));
     };
     const quiet = () => { clearTimeout(timer); timer = setTimeout(() => finish(false), Number(process.env.KOSMOS_STDIN_QUIET_S) * 1000); };
-    input.on("data", (d) => { const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d)); total += b.length; chunks.push(b); quiet(); });
+    input.on("data", (d) => { if (done) return; const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d)); total += b.length; chunks.push(b); quiet(); });
     input.once("end", () => finish(true));
     input.once("error", () => finish(false, true));
     quiet();
@@ -6889,7 +6889,7 @@ cmd_feedback() {
               go(s);
             };
             const quiet = () => { clearTimeout(timer); timer = setTimeout(() => finish("quiet"), Number(process.env.KOSMOS_FEEDBACK_NOTE_QUIET_S) * 1000); };
-            input.on("data", (d) => {
+            input.on("data", (d) => { if (done) return;
               const b = Buffer.isBuffer(d) ? d : Buffer.from(String(d));
               total += b.length;
               if (total > Number(process.env.KOSMOS_FEEDBACK_NOTE_MAX)) { chunks.length = 0; finish("big"); return; }

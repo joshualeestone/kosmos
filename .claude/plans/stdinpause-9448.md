@@ -14,3 +14,7 @@ and a paused pipe would keep it alive, so unref (a file stream has none, and nee
 ## Not changed
 tools/windows/kosmos-cli.js (Windows has no such assertion in this path); the report hook and the bridges, whose stdin is a pipe, which libuv
 does not close when it is 0 to 2 (read in its code, not measured).
+
+## Review 1 (blind): nothing above MINOR
+Fixed: the source pin no longer strips comments (the strip hid about 2,200 lines of a bash file) and catches other spellings of destroy; a late
+data event after the end cannot re-arm the timer. Not here: the report bridges' destroy (its own card). Held: the shipped node's result.
