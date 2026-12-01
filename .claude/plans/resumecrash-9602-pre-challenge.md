@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: resumecrash-9602
-diff_hash: 2fa22b0982412b42b9c4e46830556ba353f39c1d3cf0391f4dd5644f7c20cf34
-validation: the premise measured on this Mac first (kill -9 of claude within 0.25 s of the Enter loses the message from the resumed transcript, 3 of 3 at 0 s; kept at 0.25 s and later). server.resumecrash-9602.test.js 8/8; all 21 away and report-hook test files plus the new one 187/187; tools/test-report-hook-source.sh passes. Mutants: no clear check, name-only key, always pending, no stopped-then-turns arm, no turn requirement; each turns tests red. Full suite left to CI.
+diff_hash: 5b1d6f53f450e647e16d400b1be730e691491b064c97312a53e2016425e68369
+validation: the premise measured on this Mac first (kill -9 of claude within 0.25 s of the Enter loses the message from the resumed transcript, 3 of 3 at 0 s; kept at 0.25 s and later). server.resumecrash-9602.test.js 8/8; all 21 away and report-hook test files plus the new one 187/187; tools/test-report-hook-source.sh passes. Mutants: no clear check, name-only key, always pending, no stopped-then-turns arm, no turn requirement; each turns tests red. Rebased onto f5ef5ab01b (#9524, which also touches server.js): the same 187/187 on that base. Full suite left to CI.
 subdir_audit: not run (no subdirectory CLAUDE.md changed)
-timestamp: 2026-12-01T15:14:12Z
+timestamp: 2026-12-01T15:33:41Z
 iterations: 2
 converged: true
 ---
