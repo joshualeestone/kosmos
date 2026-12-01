@@ -55,6 +55,13 @@ struct RoomView: View {
     @State private var keepNewestOnKeyboard = false   // kosmos#7654: as the DM's keepNewestInView
     @State private var rowTops = RowTops()   // kosmos#7654 part 2: the DM's keyboard hold reads the reader's row by this
     @State private var roomListEpoch = 0   // kosmos#7957: a new epoch is a new list (roomBlankLook)
+    // kosmos#9644: the room on the chat's UIKit list (threadUIKit), read once as the room opens, as the chat's switch.
+    @State private var roomUIKit = RoomView.uikitRoomChosen()
+    @State private var roomNewest = 0          // bumped to go to the newest post (a post sent, the magnifier's return)
+    @State private var roomGoTo: String?       // with roomGoToCount: a reply header's jump
+    @State private var roomGoToCount = 0
+    @State private var roomLandings = 0        // bumped as each earlier page lands (ChatList's landing)
+    @State private var roomOlderLoading = false
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
     // kosmos#9644 review 1: when this showing's list was last rebuilt, and when its posts first arrived (roomBlankLook and
     // its two arrival callers wait these out). Cleared where a showing starts.
@@ -182,7 +189,7 @@ struct RoomView: View {
             }
             if let arch = archiveShown { archiveHead(arch) }
             if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
-            thread
+            roomList   // kosmos#9644
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
                 .background(GeometryReader { g in Color.clear.onAppear { threadHeight = g.size.height }
                     .onChange(of: g.size.height) { threadHeight = $0 } })
@@ -1005,6 +1012,112 @@ struct RoomView: View {
                                 visible: visible, searching: searchMode, archive: archiveShown != nil)
     }
 
+    // kosmos#9644: which list draws the room: the UIKit list for the live room, the old one for search and the archive.
+    @ViewBuilder private var roomList: some View {
+        if roomUIKit && archiveShown == nil && !searchMode { threadUIKit } else { thread }
+    }
+
+    // kosmos#9644: the room's switch, as the chat's (ChatView.uikitListChosen): on unless turned off in Settings. Debug:
+    // KOSMOS_SAMPLE_ROOMLIST wins ("1" this list, anything else the old one), and a sample run reads the old list without it,
+    // so the room checks written for the old list keep checking it.
+    static let uikitRoomKey = "kosmos.room.uikitlist"
+    static func uikitRoomChosen() -> Bool {
+        #if DEBUG
+        let env = ProcessInfo.processInfo.environment
+        if let v = env["KOSMOS_SAMPLE_ROOMLIST"] { return v == "1" }
+        if RoomStore.sample || env["KOSMOS_SAMPLE_AGENTS"] == "1" { return false }
+        #endif
+        return Board.uikitListChosen(UserDefaults.standard, key: uikitRoomKey)
+    }
+
+    // kosmos#9644 slice 1: the live room on the chat's UIKit list (ChatList, #8221), which moved direct chats from about one
+    // blank open in three to none in 101. The same cells as the old list (itemView, pendingView), the same lines above and
+    // below them. The list keeps a reader at the newest post through every change (new posts, the keyboard, the tray, the
+    // working line) and a reader higher up at their place, so the old list's keyboard hold, end retries and blank rebuild are
+    // not used here. Search and the archive still draw the old list (the next slice).
+    @ViewBuilder private var threadUIKit: some View {
+        let shown = items
+        let byId = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let sends = store.pending[project.id] ?? []
+        let cursor = store.older[project.id]?.cursor
+        let read = store.rows[project.id] != nil
+        let top: [String] = (cursor != nil && store.olderFailed.contains(project.id) ? ["older-failed"] : [])
+            + (read && Board.Archive.boundaryShown(olderCursor: cursor, archivedCount: store.archivedCount[project.id] ?? 0, searching: false) ? ["archiveBoundary"] : [])
+            + (read && rows.isEmpty && (store.archivedCount[project.id] ?? 0) == 0 ? ["empty"] : [])
+        let tail: [String] = store.roomFailed.contains(project.id) ? ["room-failed"] : []
+        // Each id once: the list's diffable source throws on a repeat.
+        var seen = Set<String>()
+        let ids = (top + shown.map(\.id) + sends.map { "pending:" + $0.id } + tail + ["end"]).filter { seen.insert($0).inserted }
+        let listAt = roomListEpoch
+        ChatList(ids: ids, cell: { id in
+            if let item = byId[id] {
+                return AnyView(itemView(item).accessibilityFocused($focusedPost, equals: item.id)
+                    .padding(.horizontal, 12).padding(.vertical, 3)
+                    .onAppear { if listAt == roomListEpoch { roomDrawn.insert(item.id); openCount.rows(empty: false) } }
+                    .onDisappear { if listAt == roomListEpoch { roomDrawn.remove(item.id); if roomDrawn.isEmpty { openCount.rows(empty: true) } } })
+            }
+            if let p = sends.first(where: { "pending:" + $0.id == id }) { return AnyView(pendingView(p).padding(.horizontal, 12).padding(.vertical, 3)) }
+            switch id {
+            case "older-failed":
+                return AnyView(Button("We could not load earlier messages. Try again") { loadOlderUIKit() }
+                    .font(.footnote).frame(maxWidth: .infinity, minHeight: 44))
+            case "archiveBoundary": return AnyView(archiveBoundary.padding(.horizontal, 12))
+            case "empty": return AnyView(emptyRoom)
+            case "room-failed":
+                return AnyView(Text("We cannot read this room right now. What is shown may be behind.")
+                    .font(.footnote).foregroundColor(Palette.secondary).frame(maxWidth: .infinity).padding(.top, 8))
+            case "end": return AnyView(Color.clear.frame(height: 8).accessibilityHidden(true))
+            default: return AnyView(EmptyView())   // an id with no cell draws nothing, never a gap
+            }
+        }, newest: roomNewest, landing: roomLandings, atEnd: { now in
+            atBottom = now; endShown = now; holdAtEnd = now
+            if now && !rows.isEmpty { settledAtBottom = true }
+        }, atTop: { now in
+            olderShowing = now
+            if now && settledAtBottom { loadOlderUIKit() }
+        }, topRead: { now, seen in
+            // After a page lands: a reader still at the top (a page that did not fill the screen) is asked for the next one.
+            guard seen >= roomLandings, now, settledAtBottom, !store.olderFailed.contains(project.id) else { return }
+            loadOlderUIKit()
+        }, goTo: roomGoTo, goToCount: roomGoToCount, listId: "room-list-uikit")
+        .kosmosTopFade(ground: Palette.chatGround)
+        // While a page loads the dots float over the top and take no room, as the chat's earlier-messages line.
+        .overlay(alignment: .top) {
+            if roomOlderLoading { HStack { Spacer(); SweepDots(label: "Loading", framesPerSecond: 15, stillWhenReduced: true); Spacer() }.padding(.top, 8) }
+        }
+        .id(roomListEpoch)
+        // The person's own post always shows: pressing Post is asking to see it.
+        .onChange(of: sends.count) { n in
+            if n > pendingCount { roomNewest &+= 1 }
+            pendingCount = n
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .roomScrollToEnd)) { note in
+            guard visible, note.object as? String == project.id else { return }
+            roomNewest &+= 1
+        }
+        .onChange(of: jumpTo) { id in
+            guard let id else { return }
+            jumpTo = nil
+            replyJump(id) { roomGoTo = id; roomGoToCount &+= 1 }
+        }
+        .onChange(of: rows.isEmpty) { empty in if !empty { openCount.messagesArrived(rowsDrawn: !roomDrawn.isEmpty) } }   // a slow load is not a blank
+        #if DEBUG
+        .onAppear { if RoomStore.sample { ChatView.trace("room list: uikit", ring: false) } }
+        #endif
+    }
+
+    // kosmos#9644: earlier posts on the UIKit list, asked by its top (atTop, topRead). The list keeps the reader's place as they
+    // land above; one page at a time.
+    private func loadOlderUIKit() {
+        guard !searchMode, !roomOlderLoading, store.older[project.id]?.cursor != nil else { return }
+        roomOlderLoading = true
+        Task {
+            await store.loadOlder(project.id)
+            roomOlderLoading = false
+            roomLandings &+= 1
+        }
+    }
+
     private var thread: some View {
         ScrollViewReader { proxy in
             let listAt = roomListEpoch   // kosmos#7957: an old list's rows and end, leaving after a rebuild, say nothing about the new one
@@ -1196,27 +1309,7 @@ struct RoomView: View {
             .onChange(of: jumpTo) { id in
                 guard let id else { return }
                 jumpTo = nil
-                ownSend = nil   // kosmos#9644: a reply jump is the person's move too (it reports no scroll), so a send's pull ends
-                endJumps &+= 1   // kosmos#7654: cancels goEnd's pending retries
-                // kosmos#7096: an original the search hides is not gone to; the room says so (the board's
-                // PJ_HIDDEN_BY_SEARCH, said only for a post the room holds: one not loaded keeps the jump's own behaviour).
-                if Board.roomJumpHidden(id, shown: shownRows, all: rows, searching: searching) {
-                    hiddenBySearch = true
-                    sentWhileSearching = false
-                    Self.say(Board.roomHiddenBySearch)
-                    return
-                }
-                toRow(proxy, id, anchor: .center, animated: !reduceMotion)
-                // A repeat jump to the post still flashing starts the flash over, as the board's class removed and added
-                // again (review 4): only the latest jump's timer clears it.
-                flashToken += 1
-                let token = flashToken
-                if flashed == id { flashed = nil; DispatchQueue.main.async { if flashToken == token { flashed = id } } } else { flashed = id }
-                // VoiceOver's focus once the post exists and has arrived (a lazy row far up is made by the scroll), and
-                // cleared first so a second jump to the same post still moves it (review 1).
-                focusedPost = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.05 : 0.4)) { focusedPost = id }
-                DispatchQueue.main.asyncAfter(deadline: .now() + Board.replyJumpFlash) { if flashToken == token { flashed = nil } }
+                replyJump(id) { toRow(proxy, id, anchor: .center, animated: !reduceMotion) }
             }
             // The person's own post always shows: pressing Post is asking to see it.
             .onChange(of: store.pending[project.id]?.count ?? 0) { n in
@@ -1350,6 +1443,32 @@ struct RoomView: View {
     // #7654 part 2: from iOS 26 (RoomView.idAnchor) goEnd sets the id anchor and makes none of these retries; everything above
     // describes iOS 16 to 25 (and iOS 26 and later with the id anchor switched off, KOSMOS_SAMPLE_NOPOSID, Debug).
     static let endRetries: [Double] = ChatView.followsScrollPhase ? [0.05, 0.15, 0.3, 0.5, 0.8, 1.2, 1.7, 2.3] : [0.05, 0.15, 0.3, 0.5]
+    // kosmos#7101: a reply's header goes to the post it answers, centred, flashing for the board's 1.8 s, with VoiceOver's
+    // focus on it. kosmos#9644: shared by both lists; go() moves the list that is showing.
+    private func replyJump(_ id: String, go: () -> Void) {
+        ownSend = nil   // kosmos#9644: a reply jump is the person's move too (it reports no scroll), so a send's pull ends
+        endJumps &+= 1   // kosmos#7654: cancels goEnd's pending retries
+        // kosmos#7096: an original the search hides is not gone to; the room says so (the board's
+        // PJ_HIDDEN_BY_SEARCH, said only for a post the room holds: one not loaded keeps the jump's own behaviour).
+        if Board.roomJumpHidden(id, shown: shownRows, all: rows, searching: searching) {
+            hiddenBySearch = true
+            sentWhileSearching = false
+            Self.say(Board.roomHiddenBySearch)
+            return
+        }
+        go()
+        // A repeat jump to the post still flashing starts the flash over, as the board's class removed and added
+        // again (review 4): only the latest jump's timer clears it.
+        flashToken += 1
+        let token = flashToken
+        if flashed == id { flashed = nil; DispatchQueue.main.async { if flashToken == token { flashed = id } } } else { flashed = id }
+        // VoiceOver's focus once the post exists and has arrived (a lazy row far up is made by the scroll), and
+        // cleared first so a second jump to the same post still moves it (review 1).
+        focusedPost = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.05 : 0.4)) { focusedPost = id }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Board.replyJumpFlash) { if flashToken == token { flashed = nil } }
+    }
+
     private func goEnd(_ proxy: ScrollViewProxy) {
         endJumps &+= 1
         // kosmos#7654 part 2: under the id anchor, go to the end the DM's way (goNewest): set the anchor to the end

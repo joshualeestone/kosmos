@@ -35,7 +35,11 @@ after build 79's own checks.
 | Blank: roomBlankLook rebuild + BlankListRing | reports and never repairs (build 79's diagCheckUIKit) | a room report, sent as #9634's chat report is (a later slice) |
 | Above the list, not in it: needs line, held notice, working line, composer | not the list's | none |
 
+<<<<<<< HEAD
 ## Plan as first proposed (superseded by "Order, as agreed with Angel" below)
+=======
+## Plan (proposed; Angel to confirm the ChatList parts)
+>>>>>>> e82e00824d (roomlist-9644 -- plan: project rooms on the new message list (kosmos#9644))
 - Slice 0 (now, no app change): this plan and the count above.
 - Slice 1: a room blank becomes visible: the room's rebuild and ring send a report the way a chat's does (#9634's road,
   `list: "room"`), so a field blank in a room is counted before and after the move. Small, and it settles the weakest premise
@@ -46,6 +50,7 @@ after build 79's own checks.
 - Slice 4: the archive on ChatList; then the switch defaults on once the room's UI tests pass on both lists and one person has
   tried it on a phone.
 
+<<<<<<< HEAD
 ## Angel's answers (m8208, 15:21, read on ChatList at origin/main, not run)
 1. **Go to a post, centred:** a small input beside `newest`, working WITH the place-keeping. Shape it like `newest`: an
    (id, counter) the room bumps, with atEnd false and a toNewestAt-style window, so slice 11 does not read the jump as the
@@ -92,6 +97,9 @@ merge and is then rebased onto main; until then this branch's diff includes #964
 Prepared: KOSMOS_SAMPLE_ROOM_LONG=200 (exists, #7645) plus KOSMOS_SAMPLE_ROOM_TALL=1 (new, Debug only: posts n-11 and n-3
 about 30 lines each). The measuring recipe is #8221 batch 1's, on the never-merged experiment branch uikitlist-8221 at
 ae2d2be9fb: a fresh simulator per run, rows on screen sampled every 0.2 s from 5 s to 38 s; reuse it for the room.
+=======
+## Simulator (after 18:00, after 79's checks)
+>>>>>>> e82e00824d (roomlist-9644 -- plan: project rooms on the new message list (kosmos#9644))
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
 counted the chat (15 of 15 box-flip runs). Both lists once slice 3 exists. A count of zero on the old list makes this card the
 plan only, as it says.
@@ -99,3 +107,32 @@ plan only, as it says.
 ## Weakest premise
 That ChatList's earlier-pages contract fits the room store as is. The room's older pages, archive and search were built
 for the lazy list, and Angel knows where ChatList's assumptions about a chat sit.
+
+## Slice 1 as built (Splinter 12-04 19:18: the counting step is over; the move is the top iPhone job)
+Josh 12-04 18:45 to 19:32, a project room on his phone: "The conversation did not load.", the ring and "Loading the
+conversation..." on every keystroke, and after his own post the list far back in time.
+
+**Finished looks like:** a project room's live part is drawn by ChatList by default; typing with the keyboard up and posts
+arriving keep the newest post on screen; his own post is on screen at once from wherever he was reading; a reply header still
+goes to its post, centred and flashed; Settings can put rooms back on the old list.
+
+- ChatList: `goTo` + `goToCount` (Coordinator.toRow): the row centred in what shows, laid out and centred again once at its
+  real height, held as the reader's place; never scrollToItem. `listId` names the list for UI checks.
+- RoomView: `roomList` picks `threadUIKit` for the live room (`RoomView.uikitRoomChosen()`, key kosmos.room.uikitlist,
+  default on; Debug KOSMOS_SAMPLE_ROOMLIST wins, sample runs read the old list without it). The old `thread` draws search
+  and the archive (the next slice). Cells are itemView and pendingView; lines (older failed, archive boundary, empty room,
+  cannot read) are cells; the loading dots float over the top. A post bumps `roomNewest`; .roomScrollToEnd too. Earlier
+  pages: atTop and topRead ask loadOlderUIKit, which bumps `roomLandings`. The reply jump is `replyJump(_:go:)`, shared.
+  Not on this list (ChatList does it itself): the keyboard hold, the end retries, the tray and keyboard keep-newest, the
+  blank ring and roomBlankLook.
+- Settings: "New room list" beside "New chat list".
+- Pins: the room suite's seal-line order reads `roomList`; the sweep's dots count is 4.
+
+**Tests:** RoomListUITests (3, the UIKit arm): typing twelve words with the keyboard up keeps the newest post on screen; five
+posts each on screen and 2 s later; a post made from far up is on screen. Mona's RoomSlowArrivalUITests with
+KOSMOS_SAMPLE_ROOMLIST=1 for posts arriving late, once it reproduces on the old list.
+
+**Weakest premise:** that ChatList keeps a room's reader at the newest through a pending post being swapped for the Mac's
+row exactly as it does in chats (the same ids pattern, "pending:" prefixed). TenSendsUITests measured it for chats only.
+**Known gaps for slice 2:** search and the archive on the old list; leaving the archive returns to the newest, not the boundary
+row; no `dropped` signal from the room store (a reader in earlier pages that vanish falls to the top of what is left).

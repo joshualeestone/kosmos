@@ -38,6 +38,7 @@ struct SettingsView: View {
     }
 
     @AppStorage(Board.showDiagnosticsKey) private var showDiagnostics = Board.showDiagnosticsDefault   // kosmos#9833
+    @AppStorage(RoomView.uikitRoomKey) private var newRoomList = true   // kosmos#9644: rooms on the new list, on by default
     @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @Environment(\.openURL) private var openURL
     @State private var load: Load = .reading
@@ -365,10 +366,12 @@ struct SettingsView: View {
                 .onChange(of: newChatList) { on in
                     Board.listSwitchChanged(UserDefaults.standard, on: on, app: Board.appVersion(Bundle.main.infoDictionary))
                 }
+            Toggle("New room list", isOn: $newRoomList).foregroundColor(Palette.primary)
+                .accessibilityIdentifier("settings-new-room-list")   // kosmos#9644
         } header: {
             Text("Chat").id("chat")
         } footer: {
-            Text("Turn off to go back to the earlier chat list. Applies to the next chat you open.")
+            Text("Turn off to go back to the earlier chat or room list. Applies to the next chat or room you open.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }

@@ -1472,7 +1472,7 @@ check(boardPage.contains(".ownseal-phone { font: var(--text-callout) var(--font-
 let roomBody = roomView.components(separatedBy: "var body: some View {").dropFirst().first ?? ""
 let sealDraw = "if let seal = store.ownSealLine(project.id) {\n                Text(seal).font(.callout).foregroundColor(Palette.tertiary)"
 check(roomBody.contains("if searchMode { searchBar }\n            // kosmos#7137") && roomBody.contains(sealDraw)
-      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            thread\n")?.lowerBound ?? roomBody.startIndex),
+      && (roomBody.range(of: sealDraw)?.lowerBound ?? roomBody.endIndex) < (roomBody.range(of: "            roomList   // kosmos#9644\n")?.lowerBound ?? roomBody.startIndex),
       "the room draws the line in callout and the third colour, above the conversation")
 let projectsSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ProjectsView.swift"), encoding: .utf8)) ?? ""
 // kosmos#7614 review 4: post ids repeat across computers, so a switch forgets the posts deleted on the one before.
