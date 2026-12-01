@@ -44,10 +44,17 @@ reach its computer: if not, it says so, keeps the report, and Try again or Share
 - ios/LogicTests run.sh 2836/2836 (each answer: sent only on 200 + ok true; no answer, 404, 400, 500, a 200 without
   ok, an unreadable body: not sent), run-room.sh 986/986 (the banner's order). A mutant that sets Sent right after
   Sending fails the room suite, 1 of 986, on "nothing marks it sent without the computer's answer" (the card's mutant).
-- ios.ui-sample-* list tests 12/12 with ChatDiagSendUITests:2 added.
+- ios.ui-sample-* list tests 12/12 with ChatDiagSendUITests:2 added, on both lists (the lazy arm and the UIKit arm, since
+  Angel needs the two lists' blanks told apart).
+- ui-sample.sh --build-only (build-for-testing, the app and KosmosUITests) passed 14:29 on 9e893d2b4c; again after
+  each review round that touches Swift.
 - ChatDiagSendUITests (CI): KOSMOS_SAMPLE_DIAG=1 shows the banner; a Debug-only KOSMOS_SAMPLE_DIAG_ANSWER=kept|refused
   answers as a board would, since the sample board has no computer. The card's "the report is in the board's list" is
   proven on the board (server.chatdiags-9634.test.js), not through the sample board.
+
+## Left for Angel
+- ChatView diagCapture's doc comment (about line 1428, her region tonight) still says "Nothing leaves the phone unless
+  the person shares it." It now leaves when the person sends it. Told her rather than editing her lines.
 
 ## Not yet
 - The sample-board tap (a UI check): no simulator on this Mac before 18:00; CI or later.
