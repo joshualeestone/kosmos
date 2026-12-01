@@ -212,6 +212,20 @@ test('the cache sees an edit to the CLAUDE.md and to an imported inside file', (
   assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 0, 'a target removed later is seen');
 });
 
+test('the cache keeps a settled scan, and does not keep one whose files changed while it read them', () => {
+  const s = scene();
+  write(path.join(s.outside, 'x.md'), 'x\n');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/x.md\n');
+  const old = new Date(Date.now() - 60e3);
+  for (const f of [path.join(s.agent, 'CLAUDE.md'), path.join(s.outside, 'x.md')]) fs.utimesSync(f, old, old);
+  const a = oi.outsideImportsCached(s.agent, { home: HOME });
+  assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }), a, 'settled files: the same answer, not a new scan');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/x.md\n\n');
+  const b = oi.outsideImportsCached(s.agent, { home: HOME });
+  assert.notEqual(b, a, 'a change is a new scan');
+  assert.notEqual(oi.outsideImportsCached(s.agent, { home: HOME }), b, 'a file changed just now is not kept: scanned again');
+});
+
 test('when the card says it: headless unless a Yes is recorded; in a terminal only after a No', () => {
   const s = scene();
   write(path.join(s.outside, 'x.md'), 'x\n');

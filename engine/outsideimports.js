@@ -113,13 +113,18 @@ function outsideImports(dir, opts) {
 const memo = new Map();
 const MEMO_MAX = 500;
 
+/** The stamp of `paths`, and the newest mtime among them (to see a change made while a scan was reading). */
 function stampOf(paths) {
   const parts = [];
+  let newest = 0;
   for (const p of paths) {
-    try { const st = fs.statSync(p); parts.push(p + ':' + st.size + ':' + st.mtimeMs + ':' + (realOf(p) || '')); }
-    catch { parts.push(p + ':-'); }
+    try {
+      const st = fs.statSync(p);
+      if (st.mtimeMs > newest) newest = st.mtimeMs;
+      parts.push(p + ':' + st.size + ':' + st.mtimeMs + ':' + (realOf(p) || ''));
+    } catch { parts.push(p + ':-'); }
   }
-  return parts.join('|');
+  return { stamp: parts.join('|'), newest };
 }
 
 function deepFreeze(v) {
@@ -132,11 +137,16 @@ function outsideImportsCached(dir, opts) {
   const o = opts || {};
   const key = [String(dir), o.home || '', o.platform || ''].join('\0');
   const hit = memo.get(key);
-  if (hit && hit.stamp === stampOf(hit.watched)) return hit.value;
+  if (hit && hit.stamp === stampOf(hit.watched).stamp) return hit.value;
+  const started = Date.now();
   const value = deepFreeze(outsideImports(dir, opts));   // shared by every caller, so nobody may change it
   const watchList = value.ok ? value.watched : ROOT_FILES.map((n) => path.join(String(dir), n));
+  const now = stampOf(watchList);
+  /* A file changed while the scan read it may have been read in either state, so that answer is not kept: the next
+     card scans again. 2 s of slack covers file systems whose mtimes are coarse. */
+  if (now.newest >= started - 2000) { memo.delete(key); return value; }
   if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value);
-  memo.set(key, { stamp: stampOf(watchList), watched: watchList, value });
+  memo.set(key, { stamp: now.stamp, watched: watchList, value });
   return value;
 }
 
