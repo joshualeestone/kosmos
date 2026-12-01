@@ -477,7 +477,8 @@ THROTTLE_DIR="${TMPDIR:-/tmp}/kosmos-report-throttle"
 # 0700 if an earlier version made it looser. Otherwise it is not used: every path below it fails under /dev/null, so
 # each step that keeps state here does without it, as it already does when a write fails.
 kosmos_owned_dir() {
-  mkdir -p -m 700 "$1" 2>/dev/null
+  # Not -p: a temp folder that does not exist is not this hook's to make (report-hook-shapeguard-9001's missing TMPDIR).
+  mkdir -m 700 "$1" 2>/dev/null
   [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && chmod 700 "$1" 2>/dev/null \
     && [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]   # checked again after the chmod, as the Node rule does
 }
