@@ -8,15 +8,17 @@
 # Reusable only when ALL of these hold:
 #   - this commit is the one a single merged pull request put at main's head;
 #   - a successful `test.yml` pull_request run exists at that pull request's final head, whose suite jobs RAN and passed
-#     on its first attempt (not itself a reuse, and not green only after a rerun), created at most KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
+#     on its first attempt, with no red run or rerun at that head (not itself a reuse), created at most KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
 #   - that run's checkout says which main it merged the head into, and that commit is in this main's history;
 #   - merging the head into that main gives EXACTLY this commit's tree. So the same files, the workflow and its tests
-#     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs.
+#     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs;
+#   - the change adds no id of a commit that only the pull request's branch had. A rebase merge rewrites those, so a test
+#     that replays one (browser-checks-pr-select-4119 does, by sha) would pass in the PR's clone and not in main's.
 #
 # Why the same tree is enough: the branch's browser-check gates compare with main, so they ask more of the pull_request
-# run; no test reads the GitHub event; and one test reads this repo's own history (tools.win-launcher-signin-6512, the
-# order of two files' last commits), which a rebase merge keeps (searched 2026-11-30). What is lost is a second sample of
-# the same files, which is how a flaky test shows.
+# run. What equal trees do not cover is history, which a few tests read (a commit by sha, two files' last commits,
+# origin/main's page); the rule on commit ids above is for the one of those a merge can change. What is lost is a second
+# sample of the same files, which is how a flaky test shows.
 # Measured 2026-11-30: main pushes were 27% of the day's node minutes, and 14 of 45 merges had a tree already tested.
 #
 # The tested tree is worked out again here, not read. GitHub's own merge of a pull request and git merge-tree gave the
@@ -42,10 +44,11 @@ heads="$(gh api "repos/$REPO_NAME/commits/$SHA/pulls" \
 if ! sha40 "$heads"; then say "not the head of exactly one merged pull request of this repo: run the suite"; exit 0; fi
 HEAD_SHA="$heads"
 
-runs="$(gh run list --workflow test.yml --commit "$HEAD_SHA" --event pull_request --status success \
-  --limit 10 --json databaseId,headSha,createdAt,attempt \
-  --jq '.[] | select(.headSha == "'"$HEAD_SHA"'" and .attempt == 1) | "\(.databaseId) \((now - (.createdAt | fromdateiso8601)) | floor)"' 2>/dev/null)"
-if [ -z "$runs" ]; then say "no pull request run green on its first attempt at $HEAD_SHA: run the suite"; exit 0; fi
+runs="$(gh run list --workflow test.yml --commit "$HEAD_SHA" --event pull_request \
+  --limit 30 --json databaseId,headSha,createdAt,attempt,conclusion \
+  --jq '[.[] | select(.headSha == "'"$HEAD_SHA"'" and .conclusion != "cancelled" and .conclusion != "skipped")]
+        | if any(.[]; .conclusion != "success" or .attempt != 1) then empty else .[] end | "\(.databaseId) \((now - (.createdAt | fromdateiso8601)) | floor)"' 2>/dev/null)"
+if [ -z "$runs" ]; then say "no pull request run at $HEAD_SHA, or one that is not green on its first attempt: run the suite"; exit 0; fi
 read -r id age <<EOF
 $runs
 EOF
@@ -81,6 +84,18 @@ now_tree="$(git rev-parse "${SHA}^{tree}" 2>/dev/null)" || { say "could not read
 if ! sha40 "$tested" || [ "$tested" != "$now_tree" ]; then
   say "run $id tested another tree (main moved since): run the suite"; exit 0
 fi
+
+# Not the plan files: a proof names its commits, and no test replays one from there (#5488).
+added="$(git diff --no-color --unified=0 "$base" "$SHA" -- . ':!.claude/plans' 2>/dev/null)" || { say "could not read the change: run the suite"; exit 0; }
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  full="$(git rev-parse -q --verify "${c}^{commit}" 2>/dev/null)" || continue
+  if git merge-base --is-ancestor "$full" "$HEAD_SHA" 2>/dev/null && ! git merge-base --is-ancestor "$full" "$SHA" 2>/dev/null; then
+    say "the change names $c, a commit only the pull request's branch had: run the suite"; exit 0
+  fi
+done <<EOF
+$(printf '%s\n' "$added" | sed -n 's/^+//p' | grep -oE '[0-9a-f]{7,40}' | sort -u)
+EOF
 
 say "run $id (${age}s old) tested this exact tree: reusing its verdict"
 printf '%s\n' "$id"
