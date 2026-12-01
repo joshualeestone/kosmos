@@ -61,3 +61,8 @@ Claude sign-in left open across the update keeps its old window until the comput
 - Taking the exec seam away (setExecForTests(null)) re-arms dry-run, as setRunner(null) does, and resetForTests restores
   the real program call and re-arms dry-run when no runner is set: the interlock holds in any teardown order (tested).
 - The driver test counts kills after the cancel, so it is cancel's own kill that is checked.
+
+## Review iteration 7
+- engine.reachable.test.js: runForTests is excused as a test seam, and the setExecForTests entry now names connect.js
+  too, so neither passes by sharing museinstall's name.
+- The card's round-1 comment described the first form of the sign-in's server; a correction is on the card.
