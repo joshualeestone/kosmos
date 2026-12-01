@@ -1,0 +1,27 @@
+name: m9521-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  all:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision
+        run: bash tools/provision-pw.sh
+      - name: tmux
+        run: brew install tmux
+      - name: run
+        shell: bash
+        run: |
+          set +e +o pipefail
+          node --test web.*.test.js browser-checks*.test.js server.test.js server.projects.test.js cli.*.test.js engine/tasks*.test.js > /tmp/o.log 2>&1 </dev/null; echo "ENDRC $?"
+          grep -E '^ℹ (tests|pass|fail|cancelled) ' /tmp/o.log | sed 's/^/ROW /'
+          grep -nE '✖ ' /tmp/o.log | sort -u | cut -c1-220 | sed 's/^/ROW /'
+          KOSMOS_BC_CI_ALLOWLIST="render-subtasks-3861 render-alltasks render-tasks render-asknotask-7797 render-subback-4586 render-subprojects-1994 render-taskhover-4880 render-tasks-view-3559 render-consolidated-nav-4345 render-phone-taps-5218 render-newlook-4470" HEADED=0 bash tools/browser-checks.sh
