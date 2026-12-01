@@ -16,7 +16,7 @@ says which list drew the chat ("list": "lazy" | "uikit"), as its own field, not 
 
 ## Built
 - engine/chatdiags.js: the newest 20 reports, each { at, id, app, ios, model?, list, rebuilt, report }. The report
-  text must start with the diagnostic's heading, stay under 16000 characters and carry no control character but a line
+  text must start with the diagnostic's heading, stay under MAX_TEXT characters (sized, with its arithmetic, in engine/chatdiags.js) and carry no control character but a line
   break. The same id twice (a retry) is kept once and answered ok. As chatshifts: what is read is checked again; a file
   that cannot be read is never overwritten.
 - server.js: POST /api/phone/chat-diag (an agent token refused; the body's read limit is in the route) and GET /api/phone/chat-diags.

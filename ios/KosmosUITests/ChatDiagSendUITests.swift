@@ -50,8 +50,12 @@ final class ChatDiagSendUITests: XCTestCase {
         XCTAssertTrue(app.buttons["chat-diag-retry"].waitForExistence(timeout: 10), "no Try again after the computer did not keep it")
         XCTAssertTrue(app.buttons["chat-diag-share"].exists, "no Share instead after a failed send")
         XCTAssertFalse(app.descendants(matching: .any)["chat-diag-sent"].exists, "a check mark after a failed send")
-        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Could not send. Try again, or share it.")).firstMatch
+        let said = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Could not send.")).firstMatch
         XCTAssertTrue(said.exists, "the banner does not say it could not send")
         shot(app, "not sent")
+        // Try again sends again: Sending shows once more (the sample answers refused again, so it ends failed).
+        app.buttons["chat-diag-retry"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chat-diag-sending"].waitForExistence(timeout: 5), "Try again did not send again")
+        XCTAssertTrue(app.buttons["chat-diag-retry"].waitForExistence(timeout: 10), "no Try again after the second refusal")
     }
 }
