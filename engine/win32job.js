@@ -625,12 +625,14 @@ function sandboxRefusal(name, worldId) {
   if (read.known && !read.registered) return null;
   const line = read.known ? taskLineFromXml(read.xml) : null;
   if (lineRunsBoot(line, boot)) return null;
+  /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read". */
+  const why = !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
+    : line ? "it runs another Kosmos's agent"
+      : "it runs no agent of this board's";
   return {
     ok: false,
     refused: 'sandbox',
-    because: 'this board runs in a sandbox and did not create the startup job ' + tn + ' ('
-      + (line ? "it runs another Kosmos's agent" : 'we could not read what it runs, so we cannot show it is this board\'s')
-      + '), so it leaves that job alone',
+    because: 'this board runs in a sandbox and did not create the startup job ' + tn + ' (' + why + '), so it leaves that job alone',
   };
 }
 

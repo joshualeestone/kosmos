@@ -279,3 +279,36 @@ test('kosmos#8475 (was #8471 review 9): only Windows lists a task left with no f
   assert.deepEqual([...winNames].sort((a, b) => a.name.localeCompare(b.name)),
     [{ name: 'none8471', shownAs: 'None' }, { name: 'task8471b', shownAs: 'Task', startsAtLogin: true }], 'win32');
 });
+
+/* kosmos#9549: a sandboxed board (this file sets its own AGENT_WORKFORCE_DATA) asked to delete what is left of an agent
+   whose startup job runs the REAL install's shim: refused up front with the guard's sentence, before the folder, the
+   record read from the task or the job are touched. Before #9549 a refused /Delete told the person to delete the task by
+   hand in Task Scheduler. */
+test('kosmos#9549: a sandboxed board deletes nothing of an agent whose startup job it did not create, and says why', () => {
+  const name = agent('real9549');
+  markRemoved(name);
+  const realLine = '--headless &quot;C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\node.exe&quot; '
+    + '&quot;C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\supervisor-boot.js&quot; &quot;' + name + '&quot;';
+  win32job.setRunner((args) => {
+    const a = args.map(String);
+    if (a[0] === '/Query' && a.includes('/XML') && a.includes(win32job.taskName(name))) {
+      return { ok: true, out: '<Task><Actions><Exec><Command>conhost.exe</Command><Arguments>' + realLine + '</Arguments></Exec></Actions></Task>' };
+    }
+    return scheduler(args);
+  });
+  win32job.setSandboxGuard(true);
+  try {
+    const out = win.del(name);
+    assert.equal(out.outcome, leftover.OUTCOME.REFUSED, out.because);
+    assert.equal(out.refusedBy, 'sandbox');
+    assert.match(out.because, /did not create the startup job/);
+    assert.match(out.because, /Nothing was deleted/);
+    assert.doesNotMatch(out.because, /open Task Scheduler/, 'the person was told to delete the real task by hand');
+    assert.deepEqual(deletes, [], 'a /Delete reached the scheduler');
+    assert.deepEqual(recycled, [], 'the folder went to the Recycle Bin');
+    assert.ok(fs.existsSync(create.workerDir(name)), 'the folder was moved');
+    assert.ok(tasks.has(win32job.taskName(name)), 'the task is gone');
+  } finally {
+    win32job.setSandboxGuard(false);
+  }
+});
