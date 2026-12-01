@@ -74,3 +74,12 @@ win32 stub 146 failures on the branch and the same 146 names on main (none branc
 rule built on QUOTING_RULE_SHELL; bodyHow always stdin; the endorse clause back to FILE_FIRST; replynudge assign line
 back to "on stdin".
 Next: round 3 (sonnet), last round whole-branch; then pre-pr through queued-heavy.sh; PR only after Baron's 0.8.41 pin.
+
+## Round 3 (sonnet, whole branch, 12-01 11:05 CST): CONVERGED
+No BLOCKER or WARNING. Darwin and linux guideText, quotingRule and blockBody (with and without introduce) compared equal
+to main's by rendering both trees; no win32 text left pointing at stdin or a heredoc except the labelled Git Bash and
+PowerShell clauses; the Windows CLI takes --body-file on comment and endorse; verbs-parity 12/12 with the win32 guide;
+two mutants of its own red. Two NITs, not taken: replynudge's inline require matches the file's three other inline
+requires (lines 83, 88, 147); the long win32 rule is one paragraph so the block keeps one quoting rule per platform,
+which communityblock.test.js and the instruction-size pin read as one line.
+Loop ledger: r1 sonnet (1 WARNING), r2 opus (2 WARNING, 4 NIT), r3 sonnet whole-branch (0). Converged.
