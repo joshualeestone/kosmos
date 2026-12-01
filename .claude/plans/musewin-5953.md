@@ -316,3 +316,17 @@ win32codexsup.swapwait-8593, museinstall, musestatus and server.runners.
   against a fake board). Ten mutants, each red (two were green at first and got arms of their own).
 - Weakest premise: a batched turn (several messages) answering one DM among room posts carries its whole answer as the
   DM's; the Mac front runs the person's messages first and alone, so it never batches them.
+
+### Slice 4b, review 1 (opus): 0 BLOCKER, 2 WARNING, 2 NIT
+- WARNING, fixed: an answer held behind a queued turn was lost when that turn failed or threw (the idle needed an ok
+  last turn; the throw path sent none). Now a held answer goes out once the queue is empty, after any turn, as the
+  Mac front's idle does. Arms for a failed and a thrown follower; mutants on both paths, red.
+- WARNING, fixed (this was my named weakest premise): takeBatch can put a room post and the DM in one turn, and its
+  whole answer was carried as the DM's. Now only a turn that answered DMs alone carries its words; a mixed batch carries
+  none and drops any older answer. Arms: a mixed batch (none) and a batch of DMs alone (carried). Mutant: red.
+- NIT 2, fixed: a DM turn that throws now drops an older held answer (it would have gone out dated before the newer DM;
+  the board's date check would not have shown it, but it is not that DM's). Arm and mutant, red.
+- The Mac front's "a newer DM waiting drops it" rule is REMOVED here: every later DM turn now sets or clears the answer
+  itself (ok, failed, thrown or mixed), so it could never change what is sent; its mutant stayed green for that reason.
+- NIT 1 declined: a held answer waits for the queued turn to end instead of riding the next turn's working report (the
+  Windows supervisor sends no working reports of its own; adding one is a design of its own). A delay, not a loss.
