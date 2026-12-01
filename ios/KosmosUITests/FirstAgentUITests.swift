@@ -31,6 +31,9 @@ final class FirstAgentUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts[note].exists, "a set-up computer showed the board note")
         shoot(app, "firstagent-native-empty")
         button.tap()
+        // The working dots, once drawn: shot straight after the tap catches the button mid-fade (run 1, 12-01).
+        XCTAssertTrue(app.descendants(matching: .any)["Checking your computer"].waitForExistence(timeout: 2), "the button did not say it was reading")
+        Thread.sleep(forTimeInterval: 0.3)
         shoot(app, "firstagent-native-reading")
         XCTAssertTrue(app.staticTexts["What would you like to create?"].waitForExistence(timeout: 10), "the native New Agent did not open")
         Thread.sleep(forTimeInterval: 0.5)
