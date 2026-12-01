@@ -173,7 +173,9 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         XCTAssertTrue(newest.waitForExistence(timeout: 15), "the long chat did not open at its newest message")
         KeyboardSlideUITests.settle(newest)
         Thread.sleep(forTimeInterval: 2)   // the whole window lands a second after the small first page
-        for _ in 0..<8 { app.swipeDown(velocity: .fast) }
+        // Three swipes at the ordinary speed, a second apart: eight fast ones (21:0x 11-30) left the app answering no query for
+        // minutes on this Mac, which measured the instrument, not the send.
+        for _ in 0..<3 { app.swipeDown(); Thread.sleep(forTimeInterval: 1) }
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the swipes did not take the reader above the newest")
         box.tap()
