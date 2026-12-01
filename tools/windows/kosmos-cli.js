@@ -79,6 +79,35 @@ const NO_TOKEN_TO_PROVE = 'no token to prove with';
 const REDIRECT_REFUSED = 'answered with a redirect';
 // #4580: the pause before the one retry of a send whose reply was cut; KOSMOS_RETRY_PAUSE_MS (the injected env) is the test seam.
 function retryPauseMs(env) { const v = (env && env.KOSMOS_RETRY_PAUSE_MS) || ''; return /^\d+$/.test(v) ? Number(v) : 1000; }
+/* kosmos#6970, as install/kosmos's kosmos_curl (#6968): a refused connection is asked once more after the same pause,
+   but only with at least this much of the caller's time left; less than that and the refusal stands. */
+const REFUSED_RETRY_MIN_LEFT_MS = 1000;
+
+/* kosmos#6970: after a refused connection, whether anything is LISTENING on the board's port, as install/kosmos asks
+   lsof (#6968). Something listening that refused is read as a busy or restarting board; nothing seen listening, as one
+   that stopped or is restarting. netstat -a -n names no process, so "something" may be another program on the port;
+   both sentences say only to try again, so neither is wrong about what to do. Windows' own netstat.exe lists listening sockets without connecting to them: a connect
+   probe would be refused by the same full queue that refused the request, and read a busy board as gone. A listening
+   row is the one whose foreign address is the zero address with port 0 (0.0.0.0:0 or [::]:0), which every Windows
+   language prints the same; the state word (LISTENING) is translated, so it is not read. true, false, or null when it
+   cannot tell (no netstat, it failed, not Windows): null reads as busy, as install/kosmos reads a missing lsof. */
+function listeningOn(url, opts) {
+  const o = opts || {};
+  if ((o.platform || process.platform) !== 'win32') return null;
+  let port;
+  try { const u = new URL(url); port = u.port || (u.protocol === 'https:' ? '443' : '80'); } catch { return null; }
+  const root = (o.env && o.env.SystemRoot) || process.env.SystemRoot || 'C:\\Windows';
+  let text;
+  try {
+    // By its full path, never a netstat found on PATH. -a -n: every socket, IPv4 and IPv6, numbers only (no lookups).
+    text = (o.run || require('node:child_process').execFileSync)(path.win32.join(root, 'System32', 'netstat.exe'), ['-a', '-n'],
+      { encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return null; }   // no netstat, it failed, or its output overflowed the buffer: cannot tell, so the busy words
+  return String(text).split(/\r?\n/).some((line) => {
+    const f = line.trim().split(/\s+/);
+    return /^TCP$/i.test(f[0] || '') && f.length >= 3 && f[1].endsWith(':' + port) && /^(0\.0\.0\.0|\[::\]):0$/.test(f[2]);
+  });
+}
 
 /* The board's answer when it is serving another Kosmos than the one this agent
    is in (server.js, 421 Misdirected Request). Node's fetch retries a 421 once on
@@ -690,7 +719,10 @@ async function verbMsg(ctx, args) {
     ctx.err('Kosmos did not answer; asking once more (the board keeps one copy of a repeat)...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env)));   // not straight back into the same busy moment
     const first = r;
-    r = await ctx.call('POST', '/api/msg', body);
+    /* kosmos#6970, as install/kosmos (#6968): one plain try. A refused second ask means the board restarted, and a
+       restarted board no longer remembers the first copy (its repeat check is in memory), so asking yet again could
+       deliver it twice. */
+    r = await ctx.call('POST', '/api/msg', body, { once: true });
     // A refused retry proves nothing about the first attempt, which may have landed: keep ITS answer (its timeout).
     if (!r.reached && r.refused) r = first;
   }
@@ -1017,7 +1049,7 @@ async function verbPost(ctx, args) {
     ctx.err('Kosmos did not answer; asking once more (the board keeps one copy of a repeat)...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env)));   // not straight back into the same busy moment
     const first = r;
-    r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS });
+    r = await ctx.call('POST', '/api/post', body, { timeoutMs: POST_TIMEOUT_MS, once: true });   // kosmos#6970: as msg's second ask
     // A refused retry proves nothing about the first attempt, which may have landed: keep ITS answer (its timeout).
     if (!r.reached && r.refused) r = first;
   }
@@ -1309,7 +1341,7 @@ async function verbFileNotices(ctx, args) {
     if (/[^0-9a-f,]/.test(ack)) ack = '';
   }
   const route = '/api/file-notices/take?as=' + (hook ? 'hook' : 'text') + '&from_pane=' + (hook ? '&ack=' + ack : '');
-  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -1345,7 +1377,7 @@ async function verbAway(ctx, args) {
   if (waitOnly && !hook) { ctx.err('kosmos away --wait-only goes with --hook.'); return 2; }
   if (afterClear && !waitOnly) { ctx.err('kosmos away --after-clear goes with --hook --wait-only.'); return 2; }
   const route = '/api/away?as=' + (hook ? (waitOnly ? 'waithook' + (afterClear ? '&src=clear' : '') : 'hook&at=startup') : 'text') + '&from_pane=';
-  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -2739,7 +2771,11 @@ function vsToldLine(project, num, vs) {
 }
 async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnly, alsoReviewer) {
   const path = '/api/project/' + projectSlug(project) + '/task/' + num + '/' + which;
-  let r = await ctx.call('POST', path, body);
+  /* kosmos#6970, as install/kosmos (#6968): ran asks again on a refusal itself (below), so its calls do not; told and
+     repeat keep call()'s one retry of a refused connection. */
+  const once = which === 'ran' ? { once: true } : undefined;
+  let r = await ctx.call('POST', path, body, once);
+  let reachedOnce = r.reached === true;   // kosmos#6970: an answer (a 503) came back on some attempt
   /* kosmos#5643, as install/kosmos: a run the board did not take (no answer, a timeout, a cut reply, or a 503 while it
      could not check who is running) is asked again, twice, before the agent hears it failed: a run whose check
      succeeded was lost when one busy moment ended the only attempt. Safe to repeat: the board takes a repeat from the
@@ -2751,10 +2787,17 @@ async function taskRepeatCall(ctx, project, num, which, body, clear, reviewerOnl
   for (let tries = 0; which === 'ran' && tries < 2 && !r.notProven && (!r.reached || r.status === 503); tries += 1) {
     ctx.err('Kosmos did not answer or was busy; asking again...');
     await new Promise((done) => setTimeout(done, retryPauseMs(ctx.env) * (tries === 0 ? 2 : 8)));
-    r = await ctx.call('POST', path, body);
+    r = await ctx.call('POST', path, body, once);
+    if (r.reached) reachedOnce = true;
     if (!r.reached && !r.refused && !r.notConnected) mayHaveLanded = true;
   }
   if (r.notProven && !mayHaveLanded) return ctx.unreachable('record that run');   // #1765: says why nothing was sent
+  if (which === 'ran' && !mayHaveLanded && r.connRefused) {
+    /* kosmos#6970, as install/kosmos (#6968): every try refused is the passing-problem words (nothing was sent); a last
+       refusal after an earlier answer (a 503: it reached the board, which did not record it) says so instead. */
+    if (reachedOnce) { ctx.err('Kosmos was busy and then did not take the connection, so that run was not recorded. Try again in a moment; it does not need a restart.'); return 1; }
+    return ctx.unreachable('record that run');
+  }
   if (which === 'ran' && !mayHaveLanded && (!r.reached || r.status === 503)) {
     ctx.err(r.reached
       ? 'Kosmos could not record that run: ' + (ctx.refusedBy(r) || 'it was busy') + '. It was not recorded; run the same command again in a minute.'
@@ -4724,9 +4767,11 @@ async function verbConnect(ctx, args) {
   // kosmos#6464: `secret`: the body carries the service key, so it is never sent without a token to prove with.
   const r = await ctx.call('POST', route, { token }, { agent: false, timeoutMs: CONNECT_TIMEOUT_MS, secret: true });
   if (!r.reached) {
-    if (r.notProven) return ctx.unreachable('connect ' + shown);   // the check said why; nothing was sent
+    // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent. install/kosmos's
+    // connect still says its plain sentence for a refusal; that is #9606.
+    if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
-    ctx.err('We could not reach Kosmos, so nothing was connected. Is it running at ' + ctx.url + '?');
+    ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"
     return 1;
   }
   const j = r.json;
@@ -5124,6 +5169,7 @@ async function main(argv, io) {
   let lastTimedOut = false;
   let lastWasRead = false;   // a GET changes nothing, so its timeout needs no "it may have happened"
   let lastNotProven = '';    // #1765: why the last call sent nothing (the listener could not prove itself), or ''
+  let lastConnRefused = false;   // kosmos#6970: the last call ended in a refused connection (after its one retry, if any)
 
   /* #1765: a token goes only to a listener that has proved it already holds that token (engine/boardproof.js: an
      HMAC over a fresh random nonce, checked here with our own copy). Every account on a Windows computer uses the
@@ -5147,14 +5193,36 @@ async function main(argv, io) {
     return boardproof.checkBoard(url, t, { timeoutMs: Math.min(PROOF_MAX_MS, Math.max(PROOF_MIN_MS, Math.floor(boundMs / 2))), prove: seamed ? o.proveBoard : undefined });
   }
 
+  /* kosmos#6970, the Windows half of #6968: a board that is listening can still refuse a connection (too busy to take
+     new ones, or restarting), and that used to end in "Is it running?", which agents read as down. A REFUSED connection
+     (ECONNREFUSED, at the board check or at the request: nothing reached the board, so it is safe for a write too) is
+     asked once more, after retryPauseMs, inside the caller's own time budget. Timeouts, resets and cut replies are not
+     asked again here: they may have landed, and the verbs that may ask again after one (#4580) do so themselves.
+     `once: true` is one plain try, for a caller whose own loop asks again (task ran), for whom a refusal means a board
+     that restarted and forgot a first copy (msg's and post's second ask after a cut reply), or that promises a short
+     wait (the file-notices and away hooks), as install/kosmos's _KOSMOS_CURL_ONCE. */
   async function call(method, route, body, opts) {
     const c = opts || {};
-    lastTimedOut = false;
-    lastNotProven = '';
     lastWasRead = String(method).toUpperCase() === 'GET' || c.read === true;   // kosmos#8721: a POST that only reads (claim --status)
+    lastConnRefused = false;
     const headers = headersFor(c.agent !== false, c.person === true);
     const bound = c.timeoutMs || REQUEST_TIMEOUT_MS;
     const started = Date.now();
+    let r = await attempt(method, route, body, c, headers, bound, started);
+    // As install/kosmos's kosmos_curl: the budget is checked BEFORE the pause, so a call with too little time left
+    // never waits for a try it will not make.
+    const pause = retryPauseMs(env);
+    if (r.connRefused && c.once !== true && bound - (Date.now() - started) - pause >= REFUSED_RETRY_MIN_LEFT_MS) {
+      await new Promise((done) => setTimeout(done, pause));
+      r = await attempt(method, route, body, c, headers, bound, started);
+    }
+    lastConnRefused = r.connRefused === true;
+    return r;
+  }
+
+  async function attempt(method, route, body, c, headers, bound, started) {
+    lastTimedOut = false;
+    lastNotProven = '';
     /* kosmos#6464: a request whose BODY carries a secret (connect's service key, `secret: true`) needs a token in its
        headers to prove the listener with. With none (board.token missing or unreadable, and no agent token sent)
        there is nothing to prove with, so it is refused rather than sent unproven. Read from the headers themselves,
@@ -5163,13 +5231,18 @@ async function main(argv, io) {
       lastNotProven = NO_TOKEN_TO_PROVE;
       return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: true };
     }
-    const p = await provenFor(headers, bound);
+    // The check gets half of what is LEFT of the caller's bound, so a second try (kosmos#6970) stays inside it.
+    const p = await provenFor(headers, bound - (Date.now() - started));
     if (!p.ok) {
       /* Nothing was sent, so every verb reads this as a refused connection (never "it may have happened", never a
          retry). A board that is down still reads as down; anything else says the listener could not prove itself. */
       const down = p.nothingThere === true && p.why !== 'timed out';
       if (!down) lastNotProven = String(p.why || 'not proven');
-      return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: !down };
+      // kosmos#6970: the check's own connection refused is a refused connection like the request's (asked once more).
+      // Narrower than the request's rule: boardproof names only an AggregateError's FIRST code, so on a `localhost` url
+      // where ::1 fails another way and 127.0.0.1 refuses, the check is not retried. The default url is 127.0.0.1.
+      const connRefused = down && /^request failed: ECONNREFUSED\b/.test(String(p.why || ''));
+      return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: !down, connRefused };
     }
     const left = bound - (Date.now() - started);
     if (left <= 0) { lastNotProven = 'out of time'; return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: true }; }
@@ -5208,11 +5281,13 @@ async function main(argv, io) {
       // #4580: a refused connection means nothing arrived; a reset or a timeout may come after the board kept it.
       // Every shape a refused connection comes in: fetch's cause.code, an AggregateError of both address families
       // (cause.errors[].code), or the code in the message.
+      // kosmos#6970 retries what this calls refused. Reasoned, not measured: fetch reports ECONNREFUSED only when the
+      // connection never opened, so nothing reached the board; a reset (ECONNRESET), a timeout or a cut reply never matches.
       const isRefused = (x) => Boolean(x && (x.code === 'ECONNREFUSED' || /ECONNREFUSED/.test(String(x.message || ''))));
       const refused = Boolean(e && (isRefused(e) || isRefused(e.cause)
         || (e.cause && Array.isArray(e.cause.errors) && e.cause.errors.some(isRefused))));
       // #4373 part B, merged with #4580: every refused shape counts as not connected too.
-      return { reached: false, timedOut, refused, notConnected: notConnected || (!timedOut && refused) };
+      return { reached: false, timedOut, refused, notConnected: notConnected || (!timedOut && refused), connRefused: !timedOut && refused };
     }
   }
 
@@ -5298,6 +5373,13 @@ async function main(argv, io) {
       else if (lastNotProven === 'timed out') err('Kosmos did not answer in time when we checked it was really your Kosmos, so we did not ' + what + ' and sent nothing. It does not need a restart; try again in a minute.');
       else if (lastNotProven) err('Whatever is answering at ' + url + ' could not show it is your Kosmos, so we did not ' + what + ' and sent it nothing. If Kosmos is restarting, try again in a minute.');
       else if (lastTimedOut) err('Kosmos is running but too busy to answer, so we could not ' + what + '.' + (lastWasRead ? '' : ' It may still have happened: check before doing it again.') + ' It does not need a restart.');
+      /* kosmos#6970, install/kosmos's say_unreached 7 (#6968): refused, so nothing was sent. Not "is it running?": that
+         question made agents conclude a busy or restarting board was down. Neither says to start or restart it (#4466).
+         The Mac's lines name `kosmos status`, a verb the Windows command does not have (the board runs from Kosmos.exe),
+         so these stop before it. Can't tell (listeningOn null): the busy words, as the Mac does without lsof. */
+      // o.listening: a test's stand-in for netstat's reading (url) -> true | false | null, for a Windows run off Windows.
+      else if (lastConnRefused && (o.listening || listeningOn)(url, { env }) === false) err('Kosmos did not take the connection and we could not see anything listening at ' + url + ', so we did not ' + what + ' and nothing was sent. If Kosmos is restarting, try again in a moment.');
+      else if (lastConnRefused) err('Kosmos did not take the connection, so we did not ' + what + ' and nothing was sent. This is usually a passing connection problem (Kosmos busy for a moment, or restarting): try again in a moment. It does not need a restart.');
       else err('We could not reach Kosmos to ' + what + '. Is it running at ' + url + '?');
       return 1;
     },
@@ -5370,6 +5452,7 @@ function maybe(err, sentence) { err(sentence); return 3; }
 
 module.exports = { main, argvFrom, versionLine, DESCRIBE, USAGE_REPLY_FILE, replyFileAbsolute, helpFor, readStandardInput, stdinHasText, PIPED_PEEK_MS, textFileDecoded, engineDir, projectSlug, VERBS, SUBCOMMANDS, USAGE, HELP_FLAGS, REQUEST_TIMEOUT_MS, POST_TIMEOUT_MS, STDIN_QUIET_LIMIT_MS, CARDS_STDIN_QUIET_LIMIT_MS, ARGV_FILE_FLAG,
   taskList, // #1307: the task list's rendering (the webhook mark), for cli.task-webhook-1307.test.js
+  listeningOn, // kosmos#6970: its netstat reading, for tools.windows-kosmos-cli-refused-6970.test.js
 };
 
 // kosmos#8599: a reader that stops early (`kosmos ... | head -1` in Git Bash, measured on Windows) ends the command

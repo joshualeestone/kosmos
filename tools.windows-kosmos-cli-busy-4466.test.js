@@ -138,10 +138,15 @@ test('#4934 Windows: a post whose reply is cut and whose retry the loop guard re
   fs.rmSync(path.dirname(m[1]), { recursive: true, force: true });
 });
 
-test('#4580 Windows CONTROL: a refused connection is not retried (nothing arrived), and a post timeout is not retried', async () => {
-  const r = sequence([refusedErr(), kept]);
+test('#4580 Windows CONTROL: msg adds no second ask of its own for a refused connection (call() asks once more, #6970), and a post timeout is not retried', async () => {
+  // kosmos#6970: call() asks a refused connection once more (nothing arrived, so it is safe for a send).
+  const once = sequence([refusedErr(), kept]);
+  assert.equal(await cli.main(['msg', 'mara', 'hi'], once.io), 0, 'a send refused once and then taken goes through');
+  assert.equal(once.calls(), 2);
+  // Refused twice: call()'s own retry, and msg adds no ask of its own on top (a refusal proves nothing arrived).
+  const r = sequence([refusedErr(), refusedErr(), kept]);
   assert.notEqual(await cli.main(['msg', 'mara', 'hi'], r.io), 0);
-  assert.equal(r.calls(), 1, 'a refused send is not asked again');
+  assert.equal(r.calls(), 2, 'a refused send is asked once more by call() and no more');
   const t = sequence([Object.assign(new Error('aborted'), { name: 'TimeoutError' }), kept]);
   assert.notEqual(await cli.main(['post', 'proj', 'hi'], t.io), 0);
   assert.equal(t.calls(), 1, 'a post that timed out is still being delivered: no second ask');

@@ -14,7 +14,7 @@ function harness({ answer = () => [200, {}], throws } = {}) {
   const sent = [];
   const lines = { out: [], err: [] };
   const io = {
-    env: {},
+    env: { KOSMOS_RETRY_PAUSE_MS: '0' },   // #6970: a refused arm is asked once more; no 1 s pause
     url: 'http://127.0.0.1:16180',
     out: (s) => lines.out.push(s),
     err: (s) => lines.err.push(s),
@@ -85,7 +85,7 @@ test('#5359: kosmos accounts says when there are none, and when the board is unr
   assert.match(none.all(), /No provider accounts are set up on this board yet/);
   const down = harness({ throws: new Error('ECONNREFUSED') });
   assert.equal(await cli.main(['accounts'], down.io), 1);
-  assert.match(down.all(), /could not reach Kosmos to read which accounts are set up/);
+  assert.match(down.all(), /did not read which accounts are set up and nothing was sent/);   // kosmos#6970
   const refused = harness({ answer: () => [401, { error: 'that needs the board token' }] });
   assert.equal(await cli.main(['accounts'], refused.io), 1);
   assert.match(refused.all(), /Kosmos refused that request/);
