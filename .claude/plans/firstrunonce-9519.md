@@ -12,8 +12,12 @@
 
 **Review 2 (sonnet, 3 NITs): converged.** Polls by time, not frames; the comments name the choice screen; the test is anchored.
 
-**Run 2026-11-30:** all 31 changed checks that run alone pass (render-update-toast takes a board URL and was not run). Control, the
+**Run 2026-11-30:** all 31 changed checks that run alone pass (render-update-toast, not in gated.txt, was missed then; see below). Control, the
 page made to ask two seconds late: main fails both named checks with the card's error, this branch passes both. A first control
 held the ANSWER instead, and main passed: a request in flight keeps the page from networkidle, so it cannot make the race.
 
 **Order:** opens after #9533 (#9498), whose two checks carry the old look; this branch converts them, or main goes red on the test.
+
+**render-update-toast, run later that night:** it went red on this race in CI (#9533, twice on one machine). 3 of 3 plain on main, #9533 and here; with a
+late ask main and #9533 fail it as CI did. This branch failed it late too, where #5140's arm measures New agent under the boot cover at
+each width: it waits there now, and passes 3 of 3 late and 1 of 1 plain.

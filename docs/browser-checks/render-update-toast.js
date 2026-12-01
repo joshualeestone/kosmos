@@ -428,6 +428,8 @@ const RELPORT = freePort();
       await p.setViewportSize({ width, height: 900 });
       // The passes above end in Settings > Updates and a reload keeps that page; a new user lands on the agents board.
       await p.goto(`http://127.0.0.1:${PORT}/?tab=agents`, { waitUntil: 'networkidle' });
+      await pastFirstRun(p);   // kosmos#9519: until the page has asked, the boot cover takes the click New agent is measured for
+      await p.waitForSelector('#boot-cover', { state: 'hidden', timeout: 30000 });
       await p.waitForSelector('.uchip', { state: 'visible', timeout: 20000 });
       // --topnotes-clear is written by a ResizeObserver after layout; measure once it holds the notice's clearance, and
       // say so when it never did, so a pass at clearance 0 is visible rather than silent.
