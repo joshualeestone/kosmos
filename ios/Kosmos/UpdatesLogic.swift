@@ -85,6 +85,7 @@ enum Updates {
         var manualVersion: String?
         var manualCommand: String?
         var manualDownload: String?
+        var manualHeld: String?       // kosmos#9577: why this board does not update the install it runs from (#9560)
         var channel: String?
         var platform: String?
         var cloud: Bool
@@ -112,6 +113,7 @@ enum Updates {
     private static func manual(_ s: inout State, _ v: Any?) {
         let m = v as? [String: Any]
         s.manualVersion = text(m?["version"]); s.manualCommand = text(m?["command"]); s.manualDownload = text(m?["download"])
+        s.manualHeld = text(m?["held"])
     }
 
     // GET /api/status, the fields paintUpdateCard is painted from (the page's call: data.version, data.update, ...).
@@ -164,6 +166,11 @@ enum Updates {
         }
         if let v = s.manualVersion, s.manualDownload != nil {
             return Card(line: "Version " + v + " is ready. " + Words.downloadRemote, button: nil, act: .none, disabled: false)
+        }
+        // kosmos#9577: the page's held arm (#9560). Nothing installs from here; the board's own sentence says why, and the
+        // check button stays, as on the page. Without this arm a held offer fell to the look arms and could read Up to date.
+        if let v = s.manualVersion, let why = s.manualHeld {
+            return Card(line: "Version " + v + " is out. " + why, button: Words.check, act: .check, disabled: false)
         }
         if let l = s.look, l.looked == false { return Card(line: Words.checking, button: Words.check, act: .check, disabled: true) }
         if let l = s.look, l.reached == true, l.readable == true {

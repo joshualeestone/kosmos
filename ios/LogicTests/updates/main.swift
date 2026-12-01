@@ -65,6 +65,13 @@ check(offer == U.Card(line: "Version 0.8.22 is ready.", button: "Update", act: .
 check(U.card(manualCmd, asked: false) == U.Card(line: "Version 0.8.22 is ready. " + W.commandRemote, button: nil, act: .none, disabled: false), "Linux's command: the page's remote sentence, no button")
 let dl = U.card(st(#"{"updateManual":{"version":"0.8.22","download":"https://x/k.zip"}}"#), asked: true)
 check(dl.line == "Version 0.8.22 is ready. " + W.downloadRemote && dl.button == nil, "Windows' download: done at the computer, no button")
+let heldWhy = "Kosmos does not update this install from here: it belongs to a different board, so update it from that board."
+let held = st(#"{"updateManual":{"version":"0.8.22","held":"\#(heldWhy)"},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod"}"#)
+check(held.manualHeld == heldWhy && held.manualCommand == nil && held.manualDownload == nil, "kosmos#9577: the held offer is read")
+check(U.card(held, asked: true) == U.Card(line: "Version 0.8.22 is out. " + heldWhy, button: "Check for Update", act: .check, disabled: false),
+      "kosmos#9577: a held offer says the version and why, never Up to date, and offers only Check")
+check(U.card(st(#"{"updateManual":{"version":"0.8.22"},"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"prod"}"#), asked: true).line == "Up to date on the release channel.",
+      "CONTROL: a manual offer with no command, download or reason still falls to the look arms, so the line above is the held arm")
 check(U.card(st(#"{"updateLook":{"looked":false}}"#), asked: true) == U.Card(line: "Checking.", button: "Check for Update", act: .check, disabled: true), "a look under way: Checking., the button disabled")
 let fine = #"{"updateLook":{"looked":true,"reached":true,"readable":true},"updateChannel":"#
 check(U.card(st(fine + #""prod"}"#), asked: false).line == "" && U.card(st(fine + #""prod"}"#), asked: false).button == "Check for Update", "up to date and not asked: no sentence, just Check for Update")
