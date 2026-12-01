@@ -10,14 +10,20 @@
  * for a login), one at a time and without holding the board's thread, on the usage poll's timer. Nothing is written, and
  * nothing here moves anyone: such an agent is never on the mover's list, since Kosmos has no job to change.
  *
- * Three answers for an agent: an account folder (null: the default account), NONE (its session was read and does not
- * name one it can be sure of, such as an agent on an API key), or not read yet, which a caller treats as "cannot tell".
+ * Three answers for an agent: an account folder (null: the default account), NONE (its session was looked at and is on
+ * no login, such as an agent on an API key), or unread, which a caller treats as "cannot tell". A look that FAILED is
+ * never NONE at once: the last answer is kept for MAX_AGE_MS, then it is unread, and only after FAILS_MAX failed looks in
+ * a row with no answer is it NONE, because an agent that can never be read would otherwise have every account asked on
+ * every poll, and the usage endpoint refuses for hours when asked too often.
  */
+const fs = require('node:fs');
 const path = require('node:path');
 
 const NONE = Symbol('no account read');
-const MAX_AGE_MS = 3 * 60 * 60 * 1000;   // six usage polls: a reading that stopped being renewed is "cannot tell" again
-let readings = new Map();   // sessionName -> { target, at, home }
+const UNREAD = Symbol('not read');
+const MAX_AGE_MS = 3 * 60 * 60 * 1000;   // six usage polls
+const FAILS_MAX = 3;
+let readings = new Map();   // sessionName -> { target, at, home, fails }
 let running = null;
 
 /** The running Claude agents of ours with no Kosmos startup job, from a board roster: [{ name, target }]. A job that
@@ -33,11 +39,15 @@ function outsideOf(roster, { jobMissing = (n) => require('./create').jobMissing(
   return out;
 }
 
+/* The folder as an account row names it: none set is the default (null); a link is followed, as a row's folder may not be one. */
+function homeOf(ccd) { return typeof ccd === 'string' && ccd ? real(ccd) : null; }
+function real(dir) { const r = path.resolve(dir); try { return fs.realpathSync(r); } catch { return r; } }
+
 /** Read each one's account now. One refresh at a time; a second call joins it. Never rejects. */
 function refresh(roster, deps = {}) {
   if (running) return running;
   const now = deps.now || Date.now;
-  const login = deps.login || ((target) => require('./status').paneLoginRead(target));
+  const login = deps.login || ((target) => require('./status').paneAccountRead(target));
   running = (async () => {
     const list = outsideOf(roster, deps);
     const next = new Map();
@@ -45,10 +55,14 @@ function refresh(roster, deps = {}) {
       let got = null;
       try { got = await login(target); } catch { got = null; }
       const before = readings.get(name);
-      if (got) next.set(name, { target, at: now(), home: typeof got.ccd === 'string' && got.ccd ? path.resolve(got.ccd) : null });
-      // One failed read keeps the last answer for the same pane, until it is too old; with none, it is NONE.
-      else if (before && before.target === target && now() - before.at < MAX_AGE_MS) next.set(name, before);
-      else next.set(name, { target, at: now(), home: NONE });
+      const same = before && before.target === target ? before : null;
+      if (got && got.none === true) next.set(name, { target, at: now(), home: NONE, fails: 0 });
+      else if (got) next.set(name, { target, at: now(), home: homeOf(got.ccd), fails: 0 });
+      else {
+        const fails = same && same.home === UNREAD ? same.fails + 1 : 1;   // failed looks in a row with no answer
+        if (same && same.home !== UNREAD && now() - same.at < MAX_AGE_MS) next.set(name, same);
+        else next.set(name, { target, at: now(), home: fails >= FAILS_MAX ? NONE : UNREAD, fails });
+      }
     }
     readings = next;
     return next.size;
@@ -61,7 +75,7 @@ function known(roster, { now = Date.now, jobMissing } = {}) {
   const unread = [], byHome = new Map();
   for (const { name, target } of outsideOf(roster, jobMissing ? { jobMissing } : {})) {
     const r = readings.get(name);
-    if (!r || r.target !== target || now() - r.at >= MAX_AGE_MS) { unread.push(name); continue; }
+    if (!r || r.target !== target || r.home === UNREAD || now() - r.at >= MAX_AGE_MS) { unread.push(name); continue; }
     if (r.home === NONE) continue;
     const key = r.home === null ? '' : r.home;
     if (!byHome.has(key)) byHome.set(key, []);
@@ -71,11 +85,19 @@ function known(roster, { now = Date.now, jobMissing } = {}) {
     unread,
     on(dir, isDefault) {
       let key = null;
-      try { key = dir ? path.resolve(dir) : null; } catch { key = null; }
+      try { key = dir ? real(dir) : null; } catch { key = null; }
       return [...(isDefault ? byHome.get('') || [] : []), ...((key && byHome.get(key)) || [])];
     },
   };
 }
+/** A refresh that always settles, never rejects, and takes at most `ms`: what the timed poll waits on. `allowed` and
+ *  `roster` are called inside it, so a throw in either costs this read and never the poll's timer. */
+function settled({ allowed, roster, ms = 60000, refresh: go = refresh }) {
+  let timer = null;
+  const bound = new Promise((resolve) => { timer = setTimeout(resolve, ms); if (timer.unref) timer.unref(); });
+  const work = Promise.resolve().then(() => (allowed() === true ? go(roster()) : null)).catch(() => null);
+  return Promise.race([work, bound]).then(() => undefined).finally(() => clearTimeout(timer));
+}
 function resetForTests() { readings = new Map(); running = null; }
 
-module.exports = { outsideOf, refresh, known, NONE, MAX_AGE_MS, resetForTests };
+module.exports = { outsideOf, refresh, known, settled, NONE, MAX_AGE_MS, FAILS_MAX, resetForTests };

@@ -3590,7 +3590,9 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
     if (hasMovable(a)) return true;
     if (!outside) outside = outsideAgents.known(walk.roster());
     if (outside.on(a.dir, a.isDefault === true).length > 0) return true;
-    if (outside.unread.length > 0) throw new Error('an agent Kosmos did not start has not been read yet');
+    /* Not for the triggered read of the empty accounts: there "cannot tell" leaves an account out, so one unread agent
+       would cancel the whole read of targets. */
+    if (outside.unread.length > 0 && emptyOnly !== true) throw new Error('an agent Kosmos did not start has not been read yet');
     return false;
   };
   let last = null; let lastDid = null; let busyAtRiskNow = false;
@@ -31573,13 +31575,11 @@ function start(port = PORT) {
         return true;
       };
       /* kosmos#8048: where the agents Kosmos did not start are, read before each timed poll so the plan counts them. Bounded,
-         so a read that hangs delays a poll and never stops it. Only where the poll itself may run. */
-      const outsideRefresh = () => {
-        if (!liveExecution.liveExecutionAllowed() || !usagePoll.liveAllowed()) return Promise.resolve();
-        let timer = null;
-        const bound = new Promise((resolve) => { timer = setTimeout(resolve, 60000); if (timer.unref) timer.unref(); });
-        return Promise.race([Promise.resolve().then(() => outsideAgents.refresh(safeRoster())).catch(() => {}), bound]).finally(() => clearTimeout(timer));
-      };
+         so a read that hangs delays a poll and never stops it. Only where the poll itself may run, and with auto-balance on. */
+      const outsideRefresh = () => outsideAgents.settled({
+        allowed: () => liveExecution.liveExecutionAllowed() && usagePoll.liveAllowed() && autobalanceSetting.read().on === true,
+        roster: () => sweepRoster(),
+      });
       /* kosmos#8846: each wait is POLL_MS give or take 15% (usagePoll.pollDelay), so boards do not ask in step. */
       const usagePollNext = (nextMs = null) => {
         const ms = Number(process.env.AGENT_WORKFORCE_USAGE_POLL_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_USAGE_POLL_MS)   // the env is the test seam only

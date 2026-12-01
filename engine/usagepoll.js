@@ -129,7 +129,8 @@ function accountsToPoll(list, { hasAgents, needTargets = false, also = null } = 
    - The Settings switch off: nothing is asked. The person's switch turns auto-balance off, its reading included.
    - Empty accounts are asked (needTargets) only while an account WITH AGENTS ON IT is at risk, in a decision the sweep
      actually made (lastDid not 'off'): an empty account at risk, one already moved off, or an empty login that stopped,
-     needs no target, and counting it kept every empty account polled until its reset.
+     needs no target, and counting it kept every empty account polled until its reset. kosmos#8048: WITH AGENTS here means
+     agents Kosmos could move (`hasMovable`; hasAgents when not given): one it did not start is measured, never moved.
    - Accounts the last decision names as a move's target, or as unmeasured, are asked too, so a target stays fresh and
      an unmeasured one can become measured (otherwise Settings would say it is unmeasured forever).
    `last`: the sweep's state.last ({ atRisk, moves, unmeasured }); `hasAgents(a)` as accountsToPoll. Returns

@@ -80,6 +80,10 @@ test('kosmos#8048: an account with only an agent Kosmos did not start is asked, 
   try {
     const unread = server._usagePollPlanForTest(list, run(null));
     assert.deepEqual(unread.asked.map((a) => a.label), ['a', 'b'], 'not read yet: which account it is on cannot be told, so both are asked');
+    const trig = server._usagePollPlanForTest(list, run(null), { emptyOnly: true });
+    assert.deepEqual(trig.asked, [], 'nothing needs a target, so nothing is triggered');
+    const target = server._usagePollPlanForTest(list, run({ atRisk: [], moves: [{ to: list[1].dir }], unmeasured: [] }), { emptyOnly: true });
+    assert.deepEqual(target.asked.map((x) => x.label), ['b'], 'one unread agent cancelled the triggered read of a target');
     await outside.refresh(status.snapshot().agents, { login: async () => ({ ccd: list[1].dir }) });
     assert.deepEqual(outside.known(status.snapshot().agents).on(list[1].dir, false), ['zed'], 'premise: zed has no job and is read on b');
     const plan = server._usagePollPlanForTest(list, run(null));

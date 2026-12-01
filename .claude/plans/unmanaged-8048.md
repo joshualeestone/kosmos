@@ -5,10 +5,11 @@
 **Measured before (2026-11-30, this Mac, 0.8.39):** 18 of 20 listed agents have no Kosmos startup job, so the walk skips them and still calls itself complete. planPoll asks only accounts with agents, at risk, or named as a target, so account-c (nine working agents) was last asked on 11-28 23:33 and account-f read as full with nobody on it.
 
 **The change**
-- engine/outsideagents.js: for each running Claude agent of ours whose startup job is MISSING (not unreadable), the account its own session is on, by the reader status.js already has (readPaneLogin). Asynchronous, one at a time, cached three hours, kept through one failed read for the same pane.
+- engine/outsideagents.js: for each running Claude agent of ours whose startup job is MISSING (not unreadable), the account its own session is on (status.paneAccountRead: the Claude process under the pane, found, never assumed to be the pane's own, since a launcher may leave a shell there). Asynchronous, one at a time. A failed look is never "on no account" at once: the last answer is kept three hours, then it is unread, and after three failed looks in a row with no answer it counts as none, so one that can never be read does not have every account asked for ever (the usage endpoint refuses for hours).
 - server.js usagePollPlan: such an agent makes its account one that has agents. Not read yet is "cannot tell", which the poll already treats as ask.
 - planPoll takes hasMovable: only agents Kosmos could move make an account at risk need targets read. The others are measured, not moved.
-- The read runs before each timed poll and the first one, bounded at 60 s, only where the poll itself may run.
+- The read runs before each timed poll and the first one, settles always and within 60 s (outsideagents.settled), and only where the poll itself may run with auto-balance on.
+- The triggered read of empty accounts does not count an unread agent: there "cannot tell" leaves an account out, so one would cancel the whole read.
 
 **Live, read only, on this Mac's real roster:** 18 found, 18 read in 90 ms, the thread never held over 1 ms; the same accounts which-account.sh names.
 
@@ -18,4 +19,9 @@
 
 **Room is per account, not per folder (Splinter):** the same login can be signed in from two folders. decide() already treats two rows of one email and organization as one account (sameAccount), so a target is never the same login by another folder; this slice adds no count of room.
 
-**Weakest premise:** a session read once is right until the next poll. An agent restarted on another account keeps its pane target, so for up to one poll (30 min) its old account is asked as well as its new one is not. Windows has no pane to read and is unchanged (an agent there stays unread, so its accounts are asked).
+**Weakest premise:** an agent restarted on another account keeps its pane, so if the look after that fails, its old account is believed for up to three hours. Each timed poll looks first, so this needs the looks to keep failing.
+
+**Known limits:** a config folder with a space in its path is cut at the space by the ps read (as the login notice already is), so it matches no account. On Windows there is no pane to read: an agent with no job there is on none, as before.
+
+## Review round 1 (opus): 4 important, 5 minor, all taken
+Failed look read as none (this card's own bug again); an unread agent cancelled the triggered target read; a shell-led pane read as the default account; the timer chain untested (it is one tested function now); a second full roster per poll (sweepRoster); read with auto-balance off; links; this plan's text; planPoll's doc.
