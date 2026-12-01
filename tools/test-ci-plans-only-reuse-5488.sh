@@ -153,7 +153,7 @@ if command -v ruby >/dev/null 2>&1; then
     out="$(decide_step nope)"
     [ -z "$out" ] && pass "decide step: no decider on the base ref: reuse empty (the suite runs)" || fail "missing base copy must leave reuse empty, got '$out'"
     out="$(decide_step main push)"
-    [ -z "$out" ] && pass "decide step: on push it never decides (main always runs)" || fail "push must leave reuse empty, got '$out'"
+    [ -z "$out" ] && pass "decide step: on push it never decides (kosmos#9526: main has its own decider)" || fail "push must leave reuse empty, got '$out'"
   else
     fail "test.yml wiring: $(cat "$T/rb.err" | head -2)"
   fi

@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# kosmos#9526: tools/ci-tree-reuse.sh reuses a green verdict on main ONLY when its pull request's own run tested exactly
+# the tree main now has, and prints nothing (= run the suite) on every other shape, including every way it could fail to
+# find out. A real git repo (an origin and a clone) with a real merge; `gh` is a stub on PATH.
+set -u
+HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
+SUBJECT="$HERE/ci-tree-reuse.sh"
+T="$(mktemp -d "${TMPDIR:-/tmp}/test-ci-tree-reuse-9526.XXXXXXXXXX")"; trap 'rm -rf "$T"' EXIT
+fails=0
+pass() { printf 'ok   %s\n' "$1"; }
+fail() { printf 'FAIL %s\n' "$1"; fails=$((fails + 1)); }
+
+mkdir -p "$T/bin"
+cat > "$T/bin/gh" <<'STUB_END'
+#!/usr/bin/env bash
+[ -n "${STUB_FAIL:-}" ] && case " $* " in *"$STUB_FAIL"*) exit 1 ;; esac
+case "$1 ${2:-}" in
+  "api repos/o/r/commits/$STUB_SHA/pulls")
+    # The real filter, on the real answer's shape: the --jq program runs here through jq.
+    printf '%s' "$STUB_PULLS" | jq -r "$4" ;;
+  "api repos/o/r/actions/jobs/5/logs") printf '%s\n' "${STUB_LOG:-}" ;;
+  "run list")
+    for want in " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request " " --status success "; do
+      case " $* " in *"$want"*) ;; *) echo "gh stub: missing '$want' in: $*" >&2; exit 3 ;; esac
+    done
+    printf '%s' "${STUB_RUNS-77 60}" ;;
+  "run view") [ "$3" = 77 ] || exit 3; printf '%s\n' "${STUB_JOBS:-}" ;;
+  *) echo "gh stub: unexpected: $*" >&2; exit 3 ;;
+esac
+STUB_END
+chmod +x "$T/bin/gh"
+
+g() { git -C "$R" -c user.name=t -c user.email=t@t "$@" >/dev/null 2>&1; }
+git init -q --bare -b main "$T/o.git"; R="$T/w"; git init -q -b main "$R"; g remote add origin "$T/o.git"
+printf 'a\nb\nc\nd\ne\nf\ng\nh\n' > "$R/f"; echo x > "$R/other"; g add -A; g commit -qm base; B1="$(git -C "$R" rev-parse HEAD)"
+g checkout -q -b pr; sed -i.bak 's/^a$/A/' "$R/f"; rm -f "$R/f.bak"; g add -A; g commit -qm pr; HEADSHA="$(git -C "$R" rev-parse HEAD)"
+# main moved to B2 before the run; the run merged the head into B2, and the merge rebased it onto B2.
+g checkout -q main; echo y > "$R/other"; g commit -qam moved; B2="$(git -C "$R" rev-parse HEAD)"
+g cherry-pick "$HEADSHA"; MAIN="$(git -C "$R" rev-parse HEAD)"
+# the same merge after main had moved again (B3): another tree than the run tested.
+g checkout -q -b moved "$B2"; echo z > "$R/third"; g add -A; g commit -qm b3; g cherry-pick "$HEADSHA"; MAIN3="$(git -C "$R" rev-parse HEAD)"
+g push -q origin main pr moved; g checkout -q main
+[ -n "$MAIN" ] && [ "$MAIN" != "$B2" ] && [ "$(git -C "$R" rev-parse "$MAIN^{tree}")" = "$(git -C "$R" merge-tree --write-tree "$B2" "$HEADSHA")" ] \
+  && pass "CONTROL: the fixture's main has the tree of the head merged into B2" || fail "CONTROL: the fixture is wrong"
+
+JOBS="5 success scope
+6 success suite (node)
+7 success suite (shell 1/2)
+8 success test"
+LOG="2026-11-30T00:00:00Z HEAD is now at 1234567 Merge $HEADSHA into $B2"
+pulls() { # <merge sha> [base ref] [head repo] [merged_at] -> the API's answer
+  printf '[{"merged_at":%s,"merge_commit_sha":"%s","base":{"ref":"%s","repo":{"full_name":"o/r"}},"head":{"sha":"%s","repo":{"full_name":"%s"}}}]' "${4:-\"t\"}" "$1" "${2:-main}" "$HEADSHA" "${3:-o/r}"
+}
+decide() { # <sha> [VAR=value ...] -> stdout of the subject, under the stub's defaults and the overrides
+  local sha="$1"; shift
+  (cd "$R" && PATH="$T/bin:$PATH"; export PATH GH_REPO=o/r STUB_SHA="$sha" STUB_HEAD="$HEADSHA" STUB_JOBS="$JOBS" STUB_LOG="$LOG" STUB_PULLS="$(pulls "$sha")"
+   for kv in "$@"; do export "${kv%%=*}=${kv#*=}"; done
+   bash "$SUBJECT" "$sha" 2>"$T/err"; echo "rc=$?" >> "$T/rc")
+}
+runs_suite() { # <label> <reason expected on stderr> <sha> [overrides]
+  local label="$1" why="$2" out; shift 2; : > "$T/rc"; out="$(decide "$@")"
+  if [ -z "$out" ] && [ "$(cat "$T/rc")" = "rc=0" ] && grep -q "$why" "$T/err"; then pass "$label: the suite runs ($why)"
+  else fail "$label: must run the suite for '$why', got '$out' $(cat "$T/rc") $(tail -1 "$T/err")"; fi
+}
+
+# CONTROL for every "the suite runs" arm: the same inputs, untouched, reuse. Each arm changes one thing.
+out="$(decide "$MAIN")"; [ "$out" = 77 ] && pass "the exact tree the PR's run tested: reuse run 77" || fail "must reuse 77, got '$out' $(cat "$T/err")"
+runs_suite "main moved between the run and the merge" "tested another tree" "$MAIN3"
+runs_suite "the run merged an older main than the one merged onto" "tested another tree" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1"
+runs_suite "a base that is not in this main" "not in this main's history" "$MAIN" "STUB_LOG=Merge $HEADSHA into $MAIN3"
+runs_suite "a log naming two bases" "does not say one base" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1
+Merge $HEADSHA into $B2"
+runs_suite "a log naming another head" "does not say one base" "$MAIN" "STUB_LOG=Merge $B1 into $B2"
+runs_suite "the log cannot be read" "does not say one base" "$MAIN" "STUB_FAIL=jobs/5/logs"
+runs_suite "a commit inside a pull request, not its last" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$B2")"
+runs_suite "a pull request into another branch" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" dev)"
+runs_suite "a fork's pull request" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" main someone/r)"
+runs_suite "a pull request that is not merged" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" main o/r null)"
+runs_suite "a direct push, no pull request" "not the head of exactly one" "$MAIN" "STUB_PULLS=[]"
+runs_suite "the pull request cannot be read" "could not ask" "$MAIN" "STUB_FAIL=/pulls"
+runs_suite "no green run at the head" "no green pull request run" "$MAIN" "STUB_RUNS="
+runs_suite "the green run is over six hours old" "over 21600s" "$MAIN" "STUB_RUNS=77 21601"
+runs_suite "a non-numeric age" "unexpected age" "$MAIN" "STUB_RUNS=77 soon"
+runs_suite "the run itself reused a verdict (its suite skipped)" "is skipped" "$MAIN" "STUB_JOBS=5 success scope
+6 skipped suite (node)"
+runs_suite "the run skipped the suite under one unexpanded name" "is skipped" "$MAIN" 'STUB_JOBS=5 success scope
+6 skipped suite (${{ matrix.part }})'
+runs_suite "a red suite job" "is failure" "$MAIN" "STUB_JOBS=5 success scope
+6 success suite (node)
+7 failure suite (shell 1/2)"
+runs_suite "no suite jobs at all" "did not run the suite" "$MAIN" "STUB_JOBS=5 success scope
+8 success test"
+runs_suite "no scope job" "no scope job" "$MAIN" "STUB_JOBS=6 success suite (node)
+7 success suite (shell 1/2)"
+runs_suite "the jobs cannot be read" "could not read run 77" "$MAIN" "STUB_FAIL=run view"
+runs_suite "no repo named" "GH_REPO is not set" "$MAIN" "GH_REPO="
+runs_suite "the age cap is not a number" "not a number" "$MAIN" "KOSMOS_REUSE_MAX_AGE_S=x"
+: > "$T/rc"; out="$(cd "$R" && PATH="$T/bin:$PATH" GH_REPO=o/r bash "$SUBJECT" "" 2>"$T/err")"
+[ -z "$out" ] && grep -q "no main sha" "$T/err" && pass "no sha given: the suite runs" || fail "no sha: got '$out'"
+
+# The head is not in the clone: it is fetched by sha; when that fails the suite runs.
+git clone -q --single-branch -b main "file://$T/o.git" "$T/w2" 2>/dev/null; git -C "$T/o.git" config uploadpack.allowAnySHA1InWant true
+R="$T/w2"; git -C "$R" cat-file -e "$HEADSHA" 2>/dev/null && fail "CONTROL: the clone should not hold the PR head" || pass "CONTROL: the clone does not hold the PR head"
+out="$(decide "$MAIN")"; [ "$out" = 77 ] && pass "the PR head is fetched by its sha and reused" || fail "fetch by sha: got '$out' $(cat "$T/err")"
+git clone -q --single-branch -b main "file://$T/o.git" "$T/w3" 2>/dev/null; R="$T/w3"; git -C "$R" remote set-url origin "$T/gone.git"
+runs_suite "the PR head cannot be fetched" "could not get" "$MAIN"
+
+# The workflow wiring, parsed, and the real decide body on a push.
+WF="$HERE/../.github/workflows/test.yml"
+if command -v ruby >/dev/null 2>&1; then
+  if ruby -ryaml -e '
+    y = YAML.load_file(ARGV[0]); s = y["jobs"].fetch("scope"); d = s["steps"].find { |x| x["id"] == "decide" }
+    raise "scope may read pull requests" unless s["permissions"] == { "contents" => "read", "actions" => "read", "pull-requests" => "read" }
+    raise "scope checks out on a push too" if s["steps"].find { |x| x["uses"].to_s.start_with?("actions/checkout@") }.key?("if")
+    raise "the sha and the switch arrive through env" unless d["env"]["PUSH_SHA"] == "${{ github.sha }}" && d["env"]["MAIN_REUSE"] == "${{ vars.KOSMOS_CI_MAIN_REUSE }}"
+    raise "a push here is main only" unless (y["on"] || y[true])["push"] == { "branches" => ["main"] }
+    File.write(ARGV[1], d["run"])
+  ' "$WF" "$T/decide-step.sh" 2>"$T/rb.err"; then
+    pass "test.yml wiring (parsed)"
+    mkdir -p "$T/p/tools"; printf '#!/bin/sh\n[ "$1" = abc ] && echo 91\n' > "$T/p/tools/ci-tree-reuse.sh"
+    step() { : > "$T/gho"; (cd "$T/p" && EVENT_NAME="$1" MAIN_REUSE="$2" PUSH_SHA=abc BASE_REF=none RUNNER_TEMP="$T" GITHUB_OUTPUT="$T/gho" bash -e "$T/decide-step.sh" >/dev/null 2>&1); sed -n 's/^reuse=//p' "$T/gho"; }
+    [ "$(step push "")" = 91 ] && pass "decide step (real body): a push asks the decider" || fail "push must write reuse=91, got '$(step push "")'"
+    [ -z "$(step push off)" ] && pass "decide step: KOSMOS_CI_MAIN_REUSE=off runs the suite" || fail "off must leave reuse empty"
+    [ -z "$(step pull_request "")" ] && pass "decide step: a pull request never asks this decider" || fail "a pull request must not use it"
+    printf '#!/bin/sh\necho "9; x"\n' > "$T/p/tools/ci-tree-reuse.sh"
+    [ -z "$(step push "")" ] && pass "decide step: an answer that is not a number is dropped" || fail "a non-number must be dropped"
+  else fail "test.yml wiring: $(head -2 "$T/rb.err")"; fi
+else echo "skip test.yml wiring: no ruby to parse YAML"; fi
+
+if [ "$fails" -eq 0 ]; then echo "test-ci-tree-reuse-9526: 0 failures"; exit 0; fi
+echo "test-ci-tree-reuse-9526: $fails failure(s)"; exit 1
