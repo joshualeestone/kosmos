@@ -725,7 +725,7 @@ struct SignInView: View {
             primary("Sign in", action: model.verifySecond)
             if !model.fixedEmail { link("Use a different email", action: model.differentEmail) }
         case .allow(let matchCode, let hasComputer):
-            title(hasComputer ? "Allow this iPhone on your computer" : "Signed in")
+            title(hasComputer ? "Allow this iPhone on your computer" : SignUp.setupTitle)
             if hasComputer {
                 // The one thing to match comes first, at every text size (Mona Lisa's review).
                 if let matchCode {
@@ -737,7 +737,16 @@ struct SignInView: View {
                 line("Your computer is asking whether to let this iPhone in. Allow it there if it shows this code.")
                 HStack(spacing: 8) { SweepDots(scales: false); Text("Waiting for your computer").font(.footnote).foregroundColor(Palette.secondary) }
             } else {
-                line("No computer is connected to this account yet. Set up Kosmos on your computer, and this iPhone will be asked about there.")
+                // kosmos#9615 (b) slice 2: no computer yet (a new account always). What it is, the link to send there,
+                // and it moves on to the Allow code by itself (watchAllow). Nothing sells here.
+                line(SignUp.setupWhat(email: model.email))
+                ShareLink(item: SignUp.installURL, subject: Text("Kosmos"), message: Text(SignUp.sendLinkMessage)) {
+                    // As primary(): the app's tint is ink, so the label takes the card colour to stay readable.
+                    Text(SignUp.sendLink).foregroundColor(Palette.card).frame(maxWidth: .infinity).padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent).accessibilityIdentifier("signin-send-link")
+                HStack(spacing: 8) { SweepDots(scales: false); Text(SignUp.setupWaiting).font(.footnote).foregroundColor(Palette.secondary) }
+                line(SignUp.setupMovesOn)
             }
             link("Continue to the app", action: model.continueToApp)
         case .denied(let asking):
