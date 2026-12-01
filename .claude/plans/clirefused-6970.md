@@ -147,3 +147,10 @@ live proof on the Windows box when asked.
 - listeningOn's fixture now also has rows for a board bound to 127.0.0.1 and to [::1], an IPv6 zone id, TIME_WAIT, the port as a foreign port only, and a url with no port (port 80). The mutant "only 0.0.0.0 counts" is red.
 - A nothing-listening arm runs on every OS through the `listening` seam, with a CONTROL for the busy words. The mutant that drops that branch is red.
 - Comments: netstat names no process, so "something listening" may be another program; both sentences say only to try again. The refused classification is reasoned, not measured.
+
+## Review round 5 (converged: NITs only)
+- Test counts restated: the new file has 18 tests (17 pass and 1 skips off Windows). "Every arm fails on 8650ba3b8f" was measured for Homer's original 15. The 3 added since (connect, the nothing-listening seam arm, more netstat rows) are pinned by their own mutants (rounds 2 and 4).
+- Recorded, not pinned: the second attempt's board check gets half of what is LEFT of the bound. Going back to the whole bound stays green, the same kind of gap as the 1 s floor.
+- Recorded: the board check counts a refusal only by an AggregateError's first code (boardproof), so on a `localhost` url it is narrower than the request's rule. A comment says so; the default url is 127.0.0.1.
+- Recorded: the pause's test setting is KOSMOS_RETRY_PAUSE_MS on Windows (shared with #4580) and KOSMOS_REFUSED_RETRY_MS on the Mac. A test driving both commands sets both.
+- Checked against current main: merge-tree clean. The one kosmos-cli.js change since the base (f5ef5ab01b, `agent check`) gets the retry for its start POST and polling, as install/kosmos does.

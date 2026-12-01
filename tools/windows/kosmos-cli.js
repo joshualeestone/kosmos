@@ -5239,6 +5239,8 @@ async function main(argv, io) {
       const down = p.nothingThere === true && p.why !== 'timed out';
       if (!down) lastNotProven = String(p.why || 'not proven');
       // kosmos#6970: the check's own connection refused is a refused connection like the request's (asked once more).
+      // Narrower than the request's rule: boardproof names only an AggregateError's FIRST code, so on a `localhost` url
+      // where ::1 fails another way and 127.0.0.1 refuses, the check is not retried. The default url is 127.0.0.1.
       const connRefused = down && /^request failed: ECONNREFUSED\b/.test(String(p.why || ''));
       return { reached: false, timedOut: false, refused: true, notConnected: true, notProven: !down, connRefused };
     }
