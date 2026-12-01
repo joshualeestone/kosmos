@@ -50,7 +50,8 @@ grep -q "in a cut's home (#9636)" "$T/err" && pass "the run says it is in a cut'
 
 rc="$(env AGENT_WORKFORCE_HOME="$T/cuts-own" KOSMOS_TEST_CUT_HOME=1 bash "$T/run.sh" "$T/kt2" "$T/block.sh" > "$T/out" 2> "$T/err"; echo $?)"
 [ "$rc" = 0 ] && [ "$(val exported)" = "$T/cuts-own" ] && [ -z "$(val cuthome)" ] && [ ! -e "$T/kt2-cuthome" ] \
-  && pass "a home already exported (a cut's own) is kept, and nothing is made or marked for removal" || bad "an exported home was replaced (rc $rc): $(cat "$T/out")"
+  && grep -q 'already set, so that one is kept' "$T/err" \
+  && pass "a home already exported (a nested run's) is kept, said as such, and nothing is made or marked for removal" || bad "an exported home was replaced or not said (rc $rc): $(cat "$T/out" "$T/err")"
 
 rc="$(run KOSMOS_TEST_CUT_HOME=)"
 [ "$rc" = 0 ] && [ "$(val exported)" = "<unset>" ] && pass "an empty value is off, as KOSMOS_SHELL_CUT_ENV's is" || bad "an empty value changed the home (rc $rc)"
@@ -59,11 +60,25 @@ for v in yes 2 " 1"; do
   [ "$rc" = 2 ] && grep -q 'KOSMOS_TEST_CUT_HOME must be 0 or 1' "$T/err" && pass "KOSMOS_TEST_CUT_HOME='$v' is refused (2)" || bad "'$v' was not refused (rc $rc)"
 done
 
+# A bad value is refused by run-tests.sh itself before it waits for any turn on the machine (review 1): run for real, it
+# must exit 2 with the reason and never reach the queue. An empty KOSMOS_HOME-free env keeps it off any board.
+_t0=$(date +%s)
+_out="$(KOSMOS_TEST_CUT_HOME=yes bash "$RT" --only "$HERE/../tools.every-test-runs.test.js" 2>&1)"; _rc=$?
+_dt=$(( $(date +%s) - _t0 ))
+if [ "$_rc" = 2 ] && printf '%s' "$_out" | grep -q 'KOSMOS_TEST_CUT_HOME must be 0 or 1' && ! printf '%s' "$_out" | grep -qi 'waiting for\|queued\|turn'; then
+  pass "run-tests.sh refuses KOSMOS_TEST_CUT_HOME=yes at once (2, in ${_dt}s), before any wait for a turn"
+else bad "run-tests.sh did not refuse a bad value up front (rc $_rc, ${_dt}s): $(printf '%s' "$_out" | head -3)"; fi
+# With the machine free the arm above passes whether the refusal is early or late, so where it sits is pinned too: the
+# value check must come before the first wait for a turn (kosmos_wait_until_clear).
+_early="$(grep -n '^  \*) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1' "$RT" | head -1 | cut -d: -f1)"
+_wait="$(grep -n 'kosmos_wait_until_clear "this test run"' "$RT" | head -1 | cut -d: -f1)"
+if [ -n "$_early" ] && [ -n "$_wait" ] && [ "$_early" -lt "$_wait" ]; then pass "the value is checked (line $_early) before the first wait for a turn (line $_wait)"
+else bad "the KOSMOS_TEST_CUT_HOME value check (line ${_early:-none}) is not before the first wait (line ${_wait:-none})"; fi
 # The run's exit trap removes the home it made, and only when it made one.
 trap_line="$(grep -n "rm -rf \"\$KOSMOS_RUN_TMPDIR\"; \[ -n \"\${_rt_cut_home:-}\" \] && rm -rf \"\$_rt_cut_home\"' EXIT" "$RT" | head -1)"
 [ -n "$trap_line" ] && pass "run-tests.sh's exit trap removes the cut home it made (line ${trap_line%%:*})" || bad "the exit trap no longer removes _rt_cut_home"
 # With no run root, a run asked for the home refuses rather than testing without it.
-grep -q 'KOSMOS_TEST_CUT_HOME needs the per-run temp dir' "$RT" && pass "with no run root, a run asked for the home refuses" || bad "the no-run-root refusal is gone"
+grep -q 'KOSMOS_TEST_CUT_HOME=1 needs the per-run temp dir' "$RT" && pass "with no run root, a run asked for the home refuses" || bad "the no-run-root refusal is gone"
 
 # The workflow: every node shard in a cut's home, pull requests and main alike; the first line names the arm.
 if command -v ruby >/dev/null 2>&1; then
