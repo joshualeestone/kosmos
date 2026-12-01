@@ -204,6 +204,16 @@ function keptStoreAt(dir) {
         return { ok: true };
       } catch (e) { return { ok: false, because: 'its kept messages could not be saved (' + ((e && e.code) || 'unknown') + ')' }; }
     },
+    /* Messages the agent could not be given after its last retries: written beside the kept file, under a name of
+       their own, so they can still be found by hand and nothing later reads them as a first turn. */
+    setAside(name, parts) {
+      const aside = fileOf(name) + '.undelivered-' + Date.now();
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        store.saveFlushed(aside, JSON.stringify({ v: 1, at: new Date().toISOString(), parts }));
+        return { ok: true, file: path.basename(aside) };
+      } catch (e) { return { ok: false, because: 'they could not be set aside (' + ((e && e.code) || 'unknown') + ')' }; }
+    },
     clear(name) {
       try { fs.rmSync(fileOf(name), { force: true }); return { ok: true }; }
       catch (e) { return { ok: false, because: 'its kept messages could not be cleared (' + ((e && e.code) || 'unknown') + ')' }; }
@@ -478,6 +488,32 @@ function superviseCodexStreaming(spec, opts) {
     if (persistTimer && typeof persistTimer.unref === 'function') persistTimer.unref();
   }
 
+  /* A kept file that could not be read at start (an antivirus or the indexer holding it, say) is read again on the
+     timer, so one bad moment at start does not refuse every held message for the whole run. Once it reads, its
+     messages are older than anything this run has, so they go first, as waiting their turn (not a new hold: this run
+     has already cleared any line the earlier one left). Set aside instead (unparsable), nothing is left to overwrite. */
+  let reloadTimer = null;
+  function reloadKeptLater() {
+    if (reloadTimer || !running || !keptOff) return;
+    reloadTimer = setTimeout(() => {
+      reloadTimer = null;
+      if (!running || !keptOff) return;
+      let k;
+      try { k = kept.load(s.name); } catch (e) { k = { ok: false, because: 'it threw (' + ((e && e.code) || 'unknown') + ')' }; }
+      if (k && k.ok === false && !k.aside) { reloadKeptLater(); return; }
+      keptOff = false;
+      if (k && k.ok && k.parts.length) {
+        queue.unshift(...k.parts);
+        if (!held) draining = true;
+        if (k.owed && !clearOwed) { clearOwed = true; if (!held && !turning) clearSeam(); }
+        say('kept-restored', k.parts.length + ' message' + (k.parts.length === 1 ? '' : 's') + ' kept by an earlier run could be read now and go first');
+      } else if (k && k.aside) say('kept-unreadable', k.because);
+      persist();
+      pump();
+    }, retryMsFor(null));
+    if (reloadTimer && typeof reloadTimer.unref === 'function') reloadTimer.unref();
+  }
+
   function armRetry() {
     if (retryTimer || !running) return;
     retryTimer = setTimeout(() => {
@@ -543,7 +579,7 @@ function superviseCodexStreaming(spec, opts) {
      reporting a fact (the provider answered), and an auto one would be refused over the
      standing blocked. If the agent's own report already replaced the blocked line during the
      turn (a question it asked, say), that is newer and is left alone. */
-  function clearSeam(failedTurn) {
+  function clearSeam(failedTurn, asideAs) {
     if (clearPending || boardRefuses || !running) return false;
     clearPending = true;
     clearing = true;   // no turn starts until this settles (released in its finally)
@@ -568,7 +604,8 @@ function superviseCodexStreaming(spec, opts) {
         }
         /* True either way: a spell that ended on a failed turn did get past the sign-in and the limit. */
         const v = await board.report({ state: 'idle', auto: false,
-          text: failedTurn ? 'its kept messages could not be delivered: its last tries failed for a reason other than the sign-in or the usage limit' : 'answering again' });
+          text: failedTurn ? 'its kept messages could not be delivered: its last tries failed for a reason other than the sign-in or the usage limit'
+            + (asideAs ? '; they were saved as ' + asideAs + ' in Kosmos\'s win32-kept folder' : '') : 'answering again' });
         if (v && v.ok) { if (mine === spell) { clearOwed = false; persist(); } say('released', 'it answered again, so the board no longer shows it held'); }
         else if (!refusedForGood(v)) { say('report-failed', 'the board did not record that it is answering again (' + verdictWhy(v) + ')'); armRetry(); }
       } finally {
@@ -612,7 +649,7 @@ function superviseCodexStreaming(spec, opts) {
   }
 
   /* The spell is over (a turn got past the sign-in and the limit). */
-  function endSpell(failedTurn) {
+  function endSpell(failedTurn, asideAs) {
     const wasHeld = held !== null;
     held = null;
     heldBecause = null;
@@ -624,7 +661,7 @@ function superviseCodexStreaming(spec, opts) {
     if (wasHeld || draining) draining = queue.length > 0;   // only a spell that just ended starts a drain
     strikes = 0;
     persist();
-    if (clearOwed) clearSeam(failedTurn);
+    if (clearOwed) clearSeam(failedTurn, asideAs);
   }
 
   /* Drop stale rows this name accumulated from earlier supervisor lives (#2720's
@@ -694,6 +731,7 @@ function superviseCodexStreaming(spec, opts) {
            so it is made; clearSeam writes only over a standing hold line, never over the agent's own report. */
         clearOwed = true;
         clearSeam();
+        reloadKeptLater();
       }
       else if (k && k.parts.length && k.kind === DRAINING) {
         /* The earlier run's spell was over; these were still waiting their turn. Not a hold. */
@@ -916,7 +954,17 @@ function superviseCodexStreaming(spec, opts) {
       }
       /* "Could not be delivered" only when THIS turn was the retry that failed; an ordinary turn failing while
          an earlier clear is still owed must not say that about messages the earlier retry delivered. */
-      if (keeps && (held || clearOwed)) endSpell(wasRetry && !(r && r.ok));
+      /* The last strike: these kept messages go the way of any failed turn, but not silently. They are written beside
+         the kept file (setAside) and the log and the card's line say where, so the person can still find them. */
+      let asideAs = null;
+      if (wasRetry && !(r && r.ok)) {
+        let a = null;
+        try { a = typeof kept.setAside === 'function' ? kept.setAside(s.name, batch.parts) : null; } catch (e) { a = { ok: false, because: String((e && e.code) || 'unknown') }; }
+        if (a && a.ok) asideAs = a.file;
+        say('kept-undelivered', batch.parts.length + ' kept message' + (batch.parts.length === 1 ? '' : 's') + ' could not be delivered after '
+          + RETRY_STRIKES + ' tries' + (asideAs ? '; they were set aside as ' + asideAs : (a && a.because ? '; ' + a.because : '')));
+      }
+      if (keeps && (held || clearOwed)) endSpell(wasRetry && !(r && r.ok), asideAs);
       else if (draining) { draining = queue.length > 0; persist(); }
       if (r && r.ok) onEvent({ action: 'turn', sessionId });
       else onEvent({ action: 'turn-failed', sessionId, because: (r && r.error) || 'the ' + runner + ' turn produced no answer' });
@@ -1024,6 +1072,7 @@ function superviseCodexStreaming(spec, opts) {
     /* #5948: a pending retry ends with the run; the kept messages stay in their file for the
        next start of this agent (startOnce). */
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+    if (reloadTimer) { clearTimeout(reloadTimer); reloadTimer = null; }
     /* A rewrite still owed (the last one failed) is tried once more now, not dropped: left as it was, the file could still
        list messages already delivered, and the next start would send them again. */
     if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; persist(true); }

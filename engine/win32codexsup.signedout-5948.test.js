@@ -1106,3 +1106,47 @@ test('#5948 the real board reporter sends no token to a board that cannot prove 
   const withToken = calls.filter((c) => JSON.stringify((c.init && c.init.headers) || {}).includes('abc123'));
   assert.deepEqual(withToken, [], 'a token went to a board that could not prove it is this Kosmos');
 });
+
+test('#5948 the last strike sets the kept messages aside and says where, never just drops them (review 6 W2, 12-01)', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-aside-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  let n = 0;
+  const runTurn = async () => { n++; return n === 1 ? OUT : { ok: false, error: 'exit 1; Model grok-9 not found', sessionId: null }; };
+  const board = fakeBoard();
+  const events = [];
+  const h = start(runTurn, { board, keptStore: keptStoreAt(dir), onEvent: (e) => events.push(e) });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(240);
+  await settle();
+  const aside = fs.readdirSync(dir).filter((f) => f.startsWith('grokker.json.undelivered-'));
+  assert.equal(aside.length, 1, 'the undelivered batch is written beside the kept file');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dir, aside[0]), 'utf8')).parts, ['m1']);
+  assert.equal(fs.existsSync(path.join(dir, 'grokker.json')), false, 'the kept file itself is gone: the next start does not send them as a first turn');
+  const said = events.find((e) => e.action === 'kept-undelivered');
+  assert.ok(said && said.because.includes(aside[0]), 'the log names the file');
+  const last = board.reports[board.reports.length - 1];
+  assert.equal(last.state, 'idle');
+  assert.ok(last.text.includes(aside[0]), 'the card line names the file: ' + last.text);
+});
+
+test('#5948 a kept file unreadable at start is read again on the timer; once it reads, its messages go first and new ones are taken (review 6 W3, 12-01)', async (t) => {
+  const kept = memKept({ grokker: ['old'] });
+  kept.meta.set('grokker', { kind: 'signedOut', owed: true });
+  let fails = 1;
+  const load = kept.load.bind(kept);
+  kept.load = (name) => (fails-- > 0 ? { ok: false, because: 'its kept messages could not be read (EBUSY)' } : load(name));
+  const seen = [];
+  const board = fakeBoard();
+  const h = start(async (o) => { seen.push(o.message); return OK; }, { board, keptStore: kept });
+  t.after(() => h.stop());
+  await settle();
+  let first = null;
+  h.send('early', (r) => { first = r; });
+  assert.equal(first.ok, true, 'not held: an ordinary message runs at once, unkept');
+  await settle();
+  await wait(60);
+  await settle();
+  assert.ok(seen.some((m) => m.includes('old')), 'the earlier run\'s kept message is delivered once the file reads: ' + JSON.stringify(seen));
+  assert.deepEqual(kept.files.get('grokker') || [], [], 'delivered, so no message is left on the record (only the owed clear may be)');
+});
