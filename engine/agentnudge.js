@@ -22,7 +22,7 @@
  *    check-in, a low-confidence idle included (the Prompter reads it as unknown);
  *  - it holds an open part of a task in a live project where it is not switched off (openParts, the
  *    Assigner's hasOpenWork rule). An agent with none is the Assigner's lane, so the two never both
- *    poke one agent;
+ *    poke one agent (an agent whose only open task waits for a check's day is neither's until then, kosmos#9513);
  *  - none of its open parts was given to it within the last interval (moved, or created on it), so
  *    an agent that was just told about its work is not told again.
  *
@@ -55,8 +55,10 @@ const SENTENCE_CAP = 160;
 
 /* The open parts this agent holds in live projects. The same rule as assigner.hasOpenWork (a closed
    task, or one this agent marked built, holds nothing; agentnudge.test.js holds the two to agreement),
-   narrowed to live projects because it must name a part the agent can pick up. */
-function openParts(session, projects) {
+   narrowed to live projects because it must name a part the agent can pick up. Narrower too for a task on which the agent
+   can do nothing before a day to come (kosmos#9513, engine/checkdates.js: 90 days at most). The Assigner still reads that one
+   as the agent's, so until the day it is neither nudged about it nor given other work in its place. */
+function openParts(session, projects, now = Date.now(), seen = null) {
   const tasks = require('./tasks');
   const out = [];
   for (const p of Array.isArray(projects) ? projects : []) {
@@ -69,6 +71,8 @@ function openParts(session, projects) {
       const prog = tasks.progressOf(t);
       if (prog.closed || tasks.builtFor(t, session)) continue;
       if (require('./projects').isSwarmOff(p, session)) continue;
+      // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
+      if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) (seen.waiting = seen.waiting || []).push(p.id + '#' + t.number); continue; }
       for (const x of prog.parts) {
         if (x.who !== session || x.closedAt) continue;
         /* When the part came to this agent: moved to it, or created on it (a part added with a who,
@@ -222,7 +226,7 @@ function plan(card, parts, entry, now, intervalMs, ask) {
   if (!nudgeableCard(card)) return { act: 'none', because: 'not an idle card of ours' };
   if (!ask || ask.to !== 'idle') return { act: 'none', because: 'the Prompter did not read it as idle' };
   if (ask.from === 'working') return { act: 'none', because: 'went idle this interval; asked at the next one' };
-  if (!Array.isArray(parts) || !parts.length) return { act: 'none', because: 'no open task in a live project (the Assigner\'s lane)' };
+  if (!Array.isArray(parts) || !parts.length) return { act: 'none', because: 'nothing open to do now in a live project (the Assigner\'s lane, or a check whose day has not come)' };
   const fresh = parts.some((x) => { const at = Date.parse(x.givenAt); return Number.isFinite(at) && now - at < intervalMs; });
   if (fresh) return { act: 'none', because: 'was given work within the last interval' };
   return { act: 'nudge', because: 'idle past the interval with open work', part: parts[0] };
@@ -260,8 +264,20 @@ function sweepOnce(o) {
       const display = plainWords(card.name || session, 80);
       // One agent's failure is recorded and the pass goes on to the next agent.
       try {
-        const entry = book.get(session);
-        const p = plan(card, openParts(session, o.projects), entry, now, intervalMs, ask);
+        const seen = {};
+        let parts = openParts(session, o.projects, now, seen);
+        /* kosmos#9513: a task the agent was waiting on has something to do again (its day came, or its checks or parts
+           changed): it is nudged about THAT task, once, though its stall (one nudge each) never ended. Other work given
+           meanwhile keeps the stall's rule, and the tries already spent stay spent. */
+        let entry = book.get(session);
+        if (seen.waiting && !parts.length) { book.set(session, { ...(entry || { nudgedAt: null, tries: 0 }), waited: seen.waiting }); continue; }
+        if (entry && entry.waited) {
+          const { waited, ...rest } = entry;
+          const back = parts.filter((x) => waited.includes(x.projectId + '#' + x.n));
+          if (back.length) { entry = { ...rest, nudgedAt: null }; book.set(session, entry); parts = [...back, ...parts.filter((x) => !back.includes(x))]; }
+        }
+        if (seen.waiting && entry) { entry = { ...entry, waited: seen.waiting }; book.set(session, entry); }
+        const p = plan(card, parts, entry, now, intervalMs, ask);
         // #5154 slice B: the nudge gave up (tries exhausted). Signal the board via `bound` (not `say`), so the
         // give-up surfaces on the card without the sweep otherwise just `continue`-ing past it, and without a
         // per-sweep stdout line. Gated on `card.state === 'idle'` (like firstreply): a nudge give-up only applies
@@ -282,7 +298,7 @@ function sweepOnce(o) {
         const delivered = D.PLACED != null && state === D.PLACED;
         const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
         const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
-        book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state });
+        book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state, ...(seen.waiting ? { waited: seen.waiting } : {}) });
         if (mayHaveReached) sent.push(now);
         results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n });
         // Logged when it may have reached the pane, on the first try, and when given up on (firstreply-nudge's rule).
@@ -300,9 +316,9 @@ function sweepOnce(o) {
    signed out or has lost its connection. Those two stay whatever they hold: engine/heartbeat.js asks
    about them because they have no other path to the person. */
 const BROKEN = new Set(['auth_failed', 'connection_lost']);
-function realStalls(toAsk, projects) {
+function realStalls(toAsk, projects, now = Date.now()) {
   return (Array.isArray(toAsk) ? toAsk : []).filter((n) => n && typeof n.session === 'string'
-    && (BROKEN.has(n.to) || openParts(n.session, projects).length > 0));
+    && (BROKEN.has(n.to) || openParts(n.session, projects, now).length > 0));
 }
 
 /* Drop the book entry of every stall the Prompter's record says has closed (worked again, or reported
@@ -336,7 +352,7 @@ function prompterTick(o) {
     let records = null;
     if (toAsk.length) { try { const r = o.readProjects(); records = Array.isArray(r) ? r : null; } catch { records = null; } }
     if (o.shouldWrite(setting.on, o.roster)) {
-      const shown = records ? realStalls(toAsk, records) : toAsk;
+      const shown = records ? realStalls(toAsk, records, Number.isFinite(o.now) ? o.now : Date.now()) : toAsk;
       try { o.write(shown); out.written = shown; } catch { /* best-effort */ }
     }
     // A closed stall frees its agent even while the nudge is off, so the next stall after it is nudged.
