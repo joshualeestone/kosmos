@@ -3206,7 +3206,7 @@ struct ChatBubble: View {
 
     // Split out of body so the compiler type-checks each part on its own (CI's Xcode timed out on the pending bubble's).
     private var spokenLabel: String {
-        var said = Self.spoken(who: mine ? "You" : name, at: row.at, text: row.text)
+        var said = Self.spoken(who: mine ? "You" : name, at: row.at, text: Board.messageSpoken(row.text))   // kosmos#9619
         if let head { said = ReplyHeadLine.words(head) + " " + said }
         if let p = row.preview { said += ". " + Board.linkPreviewSpoken(p) }
         if !row.reactions.isEmpty { said += ". Reactions: " + row.reactions.map { $0.emoji + ($0.count > 1 ? " \($0.count)" : "") }.joined(separator: ", ") }
@@ -3466,10 +3466,9 @@ struct MessageTableView: View {
                     ForEach(table.rows[r].indices, id: \.self) { k in cell(table.rows[r][k], column: k, header: false) }
                 }
             }
-            .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 1))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spoken(table))
+        .accessibilityLabel(Board.tableSpoken(table))
     }
 
     private func cell(_ s: String, column: Int, header: Bool) -> some View {
@@ -3485,10 +3484,6 @@ struct MessageTableView: View {
             .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 0.5))
     }
 
-    // VoiceOver reads the whole table as one element: the header row, then each row as its cells after their headers.
-    static func spoken(_ t: Board.MessageTable) -> String {
-        (["Table: " + t.header.joined(separator: ", ")] + t.rows.indices.map { Board.tableRowLabel(t, row: $0) }).joined(separator: ". ")
-    }
 }
 
 // Lays a table's cells out row by row (subviews in reading order, `columns` to a row). Its size depends only on the cells:

@@ -894,7 +894,7 @@ let roomView = (try? String(contentsOf: here.appendingPathComponent("../../Kosmo
 // Review 2: aimed at the drawing itself, so a revert of either branch goes red.
 // Only RoomBubble's own source: Kosmos's lines (drawn elsewhere in the file, never with files) keep their raw text.
 let bubbleSource = roomView.components(separatedBy: "struct RoomBubble").dropFirst().first?.components(separatedBy: "\nstruct ").first ?? ""
-check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,")
+check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,") && bubbleSource.contains("Self.withMentions(Board.messageText($0)")
       && !bubbleSource.contains("AttributedString(row.text)") && !bubbleSource.contains("Board.messageText(row.text)") && !bubbleSource.contains("Text(row.text)"),
       "RoomBubble shows roomWords, not the stored text")
 let filesItems = Board.roomItems(filesRows, now: now, calendar: cal)
@@ -2288,6 +2288,19 @@ do {
     check(Board.tableRowLabel(t, row: 0) == "Agent: Ana, x, Red: 0", "#9619: VoiceOver reads a row as its cells after their headers")
     check(Board.tableRowLabel(t, row: 3) == "", "#9619: a row that is not there reads as nothing")
     if case .table = Board.messageBlocks("| a |\n|---|\n| 1 |").first {} else { check(false, "#9619 control: a bare table is read as one") }
+    // Review 1: the empty lines around a table are dropped from the pieces beside it (the stack spaces them).
+    let one = Board.MessageTable(header: ["a"], aligns: [.none], rows: [["1"]])
+    check(Board.messageBlocks("intro\n\n| a |\n|---|\n| 1 |\n\n\nafter\n") == [.text("intro"), .table(one), .text("after")],
+          "#9619: a table's neighbours lose their edge blank lines")
+    check(Board.messageBlocks("no pipe here\n\n") == [.text("no pipe here\n\n")], "#9619: a message with no pipe is kept exactly")
+    // Review 1: a bubble is one VoiceOver element whose label is the message; a table in it is read as rows, not pipes.
+    check(Board.messageSpoken("Here:\n| Agent | Red |\n|---|--:|\n| Ana | 0 |") == "Here:\nTable: Agent, Red. Agent: Ana, Red: 0",
+          "#9619: VoiceOver reads a table in a message as its rows")
+    check(Board.messageSpoken("plain | words") == "plain | words", "#9619: a message with no table is read as written")
+    let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(chatSource.contains("text: Board.messageSpoken(row.text)"), "#9619: the chat bubble's spoken label goes through messageSpoken")
+    // A cell keeps JavaScript's trim: a byte-order mark and a form feed at a cell's edge go, as in the board.
+    check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
 }
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")

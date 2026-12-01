@@ -92,6 +92,18 @@
       "text_kept": ["end"]
     },
     {
+      "name": "CRLF with no table: the message is kept exactly, line ends and all",
+      "text": "first line\r\nsecond | with a pipe\r\n",
+      "tables": [],
+      "text_kept": ["first line", "second | with a pipe"]
+    },
+    {
+      "name": "a byte-order mark and a form feed at a cell edge are trimmed, as trim() does",
+      "text": "| ﻿a | b\f |\n|---|---|\n| 1 | ﻿2 |",
+      "tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
       "name": "six columns",
       "text": "| Agent | Lane | Open | Merged | Red | Note |\n|---|---|--:|--:|--:|---|\n| Ana | relay | 3 | 12 | 0 | fine |\n| Bo | ios | 1 | 4 | 2 | **look** |",
       "tables": [{ "header": ["Agent", "Lane", "Open", "Merged", "Red", "Note"], "aligns": ["", "", "right", "right", "right", ""], "rows": [["Ana", "relay", "3", "12", "0", "fine"], ["Bo", "ios", "1", "4", "2", "**look**"]] }],

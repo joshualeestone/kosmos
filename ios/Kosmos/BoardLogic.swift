@@ -3859,12 +3859,15 @@ extension Board {
     }
     enum MessageBlock: Equatable { case text(String), table(MessageTable) }
 
+    // What JavaScript's trim() removes: white space and line ends, and the byte-order mark (review 1).
+    private static let jsTrim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+
     // A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells).
     static func tableCells(_ line: String) -> [String] {
-        var inner = Substring(line.trimmingCharacters(in: .whitespaces))
+        var inner = Substring(line.trimmingCharacters(in: jsTrim))
         if inner.first == "|" { inner = inner.dropFirst() }
         if inner.last == "|" { inner = inner.dropLast() }
-        return inner.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+        return inner.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: jsTrim) }
     }
 
     // A separator row's alignments, or nil when the line is not one: it carries a `|` and a `-`, and every cell is
@@ -3899,11 +3902,18 @@ extension Board {
     // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
     // draws as it always has.
     static func messageBlocks(_ s: String) -> [MessageBlock] {
+        guard s.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
         let lines = s.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
         var blocks: [MessageBlock] = []
         var text: [String] = []
         var found = false
-        func flush() { if !text.isEmpty { blocks.append(.text(text.joined(separator: "\n"))); text = [] } }
+        // A piece beside a table loses its empty lines at its two ends: the stack's spacing already separates them (review 1).
+        func flush() {
+            while text.first == "" { text.removeFirst() }
+            while text.last == "" { text.removeLast() }
+            if !text.isEmpty { blocks.append(.text(text.joined(separator: "\n"))) }
+            text = []
+        }
         var i = 0
         while i < lines.count {
             let line = lines[i]
@@ -3934,6 +3944,22 @@ extension Board {
         }
         flush()
         return found ? blocks : [.text(s)]
+    }
+
+    // What VoiceOver reads for a whole table: its headers, then each row.
+    static func tableSpoken(_ t: MessageTable) -> String {
+        (["Table: " + t.header.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) }).joined(separator: ". ")
+    }
+
+    // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
+    // bubble is one element whose label is the message, so without this a table was read pipe by pipe).
+    static func messageSpoken(_ s: String) -> String {
+        messageBlocks(s).map { block -> String in
+            switch block {
+            case .text(let t): return t
+            case .table(let t): return tableSpoken(t)
+            }
+        }.joined(separator: "\n")
     }
 
     // What VoiceOver reads for one body row: each cell after its column's header.
