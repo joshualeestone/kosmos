@@ -296,12 +296,18 @@ function setDryRun(on) {
   probeInFlight = null;
 }
 
+/* kosmos#9604: a tmux call made for the sign-in names its own socket (-L). It travels as opts.tmuxSocket and is put in
+   front here, at the last step, so every test seam still sees the subcommand first. */
+function tmuxArgv(args, opts) {
+  return opts && opts.tmuxSocket ? ['-L', opts.tmuxSocket].concat(args) : args;
+}
+
 /** async execFile, promisified by hand so the seam stays one function. */
 function run(file, args, opts) {
   if (runner) return Promise.resolve(runner(file, args, opts));
   if (DRY_RUN) return Promise.resolve({ ok: true, stdout: '', dryRun: true });
   return new Promise((resolve) => {
-    const child = execFile(file, args, {
+    const child = execFile(file, tmuxArgv(args, opts), {
       encoding: 'utf8',
       timeout: (opts && opts.timeout) || 20000,
       env: { ...process.env, ...(opts && opts.env) },
@@ -1451,20 +1457,15 @@ function tailOf(text) {
    as launchd Interactive, and a process keeps its launchd class however far it detaches: measured, a tmux-style
    double-forked child of an Interactive job ran at priority 31, its Standard twin at 20. So a tmux server the
    board starts must never be the one the agents' sessions join, or their builds would run Interactive too.
-   TMUX_TMPDIR moves the server and leaves every argument as it was; TMUX is emptied because tmux prefers the
-   socket it names (a board started by hand from inside a tmux pane has one).
-   Under /tmp, as tmux's own default is, with a short name: a socket path has a hard length limit (104 bytes on a
-   Mac), which a folder under the app's data could pass for a long user name. Named after the home, as
-   tmuxsignin.homeSocket names the other sign-ins' sockets; a test can name its own. */
-function signinTmuxDir() {
-  return path.join('/tmp', require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_TMUX_TMPDIR'));
+   A named socket (-L, in tmux's own private folder), named after the home as tmuxsignin.homeSocket names the other
+   sign-ins' sockets; a test can name its own. */
+function signinSocket() {
+  return require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET');
 }
 
 /* tmux, through the seam, on the sign-in's own server */
 async function tmux(args, opts) {
-  const dir = signinTmuxDir();
-  if (!runner && !DRY_RUN) { try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* tmux says why */ } }
-  return run(tmuxBinPath(), args, { ...opts, env: { ...(opts && opts.env), TMUX_TMPDIR: dir, TMUX: '' } });
+  return run(tmuxBinPath(), args, { ...opts, tmuxSocket: signinSocket() });
 }
 
 /* ── the sign-in host seam ───────────────────────────────────────────────── */
@@ -2722,7 +2723,7 @@ function tmuxLaunchCommand(launch) {
        **COLD SERVER (not measured, and PLAUSIBLY the first-run path -- nobody
        here has counted how often a Kosmos machine has no tmux server when this
        launch runs, so that frequency is unmeasured too):** this
-       launch runs on the sign-in's own server (TMUX_TMPDIR, kosmos#9604), so when it is not running
+       launch runs on the sign-in's own server (-L, kosmos#9604), so when it is not running
        `new-session` STARTS one, and a fresh server inherits its launching
        client's environment -- meaning the leaked value is THIS process's own and
        IS inspectable.
@@ -3715,7 +3716,7 @@ function resetForTests() {
 module.exports = {
   setMuslDetectForTests,
   detectMusl,   // #5419: pure, so each branch is tested
-  readReportQuietly, tmuxBinPath, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
+  readReportQuietly, tmuxBinPath, tmuxArgv, tmuxMissingOnLinux, tmuxMissingForSignin, setTmuxCheckForTests,   // #5419: tested directly
   muslLibsPresent, muslLibsMissing, setMuslLibsCheckForTests,   // #5419 review 24
   setRefreshExpiryReader, // #3326 test seam
   PHASE, SESSION, ACTIVE_PHASES,
