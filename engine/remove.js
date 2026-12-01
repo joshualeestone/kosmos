@@ -2177,6 +2177,11 @@ function restoreInner(name, platform) {
   if (!record) {
     return { outcome: OUTCOME.REFUSED, because: `${shown} is not on the removed list.`, steps: [] };
   }
+  /* kosmos#9549 (review 2): a sandboxed board puts back nothing whose startup job it did not create, and says why,
+     before the record leaves the removed list (a refused enable would otherwise still bring the card back, with a
+     "may need starting by hand" that is not true). Not sandboxed: null, no read. */
+  const sbx = ops.win32 && record.label ? win32job.sandboxRefusal(clean, record.worldId) : null;
+  if (sbx) return { outcome: OUTCOME.REFUSED, because: `${sbx.because}. Nothing has changed.`, steps: [], refusedBy: 'sandbox' };
 
   /* #4896 review 3: a stopped removal frees its folder, so another name may have been connected to it since.
      Restoring now would put two agents on one folder: one instructions file, the same name and role on both, and two

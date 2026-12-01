@@ -569,8 +569,14 @@ function* installSteps(spec) {
  * 📌 THE PER-NAME READS ARE NOT FILTERED, ON PURPOSE: presence, status, taskSpec, cachedTaskSpec and
  * configDirFor still see a real task of that name. create's duplicate-name refusal reads presence, and it is what
  * keeps a sandbox from registering a fresh task over a real one; and nothing a read returns can change a task.
- * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js, restart and
- * delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
+ * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js (remove, restart,
+ * put-back) and delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
+ *
+ * 📌 A SANDBOX HERE IS AGENT_WORKFORCE_DATA (without a world's marker). NOT COVERED: a board isolated by
+ * AGENT_WORKFORCE_HOME alone. Its store moves (store.js), but its anchor does not: anchorDir puts it under the account's
+ * own AppData\Local\Kosmos, the install's, so its tasks run the install's shim and nothing on a task tells them from the
+ * person's. The half-sandbox guard (engine/sandbox.js) does not count HOME either. Production never sets HOME (it only
+ * reads it); a sandbox meant to be safe sets AGENT_WORKFORCE_DATA, which the half-sandbox guard then requires whole.
  */
 function sandboxBootPath(env) {
   const e = env || process.env;
@@ -587,10 +593,11 @@ let sandboxGuardForced = false;
 function setSandboxGuard(on) { sandboxGuardForced = on === true; forgetReads(); }   // a roster read under the old setting does not outlive it
 function guardBoot() {
   if (sandboxGuardForced) return sandboxBootPath();
-  /* Only where a command could reach Task Scheduler: a board (server.js turns live execution on at startup) with no
-     stand-in. A test process is not live, so a test that drives these acts through remove.js's own runner (no
-     setRunner) keeps the commands it pins too. */
-  if (runFn || !liveExec.liveExecutionAllowed()) return null;
+  /* Skipped ONLY where nothing could reach Task Scheduler: a stand-in runner, or a test run, the very predicate run()
+     refuses schtasks on (schtasksMayRunInThisProcess). Everywhere run() could reach it -- a board, the uninstall CLI, any
+     script -- the guard is on, whatever live execution says (review 2: run() does not read that gate). A test that
+     drives these acts through remove.js's own runner (no setRunner) keeps the commands it pins. */
+  if (runFn || !schtasksMayRunInThisProcess()) return null;
   return sandboxBootPath();
 }
 /* Does a task's command line run THIS anchor's supervisor shim? Matched as the QUOTED argument taskExec writes, so the
@@ -1050,7 +1057,7 @@ function folderRowsNow() {
      verbose listing, whose Task To Run column says whose supervisor each task runs. The product's query
      is exactly what it was. */
   const boot = guardBoot();
-  const verbose = boot !== null;
+  const verbose = boot !== null;   // a sandbox only; /V is slower than the plain listing, which the product keeps
   const r = run(['/Query', '/TN', TASK_FOLDER, '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
