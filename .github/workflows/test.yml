@@ -395,6 +395,9 @@ jobs:
           # kosmos#9636: the first line says which arm this job is, so a red names the arm it came from.
           if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then echo "arm: CUT HOME (AGENT_WORKFORCE_HOME set, as a cut's step 3; #9636)"
           else echo "arm: plain (AGENT_WORKFORCE_HOME as the runner has it; #9636)"; fi
+          # Review 2: unset on the cut-home arm, so run-tests.sh always makes the empty home this line names (it keeps one
+          # already set, which a runner's own environment could hold).
+          if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then unset AGENT_WORKFORCE_HOME; fi
           bash tools/run-tests.sh
       # #4317: say how close this job came to its limit, and WARN past 70%, so a job that is growing
       # toward a cancel is seen on a green run, not discovered as a cancel that reads like a flake.
