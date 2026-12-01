@@ -5,9 +5,9 @@
    first line, and the sha256 of exactly those characters. doctrine.planFor uses it to tell an unedited copy from one
    a person changed. `sections` holds the sha256 of every section of every one of them, for a span holding some. */
 const blocks = [
-  { version: 63, length: 27394, sha256: '895ff4458d4c547c38ae71828773870b9738ccc1b6c9df43119e71e3a24fb694' },
-  { version: 63, length: 26394, sha256: 'df7b4ed682f0924282b2d6dba3c9b9580074e041b79f0f0e05c5b3f13fdbcd2a' },
-  { version: 63, length: 25907, sha256: '8c85e42259764d875f84d2c084838515fd665604644b2db5a624956ae00fcbf6' },
+  { version: 63, length: 27400, sha256: '3271c04a8b39b45bd5456fb483695e186c9fab4896233244b0f3df10f79ffe02' },
+  { version: 63, length: 26400, sha256: 'd158a06a0bff2125b126cefbb165c6e2a410e18d0e2a4e32a7726d0885e363df' },
+  { version: 63, length: 25913, sha256: '3c4e4f46805f0652e686ca9ce50f307f24b52da1e258ac3fec0e8294c6a39516' },
   { version: 62, length: 27354, sha256: '9a58ce73bc00201643b904eb9f9ed281b09b10f6e906b23749dbbe678ec1f577' },
   { version: 62, length: 26354, sha256: '2e38de03c711c3d817ee63337bdb569e101c7b4dc38be86094e5d7ad4cf046fb' },
   { version: 62, length: 25867, sha256: '7a553e3fcf4a5f2f00fe157030a7ea6bd111ed4a6e89bc093755c10497ce246b' },
@@ -183,6 +183,7 @@ blocks.sections = [
   '5d2649db088975f359108c5ed6ffdb61d7c807d28b70ca1bbbb7ff75bc9404ee',
   '60960bafc0bef133dc737347b43922c2e751a8ff448b653913f03029f7c926c3',
   '6371e4f0613dd164721db9b400b84dd5a0fbc04e6223cb755e943b73fde23c78',
+  '650e8d8f2bafb502fc7f0aec0cf1cca8a9e62518ce1b3b857e2087ded02c2a92',
   '688b11fa382e8f187040a95ecacfab25eb6539d0bb45eeef35099d3caa94b961',
   '68abaa28d7744aa1e0f797b53fbc4f28bdab892a85e42d4642f8627e4bd57ccf',
   '68f4e82546d7fe6632a93d5a18e0d3e5f61bb008c6c6408ed3fa249459747952',
@@ -202,7 +203,6 @@ blocks.sections = [
   '8389ebe130b211deafcf5cab3af91782a2c7657301e877f4be0da495dfe15c0b',
   '84ca88f1a4cf599da446577431b985da1e47f3dd05df6f8abb6524c384c7ff8f',
   '850accd6f1a0f3c06bc7ef1e07bd94ffff0b6c31466e1e331e4a555d3ab15b1a',
-  '85f60eca423529181e68f731723d5537b5dcb7fe1d920404eff86df9d8674c8c',
   '88e446b477b04c752f732f80adb334759b969fb425097a9bc1e1c42932cf7f7e',
   '8ce2fa0d27021979ea956f9fd6ad227a3f223154a948e621592ca35fa43ca2c5',
   '8e6e47e997e308a92cc5057d481818e800250d192f01fe9c7b169da7a5cba25d',

@@ -20,7 +20,7 @@ is told to read them again (the existing rules re-read), so it hears of the comm
 
 - Built first as a new instructions block ("Kosmos commands for things that come up") with its own re-read section,
   and dropped: heading and markers alone cost about 560 characters in every brief, and #8735's ratchet left pm 47
-  characters of room (42,453 of 42,500). Now pm is 42,493.
+  characters of room (42,453 of 42,500). Now pm is 42,499.
 - `kosmos community following` goes only in the community guide, where follows come up, not in every brief.
 - Not a per-prompt hook line (a network call on every prompt and a second delivery path).
 
