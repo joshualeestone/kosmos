@@ -108,9 +108,11 @@ async function run(engine, name, control, BASE) {
       } catch { await r.abort().catch(() => {}); }
     });
     if (control) await p.route(BASE + '/', async (r) => {
-      const res = await r.fetch(); let html = await res.text(); served++;
-      for (const [from, to] of NARROW) { if (html.split(from).length !== 2) missing++; html = html.replace(from, () => to); }
-      await r.fulfill({ response: res, body: html });
+      try {
+        const res = await r.fetch(); let html = await res.text(); served++;
+        for (const [from, to] of NARROW) { if (html.split(from).length !== 2) missing++; html = html.replace(from, () => to); }
+        await r.fulfill({ response: res, body: html });
+      } catch { await r.abort().catch(() => {}); }
     });
     await p.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(1500);
