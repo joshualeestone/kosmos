@@ -1167,12 +1167,13 @@ async function reportShow(ctx) {
 
 async function verbReport(ctx, args, opts) {
   const state = args.shift();
-  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false, again: false };
+  const f = { on: '', owner: '', until: '', project: '', auto: false, held: false, again: false, missed: '' };
   while (args.length) {
     const a = args[0];
     if (a === '--auto') { f.auto = true; args.shift(); continue; }
     if (a === '--held') { f.held = true; args.shift(); continue; }   // #7915, as install/kosmos
     if (a === '--again') { f.again = true; args.shift(); continue; }   // kosmos#9219, as install/kosmos
+    if (a === '--missed') { args.shift(); f.missed = args.shift() || ''; continue; }   // kosmos#9539, as install/kosmos
     const m = /^--(on|owner|until|project)$/.exec(a);
     if (!m) break;
     args.shift();
@@ -1197,13 +1198,16 @@ async function verbReport(ctx, args, opts) {
      nothing that would change that wait. */
   if (f.again && state !== 'needs_you' && state !== 'blocked') { ctx.err('--again goes only with needs_you or blocked: it brings back a wait you reported before a restart.'); return 2; }
   if (f.again && ((f.on + f.owner + f.until + f.project + text) !== '' || f.held || f.auto)) { ctx.err('--again brings back your wait exactly as you reported it, so it takes no words or other options. To say something new, report it without --again.'); return 2; }
+  /* kosmos#9539, as install/kosmos: --missed is the report hook's, on an automatic working report only. */
+  if (f.missed && (!f.auto || state !== 'working')) { ctx.err("--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."); return 2; }
+  if (f.missed && /[^0-9TZ:.-]/.test(f.missed)) { ctx.err('--missed takes a time such as 2026-11-30T18:05:00Z.'); return 2; }
   /* #2001, as install/kosmos: the two states that summon a person need something
      a person can act on. */
   if (!f.again && (state === 'blocked' || state === 'needs_you') && !(f.on + f.owner + text).trim()) {
     ctx.err('A \'' + state + '\' report needs at least one of --on <what>, --owner <who>, or a note: that state summons a person, and an empty one names nothing to act on.');
     return 2;
   }
-  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, ...(f.again ? { again: true } : {}), from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
+  const r = await ctx.call('POST', '/api/report', { state, text, on: f.on, owner: f.owner, until: f.until, project: f.project, auto: f.auto, held: f.held, ...(f.again ? { again: true } : {}), ...(f.missed ? { missed: f.missed } : {}), from_pane: '', ...(opts && opts.clear ? { clear: true } : {}) });
   if (!r.reached) return ctx.unreachable('record that');
   /* Dropped, not kept: a state this agent was in while its Kosmos was closed is
      stale by the time it opens. Exit 0, because nothing went wrong. */
