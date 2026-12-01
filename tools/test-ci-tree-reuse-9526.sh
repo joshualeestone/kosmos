@@ -140,19 +140,19 @@ if command -v ruby >/dev/null 2>&1; then
     y = YAML.load_file(ARGV[0]); s = y["jobs"].fetch("scope"); d = s["steps"].find { |x| x["id"] == "decide" }
     raise "scope may read pull requests" unless s["permissions"] == { "contents" => "read", "actions" => "read", "pull-requests" => "read" }
     raise "scope checks out on a push too" if s["steps"].find { |x| x["uses"].to_s.start_with?("actions/checkout@") }.key?("if")
-    raise "the sha, the attempt and the switch arrive through env" unless d["env"]["RUN_ATTEMPT"] == "${{ github.run_attempt }}" && d["env"]["PUSH_SHA"] == "${{ github.sha }}"
+    raise "the sha, the attempt and the switch arrive through env" unless d["env"]["RUN_ATTEMPT"] == "${{ github.run_attempt }}" && d["env"]["PUSH_SHA"] == "${{ github.sha }}" && d["env"]["MAIN_REUSE"] == "${{ vars.KOSMOS_CI_MAIN_REUSE }}"
     raise "a push here is main only" unless (y["on"] || y[true])["push"] == { "branches" => ["main"] }
     File.write(ARGV[1], d["run"])
   ' "$WF" "$T/decide-step.sh" 2>"$T/rb.err"; then
     pass "test.yml wiring (parsed)"
     mkdir -p "$T/p/tools"; printf '#!/bin/sh\n[ "$1" = abc ] && echo 91\n' > "$T/p/tools/ci-tree-reuse.sh"
     step() { : > "$T/gho"; (cd "$T/p" && EVENT_NAME="$1" MAIN_REUSE="$2" RUN_ATTEMPT="${3:-1}" PUSH_SHA=abc BASE_REF=none RUNNER_TEMP="$T" GITHUB_OUTPUT="$T/gho" bash -e "$T/decide-step.sh" >/dev/null 2>&1); sed -n 's/^reuse=//p' "$T/gho"; }
-    # kosmos#9636: main's run is the plain arm of the node files (a pull request's runs in a cut's home), so a push
-    # never reuses a pull request's verdict, even when the decider would answer. The stub answers 91 (the control).
-    [ "$(cd "$T/p" && sh tools/ci-tree-reuse.sh abc)" = 91 ] && pass "CONTROL: the stub decider answers 91 when asked" || fail "CONTROL: the stub decider did not answer"
-    [ -z "$(step push "")" ] && pass "decide step (real body): a push to main reuses nothing (#9636), though the decider would say 91" || fail "a push must leave reuse empty since #9636, got '$(step push "")'"
-    : > "$T/gho"; (cd "$T/p" && EVENT_NAME=push RUN_ATTEMPT=1 PUSH_SHA=abc BASE_REF=none RUNNER_TEMP="$T" GITHUB_OUTPUT="$T/gho" bash -e "$T/decide-step.sh" >/dev/null 2>"$T/why"); grep -q 'kosmos#9636' "$T/why" && pass "decide step: a push says why it reuses nothing" || fail "a push must say why (#9636): $(cat "$T/why")"
+    [ "$(step push "")" = 91 ] && pass "decide step (real body): a push asks the decider" || fail "push must write reuse=91, got '$(step push "")'"
+    [ -z "$(step push off)" ] && pass "decide step: KOSMOS_CI_MAIN_REUSE=off runs the suite" || fail "off must leave reuse empty"
+    [ -z "$(step push "" 2)" ] && pass "decide step: a rerun (attempt 2) always runs the suite" || fail "a rerun must leave reuse empty"
     [ -z "$(step pull_request "")" ] && pass "decide step: a pull request never asks this decider" || fail "a pull request must not use it"
+    printf '#!/bin/sh\necho "9; x"\n' > "$T/p/tools/ci-tree-reuse.sh"
+    [ -z "$(step push "")" ] && pass "decide step: an answer that is not a number is dropped" || fail "a non-number must be dropped"
   else fail "test.yml wiring: $(head -2 "$T/rb.err")"; fi
 else echo "skip test.yml wiring: no ruby to parse YAML"; fi
 

@@ -2,8 +2,8 @@
 # kosmos#9636: KOSMOS_TEST_CUT_HOME=1 makes tools/run-tests.sh run in a cut's home, as tools/release.sh's step 3 does:
 # AGENT_WORKFORCE_HOME exported as ONE empty folder beside the run's temp root (not inside it), a home already exported
 # (a cut's own) kept, an invalid value refused, and the folder removed when the run ends. And test.yml turns it on for
-# the node shards of a pull request only, so main's own run is the plain arm. The 0.8.41 cut was lost to three node
-# tests red only in a cut's home, and nothing before the cut ran them that way.
+# every node shard, on pull requests and main alike (so main's reuse of its PR's verdict, #9526, compares like with
+# like). The 0.8.41 cut was lost to three node tests red only in a cut's home, and nothing before the cut ran them so.
 # The block is lifted from run-tests.sh between its markers and RUN here, not grepped: a check of the words would pass
 # on a block that set the variable and never exported it.
 set -u
@@ -65,17 +65,17 @@ trap_line="$(grep -n "rm -rf \"\$KOSMOS_RUN_TMPDIR\"; \[ -n \"\${_rt_cut_home:-}
 # With no run root, a run asked for the home refuses rather than testing without it.
 grep -q 'KOSMOS_TEST_CUT_HOME needs the per-run temp dir' "$RT" && pass "with no run root, a run asked for the home refuses" || bad "the no-run-root refusal is gone"
 
-# The workflow: node shards of a pull request only; main's run is the plain arm; the first line names the arm.
+# The workflow: every node shard in a cut's home, pull requests and main alike; the first line names the arm.
 if command -v ruby >/dev/null 2>&1; then
   if ruby -ryaml -e '
     y = YAML.load_file(ARGV[0]); st = y["jobs"].fetch("suite")["steps"].find { |x| x["env"].is_a?(Hash) && x["env"].key?("KOSMOS_TEST_CUT_HOME") }
     raise "no suite step sets KOSMOS_TEST_CUT_HOME" unless st
-    want = "${{ matrix.part == '"'"'node'"'"' && github.event_name == '"'"'pull_request'"'"' && '"'"'1'"'"' || '"'"'0'"'"' }}"
-    raise "KOSMOS_TEST_CUT_HOME is not node-on-pull-request only: #{st["env"]["KOSMOS_TEST_CUT_HOME"]}" unless st["env"]["KOSMOS_TEST_CUT_HOME"] == want
+    want = "${{ matrix.part == '"'"'node'"'"' && '"'"'1'"'"' || '"'"'0'"'"' }}"
+    raise "KOSMOS_TEST_CUT_HOME is not on for every node shard: #{st["env"]["KOSMOS_TEST_CUT_HOME"]}" unless st["env"]["KOSMOS_TEST_CUT_HOME"] == want
     first = st["run"].lines.map(&:strip).reject { |l| l.empty? || l.start_with?("#") }
     raise "the step does not name its arm before the suite starts" unless first[0].include?("arm: CUT HOME") && first[1].include?("arm: plain") && first.index { |l| l.include?("tools/run-tests.sh") } > 1
   ' "$WF" 2> "$T/rb.err"; then
-    pass "test.yml: the node shards of a pull request run in a cut's home, main's run plain, and the first line names the arm"
+    pass "test.yml: every node shard runs in a cut's home (pull requests and main), and the first line names the arm"
   else bad "test.yml wiring: $(head -2 "$T/rb.err")"; fi
 else echo "skip  test.yml wiring: no ruby to parse YAML"; fi
 
