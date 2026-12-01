@@ -20,9 +20,17 @@ test('#9608: the #d-talk-label rule keeps the title on one line and cuts it with
   for (const decl of [/white-space:\s*nowrap/, /overflow:\s*hidden/, /text-overflow:\s*ellipsis/]) assert.match(m[1], decl);
 });
 
-test('#9608: no later rule for #d-talk-label lets it wrap again', () => {
-  const wraps = HTML.split('\n').filter((l) => /#d-talk-label[^{]*\{[^}]*white-space:\s*(normal|pre-wrap|break-spaces)/.test(l));
-  assert.deepEqual(wraps, []);
+test('#9608: no other rule naming #d-talk-label undoes the one-line cut (wrap, overflow shown, or clip)', () => {
+  const undo = /white-space:\s*(normal|pre-wrap|pre-line|break-spaces)|overflow(-x)?:\s*visible|text-overflow:\s*clip/;
+  const css = HTML.slice(0, HTML.indexOf('</style>'));
+  const bad = [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /#d-talk-label/.test(m[1]) && undo.test(m[2])).map((m) => m[1].trim());
+  assert.deepEqual(bad, []);
+});
+
+test('#9608 control: that scan sees a multi-line rule that would undo the cut', () => {
+  const undo = /white-space:\s*(normal|pre-wrap|pre-line|break-spaces)|overflow(-x)?:\s*visible|text-overflow:\s*clip/;
+  const planted = '.x,\n#d-talk-label {\n  text-overflow: clip; }';
+  assert.equal([...planted.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter((m) => /#d-talk-label/.test(m[1]) && undo.test(m[2])).length, 1);
 });
 
 test('#9608: the setter gives the label its whole text as the hover title too', () => {

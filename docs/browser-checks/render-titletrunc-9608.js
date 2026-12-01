@@ -5,7 +5,10 @@
  * kosmos#9608 (Josh, 2026-12-01): on a narrow window the agent page's "Direct Message to <agent>" title stays on ONE
  * line, cut with an ellipsis, instead of wrapping to two beside the search. The whole title stays the element's text
  * (what a screen reader reads) and its title attribute (hover). Checked at the widths Josh looked at (790, 730) and
- * below (611, 480), light and dark, with a long agent name; and, as the control, a short name that fits is not cut.
+ * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
+ * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
+ * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
+ * the plan).
  *
  * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
  * paintTalk.
@@ -33,8 +36,8 @@ const LONG = 'Renet Tilley of the Northern Coordination Team';
 (async () => {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
   try {
-    for (const theme of ['light', 'dark']) {
-      for (const width of [790, 730, 611, 480]) {
+    for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
+      for (const width of [790, 730, 700, 660]) {
         const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: theme });
         const errs = [];
         page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
@@ -50,8 +53,9 @@ const LONG = 'Renet Tilley of the Northern Coordination Team';
           };
         });
         await page.goto(PAGE);
-        const measure = (name) => page.evaluate(({ f, n }) => {
+        const measure = (name) => page.evaluate(({ f, n, lk }) => {
           window.__fx = f;
+          if (lk === 'new') document.documentElement.dataset.look = 'new'; else delete document.documentElement.dataset.look;
           CURRENT = { sessionName: 'longname', name: n };
           document.getElementById('panel-detail').hidden = false;
           const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
@@ -62,10 +66,11 @@ const LONG = 'Renet Tilley of the Northern Coordination Team';
           const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
           return { shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
             cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
-        }, { f: FX, n: name });
-        const at = theme + ' ' + width + 'px';
+        }, { f: FX, n: name, lk: look });
+        const at = look + ' look ' + theme + ' ' + width + 'px';
         const m = await measure(LONG);
-        if (!m.shown) { chk(true, at + ': the title is not shown at this width (a layout that names the agent elsewhere)'); await page.close(); continue; }
+        chk(m.shown, at + ': the title is shown (above the phone width it always is)');
+        if (!m.shown) { await page.close(); continue; }
         chk(m.h < m.lh * 1.5, at + ': a long title is one line', 'height ' + m.h.toFixed(1) + ', line ' + m.lh.toFixed(1));
         chk(m.ws === 'nowrap' && m.to === 'ellipsis', at + ': cut with an ellipsis', m.ws + ' / ' + m.to);
         chk(m.text === 'Direct Message to ' + LONG && m.title === m.text, at + ': the whole title is the text and the hover title');

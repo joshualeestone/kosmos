@@ -17,6 +17,10 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
 ## Tests
 - web.titletrunc-9608.test.js: the rule has the three declarations, no later #d-talk-label rule wraps it again, and
   the setter sets the title.
-- docs/browser-checks/render-titletrunc-9608.js: at 790, 730, 611 and 480, light and dark: a long name is one line high,
-  cut at 730, the whole title is the text and the hover title; CONTROL a short name fits uncut.
+- docs/browser-checks/render-titletrunc-9608.js: at 790, 730, 700 and 660 (above the phone width: at 40rem and below
+  the page hides this title, so a narrower width cannot test it), classic and new look, light and dark: the title is
+  shown, a long name is one line high and cut at 730, the whole title is the text and the hover title; CONTROL a short
+  name fits uncut. Run once with the three declarations removed, it must go red (the result is recorded below).
+- docs/browser-checks/render-newlook-4470.js: re-run, since its long-name arms read #d-talk-label's geometry in the
+  new look, where the label now shares the row with the crumb lead instead of wrapping.
 - The browser-check README and SITE_COUNTS list the new check; the 102 tests that read docs/browser-checks pass.
