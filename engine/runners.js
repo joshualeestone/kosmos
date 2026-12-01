@@ -1135,7 +1135,7 @@ function sweepMuseLeftovers(dir, tmpDir) {
    exe: nothing is unpacked). */
 function museFailure(err, stage) {
   const said = plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage);
-  return stage === 'swap' && !/^we could not write|permission/i.test(said) && /unpacked/.test(said)
+  return stage === 'swap' && /unpacked/.test(said)
     ? `Kosmos downloaded and checked ${MUSE_NAME} but could not move it into place, possibly because security software was still checking it. Wait a moment, then try again`
     : said;
 }
