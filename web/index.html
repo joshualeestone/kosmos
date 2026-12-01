@@ -24202,7 +24202,7 @@ function stateReason(a, opts) {
     if (Number.isFinite(at.getTime())) {
       const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
       const when = at.toDateString() === new Date().toDateString() ? clock : at.toLocaleDateString([], { weekday: 'short' }) + ' ' + clock;
-      return 'Some of its reports to Kosmos did not arrive (' + a.lostReports.count + ' in the last day, last at ' + when + '), so this card may have been behind it.';
+      return 'Some of its reports to Kosmos did not arrive (at least ' + a.lostReports.count + ' in the last day, last at ' + when + '), so this card may have been behind it.';
     }
   }
   /* #5957 slice 2's rules-far-behind note for a calm card lives in pillSay since #6716 (no sentence on a tile). */

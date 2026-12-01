@@ -36,7 +36,6 @@ const fleet = require('./test-support/fleet');
 const selfreport = require('./engine/selfreport');
 const observed = require('./engine/observed');
 
-const status = require('./engine/status');
 
 test('kosmos#9539: the roster carries lostReports once 2 lost reports landed in a day, and only then', (t) => {
   const b = fleet.install([fleet.agent('Ev', { state: 'working' }), fleet.agent('Fa', { state: 'working' })]);
@@ -46,7 +45,6 @@ test('kosmos#9539: the roster carries lostReports once 2 lost reports landed in 
   assert.equal(selfreport.record('Fa', { state: 'working', auto: true, missed: ago(2 * 3600e3) }).recorded, true);
   const last = ago(3600e3);
   assert.equal(selfreport.record('Ev', { state: 'working', auto: true, missed: last }).recorded, true);
-  status.lostCacheClearForTests();
   const by = Object.fromEntries((safeRoster() || []).filter((a) => a.name === 'Ev' || a.name === 'Fa').map((r) => [r.name, r]));
   assert.ok(by.Ev && by.Fa, 'both agents are on the roster');
   assert.deepEqual(by.Ev.lostReports, { count: 2, last: new Date(Date.parse(last)).toISOString() }, 'two lost in a day');
@@ -60,10 +58,10 @@ test('kosmos#9539: the card sentence, on idle or working only, and not with a ba
   const at = new Date(Date.now() - 60e3);
   const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   const lostReports = { count: 3, last: at.toISOString() };
-  const want = 'Some of its reports to Kosmos did not arrive (3 in the last day, last at ' + clock + '), so this card may have been behind it.';
+  const want = 'Some of its reports to Kosmos did not arrive (at least 3 in the last day, last at ' + clock + '), so this card may have been behind it.';
   for (const state of ['idle', 'working']) assert.equal(stateReason({ name: 'Ev', state, lostReports }), want, state);
   assert.notEqual(stateReason({ name: 'Ev', state: 'stopped', lostReports }), want, 'a stopped card says itself');
-  assert.notEqual(stateReason({ name: 'Ev', state: 'idle', lostReports: { count: 1, last: at.toISOString() } }), want.replace('3 in', '1 in'), 'one is never said');
+  assert.notEqual(stateReason({ name: 'Ev', state: 'idle', lostReports: { count: 1, last: at.toISOString() } }), want.replace('least 3 in', 'least 1 in'), 'one is never said');
   assert.doesNotMatch(String(stateReason({ name: 'Ev', state: 'idle', lostReports: { count: 2, last: 'nope' } })), /did not arrive/);
   assert.doesNotMatch(String(stateReason({ name: 'Ev', state: 'idle', lostReports: null })), /did not arrive/, 'CONTROL');
 });

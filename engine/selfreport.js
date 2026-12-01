@@ -255,27 +255,42 @@ function missedOf(state, missed, auto, nowMs) {
   if (!Number.isFinite(t) || t > nowMs + 60 * 1000 || t < nowMs - MISSED_MAX_AGE_MS) return undefined;
   return new Date(t).toISOString();
 }
-/* kosmos#9539: reports this agent's hook lost in the last LOST_WINDOW_MS, from the record's tail: { count, last } (last an
-   ISO time), or null when there are fewer than LOST_SHOWN (one lost report is a blip, a board restart for instance, and
-   says nothing on the card). Counted by the reports that carried a lost mark, since the hook keeps only its latest. */
+/* kosmos#9539: reports this agent's hook lost in the last LOST_WINDOW_MS, from the last LOST_TAIL_BYTES of its record:
+   { count, last } (last an ISO time), or null when there are fewer than LOST_SHOWN (one lost report is a blip, a board
+   restart for instance, and says nothing on the card). Counted by the reports that carried a lost mark, since the hook
+   keeps only its latest, so the count is a floor. The record is read again only when its size or time changed; the
+   window is applied to the kept times on every call. */
 const LOST_WINDOW_MS = 24 * 3600 * 1000;
 const LOST_SHOWN = 2;
 const LOST_TAIL_BYTES = 512 * 1024;
+const LOST_TIMES = new Map();
+function lostTimesOf(sessionName) {
+  let st;
+  try { st = fs.statSync(fileFor(sessionName)); } catch { LOST_TIMES.delete(sessionName); return null; }
+  const hit = LOST_TIMES.get(sessionName);
+  if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.times;
+  const rows = history(sessionName, LOST_TAIL_BYTES);
+  if (!rows) return null;
+  const times = [];
+  for (const row of rows) {
+    const t = typeof row.missed === 'string' ? Date.parse(row.missed) : NaN;
+    if (Number.isFinite(t)) times.push(t);
+  }
+  LOST_TIMES.set(sessionName, { size: st.size, mtimeMs: st.mtimeMs, times });
+  return times;
+}
 function lostReportsOf(sessionName, nowMs) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
-  let rows;
-  // The default tail held about 10 hours of a busy agent's rows (measured 11-30), so this reads LOST_TAIL_BYTES.
-  try { rows = history(sessionName, LOST_TAIL_BYTES); } catch { return null; }
-  if (!rows) return null;
+  let times;
+  try { times = lostTimesOf(sessionName); } catch { return null; }
+  if (!times) return null;
   let count = 0, last = null;
-  for (const row of rows) {
-    if (typeof row.missed !== 'string') continue;
-    const t = Date.parse(row.missed);
-    if (!Number.isFinite(t) || t < now - LOST_WINDOW_MS || t > now + 60 * 1000) continue;
+  for (const t of times) {
+    if (t < now - LOST_WINDOW_MS || t > now + 60 * 1000) continue;
     count += 1;
-    if (last === null || t > Date.parse(last)) last = row.missed;
+    if (last === null || t > last) last = t;
   }
-  return count >= LOST_SHOWN ? { count, last } : null;
+  return count >= LOST_SHOWN ? { count, last: new Date(last).toISOString() } : null;
 }
 
 /* #4569 fix 4: { n, yours } when the value is a sane queue count on a working report, else undefined (not written). */
