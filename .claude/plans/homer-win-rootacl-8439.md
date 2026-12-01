@@ -90,3 +90,13 @@ Weakest parts, added:
 - NIT declined: a symlink arm beside the junction one. Creating a symlink on Windows needs developer mode or admin (it would skip on most boxes, Windows CI included), and the walk's check is the ReparsePoint attribute, the same for both.
 Stand-in tests: five mutants of the round-5 guards, each red. Not testable on a Mac: the PowerShell changes (`complete`, the unlistable-folder count, the link count); the Windows arms and Homer's rerun cover them.
 Weakest premise, added: "the person is let in" means an allow entry for their own SID on the folder; a folder that lets them in only through a group (Users, a custom group) now reads as `failed` on every start. In the profile the person has their own entry (Homer's 258-file measurement), so the usual start is unchanged.
+
+## Review 6 (sonnet, whole branch, 12-01 12:13 CST): 1 WARNING, 3 NIT
+The reviewer walked every await and return and found no lockout, no silent half-change and nothing outside the folder; it confirmed the PowerShell on 5.1.
+- WARNING, fixed: the walk's pass-down guard ignored PropagationFlags and Deny entries: an `(OI)(CI)(NP)` entry for the person passed it, and the walk would then shut them out two levels down. Now it needs PropagationFlags None, and any Deny for the person on the folder fails it. `decide`'s `userIn` is false when a Deny for the person sits beside an allow. New Windows arm: `(OI)(CI)(NP)` on the folder, a file two levels down, marker `started`: nothing inside changes and the file stays readable.
+- NIT taken: the probe is removed even when its read-back fails.
+- NIT taken: when the first icacls call and its undo both fail, the detail now says "if the first call changed it, it may let nobody in" (a call refused before any change left nothing to undo).
+- NIT declined: walk scale on a very large tree. A tree over 10 minutes is reported failed and retried, never silent. Persisting progress, or skipping folders, is a second design; measure first on a real large data folder (Homer).
+- NIT declined: `/inheritance:e` on a folder that had inheritance off with loose entries re-adds the parent's entries. It only follows a failed change, never locks anyone out, and the next start protects it again.
+- NIT already covered: a person let in only through a group reads `failed` (weakest premise, review 5).
+Mutants, each red: the Deny check in `decide`; the probe cleanup. Not testable on a Mac: the PowerShell guard's new flags (the Windows arm covers it).

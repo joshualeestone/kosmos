@@ -72,7 +72,9 @@ function decide(answer) {
   }
   // Review 4: whether the person is let in at all. A folder only SYSTEM and Administrators may enter reads as private
   // (nobody else is let in), and making its contents inherit only would shut the person out of their own files.
-  const userIn = list(d.rules).some((r) => r && r.sid === answer.user && r.allow === true);
+  // Review 6: a Deny entry for the person anywhere on the folder counts as not let in (it may deny exactly what matters).
+  const userIn = list(d.rules).some((r) => r && r.sid === answer.user && r.allow === true)
+    && !list(d.rules).some((r) => r && r.sid === answer.user && r.allow === false);
   return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner, userIn };
 }
 
@@ -101,12 +103,14 @@ function runIcacls(args, { env = process.env, icaclsTimeoutMs = DEFAULT_ICACLS_T
    is found at once and put back rather than left to break the next write. */
 function boardCanUse(root, fsImpl = fs) {
   const probe = path.join(root, `${MARKER}.${process.pid}.probe`);   // review 2: two boards starting at once
+  let wrote = false;
   try {
     fsImpl.writeFileSync(probe, 'ok');
-    const back = String(fsImpl.readFileSync(probe));
-    fsImpl.unlinkSync(probe);
-    return back === 'ok';
-  } catch { return false; }
+    wrote = true;
+    return String(fsImpl.readFileSync(probe)) === 'ok';
+  } catch { return false; } finally {
+    if (wrote) { try { fsImpl.unlinkSync(probe); } catch { /* left: it names this process, and holds nothing */ } }   // review 6
+  }
 }
 
 /* Review 2: icacls /C exits 0 even when it could not change some files (measured: "Failed processing 1 files", exit 0),
@@ -130,7 +134,12 @@ const CONTENTS_SCRIPT = [
   '$passes = $false',
   '$both = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit',
   '$modify = [System.Security.AccessControl.FileSystemRights]::Modify',
-  "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $r.IdentityReference.Value -eq $user -and (($r.InheritanceFlags -band $both) -eq $both) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } }",
+  /* Review 6: and with no propagation flag (NoPropagateInherit stops it one level down, so a grandchild made to inherit
+     would get nothing), and no Deny entry for the person on the folder at all. */
+  "$none = [System.Security.AccessControl.PropagationFlags]::None",
+  "$denied = $false",
+  "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { if ($r.IdentityReference.Value -eq $user) { if ([string] $r.AccessControlType -ne 'Allow') { $denied = $true } elseif ((($r.InheritanceFlags -band $both) -eq $both) -and ($r.PropagationFlags -eq $none) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } } }",
+  'if ($denied) { $passes = $false }',
   'if (-not $passes) { [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ refused = $true })); exit 0 }',
   /* Review 5: a folder that cannot be listed counts as bad, the listing is read whole inside its own try (a lazy one
      could stop part way outside it), links left as they are are counted and named, and `complete` is printed only after
@@ -237,7 +246,7 @@ async function ensurePrivateRoot(root, opts = {}) {
         try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { undone = false; }
         return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); ` + (undone
           ? 'its inherited permissions were turned back on'
-          : `turning its inherited permissions back on failed too, so it may let nobody in; run: icacls "${root}" /inheritance:e`) };
+          : `turning its inherited permissions back on failed too, so if the first call changed it, it may let nobody in; run: icacls "${root}" /inheritance:e`) };
       }
     }
     if (!boardCanUse(root, fsImpl)) {

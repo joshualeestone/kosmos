@@ -45,6 +45,7 @@ test('#8439: decide reads a folder as private only when nobody else is let in an
   assert.equal(userIn(one([allow('S-1-5-18'), allow('S-1-5-32-544')])), false);
   assert.equal(userIn(one([{ sid: USER, name: 'me', allow: false }, allow('S-1-5-18')])), false, 'a deny entry for the person is not letting them in');
   assert.equal(userIn(one([allow(USER), allow('S-1-5-18')])), true, 'control');
+  assert.equal(userIn(one([allow(USER), { sid: USER, name: 'me', allow: false }, allow('S-1-5-18')])), false, 'review 6: an allow beside a Deny for the person is not letting them in');
   assert.equal(verdict(one([allow('S-1-1-0')], { driveType: 'Network' })), 'network', 'review 1: a mapped network drive is never changed');
   assert.equal(verdict(one([allow('S-1-1-0')], { dir: '\\\\nas\\kosmos\\Kosmos', driveType: null })), 'network', 'a share by its path');
   assert.equal(verdict({ user: USER, dirs: { dir: 'D:\\x', owner: USER, rules: allow('S-1-5-32-545') } }), 'protect', 'ConvertTo-Json\'s one-item shapes');
@@ -135,7 +136,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   }
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(new Error('boom')) })).r, { outcome: 'failed', detail: 'could not read its access list (boom)' });
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } })).r,
-    { outcome: 'failed', detail: 'could not make it private (Access is denied.); turning its inherited permissions back on failed too, so it may let nobody in; run: icacls "D:\\data\\Kosmos" /inheritance:e' },
+    { outcome: 'failed', detail: 'could not make it private (Access is denied.); turning its inherited permissions back on failed too, so if the first call changed it, it may let nobody in; run: icacls "D:\\data\\Kosmos" /inheritance:e' },
     'review 5: the undo is said to have worked only when it did');
   assert.equal((await run({ fs: fakeFs(), read: seq(loose, loose) })).r.outcome, 'failed', 'read again after, and still loose');
 });
@@ -211,6 +212,14 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   x = await run({ fs: linkFs, read: seq(loose, priv), resetContents: async () => ({ bad: 0, failed: [], links: 2, linkNames: ['D:\\data\\Kosmos\\worlds\\w1'] }) });
   assert.equal(x.r.outcome, 'protected');
   assert.match(x.r.detail, /2 link\(s\) inside were left as they are \(for example D:\\data\\Kosmos\\worlds\\w1\)/);
+
+  // Review 6: a probe whose read-back fails is still removed.
+  const leaky = fakeFs();
+  const readBack = leaky.readFileSync;
+  leaky.readFileSync = (q) => { if (String(q).endsWith('.probe')) throw new Error('EACCES'); return readBack(q); };
+  x = await run({ fs: leaky, read: seq(loose, priv) });
+  assert.equal(x.r.outcome, 'failed');
+  assert.ok(![...leaky.files.keys()].some((f) => f.endsWith('.probe')), 'the probe was left behind');
 
   // The marker comes first: when it cannot be written, nothing is changed at all.
   const noWrite = { ...fakeFs(), writeFileSync: () => { throw new Error('EACCES'); } };
@@ -367,4 +376,29 @@ test('#8439 review 4: a data folder that is a junction is reported, and the fold
     assert.equal(await fileVerdict(target), 'protect', 'the folder the junction leads to was changed');
     assert.equal(await fileVerdict(path.join(target, 'k')), 'protect');
   } finally { fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); }
+});
+
+test('#8439 review 6: an entry for the person that stops one level down ((OI)(CI)(NP)) does not pass access down: nothing inside is walked', { skip: WINDOWS_ONLY }, async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-rootacl-'));
+  try {
+    const root = path.join(base, 'Kosmos');
+    const deep = path.join(root, 'worlds', 'w1');
+    fs.mkdirSync(deep, { recursive: true });
+    const me = spawnSync(WHOAMI, ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split(',').pop().replace(/"/g, '');
+    assert.match(me, /^S-1-5-/, 'control: could read the person\'s SID');
+    const child = path.join(deep, 'member.key');
+    fs.writeFileSync(child, 'secret');
+    // Two levels down, the person's access is the folder's own entry. Made to inherit only, it would get nothing from
+    // an (NP) entry above, so without the guard the read below fails.
+    icacls(deep, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F');
+    icacls(root, '/inheritance:r', '/grant:r', `*${me}:(OI)(CI)(NP)F`, '*S-1-5-18:(OI)(CI)F');
+    fs.writeFileSync(path.join(root, rootacl.MARKER), 'started\n');
+    const r = await rootacl.ensurePrivateRoot(root);
+    assert.equal(r.outcome, 'failed', JSON.stringify(r));
+    assert.match(r.detail, /does not pass your own access down/);
+    assert.equal(fs.readFileSync(child, 'utf8'), 'secret', 'the person was shut out of a file two levels down');
+  } finally {
+    spawnSync(ICACLS, [base, '/reset', '/T', '/C', '/Q'], { windowsHide: true });
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  }
 });
