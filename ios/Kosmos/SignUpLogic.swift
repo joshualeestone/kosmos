@@ -13,9 +13,10 @@ enum SignUp {
     static let startPath = "/v1/signup/start"
     static let verifyPath = "/v1/signup/verify"
 
-    /// The Terms of Service and Privacy Policy version a new account agrees to: kosmos-relay signin.rs TERMS_VERSION, the
-    /// date both pages last changed. Kosmos+ refuses an older one (never upgrades it silently), so when the pages change
-    /// this changes too. ios/LogicTests/signup compares it with signin.rs when kosmos-relay is checked out beside.
+    /// The Terms of Service and Privacy Policy version this app was built with: kosmos-relay signin.rs TERMS_VERSION, the
+    /// date both pages last changed. kosmos#9620: only a fallback, for a Kosmos+ that does not say its own version on
+    /// start's answer (`terms_version`); the version sent back is the one Kosmos+ named (Agreement). ios/LogicTests/signup
+    /// compares it with signin.rs when kosmos-relay is checked out beside.
     static let termsVersion = "2026-09-28"
     static let termsURL = URL(string: "https://installkosmos.com/terms")!
     static let privacyURL = URL(string: "https://installkosmos.com/privacy")!
@@ -28,10 +29,36 @@ enum SignUp {
     /// verify's body, with the device's proof signed for the "signup" door (a sign-in proof is refused here) over the
     /// email exactly as sent, and the terms version the person agreed to. Kosmos+ reads the terms only when this verify
     /// makes the account, and the body is the same either way, so nothing here differs for an address that has one.
-    static func verifyBody(email: String, code: String, deviceName: String, key: SignIn.DeviceKey) throws -> [String: Any] {
+    static func verifyBody(email: String, code: String, deviceName: String, key: SignIn.DeviceKey, terms: String) throws -> [String: Any] {
         let sig = try key.sign(SignIn.proofMessage(door: "signup", email: email, code: code, deviceID: key.id))
         return ["email": email, "device_id": key.id, "device_name": deviceName, "code": code,
-                "device_key": SignIn.base64url(key.spki), "device_sig": SignIn.base64url(sig), "accepted_terms": termsVersion]
+                "device_key": SignIn.base64url(key.spki), "device_sig": SignIn.base64url(sig), "accepted_terms": terms]
+    }
+
+    /// kosmos#9620: the version Kosmos+ named (start's answer, or a terms refusal's), when it named one this app can
+    /// send back: a short date-like word, nothing else.
+    static func namedVersion(json: Any?) -> String? {
+        guard let v = (json as? [String: Any])?["terms_version"] as? String, (1...32).contains(v.count),
+              v.allSatisfy({ $0.isASCII && ($0.isNumber || $0.isLetter || $0 == "-" || $0 == ".") }) else { return nil }
+        return v
+    }
+
+    /// kosmos#9620: what the person agreed to: the version current when this sign-up asked Kosmos+, and the tick. A
+    /// version that moves mid-way (Kosmos+ refuses the old one, naming the new) unticks the box: the person is shown the
+    /// pages again and asked, never signed up under a version they were not shown.
+    struct Agreement: Equatable {
+        private(set) var version: String = SignUp.termsVersion
+        var agreed = false
+        /// start's answer: the version Kosmos+ names now (an older Kosmos+ names none: this app's own is sent).
+        mutating func started(named: String?) { if let named { version = named } }
+        /// A terms refusal. With a new version named: take it and ask again (the sentence says so). With none, or the
+        /// same one again: this app cannot agree to anything newer, so it says to update.
+        mutating func refused(named: String?) -> String {
+            guard let named, named != version else { return SignUp.termsChanged }
+            version = named
+            agreed = false
+            return SignUp.termsMoved
+        }
     }
 
     // MARK: - Answers
@@ -41,18 +68,22 @@ enum SignUp {
     /// so it stays on this screen with this app's own sentence: Kosmos+'s words for it are about reloading a web page.
     enum Verified: Equatable {
         case answer(SignIn.Answer)
-        case termsChanged
+        /// kosmos#9620: with the version Kosmos+ names now, when it named one.
+        case termsChanged(current: String?)
     }
 
     static func verified(status: Int, json: Any?) -> Verified {
-        if !(200..<300).contains(status), (json as? [String: Any])?["code"] as? String == "terms_required" { return .termsChanged }
+        if !(200..<300).contains(status), (json as? [String: Any])?["code"] as? String == "terms_required" {
+            return .termsChanged(current: namedVersion(json: json))
+        }
         return .answer(SignIn.answer(status: status, json: json))
     }
 
     /// The step verify's answer leads to: sign-in's own (SignIn.next), except that a wrong or used-up code stays on this
     /// code step, not sign-in's (a sign-in code step would then send a sign-in code, which cannot be spent here).
     static func next(after verified: Verified, email: String) -> (step: SignIn.Step, session: SignIn.Session?, error: String?) {
-        guard case .answer(let answer) = verified else { return (.signUpCode(email: email), nil, termsChanged) }
+        // A terms refusal stays on the code step (its code is still live); the model's Agreement words the line.
+        guard case .answer(let answer) = verified else { return (.signUpCode(email: email), nil, nil) }
         let next = SignIn.next(after: answer, email: email)
         if case .code = next.step { return (.signUpCode(email: email), nil, next.error) }
         return next
@@ -65,6 +96,8 @@ enum SignUp {
     static let agree = "I agree to the Terms of Service and Privacy Policy."
     static let mustAgree = "Tick the box to agree to the Terms of Service and Privacy Policy."
     static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos from the App Store, then try again."
+    /// kosmos#9620: the pages changed while this person was signing up; the box is unticked and shown again.
+    static let termsMoved = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then press Continue."
     static let haveAccount = "Already have an account? Sign in"
     /// The code step's button: the same for an address that has an account (it signs in) and one that has none.
     static let continueWord = "Continue"

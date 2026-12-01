@@ -24,22 +24,23 @@ func verifies(_ sig: String?, door: String, email: String, code: String) -> Bool
     return pub.isValidSignature(s, for: SignIn.proofMessage(door: door, email: email, code: code, deviceID: key.id))
 }
 let typed = " Ada@Example.com"
-let body = (try? U.verifyBody(email: typed, code: "123456", deviceName: "Ada's iPhone", key: key)) ?? [:]
+let body = (try? U.verifyBody(email: typed, code: "123456", deviceName: "Ada's iPhone", key: key, terms: "2030-01-02")) ?? [:]
 check(Set(body.keys) == ["email", "device_id", "device_name", "code", "device_key", "device_sig", "accepted_terms"], "verify's fields")
 check(body["email"] as? String == typed, "the email goes exactly as typed and signed (Kosmos+ checks the proof before it normalises)")
 check(body["device_id"] as? String == key.id && body["device_key"] as? String == SignIn.base64url(key.spki), "the device's id and key")
-check(body["accepted_terms"] as? String == U.termsVersion, "the terms version agreed to")
+check(body["accepted_terms"] as? String == "2030-01-02", "the terms version agreed to, as given (kosmos#9620: not the one built in)")
 check(body["phone"] == nil, "no phone: a sign-up must never set one (coordinator-api.md, the sign-up section)")
 check(verifies(body["device_sig"] as? String, door: "signup", email: typed, code: "123456"), "the proof is for the sign-up door")
 check(!verifies(body["device_sig"] as? String, door: "signin", email: typed, code: "123456"), "CONTROL: not for the sign-in door")
 
 // The same request for any address: nothing in it depends on whether the address has an account.
-let other = (try? U.verifyBody(email: "someone@else.org", code: "654321", deviceName: "Ada's iPhone", key: key)) ?? [:]
+let other = (try? U.verifyBody(email: "someone@else.org", code: "654321", deviceName: "Ada's iPhone", key: key, terms: "2030-01-02")) ?? [:]
 check(Set(other.keys) == Set(body.keys) && other["accepted_terms"] as? String == body["accepted_terms"] as? String,
       "the same fields and terms for any address")
 
 // verify's answers: sign-in's own, but a terms refusal stays here with this app's sentence.
-check(U.verified(status: 400, json: ["code": "terms_required", "error": "tick the box"]) == .termsChanged, "a terms refusal")
+check(U.verified(status: 400, json: ["code": "terms_required", "error": "tick the box"]) == .termsChanged(current: nil), "a terms refusal from an older Kosmos+")
+check(U.verified(status: 400, json: ["code": "terms_required", "terms_version": "2030-01-02"]) == .termsChanged(current: "2030-01-02"), "a terms refusal naming the current version (kosmos#9620)")
 check(U.verified(status: 200, json: ["enrol": true, "token": "KST1.x", "sms_available": true]) == .answer(.needsSetup(token: "KST1.x", sms: true)),
       "a new account: the enrol-only token for the second step")
 check(U.verified(status: 200, json: ["second": "totp", "challenge": "ch"]) == .answer(.second(kind: "totp", challenge: "ch", sentTo: nil)),
@@ -58,8 +59,27 @@ let wrong = U.next(after: .answer(.refused(message: "That code is not right.", p
 check(wrong.step == .signUpCode(email: e) && wrong.error == "That code is not right.", "a wrong code stays on the sign-up code step")
 check(U.next(after: .answer(.refused(message: nil, proofRefused: false)), email: e).step != .code(email: e),
       "CONTROL: never sign-in's code step (it would send a sign-in code, which cannot be spent here)")
-let terms = U.next(after: .termsChanged, email: e)
-check(terms.step == .signUpCode(email: e) && terms.error == U.termsChanged, "a terms refusal stays, with this app's sentence")
+let terms = U.next(after: .termsChanged(current: "2030-01-02"), email: e)
+check(terms.step == .signUpCode(email: e) && terms.session == nil, "a terms refusal stays on the code step (its code is still live)")
+
+// kosmos#9620: the version agreed to is the one Kosmos+ names, and one that moves mid-way asks again.
+check(U.namedVersion(json: ["terms_version": "2030-01-02"]) == "2030-01-02", "a named version")
+for bad: Any in ["", 7, "2030-01-02\nx", String(repeating: "9", count: 33), "a b"] {
+    check(U.namedVersion(json: ["terms_version": bad]) == nil, "not a version: \(bad)")
+}
+check(U.namedVersion(json: ["ok": true]) == nil, "an older Kosmos+ names none")
+var a = U.Agreement()
+check(a.version == U.termsVersion && !a.agreed, "before start: the app's own version, unticked")
+a.started(named: nil)
+check(a.version == U.termsVersion, "an older Kosmos+: the app's own version is sent")
+a.started(named: "2030-01-02"); a.agreed = true
+check(a.version == "2030-01-02", "the version Kosmos+ named at start is the one sent")
+let movedWords = a.refused(named: "2031-05-06")
+check(a.version == "2031-05-06" && !a.agreed && movedWords == U.termsMoved,
+      "moved mid-way: the new version, the box unticked, and the person asked again")
+a.agreed = true
+check(a.refused(named: "2031-05-06") == U.termsChanged && a.agreed, "refused again for the same version: update the app, nothing moved")
+check(a.refused(named: nil) == U.termsChanged, "refused naming none (an older Kosmos+): update the app")
 check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .web(reason: SignIn.webForKey),
       "a refused key goes to the web page, as on sign-in")
 check(U.next(after: .answer(.second(kind: "sms", challenge: "c", sentTo: "x")), email: e).step == .second(email: e, kind: "sms", challenge: "c", sentTo: "x"),
@@ -69,9 +89,9 @@ let signedIn = U.next(after: .answer(.signedIn(session)), email: e)
 check(signedIn.step == .allow(matchCode: "K7Q2", hasComputer: false) && signedIn.session == session, "a session, as on sign-in")
 
 // The words: no em dash anywhere, and every sentence ends with its stop.
-let words = [U.title, U.intro, U.agree, U.mustAgree, U.termsChanged, U.haveAccount, U.continueWord]
+let words = [U.title, U.intro, U.agree, U.mustAgree, U.termsChanged, U.termsMoved, U.haveAccount, U.continueWord]
 check(!words.joined().contains("\u{2014}"), "no em dash in the words")
-for w in [U.intro, U.agree, U.mustAgree, U.termsChanged] { check(w.hasSuffix("."), "a full stop: \(w)") }
+for w in [U.intro, U.agree, U.mustAgree, U.termsChanged, U.termsMoved] { check(w.hasSuffix("."), "a full stop: \(w)") }
 
 // The screen's terms line links the same two pages (Markdown links must be literal in SwiftUI's Text).
 if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
