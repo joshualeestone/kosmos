@@ -291,3 +291,28 @@ Three commits: b5038bdc79 (4a), 4bfb84fc89 (swap), 0eec42bb05 (4c).
 - NIT recorded: a refused "not installed" start ends a running sign-in as stopped; the Mac's start does the same
   (end before the installed check), so the two stay alike.
 **Slice 4 converged after 2 rounds.** Still owed: a real Windows run of engine/win32musesignin.test.js.
+
+### Slice 4: the first real Windows run (hosted runner, throwaway branch musewin-5953-wdiag)
+Run 46763178785: every arm of engine/win32musesignin.test.js passed on windows-latest (all seven real-login arms), and
+the file failed in its after hook (rmSync EPERM: a login child ended through asynchronous taskkill still held its
+folder). Fixed with Node's own rmSync retries (d9fb3b291d on the diag branch). Run 46763475441: 105 tests, 92 pass,
+0 fail, 13 skipped (Mac-only arms), across win32musesignin, win32muse, runners.muse-win32-5953,
+win32codexsup.swapwait-8593, museinstall, musestatus and server.runners.
+
+## Slice 4b: a Windows Muse agent's DM answer reaches the DM (#4612 on Windows; built 12-01, 16:50 to 17:15 CST)
+- The Mac's Muse front sends a DM turn's answer as `kosmosFinal` through the agy bridge; on Windows the supervisor
+  (win32codexsup, runner muse only) now records when each DM arrived and, after a DM turn that ended ok with words,
+  carries { text (musefront.finalCopy), startedAt (the newest answered DM's arrival) } on its idle report.
+  kosmos-report-hook.main takes `final` from its caller, only on a Stop, and puts it on the wire; the board side
+  (/api/report, selfreport.finalOf, the DM's "unsent" line) is #4612's, unchanged.
+- The Mac front's rules kept: a later DM turn replaces the answer; a failed or empty one leaves none; with a newer DM
+  already waiting, none is carried (it matters on Windows only when that DM's own turn throws: an arm for it).
+- Decided: an owed answer is sent even when the agent already said idle itself (losing it is the defect; a Muse agent
+  has no turn-end hook, so the case is rare). Without an answer, the agent's own idle stands as before (control arm).
+- A failed turn's words: already on the board through onEvent turn-failed (#5948), so 4b adds nothing there.
+- Two source pins (#1765, #8230) read the supervisor's main() call as text; each now allows exactly `, final`
+  (their intent, no fetch of its own, is unchanged).
+- Tests (engine/win32codexsup.dmanswer-5953.test.js, 9 arms, one through the REAL default sender in a child process
+  against a fake board). Ten mutants, each red (two were green at first and got arms of their own).
+- Weakest premise: a batched turn (several messages) answering one DM among room posts carries its whole answer as the
+  DM's; the Mac front runs the person's messages first and alone, so it never batches them.

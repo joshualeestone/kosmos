@@ -197,7 +197,7 @@ test('kosmos#8230/#8233: a caller that does not wait for the hook (noRetry) send
   const kept = await run('Stop', { noRetry: true, answers: [reply('{"recorded":false,"skipped":"a standing wait"}')] });
   assert.equal(kept.note, null, 'the board\'s own keep was noted for a noRetry Stop');
   const src = fs.readFileSync(path.join(__dirname, 'win32codexsup.js'), 'utf8');
-  assert.match(src, /hook_event_name: 'Stop' \}\), env, stdout: \(\) => \{\}, noRetry: true \}/, 'the supervisor\'s in-process idle does not pass noRetry');
+  assert.match(src, /hook_event_name: 'Stop' \}\), env, stdout: \(\) => \{\}, noRetry: true(?:, final)? \}/, 'the supervisor\'s in-process idle does not pass noRetry');   // kosmos#5953 4b: and the Muse answer
 });
 
 test('kosmos#8230: lost with no time left to retry is noted as such', async () => {

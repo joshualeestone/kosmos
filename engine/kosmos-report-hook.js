@@ -188,6 +188,7 @@ function buildBody(report, fromPane) {
     project: report.project || '',
     auto: report.auto === true,
     ...(typeof report.missed === 'string' && report.missed ? { missed: report.missed } : {}),   // kosmos#9539, as the CLI's --missed
+    ...(report.final ? { final: report.final } : {}),   // kosmos#5953: a Windows Muse turn's answer (#4612; selfreport checks it)
     from_pane: fromPane || '',
   };
 }
@@ -778,6 +779,12 @@ async function main(io) {
   }
 
   const report = reportFor(evt, { heartbeatDue: due, kosmosAllows: allows });
+  /* kosmos#5953 slice 4b: a caller in this process (the Windows Muse supervisor, win32codexsup) can hand the Stop the answer
+     its turn gave the person's DM, { text, startedAt }, as the Mac's Muse front sends it through the agy bridge (#4612).
+     Only on a Stop; the board keeps it only when it is sane (selfreport.finalOf). Claude Code's own hooks never pass it. */
+  if (report && event === 'Stop' && o.final && typeof o.final === 'object' && typeof o.final.text === 'string' && typeof o.final.startedAt === 'string') {
+    report.final = { text: o.final.text, startedAt: o.final.startedAt };
+  }
   /* kosmos#9539: a prompt after a lost turn-end report carries the time it was lost (the mark's own time), as
      install/kosmos-report-hook.sh does, so the board can count lost reports (engine/selfreport.js lostReportsOf). */
   if (report && event === 'UserPromptSubmit') {
