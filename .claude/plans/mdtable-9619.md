@@ -133,5 +133,15 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
   bubble's long press (ComposerExtras.swift's highPriorityGesture).
 - Round 7 (sonnet): a table read each cell three times per draw (draw, links, words): now once, and the links and
   spoken label come from that reading (tableSpoken(cell:)). The layout's placement guards a stale cache. A \r is dropped
-  only before a \n, as /\r?\n/ splits. Duplicates: FitWidth's width; layout drawn only in CI. Room 1078/1078, compile clean.
+  only before a \n, as /\r?\n/ splits. Duplicates: FitWidth's width; layout drawn only in CI. Room 1078/1078; the iOS APP build (xcodebuild, Kosmos scheme) ran at that head too, rc 0.
   Committed locally and NOT pushed at 14:29: Baron (m8170) asked for no pushes while the 0.8.41 cut is redone.
+- Round 8 (opus): a room post whose last fence closes with a \r and no final \n stayed open on the iPhone (pjBody's close
+  takes \r?$): room-mode fenceCloses now drops one trailing \r, with a shared case both sides check. messageSpoken's unused
+  room parameter removed. Deferred (rule: past 8 rounds WARNINGs go to a follow-up card): the chat bubble's label parses
+  the message a second time; a largest-text-size shot after a live Dynamic Type change, for the layout cache.
+- Then one final whole-branch read with no plan file (Splinter's rule 4: the last round reads nothing as settled).
+- Final whole-branch read (sonnet, no plan file): my round-8 fix let a room line ending \r\r close a fence (one \r went
+  in the split, my rule took the second); pjBody allows one. Room fences are now read on lines split at \n alone, as
+  pjBody reads them, with a shared case both sides check. Room 1085/1085, main 2819/2819, app build rc 0 (14:45).
+  Its other WARNING is the FitWidth width already listed for CI. The loop stops here by Splinter's usage rule (8 rounds;
+  past them WARNINGs go to a follow-up card): this last fix was tested on both sides but read by no reviewer after it.

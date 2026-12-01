@@ -3852,7 +3852,8 @@ extension Board {
 // chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
 // close is read with no fences at all, so its tables are found everywhere; `room` picks the second. One difference is
 // kept: Swift reads a `|`, a backtick, a `-` or a `:` followed by an extending code point (a combining mark, a joiner, a
-// variation selector) as one character, not that mark. test-support/mdtable-cases.json holds the cases
+// variation selector) as one character, not that mark. Lines are split by code point, a \r dropped before each \n as
+// /\r?\n/ does, while a room post's fences are read on lines split at \n alone, as pjBody reads them. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
     // `unset` rather than `none`, which reads as Optional.none beside an optional (review 4).
@@ -3901,8 +3902,12 @@ extension Board {
         return run >= 3 && !t.dropFirst(run).contains("`") ? run : nil
     }
     // Whether a line closes a fence opened with `open` backticks: a bare run at least as long.
-    private static func fenceCloses(_ line: String, open: Int) -> Bool {
-        let t = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+    // A room post's close (pjBody's /[ \t]*\r?$/) also takes one \r at its very end; it is given the line as pjBody sees
+    // it, split on \n alone (final review: a line ending \r\r must not close). A chat message's (pjRich's) takes none.
+    private static func fenceCloses(_ line: String, open: Int, room: Bool = false) -> Bool {
+        var u = line.unicodeScalars
+        if room, u.last == "\r" { u.removeLast() }
+        let t = String(u).trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
         return t.count >= open && t.allSatisfy { $0 == "`" }
     }
 
@@ -3913,6 +3918,7 @@ extension Board {
         // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
         // /\r?\n/ splits, and the last line keeps its own (review 7).
         let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        let raw = parts.map { String(String.UnicodeScalarView($0)) }   // as pjBody reads a room post's fences
         let lines = parts.enumerated().map { n, part -> String in
             var u = String.UnicodeScalarView(part)
             if n < parts.count - 1, u.last == "\r" { u.removeLast() }
@@ -3923,8 +3929,8 @@ extension Board {
         if room {
             var open: Int? = nil
             var closed = false
-            for line in lines {
-                if let o = open { if fenceCloses(line, open: o) { open = nil; closed = true } } else if let o = fenceOpen(line) { open = o }
+            for line in raw {
+                if let o = open { if fenceCloses(line, open: o, room: true) { open = nil; closed = true } } else if let o = fenceOpen(line) { open = o }
             }
             fences = open == nil && closed
         }
@@ -3944,7 +3950,7 @@ extension Board {
             if fences, let open = fenceOpen(line) {
                 text.append(line)
                 i += 1
-                while i < lines.count && !fenceCloses(lines[i], open: open) { text.append(lines[i]); i += 1 }
+                while i < lines.count && !fenceCloses(room ? raw[i] : lines[i], open: open, room: room) { text.append(lines[i]); i += 1 }
                 if i < lines.count { text.append(lines[i]); i += 1 }
                 continue
             }
@@ -3981,8 +3987,8 @@ extension Board {
 
     // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
     // bubble is one element whose label is the message, so without this a table was read pipe by pipe).
-    static func messageSpoken(_ s: String, room: Bool = false) -> String {
-        messageBlocks(s, room: room).map { block -> String in
+    static func messageSpoken(_ s: String) -> String {
+        messageBlocks(s).map { block -> String in
             switch block {
             case .text(let t): return t
             case .table(let t): return tableSpoken(t)

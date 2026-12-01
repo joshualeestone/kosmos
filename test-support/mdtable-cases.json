@@ -140,6 +140,24 @@
       "text_kept": []
     },
     {
+      "name": "a last fence closed with a carriage return and no final line end",
+      "fence": true,
+      "text": "x\n```\n| a |\n|---|\n| 1 |\n```\r",
+      "tables": [],
+      "text_kept": ["x"]
+    },
+    {
+      "name": "a fence line ending in two carriage returns closes nothing",
+      "fence": true,
+      "text": "```\n| a |\n|---|\n```\r\r\n| b |\n|---|\n| 1 |",
+      "tables": [],
+      "room_tables": [
+        { "header": ["a"], "aligns": [""], "rows": [] },
+        { "header": ["b"], "aligns": [""], "rows": [["1"]] }
+      ],
+      "text_kept": []
+    },
+    {
       "name": "an unclosed fence runs to the end",
       "fence": true,
       "text": "```\n| a | b |\n|---|---|",
