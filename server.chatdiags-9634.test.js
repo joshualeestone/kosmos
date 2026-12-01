@@ -52,6 +52,7 @@ test('#9634: none at first; a report is kept with the board\'s time and read bac
   assert.ok(!Number.isNaN(Date.parse(at)), `at is not a time: ${at}`);
   assert.deepEqual(rest, sent);
   assert.equal(rest.list, 'uikit', 'which list drew the chat is kept (Angel, m8168)');
+  assert.equal(body.note, chatdiags.NOTE, 'a list with reports carries the note too');
 });
 
 test('#9634: the same id sent again (a retry) is answered ok and kept once', async () => {
