@@ -56,7 +56,7 @@ if [ "$KOSMOS_TEST_PART" != all ]; then
     echo "run-tests: KOSMOS_TEST_PART=$KOSMOS_TEST_PART runs only part of the suite; outside CI, set KOSMOS_TEST_PART_LOCAL=1 to mean it (unset KOSMOS_TEST_PART for the whole suite)" >&2
     exit 2
   fi
-  echo "run-tests: running ONLY the $KOSMOS_TEST_PART part of the suite${KOSMOS_SHELL_SHARD:+ (shard $KOSMOS_SHELL_SHARD)} (#4317); the other part runs in its own job" >&2
+  echo "run-tests: running ONLY the $KOSMOS_TEST_PART part of the suite${KOSMOS_SHELL_SHARD:+ (shard $KOSMOS_SHELL_SHARD)}${KOSMOS_NODE_SHARD:+ (shard $KOSMOS_NODE_SHARD)} (#4317); the other part runs in its own job" >&2
 fi
 # #4929: `tools/run-tests.sh --only <file>...` runs the named test files with everything below that a test needs (the
 # dead-port URLs, the fake gh and vercel, the unsets, the per-run temp root, the --require guards, the leak guards),
