@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: rootacl-8439
-diff_hash: 96bd3a99996ba96e7f5cf2a45dbda4c95d7d0aff9e1f6cc912b017c4bc1059ed
-validation: yarn test:pre-pr PASSED on main d2d49d001b (rc 0, 67 files, 521 tests, 0 fail, 14:33 CST; the first run went red on rawwrites-8718, fixed in c1233cd0b3); engine/win32rootacl-8439.test.js, store.mode-hardening-1760, windows-tests-1777, windows-test-times-9562 and every-test-runs 56 tests, 0 fail; Homer's run of the test file on the Windows box 13/13 at 37c9ba2d3a; the real board start on a GitHub-hosted Windows runner (run 46717642542) all pass, the kill proof included
+diff_hash: 7c1832c67319c6003be16d984282048a11dc1bbd83b49f11a69d5ef332454c87
+validation: yarn test:pre-pr PASSED on main d2d49d001b (rc 0, 67 files, 521 tests, 0 fail, 14:33 CST; the first run went red on rawwrites-8718, fixed in c1233cd0b3); engine/win32rootacl-8439.test.js, store.mode-hardening-1760, windows-tests-1777, windows-test-times-9562 and every-test-runs 56 tests, 0 fail; Homer's run of the test file on the Windows box 13/13 at 37c9ba2d3a; the real board start on a GitHub-hosted Windows runner (run 46717642542) all pass, the kill proof included; after #9641's Windows CI went red on two fixture arms, the fixed test file measured on the hosted runner (run 46748671881) elevated 13/13 and as a standard user 13/13, 0 skipped
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-01T20:36:14Z
+timestamp: 2026-12-01T21:28:14Z
 iterations: 8
 converged: false
 explicit_override: loop stopped at its cap of 8 rounds (usage rule) with no BLOCKER open; Splinter's three merge conditions (Homer's Windows rerun, a live proof with a kill between the icacls calls, an off switch) are met and stand in for a ninth reader
@@ -48,3 +48,7 @@ The full record of every round is in `.claude/plans/homer-win-rootacl-8439.md`, 
   - A real board start on a GitHub-hosted runner: all checks passed, the kill proof included, after run 46716273204 found and fixed an 8.3 short-path refusal.
   - The off switch, `KOSMOS_PRIVATE_DATA_FOLDER=0`.
 - pre-pr went red on rawwrites-8718. The marker is now fsynced, and the count is raised with the reason.
+
+### After the PR opened
+- #9641's Windows CI went red on the two lockout-guard arms. The cause was a fixture that could not build its scenario on an elevated admin host: there `icacls /inheritance:r` keeps the inherited entries. The fixture now builds in steps and reads its result back.
+- Measured on the hosted runner: elevated 13/13 and as a standard user 13/13. The guard was correct throughout.
