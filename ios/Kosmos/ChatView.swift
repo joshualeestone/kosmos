@@ -749,6 +749,20 @@ struct ChatView: View {
             #endif
         })
         .kosmosTopFade(ground: Palette.chatGround)
+        // kosmos#7420 (build 79, review 1): the report's size and keyboard numbers, measured on this list as the lazy list measures
+        // its own, so a capture from here never reads "0x0" or "keyboard 0" with the keyboard up.
+        .background(GeometryReader { g in
+            Color.clear.onAppear { diagViewport = g.size; diagContentWidth = g.size.width }
+                .onChange(of: g.size) { now in diagViewport = now; diagContentWidth = now.width; Self.trace("viewport \(Int(now.width))x\(Int(now.height))") }
+        })
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { n in
+            guard visible else { return }
+            diagKeyboard = (n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+            Self.trace("keyboard up \(Int(diagKeyboard)) (atBottom \(atBottom))")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            if visible { diagKeyboard = 0; Self.trace("keyboard down") }
+        }
         // While a page loads the line floats over the top and takes no room, as on the lazy list (slice 7).
         .overlay(alignment: .top) { earlierLoadingLine }
         #if DEBUG
@@ -768,7 +782,9 @@ struct ChatView: View {
         }
         #endif
         .onAppear {
-            diagThreadAt = Date(); diagEverDrew = !onScreen.isEmpty
+            // kosmos#7420 (build 79, review 1): a return to the same chat (info page, another tab) runs this again, possibly before
+            // the hosted cells' own onAppear, so drawn-once is kept, not reset; only a new chat clears it (chatEpoch, above).
+            diagThreadAt = Date(); diagEverDrew = diagEverDrew || !onScreen.isEmpty
             openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)
             // kosmos#7420 (build 79): a list that never drew is looked at once the never-drew clock has passed, as on the lazy list.
             DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
@@ -1451,10 +1467,13 @@ struct ChatView: View {
     // rebuild is the lazy list's repair, and nothing in this list lands by an estimate. Once per chat open (diagDone), after
     // the same looks as the lazy list's (diagCheckWaits) and blankConfirm again, so a list empty for an instant (a page of
     // earlier messages landing, the rows reconfigured) is never reported. Needs rows to have drawn in this open, or the
-    // messages to have arrived over endNeverShownAfter ago with no end seen, as the lazy list's check does.
+    // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
+    // set off screen, so this check can miss a blank; it never reports one that was not there.
     private func diagCheckUIKit(count: Int, newest: [String]) {
-        let neverShown = Board.endNeverShown(endSeen: endSeen, messagesFor: diagThreadAt.map { Date().timeIntervalSince($0) })
-        guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, count > 0, thread != nil, diagEverDrew || neverShown else {
+        // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
+        // return to the chat keeps it, so a blank would never pass. The messages having been here past the clock is enough.
+        let settled = (diagThreadAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
+        guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, count > 0, thread != nil, diagEverDrew || settled else {
             if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
                 Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")
             }

@@ -658,8 +658,9 @@ check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private va
 check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return (UserDefaults.standard.object(forKey: uikitListKey) as? Bool) ?? true"), "kosmos#7420: ChatView reads the switch's key, true when never set")
 check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
 // The two defaults must agree, or the switch would show off while the chat draws the new list.
-check(settingsViewSource.contains("newChatList = true") == chatSource.contains("?? true   // never set: on"), "kosmos#7420: Settings' default and ChatView's default agree")
-// An explicit off still chooses the lazy list: the same expression, evaluated on a stored false, a stored true and no value.
+check(settingsViewSource.contains("newChatList = true") && chatSource.contains("?? true   // never set: on"), "kosmos#7420: Settings' default and ChatView's default agree (both on)")
+// The expression's own meaning, on a copy of it (Swift semantics, not the app: the source check above ties it to ChatView, and
+// NewChatListSwitchUITests' never-touched arm is the behavioural check): a stored false, a stored true and no value.
 do {
     let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
     let read = { (d.object(forKey: "kosmos.chat.uikitlist") as? Bool) ?? true }
