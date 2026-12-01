@@ -1769,14 +1769,20 @@ async function gatherCaptures() {
   const at = Date.now();   // after the list: a slow list must not make fresh captures read as old (review 4)
   if (out === null || out === undefined) return { out: null, texts, at, budget };
   const panes = onePanePerSession(readPanes(out).panes);
+  /* kosmos#9486 slice 3: the session list (a working card's start, for its one-step line) is gathered beside the
+     captures, so the snapshot built from this gather asks tmux nothing for it. Not answered within the wait: null, read
+     as "not known" (the step is then shown, as for any start that cannot be read), never the blocking read. */
+  const gotSessions = { text: null };
   let timer;
   await Promise.race([
     Promise.all(panes.map((pane) => Promise.resolve().then(() => captureAsync(pane.target, CAPTURE_LINES))
-      .then((text) => { texts.set(pane.target, text); }, () => {}))),
+      .then((text) => { texts.set(pane.target, text); }, () => {}))
+      .concat(Promise.resolve().then(() => (sessionSource ? sessionSource() : tmuxSessionsAsync()))
+        .then((text) => { gotSessions.text = text === undefined ? null : text; }, () => {}))),
     new Promise((resolve) => { timer = setTimeout(resolve, GATHER_WAIT_MS); }),
   ]);
   clearTimeout(timer);
-  return { out, texts, at, budget };
+  return { out, texts, at, budget, sessions: gotSessions.text };
 }
 const slowSnapshotLine = require('./loopheld').perMinute((line) => console.warn(line));
 // #7693: this part holds the board, once per waiting request, and the spawn log cannot see it (file reads).
@@ -11042,6 +11048,7 @@ function sessionText(now) {
      would be supplying the fixture, and a test could pass while measuring the
      wrong world. The cache exists for the poll, and the poll never uses the
      seam. */
+  if (gathered) return gathered.sessions === undefined ? null : gathered.sessions;   // kosmos#9486: the gather's list, never a blocking read (ahead of the seam, so a test can count it)
   if (sessionSource) return sessionSource();
   if (SESSION_CACHE.text !== null && now - SESSION_CACHE.at < SESSION_CACHE_MS) return SESSION_CACHE.text;
   const text = tmuxSessions();
