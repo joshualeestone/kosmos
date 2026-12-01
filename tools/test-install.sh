@@ -663,6 +663,8 @@ chk "the login job carries this install's bundled tmux on PATH" "grep -qF \"$SB/
 # start a second board the icon never opens.
 chk "the login job carries this install's port" "grep -qF \"<key>KOSMOS_PORT</key><string>$PORT</string>\" \"$BOARD_PLIST\""
 chk "the login job is well-formed plist XML" "plutil -lint \"$BOARD_PLIST\" >/dev/null 2>&1"
+# kosmos#9604: read from the written file as launchd reads it, not grepped: a key inside an XML comment would match a grep.
+chk "the board runs as Interactive, ahead of the agents' builds (#9604)" "[ \"\$(plutil -extract ProcessType raw \"$BOARD_PLIST\" 2>/dev/null)\" = Interactive ]"
 # ⚠️ A SANDBOXED RUN MUST NOT REGISTER A REAL JOB. AGENT_WORKFORCE_LAUNCH
 # points the plist at a temp folder and launchd has no equivalent knob, so the
 # installer skips launchctl entirely when that variable is set. Without the
