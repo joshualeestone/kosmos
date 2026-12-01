@@ -17,7 +17,12 @@ converged: true
 
 #### Iteration 1
 **Reviewer model:** sonnet
-- No BLOCKER or WARNING. Read every wrapped region (13 sites): each is setup; the rollover appends at the split loops, and every patched saveFlushed, renameSync and linkSync, sit outside the helper. fn is synchronous at every call, so no await opens the stub window; a throw is covered by the finally; the helper never nests. securewrite calls fs.fsyncSync through the shared module and treats a no-op as success. 21/21 in 8.8 s on its own run.
+- No BLOCKER or WARNING.
+- Setup versus subject: read every wrapped region (13 sites); each is setup. The rollover appends at the split loops (the project-thread tests) run outside the helper.
+- Failure paths: every patched store.saveFlushed, fs.renameSync and fs.linkSync is installed after the fill, so the failing append runs with the real flush.
+- Leak: fn is synchronous at every call, so no await opens the stub window and the in-process HTTP server cannot interleave; a throw is covered by the finally; the helper never nests.
+- Reach: securewrite calls fs.fsyncSync through the shared module, so the swap reaches it, and flushOrThrow and syncDir treat a no-op as success.
+- Ran the file unmodified: 21/21 in 8.8 s.
 - NIT: two single appends a test asserts about went through fill, so they skipped the flush, contrary to the plan --> FIXED: both are direct appendMessage calls now; the plan says so.
 - NIT: flushes > 0 also passes if only syncDir flushed --> left: the identity check with REAL_FSYNC is what catches a leak; the count only shows the rollover append flushes at all.
 - Noted: the guard sits in test 1 and catches a helper that never restores (all swaps go through it, test 1 runs first); it does not attribute a later leak. A limit, not a defect.
