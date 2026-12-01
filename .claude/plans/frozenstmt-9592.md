@@ -12,11 +12,11 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
 - Both `FOLDER_MEMO` entries leave `KNOWN`. They live on #9564's branch, so that commit comes after #9564 merges. The PR follows #9564 in Baron's order.
 
 ## Decided
-- A leftmost `;` followed only by whitespace or a comment, read per line: still linear (the reader's no-backtracking rule, arm 6), no tokenizer.
+- The RIGHTMOST `;` whose rest of the line is only whitespace, a `//` comment or a `/*` comment (closed on that line or not), read per line: still linear (arm 6), no tokenizer. Review 1 found that the leftmost version stopped at a string's `;` in `'x; //' + os.homedir();` and missed the root, a false negative that main did not have.
 - Rejected: stopping at the first `;` anywhere on the line. It would end `'a;b' + os.homedir()` early and hide the root (a false negative, the direction this gate must not err in).
 
 ## Weakest premise
-A string literal that ends in `; //...` on a line with no real terminator would read as the statement's end. That is contrived, and the brace counter below it has the same residual.
+A line with no real terminator whose last `;` sits in a string followed by `//` text (`'a; // b' + f()` continued on the next line) reads as an end. That is contrived and absent from engine/, and the brace counter below it has the same residual.
 
 ## Measured
 - test-frozen-roots.sh all pass. Mutants:
@@ -24,3 +24,12 @@ A string literal that ends in `; //...` on a line with no real terminator would 
   - not cutting the comment fails 1 arm.
 - `node tools/check-frozen-roots.js engine`: rc 0.
 - On #9564's engine/win32job.js, main's checker flags FOLDER_MEMO (rc 1) and this branch's does not (rc 0).
+
+## Review round 1
+- Fixed: the rightmost rule and block comments opened after the `;`, each with an arm. Four mutants red:
+  - old line-end rule: 3 arms
+  - leftmost: 1
+  - block comment required to close on the line: 1
+  - comment not cut: 1
+- Noted: main's KNOWN is already empty. The two FOLDER_MEMO entries exist only on #9564's branch, so they come out after it merges.
+- Banner: the arm count is no longer printed.

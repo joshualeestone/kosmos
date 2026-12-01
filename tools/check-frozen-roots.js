@@ -64,13 +64,17 @@ const KNOWN = new Map([
    resolves per call. This is the distinction the whole check turns on. */
 const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*function\b/.test(init);
 
-/* kosmos#9592: the index of the `;` that ends a statement on this line, or -1. It is a `;` followed only by
-   whitespace, or by a trailing line or block comment. Leftmost such `;` wins, so a `;` inside an earlier
-   string ('a;b') is skipped, because text that is not a comment follows it. Residual, as for the brace
-   counter below: a string ending in `; //` on a line with no real terminator would read as an end. */
+/* kosmos#9592: the index of the `;` that ends a statement on this line, or -1: the RIGHTMOST `;` whose rest of
+   the line is only whitespace, a `//` comment, or a `/*` comment (closed on this line or not). Rightmost, so a
+   `;` or `//` inside a string earlier on the line (`'x; //' + os.homedir();`) never ends the statement before
+   the code after it. Residual: a line with no real terminator whose last `;` sits in a string followed by
+   `//` text, such as `'a; // b' + f()` continued on the next line, reads as an end. */
 function statementEnd(line) {
-  const m = /;\s*(?:\/\/.*|\/\*.*\*\/\s*)?$/.exec(line);
-  return m ? m.index : -1;
+  for (let k = line.lastIndexOf(';'); k >= 0; k = line.lastIndexOf(';', k - 1)) {
+    if (/^;\s*(?:\/\/.*|\/\*.*)?$/.test(line.slice(k))) return k;
+    if (k === 0) break;
+  }
+  return -1;
 }
 
 function declarations(src) {
