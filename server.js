@@ -7949,6 +7949,27 @@ function unansweredOf(messages, me) {
   return messages.filter((m) => !(typeof m.from === 'string' && m.from) && !(typeof m.wire === 'string' && m.wire)
     && (lastYou === null || timeOf(m) === null || timeOf(m) > lastYou));
 }
+
+/* kosmos#9602: what is waiting on an agent now (#9239's numbers), for the resume-after-a-crash answer of /api/away. The same
+   rules as the startup path there: the open tasks only for the caller's OWN agent token (GET /api/tasks/mine's rule),
+   the unanswered count by the resolved name with unansweredOf. Best-effort, as there: a read that fails leaves that part
+   out. Kept separate from the startup block so the two paths can change apart (#9601 changes that one). */
+function openWorkNow(req, name) {
+  const work = { open: [], unanswered: 0 };
+  try {
+    const caller = agentTokenCaller(req);
+    if (caller) work.open = myOpenTasks(caller, projects.readAll()).map((t) => ({ projectId: t.projectId, number: t.number }));
+  } catch { work.open = []; }
+  try {
+    const rows = (chat.readThread(chat.DIRECT, name).messages || []).filter((m) => m && m.kosmos !== true && (typeof m.text === 'string' || m.attachment || m.attachments));
+    work.unanswered = unansweredOf(rows, name).length;
+  } catch { work.unanswered = 0; }
+  return work;
+}
+/* kosmos#9602: when each agent's resume was last answered `pending` for having no recorded session end. The hooks ask
+   once more about 0.8 s after a `pending`; an ask within this window that still finds no `stopped` is that second ask. */
+const crashResumeAsks = new Map();
+const CRASH_RESUME_ASK_MS = 6000;
 /* #1307: a project webhook's call, POST /hooks/<id>/<secret>. It carries its own secret (checked
    against a hash by engine/webhooks.js in the handler), not the board token, so it is exempt from
    the board-token gate below. ONLY this exact shape. It is NOT in REMOTE_AGENT_ROUTES, so
@@ -20489,6 +20510,33 @@ const server = http.createServer(async (req, res) => {
         if (after === 'stopped' && away.sessionsSinceWait(hist, w.atMs, { endingNow: as === 'waithook' }) >= away.REMIND_SESSIONS) { w = null; after = 'reminded'; }
         const pending = !!w && (after === null || (after === 'started' && clearing));
         if (after !== 'stopped') w = null;
+        /* kosmos#9602: a resume after a crash. The newest session event is a `started` with no `stopped` after it, which a
+           hard kill leaves (and an in-session /resume for the moment before its background `stopped` lands). A message
+           the board pressed Enter on just before a kill can be missing from the resumed conversation (measured on the
+           card: a `kill -9` within about 0.25 s of the Enter loses it), so the agent is told what is waiting on it now:
+           #9239's line, its open tasks and the person's messages it has not answered. The first such ask answers
+           `pending`; both hooks ask once more about 0.8 s later, and if there is still no `stopped` then, the earlier
+           session ended without one. Not a /clear, which always follows its own SessionEnd. Only the hooks' ask. */
+        if (as === 'waithook' && !w && !clearing) {
+          let noEnd = false;
+          try { noEnd = away.sessionAfter(hist, -Infinity) === 'started'; } catch { noEnd = false; }
+          if (noEnd) {
+            // Keyed by the `started` row too, so only a repeat ask about the SAME ended session is the second ask.
+            let startedAt = NaN;
+            for (let i = hist.length - 1; i >= 0; i -= 1) { if (hist[i] && hist[i].state === 'started') { startedAt = hist[i].at; break; } }
+            const asked = crashResumeAsks.get(name);
+            if (!asked || asked.startedAt !== startedAt || now - asked.ms > CRASH_RESUME_ASK_MS) {
+              crashResumeAsks.set(name, { startedAt, ms: now });
+              if (crashResumeAsks.size > 200) crashResumeAsks.delete(crashResumeAsks.keys().next().value);
+              sendText(res, 200, '{"pending":true}');
+              return;
+            }
+            crashResumeAsks.delete(name);
+            sendText(res, 200, away.hookJson(null, null, { openWork: openWorkNow(req, name) }));
+            return;
+          }
+          crashResumeAsks.delete(name);
+        }
         if (as === 'waithook' || as === 'hook') { sendText(res, 200, w ? away.hookJson(null, w, { ended: true }) : pending ? '{"pending":true}' : ''); return; }
         if (as === 'text') { sendText(res, 200, (away.waitText(w, { ended: true }) || (pending ? 'Your last report was a wait, and Kosmos has not yet heard a session end that would set it aside, so it is still shown on the board.' : (after === 'reminded' ? 'Kosmos no longer reminds you of your last wait: you have worked through at least ' + away.REMIND_SESSIONS + ' sessions since it without reporting again, each begun where a reminder is given.' : 'Kosmos has no wait of yours to remind you of: your last report was not a wait, or you were already reminded of it at a startup.'))) + '\n'); return; }
         sendJson(res, 200, { ok: true, wait: w, ...(pending ? { pending: true } : {}) });
