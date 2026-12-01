@@ -1561,6 +1561,16 @@ function beginInstallOnce(opts) {
   // installer racing the first through the stage-and-swap. One per server
   // lifetime; the flag dies with the process the installer restarts.
   if (installStarted) return;
+  /* kosmos#9557 (review 5): on Windows the install is refused here too, not only by its two callers' gates, as
+     beginRollback is: a sandboxed board never starts the swap, whoever calls. */
+  if (updatePlatform() === 'win32') {
+    const who = installOwner();
+    if (who !== 'this') {
+      const at = new Date().toISOString();
+      lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
+      return;
+    }
+  }
   // kosmos#8786 review 5: read BEFORE this press takes the single-flight, which externalInstallUnderWay reads as its own.
   if (updatePlatform() === 'linux' && externalInstallUnderWay()) throw new Error(EXTERNAL_INSTALL_SENTENCE);
   installStarted = true;

@@ -40,3 +40,8 @@
 - **Fixed (NIT):** a sandboxed Windows card says which version is out and why it does not update (manualOffer's held arm, as #9560 does on the Mac and Linux), not "Up to date".
 - **Fixed (NIT):** the update test loads win32job under the sandbox root whichever arm runs first.
 - Also run: the 7 test files that touch the rollback route, server.test.js included (370/370).
+
+## Challenge round 5 (12-01): no BLOCKER, no WARNING
+- **Fixed (CONVENTION):** the Windows held arm of the update card had no test. Added: a sandboxed card shows the version and the sandbox sentence with no Update button; the product keeps its Update offer and no held line.
+- **Fixed (NIT):** beginInstall on Windows refuses a sandboxed board itself (as beginRollback does), not only through its two gated callers. Test; fails on the old code.
+- **Left as NITs:** no route-level test that the rollback route says the sandbox sentence before "nothing kept" (covered at unit level); a HOME-only board carrying the board's task marker could write board-restart.log into the person's anchor from restart() (both schtasks acts are refused; agents do not inherit the marker); a sandboxed board started from the installed app reads and deletes that install's logs\install.auto at boot (older than this branch, outside #9557: not the anchor, no task, no install).

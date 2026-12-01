@@ -108,3 +108,56 @@ test('#9557: off Windows the rollback route\'s owner answer is null (rollback is
   process.env.AGENT_WORKFORCE_DATA = SANDBOX;
   for (const plat of ['darwin', 'linux']) assert.equal(update.updateOwnerRefusal(plat), null, plat);
 });
+
+/* Review 5: the card. A sandboxed Windows board's card says which version is out and why it does not update (manualOffer's
+   held arm), with no Update button and no Roll back; the product's card keeps its Update offer and no held line. */
+async function lookAtCard(version) {
+  const root = path.join(SANDBOX, 'StandInInstall');
+  update.resetCache();
+  update.setPlatform('win32', 'x64');
+  update.setInstalledRoot(() => root);
+  update.setWindowsBundleRoot(() => root);
+  update.setFetcher(async () => ({ ok: true, json: async () => ({ version, sha256: 'ab'.repeat(32), artifact: update.windowsGenericName('x64'), versioned: update.windowsBuildName(version, 'x64') }) }));
+  await update.refresh();
+}
+function clearCard() { update.setFetcher(null); clearStandIns(); }
+
+test('#9557: a sandboxed Windows card says the version and why, with no Update button', async () => {
+  process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+  update.setAutoPref(() => ({ on: false }));
+  try {
+    await lookAtCard('99.0.0');
+    const held = update.manualOffer();
+    assert.equal(held && held.version, '99.0.0', JSON.stringify(held));
+    assert.match(String(held && held.held), SANDBOX_WORDS);
+    assert.equal(update.installOffer(), null, 'a sandboxed board offered the Update button');
+  } finally { update.setAutoPref(null); clearCard(); }
+});
+
+test('#9557: control: the product\'s Windows card keeps its Update offer and no held line', async () => {
+  delete process.env.AGENT_WORKFORCE_DATA;
+  delete process.env.AGENT_WORKFORCE_HOME;
+  update.setAutoPref(() => ({ on: false }));
+  try {
+    await lookAtCard('99.0.0');
+    assert.ok(update.installOffer(), 'the product lost its Update offer');
+    const m = update.manualOffer();
+    assert.ok(!(m && m.held), 'the product got a held line: ' + JSON.stringify(m));
+  } finally { update.setAutoPref(null); clearCard(); }
+});
+
+test('#9557: beginInstall on Windows refuses a sandboxed board itself, whoever calls, and starts no installer', () => {
+  process.env.AGENT_WORKFORCE_DATA = SANDBOX;
+  const root = path.join(SANDBOX, 'StandInInstall');
+  update.setPlatform('win32', 'x64');
+  update.setInstalledRoot(() => root);
+  update.setWindowsBundleRoot(() => root);
+  let ran = 0;
+  update.setWindowsInstaller(() => { ran += 1; return { ok: false, because: 'stand-in' }; });
+  try {
+    update.beginInstall();
+    assert.equal(ran, 0, 'beginInstall reached the Windows installer from a sandbox');
+    assert.equal(update.alreadyInstalling(), false);
+    assert.match(String((update.lastAttempt() || {}).because), SANDBOX_WORDS);
+  } finally { update.setWindowsInstaller(null); clearStandIns(); }
+});
