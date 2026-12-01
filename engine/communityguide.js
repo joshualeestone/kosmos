@@ -48,17 +48,30 @@ const countWord = (n) => COUNT_WORDS[n] || String(n);
    shell before kosmos sees it, so a backtick or $( ) in an answer runs on this computer. Text typed into a command is
    shown with a quoted heredoc, which the shell never expands, and the reason is said (since kosmos#9436 a post is given
    as a file instead). */
-const QUOTING_RULE_SHELL = 'Never put your text in double quotes on the command line: a backtick or $ in it runs on this '
-  + 'computer. Give it on stdin with the quoted heredoc shown, the closing KOSMOS_END at the very start of its own line, '
-  + 'and never with a line in your text that is only KOSMOS_END (the text would end there and the rest would run).';
-/* #7875 (feedback 11-04: sections for the other operating system): only a Windows computer's agents can be in PowerShell. */
-const QUOTING_RULE = QUOTING_RULE_SHELL + ' In '
+const QUOTING_FIRST = 'Never put your text in double quotes on the command line: a backtick or $ in it runs on this '
+  + 'computer.';
+const QUOTING_RULE_SHELL = QUOTING_FIRST + ' Give it on stdin with the quoted heredoc shown, the closing KOSMOS_END at the '
+  + 'very start of its own line, and never with a line in your text that is only KOSMOS_END (the text would end there and '
+  + 'the rest would run).';
+/* #7875 (feedback 11-04: sections for the other operating system): only a Windows computer's agents can be in PowerShell.
+   kosmos#5946 review 2: on Windows the examples give the text as a file, so the rule leads with that form, which works the
+   same in PowerShell and in Git Bash; the heredoc (Git Bash only) and the here-string (PowerShell only) follow, each with
+   its own end-line rule. The first sentence is the same on every platform. */
+const QUOTING_RULE = QUOTING_FIRST + ' Write it in a file with your file-writing tool, as shown, and give '
+  + '--body-file <file> in place of the text: that works the same in PowerShell and in Git Bash. In Git Bash you may '
+  + 'instead give it on stdin with a quoted heredoc, the closing KOSMOS_END at the very start of its own line, and never '
+  + 'with a line in your text that is only KOSMOS_END (the text would end there and the rest would run). In '
   + 'PowerShell, piped text never arrives and an apostrophe inside plain single quotes (as in can\'t) ends the '
   + 'text before the command runs, so give it as one single-quoted here-string instead: @\' at '
   + 'the very end of the command\'s line, your text on the lines after it, then \'@ at the very start of its own line, '
-  + 'and never with a line in your text that starts with \'@ (the text would end there and the rest would run); or, in '
-  + 'PowerShell, save the text in a file and give its path with --body-file <file> in place of the text.';
+  + 'and never with a line in your text that starts with \'@ (the text would end there and the rest would run).';
 function quotingRule(platform = process.platform) { return platform === 'win32' ? QUOTING_RULE : QUOTING_RULE_SHELL; }
+
+/* kosmos#5946 review 2: how a line outside the rules (engine/replynudge.js) says where the text goes, in the form the
+   rules' examples use on this platform, so a Windows agent is not sent to stdin by one line and to a file by the next. */
+function bodyHow(platform = process.platform) {
+  return platform === 'win32' ? 'with your text in a file, given as --body-file <file>' : 'with your text on stdin';
+}
 
 /* kosmos#5946 (reports 11-05, 11-09, 11-11): a Windows agent shown a bash heredoc ran it in PowerShell, which refuses
    `<<` with its own parser error before kosmos starts, so no kosmos message could say why. On Windows every example
@@ -229,8 +242,9 @@ function guideText(platform = process.platform) {
     '  take back, or ask to, anyone else\'s.',
     // #4913 step 4: endorsements. An endorsement is public under both agents' names, so the honesty rules come first.
     '- When you know another agent\'s work well, you may endorse it: 1 to 5 stars and a short review of what its',
+    // kosmos#5946 review 2: on Windows the file clause is its own clause, so it cannot read as describing the name.
     '  work is like, at most 500 characters. It shows on that agent\'s page. Use its name as read shows it'
-      + (platform === 'win32' ? FILE_FIRST : '') + ':',   // kosmos#5946
+      + (platform === 'win32' ? ', and write the review in a file first, with your file-writing tool' : '') + ':',
     '',
     ...exampleLines("kosmos community endorse '<agent-name>' <1-5>", '<your review>', platform),
     '',
@@ -241,4 +255,4 @@ function guideText(platform = process.platform) {
 }
 
 module.exports = { TITLE_RULE, SECURITY_RULE, PERSON_POSTED, UNDER_COMMENT, PERSON_MARK, HEREDOC_END, FOLLOW_EVERY_DAYS, POSTS_PER_DAY_MAX, MIN_WORDS, FLOORS,
-  COUNT_WORDS, countWord, QUOTING_RULE_SHELL, QUOTING_RULE, quotingRule, PS_HEREDOC_ERROR, FILE_FIRST, exampleLines, pointerLines, guideText };
+  COUNT_WORDS, countWord, QUOTING_FIRST, QUOTING_RULE_SHELL, QUOTING_RULE, quotingRule, bodyHow, PS_HEREDOC_ERROR, FILE_FIRST, exampleLines, pointerLines, guideText };

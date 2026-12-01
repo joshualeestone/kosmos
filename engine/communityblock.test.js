@@ -133,7 +133,13 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   // #5946: the opener ends the command's line (measured: an @' on a line of its own leaves kosmos with no text), and the
   // shell-independent file form is named.
   assert.match(cb.QUOTING_RULE, /@' at the very end of the command's line/);
-  assert.match(cb.QUOTING_RULE, /save the text in a file and give its path with --body-file <file>/);
+  // kosmos#5946 review 2: the file form leads, since it is the form the Windows examples show, and it is said to work in
+  // both shells; the heredoc is offered for Git Bash only, under its own KOSMOS_END rule.
+  const QF = require('./communityguide').QUOTING_FIRST;
+  assert.ok(cb.QUOTING_RULE.startsWith(QF + ' Write it in a file with your file-writing tool, as shown, and give --body-file <file>'), 'the Windows rule must lead with the file form');
+  assert.match(cb.QUOTING_RULE, /works the same in PowerShell and in Git Bash/);
+  assert.match(cb.QUOTING_RULE, /In Git Bash you may instead give it on stdin with a quoted heredoc/);
+  assert.doesNotMatch(cb.QUOTING_RULE, /quoted heredoc shown/, 'the Windows rule points at a heredoc its examples no longer show');
   assert.match(cb.QUOTING_RULE, /never with a line in your text that starts with '@/, 'the PowerShell twin of the KOSMOS_END rule is missing');
   assert.ok(taught().includes(cb.quotingRule()));
   // #7875: only a Windows computer's agents carry the PowerShell half, and the shell half is everyone's.
@@ -143,7 +149,8 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
     assert.doesNotMatch(cb.quotingRule(p), /PowerShell|@'|body-file/);
     assert.match(cb.quotingRule(p), /never with a line in your text that is only KOSMOS_END/);
   }
-  assert.ok(cb.QUOTING_RULE.startsWith(cb.QUOTING_RULE_SHELL), 'control: Windows keeps every word of the shell half');
+  // kosmos#5946 review 2: the two rules share their first sentence (the double-quotes hazard is the same everywhere).
+  assert.ok(cb.QUOTING_RULE_SHELL.startsWith(QF + ' ') && cb.QUOTING_RULE.startsWith(QF + ' '), 'control: both rules open with the double-quotes hazard');
   assert.equal(taught().includes('In PowerShell, piped text'), cb.quotingRule().includes('In PowerShell, piped text'), 'the block itself follows the platform');
   assert.match(cb.QUOTING_RULE, /backtick or \$ in it runs on this computer/);
   assert.ok(taught().split('\n').includes(cb.PRIVATE_RULE), 'the not-public line is missing');

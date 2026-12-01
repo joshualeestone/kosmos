@@ -521,8 +521,11 @@ test('kosmos#8743 review 1: short and blank routine lines move too, and a cut fi
 test('kosmos#8743 review 2: a removed section right after the community block is judged by its own heading, not taken as moved', () => {
   const cb = require('./communityblock');
   const guide = require('./communityguide');
-  const moved = { under: cb.blockBody().split('\n')[0], lines: new Set(guide.guideText().split('\n').map((l) => l.trim()).filter((l) => l !== '')), where: 'kosmos community --how' };
-  const after = '# Ana\n\n' + cb.blockBody() + '\n\n## Next\n\nend\n';
+  // kosmos#5946 review 2: rendered for darwin on every platform, so KOSMOS_END is a real guide line (on win32 the guide
+  // shows no heredoc, and the KOSMOS_END arm below would pass without testing the moved-line logic).
+  const moved = { under: cb.blockBody({ platform: 'darwin' }).split('\n')[0], lines: new Set(guide.guideText('darwin').split('\n').map((l) => l.trim()).filter((l) => l !== '')), where: 'kosmos community --how' };
+  assert.ok(moved.lines.has('KOSMOS_END'), 'control: the guide has a KOSMOS_END line, so the arm below can fail');
+  const after = '# Ana\n\n' + cb.blockBody({ platform: 'darwin' }) + '\n\n## Next\n\nend\n';
   // In the old text a whole section followed the community block; its lines happen to match guide lines.
   const before = after.replace('\n\n## Next', '\n\n## Gone\n\nAlso:\nKOSMOS_END\n\n## Next');
   const out = ir.changedLines(before, after, moved);
