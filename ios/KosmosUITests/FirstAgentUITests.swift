@@ -43,8 +43,13 @@ final class FirstAgentUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 5), "a computer not set up showed no board note")
         shoot(app, "firstagent-board-empty")
         app.buttons["agents-empty-setup"].tap()
-        Thread.sleep(forTimeInterval: 2.0)
-        XCTAssertFalse(app.staticTexts["What would you like to create?"].exists, "a computer not set up opened the native New Agent")
+        // Review 1: wait for the tap's own read to end (its working dots go), then watch for 3 s, so a late native sheet
+        // on a slow simulator is still seen; a fixed sleep shorter than a loaded read could pass a wrong answer.
+        let reading = app.descendants(matching: .any)["Checking your computer"]
+        let gone = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: reading)
+        wait(for: [gone], timeout: 15)
+        let title = app.staticTexts["What would you like to create?"]
+        XCTAssertFalse(title.waitForExistence(timeout: 3), "a computer not set up opened the native New Agent")
         shoot(app, "firstagent-board-after-tap")
     }
 }
