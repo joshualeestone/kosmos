@@ -164,7 +164,8 @@ test('#9486: start() runs the poll on its own timer at SWEEP_ROSTER_POLL_MS', ()
   assert.equal(sr.MARGIN_MAX < sr.TTL, true);
 });
 
-/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose every read sleeps, the real
+/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose every read sleeps 2 s (twice the
+   pass bound, so a busy machine's own pauses do not fail it: review 4), the real
    unheld round reading it, and the board's thread measured by a setImmediate spin. CONTROL: the blocking safeRoster()
    on the same tmux holds the thread for at least one sleep, so the spin could have caught a held round. */
 function slowTmux() {
@@ -174,8 +175,8 @@ function slowTmux() {
   fs.writeFileSync(bin, `#!/bin/sh
 for a in "$@"; do
   case "$a" in
-    list-panes) sleep 1; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
-    capture-pane) sleep 1; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
+    list-panes) sleep 2; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    capture-pane) sleep 2; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
   esac
 done
 exit 0
@@ -204,7 +205,7 @@ test('#9486: a round through a slow tmux leaves the board\'s thread turning, and
     await new Promise((resolve) => { setImmediate(resolve); });   // the spin's turn after the round, which records a gap the round held
     running = false;
     assert.ok(turns > turnsBefore, 'CONTROL: the spin did not turn after the round, so a hold at its end went unmeasured');
-    assert.ok(Date.now() - asked >= 1000, 'CONTROL: the round did not read the slow tmux at all, so the spin measured nothing');
+    assert.ok(Date.now() - asked >= 2000, 'CONTROL: the round did not read the slow tmux at all, so the spin measured nothing');
     assert.ok(longest < 1000, `the board's thread was held for ${longest} ms during a round`);
     const rows = sr.sweepRoster();
     assert.ok(Array.isArray(rows), 'the round left no reading');
@@ -227,7 +228,7 @@ test('CONTROL #9486: the blocking read the round replaced holds the thread on th
     const began = Date.now();
     const rows = blocking();
     const held = Date.now() - began;
-    assert.ok(held >= 1000, `the blocking read held the thread only ${held} ms, so the spin above could not have seen it`);
+    assert.ok(held >= 2000, `the blocking read held the thread only ${held} ms, so the spin above could not have seen it`);
     assert.deepEqual((rows || []).map((r) => r.sessionName), ['one'], 'the two reads do not see the same agents');
   } finally {
     process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
@@ -423,4 +424,42 @@ test('#9486 review 3: the outside-agents read takes a roster that is a promise a
     await outside.settled({ allowed: () => true, roster: () => (shape === 'promise' ? Promise.resolve(ROWS) : ROWS), ms: 5000, refresh: async (r) => { got = r; } });
     assert.deepEqual(got, ROWS, `a ${shape} roster did not reach the refresh`);
   }
+});
+
+test('#9486 review 4: a lazy reader does not restart a round on a failing tmux sooner than FAILED_WAIT', async () => {
+  fresh();
+  let reads = 0;
+  sr.setRead(() => { reads += 1; return Promise.resolve(null); });
+  try {
+    const t0 = Date.now();
+    sr.sweepRoster(t0);
+    await sr.round();
+    assert.equal(reads, 1);
+    sr.sweepRoster(Date.now() + 1000);
+    assert.equal(sr.round(), null, 'a lazy reader started a round one second after a failed one');
+    sr.sweepRoster(Date.now() + sr.FAILED_WAIT + 1);
+    assert.notEqual(sr.round(), null, 'CONTROL: a lazy reader never tried again after the wait');
+    await sr.round();
+    assert.equal(reads, 2);
+  } finally { fresh(); }
+});
+
+test('#9486 review 4: an awaiting reader that gets nothing counts toward the refusal line, and its reading ends it', async () => {
+  fresh();
+  const said = [];
+  sr.setSay((line) => said.push(line));
+  sr.setRead(() => Promise.resolve(null));
+  const realNow = Date.now;
+  try {
+    const t0 = realNow();
+    Date.now = () => t0;
+    assert.equal(await sr.sweepRosterWait(), null);
+    Date.now = () => t0 + sr.SAY;
+    assert.equal(await sr.sweepRosterWait(), null);
+    assert.equal(said.length, 1, 'two minutes of awaiting readers getting nothing was never said');
+    sr.setRead(() => Promise.resolve(ROWS));
+    Date.now = () => t0 + sr.SAY + sr.FAILED_WAIT + 1;
+    assert.deepEqual(await sr.sweepRosterWait(), ROWS);
+    assert.equal(said.length, 2, 'the recovery an awaiting reader saw was not said');
+  } finally { Date.now = realNow; sr.setSay(null); fresh(); }
 });

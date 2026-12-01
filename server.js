@@ -3451,15 +3451,14 @@ function sweepRosterRoundNow() {
     .finally(() => { sweepRosterRound = null; });
   return sweepRosterRound;
 }
-function sweepRoster(now = Date.now()) {
-  sweepRosterAskedAt = now;
-  const kept = sweepRosterFresh(now);
-  if (kept) {
-    if (sweepRosterRefusalSaid) sweepRosterSay(`[sweep-roster] the sweeps have a reading again, after ${Math.round((now - sweepRosterRefusedSince) / 1000)} s without one`);
-    sweepRosterRefusedSince = null;
-    sweepRosterRefusalSaid = false;
-    return kept.roster;
-  }
+/* A reader got a reading: a stretch of refusals that was said is said to be over. */
+function sweepRosterAnswered(now) {
+  if (sweepRosterRefusalSaid) sweepRosterSay(`[sweep-roster] the sweeps have a reading again, after ${Math.round((now - sweepRosterRefusedSince) / 1000)} s without one`);
+  sweepRosterRefusedSince = null;
+  sweepRosterRefusalSaid = false;
+}
+/* A reader got none (review 4: awaiting readers count too, or the minute sweeps would skip silently). */
+function sweepRosterRefused(now) {
   if (sweepRosterRefusedSince === null || now < sweepRosterRefusedSince) sweepRosterRefusedSince = now;
   if (!sweepRosterRefusalSaid && now - sweepRosterRefusedSince >= SWEEP_ROSTER_SAY_MS) {
     sweepRosterRefusalSaid = true;
@@ -3467,23 +3466,38 @@ function sweepRoster(now = Date.now()) {
     sweepRosterSay(`[sweep-roster] the sweeps have had no reading for ${Math.round((now - sweepRosterRefusedSince) / 1000)} s and are skipping their ticks; `
       + (last ? `the last round took ${last.ms} ms and ${last.ok ? 'read the agents' : 'could not read them'}` : 'no round has finished yet'));
   }
-  sweepRosterRoundNow();   // started, never waited for
+}
+/* Whether a round that could not read ended too recently to start another (review 4: the lazy readers too, not only the
+   poll, so a failing tmux is never asked back to back). */
+function sweepRosterBackingOff(now) {
+  const last = sweepRosterLastRound;
+  return !!(last && !last.ok && now - last.endedAt < SWEEP_ROSTER_FAILED_WAIT_MS);
+}
+function sweepRoster(now = Date.now()) {
+  sweepRosterAskedAt = now;
+  const kept = sweepRosterFresh(now);
+  if (kept) { sweepRosterAnswered(now); return kept.roster; }
+  sweepRosterRefused(now);
+  if (!sweepRosterBackingOff(now)) sweepRosterRoundNow();   // started, never waited for
   return null;
 }
-/* For a reader that can wait (a Settings view): the reading under SWEEP_ROSTER_TTL_MS old, else the next round's. */
+/* For a reader that can wait (the minute sweeps, a Settings view): the reading under SWEEP_ROSTER_TTL_MS old, else the
+   next round's. It does not keep the poll running. */
 async function sweepRosterWait() {
   const kept = sweepRosterFresh(Date.now());
-  if (kept) return kept.roster;
+  if (kept) { sweepRosterAnswered(Date.now()); return kept.roster; }
   await sweepRosterRoundNow();
   const after = sweepRosterFresh(Date.now());
-  return after ? after.roster : null;
+  if (after) { sweepRosterAnswered(Date.now()); return after.roster; }
+  sweepRosterRefused(Date.now());
+  return null;
 }
 /* The poll's tick: a round only while some sweep wants the reading, and only where the sweeps themselves run. */
 function sweepRosterPollTick(now = Date.now(), allowed = liveExecution.liveExecutionAllowed()) {
   if (!allowed || sweepRosterAskedAt === null || now - sweepRosterAskedAt > SWEEP_ROSTER_WANTED_MS) return false;
   if (sweepRosterRound) return false;   // one round at a time
+  if (sweepRosterBackingOff(now)) return false;   // not back to back on a failing tmux
   const last = sweepRosterLastRound;
-  if (last && !last.ok && now - last.endedAt < SWEEP_ROSTER_FAILED_WAIT_MS) return false;   // not back to back on a failing tmux
   const kept = sweepRosterKept;
   const lastMs = sweepRosterLastRound && Number.isFinite(sweepRosterLastRound.ms) ? sweepRosterLastRound.ms : 0;
   const margin = Math.min(SWEEP_ROSTER_MARGIN_MAX_MS, Math.max(SWEEP_ROSTER_MARGIN_MIN_MS, 2 * lastMs));
@@ -31564,7 +31578,7 @@ function start(port = PORT) {
         } catch { /* said next minute */ }
       };
       const sweep = setInterval(() => {
-        sayStalls();
+        sayStalls().catch(() => { /* said next minute; its own body catches already */ });
         /* ⚠️ safeRoster(), NEVER paneRoster(): the sweep delivers, and
            delivery needs full snapshot-shaped cards (target and all).
            paneRoster's thin rows fail addressable() before anything is
@@ -32086,7 +32100,7 @@ function start(port = PORT) {
       /* kosmos#8846 review 2: whether the last sweep's plan needed targets. Review 5: started from the record's decision, so
          the first sweep after a restart does not read the empty accounts again right after the 30-second first read. */
       let abNeededTargets = false;
-      try { abNeededTargets = liveExecution.liveExecutionAllowed() && usagePoll.liveAllowed() && usagePollPlan(accounts.list(), abSweep, { walkDeps: autobalanceSweepDeps() }).needTargets === true; } catch { abNeededTargets = false; }   // kosmos#9486: once at start, its own fresh walk (no shared reading exists yet)   // only where the poll runs: no walk on a test or dry-run board
+      try { abNeededTargets = liveExecution.liveExecutionAllowed() && usagePoll.liveAllowed() && usagePollPlan(accounts.list(), abSweep, { walkDeps: autobalanceSweepDeps() }).needTargets === true; } catch { abNeededTargets = false; }   // only where the poll runs: no walk on a test or dry-run board; kosmos#9486: its own fresh walk, once at start (no shared reading exists yet)
       let automoveSaid = null;   // kosmos#7548 review round 6: the last reason the mover could not move, so it is logged once
       const abSweepTick = () => {
         /* Review 9: nothing here may throw out of a timer into the board, and a throw must not leave the busy flag set. */
