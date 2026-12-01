@@ -11858,19 +11858,15 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-root:hover { color: var(--k-ink); text-decoration: underline; text-underline-offset: 4px; }
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap > .pj-crumb-sep { flex: none; opacity: .55; margin: 0 8px; color: var(--nl-ink-3); }
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow > #d-talk-label { flex: 0 1 auto; margin-right: auto; }
-/* kosmos#9608: the title no longer wraps, so this row (Back, the crumb lead, the title, the search) shares out a short
-   row by flex-shrink. Proportional shrinking would cut even a short title by a few pixels, so the order is set instead:
-   the search gives way first (to 5.5rem, still a short word), then the lead (to 3rem); the title does not shrink but is
-   capped (below). The floors leave
-   a short title room in a row of about 440 px, which is what a wide window has beside the My Agents column. The phone
-   width's own rules below keep their layout, so these two hold only above it. */
+/* kosmos#9608: the title no longer wraps, so this row (Back, the crumb lead, the title, any read-aloud button, the search)
+   shares out a short row by flex-shrink, which goes in proportion to each item's shrink factor times its width. With
+   factors this far apart the search gives all it has first (to 5.5rem), then the lead (to 3rem), and the title's share
+   before that is far under the 1/64 px a layout can show, so a short title keeps every letter until the row is truly too
+   short. No item's size is written in, so a hidden Back and lead (beside My Agents) or a read-aloud button need nothing
+   more. The phone width's own rules below keep their layout, so these hold only above it. */
 @media (min-width: 40.01rem) {
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 1000; min-width: 5.5rem; }
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 100; min-width: 3rem; }
-  /* The title itself never shrinks below its own words; it is capped instead, at what the row leaves once Back (40px),
-     the lead and the search are at their floors and the three 12px gaps are taken, and at 60% so a long name leaves the
-     search some room. A short title then keeps every letter while the others give way; a long one is cut at the cap. */
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow > #d-talk-label { flex-shrink: 0; max-width: min(calc(100% - 40px - 3rem - 5.5rem - 36px), 60%); }
+  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
+  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-root { font: inherit; color: var(--nl-ink-3); padding: 0; text-decoration: none; }

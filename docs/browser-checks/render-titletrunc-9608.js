@@ -66,8 +66,8 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
           const cs = getComputedStyle(el);
           const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
           const row = el.parentElement, wOf = (s) => { const x = row && row.querySelector(s); return x && x.getClientRects().length ? Math.round(x.getBoundingClientRect().width) : 0; };
-          const why = { sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), flex: cs.flex };
-          return { why, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
+          const why = { sw: el.scrollWidth, cw: el.clientWidth, row: row ? Math.round(row.getBoundingClientRect().width) : 0, back: wOf('#d-crumb-back'), lead: wOf('.d-crumb-rootwrap'), search: wOf('#d-talk-search-wrap'), conv: wOf('#d-conv'), flex: cs.flex };
+          return { why, conv: why.conv, back: why.back, lead: why.lead, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
             cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
         }, { f: FX, n: name, lk: look });
         const at = look + ' look ' + theme + ' ' + width + 'px';
@@ -88,6 +88,19 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
           chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
           const nl = await measure(LONG);
           chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
+          // With read-aloud on, its button joins the row: a short title still fits whole.
+          await page.evaluate(() => document.documentElement.classList.add('has-speak', 'conv-on'));
+          const cs1 = await measure('Ada');
+          chk(cs1.conv > 0, at + ' (440 px, read-aloud on): the read-aloud button is in the row', JSON.stringify(cs1.why));
+          chk(!cs1.cut, at + ' (440 px, read-aloud on): CONTROL a short name fits, uncut', JSON.stringify(cs1.why));
+          await page.evaluate(() => document.documentElement.classList.remove('has-speak', 'conv-on'));
+          // Opened from All agents beside My Agents: Back and the lead are hidden, the title has their room.
+          await page.evaluate(() => { document.body.classList.add('has-myagents'); document.getElementById('panel-detail').setAttribute('data-to-all', ''); });
+          const ma = await measure('Ada');
+          chk(ma.back === 0 && ma.lead === 0, at + ' (440 px, My Agents, from All agents): Back and the lead are hidden', JSON.stringify(ma.why));
+          chk(!ma.cut, at + ' (440 px, My Agents): CONTROL a short name fits, uncut', JSON.stringify(ma.why));
+          const ml = await measure(LONG);
+          chk(ml.cut && ml.h < ml.lh * 1.5, at + ' (440 px, My Agents): the long title is cut on one line', JSON.stringify(ml.why));
         }
         chk(errs.length === 0, at + ': no page errors', errs.join(' | '));
         await page.close();
