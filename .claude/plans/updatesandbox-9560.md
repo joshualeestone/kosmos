@@ -1,6 +1,6 @@
 # updatesandbox-9560: a board updates an install only when that install's board.pid names it
 
-Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 11-30. Stacked on restartsandbox-9559 (#9567) for its `boardPidIn`; rebase onto main once #9567 merges, before the PR.
+Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 11-30. Was stacked on restartsandbox-9559 (#9567); rebased onto main 9dd442cb7e at 03:5x CST 12-01 after #9567 merged.
 
 ## Finished looks like
 - `engine/update.js` `installIsThisBoards()`: on Mac and Linux, the install the update would run setup.sh against (`installedHomeAsInstalled()`, passed to the installer as `$9`) must have a board.pid naming this process. Otherwise the press is refused (`selfInstallRefusal` returns `OTHER_BOARD_NO_UPDATE`, which `beginInstall` throws before the spawn) and the automatic path does not start (`autoInstallWouldStart`).
@@ -8,7 +8,7 @@ Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 1
 - Shipped shape on the card (settled at review round 5; rounds 1 and 2 below are superseded): for another board's install, or one with no board.pid, there is no [Update] button and no Linux command. `manualOffer` returns `{ version, held: <sentence> }`, the card says "Version X is out." plus the sentence beside Check for Update, and the toast shows a no-action chip. The automatic path writes one board-log line per board life when this alone holds it back. iOS: #9577.
 
 ## Decided
-- The same direct question as #9559 (would this act change something that is not this process's own?), through #9559's shared `boardPidIn`, not a copy.
+- The same direct question as #9559 (would this act change something that is not this process's own?), through `boardPidIn`, which this branch extracts from #9559's `pidNamedFor` in engine/boardrestart.js so both read board.pid the same way, not a copy.
 - The real lookup only: a test that injects an install root through setInstalledRoot is asking for that root (117 existing test calls rely on that). `setInstallOwnerCheckForTests(true)` turns the check on for an injected root; excused as a seam in engine.reachable.test.js.
 - win32 is not read here: its bundle and schtasks are #9557's (Homer's lane).
 - No install beside the code (a source checkout): this gate passes and the existing gates refuse, as before.
