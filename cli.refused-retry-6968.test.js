@@ -227,7 +227,9 @@ test('#6968 CONTROL: a board still listening that refuses every try (too busy): 
   } finally { await new Promise((r) => board.close(r)); }
 });
 
-test('#9606: connect, refused on both tries, says the passing-problem words like every other verb, never the plain sentence', { skip: SKIP_POSIX_SHELL }, async () => {
+/* The refusal is the counting curl's stub (it answers 7 without connecting), as in the busy CONTROL above: the two tries
+   are the evidence; `seen` stays empty by construction. */
+test('#9606: connect, refused (stubbed) on both tries, says the passing-problem words like every other verb, never the plain sentence', { skip: SKIP_POSIX_SHELL }, async () => {
   const seen = [];
   const board = http.createServer((req, res) => {
     if (!req.url.startsWith('/api/health')) seen.push(req.url);
@@ -239,7 +241,7 @@ test('#9606: connect, refused on both tries, says the passing-problem words like
     const env = baseEnv(port, { KOSMOS_TEST_CURL_REFUSE: '1' });
     const out = await runCli(['connect', 'brave-search'], env, 'svc-key-9606\n');
     assert.equal(out.code, 1, out.stdout + out.stderr);
-    assert.match(out.stdout, /Kosmos did not take the connection, so we did not connect that and nothing was sent\. This is usually a passing connection problem/, out.stdout);
+    assert.match(out.stdout, /Kosmos did not take the connection, so we did not connect brave-search and nothing was sent\. This is usually a passing connection problem/, out.stdout);
     assert.doesNotMatch(out.stdout, /We could not reach Kosmos, so nothing was connected|Is it running|kosmos start/, out.stdout);
     assert.deepEqual(seen, [], 'nothing reached the board');
     assert.equal(tries(env, /\/api\/svc\//), 2, 'asked once more before the words');
