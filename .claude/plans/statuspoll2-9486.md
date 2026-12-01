@@ -17,6 +17,13 @@ still on safeRoster() (first-reply nudge, connection-lost heal, feedback nudge, 
 4. The status page's login-expiry read (display-message + ps per agent on a 5-minute TTL) is read off the thread into
    a warm cache in a gathered snapshot; a changed read clears the advisory's cache.
 
+## Review 2
+- Taken: a test that a landed warm read clears the advisory cache and the next poll recomputes from it; a completed
+  sign-in (loginexpiry's generation) makes the next poll read each pane again (Splinter's ask); dead panes pruned; the
+  room read's wait noted as a hint.
+- Deferred: the session list shares the gather's wait (bounded by GATHER_WAIT_MS, one spawn per 2 s; a slow tmux slows
+  the captures too); the tally's status.js-internal callers and the stack's cost: read on the first real tally lines.
+
 ## Not in this branch, and why (decided 13:02)
 - The sweeps still on safeRoster(): about 25 call sites, nearly all of which send (deliver, type, wake), so each needs its
   own "decide from the shared reading, read fresh at the send" and its own proof. Ranked by what the caller tally (item 1)
