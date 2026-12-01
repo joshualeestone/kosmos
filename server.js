@@ -26707,7 +26707,9 @@ const server = http.createServer(async (req, res) => {
         try {
           /* kosmos#9486: found without holding the board (12-01: this read held it on Josh's Mac), from a gather that
              starts after the request arrived, as POST /api/report finds its sender. Only for a read that presents an agent
-             token: with none, senderFromAgentToken answers null without the roster, so no gather is spent (review 1). */
+             token: with none, senderFromAgentToken answers null without the roster, so no gather is spent (review 1).
+             The room's state above was read before this wait (seconds at most); the reader only marks which posts it
+             answered, a hint, so the two need not be one moment (review 2). */
           const reader = presentedAgentToken(req, null) ? senderFromAgentToken(req, null, await safeRosterUnheld({ after: true })) : null;
           readerName = reader && reader.ok && reader.card && typeof reader.card.sessionName === 'string' ? reader.card.sessionName : null;
         } catch { readerName = null; }

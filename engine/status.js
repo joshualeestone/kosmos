@@ -9949,13 +9949,20 @@ async function paneCcdReadAsync(target) {
    never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
    skips; a landed read that changed what was known clears the advisory's cache, so the next poll shows it. Read again
    after LOGIN_ADV_TTL_MS, or after PANE_LOGIN_RETRY_MS when the last read settled nothing. */
-const paneCcdWarm = new Map();   // target -> { at, asking, have, got }
+const paneCcdWarm = new Map();   // target -> { at, asking, have, got, gen, seen }
+/* Splinter's review: a sign-in that completes bumps loginexpiry's generation, which already clears the advisory's own
+   cache; a pane read under an older generation is read again on the next poll too (served as it was until the new read
+   lands), so a sign-in never waits on this cache's TTL. Entries no poll has asked about for two TTLs are dropped (review
+   2: dead panes). */
 function paneCcdReadWarm(target, now = Date.now()) {
+  const gen = require('./loginexpiry').loginGeneration();
+  for (const [t, old] of paneCcdWarm) if (!old.asking && now - old.seen > 2 * LOGIN_ADV_TTL_MS) paneCcdWarm.delete(t);
   let e = paneCcdWarm.get(target);
-  if (!e) { e = { at: -Infinity, asking: false, have: false, got: null }; paneCcdWarm.set(target, e); }
+  if (!e) { e = { at: -Infinity, asking: false, have: false, got: null, gen, seen: now }; paneCcdWarm.set(target, e); }
+  e.seen = now;
   const fresh = e.have && e.got && e.got.ccd !== undefined ? LOGIN_ADV_TTL_MS : PANE_LOGIN_RETRY_MS;
-  if (!e.asking && now - e.at >= fresh) {
-    e.asking = true; e.at = now;
+  if (!e.asking && (now - e.at >= fresh || e.gen !== gen)) {
+    e.asking = true; e.at = now; e.gen = gen;
     Promise.resolve().then(() => paneCcdReadAsync(target)).then((got) => {
       const next = got || { ccd: undefined, pid: null };
       const changed = !e.have || !e.got || e.got.ccd !== next.ccd;
@@ -11191,7 +11198,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { _loginAdvCacheForTests: () => loginAdvCache /* kosmos#9486 */, setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

@@ -326,6 +326,9 @@ const SEAMS_5548 = {
   // without the real tmux, as setPaneSource does for the listing. Production reads tmux; only tests call it.
   setPaneFolderSource: 'engine/status.js',
   setPaneLoginReaderForTests: 'engine/status.js',
+  // kosmos#9486: the login advisory's cache, read (never replaced) so engine/status.sessions-gathered-9486.test.js can see a
+  // warm read clear it. Production never calls it.
+  _loginAdvCacheForTests: 'engine/status.js',
   // kosmos#7451: win32stop's own-pid and board-log-note seams; production reads the real pids and writes the board log.
   setOwnPids: 'engine/win32stop.js',
   setNote: 'engine/win32stop.js',

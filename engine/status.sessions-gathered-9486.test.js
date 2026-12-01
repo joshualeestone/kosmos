@@ -168,3 +168,51 @@ exit 0
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('#9486 slice 3 review 2: a warm login read that lands clears the advisory\'s cache, and a completed sign-in reads the pane again', { skip: SKIP_POSIX_TMUX }, async () => {
+  const le = require('./loginexpiry');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loginwarm-9486-'));
+  const bin = path.join(dir, 'tmux');
+  const count = path.join(dir, 'count');
+  fs.writeFileSync(bin, `#!/bin/sh
+case "$*" in
+  *pane_pid*) printf 'x' >> '${count}'; printf '999999\\n'; exit 0 ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    list-panes) printf '%s\\n' '${line({ session: 'warm-discord' })}'; exit 0 ;;
+    list-sessions) printf 'warm-discord\\t1700000000\\n'; exit 0 ;;
+    capture-pane) printf 'idle\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  let t = realNow() + 6 * 60 * 60 * 1000;   // past anything an earlier test cached
+  Date.now = () => t;
+  const reads = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').length : 0);
+  const landed = async (n) => { for (let i = 0; i < 100 && reads() < n; i += 1) await new Promise((r) => { setTimeout(r, 20); }); await new Promise((r) => { setTimeout(r, 100); }); };
+  const cache = st._loginAdvCacheForTests();
+  try {
+    await st.snapshotUnheld();                 // computes the advisory, and starts the pane's read off the thread
+    await landed(1);
+    assert.equal(reads(), 1, 'premise: one warm read of the pane');
+    assert.equal(cache.at, 0, 'a landed read did not clear the advisory cache, so the next poll would not show it for up to 5 min');
+    t += 1000;
+    await st.snapshotUnheld();                 // recomputes from the landed read, without asking tmux again
+    assert.equal(cache.at, t, 'the next poll did not recompute the advisory');
+    await new Promise((r) => { setTimeout(r, 200); });
+    assert.equal(reads(), 1, 'CONTROL: a poll with nothing changed read the pane again, so the next check proves nothing');
+    le.loginChanged();                         // a sign-in completed
+    t += 1000;
+    await st.snapshotUnheld();
+    await landed(2);
+    assert.equal(reads(), 2, 'a completed sign-in did not make the next poll read the pane again');
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
