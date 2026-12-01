@@ -21871,7 +21871,7 @@ window.addEventListener('unhandledrejection', (e) => {
    address leaves kosmos#8636's list of failed link-preview pictures either way, so a card drawn again draws it (a
    card is drawn again when its thread next repaints; a preview box already removed is not put back by this).
    Only when a picture has failed on a page no worker is in charge of is a ready worker asked to take charge (the
-   'claim' message). Nothing else: no address is changed and no error is held back, so every other error listener
+   'claim' message). Nothing else: no address is changed (an <img> is emptied for a moment and given it back) and no error is held back, so every other error listener
    sees each failure as before. After the two minutes nothing here listens. */
 (() => {
   let sw = null;
@@ -21894,7 +21894,9 @@ window.addEventListener('unhandledrejection', (e) => {
     askedAgain.add(el);
     setTimeout(() => {
       forgetPreviewFailure(raw);
-      if (el.isConnected && el.getAttribute(attr) === raw) el.setAttribute(attr, raw);
+      if (!el.isConnected || el.getAttribute(attr) !== raw) return;
+      if (el.tagName === 'IMG') el.setAttribute(attr, '');   // kosmos#9498: WebKit asks nothing for the same address again (measured)
+      el.setAttribute(attr, raw);
     }, 0);
   };
   const isBoardPic = (el) => {
@@ -43474,37 +43476,77 @@ function setGridHtml(html) {
   GRID_PARTS = patchBoardHtml(grid, html, GRID_HTML, GRID_PARTS);   // kosmos#9094: only the cards that changed
   GRID_HTML = html;
 }
-/* kosmos#8990: an agent avatar in the grid, the list or My Agents (all three skip identical markup) that fails to load
-   is asked for again, by itself, after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Rebuilding every poll
-   used to retry a failed picture by accident (every 5 s, and every other picture with it); with the memos above it would
-   stay broken until the card changed. Only the failed element is retried, never the container, so one broken picture
-   cannot bring back the every-poll rebuild for everybody else. An error that arrives while a retry of that URL is
-   already waiting (the #8790 listener above re-sets a failed picture once) is not counted twice, and a picture that loads
-   meanwhile cancels its retry. A picture that stays broken costs one request a minute per element showing it (the grid,
-   the list and My Agents can each hold one). Captured, because load and error do not bubble. */
+/* kosmos#8990, widened by kosmos#9498: an agent's picture or the person's own, wherever the page draws it (the grid, the
+   list, My Agents, the org chart, swarm marks, rooms, the header, Settings), that fails to load comes back by itself: its
+   address is tried after 5 s, then 10, 20, 40 and every 60 s while it keeps failing. Most of those surfaces skip markup
+   they already wrote, so nothing else would ask again, and a picture asked for while the board was starting stayed broken.
+   The try is an Image that is on no page, one per ADDRESS (a room draws one picture many times): a try costs one request
+   however many places show it, and an Image says how it went in every browser, where Chromium fires no load event for an
+   SVG <image> (measured 2026-11-30). When it loads, every element waiting for that address is asked for once. Only the
+   elements are touched, never their container, so one broken picture cannot bring back the every-poll rebuild for
+   everybody else. An error for an address already waiting (the #8790 listener above re-sets a failed picture once) only
+   adds its element. Captured, because load and error do not bubble. */
 const AVATAR_RETRY_FIRST_MS = 5000;
 const AVATAR_RETRY_MAX_MS = 60000;
 const AVATAR_RETRY_PARAM = /([?&])retry=\d+/;
+const AVATAR_RETRY_ROUTE = /^\/api\/(?:agent\/[^/]+|you)\/avatar(\?|$)/;
+const AVATAR_RETRIES = new Map();   // a picture's own address -> { n, els, timer, probe }
+const AVATAR_RETRIED = new Map();   // the same -> { n, at }: where its waits had got to when a try last loaded
+let AVATAR_RETRY_SEQ = 0;
+/* The address its painter wrote, without this retry's own count; '' for anything that is not one of these pictures. */
+function avatarRetryBase(t) {
+  const url = t && typeof t.getAttribute === 'function' && /^(?:img|image)$/i.test(t.tagName) ? t.getAttribute(t.tagName === 'IMG' ? 'src' : 'href') || '' : '';
+  return AVATAR_RETRY_ROUTE.test(url) ? url.replace(AVATAR_RETRY_PARAM, '') : '';
+}
+/* An <img> keeps its own address, so its markup stays what its painter wrote: some painters compare the element with what
+   they would write (asbPaint, kappHeadPaint). Emptied first: WebKit answers the same address again with the failure it
+   has, without asking (measured 2026-11-30). An SVG <image> needs a new address to load again: the one that just loaded,
+   the same for them all, so a swarm's ten circles can share one request. */
+function avatarAskAgain(t, base, loaded) {
+  if (t.tagName !== 'IMG') { t.setAttribute('href', loaded); return; }
+  t.setAttribute('src', '');
+  t.setAttribute('src', base);
+}
+function avatarRetrySoon(base, r) {
+  const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** r.n, AVATAR_RETRY_MAX_MS);
+  // Up to a fifth longer, so addresses that failed together are not all tried in one moment.
+  r.timer = setTimeout(() => {
+    for (const el of r.els) if (!el.isConnected || avatarRetryBase(el) !== base) r.els.delete(el);
+    if (r.probe) { r.probe.onload = null; r.probe.src = ''; r.probe = null; }   // one that never answered
+    if (!r.els.size) { AVATAR_RETRIES.delete(base); return; }
+    r.n += 1;
+    avatarRetrySoon(base, r);   // set before the try, so a try that never answers does not end it
+    AVATAR_RETRY_SEQ += 1;
+    const address = base + (base.indexOf('?') > -1 ? '&' : '?') + 'retry=' + AVATAR_RETRY_SEQ;
+    const probe = r.probe = new Image();
+    probe.onload = () => {
+      clearTimeout(r.timer);
+      AVATAR_RETRIES.delete(base);
+      AVATAR_RETRIED.set(base, { n: r.n, at: Date.now() });
+      for (const el of r.els) if (el.isConnected && avatarRetryBase(el) === base) avatarAskAgain(el, base, address);
+    };
+    probe.src = address;
+  }, wait + Math.random() * wait / 5);
+}
 document.addEventListener('error', (e) => {
-  const t = e.target;
-  if (!t || typeof t.getAttribute !== 'function' || typeof t.closest !== 'function') return;
-  const attr = t.hasAttribute('src') ? 'src' : 'href';
-  const url = t.getAttribute(attr) || '';
-  if (!/^\/api\/agent\/[^/]+\/avatar(\?|$)/.test(url) || !t.closest('#grid, #alist, #my-agents-list')) return;
-  if (t.__avatarRetryFor === url) return;
-  t.__avatarRetryFor = url;
-  const n = t.__avatarRetries || 0;
-  t.__avatarRetries = n + 1;
-  /* A new URL each time (the retry count rides it), so an SVG <image>, which does not reload for the same href, loads too. */
-  const next = AVATAR_RETRY_PARAM.test(url) ? url.replace(AVATAR_RETRY_PARAM, '$1retry=' + (n + 1))
-    : url + (url.indexOf('?') > -1 ? '&' : '?') + 'retry=' + (n + 1);
-  const wait = Math.min(AVATAR_RETRY_FIRST_MS * 2 ** n, AVATAR_RETRY_MAX_MS);
-  setTimeout(() => { if (t.isConnected && t.getAttribute(attr) === url && t.__avatarRetryFor === url) t.setAttribute(attr, next); }, wait);
+  const base = avatarRetryBase(e.target);
+  if (!base) return;
+  let r = AVATAR_RETRIES.get(base);
+  if (r) { r.els.add(e.target); return; }
+  /* An element asked for after a try loaded can still fail: its waits go on from where they were, so a picture that keeps
+     failing that way is not asked for every 5 s for ever. */
+  const past = AVATAR_RETRIED.get(base);
+  AVATAR_RETRIED.delete(base);
+  r = { n: past && Date.now() - past.at < AVATAR_RETRY_MAX_MS ? past.n : 0, els: new Set([e.target]), timer: null, probe: null };
+  AVATAR_RETRIES.set(base, r);
+  avatarRetrySoon(base, r);
 }, true);
-/* A picture that loads after all (the #8790 listener's second ask can succeed) cancels the retry waiting for it. */
+/* An <img> that loads after all (the #8790 listener's second ask can succeed) waits for nothing. (Chromium says nothing of
+   an SVG <image> that loads: one that did is asked for once more when its address is next tried.) */
 document.addEventListener('load', (e) => {
-  const t = e.target;
-  if (t && t.__avatarRetryFor) { t.__avatarRetryFor = null; t.__avatarRetries = 0; }
+  if (!AVATAR_RETRIES.size) return;
+  const r = AVATAR_RETRIES.get(avatarRetryBase(e.target));
+  if (r) r.els.delete(e.target);
 }, true);
 /* The grid and the list in the chosen order, now. Shared by the sort control, a star and the stars' reload, so they
    cannot disagree about what "the board's order" is. A focused star keeps its focus (keepStarFocus). */
@@ -44467,8 +44509,8 @@ function renderAvatar(a) {
     if (isSwarm) {
       const size = Math.round((swEl.parentElement && swEl.parentElement.getBoundingClientRect().width) || 88);
       const html = swarmCluster(a, size);
-      if (swEl.innerHTML !== html) swEl.innerHTML = html;
-      img.hidden = true; ini.hidden = true;
+      if (swEl.__swarmHtml !== html) { swEl.__swarmHtml = html; swEl.innerHTML = html; }   // kosmos#9498: against the string last written (what the browser gives back never equals it, and a retried picture's address differs)
+      img.hidden = true; ini.hidden = true; img.removeAttribute('src');   // kosmos#9498: this agent draws no picture, so the last one's is not asked for again
       ini.parentElement.style.background = 'transparent';
       return;
     }
@@ -44485,6 +44527,7 @@ function renderAvatar(a) {
     ini.parentElement.style.background = '';
   } else {
     img.hidden = true;
+    img.removeAttribute('src');   // kosmos#9498, as above
     ini.hidden = false;
     // The fourth surface of the shared disc: the same tint and ink the
     // board, list, and project cards derive, so an agent's mark is one
@@ -69641,7 +69684,7 @@ function renderAvatarSwarmOnly(a) {
   if (slot === 0) return;   // #718: laid out at 0 (not yet shown at open, or the phone chat's header aside while typing); keep the last size
   const size = Math.round(slot || 88);
   const html = swarmCluster(a, size);
-  if (swEl.innerHTML !== html) swEl.innerHTML = html;
+  if (swEl.__swarmHtml !== html) { swEl.__swarmHtml = html; swEl.innerHTML = html; }   // as renderAvatar
 }
 var SWARM_BUSY = null;   // the session a change is in flight for; its controls are not repainted under it
 async function swarmSend(url, method, body, doneWords) {

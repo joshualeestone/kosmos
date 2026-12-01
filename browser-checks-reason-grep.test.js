@@ -361,6 +361,7 @@ const SITE_COUNTS = {
   'render-bubblepop-2407.js': [1, 0],
   'render-build-marker-2066.js': [1, 1],
   'render-busy-line.js': [1, 1],
+  'render-chart-picture-9498.js': [1, 0],
   'render-chatbox-phone-4108.js': [1, 0],
   'render-chatgpt-green-4064.js': [1, 0],
   'render-chatgpt-signin-no-name-2913.js': [1, 1],
