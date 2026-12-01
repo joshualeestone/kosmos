@@ -5,9 +5,9 @@
    first line, and the sha256 of exactly those characters. doctrine.planFor uses it to tell an unedited copy from one
    a person changed. `sections` holds the sha256 of every section of every one of them, for a span holding some. */
 const blocks = [
-  { version: 63, length: 27394, sha256: '7d0f96a16c505b69cee1d24d4a189f157c5421d47d64a6df402f61f3ce22d539' },
-  { version: 63, length: 26394, sha256: '57ad133350932376768d1fa512b06499eb36d8b3a57fa00feff04a9d6ee23406' },
-  { version: 63, length: 25907, sha256: '21164e59c83e427d40ca3fbc4193d9bc3581494a6d6e4d0a475b5e831c611a17' },
+  { version: 63, length: 27398, sha256: '7d8b96dda61ddab155e70b79690fc2be4a49937b7e7b175f4fd77ec262b05224' },
+  { version: 63, length: 26398, sha256: '6a7b4a7e269cfdfcbcbc8a5ab9f47150b7faec43ca5584f07141f7e796375524' },
+  { version: 63, length: 25911, sha256: '8e5aa4b0f79ea917ed8744a4ea75ea6f209c59526704a52302e3861e622f7e81' },
   { version: 62, length: 27354, sha256: '9a58ce73bc00201643b904eb9f9ed281b09b10f6e906b23749dbbe678ec1f577' },
   { version: 62, length: 26354, sha256: '2e38de03c711c3d817ee63337bdb569e101c7b4dc38be86094e5d7ad4cf046fb' },
   { version: 62, length: 25867, sha256: '7a553e3fcf4a5f2f00fe157030a7ea6bd111ed4a6e89bc093755c10497ce246b' },
@@ -226,7 +226,6 @@ blocks.sections = [
   'beea554f041ecb06185628f0678f810257a25780922f5654f6ebdcaff696fe4e',
   'befd43e2c8d0a85256c4f32ca5256a3134f60a858a6b601d058f6eee30c9b563',
   'bf2c85940ad31253b5105af430e9241a2e690f0ce4db45d6ac3b5ee58cfc5e09',
-  'c03ca2a6998c525e78368684011d99950421663189fb2877f1e14b490be25cae',
   'c0863a501e68a8e2fc18c9953e065c598caddb89226264a9839d4a6d3065c7df',
   'c3aac55ebfd14ee0c5454e939e115ded9cce240a6512eb1748949e205b8b57cb',
   'c52f93295076b20fde7dfcf5d53609e9b486732b78df94e0f46344b115e3ed10',
@@ -235,6 +234,7 @@ blocks.sections = [
   'c99d16d097c49aee511e0b75a0e25830c69a9082e2dba8f4a395e12510093092',
   'cbc142e16af7b3efbe4980e4fb8a05a0ee50e2b02b9feae6d9e91fcf2ad3628e',
   'cc9c0bb7fc814d37ad9294eb17dde9cb598cbd857e4aa9493267eff5534ad327',
+  'cd555ec79584d7ece2ba53341e4a28b7ac280f18a60508509873d290dee3fe71',
   'cdc5ba5d506c9ef154c6bd0f5ec6d5b62eec23483da8da402513424f6504a366',
   'd0b846938cb538a42e46f5cc2c12254f67e27206343b366f2fcfff219aff180c',
   'd20776297faa6fa0da63dda2303e2ed7f9509b8dae033258c97dd164888c3b2e',

@@ -13,11 +13,12 @@ const defaults = require('./defaults');
 const rules = () => String(defaults.block());
 const flat = (s) => s.replace(/\s+/g, ' ');
 
-test('the working rules name kosmos heavy before a long test run or build, point at its --help for the turn, and keep whats-new', () => {
+test('the working rules name kosmos heavy and kosmos heavy take before a long test run or build, and keep whats-new', () => {
   const r = flat(rules());
   assert.match(r, /run `kosmos whats-new`/, 'CONTROL: the paragraph is the one read here');
-  assert.match(r, /\*\*Before a long test run or build\*\*, `kosmos heavy` shows what is running here; its `--help` says how to wait your turn\./);
-  assert.match(r, /\(or `--since <your old version>`\)/, 'the --since form is still said');
+  assert.match(r, /\*\*Before a long test run or build\*\*, `kosmos heavy` shows what is running here, and `kosmos heavy take "<what>"` asks for your turn \(its `--help` says how\)\./);
+  assert.match(r, /run `kosmos whats-new`\*\* \(the newest notes; `--since <your old version>` for more\)/, 'what a bare whats-new prints, and --since, are still said');
+  assert.match(r, /\*\*Never change the files Kosmos is installed from\*\*/, 'CONTROL: the rule the cut sentence restated still stands');
   assert.match(r, /A note marked for it needs a restart to reach you; an unmarked one says nothing either way\./, 'both halves of the restart meaning are still said');
   assert.doesNotMatch(r, /heavy take "[^"]*"` gives you a turn/, 'never says take gives the turn: it may only keep a place in line');
   assert.ok(defaults.DOCTRINE_VERSION >= 63, 'a rules change bumps the version, so a refresh reaches agents');
