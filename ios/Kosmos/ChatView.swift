@@ -1912,7 +1912,11 @@ struct ChatView: View {
         Self.trace("diag: sending the report")
         Task { @MainActor in
             // As the shift report: only to the computer this chat holds (a change not yet seen here is another's).
-            guard sentAt == client.chatEpoch else { if diagSendKey?.id == key.id { diagSendState = .failed }; return }
+            guard sentAt == client.chatEpoch else {
+                Self.trace("diag: report not sent")
+                if diagSendKey?.id == key.id { diagSendState = .failed }
+                return
+            }
             var task = UIBackgroundTaskIdentifier.invalid
             task = UIApplication.shared.beginBackgroundTask(withName: "chat-diag") {
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
