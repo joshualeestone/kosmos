@@ -95,3 +95,11 @@ the backdated turn-on") is false for any test with a second transition; this was
   not in force sends no refusal" (its second turn-on; see review 1), plus those named earlier in this plan.
 - Not taken: one shared helper for the two `enrolled()` functions (their signatures differ, and each file is
   self-contained by convention), and one comment in place of the per-line ones (each line says what it replaced).
+
+## Review 4 (blind, different model): two deferrals, with why
+- "Enforce the empty-transcript rule" (assert size 0 at the first backdated tick): deferred. The helpers cannot see a
+  test's transcripts; enforcing it means wrapping the first tick in all 24 converted tests, to guard a shape none of them
+  uses. The rule sits on both `enrolled()` helpers, where a new test is written.
+- "Second-granularity timing (file birth against the turn-on) is no longer exercised by the converted tests": a gap that
+  predates this branch. The "counting began in the last second" mutant is red in 0 tests on main and here alike, so this
+  change neither opens nor widens it. Worth its own card if anyone wants it covered.
