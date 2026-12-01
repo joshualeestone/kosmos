@@ -40,6 +40,11 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
   recorded before the POST, answer never read) and the board records a report whether or not the client still waits,
   so a timeout loses nothing. Not measured under load.
 
+- Review 5: awaiting readers honour the 10 s failed-round wait too; the usage plan PEEKS the reading (no ask, no round),
+  since its outside-agents read has just awaited one; the slow-tmux proof's capture sleeps 1 s (inside the gather's
+  2.5 s wait), its list-panes 2 s. The `after` gathers' two-per-burst bound is their own chain's: they never join
+  GET /api/status's gather.
+
 ## Not in this branch (next)
 - A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
   `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose

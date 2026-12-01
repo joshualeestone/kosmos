@@ -164,8 +164,9 @@ test('#9486: start() runs the poll on its own timer at SWEEP_ROSTER_POLL_MS', ()
   assert.equal(sr.MARGIN_MAX < sr.TTL, true);
 });
 
-/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose every read sleeps 2 s (twice the
-   pass bound, so a busy machine's own pauses do not fail it: review 4), the real
+/* The proof Splinter asked for, at a size this Mac can run in a suite: a fake tmux whose list-panes sleeps 2 s (twice the
+   pass bound, so a busy machine's own pauses do not fail it: review 4) and whose capture sleeps 1 s (well inside the
+   gather's 2.5 s wait, so a slow spawn cannot push it to the synchronous fallback: review 5), the real
    unheld round reading it, and the board's thread measured by a setImmediate spin. CONTROL: the blocking safeRoster()
    on the same tmux holds the thread for at least one sleep, so the spin could have caught a held round. */
 function slowTmux() {
@@ -176,7 +177,7 @@ function slowTmux() {
 for a in "$@"; do
   case "$a" in
     list-panes) sleep 2; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
-    capture-pane) sleep 2; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
+    capture-pane) sleep 1; printf 'Do you want to proceed?\\n\\342\\235\\257 1. Yes\\n  2. No\\n'; exit 0 ;;
   esac
 done
 exit 0
@@ -291,7 +292,7 @@ test('#9486: the Gemini quota sweep skips a tick with no reading rather than rea
 
 test('#9486: the usage poll decides whom to ask from the shared reading; the mover\'s own walk is unchanged', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRoster\(\) \}\);/);
+  assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRosterPeek\(\) \}\);/);
   assert.match(src, /const roster = typeof readRoster === 'function' \? readRoster\(\) : safeRoster\(\);\n\s*let complete = roster !== null;/, 'a walk with no reading must be incomplete, never empty');
   assert.match(src, /const sweepDeps = autobalanceSweepDeps\(\);/, 'the sweep that moves agents lost its own fresh walk');
 });
@@ -462,4 +463,23 @@ test('#9486 review 4: an awaiting reader that gets nothing counts toward the ref
     assert.deepEqual(await sr.sweepRosterWait(), ROWS);
     assert.equal(said.length, 2, 'the recovery an awaiting reader saw was not said');
   } finally { Date.now = realNow; sr.setSay(null); fresh(); }
+});
+
+test('#9486 review 5: awaiting readers honour the failed-round wait too; the plan\'s peek neither asks nor starts a round', async () => {
+  fresh();
+  let reads = 0;
+  sr.setRead(() => { reads += 1; return Promise.resolve(null); });
+  try {
+    assert.equal(await sr.sweepRosterWait(), null);
+    assert.equal(reads, 1);
+    assert.equal(await sr.sweepRosterWait(), null);
+    assert.equal(reads, 1, 'an awaiting reader asked a failing tmux again inside the wait');
+    sr.reset();
+    sr.setRead(() => { reads += 1; return Promise.resolve(ROWS); });
+    assert.equal(sr.sweepRosterPeek(), null);
+    assert.equal(sr.round(), null, 'a peek started a round');
+    assert.equal(sr.sweepRosterPollTick(Date.now(), true), false, 'a peek kept the poll running');
+    await sr.sweepRosterWait();
+    assert.deepEqual(sr.sweepRosterPeek(), ROWS, 'CONTROL: a peek does not see a fresh reading');
+  } finally { fresh(); }
 });
