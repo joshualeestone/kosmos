@@ -505,6 +505,8 @@ enum Tasks {
             + (t.holdForYou ? holdSuggestWords(t.holdSuggest) : "")
             + " Open it and take it off hold once you have."
     }
+    // Where forYouLine is in the row's line (rowLine's own condition), the row must not cut it: the suggestion comes last.
+    static func lineShownWhole(_ t: Board.TaskRow) -> Bool { t.state == "decision" && t.holdForYou }
     static func holdSuggestWords(_ s: String?) -> String {
         guard let s = s, !s.isEmpty else { return "" }
         return " Suggested: " + s + (s.hasSuffix(".") || s.hasSuffix("!") || s.hasSuffix("?") ? "" : ".")

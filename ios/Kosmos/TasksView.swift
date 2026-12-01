@@ -394,7 +394,8 @@ struct TasksView: View {
     }
 
     private func rowText(_ t: Board.TaskRow, line: String, whoLeft: String, crumb: Bool, projectShown: Bool, large: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let whole = Tasks.lineShownWhole(t)
+        return VStack(alignment: .leading, spacing: 3) {
             if crumb {
                 Text(Tasks.partOf(t)).font(.footnote).foregroundColor(Palette.secondary)
                     .lineLimit(large ? nil : 1)
@@ -406,8 +407,11 @@ struct TasksView: View {
             Text(t.sentence).font(.callout.weight(.semibold)).foregroundColor(Palette.primary)
                 .lineLimit(large ? nil : 2).multilineTextAlignment(.leading)
             if !line.isEmpty {
+                // kosmos#8405: a hold for you is shown whole. Its first line is the wait, so two lines cut off the suggested
+                // answer after any ordinary question (seen on a simulator).
                 Text(line).font(.footnote).foregroundColor(Palette.secondary)
-                    .lineLimit(large ? nil : 2).multilineTextAlignment(.leading)
+                    .lineLimit(large || whole ? nil : 2).fixedSize(horizontal: false, vertical: whole)
+                    .multilineTextAlignment(.leading)
             }
             if !whoLeft.isEmpty {
                 // Its own Text, with no line limit: on the two-line one above a long built note would cut it off.
