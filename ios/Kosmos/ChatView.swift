@@ -1887,29 +1887,35 @@ struct ChatView: View {
         Self.trace("diag: sending the report")
         Task { @MainActor in
             // As the shift report: only to the computer this chat holds (a change not yet seen here is another's).
-            guard sentAt == client.chatEpoch else { diagSendState = .failed; return }
+            guard sentAt == client.chatEpoch else { if diagSendKey?.id == key.id { diagSendState = .failed }; return }
             var task = UIBackgroundTaskIdentifier.invalid
             task = UIApplication.shared.beginBackgroundTask(withName: "chat-diag") {
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
             }
-            var answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }
+            var answer: (Data, HTTPURLResponse)?
+            var sampled = false
             #if DEBUG
             // The sample board has no computer, so KOSMOS_SAMPLE_DIAG_ANSWER=kept or refused answers as a board would,
-            // after a moment (ChatDiagSendUITests). A Debug build only; anything else leaves the real answer.
+            // after a moment, and nothing is sent (ChatDiagSendUITests). A Debug build only; anything else sends.
             if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_ANSWER"], sample == "kept" || sample == "refused" {
                 try? await Task.sleep(nanoseconds: 2_500_000_000)   // long enough for a test to see Sending
                 let kept = sample == "kept"
                 let url = URL(string: "https://sample.invalid/api/phone/chat-diag")!
                 answer = HTTPURLResponse(url: url, statusCode: kept ? 200 : 500, httpVersion: nil, headerFields: nil)
                     .map { (Data((kept ? #"{"ok":true}"# : #"{"error":"we could not keep that report"}"#).utf8), $0) }
+                sampled = true
             }
             #endif
+            if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
             guard diagSendKey?.id == key.id else { return }   // a newer report since: this answer is not its
             let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)
             diagSendState = result
             Self.trace(result == .sent ? "diag: report sent" : "diag: report not sent")
-            UIAccessibility.post(notification: .announcement, argument: result == .sent ? Board.chatDiagSentWord : Board.chatDiagFailedWord)
+            // Said only while the banner still shows this report: closed, or another chat, says nothing.
+            if visible, diagReport == report {
+                UIAccessibility.post(notification: .announcement, argument: result == .sent ? Board.chatDiagSentWord : Board.chatDiagFailedWord)
+            }
         }
     }
 

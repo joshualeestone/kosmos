@@ -2450,7 +2450,7 @@ check(Board.inlineMarkdown("**b** `c` ~~e~~ ~1").runs.map(\.inlinePresentationIn
 // Board.chatDiagResult after the answer, and nothing writes sent directly (a mutant that shows it early goes red).
 do {
     let sendAt = chatSource.range(of: "diagSendState = .sending")
-    let askAt = chatSource.range(of: "var answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }")
+    let askAt = chatSource.range(of: "if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }")
     let resultAt = chatSource.range(of: "let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)")
     let setAt = chatSource.range(of: "diagSendState = result")
     check(sendAt != nil && askAt != nil && resultAt != nil && setAt != nil
