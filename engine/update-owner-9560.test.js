@@ -117,10 +117,10 @@ test('an automatic install this gate holds back writes one line, once', async (t
   update.setAutoPref(() => ({ on: true }));
   update.setInstallRunner(() => null);
   const lines = [];
-  t.mock.method(console, 'log', (...a) => { lines.push(a.join(' ')); });
+  update.setAutoLog((l) => lines.push(l));
+  t.after(() => update.setAutoLog(null));
   await look('darwin', 'arm64', OTHER_PID);
   await look('darwin', 'arm64', OTHER_PID);
-  t.mock.restoreAll();
   const held = lines.filter((l) => l.includes('automatic install held'));
   assert.equal(held.length, 1, 'held lines: ' + JSON.stringify(lines));
   assert.ok(held[0].includes(update.OTHER_BOARD_NO_UPDATE));

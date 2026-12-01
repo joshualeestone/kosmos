@@ -664,7 +664,8 @@ let autoFailedAt = 0;
 
 /* Every gate on an automatic install except the fleet's pause, in one place: maybeAutoInstall installs on it, and
    refresh asks the coordinator about the pause only when it holds (kosmos#6620 review 7), so the two cannot drift. */
-function autoInstallWouldStart() {
+function autoInstallWouldStart() { return autoGatesBesidesOwner() && installIsThisBoards(); }   // kosmos#9560: owner last
+function autoGatesBesidesOwner() {
   if (!available()) return false;
   if (!installedRoot()) return false;
   // kosmos#7935: a board that cannot replace itself (Linux) never starts an install of its own, so it neither asks the
@@ -676,16 +677,18 @@ function autoInstallWouldStart() {
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
   if (autoDefer && autoDefer()) return false;
-  // kosmos#9560: last, so a line is written only when this gate alone holds a ready install back, once per board life.
-  if (!installIsThisBoards()) {
-    if (!ownerHoldLogged) { ownerHoldLogged = true; console.log('[update] automatic install held: ' + selfInstallRefusal()); }
-    return false;
-  }
   return true;
+}
+/* kosmos#9560: one board-log line, once per board life, when the install owner alone holds a ready automatic install
+   back. Written from maybeAutoInstall, not from autoInstallWouldStart, which refresh also asks as a plain question. */
+function noteOwnerHold() {
+  if (ownerHoldLogged || !autoGatesBesidesOwner() || installIsThisBoards()) return;
+  ownerHoldLogged = true;
+  autoLog('[update] automatic install held: ' + selfInstallRefusal());
 }
 function maybeAutoInstall() {
   try {
-    if (!autoInstallWouldStart()) return;
+    if (!autoInstallWouldStart()) { noteOwnerHold(); return; }
     if (cache.paused === true) return;   // kosmos#6620: the fleet's update pause; the next look asks again
     const was = lastAttempt;
     beginInstall({ auto: true });
@@ -885,15 +888,15 @@ function setupUrl() {
    setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
    a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
    board.pid names THIS process. #9559 asks that before `kosmos restart` of KOSMOS_HOME; here it is asked of the install
-   beside the code, the one setup.sh changes. A person's own board updating
-   itself is that case by design. Windows (win32 bundle, schtasks) is #9557's and is not read here. Only the real
-   lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
-   turns the check on (setInstallOwnerCheckForTests). */
+   beside the code, the one setup.sh changes. A person's own board updating itself is that case by design. Windows
+   (win32 bundle, schtasks) is #9557's and is not read here. Only the real lookup is checked: a test that injects an
+   install root through setInstalledRoot is asking for that root, unless it turns the check on
+   (setInstallOwnerCheckForTests). */
 let ownerCheckForTests = false;
 let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
-const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone.';
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone. Restarting Kosmos records which board runs it; then update again.';
 /* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
 function installOwner(platform = updatePlatform()) {
   if (platform === 'win32') return 'this';
