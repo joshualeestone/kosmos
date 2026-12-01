@@ -67,14 +67,15 @@ const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*funct
 /* kosmos#9592: where a declaration's FIRST line ends its statement before a trailing comment, or -1.
    `const FOLDER_MEMO = { at: null };   // note` ends at its `;`, but the old rule (a line ending in `;`) did
    not see that, ran on into the next function, and flagged a plain literal. This reads the line once,
-   skipping quoted strings (', ", `, with backslash escapes), and answers only when all of these hold:
+   skipping ' and " strings (with backslash escapes), and answers only when all of these hold:
+     - the line has no backtick (a template literal's ${ } is not read, so a line with one is left to the
+       old rule);
      - a `//` or `/*` starts outside any quote, and no other `/` comes before it (a regex literal can hold a
        quote, a bracket or a `;`, which this does not read, so a line with one is left to the old rule);
      - a `/*` there either never closes on the line, or only whitespace follows its close;
      - the code before it, trimmed, ends in `;`;
      - the brackets in that code balance.
-   Anything else answers -1 and the old rule decides, so this can only end a declaration earlier than the
-   old rule on a line whose code is one whole statement. */
+   Anything else answers -1 and the old rule decides. */
 function firstLineEnd(line) {
   let quote = null;
   let depth = 0;
@@ -85,7 +86,8 @@ function firstLineEnd(line) {
       else if (ch === quote) quote = null;
       continue;
     }
-    if (ch === '\'' || ch === '"' || ch === '`') { quote = ch; continue; }
+    if (ch === '`') return -1;   // a template's ${ } can hold quotes and backticks, which this does not read
+    if (ch === '\'' || ch === '"') { quote = ch; continue; }
     if (ch === '(' || ch === '[' || ch === '{') depth += 1;
     else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
     else if (ch === '/' && line[k + 1] !== '/' && line[k + 1] !== '*') return -1;   // a regex (or division): unread

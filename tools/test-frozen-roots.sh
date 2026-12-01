@@ -278,6 +278,13 @@ const C = (function () { const r = /[)}]/; const b = z;  // seam
 run regex_quote_first >/dev/null
 if grep -q 'const A ' "$T/out" && grep -q 'const C ' "$T/out"; then ok "a regex on the first line is left to the old rule (#9592)"
 else bad "a regex's quote or stray closers made the first line read as a whole statement and hid a root (#9592)"; fi
+# A template literal on the first line leaves it to the old rule: a backtick inside ${ } is not read.
+fixture template_interp "const os = require('os');
+const A = \`\${'\`; // '}\${os.homedir()}\`;
+const B = \`\${\`x; // \`}\${os.homedir()}\`;"
+run template_interp >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const B ' "$T/out"; then ok "a template literal on the first line is left to the old rule (#9592)"
+else bad "a backtick inside a template's \${ } hid a root main catches (#9592)"; fi
 # Stray closers in regexes on the first line do not balance a real opener and end the line early.
 fixture balanced_by_strays "const os = require('os');
 const A = /[)]/.test(x) || /[)]/.test(y) || (function () { const b = z;  // seam
@@ -300,5 +307,5 @@ if [ "$ELAPSED" -lt 10 ]; then ok "terminates on a large file (${ELAPSED}s)"
 else bad "took ${ELAPSED}s on 400 lines -- pathological backtracking is back"; fi
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS ($PASSES arms)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS ($PASSES checks)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"

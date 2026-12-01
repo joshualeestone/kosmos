@@ -10,11 +10,12 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
 
 ## Decided (at review round 5)
 - Change the old rule in ONE place: the first line, and only when all of these hold:
+  - the line has no backtick (round 7: a template literal's `${ }` can hold quotes and backticks, which the scanner does not read);
   - a `//` or `/*` starts outside quotes, and no other `/` comes before it (round 6: a regex can hold a quote, a bracket or a `;`, so a first line with one is left to the old rule);
   - a `/*` either never closes on the line or only whitespace follows its close;
   - the code before it ends in `;`;
   - that code's brackets balance.
-- Anything else, and every continuation line, uses the old rule. So this can only end a declaration earlier than the old rule on a line whose code is one whole statement.
+- Anything else, and every continuation line, uses the old rule.
 - Rejected after rounds 1 to 5: a reader that tracks bracket depth across lines and ends at any trailing-comment `;`. Each round found a new way it ended early and hid a root that main catches:
   - a string holding `; //`;
   - an IIFE's inner `; // note`;
@@ -24,7 +25,7 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
   A line-based reader cannot know enough to do that safely, and the card only needs the first-line case. Catching an eager IIFE that main misses would be its own card.
 
 ## Weakest premise
-The new rule reads quotes and brackets on one line and refuses any line with a regex or a division. It can still be fooled only by code it does not model on that line, such as a string containing an unescaped quote of another kind across an escape it misreads. No such first line exists in engine/, and every shape the reviewers built is an arm.
+The first-line reader models only ' and " strings with backslash escapes, brackets, and a trailing `//` or `/*` comment. A line with a backtick, or with any other `/`, goes to the old rule. A shape that it misreads and still answers on would end a declaration early. Seven review rounds built such shapes; the last three each found one, and each is now refused and pinned by an arm. No first line in engine/ is affected.
 
 ## Measured
 - test-frozen-roots.sh all pass. Mutants:
@@ -89,4 +90,9 @@ The new rule reads quotes and brackets on one line and refuses any line with a r
   - code after a closed block comment: 1
   - comment not cut: 1
   - regex not refused: 2
+- Re-measured: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.
+
+## Review round 7
+- A first line with a backtick is left to the old rule. A backtick inside a template's `${ }` closed the scanner's quote early, and a root main catches was lost. Arm added (two shapes); its mutant (backtick read as a quote again) is red.
+- The banner counts checks, not arms. The comment no longer claims a guarantee; the plan's weakest premise names what the reader does and does not model.
 - Re-measured: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.
