@@ -99,3 +99,18 @@ plan only, as it says.
 ## Weakest premise
 That ChatList's earlier-pages contract fits the room store as is. The room's older pages, archive and search were built
 for the lazy list, and Angel knows where ChatList's assumptions about a chat sit.
+
+## The room count: experiment and stop rule (written 2026-12-01 17:1x CST, BEFORE any run)
+Branch roomcount-exp-9644 (from roomblank-9644 f47f170311), never to merge. RoomCountExperimentUITests.testRoomSendTen:
+the springcatalogue room with KOSMOS_SAMPLE_ROOM_LONG=200 and KOSMOS_SAMPLE_ROOM_TALL=1; at 5 s the box is tapped (the
+keyboard rises), then ten posts 1.5 s apart, kept as rows by the sample store; "exp room drawn N" traced every 0.2 s from
+5 s to 38 s; the test sleeps 40 s and makes no queries.
+- Runs: 15, a fresh simulator per run, the iPhone and iOS the #8221 batch used where available (iPhone 17 Pro Max), lazy
+  list only (rooms have no new list yet). After 18:00 and after build 79's own checks.
+- A run is BLANK if any sample after the box tap reads drawn 0 with posts > 0, or the trace shows a rebuild
+  ("room: no post drawn after the keyboard hold, list rebuilt").
+- Read at 15. Two or more blank: the fault is in rooms, and slices 2 and 3 go ahead. Zero blank: the recipe did not show
+  it in this batch; the card stays the plan plus the field count (slice 1), no conclusion that rooms are safe. One blank:
+  15 more runs, then read the 30 by the same rule.
+- Weakest premise: a sample room's posts are short and alike, and the chat's blanks came from mixed heights; the two tall
+  posts are the only mix here.
