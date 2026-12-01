@@ -259,3 +259,71 @@ test('kosmos#5953 4b: the answer is dated by when its DM ARRIVED, not by when it
   assert.equal(reports.length, 1);
   assert.ok(Date.parse(reports[0].startedAt) < sentAt + 60, 'dated by the turn\'s start, not the DM\'s arrival: ' + reports[0].startedAt);
 });
+
+/* Review 1 of 4b, WARNING 1: an answer held behind a queued turn still goes out when that turn fails or throws. */
+test('kosmos#5953 4b review 1: a held answer goes out even when the queued turn after it fails or throws', async () => {
+  for (const second of [{ ok: false, error: 'Muse Code stopped' }, () => Promise.reject(Object.assign(new Error('x'), { code: 'EX' }))]) {
+    let release;
+    const { h, reports } = muse([() => new Promise((r) => { release = () => r({ ok: true, response: 'answer one' }); }), second]);
+    await send(h, DM('one'));
+    await settle();
+    await send(h, ROOM('meanwhile'));
+    release();
+    await settle();
+    assert.equal(reports.length, 1, 'the held answer was lost behind a ' + (typeof second === 'function' ? 'thrown' : 'failed') + ' turn: ' + JSON.stringify(reports));
+    assert.equal(reports[0].text, 'answer one');
+  }
+});
+
+/* Review 1 of 4b, WARNING 2: a batch that holds a room post AND the DM carries no answer (its words may be the room's). */
+test('kosmos#5953 4b review 1: a turn that batched a room post with the DM carries no answer', async () => {
+  let release;
+  const { h, reports, turns } = muse([
+    () => new Promise((r) => { release = () => r({ ok: true, response: 'busy words' }); }),
+    { ok: true, response: 'Posted the status in the project room.' },
+  ]);
+  await send(h, ROOM('first'));
+  await settle();
+  await send(h, ROOM('a colleague asks for the status'));
+  await send(h, DM('and you?'));
+  release();
+  await settle();
+  assert.match(turns[1], /These 2 messages arrived/, 'CONTROL: the two were not batched into one turn');
+  assert.deepEqual(reports, ['idle'], 'a mixed batch\'s words were shown as the DM\'s answer');
+});
+
+test('kosmos#5953 4b review 1: a batch of DMs alone still carries its answer', async () => {
+  let release;
+  const { h, reports, turns } = muse([
+    () => new Promise((r) => { release = () => r({ ok: true, response: 'room words' }); }),
+    { ok: true, response: 'both answered' },
+  ]);
+  await send(h, ROOM('first'));
+  await settle();
+  await send(h, DM('one'));
+  await send(h, DM('two'));
+  release();
+  await settle();
+  assert.match(turns[1], /These 2 messages arrived/);
+  assert.equal(reports.length, 1);
+  assert.equal(reports[0].text, 'both answered');
+});
+
+/* Review 1 of 4b: a held answer never rides out after a NEWER DM's turn throws (it answered an older message). */
+test('kosmos#5953 4b review 1: after a newer DM\'s turn throws, the older held answer is dropped, not sent', async () => {
+  let releaseA; let releaseB;
+  const { h, reports } = muse([
+    () => new Promise((r) => { releaseA = () => r({ ok: true, response: 'answer one' }); }),
+    () => new Promise((r) => { releaseB = () => r({ ok: true, response: 'room words' }); }),
+    () => Promise.reject(Object.assign(new Error('x'), { code: 'EX' })),
+  ]);
+  await send(h, DM('one'));
+  await settle();
+  await send(h, ROOM('meanwhile'));
+  releaseA();
+  await settle();
+  await send(h, DM('two'));
+  releaseB();
+  await settle();
+  assert.deepEqual(reports, [], 'the first DM\'s answer was sent after the second DM\'s turn threw');
+});

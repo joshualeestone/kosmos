@@ -267,15 +267,25 @@ function superviseCodexStreaming(spec, opts) {
     /* kosmos#5953 slice 4b: the DMs this turn answers, and when the newest of them arrived (the board compares that with
        the person's latest message, so an answer is never shown under a message it did not see). */
     let dmAt = null;
+    let dmMixed = false;   // review 1 of 4b: the turn also answers someone else, so its words are not the DM's alone
     if (front) {
-      for (const t of before.slice(0, before.length - queue.length)) {
+      const taken = before.slice(0, before.length - queue.length);
+      for (const t of taken) {
         if (!front.answersTheDm(t)) continue;
         const l = dmArrived.get(t);
         const at = (l && l.shift()) || new Date().toISOString();
         if (l && !l.length) dmArrived.delete(t);
         if (!dmAt || Date.parse(at) > Date.parse(dmAt)) dmAt = at;
       }
+      dmMixed = !!dmAt && taken.some((t) => !front.answersTheDm(t));
     }
+    /* kosmos#5953 slice 4b, review 1: a held answer goes out once the queue is empty, whatever the last turn did (the
+       Mac front sends its idle with it after any turn); a failed turn's own report (#5948) is not otherwise touched. */
+    const sendHeld = () => {
+      if (!dmAnswer || queue.length) return;
+      const final = dmAnswer; dmAnswer = null;
+      try { Promise.resolve(reportIdle(turnEnv, final)).catch(() => {}); } catch { /* a report is never worth a turn */ }
+    };
     /* Busy the moment a turn starts, idle when it ends -- the same two transitions
        the claude stream produces, so the board reads a codex card exactly as a
        claude one. */
@@ -307,12 +317,15 @@ function superviseCodexStreaming(spec, opts) {
       if (r && r.ok) onEvent({ action: 'turn', sessionId });
       else onEvent({ action: 'turn-failed', sessionId, because: (r && r.error) || 'the ' + runner + ' turn produced no answer' });
       turning = false;
-      /* kosmos#5953 slice 4b: a DM turn's answer (a later DM turn replaces it; a failed one leaves none). With a newer DM of
-         the person's already waiting, it can never be the one to show, so none is carried (the Mac front's rule). */
+      /* kosmos#5953 slice 4b: a DM turn's answer (a later DM turn replaces it; a failed one leaves none). */
+      /* Review 1: only a turn that answered DMs alone carries its words as the answer. A batch that also held a room post
+         carries none (a room post's answer belongs to the room, never under the person's DM; the Mac front never batches
+         the person's messages with others), and drops any older one, which that DM has now been answered after. */
+      /* (The Mac front also drops an answer while a newer DM waits. Here every later DM turn sets or clears it itself, a
+         failed, thrown or mixed one included, so that drop could never change what is sent: review 1 of 4b.) */
       if (dmAt) {
-        const said = r && r.ok && typeof r.response === 'string' ? r.response.trim() : '';
+        const said = r && r.ok && !dmMixed && typeof r.response === 'string' ? r.response.trim() : '';
         dmAnswer = said ? { text: front.finalCopy(said), startedAt: dmAt } : null;
-        if (queue.some((t) => front.answersTheDm(t))) dmAnswer = null;
       }
       /* 🛑 #5949: SAY IDLE WHEN THE WORK IS DONE. Codex has no turn-end hook at all, and on Josh's machine the
          Gemini, Grok and Antigravity bridges' own turn-end idle did not land either (2026-10-12), so the automatic
@@ -331,14 +344,15 @@ function superviseCodexStreaming(spec, opts) {
           const final = dmAnswer; dmAnswer = null;
           if (!saidIdle || final) Promise.resolve(final ? reportIdle(turnEnv, final) : reportIdle(turnEnv)).catch(() => {});
         } catch { /* a report is never worth a turn */ }
-      }
+      } else sendHeld();   // review 1 of 4b: a failed last turn still lets a held answer out
       pump();
     }).catch((e) => {
       turnChild = null;
       stream.event({ type: 'result' });
       onEvent({ action: 'turn-failed', sessionId, because: 'the ' + runner + ' turn threw (' + ((e && e.code) || 'unknown') + ')' });
       turning = false;
-      if (running) pump();
+      if (dmAt) dmAnswer = null;   // review 1 of 4b: a DM turn that threw answered nothing, and an older answer is not this DM's
+      if (running) { sendHeld(); pump(); }
     });
   }
 
