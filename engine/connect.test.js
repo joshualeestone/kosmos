@@ -3431,3 +3431,24 @@ test('#5419: the real (unseamed) no-tmux check: true on a Linux host with no tmu
   runners.isRunnable = (f) => (f === '/usr/bin/tmux' ? true : f === '/nowhere/tmux-real' ? false : origRunnable(f));
   assert.equal(connect.tmuxMissingForSignin('linux'), false, 'CONTROL: a found tmux is not missing');
 });
+
+/* kosmos#9604: the board runs as launchd Interactive, and a detached child keeps that class. The sign-in's tmux
+   server must therefore be its own, never the shared one the agents' sessions join. Every tmux call the sign-in
+   makes (start, read, type, end) carries the private TMUX_TMPDIR and an emptied TMUX. */
+driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, not the shared one', async () => {
+  const term = fakeTerminal();
+  const seen = [];
+  connect.setRunner((file, args, opts) => { seen.push({ cmd: args[0], env: (opts && opts.env) || {} }); return term.runner(file, args, opts); });
+  connect.setDryRun(false);
+  await connect.start({});
+  await until(() => term.all.some((a) => a[0] === 'new-session'), 5000);
+  await until(() => term.all.some((a) => a[0] === 'capture-pane'), 5000);
+  const tmuxCalls = seen.filter((c) => ['new-session', 'capture-pane', 'send-keys', 'kill-session'].includes(c.cmd));
+  assert.ok(tmuxCalls.some((c) => c.cmd === 'new-session') && tmuxCalls.some((c) => c.cmd === 'capture-pane'),
+    'the sign-in made no session or never read it, so this test asserts nothing');
+  const want = nodePath.join(store.ROOT, 'signin-tmux');
+  for (const c of tmuxCalls) {
+    assert.equal(c.env.TMUX_TMPDIR, want, `${c.cmd} ran on another tmux server (TMUX_TMPDIR ${c.env.TMUX_TMPDIR})`);
+    assert.equal(c.env.TMUX, '', `${c.cmd} kept TMUX, which tmux prefers over TMUX_TMPDIR`);
+  }
+});

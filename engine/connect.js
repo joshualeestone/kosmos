@@ -1447,9 +1447,19 @@ function tailOf(text) {
   return lines.slice(-12).join('\n');
 }
 
-/* tmux, through the seam */
+/* The sign-in's own tmux server (kosmos#9604), as the Antigravity and Muse sign-ins have theirs. The board runs
+   as launchd Interactive, and a process keeps its launchd class however far it detaches: measured, a tmux-style
+   double-forked child of an Interactive job ran at priority 31, its Standard twin at 20. So a tmux server the
+   board starts must never be the one the agents' sessions join, or their builds would run Interactive too.
+   TMUX_TMPDIR moves the server and leaves every argument as it was; TMUX is emptied because tmux prefers the
+   socket it names (a board started by hand from inside a tmux pane has one). */
+function signinTmuxDir() { return path.join(store.ROOT, 'signin-tmux'); }
+
+/* tmux, through the seam, on the sign-in's own server */
 async function tmux(args, opts) {
-  return run(tmuxBinPath(), args, opts);
+  const dir = signinTmuxDir();
+  if (!runner && !DRY_RUN) { try { fs.mkdirSync(dir, { recursive: true, mode: 0o700 }); } catch { /* tmux says why */ } }
+  return run(tmuxBinPath(), args, { ...opts, env: { ...(opts && opts.env), TMUX_TMPDIR: dir, TMUX: '' } });
 }
 
 /* ── the sign-in host seam ───────────────────────────────────────────────── */
@@ -2707,7 +2717,7 @@ function tmuxLaunchCommand(launch) {
        **COLD SERVER (not measured, and PLAUSIBLY the first-run path -- nobody
        here has counted how often a Kosmos machine has no tmux server when this
        launch runs, so that frequency is unmeasured too):** this
-       launch uses the DEFAULT socket with no `-L`, so when no server is running
+       launch runs on the sign-in's own server (TMUX_TMPDIR, kosmos#9604), so when it is not running
        `new-session` STARTS one, and a fresh server inherits its launching
        client's environment -- meaning the leaked value is THIS process's own and
        IS inspectable.
@@ -2715,7 +2725,7 @@ function tmuxLaunchCommand(launch) {
        uninspectable full stop. **The evidence was scoped to a warm server and
        the sentence was not.** ⚠️ That witness runs on a PRIVATE socket with
        `-f /dev/null`, deliberately, so no config can mask the mechanism; this
-       launch uses the SHARED socket, so applying it here is an inference from
+       launch reads the person's tmux config, so applying it here is an inference from
        the mechanism, not a second measurement. It does not change the fix:
        `env -u` strips the variable inside the pane whatever leaked it.
 
