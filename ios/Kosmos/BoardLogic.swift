@@ -1048,6 +1048,49 @@ enum Board {
         return r
     }
 
+    // MARK: kosmos#9634: the blank chat's diagnostic, sent to the person's own computer with one tap
+
+    // Josh 12-01 13:43: "Share what happened" opened a share sheet, so the report reached an agent only if he pasted it.
+    // Now one tap sends it on the road the shift report uses (server.js /api/phone/chat-diag, engine/chatdiags.js), and
+    // the check mark is shown only on the computer's answer that it kept it.
+    enum ChatDiagSend: Equatable {
+        case ready     // not sent yet
+        case sending
+        case sent      // the computer answered that it kept it
+        case failed    // not kept: the report stays, and the share sheet is offered
+    }
+    static let chatDiagSendWord = "Send what happened"
+    static let chatDiagSendingWord = "Sending"
+    static let chatDiagSentWord = "Sent"
+    static let chatDiagFailedWord = "Could not send. Try again, or share it."
+    static let chatDiagShareWord = "Share instead"
+
+    // The report as the computer keeps it: an id for this occurrence (a retry is kept once), which list drew the chat
+    // (Angel's ask: from build 79 there are two lists), whether it was rebuilt, versions and model, and the text exactly
+    // as the chat built it.
+    static func chatDiagBody(id: String, report: String, rebuilt: Bool, uikit: Bool, app: String, ios: String, model: String) -> [String: Any] {
+        ["id": id, "report": report, "rebuilt": rebuilt, "list": uikit ? "uikit" : "lazy", "app": app, "ios": ios, "model": model]
+    }
+
+    // POST /api/phone/chat-diag with the report. nil when the body cannot be made.
+    static func chatDiagRequest(mac: URL, body: [String: Any]) -> URLRequest? {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/phone/chat-diag", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.httpBody = data
+        return r
+    }
+
+    // What the computer's answer means. Sent only on a 200 whose body says ok true: no answer, any other status, an
+    // older board without the route (404) or a body that does not say ok, is not sent, and never shows the check mark.
+    static func chatDiagResult(status: Int?, data: Data?) -> ChatDiagSend {
+        guard status == 200, let data,
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any], obj["ok"] as? Bool == true else { return .failed }
+        return .sent
+    }
+
     // The device model (for example "iPhone17,1"), from the system, not the person's name for the phone.
     static func deviceModel() -> String {
         var info = utsname(); uname(&info)
