@@ -84,3 +84,13 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
 - Homer's 12-01 measurement (Muse Code 1.4.25-R9361.1): the signer subject now ends with three OID fields; the check tests
   CN and O separately, so it passes; an arm pins his exact subject and version line.
 - Six mutants of round 2's fixes, each red. The test file: 13 tests, 0 failed.
+
+### Slice 1, review 3 (sonnet): 2 WARNING, 1 NIT; all taken
+- WARNING, fixed: `putBack` reported "could not be put back (it is at .old-<pid>)" when the copy WAS back and only its
+  marker failed to rewrite (the reviewer reproduced it), so the message named a file that did not exist. It now says
+  exactly where the old copy is: `back`, `unmarked` (back at muse.exe, marker not written: install again to use it) or
+  `aside` (still at .old-<pid>); both the failed-start path and the outer catch use one wording (`backWords`).
+- WARNING, fixed: removing the `asideDone` guard left every test green. The failed-move-aside arm and the marker-write
+  arm now assert the message: no put-back claim when nothing moved, no `.old` path when the copy is back.
+- NIT, fixed: an lstat that fails for any reason but ENOENT is taken as "a copy may be there".
+- Four mutants, each red (the asideDone guard; 'unmarked' read as 'aside'; the ENOENT test; the outer catch's check).

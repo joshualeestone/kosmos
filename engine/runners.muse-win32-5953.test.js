@@ -120,7 +120,7 @@ test('#5953 review 1: a reinstall that fails keeps the copy that was there, with
   // The new copy does not start.
   r = await runners.installMuseWin32(seams({ proved: null }).opts);
   assert.equal(r.ok, false);
-  assert.match(r.because, /did not start on this computer, so the copy that was there is kept/);
+  assert.match(r.because, /did not start on this computer, and the copy that was there is kept/);
   kept('a new copy that does not start');
   // CONTROL: a reinstall that works replaces it and leaves no .old copy.
   r = await runners.installMuseWin32(seams().opts);
@@ -178,7 +178,7 @@ test('#5953 review 2: the put-back is said as it went, runs for any throw after 
   r = await runners.installMuseWin32(seams({ proved: null, rename: async (from, to) => { if (/\.old-\d+$/.test(from)) throw new Error('EBUSY'); fs.renameSync(from, to); } }).opts);
   assert.equal(r.ok, false);
   assert.match(r.because, /the copy that was there could not be put back \(it is at .*muse\.exe\.old-\d+\)/, r.because);
-  assert.doesNotMatch(r.because, /is kept/);
+  assert.doesNotMatch(r.because, /is kept|is back/);
   const aside = fs.readdirSync(path.dirname(bin)).find((n) => /^muse\.exe\.old-\d+$/.test(n));
   assert.equal(fs.readFileSync(path.join(path.dirname(bin), aside), 'utf8'), 'the working copy', 'the working copy is gone');
   // The next install, with no verified copy in place, keeps that .old copy (it is the working copy).
@@ -197,9 +197,14 @@ test('#5953 review 2: a throw after the move aside (the marker write on a full d
   // The new marker's write fails: the prove seam makes the marker path a folder, so writeFileSync throws (EISDIR).
   let r = await runners.installMuseWin32(Object.assign(seams().opts, {
     prove: (b, done) => { fs.rmSync(markerPath, { force: true }); fs.mkdirSync(markerPath); done(null, 'Muse Code 1.4.25 (1.4.25-R9361.1)'); } }));
-  fs.rmSync(markerPath, { recursive: true, force: true });
   assert.equal(r.ok, false);
   assert.equal(fs.readFileSync(bin, 'utf8'), 'the working copy', 'a throw after the move aside lost the working copy');
+  // Review 3: the copy is back but its marker could not be rewritten (the marker path is still a folder): said as that,
+  // never as "could not be put back" naming an .old file that does not exist.
+  assert.match(r.because, /the copy that was there is back, but Kosmos could not mark it as checked/, r.because);
+  assert.doesNotMatch(r.because, /could not be put back|\.old-/);
+  assert.deepEqual(fs.readdirSync(path.dirname(bin)).filter((n) => /\.old-/.test(n)), []);
+  fs.rmSync(markerPath, { recursive: true, force: true });
   fs.writeFileSync(markerPath, marker);
   // The move aside itself fails: the copy and its marker stay exactly as they were.
   r = await runners.installMuseWin32(seams({ rename: async (from, to) => { if (/\.old-\d+$/.test(to)) throw new Error('EBUSY'); fs.renameSync(from, to); } }).opts);
@@ -207,6 +212,7 @@ test('#5953 review 2: a throw after the move aside (the marker write on a full d
   assert.equal(fs.readFileSync(bin, 'utf8'), 'the working copy');
   assert.equal(fs.readFileSync(markerPath, 'utf8'), marker, 'the marker was removed before the copy moved aside');
   assert.equal(runners.museWin32Verified(bin), true);
+  assert.doesNotMatch(r.because, /put back|\.old-|is back/, 'review 3: a move aside that never happened was reported as a put-back');
 });
 
 test('#5953 (Homer, 12-01): Muse Code 1.4.25\'s signer subject and version line, as measured, are accepted', async () => {
