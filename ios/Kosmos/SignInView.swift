@@ -25,8 +25,8 @@ final class SignInModel: ObservableObject {
     @Published var code = ""
     /// kosmos#8959: the mobile number typed for text-message setup.
     @Published var phone = ""
-    /// kosmos#9615 (b): the person ticked the terms box on the sign-up step (SignUpLogic.swift).
-    @Published var agreed = false
+    /// kosmos#9615 (b), kosmos#9620: the terms version this sign-up is agreeing to, and whether the box is ticked.
+    @Published var agreement = SignUp.Agreement()
     // kosmos#8246: every message written into the error line counts (refusals, an unreachable service, and the person's
     // own input checks), the same words twice included (a value watch would miss the second); the person cancelling the
     // passkey prompt themselves does not.
@@ -62,7 +62,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signupmoved|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -399,7 +399,7 @@ final class SignInModel: ObservableObject {
     func startSignUp() {
         guard !fixedEmail else { return }
         client?.cancelPasskey()
-        attempt += 1; busy = false; code = ""; error = nil; agreed = false; step = .signUp
+        attempt += 1; busy = false; code = ""; error = nil; agreement = SignUp.Agreement(); step = .signUp
     }
 
     /// Back to signing in, keeping the address typed.
@@ -413,7 +413,7 @@ final class SignInModel: ObservableObject {
         let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy else { return }
         guard SignIn.looksLikeEmail(typed) else { error = "That does not look like an email address."; return }
-        guard agreed else { error = SignUp.mustAgree; return }
+        guard agreement.agreed else { error = SignUp.mustAgree; return }
         guard let client else { return }
         attempt += 1; let mine = attempt
         busy = true; error = nil
@@ -421,8 +421,9 @@ final class SignInModel: ObservableObject {
             var handedOver = false
             defer { if mine == attempt && !handedOver { busy = false } }
             do {
-                let started = try await client.signUpStart(email: typed)
+                let (started, named) = try await client.signUpStart(email: typed)
                 guard mine == attempt else { return }
+                agreement.started(named: named)
                 companyURL = started.company
                 if started.codeComing { email = typed; code = ""; step = .signUpCode(email: typed); return }
                 // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
@@ -437,17 +438,21 @@ final class SignInModel: ObservableObject {
     func signUpVerify() {
         guard !busy, case .signUpCode(let email) = step else { return }
         guard let typed = SignIn.code(code) else { error = "The code is six digits."; return }
+        // kosmos#9620: the box was unticked because the terms moved mid-way; asked again before the code is sent.
+        guard agreement.agreed else { error = SignUp.mustAgree; return }
         guard let client else { return }
         attempt += 1; let mine = attempt
         busy = true; error = nil
+        let terms = agreement.version
         Task {
             defer { if mine == attempt { busy = false } }
             do {
-                let verified = try await client.signUpVerify(email: email, code: typed)
+                let verified = try await client.signUpVerify(email: email, code: typed, terms: terms)
                 guard mine == attempt else { return }
                 if case .answer(let answer) = verified, case .refused(_, true) = answer { client.forgetDeviceKey() }
                 let (next, session, message) = SignUp.next(after: verified, email: email)
                 land(next, session: session, error: message)
+                if case .termsChanged(let current) = verified { error = agreement.refused(named: current) }
             } catch { if mine == attempt { fail(error) } }
         }
     }
@@ -588,7 +593,8 @@ final class SignInModel: ObservableObject {
         case "companyerror": step = .email; error = SignIn.companyWords["not_provisioned"]
         // kosmos#9615 (b): making an account here.
         case "signup": step = .signUp
-        case "signupagreed": step = .signUp; agreed = true
+        case "signupagreed": step = .signUp; agreement.agreed = true
+        case "signupmoved": step = .signUpCode(email: email); error = SignUp.termsMoved
         case "signupcode": step = .signUpCode(email: email)
         case "signuperror": step = .signUp; error = SignUp.mustAgree
         default: step = .email
@@ -830,6 +836,8 @@ struct SignInView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             codeField(submit: model.signUpVerify)
+            // kosmos#9620: the terms moved while signing up: the box again, unticked, with the pages to read.
+            if !model.agreement.agreed { termsRow }
             errorLine
             primary(SignUp.continueWord, action: model.signUpVerify)
             VStack(spacing: 0) {
@@ -842,14 +850,14 @@ struct SignInView: View {
     /// kosmos#9615 (b): the terms box, a 44pt target, and the sentence with its two pages as links.
     private var termsRow: some View {
         HStack(alignment: .top, spacing: 10) {
-            Button { model.agreed.toggle(); model.error = nil } label: {
-                Image(systemName: model.agreed ? "checkmark.square.fill" : "square")
-                    .font(.title3).foregroundColor(model.agreed ? Palette.link : Palette.secondary)
+            Button { model.agreement.agreed.toggle(); model.error = nil } label: {
+                Image(systemName: model.agreement.agreed ? "checkmark.square.fill" : "square")
+                    .font(.title3).foregroundColor(model.agreement.agreed ? Palette.link : Palette.secondary)
                     .frame(width: 44, height: 44, alignment: .topLeading)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(SignUp.agree)
-            .accessibilityAddTraits(model.agreed ? [.isSelected] : [])
+            .accessibilityAddTraits(model.agreement.agreed ? [.isSelected] : [])
             // Literal links: Markdown is parsed only in a literal (an interpolated URL is not); signup logic tests pin both
             // against SignUp.termsURL and SignUp.privacyURL.
             Text("I agree to the [Terms of Service](https://installkosmos.com/terms) and [Privacy Policy](https://installkosmos.com/privacy).")
