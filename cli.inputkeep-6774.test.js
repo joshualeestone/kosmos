@@ -79,6 +79,9 @@ const envFor = (port) => ({ ...withoutAgentIdentity(process.env), AGENT_WORKFORC
 
 
 const INPUT = '{"delivery":{"state":"could_not","held":true,"heldBy":"limit","heldFor":"input","heldUntil":null,"id":"m80","at":"x","because":"held: casey\'s input box holds text not yet sent"}}';
+// kosmos#9656: a board that sends the clock times; and one whose 10-minute line is already past (no stillClock).
+const INPUT_CLOCKS = INPUT.replace('"heldUntil":null', '"heldUntil":null,"foundClock":"17:46","dropClock":"19:46","stillClock":"17:56"');
+const INPUT_CLOCKS_LATE = INPUT.replace('"heldUntil":null', '"heldUntil":null,"foundClock":"17:46","dropClock":"19:46"');
 const BEHIND_INPUT = '{"delivery":{"state":"could_not","held":true,"heldBy":"limit","heldUntil":null,"id":"m81","at":"x","because":"held: casey still has messages","behind":true,"behindFor":"input"}}';
 const BEHIND_LIMIT = '{"delivery":{"state":"could_not","held":true,"heldBy":"limit","heldUntil":null,"id":"m82","at":"x","because":"held: casey still has messages","behind":true}}';
 
@@ -89,6 +92,17 @@ for (const [label, run] of [['bash', runCli], ['Windows', runWinCli]]) {
     assert.match(out.stdout, /Held for casey: its input box holds text not yet sent\. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send\./);
     assert.doesNotMatch(out.stdout + out.stderr, /out of usage|Not delivered/);
   }, INPUT));
+  test(`kosmos#9656: ${label} kosmos msg gives the clock times the board sends`, { skip: label === 'bash' && SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
+    const out = await run(['msg', 'casey', 'go ahead'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /Held for casey: its input box holds text not yet sent \(found full at 17:46\)\. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you \(not before 19:46\)\. If it is still held at 17:56, you are told again; do not re-send\./);
+  }, INPUT_CLOCKS));
+  test(`kosmos#9656: ${label} kosmos msg leaves out a second-line time the board did not send`, { skip: label === 'bash' && SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
+    const out = await run(['msg', 'casey', 'go ahead'], envFor(port));
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, /drops it and tells you \(not before 19:46\); do not re-send\./);
+    assert.doesNotMatch(out.stdout, /told again/);
+  }, INPUT_CLOCKS_LATE));
   test(`#6774: ${label} kosmos msg words one behind messages kept for the box as that`, { skip: label === 'bash' && SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
     const out = await run(['msg', 'casey', 'and another'], envFor(port));
     assert.equal(out.code, 0, out.stdout + out.stderr);

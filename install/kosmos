@@ -3225,7 +3225,14 @@ cmd_msg() {
         *'"behindFor":"input"'*|*'"behindFor": "input"'*)
           say "Held for $to: it still has messages kept while its input box held text not yet sent, and Kosmos types this one after them, or, after 2 hours with the box still full, drops it and tells you. Do not re-send." ;;   # kosmos#7936
         *'"behind":true'*|*'"behind": true'*) say "Held for $to: it still has messages kept from while it was out of usage, and Kosmos types this one after them. Do not re-send." ;;
-        *'"heldFor":"input"'*|*'"heldFor": "input"'*) say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send." ;;   # #6774, #7936
+        *'"heldFor":"input"'*|*'"heldFor": "input"'*)   # #6774, #7936
+          # kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
+          _hf=$(printf '%s' "$body" | sed -n 's/.*"foundClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
+          _hd=$(printf '%s' "$body" | sed -n 's/.*"dropClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
+          _hs=$(printf '%s' "$body" | sed -n 's/.*"stillClock":"\([0-9][0-9]:[0-9][0-9]\)".*/\1/p') || true
+          if [ -n "$_hf" ] && [ -n "$_hd" ]; then
+            say "Held for $to: its input box holds text not yet sent (found full at $_hf). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before $_hd)${_hs:+. If it is still held at $_hs, you are told again}; do not re-send."
+          else say "Held for $to: its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send."; fi ;;
         *'"heldFor":"signin"'*|*'"heldFor": "signin"'*) say "Held for $to: it is signed out. Kosmos types it once it is signed in again; do not re-send." ;;   # #5948
         *)
           held_until=$(printf '%s' "$body" | sed -n 's/.*"heldUntil":"\([^"]*\)".*/\1/p')

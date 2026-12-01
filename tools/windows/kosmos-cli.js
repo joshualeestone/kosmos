@@ -763,7 +763,12 @@ async function verbMsg(ctx, args) {
     return 0;
   }
   if (d.held === true && d.heldBy === 'limit' && d.heldFor === 'input') {   // #6774
-    ctx.out('Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
+    // kosmos#9656: the clock times the board sends (an older board sends none: the words read as before).
+    const hhmm = (v) => (typeof v === 'string' && /^\d\d:\d\d$/.test(v) ? v : '');
+    const found = hhmm(d.foundClock), drop = hhmm(d.dropClock), still = hhmm(d.stillClock);
+    ctx.out(found && drop
+      ? 'Held for ' + to + ': its input box holds text not yet sent (found full at ' + found + '). Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you (not before ' + drop + ')' + (still ? '. If it is still held at ' + still + ', you are told again' : '') + '; do not re-send.'
+      : 'Held for ' + to + ': its input box holds text not yet sent. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you; do not re-send.');
     sayMsgId(ctx, d);
     return 0;
   }

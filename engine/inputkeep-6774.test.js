@@ -85,11 +85,20 @@ test('#6774: two messages refused by a stuck box are kept, then typed in order, 
     assert.equal(a.held, true, JSON.stringify(a));
     assert.equal(a.heldFor, 'input');
     assert.equal(a.state, chat.DELIVERY.COULD_NOT, 'held must not read as delivered');
-    assert.match(a.because, /input box holds text not yet sent; Kosmos types it once the box is clear/);
+    assert.match(a.because, /input box holds text not yet sent \(found full at \d\d:\d\d\); Kosmos types it once the box is clear/);
+    // kosmos#9656: the clock times, from the message's own time, in the stored zone (else the machine's).
+    const zone = (store.readSettings() || {}).timezone || null;
+    const at = Date.parse(a.at);
+    const clock = (ms) => messages.roomClock(new Date(ms).toISOString(), zone);
+    assert.equal(a.foundClock, clock(at));
+    assert.equal(a.dropClock, clock(at + limitqueue.INPUT_DROP_AFTER_MS));
+    assert.equal(a.stillClock, clock(at + limitqueue.STILL_HELD_TELL_MS));
+    assert.ok(a.because.includes('(not before ' + a.dropClock + '). If it is still held at ' + a.stillClock + ', you are told again'), a.because);
     const b = await send(board, 'second, and then the release');
     assert.equal(b.held, true, JSON.stringify(b));
     assert.equal(b.behind, true);
     assert.equal(b.behindFor, 'input', 'the CLIs word it from this field');
+    assert.equal(b.foundClock, undefined, 'one kept behind others is not given clocks it cannot keep');
     assert.match(b.because, /still has messages kept while its input box held text not yet sent/);
     assert.deepEqual(tmux.pastedTo('casey'), [], 'a held message was typed behind the stuck text');
     assert.deepEqual(limitqueue.list('casey').map((e) => e.id), [a.id, b.id]);
