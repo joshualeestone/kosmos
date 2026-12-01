@@ -218,6 +218,10 @@ struct ChatView: View {
     @State private var scrollBox = ScrollBox()
     @State private var diagContentWidth: CGFloat = 0
     @State private var diagReport: String?
+    // kosmos#9634: "Send what happened": the report it was sent for with this occurrence's id (a retry sends the same id,
+    // kept once), and where that send is. A report other than the one recorded here has not been sent: it reads ready.
+    @State private var diagSendKey: (report: String, id: String)?
+    @State private var diagSendState: Board.ChatDiagSend = .ready
     // kosmos#7688 (2), review 1: the list was rebuilt, so the line says that rather than "did not draw properly". Words that
     // stay true whatever happens after (rows can "appear" while the list stays black, and can leave again).
     @State private var diagRebuilt = false
@@ -1843,27 +1847,91 @@ struct ChatView: View {
     }
 
     private var diagWords: String { diagRebuilt ? "This conversation went blank and was rebuilt." : "This conversation did not draw properly." }
-    private func announceDiag() { UIAccessibility.post(notification: .announcement, argument: diagWords + " A Share button above the messages sends the details, if you choose.") }
+    private func announceDiag() { UIAccessibility.post(notification: .announcement, argument: diagWords + " A Send button above the messages sends the details to your computer, if you choose.") }
 
-    // The line that offers it: what happened in plain words, and Share. Stacked at the largest text sizes (review 1).
+    // The line that offers it: what happened in plain words, and Send. Stacked at the largest text sizes (review 1).
+    // kosmos#9634 (Josh 12-01): one tap sends the report to the person's own computer; Sending, then a check mark and Sent
+    // only on the computer's answer that it kept it. Not kept: it says so, the report stays, and the share sheet is offered.
     private func diagLine(_ report: String) -> some View {
         let close = Button { diagReport = nil } label: {
             Image(systemName: "xmark").font(.footnote).frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss")
-        let share = ShareLink(item: report, subject: Text("Kosmos chat diagnostic")) { Text("Share what happened").font(.footnote.weight(.semibold)) }
-        let words = Text(diagWords).font(.footnote).foregroundColor(Palette.primary)
+        let state = diagSendKey?.report == report ? diagSendState : .ready
+        let words = Text(state == .failed ? diagWords + " " + Board.chatDiagFailedWord : diagWords).font(.footnote).foregroundColor(Palette.primary)
+        let action = diagAction(report, state: state)
         return Group {
             if typeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; share }
+                VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; action }
             } else {
-                HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); share; close }
+                HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); action; close }
             }
         }
         .padding(.leading, 12).padding(.vertical, 2)
         .background(Palette.banner)
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    // kosmos#9634: the banner's control for each state of the send.
+    @ViewBuilder private func diagAction(_ report: String, state: Board.ChatDiagSend) -> some View {
+        switch state {
+        case .ready:
+            Button { sendDiag(report) } label: { Text(Board.chatDiagSendWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("chat-diag-send")
+        case .sending:
+            HStack(spacing: 6) { SweepDots(scales: false); Text(Board.chatDiagSendingWord).font(.footnote).foregroundColor(Palette.secondary) }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("chat-diag-sending")
+        case .sent:
+            Label(Board.chatDiagSentWord, systemImage: "checkmark").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
+                .accessibilityIdentifier("chat-diag-sent")
+        case .failed:
+            HStack(spacing: 10) {
+                Button { sendDiag(report) } label: { Text("Try again").font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("chat-diag-retry")
+                ShareLink(item: report, subject: Text("Kosmos chat diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("chat-diag-share")
+            }
+        }
+    }
+
+    // kosmos#9634: one try per tap, on the road the shift report uses (only to the computer this chat is open on, with a
+    // little background time asked of iOS). The id stays with the report, so "Try again" after an answer that never
+    // arrived is kept once. The state moves to sent only on the computer's answer (Board.chatDiagResult).
+    private func sendDiag(_ report: String) {
+        if diagSendKey?.report != report { diagSendKey = (report, UUID().uuidString); diagSendState = .ready }
+        guard let key = diagSendKey, diagSendState != .sending, diagSendState != .sent else { return }
+        diagSendState = .sending
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: diagRebuilt, uikit: uikitList, app: app,
+                                      ios: UIDevice.current.systemVersion, model: Board.deviceModel())
+        let client = self.client
+        Self.trace("diag: sending the report")
+        Task { @MainActor in
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "chat-diag") {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+            var answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }
+            #if DEBUG
+            // The sample board has no computer, so KOSMOS_SAMPLE_DIAG_ANSWER=kept or refused answers as a board would,
+            // after a moment (ChatDiagSendUITests). A Debug build only; anything else leaves the real answer.
+            if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_ANSWER"], sample == "kept" || sample == "refused" {
+                try? await Task.sleep(nanoseconds: 800_000_000)
+                let kept = sample == "kept"
+                let url = URL(string: "https://sample.invalid/api/phone/chat-diag")!
+                answer = HTTPURLResponse(url: url, statusCode: kept ? 200 : 500, httpVersion: nil, headerFields: nil)
+                    .map { (Data((kept ? #"{"ok":true}"# : #"{"error":"we could not keep that report"}"#).utf8), $0) }
+            }
+            #endif
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            guard diagSendKey?.id == key.id else { return }   // a newer report since: this answer is not its
+            let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)
+            diagSendState = result
+            Self.trace(result == .sent ? "diag: report sent" : "diag: report not sent")
+            UIAccessibility.post(notification: .announcement, argument: result == .sent ? Board.chatDiagSentWord : Board.chatDiagFailedWord)
+        }
     }
 
     // kosmos#7420 (Josh 10-27, the list went black on his phone and never on the simulator): the last few dozen scroll
