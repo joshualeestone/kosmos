@@ -2,8 +2,9 @@
 
 Finished means: on the iPhone's email step and code step, every address sees the same "New to Kosmos+? Make your
 account" line, which opens the Kosmos+ page in the app's own web view (useWeb, as "Sign in with your company's
-account" does), with "It opens the Kosmos+ page here in the app. Choose Create one there." under it; the code step also
-says "No code? Codes go only to addresses with a Kosmos+ account." Nothing Kosmos+ answers changes, so nothing reveals
+account" does), with "It opens the Kosmos+ sign-in page here in the app. Choose Create one there." under it; the code step also
+says "No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+
+account." Nothing Kosmos+ answers changes, so nothing reveals
 whether an email has an account. Not on "Sign in again" (its email is fixed and already has an account).
 
 - SignInLogic.swift: the three sentences.
@@ -33,3 +34,11 @@ says plainly a code goes only to an address with an account. Rewording it is sli
   a code that does not come. The sentence above stays (design's copy; slice b).
 - The UI test now also asserts the note on both steps and that a web view shows after the tap.
 - CentredWaitsUITests (not in CI) is run by hand on iOS 27 beside it, since the email step grew by a line.
+
+## Review iteration 3
+- An account holder whose code is slow, in spam or mistyped read "Codes go only to addresses with an account" as the
+  reason and was sent to sign-up, where no code comes either. The line now leads with the typo and spam check, as the
+  web page's own line does, and the new-account route after it.
+- The note names the page as the app's other note does ("the Kosmos+ sign-in page"). The doc comment now says the
+  hand-back after a page sign-up is read, not measured. newHere's comment states its dependency on fixedEmail.
+- UI on iOS 27 at 036a4343bc: TextSetupUITests 3/3 and CentredWaitsUITests 2/2 (by hand; not in CI), load 142.
