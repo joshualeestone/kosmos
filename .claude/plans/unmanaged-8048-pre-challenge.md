@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: unmanaged-8048
-diff_hash: 8ec1a28ae91864ae448fdcf124dbe51a2771cbb9abb211247f171118f1f1dff5
-validation: targeted (Splinter's #9486 call): yarn test:pre-pr on accb07c97f found one real red (a fixture name on the #3071 real-name guard), fixed in 0f1dda26a9, then PASSED on the stacked slice B tree 9fba6d7544 (5052 tests, 592 files, both gates); on e59aea8706 (main merged again, server.js overlapped) 395/396 across the changed files, the usage-poll and status suites and the static guards, the 1 a Windows-only arm; the full suite runs on the PR's CI
+diff_hash: e4fd622842b6958972c8d1c4320792593a1f5efce0e2235a1249520b50f128b8
+validation: targeted (Splinter's #9486 call): yarn test:pre-pr on accb07c97f found one real red (a fixture name on the #3071 real-name guard), fixed in 0f1dda26a9, then PASSED on the stacked slice B tree 9fba6d7544 (5052 tests, 592 files, both gates); on e59aea8706 (main merged again, server.js overlapped) 395/396 across the changed files, the usage-poll and status suites and the static guards, the 1 a Windows-only arm; the full suite runs on the PR's CI. 2026-12-01: CI node on the merge with main went red on server.sweeproster-7693.test.js (main gained an eighth shared-roster reader, #8720, while this branch adds a ninth); squashed onto main, the pin raised to 9 and naming the new reader (a control swapping it out turns it red), then yarn test:pre-pr PASSED at af858276fe (1329 tests, 140 files and the gates)
 subdir_audit: not run (no CLAUDE.md in the diff)
-timestamp: 2026-12-01T02:22:55Z
+timestamp: 2026-12-01T11:00:12Z
 iterations: 4
 converged: true
 ---
