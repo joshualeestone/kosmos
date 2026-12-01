@@ -33,3 +33,14 @@ A line with no real terminator whose last `;` sits in a string followed by `//` 
   - comment not cut: 1
 - Noted: main's KNOWN is already empty. The two FOLDER_MEMO entries exist only on #9564's branch, so they come out after it merges.
 - Banner: the arm count is no longer printed.
+
+## Review round 2
+- Fixed: a declaration ends only where the brackets its initializer opened have closed (`bracketDelta`, which skips quoted strings and a `//` comment). So the inner `; // note` of an eager IIFE no longer ends it. That also catches the plain IIFE, which main missed.
+- Fixed: a `/*` comment counts as trailing only when nothing but whitespace follows its close.
+- Comment wording now names template literals in the residual.
+- Measured over all 1568 .js files under engine/ plus server.js, main's checker against this branch's:
+  - no finding appears only on this branch;
+  - 16 appear only on main, all trailing-comment false positives in test files (NO_POSIX_MODES and similar);
+  - `node tools/check-frozen-roots.js engine` stays rc 0.
+- Three more arms and three more mutants, each red: no depth gate, strings not skipped, loose block comment.
+- Residual, now stated: a string or template literal that spans lines, a block comment, or a regex literal holding an unbalanced bracket miscounts the depth.

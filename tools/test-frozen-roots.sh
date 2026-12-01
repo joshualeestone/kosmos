@@ -179,6 +179,26 @@ function r() { return os.homedir(); }"
 if [ "$(run block_comment_after)" = "0" ]; then ok "a block comment opened after the ; is not read as initializer (#9592 review 1)"
 else bad "a multi-line block comment after the ; let the reader run on into the next function (#9592 review 1)"; fi
 
+# Review 2: an inner `;` of a function body inside the initializer is not the declaration's end.
+fixture iife_inner_comment "const os = require('os');
+const ROOT = (function () {
+  const base = process.env.X;  // seam
+  return base || os.homedir();
+})();"
+if [ "$(run iife_inner_comment)" = "1" ]; then ok "an eager IIFE whose inner line ends in ; // note is still flagged (#9592 review 2)"
+else bad "an inner ; with a comment ended the declaration inside its function body and hid the root (#9592 review 2)"; fi
+# Review 2: code after a block comment that closes on the line is not a trailing comment.
+fixture code_after_block "const os = require('os');
+const A = 'x'; /* c */ + os.homedir()"
+if [ "$(run code_after_block)" = "1" ]; then ok "code after a closed block comment is still read (#9592 review 2)"
+else bad "a closed block comment followed by code was read as the statement's end (#9592 review 2)"; fi
+# Review 2: a bracket inside a string (an ANSI escape) does not hold the declaration open into the next lines.
+fixture ansi_string "const os = require('os');
+const RULE = '\x1b[38;5;244m' + 'x';
+function r() { return os.homedir(); }"
+if [ "$(run ansi_string)" = "0" ]; then ok "a [ inside a string does not hold the declaration open (#9592 review 2)"
+else bad "an ANSI escape's [ kept the declaration open into the next function (#9592 review 2)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks

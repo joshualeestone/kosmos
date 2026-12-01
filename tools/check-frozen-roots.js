@@ -67,11 +67,33 @@ const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*funct
 /* kosmos#9592: the index of the `;` that ends a statement on this line, or -1: the RIGHTMOST `;` whose rest of
    the line is only whitespace, a `//` comment, or a `/*` comment (closed on this line or not). Rightmost, so a
    `;` or `//` inside a string earlier on the line (`'x; //' + os.homedir();`) never ends the statement before
-   the code after it. Residual: a line with no real terminator whose last `;` sits in a string followed by
+   the code after it. A `/*` comment counts only when nothing but whitespace follows its close.
+   Residual: a line with no real terminator whose last `;` sits in a string or template literal followed by
    `//` text, such as `'a; // b' + f()` continued on the next line, reads as an end. */
+/* Brackets opened minus closed on a line, skipping quoted strings (', ", `, with backslash escapes) and a `//`
+   comment, so an ANSI escape such as '\x1b[38;5;244m' does not hold the declaration open. Per line: a string or
+   template literal that spans lines, a block comment, or a regex literal holding an unbalanced bracket still
+   miscounts, the same residual as the brace counter below. */
+function bracketDelta(line) {
+  let d = 0;
+  let quote = null;
+  for (let k = 0; k < line.length; k += 1) {
+    const ch = line[k];
+    if (quote) {
+      if (ch === '\\') k += 1;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '\'' || ch === '"' || ch === '`') quote = ch;
+    else if (ch === '/' && line[k + 1] === '/') break;
+    else if (ch === '(' || ch === '[' || ch === '{') d += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') d -= 1;
+  }
+  return d;
+}
 function statementEnd(line) {
   for (let k = line.lastIndexOf(';'); k >= 0; k = line.lastIndexOf(';', k - 1)) {
-    if (/^;\s*(?:\/\/.*|\/\*.*)?$/.test(line.slice(k))) return k;
+    if (/^;\s*(?:\/\/.*|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?)?$/.test(line.slice(k))) return k;
     if (k === 0) break;
   }
   return -1;
@@ -97,12 +119,16 @@ function declarations(src) {
        comment. Keyed on `;` at the very end of the line, the reader ran past
        `const FOLDER_MEMO = { ... };   // note` into the next function and
        flagged a plain literal. The comment is cut off the initializer too. */
+    /* Review 2: and only where the brackets the initializer opened have closed, so an inner `;` of a function
+       body (`(function () { const b = x;  // note`) is not the declaration's end. */
     let piece = init;   // the text appended last: the first line's initializer, then each whole next line
-    let end = statementEnd(piece);
+    let depth = bracketDelta(piece);
+    let end = depth <= 0 ? statementEnd(piece) : -1;
     while (end < 0 && j - i < 12 && j + 1 < lines.length) {
       j += 1;
       piece = lines[j];
-      end = statementEnd(piece);
+      depth += bracketDelta(piece);
+      end = depth <= 0 ? statementEnd(piece) : -1;
       init += '\n' + piece;
     }
     if (end >= 0) init = init.slice(0, init.length - (piece.length - end - 1));   // keep the `;`, drop what trails it
