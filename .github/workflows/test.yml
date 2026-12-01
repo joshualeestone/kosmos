@@ -90,9 +90,9 @@ jobs:
   # or plan commit) since the newest green run on this head BRANCH whose suite actually ran reuses
   # that run's verdict instead of taking three macOS runners. The decision and its reasons are in
   # tools/ci-plans-only-reuse.sh; it prints nothing on any doubt, and nothing means the suite runs.
-  # On a push to main, kosmos#9526: the same, only when the merged tree is exactly the one its own PR's green run tested
-  # (tools/ci-tree-reuse.sh; repo variable KOSMOS_CI_MAIN_REUSE=off makes every main push run). Measured on #5488: about 4% of runs, at a time the
-  # macOS queue was 19 deep. Cost: the suite now waits for this ubuntu job (a blobless checkout;
+  # Measured on #5488: about 4% of runs, at a time the macOS queue was 19 deep.
+  # A push to main reuses nothing since kosmos#9636 (main's run is the plain arm of the node files; a pull request's is
+  # the cut-home arm). Before it, kosmos#9526's tools/ci-tree-reuse.sh let main reuse its PR's verdict on an equal tree. Cost: the suite now waits for this ubuntu job (a blobless checkout;
   # NOT treeless, the diff needs trees); a failed or timed-out scope job still runs the suite.
   scope:
     runs-on: ubuntu-latest
@@ -126,7 +126,6 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
           PUSH_SHA: ${{ github.sha }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-          MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
           # least another user (one Mac cannot carry a shard at peak, numbers on #4601; two runners under one user
@@ -149,9 +148,15 @@ jobs:
           fi
           # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main). First attempt only: a
           # rerun is somebody asking for a run, and a red main run must never turn green by reuse.
-          if [ "$EVENT_NAME" = push ] && [ "$RUN_ATTEMPT" = 1 ] && [ "$MAIN_REUSE" != off ] && [ -f tools/ci-tree-reuse.sh ]; then
-            reuse="$(bash tools/ci-tree-reuse.sh "$PUSH_SHA")" || reuse=""
+          # kosmos#9636: NOT while a pull request's node shards run in a cut's home. Main's own run is then the only
+          # plain run of the node files before a cut (Splinter 12-01: "both arms on every merge"), and a reuse would skip
+          # it. A pull request's green verdict is the other arm's, so it is not this run's to reuse. tools/ci-tree-reuse.sh
+          # stays (and its test): it was called here as `bash tools/ci-tree-reuse.sh "$PUSH_SHA"` on a first attempt with
+          # KOSMOS_CI_MAIN_REUSE not off; it is right again only if the reused run ran both arms.
+          if [ "$EVENT_NAME" = push ]; then
+            echo "scope: no reuse of a pull request's verdict on main (kosmos#9636): its node shards ran in a cut's home, and this run is the plain arm" >&2
           fi
+
           case "$reuse" in ''|*[!0-9]*) reuse="" ;; esac
           echo "reuse=$reuse" >> "$GITHUB_OUTPUT"
           # #5488 part b: where the macOS suite runs. The self-hosted Mac (label kosmos-ci) ONLY when the repo
@@ -376,7 +381,7 @@ jobs:
       # KOSMOS_SHELL_PLATFORM for its platform's share, #6791).
       # #6977: a shell job runs its tests in a cut's shape (tools/lib/cut-shape.sh), so a test that fails only inside
       # a cut fails on its pull request, not at a cut's step 3. CI only: on a shared Mac the stand-in cut would read as a
-      # real one to every other agent.
+      # real one to every other agent. kosmos#9636: a node job on a pull request runs in a cut's home (no stand-in, so any runner).
       - name: this job's part of the suite (run-tests.sh, gated on the exit code)
         env:
           KOSMOS_TEST_PART: ${{ matrix.part }}
@@ -384,7 +389,15 @@ jobs:
           KOSMOS_NODE_SHARD: ${{ matrix.node_shard }}
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
-        run: bash tools/run-tests.sh
+          # kosmos#9636: on a PULL REQUEST every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty
+          # folder, as a cut's step 3 does); main's own run stays plain. So both arms run on every merge at no extra
+          # minutes (Splinter 12-01). The 0.8.41 cut was lost to three node tests red only with it set.
+          KOSMOS_TEST_CUT_HOME: ${{ matrix.part == 'node' && github.event_name == 'pull_request' && '1' || '0' }}
+        run: |
+          # kosmos#9636: the first line says which arm this job is, so a red names the arm it came from.
+          if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then echo "arm: CUT HOME (AGENT_WORKFORCE_HOME set, as a cut's step 3; #9636)"
+          else echo "arm: plain (AGENT_WORKFORCE_HOME as the runner has it; #9636)"; fi
+          bash tools/run-tests.sh
       # #4317: say how close this job came to its limit, and WARN past 70%, so a job that is growing
       # toward a cancel is seen on a green run, not discovered as a cancel that reads like a flake.
       - name: how close to the limit

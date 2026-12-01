@@ -1027,18 +1027,39 @@ if mkdir -p "$KOSMOS_RUN_TMPDIR" 2>/dev/null; then
   # stopped run), before the root goes (lib/test-leak-guard.sh leak_process_stop_root). It ignores SIGPIPE first: a
   # Ctrl-C to `run-tests.sh | tee` ends tee, and the trap's first line would otherwise end the trap (#8890 review 2);
   # and a second INT or TERM, which would cut the clean-up short (review 3; a KILL still ends it).
-  trap '_rt_turn_end $?; trap "" PIPE INT TERM; [ -n "${_rt_wd_pid:-}" ] && kill "$_rt_wd_pid" 2>/dev/null; _rt_wd_pid=""; rt_stop_own_node; type kosmos_shell_parallel_stop >/dev/null 2>&1 && kosmos_shell_parallel_stop; [ -n "${_rt_ps_dir:-}" ] && rm -rf "$_rt_ps_dir"; [ -n "${_rt_wd_flag:-}" ] && rm -f "$_rt_wd_flag" "$_rt_wd_flag.node" "$_rt_wd_flag.blind"; [ -n "${_tl_labels_before:-}" ] && [ -f "$_tl_labels_before" ] && type leak_launchd_check >/dev/null 2>&1 && leak_launchd_check "$_tl_labels_before" "$KOSMOS_RUN_TMPDIR" >&2; type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root "$KOSMOS_RUN_TMPDIR" >&2; rm -rf "$KOSMOS_RUN_TMPDIR"' EXIT
+  trap '_rt_turn_end $?; trap "" PIPE INT TERM; [ -n "${_rt_wd_pid:-}" ] && kill "$_rt_wd_pid" 2>/dev/null; _rt_wd_pid=""; rt_stop_own_node; type kosmos_shell_parallel_stop >/dev/null 2>&1 && kosmos_shell_parallel_stop; [ -n "${_rt_ps_dir:-}" ] && rm -rf "$_rt_ps_dir"; [ -n "${_rt_wd_flag:-}" ] && rm -f "$_rt_wd_flag" "$_rt_wd_flag.node" "$_rt_wd_flag.blind"; [ -n "${_tl_labels_before:-}" ] && [ -f "$_tl_labels_before" ] && type leak_launchd_check >/dev/null 2>&1 && leak_launchd_check "$_tl_labels_before" "$KOSMOS_RUN_TMPDIR" >&2; type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root "$KOSMOS_RUN_TMPDIR" >&2; rm -rf "$KOSMOS_RUN_TMPDIR"; [ -n "${_rt_cut_home:-}" ] && rm -rf "$_rt_cut_home"' EXIT
   export TMPDIR="$KOSMOS_RUN_TMPDIR"
   # kosmos#9278: node on Windows takes os.tmpdir() from TEMP and TMP, never TMPDIR. Measured on a Windows runner: a test
   # saw the computer's own temp folder, so the per-run root, its removal at exit and the temp leak check below held none
   # of its files. Git Bash hands both to node in Windows form.
   if [ "$_RT_WIN" = 1 ]; then export TEMP="$KOSMOS_RUN_TMPDIR" TMP="$KOSMOS_RUN_TMPDIR"; fi
   export KOSMOS_TEST_RUN="$KOSMOS_RUN_TMPDIR"   # #5418, see above
+  # kosmos#9636: KOSMOS_TEST_CUT_HOME=1 runs the suite with the AGENT_WORKFORCE_HOME a cut's step 3 gives it
+  # (tools/release.sh: one EMPTY folder for the whole run, beside the run's temp root and not in it, so the after-run
+  # leak checks do not see it, as in a cut). The 0.8.41 cut was lost to three tests red only with it set, and before
+  # this nothing outside a cut ran the node part that way (the shell part has KOSMOS_SHELL_CUT_ENV, #6977, CI only).
+  # Unlike that one it starts no stand-in cut, so it is safe on any computer and any runner. A home already exported
+  # (a cut's own) is kept. Removed when the run ends; the run's own removal of its root is unchanged.
+  # kosmos#9636 cut-home START (lifted and run by tools/test-run-tests-cuthome-9636.sh)
+  case "${KOSMOS_TEST_CUT_HOME:-0}" in
+    0) ;;
+    1) if [ -z "${AGENT_WORKFORCE_HOME:-}" ]; then
+         _rt_cut_home="$KOSMOS_RUN_TMPDIR-cuthome"
+         rm -rf "$_rt_cut_home" && mkdir -p "$_rt_cut_home" \
+           || { echo "run-tests: KOSMOS_TEST_CUT_HOME=1 could not make $_rt_cut_home" >&2; exit 2; }
+         export AGENT_WORKFORCE_HOME="$_rt_cut_home"
+       fi
+       echo "run-tests: in a cut's home (#9636): AGENT_WORKFORCE_HOME=$AGENT_WORKFORCE_HOME" >&2 ;;
+    *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
+  esac
+  # kosmos#9636 cut-home END
 else
   # Never fail a run over housekeeping: the suite is what matters.
   echo "run-tests: could not make a per-run temp dir; the suite will use TMPDIR directly and leave its scratch behind" >&2
   # #5418: the marker is the temp folder in use, so this run's processes keep the real-root rule.
   export KOSMOS_TEST_RUN="${TMPDIR:-/tmp}"
+  # kosmos#9636: the cut's home goes beside the run root; with none, a run asked for it would test without it.
+  if [ "${KOSMOS_TEST_CUT_HOME:-0}" != 0 ]; then echo "run-tests: KOSMOS_TEST_CUT_HOME needs the per-run temp dir, which could not be made" >&2; exit 2; fi
   # kosmos#9159: this trap ignores PIPE INT TERM first too (as the one above), so a second signal cannot cut its
   # clean-up short now that rt_stop_own_node can take about 3 s. Not proven by a test (no run root is hard to reach).
   # #6668: with no run root there is no exit trap above, so this one signals the file watchdog on a TERM (a Ctrl-C
