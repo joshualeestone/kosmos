@@ -146,7 +146,7 @@ test('the job carries what launchd does not set', () => {
   assert.match(block, /board\.stopped/, 'the PathState key must be the board.stopped marker');
   assert.match(block, /<false\/>/, 'kept up while the marker is absent');
   assert.match(block, /<key>ThrottleInterval<\/key>/, 'a crash loop must be throttled');
-  /* kosmos#9604: Interactive, so a heavy build an agent runs (its job is Standard) no longer
-     stalls the board the person's screen and phone wait on. */
+  /* kosmos#9604: Interactive. This reads the installer text, so a key inside an XML comment would pass here;
+     tools/test-install.sh reads the written plist with plutil, which is the real guard. */
   assert.match(block, /<key>ProcessType<\/key><string>Interactive<\/string>/, 'the board must run as Interactive');
 });
