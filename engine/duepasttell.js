@@ -123,13 +123,14 @@ function markTold(item, who, outcome, now = Date.now()) {
 
 /**
  * One telling pass, taskwake.sweep's delivery loop gate for gate. `o`: { projects, roster, now, allowed, limit, sent,
- * book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items, recentTyped }. Never throws.
+ * book, idleSeen, idleSince, deliver, DELIVERY, log, mark, items, recentTyped, textOf (engine/repeatendtell.js's line) }. Never throws.
  */
 function sweep(o) {
   const results = [];
   try {
     const now = Number.isFinite(o.now) ? o.now : Date.now();
     const mark = typeof o.mark === 'function' ? o.mark : markTold;
+    const textOf = typeof o.textOf === 'function' ? o.textOf : tellText;   // kosmos#9514: engine/repeatendtell.js sends its own line through this loop
     const book = o.book instanceof Map ? o.book : new Map();
     const sent = Array.isArray(o.sent) ? o.sent : [];
     while (sent.length && now - sent[0] >= HOUR_MS) sent.shift();
@@ -176,7 +177,7 @@ function sweep(o) {
         seen.delete(picked);
         let state = null;
         let wait = false;
-        try { const r = o.deliver(picked, tellText(item), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
+        try { const r = o.deliver(picked, textOf(item), o.roster); state = r && r.state; wait = Boolean(r && (r.held === true || r.busy === true)); }
         catch { state = (o.DELIVERY && o.DELIVERY.UNCONFIRMED) || 'unconfirmed'; }
         if (wait) { results.push({ ...item, act: 'held', because: 'the holder cannot take a line just now', delivery: state }); continue; }
         const D = o.DELIVERY || {};

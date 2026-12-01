@@ -417,25 +417,20 @@ test('A WRITE OF board-boot.js TORN PART-WAY LEAVES THE OLD SHIM WHOLE', () => {
    reading engine-path at logon is exactly that reader. On macOS and Linux the
    rename succeeds under an open reader, so these arms are Windows facts. */
 const WINDOWS_ONLY = { skip: process.platform !== 'win32' && 'a held handle blocks a rename only on Windows' };
-/* Well inside renameWithRetry's budget of about a second, and long enough that the
-   first rename is sure to meet the handle. */
-const HELD_WITHIN_BUDGET_MS = 400;
-const HELD_UNTIL_KILLED = -1;
 /* The holder exits by itself after this even if the kill in `finally` never
    reaches it, so it cannot outlive the run by more than this. */
 const HOLDER_MAX_LIFETIME_MS = 30000;
 
-async function holdOpen(dir, file, holdMs) {
+async function holdOpen(dir, file) { // holds until killed: a timer raced the first rename on a slow machine (kosmos#9542)
   const script = path.join(dir, 'holder.js');
   fs.writeFileSync(script, [
     "const fs = require('node:fs');",
-    'const [file, holdMs] = process.argv.slice(2);',
-    "const fd = fs.openSync(file, 'r');",
+    'const [file] = process.argv.slice(2);',
+    "fs.openSync(file, 'r');",
     "process.stdout.write('open\\n');",
-    'if (Number(holdMs) >= 0) setTimeout(() => { fs.closeSync(fd); process.exit(0); }, Number(holdMs));',
     'setTimeout(() => process.exit(0), ' + HOLDER_MAX_LIFETIME_MS + ');',
   ].join('\n'), 'utf8');
-  const child = cp.spawn(process.execPath, [script, file, String(holdMs)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const child = cp.spawn(process.execPath, [script, file], { stdio: ['ignore', 'pipe', 'inherit'] });
   try {
     await new Promise((resolve, reject) => {
       child.stdout.once('data', resolve);
@@ -459,11 +454,14 @@ test('a target another process holds open, released within the retry budget: the
   const dir = tmp();
   const target = path.join(dir, 'engine-path');
   fs.writeFileSync(target, 'old', 'utf8');
-  const holder = await holdOpen(dir, target, HELD_WITHIN_BUDGET_MS);
+  const holder = await holdOpen(dir, target);
   try {
     let renames = 0;
-    withFs('renameSync', (real) => (from, to) => { renames += 1; return real(from, to); }, () =>
-      swap.writeFileAtomic(target, 'new'));
+    /* Let go once the first rename has met the handle (kosmos#9542). */
+    withFs('renameSync', (real) => (from, to) => {
+      renames += 1;
+      try { return real(from, to); } catch (e) { holder.kill(); throw e; }
+    }, () => swap.writeFileAtomic(target, 'new'));
     assert.ok(renames > 1, 'sanity: the held handle really refused the first rename (' + renames + ' renames)');
     assert.equal(fs.readFileSync(target, 'utf8'), 'new');
     assert.deepEqual(sideFilesOf(dir, 'engine-path'), [], 'no temp is left');
@@ -477,7 +475,7 @@ test('HELD PAST THE RETRY BUDGET, THE WRITE FAILS CLOSED: EPERM, THE OLD BYTES W
      reader then sees an empty file (measured: hundreds of empty reads per reader
      in 4 s). This write refuses instead, and the anchoring says so. */
   const { dir, src, first } = anchoredAt(OLD_ENGINE);
-  const holder = await holdOpen(dir, first.pointer, HELD_UNTIL_KILLED);
+  const holder = await holdOpen(dir, first.pointer);
   try {
     let renames = 0;
     assert.throws(() => withFs('renameSync', (real) => (from, to) => { renames += 1; return real(from, to); }, () =>
