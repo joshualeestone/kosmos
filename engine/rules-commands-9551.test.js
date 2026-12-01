@@ -17,7 +17,7 @@ const flat = (s) => s.replace(/\s+/g, ' ');
 test('the working rules name kosmos heavy, take and release before a long test or build, and keep whats-new', () => {
   const r = flat(rules());
   assert.match(r, /run `kosmos whats-new`/, 'CONTROL: the paragraph is the one read here');
-  assert.match(r, /\*\*Before a long test or build\*\*, `kosmos heavy` shows what is running here; run it once `kosmos heavy take "<what>"` says it is your turn, then `release` it\./);
+  assert.match(r, /\*\*Before a long test or build\*\*, see `kosmos heavy`; start once `kosmos heavy take "<what>"` says it is your turn, and end with `kosmos heavy release`\./);
   assert.match(r, /run `kosmos whats-new`\*\* \(newest notes; `--since <your old version>` for more\)/, 'what a bare whats-new prints, and --since, are still said');
   assert.match(r, /\*\*Never change the files Kosmos is installed from\*\*/, 'CONTROL: the rule the cut sentence restated still stands');
   assert.match(r, /A fix marked for a restart reaches you only after one; an unmarked note says nothing either way\./, 'both halves of the restart meaning are still said');
