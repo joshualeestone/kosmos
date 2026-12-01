@@ -687,9 +687,10 @@ async function main(io) {
   if (event === 'Stop' || event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(lostMarkFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
-  // kosmos#9601: a missed startup greeting belongs to its own session: one that ends, or a newer startup or /clear, drops
-  // it. Not a Stop: the mark waits through turns for the next prompt whose report the board took.
-  if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
+  // kosmos#9601: a missed startup greeting belongs to its own session: one that ends, or a newer startup, /clear or resume
+  // (a relaunch after a crash, whose own reminder is the resume path's, #9602), drops it. Not a Stop or a compaction:
+  // the mark waits through turns for the next prompt whose report the board took.
+  if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', 'resume', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
   if (!event) return 0;

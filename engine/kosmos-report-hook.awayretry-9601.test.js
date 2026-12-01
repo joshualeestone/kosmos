@@ -133,6 +133,16 @@ test('#9601: a session that ends, or a /clear, drops its miss; a turn end does n
   await c.run('SessionStart', ['THROW']);
   await c.run('Stop', []);
   assert.equal((await c.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, 'a Stop must not drop it');
+  // A relaunch after a crash (no SessionEnd) comes back as a resume: that session is not this one.
+  const r = agent();
+  await r.run('SessionStart', ['THROW']);
+  await r.run('SessionStart', [], { source: 'resume' });
+  assert.equal((await r.run('UserPromptSubmit', [JSONLINE])).aways.length, 0, 'resume');
+  // A compaction carries on the same session, so the miss stays.
+  const k = agent();
+  await k.run('SessionStart', ['THROW']);
+  await k.run('SessionStart', [], { source: 'compact' });
+  assert.equal((await k.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, 'compact must not drop it');
 });
 
 test('#9601: a newer startup whose own report fails still forgets an older miss', async () => {

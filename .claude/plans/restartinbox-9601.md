@@ -24,7 +24,8 @@ before the crash was not mentioned in the next session; the agent found it in `k
    before file notices, asks /api/away?as=hook once more with its own 3000 ms budget and prints it as that prompt's
    additionalContext, prefixed "The startup summary Kosmos could not give at the start of this session, counted as of
    now:" (counted at the prompt, so a person's message that the prompt itself carries counts as unanswered there).
-   Once only; SessionEnd, a newer startup and a /clear drop the mark, a turn end does not.
+   File notices then wait a prompt. Once only; SessionEnd, a newer startup, a /clear and a resume drop the mark; a turn
+   end and a compaction do not.
 
 ## Not changed
 - The resume path (as=waithook, the SessionStart resume block): Ice Cream Kitty's #9602, split agreed on both cards.
@@ -38,7 +39,7 @@ before the crash was not mentioned in the next session; the agent found it in `k
   (control: 00:00 accepted); out-of-range refused. Fails with the ahead check removed.
 - engine/kosmos-report-hook.awayretry-9601.test.js: a miss, then the retry at the next prompt, once; CONTROL an
   answered empty read is not retried; a printed greeting is not repeated; a failed retry is not tried again; a prompt
-  whose report failed keeps the mark; a 403 and a 503 are retried; SessionEnd and /clear drop the mark, a Stop does not;
+  whose report failed keeps the mark; a 403 and a 503 are retried; SessionEnd, /clear and resume drop the mark, a Stop and a compaction do not;
   a failed proof before the read is a miss; a lost-report notice puts the retry off one prompt; a newer startup forgets
   an older miss. Each guard was removed once and a test failed.
 - Existing: the 7155 server and CLI tests, every engine/kosmos-report-hook*.test.js, report-hook-away-8548,
