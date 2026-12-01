@@ -1798,9 +1798,23 @@ function failedGather(e) {
    an `after` gather never joins the shared one below (GET /api/status's), so the two can run at once. */
 let afterTail = Promise.resolve();
 let afterNext = null;   // the gather queued to start next, shared by everyone who calls before it starts
+/* Review 6: every report waits on this chain, so each gather in it answers within a ceiling whatever happens below it
+   (each tmux call is already bounded: list-panes killed at 5 s, captures raced at GATHER_WAIT_MS). Past it the answer is
+   the honest "could not see", and the next gather starts; the late one is left to end on its own. The env is the test
+   seam only. */
+const AFTER_GATHER_CEILING_MS = 15 * 1000;
+function gatherWithCeiling() {
+  const ms = Number(process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS) : AFTER_GATHER_CEILING_MS;
+  let timer;
+  const ceiling = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(failedGather(new Error('the gather took longer than ' + ms + ' ms'))), ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([gatherCaptures().catch(failedGather), ceiling]).finally(() => clearTimeout(timer));
+}
 function gatherStartingAfterNow() {
   if (afterNext) return afterNext;
-  const next = afterTail.then(() => { afterNext = null; return gatherCaptures().catch(failedGather); });
+  const next = afterTail.then(() => { afterNext = null; return gatherWithCeiling(); });
   afterNext = next;
   afterTail = next;
   return next;
