@@ -53,7 +53,7 @@ function home(files, prefix) {
 function run(configDir, model, extraEnv) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
   // Slice 1b: the launch obeys the switch (a kill switch); these runs have it ON unless a test says otherwise.
-  const env = { PATH: process.env.PATH, HOME: SANDBOX, REC: rec, AGENT_WORKFORCE_HOME: SANDBOX, CLAUDE_CONFIG_DIR: configDir, AGENT_WORKFORCE_DATA: DATA_ON, ...(extraEnv || {}) };
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, REC: rec, AGENT_WORKFORCE_HOME: SANDBOX, CLAUDE_CONFIG_DIR: configDir, AGENT_WORKFORCE_DATA: DATA_ON, ...(extraEnv || {}) };
   const r = spawnSync('/bin/bash', [SUP, `agent-d${n}`, SANDBOX, '/usr/bin/true', FAKE_TMUX, '', model || '', 'claude'],
     { env, encoding: 'utf8', timeout: 30000 });
   const argv = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';

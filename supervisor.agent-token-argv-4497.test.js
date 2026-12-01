@@ -133,6 +133,7 @@ for (const provider of PROVIDERS) {
         encoding: 'utf8',
         timeout: 20000,
         env: {
+          AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
           PATH: process.env.PATH,
           HOME: f.root,
           EVIDENCE: evidence,
@@ -183,6 +184,7 @@ test('a refused tmux launch removes the unconsumed secret file without logging i
       encoding: 'utf8',
       timeout: 20000,
       env: {
+        AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
         EVIDENCE: path.join(f.root, 'unused-evidence.txt'),
@@ -213,6 +215,7 @@ test('an unavailable supervisor entry path launches without handing secrets to t
       encoding: 'utf8',
       timeout: 20000,
       env: {
+        AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
         EVIDENCE: evidence,
@@ -251,6 +254,7 @@ test('an inherited secret with a newline cannot inject another environment varia
       encoding: 'utf8',
       timeout: 20000,
       env: {
+        AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
         GH_TOKEN: 'held-value\nINJECTED_SECRET=wrong',
@@ -291,6 +295,7 @@ test('a NODE_OPTIONS door cannot require code in the provider', { skip: SKIP_POS
       encoding: 'utf8',
       timeout: 20000,
       env: {
+        AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
         ARGV_RECORD: path.join(f.root, 'argv.bin'),
@@ -326,6 +331,7 @@ test('only engine-listed token doors reach the provider and Kosmos launch values
       encoding: 'utf8',
       timeout: 20000,
       env: {
+        AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
         PATH: process.env.PATH,
         HOME: f.root,
         CLAUDE_CONFIG_DIR: path.join(f.root, 'right-claude-home'),
