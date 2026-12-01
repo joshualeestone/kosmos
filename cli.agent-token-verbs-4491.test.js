@@ -149,7 +149,9 @@ async function send(port, seen, home, args, token, only, extraEnv) {
 
 /* kosmos#9574: every test below starts its own stub board (withStub, or its own server) on a port of its own and its
    own throwaway home (makeHome), and nothing here writes shared state, so they run side by side: 76 CLI runs of about
-   0.4 s each, one after another, were this file's whole 33 s. */
+   0.4 s each, one after another, were this file's whole 33 s. The tests inside are left unindented on purpose (a small
+   diff). If one ever flakes on a loaded runner, lower the concurrency before widening a timeout: each test's stub
+   shares this process's event loop with up to 8 CLIs. */
 test.describe('kosmos#4491: the CLI verbs and the agent token', { concurrency: 8 }, () => {
 for (const [route, args] of VERBS) {
   test(`kosmos ${verbName(args)} presents a valid agent token as x-kosmos-agent-token, and still the board token`, { skip: SKIP_POSIX_SHELL }, async () => {
