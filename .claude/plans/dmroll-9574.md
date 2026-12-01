@@ -8,7 +8,7 @@ every test fills a thread to the cap (chat.MAX_MESSAGES, 1000) with appendMessag
 **The change, test file only.** A `withoutFsync(fn)` helper swaps fs.fsyncSync for a no-op while a test FILLS a
 thread, and puts the real one back in a finally. securewrite calls fs.fsyncSync through the shared module, so the
 swap reaches it (the same seam engine/accounts.fsync-5434 and agyhooks.fsync-5434 use to watch flushes). The append
-each test is about keeps the real flush: the two loops that ran one past the cap (`i <= CAP`) are split so the
+each test is about keeps the real flush, single appends included (review 1: two went through fill): the two loops that ran one past the cap (`i <= CAP`) are split so the
 rollover append runs outside the helper.
 
 **The guard.** The rollover test asserts fs.fsyncSync is still the function taken at load (REAL_FSYNC) and that the

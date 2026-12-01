@@ -126,7 +126,7 @@ test('#5841 the message past the cap is recorded, not refused: the full file is 
   const kept = JSON.parse(fs.readFileSync(path.join(path.dirname(chat.threadFile(chat.DIRECT, AGENT)), set[0]), 'utf8'));
   assert.equal(kept.messages.length, CAP, 'the full file was kept whole (nothing deleted)');
   assert.equal(kept.messages[0].text, 'message 0');
-  fill(AGENT, 1, CAP + 1);
+  assert.equal(chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + (CAP + 1) }).recorded, true);   // the append under test: flushed for real, not through fill
   const later = chat.readThread(chat.DIRECT, AGENT);
   assert.deepEqual([later.continues, later.carried], [set[0], 200], 'a later write dropped the link or the carried count');
 });
@@ -156,7 +156,7 @@ test('#5841 a second rollover chains: positions stay put and every file is reach
   const cur = chat.readThread(chat.DIRECT, AGENT).messages.length;
   fill(AGENT, CAP - cur, 1002);   // fills the current file to the cap: its last row is message (1002 + CAP - cur - 1)
   const lastBefore = 1002 + CAP - cur - 1;
-  fill(AGENT, 1, lastBefore + 1);   // rolls over again
+  assert.equal(chat.appendMessage(chat.DIRECT, AGENT, { text: 'message ' + (lastBefore + 1) }).recorded, true);   // the append under test: flushed for real, not through fill   // rolls over again
   assert.equal(asides(AGENT).length, 2, 'premise: two files set aside');
   const t = await get(`/api/agent/${AGENT}/thread`);
   const shown = texts(t.json).filter((x) => /^message \d+$/.test(x));
