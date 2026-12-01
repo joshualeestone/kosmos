@@ -117,6 +117,10 @@ const RELPORT = freePort();
     },
     stdio: 'ignore',
   });
+  /* kosmos#9560: a board offers to update an install only when that install's board.pid names it, as board-run writes it
+     in the shipped case. Without it the chip says "A newer version is out, see Settings, Updates", which is right for a
+     board nobody recorded as running this install (and turned this check red in the 0.8.41 cut). */
+  fs.writeFileSync(path.join(home, 'board.pid'), String(srv.pid));
   const die = (msg) => { srv.kill(); rel.close(); console.error('FAIL', msg); process.exit(1); };
   await new Promise((r) => setTimeout(r, 1200));
 
