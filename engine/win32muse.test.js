@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * #5953: Meta Muse agents on Windows, one `muse exec` turn per message through the per-turn supervisor
  * (engine/win32muse.js over engine/muserun.js). The pure arms run on any platform. The arms marked "a Windows host"
