@@ -28,7 +28,8 @@
 # Weakest premise: a pull_request run tests the merge of the head into main AS IT WAS. Reusing it
 # skips re-testing this head against a main that has moved since; the age cap bounds how far. The
 # window is not new: a PR already merges with main moved since its last run. The push run on main
-# after the merge tests the merged tree either way.
+# after the merge tests the merged tree either way (tools/ci-tree-reuse.sh skips it only for a tree whose own suite ran,
+# so never on the strength of a run that reused a verdict here).
 
 set -u
 HEAD_SHA="${1:-}"; BRANCH="${2:-}"
