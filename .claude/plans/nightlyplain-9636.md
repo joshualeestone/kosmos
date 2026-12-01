@@ -22,3 +22,11 @@ filed like any nightly red.
   reworking the 542-line test that runs browser-checks-full's step by its YAML position; a later card can do that.
 - Weakest premise: that a test red only WITHOUT the cut's home is rare enough for a day's delay. The cut runs in a cut's
   home, so such a test never costs a cut; it costs a developer a confusing local red.
+
+## Review 1 (sonnet, 12-01 14:43): no blocker
+- W concurrency: a dispatch and the night are separate lanes (as browser-checks-full's are, on purpose), so they can
+  overlap on one Mac; run-tests.sh's queue serializes them and a dispatch never touches the card. Kept.
+- NITs kept: "Red checks" are files, so a second red test in an already-red file is not NEW (inherited from
+  browser-checks-full); the extractor test has no indented-line control (node prints it flush-left, measured); with
+  the self-hosted runner offline the job waits to its 60-minute limit with no hosted fallback (test.yml's scope
+  fallback is not here; the card then reports the failure).
