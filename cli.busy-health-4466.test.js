@@ -55,6 +55,11 @@ function bash(script, env, timeout = 40000) {
 }
 
 const STUB_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-stub-4466-'));
+/* kosmos#9637: a home with no app/ folder, as a checkout's CLI has: no place to keep a send id, so a message goes with
+   none and an unanswered one says "may have been delivered". The arms that pin those words run here; the send-id arms
+   run in STUB_DIR, which has app/ as an installed Kosmos does. */
+const NOAPP_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-noapp-9637-'));
+test.after(() => fs.rmSync(NOAPP_HOME, { recursive: true, force: true }));
 fs.mkdirSync(path.join(STUB_DIR, 'app'), { recursive: true });
 const STUB = path.join(STUB_DIR, 'app', 'server.js');
 fs.writeFileSync(STUB, `'use strict';
@@ -111,9 +116,14 @@ const server = http.createServer((req, res) => {
     const fsm = require('node:fs'); fsm.appendFileSync(firstFile + '.sends', '.');
     fsm.appendFileSync(firstFile + '.tokens', String(req.headers['x-kosmos-agent-token'] || '-') + '\\n');
     const n = fsm.readFileSync(firstFile + '.sends', 'utf8').length;
-    req.resume();
-    if (health === 'cutalways' || n === 1) { req.socket.destroy(); return; }
-    req.on('end', () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(health === 'cutheld' ? '{"delivery":{"state":"could_not","code":"room_held","because":"held","id":null}}' : '{"delivery":{"state":"placed","because":null,"id":"m1","duplicate":true}}'); });
+    // kosmos#9637: each request's body, one line each, so an arm can read the send_id it carried. Read before the cut.
+    let got = '';
+    req.on('data', (c) => { got += c; });
+    req.on('end', () => {
+      fsm.appendFileSync(firstFile + '.bodies', got.replace(/\\n/g, ' ') + '\\n');
+      if (health === 'cutalways' || n === 1) { req.socket.destroy(); return; }
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(health === 'cutheld' ? '{"delivery":{"state":"could_not","code":"room_held","because":"held","id":null}}' : '{"delivery":{"state":"placed","because":null,"id":"m1","duplicate":true}}');
+    });
     return;
   }
   // Cuts EVERY request at once (curl 52: a busy reading that comes back fast), counting them and (#7053) when each came.
@@ -262,7 +272,7 @@ test('#4466 an --auto report stays inside the hook timeout END TO END: a slow he
 test('#4466 `kosmos msg` whose reply is CUT twice (not timed out) is a maybe: exit 3, wait for their answer, not "is it running?"', { skip: SKIP_POSIX_SHELL }, () => withBoard('msgcut', async (port) => {
   // The health check passes; the send's connection is then dropped (curl 52/56), and the one retry is cut too.
   // kosmos#9243: a maybe, as the timeout and the Windows CLI: exit 3 and wait for their answer, never a probe.
-  const out = await runCli(['msg', 'mara', 'plain', 'words'], baseEnv(port, { TMUX_PANE: '%42' }));
+  const out = await runCli(['msg', 'mara', 'plain', 'words'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, TMUX_PANE: '%42' }));
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /Kosmos did not answer, and did not answer when asked once more\. The message may have been delivered; with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again\./);
   assert.doesNotMatch(out.stdout, /check before doing it again/);
@@ -284,22 +294,65 @@ test('#9243 `kosmos msg --no-reply` not confirmed: do not send it again, never w
   assert.doesNotMatch(out.stdout, /wait for their answer/);
 }));
 
+/* kosmos#9637: in an installed Kosmos (STUB_DIR has app/), a message carries a send id, kept on this computer until the
+   board answers, so the same message sent again carries the same id and the board keeps one copy of it. */
+const PENDING = path.join(STUB_DIR, 'state', 'msg-pending');
+const sidsOf = (firstFile) => fs.readFileSync(firstFile + '.bodies', 'utf8').split('\n').filter(Boolean).map((b) => (JSON.parse(b).send_id || null));
+test('#9637 `kosmos msg` cut twice in an installed Kosmos: says its send id and that sending again is safe; again carries the same id', { skip: SKIP_POSIX_SHELL }, () => withBoard('cutalways', async (port, firstFile) => {
+  fs.rmSync(PENDING, { recursive: true, force: true });
+  const out = await runCli(['msg', 'mara', 'the', 'lease', 'is', 'signed'], baseEnv(port, { TMUX_PANE: '%42' }));
+  assert.equal(out.code, 3, out.stdout + out.stderr);
+  const said = (out.stdout.match(/Its send id is ([0-9a-f]{32})\./) || [])[1];
+  assert.ok(said, 'no send id said: ' + out.stdout);
+  assert.match(out.stdout, /so this computer cannot tell yet whether the message was delivered\. Its send id is [0-9a-f]{32}\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
+  assert.doesNotMatch(out.stdout, /may have been delivered/, 'the "may or may not" words are gone when there is an id');
+  assert.deepEqual(sidsOf(firstFile), [said, said], 'the try and its retry carry the id it said');
+  assert.equal(fs.readdirSync(PENDING).length, 1, 'the id is kept on this computer for a repeat');
+  const again = await runCli(['msg', 'mara', 'the', 'lease', 'is', 'signed'], baseEnv(port, { TMUX_PANE: '%42' }));
+  assert.equal(again.code, 3, again.stdout + again.stderr);
+  assert.deepEqual(sidsOf(firstFile), [said, said, said, said], 'the same message sent again carries the same id');
+  // CONTROL: other words are another message, with another id.
+  await runCli(['msg', 'mara', 'and', 'the', 'keys'], baseEnv(port, { TMUX_PANE: '%42' }));
+  const all = sidsOf(firstFile);
+  assert.equal(all.length, 6);
+  assert.notEqual(all[4], said, 'other words reused the id');
+  assert.match(all[4], /^[0-9a-f]{32}$/);
+}));
+
+test('#9637 `kosmos msg` cut once, then answered: placed, and the kept id is let go (the same words later are a new message)', { skip: SKIP_POSIX_SHELL }, () => withBoard('cutonce', async (port, firstFile) => {
+  fs.rmSync(PENDING, { recursive: true, force: true });
+  const out = await runCli(['msg', 'mara', 'standup', 'in', 'five'], baseEnv(port, { TMUX_PANE: '%42' }));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.match(out.stdout, /Placed with mara/);
+  const [a, b] = sidsOf(firstFile);
+  assert.match(a || '', /^[0-9a-f]{32}$/);
+  assert.equal(b, a, 'the retry carried the same id');
+  assert.deepEqual(fs.existsSync(PENDING) ? fs.readdirSync(PENDING) : [], [], 'an answered send keeps no id');
+}));
+
+test('#9637 a checkout CLI (no app/ folder) sends no send id, and keeps nothing', { skip: SKIP_POSIX_SHELL }, () => withBoard('cutonce', async (port, firstFile) => {
+  const out = await runCli(['msg', 'mara', 'plain'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, TMUX_PANE: '%42' }));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.deepEqual(sidsOf(firstFile), [null, null]);
+  assert.equal(fs.existsSync(path.join(NOAPP_HOME, 'state')), false);
+}));
+
 test('#9243 `kosmos msg --no-reply` cut twice: exit 3, do not send it again, never wait for an answer', { skip: SKIP_POSIX_SHELL }, () => withBoard('msgcut', async (port) => {
-  const out = await runCli(['msg', '--no-reply', 'mara', 'fyi'], baseEnv(port, { TMUX_PANE: '%42' }));
+  const out = await runCli(['msg', '--no-reply', 'mara', 'fyi'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, TMUX_PANE: '%42' }));
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again\./);
   assert.doesNotMatch(out.stdout, /wait for their answer/);
 }));
 
 test('#9243 `kosmos msg --no-reply` cut, then refused: exit 3, do not send it again', { skip: SKIP_POSIX_SHELL }, () => withBoard('cutthendie', async (port) => {
-  const out = await runCli(['msg', '--no-reply', 'mara', 'fyi'], baseEnv(port, { KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
+  const out = await runCli(['msg', '--no-reply', 'mara', 'fyi'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /and you asked for no reply, so do not send it again\./);
   assert.doesNotMatch(out.stdout, /wait for their answer/);
 }));
 
 test('#9243 `kosmos msg` that times out twice: exit 3, wait for their answer (no id), one retry', { skip: SKIP_POSIX_SHELL }, () => withBoard('msghang', async (port, firstFile) => {
-  const out = await runCli(['msg', 'mara', 'plain', 'words'], baseEnv(port, { TMUX_PANE: '%42' }), 45000);
+  const out = await runCli(['msg', 'mara', 'plain', 'words'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, TMUX_PANE: '%42' }), 45000);
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /Kosmos was slow to answer and we stopped waiting\. The message may have been delivered; with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again\./);
   assert.doesNotMatch(out.stdout, /check with them/);
@@ -325,7 +378,7 @@ test('#4466 a listener our own lsof cannot see is ANOTHER account\'s: stranger, 
 test('#4466 `kosmos msg --stdin` whose reply is CUT keeps the copy but does not say "was not sent" (it may have arrived)', { skip: SKIP_POSIX_SHELL }, () => withBoard('msgcut', async (port) => {
   // The kept copy goes to $TMPDIR: point it inside SCRATCH_HOME so the #4273 leak guard sees nothing left behind.
   const tmp = fs.mkdtempSync(path.join(SCRATCH_HOME, 'tmp-'));
-  const out = await runCli(['msg', '--stdin', 'mara'], baseEnv(port, { TMUX_PANE: '%42', TMPDIR: tmp }), 40000, 'a piped message');
+  const out = await runCli(['msg', '--stdin', 'mara'], baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, TMUX_PANE: '%42', TMPDIR: tmp }), 40000, 'a piped message');
   assert.equal(out.code, 3, out.stdout + out.stderr);
   assert.match(out.stdout, /The message may have been delivered/);
   const kept = out.stdout.match(/The piped message may not have been sent; a copy is saved at ([^\s,]+), so nothing is lost if it did not arrive\./);
@@ -680,7 +733,7 @@ test('#4580 a post whose reply is CUT is asked once more too; a board that keeps
   // CONTROL: every send cut. One retry, then the honest "may still have happened" (never a loop, never "not running").
   for (const args of [['msg', 'mara', 'on my way'], ['post', 'proj', 'on my way']]) {
     await withBoard('cutalways', async (port, firstFile) => {
-      const out = await runCli(args, baseEnv(port, { KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
+      const out = await runCli(args, baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));   // kosmos#9637: the no-id words
       assert.notEqual(out.code, 0, args[0]);
       // kosmos#9243: msg says wait for their answer (no id to check); post keeps its own sentence.
       assert.match(out.stdout, args[0] === 'msg' ? /did not answer when asked once more\. The message may have been delivered; with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again\./ : /It may still have happened: check before doing it again/, args[0] + ': ' + out.stdout);
@@ -702,7 +755,7 @@ test('#4580 the retry carries the agent\'s own token, as the first send did (#44
 test('#4580 cut, then refused (the board restarted): still "may have happened", never "not sent" (msg and post)', { skip: SKIP_POSIX_SHELL }, async () => {
   for (const args of [['msg', 'mara', 'signed'], ['post', 'proj', 'signed']]) {
     await withBoard('cutthendie', async (port) => {
-      const out = await runCli(args, baseEnv(port, { KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
+      const out = await runCli(args, baseEnv(port, { KOSMOS_HOME: NOAPP_HOME, KOSMOS_BUSY_WAIT: '3', TMUX_PANE: '%42' }));
       assert.notEqual(out.code, 0, args[0]);
       assert.match(out.stderr, /asking once more/, args[0]);
       assert.match(out.stdout, args[0] === 'msg' ? /with no id, kosmos msg --status cannot check it/ : /It may still have happened: check before doing it again/, args[0] + ': ' + out.stdout);
