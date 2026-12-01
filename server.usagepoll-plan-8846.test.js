@@ -68,3 +68,52 @@ test('kosmos#8846 review 3: through the real walk, a busy account at risk gets i
   const trig = server._usagePollPlanForTest(withDefault, run({ atRisk: [{ from: withDefault[0].dir, kind: 'usage' }], moves: [], unmeasured: [] }), { emptyOnly: true });
   assert.deepEqual(trig.asked.map((a) => a.label), ['a', 'b'], 'the triggered read asked the busy account again');
 });
+
+/* kosmos#8048: an agent of ours that Kosmos did not start has no job, and its account was read as empty and never asked. */
+test('kosmos#8048: an account with only an agent Kosmos did not start is asked, and nothing at risk there needs targets', async () => {
+  setting.write({ on: true });
+  const outside = require('./engine/outsideagents');
+  const status = require('./engine/status');
+  const fleet = require('./test-support/fleet');
+  outside.resetForTests();
+  const board = fleet.install([fleet.agent('zed', { state: 'idle' })]);
+  try {
+    const unread = server._usagePollPlanForTest(list, run(null));
+    assert.deepEqual(unread.asked.map((a) => a.label), ['a', 'b'], 'not read yet: which account it is on cannot be told, so both are asked');
+    const trig = server._usagePollPlanForTest(list, run(null), { emptyOnly: true });
+    assert.deepEqual(trig.asked, [], 'nothing needs a target, so nothing is triggered');
+    const target = server._usagePollPlanForTest(list, run({ atRisk: [], moves: [{ to: list[1].dir }], unmeasured: [] }), { emptyOnly: true });
+    assert.deepEqual(target.asked.map((x) => x.label), ['b'], 'one unread agent cancelled the triggered read of a target');
+    await outside.refresh(status.snapshot().agents, { login: async () => ({ ccd: list[1].dir }) });
+    assert.deepEqual(outside.known(status.snapshot().agents).on(list[1].dir, false), ['zed'], 'premise: zed has no job and is read on b');
+    const plan = server._usagePollPlanForTest(list, run(null));
+    assert.deepEqual(plan.asked.map((a) => a.label), ['b'], 'the account it is on is asked, and the empty one is not');
+    const risk = server._usagePollPlanForTest(list, run({ atRisk: [{ from: list[1].dir, kind: 'usage' }], moves: [], unmeasured: [] }));
+    assert.equal(risk.needTargets, false, 'an agent nothing can move needed a target read');
+    assert.deepEqual(risk.asked.map((a) => a.label), ['b']);
+    /* review 2: a roster that could not be read is "cannot tell" (both asked), never "no outside agents" (only b) */
+    const walkDeps = { agentsOn: () => ({ complete: true, names: [] }), roster: () => null };
+    const blind = server._usagePollPlanForTest(list, run(null), { walkDeps });
+    assert.deepEqual(blind.asked.map((a) => a.label), ['a', 'b'], 'an unreadable roster read as no agents');
+    const seen = server._usagePollPlanForTest(list, run(null), { walkDeps: { ...walkDeps, roster: () => status.snapshot().agents } });
+    assert.deepEqual(seen.asked.map((a) => a.label), ['b'], 'CONTROL: the same walk with the roster read');
+  } finally { board.restore(); outside.resetForTests(); }
+});
+
+/* kosmos#8048 review 3: the timers in start() cannot be booted here, so their wiring is read from the source: both the
+   timed poll and the first one go through the read (outsideStep), and the tick is reached only from it. */
+test('kosmos#8048: both usage-poll timers read the agents Kosmos did not start before they tick', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('const outsideStep = (next) => outsideAgents.pollAfter({');
+  assert.ok(at > 0, 'outsideStep is gone or renamed');
+  const end = src.indexOf('usagePollFirst.unref();', at);
+  assert.ok(end > at, 'the first poll is not after outsideStep');
+  const block = src.slice(at, end);
+  const step = block.slice(0, block.indexOf('});') + 3);
+  for (const part of ['live: () => liveExecution.liveExecutionAllowed()', 'poll: () => usagePoll.liveAllowed()', 'autobalanceOn: () => autobalanceSetting.read().on === true', 'roster: () => sweepRoster()', 'tick: () => usagePollTick()', 'next,']) {
+    assert.ok(step.includes(part), 'outsideStep lost: ' + part);
+  }
+  assert.equal((block.match(/usagePollTick\(\)/g) || []).length, 1, 'a timer ticks without the read first');
+  assert.match(block, /setTimeout\(\(\) => \{\s*(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/\s*)?outsideStep\(\(started\) => usagePollNext\(usagePoll\.timedNext\(started, !started && !!usagePollBusy\)\)\);\s*\}, ms\)/, 'the timed poll does not go through the read');
+  assert.match(block, /setTimeout\(\(\) => \{ outsideStep\(null\); \}, 30 \* 1000\)/, 'the first poll does not go through the read');
+});

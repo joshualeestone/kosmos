@@ -9801,6 +9801,42 @@ async function readPaneLogin(target) {
   return login ? { pid, ccd: login.ccd } : null;
 }
 
+/* kosmos#8048: the account a pane's Claude is on, for an agent Kosmos did not start (engine/outsideagents.js), whose launcher
+   may leave a shell as the pane's own process: the Claude process is looked for under it (runningas.agentUnder), never
+   assumed to be the pane's. { pid, ccd } (ccd undefined: none set), { none: true } when it was read and is not on a login
+   (another credential outranks it, or it is not Claude), or null when it could not be looked at. */
+async function paneAccountRead(target) {
+  if (paneSource || process.platform === 'win32') return { none: true };   // no real pane behind it
+  const ok = (d) => d.ran && d.status === 0;
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  const panePid = ok(d) ? String(d.out).trim() : '';
+  if (!/^\d+$/.test(panePid)) return null;
+  const table = await shDetailAsync('ps', ['-eo', 'pid=,ppid=,command=']);   // runningas.js's own read
+  if (!ok(table)) return null;
+  const procs = new Map();
+  for (const line of String(table.out).split('\n')) {
+    const m = line.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/);
+    if (m) procs.set(Number(m[1]), { ppid: Number(m[2]), command: m[3] });
+  }
+  if (!procs.has(Number(panePid))) return null;   // gone between the two looks
+  const found = require('./runningas').agentUnder(Number(panePid), procs);
+  if (!found) return null;   // Claude is not up yet, or is between two runs
+  if (found.runner !== 'claude') return { none: true };
+  const pid = String(found.pid);
+  const args = await shDetailAsync('ps', ['ww', '-o', 'command=', '-p', pid]);
+  const all = await shDetailAsync('ps', ['eww', '-o', 'command=', '-p', pid]);
+  if (!ok(args) || !ok(all)) return null;
+  const { loginOfPs, OTHER_CREDENTIAL } = require('./oldsigninline');
+  const login = loginOfPs(args.out, all.out);
+  if (login) return { pid, ccd: login.ccd };
+  /* Review 3: "none" only when its environment was read whole and another credential outranks the login. Anything else
+     loginOfPs refused (two CLAUDE_CONFIG_DIR, an empty one, the process changing between the two reads, no environment
+     shown) is a look that settled nothing: null, which the caller counts toward its three failed looks. */
+  const a = String(args.out).trim(), e = String(all.out).trim();
+  const env = a && e.startsWith(a) ? e.slice(a.length) : '';
+  return /\sPATH=\S/.test(env) && OTHER_CREDENTIAL.test(env) ? { none: true } : null;
+}
+
 /* Resolve the CCD an agent's claude process actually reads. pane_pid IS the claude process (tmux
  * runs it as the pane leader -- measured), so `ps eww <pane_pid>` carries its env. Returns { ccd, pid, cmd }: ccd is
  * the CCD string, null (env read, genuinely unset), or undefined (could not resolve -> caller SKIPS it, never guesses
@@ -11050,7 +11086,7 @@ module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */,
   sessionStartedAtFromTmux, transcriptForSession, setSessionSource,
   identityFromText, configRoots, transcriptCwd,
   swarmField,   // #3564: exported so the meter's owner test is tested through the real folder search
-  countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
+  paneAccountRead, countAgents, needsPerson, projectsUnreadTotal, snapshot, snapshotUnheld, setCaptureAsync, paneRoster, paneRosterAsync, sessionStartedAtFromTmuxAsync, sessionStartsAsync, readPanes, isParseable, classify, isNamedOurs,
   /* #3532: exported so the pane-filter + advisory wiring is testable with injected deps. */
   computeLoginAdvisories,
   rank, paneOrder, modelDisplayName, readGeminiSession, readIdentity, transcriptFor, readCodexContext, readCodexSession, claudeAccountDirOf, ownsFor,
