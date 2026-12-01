@@ -272,7 +272,8 @@ function windowsLocationRefusal() {
  * The in-app install offer the card draws an [Update] button for: something newer is published AND
  * this board can take it in place. Null on a source checkout (installedRoot null), and null on a
  * win32 bundle in a location the updater refuses (OneDrive / Program Files) -- that install gets
- * manualOffer() instead. ONE derivation, read by both status call sites (the poll and Check now)
+ * manualOffer() instead; and null for an install another board runs, or none is recorded as running
+ * (kosmos#9560), which manualOffer() carries as { version, held }. ONE derivation, read by both status call sites (the poll and Check now)
  * and the install route, so the button, the route and the auto path cannot disagree about whether
  * an in-app update is possible.
  */
@@ -903,7 +904,7 @@ let ownerCheckForTests = false;
 let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
-const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so it cannot confirm that this board is the one, and it leaves the install alone.';
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone.';
 /* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
 function installOwner(platform = updatePlatform()) {
   if (platform === 'win32') return 'this';
