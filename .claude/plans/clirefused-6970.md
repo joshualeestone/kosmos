@@ -120,3 +120,9 @@ live proof on the Windows box when asked.
   - 570, accounts-5359, connections-4451, words-and-piped-9238: their refused-board arms read the new words.
 - install/kosmos's note "the Windows verb still says 'could not reach' for 7 until #6970" now reads "says the same since #6970".
 - Measured: all 154 test files that load the Windows CLI, 1700 tests, 0 fail (pause 0). The 10 changed files with the real 1 s pause: 193 tests, 0 fail.
+
+## Review round 1
+- Fixed: the budget is checked BEFORE the pause, as kosmos_curl does. Before, a refused call paused first and could overrun its bound by the whole pause, then not retry. The budget arm now uses a pause longer than the bound and asserts one try in under 5 s; it took 14.5 s before.
+- Fixed: the two short-wait hooks (file-notices --hook, away --hook) pass `once: true`, as the Mac passes _KOSMOS_CURL_ONCE there. With the budget-first rule a 1 s call already cannot retry unless the refusal took 0 ms, so `once` is the guard for that edge. Arm: each hook makes one try and keeps its short wait.
+- netstat's 16 MB buffer, and the overflow-reads-as-cannot-tell rule, are stated. The `o.listening` seam is described where it is read.
+- Mutants on the retry rule, each red: old order (pause then check) 1; `once` ignored 5; no retry 10.

@@ -100,8 +100,8 @@ function listeningOn(url, opts) {
   try {
     // By its full path, never a netstat found on PATH. -a -n: every socket, IPv4 and IPv6, numbers only (no lookups).
     text = (o.run || require('node:child_process').execFileSync)(path.win32.join(root, 'System32', 'netstat.exe'), ['-a', '-n'],
-      { encoding: 'utf8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
-  } catch { return null; }
+      { encoding: 'utf8', timeout: 3000, maxBuffer: 16 * 1024 * 1024, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  } catch { return null; }   // no netstat, it failed, or its output overflowed the buffer: cannot tell, so the busy words
   return String(text).split(/\r?\n/).some((line) => {
     const f = line.trim().split(/\s+/);
     return /^TCP$/i.test(f[0] || '') && f.length >= 3 && f[1].endsWith(':' + port) && /^(0\.0\.0\.0|\[::\]):0$/.test(f[2]);
@@ -1340,7 +1340,7 @@ async function verbFileNotices(ctx, args) {
     if (/[^0-9a-f,]/.test(ack)) ack = '';
   }
   const route = '/api/file-notices/take?as=' + (hook ? 'hook' : 'text') + '&from_pane=' + (hook ? '&ack=' + ack : '');
-  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('POST', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -1376,7 +1376,7 @@ async function verbAway(ctx, args) {
   if (waitOnly && !hook) { ctx.err('kosmos away --wait-only goes with --hook.'); return 2; }
   if (afterClear && !waitOnly) { ctx.err('kosmos away --after-clear goes with --hook --wait-only.'); return 2; }
   const route = '/api/away?as=' + (hook ? (waitOnly ? 'waithook' + (afterClear ? '&src=clear' : '') : 'hook&at=startup') : 'text') + '&from_pane=';
-  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000 } : undefined);
+  const r = await ctx.call('GET', route, undefined, hook ? { timeoutMs: 1000, once: true } : undefined);   // kosmos#6970: a hook promises a short wait (the Mac's _KOSMOS_CURL_ONCE)
   if (hook) {
     if (!r.reached || r.status !== 200) return 0;
     const t = String(r.text || '');
@@ -5206,9 +5206,12 @@ async function main(argv, io) {
     const bound = c.timeoutMs || REQUEST_TIMEOUT_MS;
     const started = Date.now();
     let r = await attempt(method, route, body, c, headers, bound, started);
-    if (r.connRefused && c.once !== true) {
-      await new Promise((done) => setTimeout(done, retryPauseMs(env)));
-      if (bound - (Date.now() - started) >= REFUSED_RETRY_MIN_LEFT_MS) r = await attempt(method, route, body, c, headers, bound, started);
+    // As install/kosmos's kosmos_curl: the budget is checked BEFORE the pause, so a call with too little time left
+    // never waits for a try it will not make.
+    const pause = retryPauseMs(env);
+    if (r.connRefused && c.once !== true && bound - (Date.now() - started) - pause >= REFUSED_RETRY_MIN_LEFT_MS) {
+      await new Promise((done) => setTimeout(done, pause));
+      r = await attempt(method, route, body, c, headers, bound, started);
     }
     lastConnRefused = r.connRefused === true;
     return r;
@@ -5367,6 +5370,7 @@ async function main(argv, io) {
          question made agents conclude a busy or restarting board was down. Neither says to start or restart it (#4466).
          The Mac's lines name `kosmos status`, a verb the Windows command does not have (the board runs from Kosmos.exe),
          so these stop before it. Can't tell (listeningOn null): the busy words, as the Mac does without lsof. */
+      // o.listening: a test's stand-in for netstat's reading (url) -> true | false | null, for a Windows run off Windows.
       else if (lastConnRefused && (o.listening || listeningOn)(url, { env }) === false) err('Kosmos did not take the connection and we could not see anything listening at ' + url + ', so we did not ' + what + ' and nothing was sent. If Kosmos is restarting, try again in a moment.');
       else if (lastConnRefused) err('Kosmos did not take the connection, so we did not ' + what + ' and nothing was sent. This is usually a passing connection problem (Kosmos busy for a moment, or restarting): try again in a moment. It does not need a restart.');
       else err('We could not reach Kosmos to ' + what + '. Is it running at ' + url + '?');

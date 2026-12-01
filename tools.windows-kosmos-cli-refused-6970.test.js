@@ -310,15 +310,26 @@ test('#6970: `task told` keeps call()\'s retry (only `ran` asks again on its own
   } finally { await board.close(); }
 });
 
-test('#6970: a refused retry stays inside the caller\'s time: with less than a second left after the pause, no second try', async () => {
+test('#6970: a refused retry stays inside the caller\'s time: when the pause would leave less than a second, no pause and no second try', async () => {
   const port = await freePort();
-  // The pause alone (15 s) uses up the request's 15 s bound, so the refusal stands after one try.
+  // A pause longer than the request's whole bound: the old order paused first and overran the bound by the pause.
   const t0 = Date.now();
-  const r = await run('http://127.0.0.1:' + port, ['room', 'proj'], { env: { KOSMOS_RETRY_PAUSE_MS: '14500' } });
+  const r = await run('http://127.0.0.1:' + port, ['room', 'proj'], { env: { KOSMOS_RETRY_PAUSE_MS: '60000' } });
+  const took = Date.now() - t0;
   assert.equal(r.code, 1, r.all);
   assert.equal(r.tries.prove, 1, JSON.stringify(r.tries));
-  assert.ok(Date.now() - t0 < 16000, 'within the bound');
+  assert.ok(took < 5000, 'it waited for a try it would not make: ' + took + ' ms');
   assert.match(r.err, /^Kosmos did not take the connection/m, r.all);
+});
+
+test('#6970: the short-wait hooks are one plain try (the Mac passes _KOSMOS_CURL_ONCE there)', async () => {
+  const port = await freePort();
+  for (const argv of [['file-notices', '--hook'], ['away', '--hook']]) {
+    const t0 = Date.now();
+    const r = await run('http://127.0.0.1:' + port, argv, { env: { KOSMOS_RETRY_PAUSE_MS: '0' } });
+    assert.equal(r.tries.prove + r.tries.fetchRefused, 1, argv.join(' ') + ': ' + JSON.stringify(r.tries));
+    assert.ok(Date.now() - t0 < 1000, argv.join(' ') + ' kept its short wait');
+  }
 });
 
 test('#6970: listeningOn reads netstat\'s listening rows by their zero foreign address, in any language', () => {
