@@ -39,8 +39,14 @@ test('#9608: the setter gives the label its whole text as the hover title too', 
 });
 
 test('#9608: in the new look, above the phone width, the search then the crumb lead give way before the title', () => {
-  const block = /@media \(min-width: 40\.01rem\) \{([^]*?)\n\}/g;
-  const inside = [...HTML.matchAll(block)].map((m) => m[1]).join('\n');
+  // Found by its contents, not its query, so a query edit cannot make this read a neighbouring block (round 6).
+  const blocks = [...HTML.matchAll(/(@media [^{]*)\{((?:[^{}]*\{[^{}]*\})*\s*)\}/g)].filter((m) => /#d-talk-search-wrap \{[^}]*flex-shrink: 100000000/.test(m[2]));
+  assert.equal(blocks.length, 1, 'exactly one @media block sets the search to give way first');
+  const [, query, inside] = blocks[0];
+  // The exact complement of the phone block's query (max-width: 40rem, or hover: none and landscape and
+  // max-height: 30rem and max-width: 56rem), so no width that shows this title is left with default shrink.
+  assert.equal(query.trim(), '@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem)');
+  assert.match(HTML, /@media \(max-width: 40rem\), \(hover: none\) and \(orientation: landscape\) and \(max-height: 30rem\) and \(max-width: 56rem\) \{/, 'the phone block this complements');
   assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;[^}]*min-width: 5\.5rem;/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');

@@ -11863,9 +11863,10 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
    factors this far apart the search gives all it has first (to 5.5rem), then the lead (to 3rem), and the title's share
    before that is far under the 1/64 px a layout can show, so a short title keeps every letter until the row is truly too
    short. No sibling's width goes into a sum (only the two floors are sizes), so a hidden Back and lead (beside My Agents)
-   or a read-aloud button need nothing more. Not on a phone: the query has the icon rail's three arms (#9499) without its
-   upper bound, so a touch screen held sideways keeps the phone's own rules below. */
-@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem) {
+   or a read-aloud button need nothing more. Not on a phone: the query is exactly the complement of the phone block's query (max-width: 40rem, or a
+   short sideways touch screen up to 56rem), so a sideways touch screen wider than 56rem, which shows this title, gets
+   the order too. */
+@media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem) {
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }

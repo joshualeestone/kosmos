@@ -52,3 +52,13 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   plain, read-aloud and My Agents layouts and the 500 px read-aloud row; render-newlook-4470.js and
   render-agentdm-3414.js exit 0. Measured there: with read-aloud on, a 440 px row is truly too short for a 221 px title
   (it got 180 px, only after the search and the lead were at their floors).
+- On 542d12ff02 (queued run, 11:52 to 11:54 CST): render-titletrunc-9608.js ALL PASS; with the three declarations
+  removed, rc=1 (classic 1300 and 790: two lines high, not cut); with the new look's shrink block removed, rc=1 (the
+  short-name control cut at 790, 730, 700 and in the 440 px and 500 px rows); index.html restored after;
+  render-newlook-4470.js and render-agentdm-3414.js exit 0.
+- Review 6: the unit test still looked for the old `@media (min-width: 40.01rem) {` query, so after review 5 it read a
+  neighbouring block and failed (4 pass, 1 fail). It now finds the block by its contents, requires exactly one, and pins
+  its query. And the query left a sideways touch screen wider than 56rem (932x430) with no shrink order although the
+  title shows there: a fourth arm `(min-width: 56.01rem)` makes the query the exact complement of the phone block's.
+  Mutants: the old query back, rc=1; the search's factor at 100, rc=1. Not covered by the browser check: it runs a
+  hover-capable Chromium, so the touch arm is checked only by the unit test's pinned query.
