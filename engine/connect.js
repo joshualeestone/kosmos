@@ -1458,7 +1458,7 @@ function tailOf(text) {
    double-forked child of an Interactive job ran at priority 31, its Standard twin at 20. So a tmux server the
    board starts must never be the one the agents' sessions join, or their builds would run Interactive too.
    A named socket (-L, in tmux's own private folder), named after the home as tmuxsignin.homeSocket names the other
-   sign-ins' sockets; a test can name its own. */
+   sign-ins' sockets. AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET overrides the name; nothing sets it today. */
 function signinSocket() {
   return require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET');
 }

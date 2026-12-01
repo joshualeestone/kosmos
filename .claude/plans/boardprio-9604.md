@@ -39,3 +39,9 @@ would slow every agent). Out of scope: Linux, Windows, ask 2 (busy message, remo
 ## Finished means (release)
 The release note for the version carrying this says: the board's new priority takes effect at the next login, and a
 Claude sign-in left open across the update keeps its old window until the computer restarts.
+
+## Review iteration 4
+- The socket-name override (AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET) is set by nothing today; the comment says so. The
+  tests go through the runner seam and never reach a real tmux.
+- The release-note obligation (next-login effect; a sign-in left open across the update) is now on the card too.
+- The private server reads the person's tmux config, as the shared one did; not a change, noted.
