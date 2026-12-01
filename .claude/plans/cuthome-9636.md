@@ -25,5 +25,10 @@ The full list of differences between a cut's suite run and CI's (14 rows) is on 
   merges on 11-30 had an already-tested tree) impossible, on a day two runners are the bottleneck.
 - The plain arm then waits for a nightly: a fault red only without the variable can reach main and is seen within a
   day (or at once in a developer's local run, which is plain).
+- Review 1 W1: three shards are three homes where a cut has one for the whole suite (and the shell part), so a test that
+  leaves state in the home for a later test in another shard is red in a cut and not here. The 0.8.41 three each fail
+  alone (measured with --only). Not fixed: one home across shards needs one run, which is what the shards undo.
+- Review 1 W2: the plain arm on macOS lives in nightly-plain.yml (branch nightlyplain-9636, pushed 12-01); it should
+  merge with or before this one. Only linux.yml runs the node part plain in CI today.
 - Weakest premise: that AGENT_WORKFORCE_HOME is the difference that matters most. Rows 2 to 5 (live cut process,
   claim cookie, run marker, release.sh as an ancestor) and 7 (the cut runs from a linked worktree) are not covered.

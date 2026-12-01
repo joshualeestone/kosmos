@@ -228,6 +228,12 @@ case "${KOSMOS_SHELL_CUT_ENV:-0}" in
      fi ;;
   *) echo "run-tests: KOSMOS_SHELL_CUT_ENV must be 0 or 1 (got '$KOSMOS_SHELL_CUT_ENV')" >&2; exit 2 ;;
 esac
+# kosmos#9636: KOSMOS_TEST_CUT_HOME (the cut's home, made beside the run root further down) is checked here too, before
+# any wait for a turn, so a mistyped value is refused at once rather than after a whole queue wait.
+case "${KOSMOS_TEST_CUT_HOME:-0}" in
+  0|1) ;;
+  *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
+esac
 
 # --- #6668: a wall-clock limit per test FILE, outside node ---------------------
 # A test blocked in a sync call (spawnSync, execSync, execFileSync with no timeout) blocks its own event loop, so
@@ -1003,7 +1009,8 @@ unset ${KOSMOS_WAIT_CONTROL_VARS:-}
 #
 # 📌 A hard kill skips the trap and leaves ONE directory instead of 92, named
 # for the run that made it, plus (#6668) the file watchdog's flag file beside it, kt<pid>-file-timeout.*,
-# and (#7100) in a parallel shell part, the shard logs' folder kt-shellpar.* beside it.
+# and (#7100) in a parallel shell part, the shard logs' folder kt-shellpar.* beside it, and (kosmos#9636) a cut's
+# home kt<pid>-cuthome beside it when KOSMOS_TEST_CUT_HOME=1.
 #
 # ⚠️ WHAT THIS DOES NOT COVER, MEASURED, BECAUSE THE OBVIOUS ASSUMPTION IS
 # WRONG: macOS `mktemp` IGNORES TMPDIR. It reads the per-user directory from
@@ -1039,7 +1046,10 @@ if mkdir -p "$KOSMOS_RUN_TMPDIR" 2>/dev/null; then
   # leak checks do not see it, as in a cut). The 0.8.41 cut was lost to three tests red only with it set, and before
   # this nothing outside a cut ran the node part that way (the shell part has KOSMOS_SHELL_CUT_ENV, #6977, CI only).
   # Unlike that one it starts no stand-in cut, so it is safe on any computer and any runner. A home already exported
-  # (a cut's own) is kept. Removed when the run ends; the run's own removal of its root is unchanged.
+  # (a nested run's, or one a developer set) is kept and said as such. Removed when the run ends; the run's own removal of
+  # its root is unchanged. A CI node SHARD makes its own home, so three shards are three homes where a cut has one: a test
+  # that leaves something in the home can break a later test in a cut and not across shards (the 0.8.41 three each fail
+  # alone, measured with --only).
   # kosmos#9636 cut-home START (lifted and run by tools/test-run-tests-cuthome-9636.sh)
   case "${KOSMOS_TEST_CUT_HOME:-0}" in
     0) ;;
@@ -1048,8 +1058,10 @@ if mkdir -p "$KOSMOS_RUN_TMPDIR" 2>/dev/null; then
          rm -rf "$_rt_cut_home" && mkdir -p "$_rt_cut_home" \
            || { echo "run-tests: KOSMOS_TEST_CUT_HOME=1 could not make $_rt_cut_home" >&2; exit 2; }
          export AGENT_WORKFORCE_HOME="$_rt_cut_home"
-       fi
-       echo "run-tests: in a cut's home (#9636): AGENT_WORKFORCE_HOME=$AGENT_WORKFORCE_HOME" >&2 ;;
+         echo "run-tests: in a cut's home (#9636): AGENT_WORKFORCE_HOME=$AGENT_WORKFORCE_HOME (empty, made for this run)" >&2
+       else
+         echo "run-tests: KOSMOS_TEST_CUT_HOME=1, but AGENT_WORKFORCE_HOME is already set, so that one is kept (not made empty for this run): $AGENT_WORKFORCE_HOME" >&2
+       fi ;;
     *) echo "run-tests: KOSMOS_TEST_CUT_HOME must be 0 or 1 (got '$KOSMOS_TEST_CUT_HOME')" >&2; exit 2 ;;
   esac
   # kosmos#9636 cut-home END
@@ -1059,7 +1071,7 @@ else
   # #5418: the marker is the temp folder in use, so this run's processes keep the real-root rule.
   export KOSMOS_TEST_RUN="${TMPDIR:-/tmp}"
   # kosmos#9636: the cut's home goes beside the run root; with none, a run asked for it would test without it.
-  if [ "${KOSMOS_TEST_CUT_HOME:-0}" != 0 ]; then echo "run-tests: KOSMOS_TEST_CUT_HOME needs the per-run temp dir, which could not be made" >&2; exit 2; fi
+  if [ "${KOSMOS_TEST_CUT_HOME:-0}" = 1 ]; then echo "run-tests: KOSMOS_TEST_CUT_HOME=1 needs the per-run temp dir, which could not be made" >&2; exit 2; fi
   # kosmos#9159: this trap ignores PIPE INT TERM first too (as the one above), so a second signal cannot cut its
   # clean-up short now that rt_stop_own_node can take about 3 s. Not proven by a test (no run root is hard to reach).
   # #6668: with no run root there is no exit trap above, so this one signals the file watchdog on a TERM (a Ctrl-C
