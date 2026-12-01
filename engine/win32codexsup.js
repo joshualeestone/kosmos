@@ -136,10 +136,12 @@ function superviseCodexStreaming(spec, opts) {
   const mayStart = typeof o.mayStart === 'function' ? o.mayStart : () => true;
   /* Which per-turn runner this is. Anything but gemini/grok is codex, as before. */
   /* #3568: 'antigravity' (Google's agy) is per-turn too, through engine/win32agy.js. */
-  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' ? String(s.runner) : 'codex';
+  /* kosmos#5953: 'muse' (Meta's Muse Code) is per-turn too, through engine/win32muse.js. */
+  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' || s.runner === 'muse' ? String(s.runner) : 'codex';
   const runTurn = typeof o.runTurn === 'function' ? o.runTurn
     : runner === 'codex' ? win32codex.runCodexTurn
       : runner === 'antigravity' ? (t) => require('./win32agy').runAgyTurn(Object.assign({ name: s.name }, t))
+        : runner === 'muse' ? (t) => require('./win32muse').runMuseTurn(t)
         : (t) => win32keyed.runKeyedTurn(Object.assign({ runner, name: s.name }, t));
   const prepare = typeof o.prepare === 'function' ? o.prepare : (meta) => win32create.prepareSession(meta);
   const retireRun = typeof o.retireRun === 'function' ? o.retireRun
@@ -224,6 +226,7 @@ function superviseCodexStreaming(spec, opts) {
     turnEnv = o.env || win32launch.childEnv(process.env, p.token, s.configDir, cliDir, runner, { restoredGit: win32launch.restoredLaunch(process.env, s.cwd) });   // #7593: per-turn agents too
     /* gemini/grok: the account's key (or none, for a Grok subscription), see win32keyed. */
     if (!o.env && runner === 'antigravity') turnEnv = require('./win32agy').turnEnv(turnEnv);
+    else if (!o.env && runner === 'muse') turnEnv = require('./win32muse').turnEnv(turnEnv);   // kosmos#5953
     else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null);
     /* Idle until it is told something -- measured true of a streaming claude agent,
        and true here: nothing runs until a message arrives. Presence is stamped now
