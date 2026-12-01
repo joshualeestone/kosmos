@@ -825,6 +825,19 @@ final class BoardClient: ObservableObject {
                 sample = Board.Thread(rows: Array(sample.rows.dropFirst()) + [row], olderCount: sample.olderCount + 1, choices: sample.choices)
                 sampleThreads[session] = sample
             }
+            // kosmos#7420 probe, KOSMOS_SAMPLE_ARRIVETALL=<seconds>: that long after Dana's chat was first read, the next read
+            // brings a 24-paragraph reply from her, one the list has never drawn (the reader is meant to be up by then).
+            if session == "dana", let wait = Double(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ARRIVETALL"] ?? ""), !sampleTallArrived {
+                let first = sampleFirstRead ?? Date(); sampleFirstRead = first
+                if Date().timeIntervalSince(first) >= wait {
+                    sampleTallArrived = true
+                    let para = "Here is where things stand on the catalogue, with the parts that are done and the parts still waiting on photos and prices."
+                    let row = Board.ChatRow(id: "arrived-tall", atRaw: "2026-10-23T23:59:00Z", at: Board.isoDate("2026-10-23T23:59:00Z"),
+                                            text: "A long reply that arrived.\n\n" + Array(repeating: para, count: 24).joined(separator: "\n\n"), who: .agent)
+                    sample = Board.Thread(rows: sample.rows + [row], olderCount: sample.olderCount, choices: sample.choices)
+                    sampleThreads[session] = sample
+                }
+            }
             return .thread(sample)
         }
         #endif
@@ -1643,6 +1656,8 @@ final class BoardClient: ObservableObject {
     static let sampleSendWorks = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SEND_WORKS"] == "1" && sampleSendSlow != nil
     private var sampleAgentsJSON = ""
     private var sampleDanaPickedUp = false
+    private var sampleFirstRead: Date?
+    private var sampleTallArrived = false
     private func sampleWithDanaAsSet(_ json: String) -> String {
         guard Self.sampleSendWorks, !sampleDanaPickedUp else { return json }
         return json.replacingOccurrences(of: #""name":"Dana","role":"Writer","state":"working","dmUnread":1,"stateProject":"springcatalogue","task":"Pages 9 to 12","cardWord":"Working","cardTone":"working""#,

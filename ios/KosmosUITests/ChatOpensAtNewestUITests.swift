@@ -166,6 +166,8 @@ final class ChatOpensAtNewestUITests: XCTestCase {
                                  "KOSMOS_SAMPLE_LONG": ProcessInfo.processInfo.environment["KOSMOS_TAIL"] == "1" ? "variedtail" : "varied",
                                  "KOSMOS_SAMPLE_FIRSTPAGE": "1", "KOSMOS_SAMPLE_TRACE": "1", "KOSMOS_SAMPLE_HEIGHT": "1"]
         if ProcessInfo.processInfo.environment["KOSMOS_NOOPENLAND"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOOPENLAND"] = "1" }
+        let arrive = ProcessInfo.processInfo.environment["KOSMOS_ARRIVE"] == "1"
+        if arrive { app.launchEnvironment["KOSMOS_SAMPLE_ARRIVETALL"] = "8" }   // a tall reply lands while the reader is up
         UIKitListArm.set(app)
         app.launch()
         let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
@@ -179,6 +181,7 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         for _ in 0..<3 { app.swipeDown(); Thread.sleep(forTimeInterval: 1) }
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the swipes did not take the reader above the newest")
+        if arrive { Thread.sleep(forTimeInterval: 10) }   // past the arrival and the next read, the reader still up
         box.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard did not come up")
         Thread.sleep(forTimeInterval: 1)
@@ -190,6 +193,10 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         let after = XCTAttachment(screenshot: app.screenshot()); after.name = "varied-sent-from-higher-up"; after.lifetime = .keepAlways; add(after)
         let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "sent from higher up")).firstMatch
         let g = sent.exists ? sent.frame : .null
+        if arrive {
+            let arrived = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'A long reply that arrived'")).firstMatch
+            print("UI-NOTE kosmos#7420 arrived tall reply in the list after the send: \(arrived.exists)")
+        }
         print("UI-NOTE kosmos#7420 sent from higher up: drawn \(sent.exists)\(sent.exists ? " \(Int(g.minY))-\(Int(g.maxY))" : ""), box top \(Int(box.frame.minY))")
         XCTAssertTrue(sent.exists, "the sent message is not drawn after sending from higher up (the blank list)")
         XCTAssertTrue(g.maxY <= box.frame.minY + 2 && g.minY >= app.navigationBars.firstMatch.frame.maxY - 1,
