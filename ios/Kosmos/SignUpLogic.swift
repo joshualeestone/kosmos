@@ -126,4 +126,31 @@ enum SignUp {
     static let haveAccount = "Already have an account? Sign in"
     /// The code step's button: the same for an address that has an account (it signs in) and one that has none.
     static let continueWord = "Continue"
+
+    // MARK: - No computer yet (kosmos#9615 (b) slice 2)
+
+    // A new account has no computer, so sign-in's Allow step lands with hasComputer false. The same is true of any
+    // account signed in before its computer is set up, so this is the one screen for both. It moves on by itself:
+    // SignInModel.watchAllow turns it into the Allow code the moment Kosmos+ says a computer is connected.
+    // Nothing here sells: no price, no plan, no link to a page that takes payment (the card's item 5 stays off the phone).
+
+    /// The install page's downloads, Mac and Windows both (the share sheet cannot know which computer it goes to; Angel,
+    /// m8140). Never /setup, the raw install script. The page sells nothing; its top bar links Kosmos+, one hop away.
+    /// If App Review objects, the fix is a plain download page on the site, not this screen.
+    static let installURL = URL(string: "https://installkosmos.com/#install")!
+    static let setupTitle = "Set up your computer"
+    /// "this iPhone can reach them" holds because a new account is made with full access. If sign-up ever stops granting
+    /// that, the line needs a condition (Angel, m8140).
+    /// What a computer is for, and what to do there. The email is the one just used, so the computer signs in to the
+    /// same account; without one shown, it says which.
+    static func setupWhat(email: String?) -> String {
+        let who = email.map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 }
+        return "Kosmos runs your agents on a computer. Install it there and sign in with "
+            + (who ?? "the email you used here") + ", and this iPhone can reach them."
+    }
+    static let sendLink = "Send the link to your computer"
+    /// What the share sheet carries beside the link (Messages, Mail, AirDrop).
+    static let sendLinkMessage = "Install Kosmos on this computer"
+    static let setupWaiting = "Waiting for your computer"
+    static let setupMovesOn = "This screen moves on by itself when your computer is ready."
 }

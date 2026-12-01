@@ -51,10 +51,10 @@ final class SignInUITests: XCTestCase {
 
         step("the board") {
             // The board's tab bar is the app past sign-in; the sign-in's own words must be gone. An account with no computer
-            // connected signs in but has no board, and says so ("Signed in", "Continue to the app"): a different answer.
+            // connected signs in but has no board, and says so ("Set up your computer", "Continue to the app"): a different answer.
             // Review 1: the tab bar shows as soon as sign-in ends, board or not; the Agents list's rows, or its "No agents
             // yet", come only from the board's own answer (AgentsView: every other state is a connection message).
-            let noComputer = { app.buttons["Continue to the app"].exists && app.staticTexts["Signed in"].exists }
+            let noComputer = { app.buttons["Continue to the app"].exists && app.staticTexts["Set up your computer"].exists }
             let askedAllow = { app.staticTexts["Allow this iPhone on your computer"].exists }
             // Review 2: the test opens Agents itself (the app opens there today, AppTabs.todayTab being off, but it does not
             // rely on that), and waits on the two names AgentsView gives only what the board's answer draws ("agents-list",
