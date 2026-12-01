@@ -341,7 +341,7 @@ test('kosmos#8333 CONTROL: the same box with a person\'s word after it is never 
 }));
 
 test('kosmos#8333 (review 1): text before the Enter, two several-lines chips after it that did not submit: never said as sent', () => withAgent((roster) => {
-  const p = pane({ enterTakes: false, onBeforeEnter: (s) => { s.chipNo = 12; s.shown = '[Pasted text #12 +4 lines][Pasted text #13 +4 lines]'; } });
+  const p = pane({ fold: 100000, enterTakes: false, onBeforeEnter: (s) => { s.chipNo = 12; s.shown = '[Pasted text #12 +4 lines][Pasted text #13 +4 lines]'; } });
   const v = chat.deliver('al', TWO_CHUNKS, roster);
   assert.equal(p.state.enters >= 1, true, 'PRECONDITION: the box read as our text before the Enter, so it was pressed');
   assert.notEqual(v.state, chat.DELIVERY.PLACED, 'not said as sent: ' + v.because);
