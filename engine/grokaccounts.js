@@ -859,7 +859,6 @@ function sameAccountFor(email, exceptDir) {
  */
 /* The sign-in's leader socket in `dir` (a folder of ours), named by the first 12 hex of the session id. A socket path
    has a hard limit (104 bytes on a Mac, the smaller); grokaccounts' test holds a long temp folder to it. */
-const GROK_SOCKET_MAX = 103;
 function grokSocketPath(dir, sessionId) { return path.join(dir, String(sessionId).slice(0, 12) + '.sock'); }
 
 function startGrokLogin({ label, grokBin, reauthDir } = {}) {
@@ -1109,7 +1108,7 @@ function forgetAccountFreeing(dir, usedBy) { const out = forgetAccount(dir, used
 function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
 module.exports = {
-  grokSocketPath, GROK_SOCKET_MAX,
+  grokSocketPath,
   sinceWords, subscriptionReason, SUBSCRIPTION_STALE_AFTER_MS,
   readApiKey,
   STATE, PROVIDER, PROVIDER_NAME, DIR_PREFIX, KEY_BASENAME, FORGOTTEN_PREFIX,
