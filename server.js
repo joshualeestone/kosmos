@@ -2243,11 +2243,28 @@ const os = require('node:os');
    INBOX_DROP is C0 and C1 controls (tab kept) plus the bidirectional marks and overrides that can reorder a row. */
 const INBOX_BREAK = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/;
 const INBOX_DROP = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
-/* #7155: `kosmos inbox --since <time>`. A date WITH a clock time, as ISO (Z or an offset) or "YYYY-MM-DD HH:MM" (read
-   as this computer's local time, which is the board's). A bare date is refused: Date.parse reads it as UTC midnight,
-   which is not what someone in Central time means by "since the 25th". */
-function inboxSince(raw) {
+/* kosmos#9601: a bare clock time ("08:00", "8:00", "08:00:30") takes today's date on this computer's clock (Date's
+   setHours, so a clock-change day reads as setHours does). inboxClockToday returns that time in ms, or null when `raw` is not a bare
+   clock time (NaN when it is one out of range), so the route can refuse one still ahead instead of reading it as
+   yesterday. */
+function inboxClockToday(raw, nowMs) {
   const s = String(raw == null ? '' : raw).trim();
+  const m = /^(\d{1,2}):(\d\d)(?::(\d\d))?$/.exec(s);
+  if (!m) return null;
+  const [h, mi, se] = [m[1], m[2], m[3] || '0'].map(Number);
+  if (h > 23 || mi > 59 || se > 59) return NaN;
+  const d = new Date(Number.isFinite(nowMs) ? nowMs : Date.now());
+  d.setHours(h, mi, se, 0);
+  return d.getTime();
+}
+/* #7155: `kosmos inbox --since <time>`. A date WITH a clock time, as ISO (Z or an offset) or "YYYY-MM-DD HH:MM" (read
+   as this computer's local time, which is the board's), or (kosmos#9601) a bare clock time, read by inboxClockToday
+   above. A bare date is refused: Date.parse reads it as UTC midnight, which is not what someone in Central time means
+   by "since the 25th". */
+function inboxSince(raw, nowMs) {
+  const s = String(raw == null ? '' : raw).trim();
+  const clock = inboxClockToday(s, nowMs);
+  if (clock !== null) return clock;
   const m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(:(\d\d)(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?$/.exec(s);
   if (!m) return NaN;
   // Date.parse rolls 2026-02-30 over to March 2 rather than refusing it, so the fields are range-checked first.
@@ -20721,9 +20738,15 @@ const server = http.createServer(async (req, res) => {
       if (asText) sendText(res, status, msg + '\n');   // #7686 review 2: this route's 200 head can already be out
       else sendJson(res, status, { ok: false, because: msg });
     };
-    const since = sinceRaw === null ? null : inboxSince(sinceRaw);
+    const nowInbox = Date.now();
+    const since = sinceRaw === null ? null : inboxSince(sinceRaw, nowInbox);
     if (since !== null && !Number.isFinite(since)) {
-      fail(400, '--since takes a date and a clock time, like 2026-10-25T05:22:00Z, 2026-10-25T05:22-05:00 or "2026-10-25 05:22" (this computer\'s time)');
+      fail(400, '--since takes a date and a clock time, like 2026-10-25T05:22:00Z, 2026-10-25T05:22-05:00 or "2026-10-25 05:22" (this computer\'s time), or a clock time alone for today, like 08:00');
+      return;
+    }
+    // kosmos#9601: a bare clock time still ahead today is refused, never read as yesterday.
+    if (sinceRaw !== null && inboxClockToday(sinceRaw, nowInbox) !== null && since > nowInbox) {
+      fail(400, '--since ' + String(sinceRaw).trim() + ' is still ahead today on this computer\'s clock; for an earlier day give the date too, like "YYYY-MM-DD ' + String(sinceRaw).trim() + '"');
       return;
     }
     try {
