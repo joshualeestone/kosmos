@@ -79,7 +79,7 @@ function watch(opts = {}) {
         const late = at - last - TICK_MS;
         // Capped at the stall: the window also holds the half second before it, when a quick command may have run.
         // Floored at 0: slowspawn times with the wall clock, which can step back during a command.
-        if (late >= ASLEEP_MS) log(`[loop-held] gap ${late} ms, a sleeping computer or a very long stall${loadWords(load)}`);
+        if (late >= ASLEEP_MS) log(`[loop-held] gap ${late} ms, a sleeping computer or a very long stall${loadWords(load)}${byWhom(held)}`);
         else if (late >= HELD_MS) log(`[loop-held] ${late} ms, ${Math.max(0, Math.min(blocked - blockedAt, late))} ms of it in blocking commands${loadWords(load)}${byWhom(held)}`);
       }
       last = at;

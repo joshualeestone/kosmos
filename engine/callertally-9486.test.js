@@ -92,3 +92,10 @@ test('#9486: a tally that throws costs the names, never the line', () => {
   after(held.TICK_MS + 2500);
   assert.deepEqual(lines, ['[loop-held] 2500 ms, 0 ms of it in blocking commands']);
 });
+
+test('#9486 review 1: the long-gap line names its callers too (a very long stall is when the names matter most)', () => {
+  const { lines, after } = rig(() => [{ key: 'server.js:1 < server.js:2', ms: 9000, calls: 4 }]);
+  after(held.ASLEEP_MS + 1000);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[loop-held\] gap \d+ ms, a sleeping computer or a very long stall; by server\.js:1 < server\.js:2 9000 ms \(4\)$/);
+});

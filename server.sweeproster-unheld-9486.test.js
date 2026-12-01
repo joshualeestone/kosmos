@@ -564,7 +564,7 @@ test('#9486 review 8: the Antigravity timer reads nothing where its tick would n
 
 test('#9486 slice 3: the room read and POST /api/react find their caller from a gather after arrival, never the blocking read', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /const reader = senderFromAgentToken\(req, null, await safeRosterUnheld\(\{ after: true \}\)\);/, 'the room read holds the board again');
+  assert.match(src, /const reader = presentedAgentToken\(req, null\) \? senderFromAgentToken\(req, null, await safeRosterUnheld\(\{ after: true \}\)\) : null;/, 'the room read holds the board again, or spends a gather on a read with no token (review 1)');
   const at = src.indexOf("if (pathname === '/api/react' && req.method === 'POST') {");
   assert.ok(at > 0);
   const route = src.slice(at, src.indexOf('\n  }\n', at));
