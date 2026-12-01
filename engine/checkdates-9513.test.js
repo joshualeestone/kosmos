@@ -16,6 +16,10 @@ process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { waitsForADate } = require('./checkdates');
+const fleet = require('../test-support/fleet');
+test.after(() => { try { fleet.restore(); } catch { /* best effort */ } });
+const card = fleet.install([fleet.agent('mara', { state: 'idle' })]).agents[0];
+const MARA = card.sessionName;
 const nudge = require('./agentnudge');
 
 const at = (y, mo, d, h = 10) => new Date(y, mo - 1, d, h, 0, 0, 0).getTime();
@@ -23,10 +27,10 @@ const NOW = at(2026, 12, 1);
 const met = (how = 'x') => ({ met: true, how, by: 'mara', at: '2026-11-30T00:00:00.000Z' });
 const unmet = (more = {}) => ({ met: false, how: 'x', by: 'mara', at: '2026-11-30T00:00:00.000Z', ...more });
 const T = (doneWhen, doneWhenResults, more = {}) => ({ number: 1, sentence: 'watch it', doneWhen, ...(doneWhenResults ? { doneWhenResults } : {}),
-  parts: [{ id: 1, n: 1, sentence: 'watch it', who: 'mara', createdAt: '2026-11-01T00:00:00.000Z' }], createdAt: '2026-11-01T00:00:00.000Z', ...more });
+  parts: [{ id: 1, n: 1, sentence: 'watch it', who: MARA, createdAt: '2026-11-01T00:00:00.000Z' }], createdAt: '2026-11-01T00:00:00.000Z', ...more });
 /* The card's task: what was due is reported, the last waits for `words`. */
 const W = (words, more) => T(['2026-11-20: it runs', words], [met(), null], more);
-const waits = (t, now = NOW, who = 'mara') => waitsForADate(t, who, now);
+const waits = (t, now = NOW, who = MARA) => waitsForADate(t, who, now);
 
 test('the card: both due checks reported, the next one dated in the future', () => {
   const t = T(['2026-11-20: it runs', '2026-11-27: it runs', '2026-12-04: it runs'], [met(), met(), null]);
@@ -65,7 +69,7 @@ test('not waiting: nothing reported, all met, given since, a colleague\'s part, 
   assert.equal(waits(T(undefined)), false);
   assert.equal(waits(T(['2026-12-04: it runs'], [met()])), false);
   assert.equal(waits(null), false);
-  const part = { id: 1, n: 1, sentence: 'x', who: 'mara', createdAt: '2026-11-01T00:00:00.000Z' };
+  const part = { id: 1, n: 1, sentence: 'x', who: MARA, createdAt: '2026-11-01T00:00:00.000Z' };
   assert.equal(waits(W('2026-12-04: x', { parts: [{ ...part, movedAt: '2026-11-30T12:00:00.000Z' }] })), false, 'given after the report');
   assert.equal(waits(W('2026-12-04: x', { parts: [part, { ...part, id: 2, who: 'kai' }] })), false, 'a colleague still has a part');
   assert.equal(waits(W('2026-12-04: x', { parts: [part, { ...part, id: 2, who: 'kai', closedAt: '2026-11-20T00:00:00.000Z' }] })), true, 'CONTROL: theirs is closed');
@@ -77,16 +81,15 @@ test('not waiting: nothing reported, all met, given since, a colleague\'s part, 
 
 test('the nudge: nothing to name until the day, then the task; an undated task beside it is still named', () => {
   const dated = W('2026-12-04: it runs');
-  const p = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [dated] }];
-  assert.deepEqual(nudge.openParts('mara', p, NOW), []);
-  assert.deepEqual(nudge.openParts('mara', p, at(2026, 12, 4)).map((x) => x.n), [1]);
-  const two = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [dated, { ...T(undefined), number: 2 }] }];
-  assert.deepEqual(nudge.openParts('mara', two, NOW).map((x) => x.n), [2]);
+  const p = [{ id: 'p', name: 'P', agents: [MARA], tasks: [dated] }];
+  assert.deepEqual(nudge.openParts(MARA, p, NOW), []);
+  assert.deepEqual(nudge.openParts(MARA, p, at(2026, 12, 4)).map((x) => x.n), [1]);
+  const two = [{ id: 'p', name: 'P', agents: [MARA], tasks: [dated, { ...T(undefined), number: 2 }] }];
+  assert.deepEqual(nudge.openParts(MARA, two, NOW).map((x) => x.n), [2]);
 });
 
-const card = { sessionName: 'mara', name: 'Mara', state: 'idle', stateConfidence: 'high', isNamedOurs: true, isAgentPane: true, target: 'mara:0.0' };
-const pass = (now, book, tasksOf) => { const sent = []; nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card],
-  projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: tasksOf }], book, sent: [], now, intervalMs: 900000, limit: { on: false }, deliver: (s2, text) => { sent.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } }); return sent.length; };
+const pass = (now, book, tasksOf) => { const sent = []; nudge.sweepOnce({ toAsk: [{ session: MARA, from: 'idle', to: 'idle' }], next: new Map([[MARA, { open: true }]]), roster: [card],
+  projects: [{ id: 'p', name: 'P', agents: [MARA], tasks: tasksOf }], book, sent: [], now, intervalMs: 900000, limit: { on: false }, deliver: (s2, text) => { sent.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } }); return sent.length; };
 
 test('the sweep: not before the day, and once on it, though the stall it was nudged in never ended', () => {
   const book = new Map();
@@ -108,13 +111,13 @@ test('other work given while it waits keeps the stall\'s rule; the waited task s
   assert.equal(pass(NOW, both, [waiting, other]), 1, 'nudged about the other work');
   assert.equal(pass(NOW + 3600000, both, [waiting, other]), 0);
   const texts = [];
-  nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: [{ ...other, sentence: 'the other job' }, { ...waiting, number: 1 }] }],
+  nudge.sweepOnce({ toAsk: [{ session: MARA, from: 'idle', to: 'idle' }], next: new Map([[MARA, { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: [MARA], tasks: [{ ...other, sentence: 'the other job' }, { ...waiting, number: 1 }] }],
     book: both, sent: [], now: at(2026, 12, 4, 9), intervalMs: 900000, limit: { on: false }, deliver: (x, text) => { texts.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } });
   assert.equal(texts.length, 1, 'the day came, after a nudge about other work');
   assert.match(texts[0], /watch it/); assert.doesNotMatch(texts[0], /the other job/, 'nudged about the other work again');
-  const spent = new Map([['mara', { nudgedAt: null, tries: 3, delivery: 'x' }]]);
+  const spent = new Map([[MARA, { nudgedAt: null, tries: 3, delivery: 'x' }]]);
   let bounds = 0;
-  nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: [waiting] }],
+  nudge.sweepOnce({ toAsk: [{ session: MARA, from: 'idle', to: 'idle' }], next: new Map([[MARA, { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: [MARA], tasks: [waiting] }],
     book: spent, sent: [], now: NOW, intervalMs: 900000, limit: { on: false }, deliver: () => ({ state: 'placed' }), DELIVERY: { PLACED: 'placed' }, bound: () => { bounds += 1; } });
   assert.equal(bounds, 0, 'an agent that waits was shown as given up');
   assert.equal(pass(at(2026, 12, 4, 9), spent, [waiting]), 0, 'three tries that reached nothing were forgotten');
@@ -122,7 +125,7 @@ test('other work given while it waits keeps the stall\'s rule; the waited task s
 
 test('a waiting task in a paused project leaves no mark', () => {
   const seen = {};
-  nudge.openParts('mara', [{ id: 'p', name: 'P', paused: true, agents: ['mara'], tasks: [W('2026-12-04: it runs')] }], NOW, seen);
+  nudge.openParts(MARA, [{ id: 'p', name: 'P', paused: true, agents: [MARA], tasks: [W('2026-12-04: it runs')] }], NOW, seen);
   assert.deepEqual(seen, {});
 });
 
@@ -134,8 +137,8 @@ test('the one-nudge-per-stall rule is unchanged for everything else', () => {
 });
 
 test('the person\'s check-in does not list an agent that waits for a day', () => {
-  const p = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [W('2026-12-04: it runs')] }];
-  const ask = [{ session: 'mara', from: 'idle', to: 'idle' }];
+  const p = [{ id: 'p', name: 'P', agents: [MARA], tasks: [W('2026-12-04: it runs')] }];
+  const ask = [{ session: MARA, from: 'idle', to: 'idle' }];
   assert.deepEqual(nudge.realStalls(ask, p, NOW), []);
   assert.equal(nudge.realStalls(ask, p, at(2026, 12, 4)).length, 1, 'CONTROL');
 });
