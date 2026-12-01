@@ -6332,11 +6332,15 @@ do {
     check(Board.rowsAgainstScreen([100, 200], showing: (top: 250, bottom: 500), ends: [150, 300]).hasSuffix(", 1 reach the screen"), "a tall last row whose top is above the screen still reaches it")
     check(Board.rowsAgainstScreen([100, 200], showing: (top: 250, bottom: 500), ends: [150, 240]).hasSuffix(", 0 reach the screen"), "CONTROL: every row above the screen")
     // kosmos#7420 (12-01): a blank capture says the newest rows' last measured heights, so a tall reply the list never drew shows.
-    check(Board.newestHeights(["a", "b", "c"], heights: ["a": 88.4, "c": 2310]) == "newest rows (oldest first): 88 pt, not drawn, 2310 pt", "each newest row: its height, or that it never drew")
+    check(Board.newestHeights(["a", "b", "c"], heights: ["a": 88.4, "c": 2310]) == "newest rows (oldest first): 88 pt, no height recorded, 2310 pt", "each newest row: its height, or that none was recorded")
     check(Board.newestHeights(["a"], heights: ["a": 140]) != Board.newestHeights(["a"], heights: [:]), "CONTROL: a drawn row and an undrawn one read differently")
     check(Board.newestHeights([], heights: ["a": 1]) == "newest rows: none", "an empty chat claims no rows")
-    check(Board.newestHeights(["a"], heights: ["a": 140], kept: false) == "newest rows: heights not kept on this phone", "unrecorded heights are never reported as undrawn rows")
-    check(Board.newestHeights(["a"], heights: ["a": .infinity]) == "newest rows (oldest first): not drawn", "a height that is not a number is not claimed")
+    check(Board.newestHeights(["a"], heights: ["a": 140], kept: false) == "newest rows: heights not recorded (keyboard hold off)", "nothing recording is never reported as a row with no height")
+    check(Board.newestHeights(["a"], heights: ["a": .infinity]) == "newest rows (oldest first): no height recorded", "a height that is not a number is not claimed")
+    let dayAndRows = [Board.ChatItem(id: "d1", kind: .day("Today")), Board.ChatItem(id: "m1", kind: .row(Board.ChatRow(id: "r", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true)),
+                      Board.ChatItem(id: "d2", kind: .day("Now")), Board.ChatItem(id: "m2", kind: .row(Board.ChatRow(id: "r", atRaw: "A1", at: nil, text: "hi", who: .agent), firstOfRun: true, lastOfRun: true))]
+    check(Board.newestRowIds(dayAndRows) == ["m1", "m2"], "the newest rows are message rows: a day line takes no place")
+    check(Board.newestRowIds(dayAndRows, count: 1) == ["m2"], "CONTROL: the count bounds it, newest kept")
     check(Board.rowsAgainstScreen([100], showing: (top: 0, bottom: 500), ends: []) == "row tops 100 to 100, screen shows 0 to 500", "CONTROL: no ends read, the line as before")
     check(!Board.rowsAgainstScreen([100, 200], showing: (top: 0, bottom: 500), ends: [150]).contains("reach"), "ends that do not match the rows say nothing")
     check(Board.rowsAgainstScreen([5, .nan, .infinity], showing: (top: .nan, bottom: 1)) == "row tops 5 to 5, screen unread", "a broken number never traps a report about a broken scroll")
