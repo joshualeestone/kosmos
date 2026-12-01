@@ -263,3 +263,13 @@ test('kosmos#5953 review 4: the --require option for the fake survives a backsla
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+/* Review 5: the arm above tests requireOption; this pins that fakeMuseEnv uses it (an inlined plain-quoted --require would
+   leave every Mac test green and break every Windows arm, review 4's regression). */
+test('kosmos#5953 review 5: fakeMuseEnv builds its --require with requireOption', () => {
+  const src = fs.readFileSync(__filename, 'utf8');
+  const body = /function fakeMuseEnv\(extra\) \{([\s\S]*?)\n\}/.exec(src);
+  assert.ok(body, 'fakeMuseEnv is not where this pin reads it');
+  assert.match(body[1], /requireOption\(FAKE\)/);
+  assert.doesNotMatch(body[1], /--require/, 'fakeMuseEnv spells --require itself again');
+});
