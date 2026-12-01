@@ -18,5 +18,6 @@ passes on an older gh, so the flag never reached it. Mutants: no retry (the runn
 (every reuse case fails on an older gh).
 
 ## Weakest premise
-That the runner's refusal is the whole reason. The next main run after this merges says, in its scope job, either the
+That the runner's refusal is the whole reason. And the retry WITH the flag has only met the test's stub: this Mac's gh
+has neither the check nor the flag, so the first main run after this merges is the first real gh to take it. The next main run after this merges says, in its scope job, either the
 reuse or the next reason.

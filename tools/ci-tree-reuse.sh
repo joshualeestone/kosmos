@@ -82,8 +82,8 @@ log="$(readlog)"; rc=$?
 if [ "$rc" -ne 0 ] && grep -qF -- '--allow-escape-sequences' "$logerr" 2>/dev/null; then log="$(readlog --allow-escape-sequences)"; rc=$?; fi
 if [ "$rc" -ne 0 ]; then
   # gh's first error line, cut and without control bytes (a colour code in an error must not reach the CI log).
-  why="$(grep -m1 . "$logerr" 2>/dev/null | tr -d '\000-\037\177' | cut -c1-200)"
-  if [ "$logerr" = /dev/null ]; then why="${why:-the error text could not be kept, so the read was not retried with --allow-escape-sequences}"
+  why="$(grep -m1 . "$logerr" 2>/dev/null | sed -E $'s/\033\\[[0-9;]*[A-Za-z]//g' | tr -d '\000-\037\177' | cut -c1-200)"
+  if [ "$logerr" = /dev/null ]; then why="the error text could not be kept, so the read was not retried with --allow-escape-sequences"
   else rm -f "$logerr"; fi
   say "could not read run $id's scope log (job $scope_id): ${why:-no error text}: run the suite"; exit 0
 fi
