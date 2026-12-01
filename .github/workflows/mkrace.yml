@@ -1,0 +1,14 @@
+# NEVER MERGE: kosmos#9362, is mkdir exclusive on this image?
+name: mkrace-9362
+on: { push: { branches: ["mkdirrace-9362-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  race:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          . /etc/os-release; echo "RACE image $PRETTY_NAME"; echo "RACE mkdir: $(mkdir --version | head -1) at $(readlink -f "$(command -v mkdir)")"; echo "RACE mv: $(mv --version | head -1)  bash $BASH_VERSION  cores $(nproc)"
+          for k in mkdir noclobber ln perl; do bash mkrace.sh $k 600; done
