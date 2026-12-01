@@ -624,23 +624,27 @@ enum Board {
         let top = -insetTop, end = max(top, contentHeight + insetBottom - viewHeight)
         return min(max(offset + (content - keptContent), top), end)
     }
-    // kosmos#7420 (Josh's phone, build 43): "rows said to appear" is SwiftUI's word, and an earlier capture had rows appear on a
-    // black list, so a report could not tell a rebuild that recovered from one that stayed blank. This says where the drawn rows
-    // sit in the content against what the screen shows, as numbers: a record, which decides nothing. nil readings or a nil
-    // screen say so: on iOS below 26 no row reads its place.
-    // kosmos#7420 (12-01): the newest rows' last measured heights, oldest first, for a blank capture. A row the list has not drawn
-    // since the chat (or its rebuilt list) began has none, and says so: that is the estimate the anchor went to the end over.
-    // kept false: the heights are not recorded at all (below iOS 26, or the keyboard hold's Debug control), so none is claimed.
+    // kosmos#7420 (12-01): for a blank capture, the newest message rows' heights as last recorded, oldest first, or that none was
+    // recorded since this list began. A record, which decides nothing. kept false: nothing records heights (below iOS 26, or the
+    // keyboard hold's Debug control).
     static func newestHeights(_ ids: [String], heights: [String: Double], kept: Bool = true) -> String {
-        guard kept else { return "newest rows: heights not kept on this phone" }
+        guard kept else { return "newest rows: heights not recorded (keyboard hold off)" }
         guard !ids.isEmpty else { return "newest rows: none" }
         let each = ids.map { id -> String in
-            guard let h = heights[id], h.isFinite else { return "not drawn" }
+            guard let h = heights[id], h.isFinite else { return "no height recorded" }
             return "\(Int(max(-1e15, min(1e15, h)))) pt"
         }
         return "newest rows (oldest first): " + each.joined(separator: ", ")
     }
+    // The ids newestHeights reads: the last three message rows, day lines left out.
+    static func newestRowIds(_ items: [ChatItem], count: Int = 3) -> [String] {
+        Array(items.filter { if case .row = $0.kind { return true } else { return false } }.suffix(count).map(\.id))
+    }
 
+    // kosmos#7420 (Josh's phone, build 43): "rows said to appear" is SwiftUI's word, and an earlier capture had rows appear on a
+    // black list, so a report could not tell a rebuild that recovered from one that stayed blank. This says where the drawn rows
+    // sit in the content against what the screen shows, as numbers: a record, which decides nothing. nil readings or a nil
+    // screen say so: on iOS below 26 no row reads its place.
     static func rowsAgainstScreen(_ rows: [Double], showing: (top: Double, bottom: Double)?, ends: [Double] = []) -> String {
         // Clamped: Int() traps on a finite value past its range too, and this runs when the scroll is already suspected broken.
         func n(_ x: Double) -> Int { Int(max(-1e15, min(1e15, x))) }

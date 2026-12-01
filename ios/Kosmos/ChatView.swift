@@ -943,13 +943,13 @@ struct ChatView: View {
                 // Review 1: driven by a tick bumped only when the last row leaves (row()), never by reading onScreen here,
                 // which would redraw the whole chat on every row that scrolls in or out. Checked at 0.5 s and again at 1.5 s.
                 .onChange(of: diagTick) { _ in
-                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count, newest: items.suffix(3).map(\.id)) } }
+                    for wait in Board.diagCheckWaits { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { diagCheck(proxy, count: items.count, newest: Board.newestRowIds(items)) } }
                 }
                 // Review 1: a row wider than the list, measured in one pass (diagContentWidth carries the list's width beside it)
                 // and still so 0.3 s later, so a rotation or resize between two readers cannot fire it.
                 .onChange(of: diagWide) { wide in
                     guard wide else { return }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, newest: items.suffix(3).map(\.id), recover: false) } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { if diagWide { diagCapture(proxy, why: "a row wider than the screen", count: items.count, newest: Board.newestRowIds(items), recover: false) } }
                 }
                 // kosmos#8053: the dots read the state and write none of it; Try again, on a tap, is the one write.
                 .modifier(BlankListRing(isBlank: {
@@ -4101,7 +4101,7 @@ final class RowTops {
     var y: [String: RowReading] = [:]
     var last: [String: Double] = [:]   // each row's last place in the content, kept after it stops being drawn (one per row
                                        // drawn in this chat; a fresh chat clears it)
-    var height: [String: Double] = [:]   // kosmos#7420: each row's last measured height, kept as `last` is, for a capture
+    var height: [String: Double] = [:]   // kosmos#7420: each row's height as last recorded (RowTop), kept as `last` is, for a capture
     var watch: (id: String, seen: (RowReading?) -> Void)?
     #if DEBUG
     var isChat = false   // kosmos#7420: set by ChatView, so the Debug height lines and walk skip a room's list
@@ -4110,8 +4110,13 @@ final class RowTops {
     func set(_ id: String, _ r: RowReading?) {
         if KeyboardHold.Probe.off { return }   // the hold is off (below iOS 26, or the Debug control): nothing reads these
         y[id] = r
-        if let r { last[id] = r.content; height[id] = r.end - r.content }
+        if let r { last[id] = r.content }
         if let w = watch, w.id == id { w.seen(r) }
+    }
+    // Its own record: set's reading leaves out a change at a row's bottom (RowReading's ==), so a newest row growing in place never reaches set.
+    func setHeight(_ id: String, _ h: Double) {
+        if KeyboardHold.Probe.off { return }
+        height[id] = h
     }
     func tops() -> [String: Double] { y.mapValues(\.top) }
     func reset() { y = [:]; last = [:]; height = [:]; watch = nil }   // a fresh chat
@@ -4132,6 +4137,7 @@ struct RowTop: ViewModifier {
             content.onGeometryChange(for: RowReading.self) {
                 RowReading(top: Double($0.frame(in: .global).minY), content: Double($0.frame(in: .named(ContentSpace.name)).minY), end: Double($0.frame(in: .named(ContentSpace.name)).maxY))
             } action: { rows.set(id, $0) }
+                .onGeometryChange(for: Double.self) { Double($0.size.height) } action: { rows.setHeight(id, $0) }
                 .onDisappear { rows.set(id, nil) }
         } else { content }
     }
