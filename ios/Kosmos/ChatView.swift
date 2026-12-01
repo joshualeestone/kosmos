@@ -66,7 +66,8 @@ struct ChatView: View {
     // kosmos#8221: the chat drawn by the UIKit list (ChatList) instead of the lazy SwiftUI one. Settings' "New chat list"
     // switch chooses it (slice 5). ON by default since build 79 (kosmos#7420, 12-01: five build-78 captures showed the lazy list
     // blanking on every route into its height estimate, which this list does not use); a person who turns it off keeps the lazy
-    // list, for one build. Kept in an @State, so the switch never swaps the list under an open chat.
+    // list (Splinter 12-01: kept at least through build 79; its removal is a decision for after the new list's phone counts).
+    // Kept in an @State, so the switch never swaps the list under an open chat.
     // Debug: KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch ("1" UIKit, anything else lazy), and a sample run
     // (KOSMOS_SAMPLE_AGENTS=1) reads the switch only with KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, so a switch a check left on
     // never moves another check onto the UIKit list. A Debug run with neither variable (your own phone) reads the switch.
@@ -1483,7 +1484,7 @@ struct ChatView: View {
         // blank: the same exemption as the lazy list's (Board.listBlank's endShowing and sending).
         let sendShowing = endVisible && !pending.isEmpty
         // Review 5: as on the lazy list, never under a finger or a fling (cells are being reconfigured); look again once it rests.
-        if onScreen.isEmpty, visible, personScrolling || scrollBox.underFinger { diagLookAgain(); return }
+        if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }
         guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !sendShowing, count > 0, thread != nil, diagEverDrew || settled else {
             if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
                 Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")

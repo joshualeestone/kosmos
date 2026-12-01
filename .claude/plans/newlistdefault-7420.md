@@ -24,7 +24,7 @@ for one build, the footer fixed, a blank capture on the new list.
     corrected.
 - ios/Kosmos/SettingsView.swift: the switch's default true; the footer "Turn off to go back to the earlier chat list.
   Applies to the next chat you open."
-- ios/LogicTests/room/main.swift: slice 5's default checks flip to on; the two defaults must agree; a stored false still
+- ios/LogicTests/room/main.swift: slice 5's default checks flip to on (Settings' and ChatView's, each checked); a stored false still
   reads off.
 - ios/KosmosUITests/NewChatListSwitchUITests.swift: teardown puts the switch back ON (the default); the check ends
   on, opening the UIKit list.

@@ -659,7 +659,7 @@ check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"")
 check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
 // kosmos#7420 (build 79, review 5): the new list's blank check never reports under a finger or a fling, at the look and after
 // its confirm wait, and looks again once the scroll rests, as the lazy list's does.
-check(chatSource.contains("if onScreen.isEmpty, visible, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
+check(chatSource.contains("if onScreen.isEmpty, visible, !diagDone, personScrolling || scrollBox.underFinger { diagLookAgain(); return }")
       && chatSource.contains("guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait"),
       "kosmos#7420: the new list's blank check is never taken under a finger or a fling")
 // The app's own read (Board.uikitListChosen, which ChatView calls): a stored false, a stored true and no value.
