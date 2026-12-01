@@ -91,5 +91,11 @@ test('kosmos#8048: an account with only an agent Kosmos did not start is asked, 
     const risk = server._usagePollPlanForTest(list, run({ atRisk: [{ from: list[1].dir, kind: 'usage' }], moves: [], unmeasured: [] }));
     assert.equal(risk.needTargets, false, 'an agent nothing can move needed a target read');
     assert.deepEqual(risk.asked.map((a) => a.label), ['b']);
+    /* review 2: a roster that could not be read is "cannot tell" (both asked), never "no outside agents" (only b) */
+    const walkDeps = { agentsOn: () => ({ complete: true, names: [] }), roster: () => null };
+    const blind = server._usagePollPlanForTest(list, run(null), { walkDeps });
+    assert.deepEqual(blind.asked.map((a) => a.label), ['a', 'b'], 'an unreadable roster read as no agents');
+    const seen = server._usagePollPlanForTest(list, run(null), { walkDeps: { ...walkDeps, roster: () => status.snapshot().agents } });
+    assert.deepEqual(seen.asked.map((a) => a.label), ['b'], 'CONTROL: the same walk with the roster read');
   } finally { board.restore(); outside.resetForTests(); }
 });

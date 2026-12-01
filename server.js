@@ -3588,7 +3588,12 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
   };
   const hasAgents = (a) => {
     if (hasMovable(a)) return true;
-    if (!outside) outside = outsideAgents.known(walk.roster());
+    if (!outside) {
+      const roster = walk.roster();
+      /* review 2: a roster that could not be read is "cannot tell", never "no agents Kosmos did not start" */
+      if (!Array.isArray(roster)) throw new Error('the agents could not be listed');
+      outside = outsideAgents.known(roster);
+    }
     if (outside.on(a.dir, a.isDefault === true).length > 0) return true;
     /* Not for the triggered read of the empty accounts: there "cannot tell" leaves an account out, so one unread agent
        would cancel the whole read of targets. */
@@ -31576,9 +31581,15 @@ function start(port = PORT) {
       };
       /* kosmos#8048: where the agents Kosmos did not start are, read before each timed poll so the plan counts them. Bounded,
          so a read that hangs delays a poll and never stops it. Only where the poll itself may run, and with auto-balance on. */
-      const outsideRefresh = () => outsideAgents.settled({
-        allowed: () => liveExecution.liveExecutionAllowed() && usagePoll.liveAllowed() && autobalanceSetting.read().on === true,
+      const outsideStep = (next) => outsideAgents.pollAfter({
+        allowed: () => outsideAgents.readAllowed({
+          live: () => liveExecution.liveExecutionAllowed(),
+          poll: () => usagePoll.liveAllowed(),
+          autobalanceOn: () => autobalanceSetting.read().on === true,
+        }),
         roster: () => sweepRoster(),
+        tick: () => usagePollTick(),
+        next,
       });
       /* kosmos#8846: each wait is POLL_MS give or take 15% (usagePoll.pollDelay), so boards do not ask in step. */
       const usagePollNext = (nextMs = null) => {
@@ -31587,18 +31598,14 @@ function start(port = PORT) {
         const h = setTimeout(() => {
           /* the timed poll: busy accounts, and empty ones per the plan. Review 4: one that found a read already running
              (the sweep's triggered read) tries again in two minutes rather than a whole period later. */
-          outsideRefresh().then(() => {
-            let started = false;
-            try { started = usagePollTick() === true; } catch { started = false; }
-            usagePollNext(usagePoll.timedNext(started, !started && !!usagePollBusy));
-          });
+          outsideStep((started) => usagePollNext(usagePoll.timedNext(started, !started && !!usagePollBusy)));
         }, ms);
         if (h && typeof h.unref === 'function') h.unref();
       };
       usagePollNext();
       /* The first read 30 s after start, off the start path, so a restarted board does not go ten minutes with no reading
          for an idle account. Same gating, inside the tick. */
-      const usagePollFirst = setTimeout(() => { outsideRefresh().then(() => { try { usagePollTick(); } catch { /* best-effort */ } }); }, 30 * 1000);
+      const usagePollFirst = setTimeout(() => { outsideStep(null); }, 30 * 1000);
       if (usagePollFirst && typeof usagePollFirst.unref === 'function') usagePollFirst.unref();
       /* kosmos#7152 slice 3: usage auto-balance's record (engine/autobalance-sweep.js; plan .claude/plans/automove-7152.md).
          It needs slice 1's readings (an idle account is unmeasured otherwise), so it runs only where the usage poll

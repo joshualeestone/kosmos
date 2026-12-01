@@ -59,7 +59,9 @@ function refresh(roster, deps = {}) {
       if (got && got.none === true) next.set(name, { target, at: now(), home: NONE, fails: 0 });
       else if (got) next.set(name, { target, at: now(), home: homeOf(got.ccd), fails: 0 });
       else {
-        const fails = same && same.home === UNREAD ? same.fails + 1 : 1;   // failed looks in a row with no answer
+        /* failed looks in a row with no answer. Review 2: NONE reached this way keeps its count, so a session that can
+           never be read stays NONE rather than going unread again every MAX_AGE_MS and having every account asked. */
+        const fails = same && (same.home === UNREAD || (same.home === NONE && same.fails > 0)) ? same.fails + 1 : 1;
         if (same && same.home !== UNREAD && now() - same.at < MAX_AGE_MS) next.set(name, same);
         else next.set(name, { target, at: now(), home: fails >= FAILS_MAX ? NONE : UNREAD, fails });
       }
@@ -98,6 +100,27 @@ function settled({ allowed, roster, ms = 60000, refresh: go = refresh }) {
   const work = Promise.resolve().then(() => (allowed() === true ? go(roster()) : null)).catch(() => null);
   return Promise.race([work, bound]).then(() => undefined).finally(() => clearTimeout(timer));
 }
+/** Whether the read may run: only where the usage poll itself may run live, and with auto-balance on. Each part is a
+ *  function so a throw in one reads as "no", never as a crash in the poll's timer. */
+function readAllowed({ live, poll, autobalanceOn }) {
+  for (const part of [live, poll, autobalanceOn]) {
+    let yes = false;
+    try { yes = part() === true; } catch { yes = false; }
+    if (!yes) return false;
+  }
+  return true;
+}
+
+/** The timed poll's step (review 2): the read, bounded by `settled`, THEN the tick, THEN `next` with whether the tick
+ *  started. A throw in the tick or in `next` is caught here, so the step always settles and never rejects. */
+function pollAfter({ allowed, roster, tick, next = null, ms, refresh: go }) {
+  return settled({ allowed, roster, ms, refresh: go }).then(() => {
+    let started = false;
+    try { started = tick() === true; } catch { started = false; }
+    if (typeof next === 'function') { try { next(started); } catch { /* best-effort: the poll's own timer is gone */ } }
+    return started;
+  });
+}
 function resetForTests() { readings = new Map(); running = null; }
 
-module.exports = { outsideOf, refresh, known, settled, NONE, MAX_AGE_MS, FAILS_MAX, resetForTests };
+module.exports = { outsideOf, refresh, known, settled, readAllowed, pollAfter, NONE, MAX_AGE_MS, FAILS_MAX, resetForTests };

@@ -65,6 +65,8 @@ test('a failed look keeps the last answer for a while, then is unread, and is no
   for (let i = 1; i < o.FAILS_MAX; i += 1) { await look(null); assert.equal(said(), 'unread', 'failed look ' + i + ' after the answer went stale'); }
   await look(null);
   assert.equal(said(), 'none', 'one that can never be read does not have every account asked for ever');
+  t += 2 * o.MAX_AGE_MS; await look(null);
+  assert.equal(said(), 'none', 'review 2: it stays none, rather than going unread again once its none is old');
   await look({ ccd: undefined });
   assert.equal(said(), 'default', 'CONTROL: a good look is believed at once');
 });
@@ -107,4 +109,39 @@ test('one refresh at a time: a second call joins the first', async () => {
   open();
   await Promise.all([a, b]);
   assert.equal(asked, 1);
+});
+
+test('review 2: the read runs only where the poll may run live and auto-balance is on; a throw in any part is no', () => {
+  const yes = () => true, no = () => false, boom = () => { throw new Error('x'); };
+  assert.equal(o.readAllowed({ live: yes, poll: yes, autobalanceOn: yes }), true, 'CONTROL: all three, it runs');
+  for (const k of ['live', 'poll', 'autobalanceOn']) {
+    assert.equal(o.readAllowed({ live: yes, poll: yes, autobalanceOn: yes, [k]: no }), false, k + ' off');
+    assert.equal(o.readAllowed({ live: yes, poll: yes, autobalanceOn: yes, [k]: boom }), false, k + ' threw');
+    assert.equal(o.readAllowed({ live: yes, poll: yes, autobalanceOn: yes, [k]: () => 1 }), false, k + ' not exactly true');
+  }
+});
+
+test('review 2: the timed step reads first, ticks after the read settles, then schedules the next with what the tick did', async () => {
+  const order = [];
+  let open;
+  const gate = new Promise((r) => { open = r; });
+  const step = o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => { order.push('read'); await gate; order.push('read done'); },
+    tick: () => { order.push('tick'); return true; }, next: (started) => order.push('next ' + started) });
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual(order, ['read'], 'the tick ran before the read settled');
+  open();
+  assert.equal(await step, true);
+  assert.deepEqual(order, ['read', 'read done', 'tick', 'next true']);
+});
+
+test('review 2: the timed step always reaches next: a hung read, a throwing tick, a read not allowed', async () => {
+  const seen = [];
+  await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: () => new Promise(() => {}), ms: 20, tick: () => true, next: (s) => seen.push('hung ' + s) });
+  await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => {}, tick: () => { throw new Error('x'); }, next: (s) => seen.push('threw ' + s) });
+  let read = 0;
+  await o.pollAfter({ allowed: () => false, roster: () => ROSTER, refresh: async () => { read += 1; }, tick: () => false, next: (s) => seen.push('off ' + s) });
+  assert.deepEqual(seen, ['hung true', 'threw false', 'off false']);
+  assert.equal(read, 0, 'read while not allowed');
+  assert.equal(await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => {}, tick: () => true, next: () => { throw new Error('x'); } }), true, 'a throw in next rejected the step');
+  assert.equal(await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => {}, tick: () => true }), true, 'no next (the first read)');
 });
