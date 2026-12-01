@@ -7,7 +7,8 @@
 #   - the compiler's own --version (an Xcode update rebuilds),
 #   - every argument in order, except the -o path (where the binary goes is not what it is),
 #   - the SDK it builds against (two Xcodes can share a compiler version),
-#   - and for an argument that is a file, its absolute PATH and its CONTENTS. The path is in the key because several
+#   - and for an argument that is a file, its absolute PATH (the logical one, as the runner names it and as swiftc
+#     embeds it, so a symlink repointed at another checkout is another key) and its CONTENTS. The path is in the key because several
 #     suites compile their own path in (#filePath) and read web/ and their fixtures from it when they run, so a binary
 #     built in one checkout reads THAT checkout (review 1: worktree B reusing A's binary would test A's page). So a
 #     changed source rebuilds, and so does the same source in another checkout.
@@ -28,14 +29,15 @@ xcrun() {
   for a in "$@"; do
     if [ "$prev" = "-o" ]; then out="$a"; prev=""; key_in="$key_in"$'\n'"-o <out>"; continue; fi
     prev="$a"
-    if [ -f "$a" ]; then key_in="$key_in"$'\n'"file $(cd "$(dirname "$a")" && pwd -P)/$(basename "$a") $(shasum -a 256 < "$a" | cut -c1-64)"
+    if [ -f "$a" ]; then key_in="$key_in"$'\n'"file $(cd "$(dirname "$a")" && pwd)/$(basename "$a") $(shasum -a 256 < "$a" | cut -c1-64)"
     else key_in="$key_in"$'\n'"arg $a"; fi
   done
   if [ -z "$out" ]; then command xcrun swiftc "$@"; return; fi
   key="$(printf '%s' "$key_in" | shasum -a 256 | cut -c1-64)"
   kept="$cache/$key"
   if [ -x "$kept" ]; then
-    cp "$kept" "$out" && touch "$kept"
+    cp "$kept" "$out" || return
+    touch "$kept" 2>/dev/null || true   # only the 14-day clock: a read-only cache still serves the hit
     return
   fi
   command xcrun swiftc "$@" || return
