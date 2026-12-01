@@ -17,8 +17,11 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
   (missedtell.js, #4787).
 
 ## Slice B: "while Kosmos was not running"
-- `engine/boardup.js` keeps board-up.json: a beat once a minute; at start, a gap of more than
-  3 minutes since the last beat is kept as a down time (90 days, at most 200).
+- `engine/boardup.js` keeps board-up.json: a beat once a minute; at a start or a beat, a gap of
+  more than 3 minutes since the last beat is kept as a down time (90 days, at most 200). So a
+  sleep the board process survives counts too (review round 1).
+- An unreadable board-up.json: a beat leaves it, the next start replaces it with a fresh record.
+  Losing its down times only drops the clause (review round 1: it used to stay off for good).
 - Not restartnote's board-alive.json: `kosmos stop` deletes it, and a deliberate stop is still
   time Kosmos was not running.
 - Uninstall removes the file (setup.sh), storecheck names it, tools/test-install.sh

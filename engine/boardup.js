@@ -4,8 +4,9 @@
  * off at the time it was due, rather than only that it did not happen (the card's weakest premise: a missed run is not
  * always the agent's).
  *
- * The board beats once a minute into store.ROOT/board-up.json (lastBeatAt). At each start, a gap since the last beat of
- * more than GAP_MS is kept as one down time { from: the last beat, to: this start }. Its own file, not restartnote's
+ * The board beats once a minute into store.ROOT/board-up.json (lastBeatAt). At each start and at each beat, a gap since the
+ * last beat of more than GAP_MS is kept as one down time { from: the last beat, to: now }: a stop shows at the next start,
+ * and a sleep the board process survived shows at the first beat after it. Its own file, not restartnote's
  * board-alive.json: `kosmos stop` removes that one on purpose (a deliberate stop makes no restart note), and a deliberate
  * stop is still time Kosmos was not running.
  *
@@ -13,8 +14,9 @@
  * the computer was off, nor that an agent could not have run the task by itself. A crash between beats loses at most one
  * minute at either end.
  *
- * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller; a file it cannot read reads as no down
- * times and is never overwritten from that reading.
+ * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller. A file it cannot read reads as no down
+ * times; a beat leaves it alone, and the next start replaces it with a fresh record (its down times are lost, which only
+ * drops the clause from the sentence).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -53,24 +55,30 @@ function pruned(downs, now) {
   return downs.filter((d) => now - Date.parse(d.to) <= KEEP_MS).slice(-MAX);
 }
 
-/** At the board's start: the time since the last beat, if long enough, is kept as one down time. Returns it, or null. */
-function atStart(now = Date.now()) {
-  const rec = read();
-  if (!rec) return null;
+/* The record after a beat or a start at `now`: the time since the last beat, if long enough, kept as one down time. */
+function stepped(rec, now) {
   let added = null;
   const last = Date.parse(rec.lastBeatAt || '');
   if (Number.isFinite(last) && now - last > GAP_MS) added = { from: rec.lastBeatAt, to: new Date(now).toISOString() };
   const downs = pruned(added ? rec.downs.concat([added]) : rec.downs, now);
-  write({ lastBeatAt: new Date(now).toISOString(), downs });
+  return { added, rec: { lastBeatAt: new Date(now).toISOString(), downs } };
+}
+
+/** At the board's start. Returns the down time it kept, or null. */
+function atStart(now = Date.now()) {
+  const next = stepped(read() || { lastBeatAt: null, downs: [] }, now);
+  write(next.rec);
   cache = null;
-  return added;
+  return next.added;
 }
 
 /** The once-a-minute beat. */
 function beat(now = Date.now()) {
   const rec = read();
   if (!rec) return false;
-  return write({ lastBeatAt: new Date(now).toISOString(), downs: rec.downs });
+  const next = stepped(rec, now);
+  if (next.added) cache = null;
+  return write(next.rec);
 }
 
 /** Start the beat. The timer does not hold the process open. */

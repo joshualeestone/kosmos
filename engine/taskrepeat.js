@@ -399,9 +399,6 @@ function recordBy(rule, at, now = Date.now()) {
   return by > now && by > at ? by : null;
 }
 
-/* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
-   own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
-   task has no next run. */
 /* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
    task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
    "The last run was Nov 28 at 9am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
@@ -418,8 +415,9 @@ function missedLine(t, now = Date.now(), downs = []) {
   /* Slice B: the missed slots themselves, from the same first slot and grace missedRuns counts (capped as it is). */
   const grace = missGraceFor(t.repeat);
   const off = [];
+  const wasDown = (downs || []).length ? require('./boardup').wasDown : null;
   for (let slot = firstUnanswered(t, now), k = 0; slot !== null && slot + grace <= now && k < MISSED_CAP; k += 1, slot = nextAfter(t.repeat, slot)) {
-    if ((downs || []).length && require('./boardup').wasDown(slot, downs)) off.push(slot);
+    if (wasDown && wasDown(slot, downs)) off.push(slot);
   }
   const single = missed.count === 1 && !missed.more;
   const offWords = !off.length ? '' : single ? ', when Kosmos was not running'
@@ -437,6 +435,9 @@ function missedLine(t, now = Date.now(), downs = []) {
     : since + many + ' since then did not happen' + offWords + '.';
 }
 
+/* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
+   own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
+   task has no next run. */
 function fieldsOf(t, now = Date.now()) {
   if (!t || !t.repeat || t.isClosed === true || t.closedAt) return {};
   const nextAt = nextAfter(t.repeat, now);
