@@ -226,3 +226,17 @@ the same shared run, so the page needs no change.
   real installer never runs from a test). #6004's own arm now expects "switched off" on win32. Five mutants, each red.
 - For slice 4 (the page): say the size (about 400 MB, Homer 12-01) before the press on Windows; split "being installed"
   from "not installed"; give a Muse turn the swap wait (review 4 of slice 2).
+
+### Slice 3, review 1 (sonnet): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT)
+- NIT, fixed: museinstall.js's header said "Mac only".
+- NIT, fixed: the Windows arm now asserts it runs with a different home set (the file's AGENT_WORKFORCE_HOME), so a
+  Mac-style "different home" refusal on Windows would red it.
+- NIT, fixed: a plain-node arm for the Windows live-execution refusal ("only from a running board").
+- NIT for slice 4: the page's no-retry regex lacks the Windows pinned-copy words.
+- **A mistake of mine while proving the new arm:** I mutated the live-execution gate away with the REAL installer
+  behind it, and museinstall.test.js did not sandbox the runners folder. That one mutant run started the real Windows
+  install path on this Mac: it reached Meta's channel and manifest and wrote (then removed, through the install's own
+  cleanup) a staging file in the real ~/.local/share/kosmos/runners/.tmp (mtime 16:02). Nothing is left there and no muse
+  folder was made. Fixed: museinstall.test.js sets AGENT_WORKFORCE_RUNNERS_DIR inside its sandbox. Rule kept: a mutant of
+  a safety gate runs only with the side effect behind it stubbed or sandboxed.
+**Slice 3 converged at round 1.**

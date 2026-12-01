@@ -12,6 +12,10 @@ const { writeRunnerStub } = require('../test-support/runnerstub');
 
 const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'muse-install-'));
 process.env.AGENT_WORKFORCE_HOME = SANDBOX;
+/* kosmos#5953 slice 3: the Windows install writes into Kosmos's runners folder, which follows this variable, not the home
+   above. Without it a run that reached the real installer (a mutant of the live-execution gate did, 12-01) writes into
+   the real ~/.local/share/kosmos/runners. */
+process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
 const BIN = path.join(SANDBOX, 'bin', 'muse');
 process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
 delete process.env.AGENT_WORKFORCE_MUSE;
@@ -176,6 +180,9 @@ test('kosmos#5953: on Windows the install is off until Muse is, then runs Kosmos
     let r = await museinstall.install();
     assert.deepEqual([r.ok, r.because, calls.length], [false, 'Meta Muse is switched off on this computer', 0], 'CONTROL: switched off, nothing runs');
     musestatus.enabled = () => true;
+    // Review 1: this file runs with a different home set (AGENT_WORKFORCE_HOME, top), which refuses the Mac's install; on
+    // Windows it must not (the install writes only into Kosmos's own runners folder), so every install below runs with it.
+    assert.ok(process.env.AGENT_WORKFORCE_HOME, 'the different-home case is not set up');
     let have = false;
     musestatus.installed = () => ({ installed: have, bin: null, because: have ? null : 'not here' });
     museinstall.setWin32InstallerForTests(async () => { calls.push('install'); have = true; return { ok: true, version: '1.4.25-R9361.1' }; });
@@ -206,4 +213,32 @@ test('kosmos#5953: on Windows the install is off until Muse is, then runs Kosmos
     if (pinned === undefined) delete process.env.AGENT_WORKFORCE_MUSE_BIN; else process.env.AGENT_WORKFORCE_MUSE_BIN = pinned;
     museinstall.resetForTests();
   }
+});
+
+test('kosmos#5953 review 1: on Windows, run with plain node and the board never started, the real install never runs', async () => {
+  const musestatus = require('./musestatus');
+  const realEnabled = musestatus.enabled;
+  const realInstalled = musestatus.installed;
+  const pinned = process.env.AGENT_WORKFORCE_MUSE_BIN;
+  delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+  museinstall.resetForTests();
+  museinstall.setPlatformForTests('win32');
+  musestatus.enabled = () => true;
+  musestatus.installed = () => ({ installed: false, bin: null, because: 'not here' });
+  const live = require('./live-execution');
+  live.resetForTests();   // the real-start gate closed, as it is until server.js starts for real
+  const argv = process.execArgv;
+  process.execArgv = [];   // as `node engine/museinstall.test.js` runs it: inTestProcess() reads false
+  let r;
+  try {
+    assert.equal(live.inTestProcess(), false, 'the plain-node case was not set up');
+    r = await museinstall.install();
+  } finally {
+    process.execArgv = argv;
+    musestatus.enabled = realEnabled; musestatus.installed = realInstalled;
+    if (pinned === undefined) delete process.env.AGENT_WORKFORCE_MUSE_BIN; else process.env.AGENT_WORKFORCE_MUSE_BIN = pinned;
+    museinstall.resetForTests();
+  }
+  assert.equal(r.ok, false);
+  assert.match(r.because, /only from a running board/, 'a plain-node test run would have downloaded and run Muse Code');
 });
