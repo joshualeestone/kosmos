@@ -74,7 +74,8 @@ test.beforeEach(() => {
   roster = { name: null, visibleAt: Infinity, looks: 0, stranger: null };
   status.setPaneSource(rosterSource);
   app._setStartWaitForTest(null);
-  app._setStartWaitForTest({ maxMs: 3000, stepMs: 100, refresh: null });
+  waitReads = [];
+  app._setStartWaitForTest({ maxMs: 3000, stepMs: 100, refresh: () => { waitReads.push(Date.now()); return Promise.resolve(); } });
   fs.rmSync(RECORD, { force: true });
 });
 test.after(() => {
@@ -84,6 +85,9 @@ test.after(() => {
   fs.rmSync(SANDBOX, { recursive: true, force: true });
 });
 
+/* kosmos#9527: when a send waits, it asks for a fresh roster read each step, so a send that never waits asks for none.
+   Counted instead of a limit in ms, which a slow machine crosses. */
+let waitReads = [];
 async function send(name, text) {
   const t0 = Date.now();
   const res = await fetch(`${base}/api/agent/${encodeURIComponent(name)}/thread`, {
@@ -119,21 +123,23 @@ test('#8652 a starting agent that never appears is refused as starting (409), no
   assert.equal(r.json.because, 'starting');
   assert.match(r.json.error, /slowpoke is still starting, so nothing was sent/);
   assert.ok(r.ms >= 2900, 'it answered before the wait ran out: ' + r.ms + ' ms');
-  assert.ok(r.ms < 6000, 'it waited far past the bound: ' + r.ms + ' ms');
+  assert.ok(waitReads.length > 1, 'CONTROL: a send that waits asks for fresh reads, so none means it did not wait');
+  // The first read comes a step into the wait and none starts past its end, so they span under 3 s however slow the machine.
+  assert.ok(waitReads[waitReads.length - 1] - waitReads[0] < 3000, 'it waited far past the bound: ' + (waitReads[waitReads.length - 1] - waitReads[0]) + ' ms');
 });
 
 test('#8652 a really missing name is 404 at once and never waits', async () => {
   const r = await send('nobodyhere', 'hello');
   assert.equal(r.status, 404, JSON.stringify(r.json));
   assert.equal(r.json.error, 'no agent by that name');
-  assert.ok(r.ms < 1500, 'a missing name paid the wait: ' + r.ms + ' ms');
+  assert.equal(waitReads.length, 0, 'a missing name paid the wait');
 });
 
 test('#8652 an agent folder with no recent record row (stopped, never restarted) is 404 at once', async () => {
   worker('stale'); recordRow('stale', 10 * 60 * 1000);
   const r = await send('stale', 'hello');
   assert.equal(r.status, 404, JSON.stringify(r.json));
-  assert.ok(r.ms < 1500, 'an old record row made the send wait: ' + r.ms + ' ms');
+  assert.equal(waitReads.length, 0, 'an old record row made the send wait');
 });
 
 test('#8652 a removed agent is 404 at once even with a fresh record row', async () => {
@@ -145,7 +151,7 @@ test('#8652 a removed agent is 404 at once even with a fresh record row', async 
     assert.equal(require('./engine/remove').isRemoved('gone'), true, 'premise: the agent reads as removed');
     const r = await send('gone', 'hello');
     assert.equal(r.status, 404, JSON.stringify(r.json));
-    assert.ok(r.ms < 1500, 'a removed agent made the send wait: ' + r.ms + ' ms');
+    assert.equal(waitReads.length, 0, 'a removed agent made the send wait');
   } finally {
     if (before === null) fs.rmSync(REMOVED, { force: true }); else fs.writeFileSync(REMOVED, before);
   }
@@ -159,7 +165,7 @@ test('#8652 a stranger\'s pane holding the name is refused as today and never wa
      not start (409 'untied', with the reason), where it was a 404 "no agent by that name". */
   assert.equal(r.status, 409, JSON.stringify(r.json));
   assert.equal(r.json.because, 'untied');
-  assert.ok(r.ms < 1500, 'a borrowed name made the send wait: ' + r.ms + ' ms');
+  assert.equal(waitReads.length, 0, 'a borrowed name made the send wait');
 });
 
 test('#8719 an agent on the board whose window Kosmos did not start is refused with why (409), not as missing', async () => {
@@ -169,7 +175,7 @@ test('#8719 an agent on the board whose window Kosmos did not start is refused w
   assert.equal(r.status, 409, JSON.stringify(r.json));
   assert.equal(r.json.because, 'untied');
   assert.equal(r.json.error, 'Not sent: Kosmos cannot confirm it started the window running as omega, so it did not type into it.');
-  assert.ok(r.ms < 1500, 'an untied agent made the send wait: ' + r.ms + ' ms');
+  assert.equal(waitReads.length, 0, 'an untied agent made the send wait');
   roster.stranger = null;
   const gone = await send('omega', 'hello');
   assert.equal(gone.status, 404, 'CONTROL: with no window under the name it is missing again: ' + JSON.stringify(gone.json));
@@ -181,12 +187,15 @@ test('#8719 an agent on the board whose window Kosmos did not start is refused w
    from before. Only the wait's fresh read (refreshAsync) can show it inside the 1.5 s bound, because the cache
    serves its first answer unchanged for a minute here. */
 const win32roster = require('./engine/win32roster');
-function windowsRoster(name, sessionId) {
+/* Registers by itself after `afterMs`, or when the caller says so (afterMs null). */
+function windowsRoster(name, sessionId, afterMs = 300) {
   let registered = false;
   const liveNow = () => (registered ? [{ pid: 4242, cwd: 'x', kind: 'interactive', startedAt: 1, sessionId, name, status: 'idle' }] : []);
   const cached = win32roster.makeCachedRun({ run: liveNow, runAsync: (cb) => setTimeout(() => cb(liveNow()), 20), freshMs: 60000, staleMs: 120000 });
   status.setPaneSource(win32roster.make({ run: cached, codexLive: () => [] }));
-  setTimeout(() => { registered = true; }, 300);
+  if (afterMs !== null) setTimeout(() => { registered = true; }, afterMs);
+  cached.register = () => { registered = true; };
+  cached.isRegistered = () => registered;
   return cached;
 }
 function recordedId(name) {
@@ -196,27 +205,38 @@ function recordedId(name) {
 
 test('#8652 Windows roster: the wait reads the roster afresh and finds the session the cache did not have yet', async () => {
   worker('winnew'); recordRow('winnew', 1000);
-  const cached = windowsRoster('winnew', recordedId('winnew'));
-  app._setStartWaitForTest({ maxMs: 1500, stepMs: 100, refresh: () => cached.refreshAsync() });
+  /* kosmos#9527: counted in fresh reads, not ms. The session registers just before the third; the wait's bound is far
+     longer than the test takes, so a send that went on waiting would show as more reads. */
+  const cached = windowsRoster('winnew', recordedId('winnew'), null);
+  let reads = 0;
+  app._setStartWaitForTest({ maxMs: 120000, stepMs: 20, refresh: () => {
+    reads += 1;
+    if (reads === 3) cached.register();
+    return cached.refreshAsync();
+  } });
   const r = await send('winnew', 'hello');
   assert.equal(r.status, 200, 'the fresh read did not reach the gate: ' + JSON.stringify(r.json));
-  assert.ok(r.ms >= 250 && r.ms < 1500, 'premise: delivered after the session registered and inside the bound: ' + r.ms + ' ms');
+  assert.equal(reads, 3, 'the send was delivered on the first fresh read that had the session, and not before or after');
 });
 
 test('#8652 Windows roster CONTROL: without the fresh read, the cached roster hides the session for the whole wait', async () => {
   worker('winold'); recordRow('winold', 1000);
-  windowsRoster('winold', recordedId('winold'));
+  const cached = windowsRoster('winold', recordedId('winold'));
   app._setStartWaitForTest({ maxMs: 1500, stepMs: 100, refresh: null });
   const r = await send('winold', 'hello');
   assert.equal(r.status, 409, 'the cache showed the session without a fresh read, so the arm above proves nothing: ' + JSON.stringify(r.json));
+  assert.equal(cached.isRegistered(), true, 'premise: the session had registered while the send waited');
 });
 
 test('#8652 a roster read slower than the time left does not stretch the wait', async () => {
   worker('slowread'); recordRow('slowread', 1000);
-  app._setStartWaitForTest({ maxMs: 800, stepMs: 100, refresh: () => new Promise((res) => setTimeout(res, 5000).unref()) });
+  // kosmos#9527: the answer came while the read was still out, whatever the clock said.
+  let landed = false, asked = 0;
+  app._setStartWaitForTest({ maxMs: 800, stepMs: 100, refresh: () => { asked += 1; return new Promise((res) => setTimeout(() => { landed = true; res(); }, 30000).unref()); } });
   const r = await send('slowread', 'hello');
   assert.equal(r.status, 409, JSON.stringify(r.json));
-  assert.ok(r.ms < 2000, 'a slow roster read held the send past its bound: ' + r.ms + ' ms');
+  assert.equal(asked, 1, 'CONTROL: the slow read was asked for');
+  assert.equal(landed, false, 'a slow roster read held the send past its bound: ' + r.ms + ' ms');
 });
 
 test('#8652 two quick sends to a starting agent pass the gate in the order they were sent', async () => {

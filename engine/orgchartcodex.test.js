@@ -51,7 +51,9 @@ fs.writeFileSync(fake, '#!' + process.execPath + '\n' + `
 const fs = require('fs');
 const g = require('child_process').spawn('/bin/sleep', ['300'], { stdio: 'ignore' });
 g.unref();   // the fake exits when its script ends, as the launcher does when native Codex finishes
-fs.writeFileSync(${JSON.stringify(gpid)}, String(g.pid));
+// Renamed into place, so a read ended at any moment leaves the whole pid or none (kosmos#9527: an empty one was read as 0).
+fs.writeFileSync(${JSON.stringify(gpid)} + '.new', String(g.pid));
+fs.renameSync(${JSON.stringify(gpid)} + '.new', ${JSON.stringify(gpid)});
 const a = process.argv.slice(2);
 const at = (f) => a[a.indexOf(f) + 1];
 const cat = (a.find((x) => x.startsWith('model_catalog_json=')) || '').slice('model_catalog_json='.length);
@@ -70,9 +72,12 @@ else process.stdout.write(s);
 `);
 fs.chmodSync(fake, 0o755);
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
-/* The grandchild the fake started is gone (polled briefly: a SIGKILL is delivered asynchronously). */
+/* The grandchild the fake started is gone (polled briefly: a SIGKILL is delivered asynchronously). Its record is taken
+   away, so a later read can only pass on a grandchild of its own (kosmos#9527). */
 async function grandchildGone() {
+  assert.ok(fs.existsSync(gpid), 'the fake recorded no grandchild');
   const pid = Number(fs.readFileSync(gpid, 'utf8'));
+  fs.rmSync(gpid);
   assert.ok(pid > 1, 'the fake recorded no grandchild');
   for (let i = 0; i < 40 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 50));
   const left = alive(pid);
@@ -209,20 +214,36 @@ test('no catalog in the account: refused in words, Codex never started', { skip:
 
 test('a hung Codex ends at the timeout; a stopped read ends at once', { skip: SKIP_READER_OFF }, async () => {
   fs.writeFileSync(script, 'hang');
-  c.setTimeoutMs(800);
+  /* kosmos#9527: each ending comes once the fake has started its grandchild, not after a number of ms a slow machine can
+     spend starting it. The read's own timer is held here and fired by hand; it is found by its length. */
+  const LIMIT = 600123;
+  const started = async (reading) => {
+    let over = false;
+    reading.then(() => { over = true; });
+    while (!fs.existsSync(gpid) && !over) await new Promise((r) => setTimeout(r, 20));
+    assert.equal(over, false, 'the read ended before its Codex was running');
+  };
+  const realSetTimeout = global.setTimeout;
+  let fire = null;
+  global.setTimeout = function (fn, ms, ...rest) {
+    if (ms === LIMIT) fire = fn;
+    return realSetTimeout(fn, ms, ...rest);
+  };
+  c.setTimeoutMs(LIMIT);
   try {
-    let got = await c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, null);
-    assert.deepEqual(got, { ok: false, because: 'reading the file took too long' });
+    const timedOut = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, null);
+    await started(timedOut);
+    assert.equal(typeof fire, 'function', 'the read set no timer of the length it was given');
+    fire();
+    assert.deepEqual(await timedOut, { ok: false, because: 'reading the file took too long' });
     await grandchildGone();
-    c.setTimeoutMs(60000);
     const ctl = new AbortController();
-    setTimeout(() => ctl.abort(), 300);
-    const t0 = Date.now();
-    got = await c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, ctl.signal);
-    assert.deepEqual(got, { ok: false, because: 'the read was stopped' });
-    assert.ok(Date.now() - t0 < 5000);
+    const stopped = c.read({ kind: 'codex', dir: acct }, 'p', 'image/png', PNG, ctl.signal);
+    await started(stopped);
+    ctl.abort();   // its own timer is 10 minutes off, so an answer at all is the stop's
+    assert.deepEqual(await stopped, { ok: false, because: 'the read was stopped' });
     await grandchildGone();
-  } finally { c.setTimeoutMs(null); }
+  } finally { c.setTimeoutMs(null); global.setTimeout = realSetTimeout; }
 });
 
 test('an answer that is not JSON, and no answer at all, are refusals', { skip: SKIP_READER_OFF }, async () => {

@@ -639,13 +639,36 @@ test('review 12: a proposal holding a line in Kosmos\'s own heading format is re
   assert.equal(adds.pending('sally'), null);
   assert.equal(adds.propose('sally', 'We added on a new rule.', 'Ops lead').ok, true, 'CONTROL: the words in a sentence are fine');
 });
-test('review 12: a long run of whitespace in the text or file is handled in linear time', () => {
-  makeAgent('sally', BASE + '\n'.repeat(120000) + 'end\n');   // a quadratic trim takes seconds here (measured: 80000 took ~2 s)
-  const t0 = Date.now();
-  assert.equal(adds.propose('sally', ' '.repeat(8000) + 'x' + ' '.repeat(8000), 'Ops lead').ok, true);
+/* kosmos#9527: two sizes compared, not a limit in ms a slow machine can cross. Four times the input is about four times the
+   work when linear and sixteen when quadratic; the line is eight. CPU time of this process, so waiting does not count. A
+   noisy moment can only make one try look worse, so any one of four tries under the line is enough: quadratic work is
+   over it on every one. */
+function linear(what, work, small) {
+  const cpuMs = (n) => {
+    const go = work(n);   // what it sets up is not counted
+    const a = process.cpuUsage();
+    go();
+    const b = process.cpuUsage(a);
+    return (b.user + b.system) / 1000;
+  };
+  const tries = [];
+  for (let i = 0; i < 4; i += 1) {
+    const a = cpuMs(small), b = cpuMs(small * 4);
+    tries.push(a.toFixed(1) + ' then ' + b.toFixed(1) + ' ms');
+    if (b < 8 * Math.max(a, 1)) return;
+  }
+  assert.fail(what + ': four times the input took over eight times the work on every try: ' + tries.join('; '));
+}
+const addAndUndo = (text) => () => {
+  assert.equal(adds.propose('sally', text, 'Ops lead').ok, true);
   assert.equal(adds.apply('sally').ok, true);
   assert.equal(adds.undo('sally').ok, true);
-  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+};
+test('review 12: a long run of whitespace in the file is handled in linear time', () => {
+  linear('newlines in the file', (n) => { makeAgent('sally', BASE + '\n'.repeat(n) + 'end\n'); return addAndUndo('x'); }, 30000);
+});
+test('review 12: a long run of whitespace in the text is handled in linear time', () => {
+  linear('spaces in the text', (n) => { makeAgent('sally'); return addAndUndo(' '.repeat(n) + 'x' + ' '.repeat(100)); }, 3900);
 });
 
 /* Review 13 (sonnet, blind). */
