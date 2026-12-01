@@ -9,7 +9,7 @@
     {
       "icon": "spark",
       "title": "Click to zoom a file preview",
-      "line": "Click a picture or a PDF page in a file preview to zoom in, up to 8 times, then drag to look around."
+      "line": "Click a picture, or a PDF page where Kosmos draws one, in a file preview to zoom in, then drag to look around."
     },
     {
       "icon": "chat",
