@@ -68,8 +68,8 @@ const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*funct
    `const FOLDER_MEMO = { at: null };   // note` ends at its `;`, but the old rule (a line ending in `;`) did
    not see that, ran on into the next function, and flagged a plain literal. This reads the line once,
    skipping ' and " strings (with backslash escapes), and answers only when all of these hold:
-     - the line has no backtick (a template literal's ${ } is not read, so a line with one is left to the
-       old rule);
+     - no backtick sits outside a string before the comment (a template literal's ${ } is not read, so a
+       line with one there is left to the old rule);
      - a `//` or `/*` starts outside any quote, and no other `/` comes before it (a regex literal can hold a
        quote, a bracket or a `;`, which this does not read, so a line with one is left to the old rule);
      - a `/*` there either never closes on the line, or only whitespace follows its close;
