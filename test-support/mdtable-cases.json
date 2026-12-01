@@ -110,6 +110,24 @@
       "text_kept": []
     },
     {
+      "name": "a header whose only pipe carries a combining mark is still a header (kosmos#9639)",
+      "text": "x |\u0301 y\n---|---\n1 | 2",
+      "tables": [{ "header": ["x", "\u0301 y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a body row whose only pipe carries a combining mark is still a row (kosmos#9639)",
+      "text": "| a |\n|---|\n| 1 |\n2 |\u0301",
+      "tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"], ["2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a space before a combining mark at a cell's edge is trimmed, the mark kept (kosmos#9639)",
+      "text": "| x | \u0301y |\n|---|---|\n| 1 | 2 |",
+      "tables": [{ "header": ["x", "\u0301y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
       "name": "a dash followed by a combining mark is not a separator dash (kosmos#9639)",
       "text": "| a |\n|-\u0301-|\n| 1 |",
       "tables": [],

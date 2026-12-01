@@ -3916,7 +3916,8 @@ extension Board {
     // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
     // draws as it always has.
     static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
-        guard s.unicodeScalars.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
+        // Review 1: most messages have no pipe, so no table.
+        guard s.unicodeScalars.contains("|") else { return [.text(s)] }
         // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
         // /\r?\n/ splits, and the last line keeps its own (review 7).
         let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
