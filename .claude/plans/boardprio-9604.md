@@ -1,7 +1,9 @@
 # boardprio-9604: the Mac board runs as launchd Interactive
 
-Finished means: a fresh Mac install's com.kosmos.board job reads `spawn type = interactive (4)`, the agents' jobs stay
-Standard, and the installer suite asserts the written plist's ProcessType by plutil, not by grep.
+Finished means: the installer suite asserts the written plist's ProcessType is Interactive (by plutil, not by grep), and
+the agents' jobs stay Standard. That a real install's job then reads `spawn type = interactive (4)` in launchctl is a
+one-time check by hand on a real install (the suite never registers a launchd job), measured for the key itself with
+throwaway jobs before building.
 
 - install/setup.sh: `<key>ProcessType</key><string>Interactive</string>` in the board's login-job heredoc (comment free of
   `$` and backticks, guarded by tools/test-plist-heredoc-clean.sh). The "content does not change between versions"
@@ -66,3 +68,9 @@ Claude sign-in left open across the update keeps its old window until the comput
 - engine.reachable.test.js: runForTests is excused as a test seam, and the setExecForTests entry now names connect.js
   too, so neither passes by sharing museinstall's name.
 - The card's round-1 comment described the first form of the sign-in's server; a correction is on the card.
+
+## Review iteration 8 (converged)
+- Other long-lived children the board starts also inherit Interactive now: the installer during an update
+  (engine/update.js) and `kosmos restart --force` (engine/boardrestart.js). Neither starts the agents' tmux server:
+  agents come up through `launchctl bootstrap` into their own Standard jobs (engine/create.js), and the installer runs
+  no `tmux new-session`. Swept in review; nothing else hosts the agents.
