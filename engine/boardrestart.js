@@ -62,8 +62,10 @@ const BOARD_LABEL = 'com.kosmos.board';
 let installProbeRoot;   // undefined: beside this code, as installedKosmosCli does; a test points it at a stand-in layout
 function setInstallProbeRoot(root) { installProbeRoot = root; }
 /* The pid the CLI's home's board.pid names, or null when there is no readable file or it holds no pid (empty, garbage). */
-function pidNamedFor(cli, env = process.env) {
-  const home = env.KOSMOS_HOME || path.dirname(path.dirname(cli));
+function pidNamedFor(cli, env = process.env) { return boardPidIn(env.KOSMOS_HOME || path.dirname(path.dirname(cli))); }
+/* kosmos#9560: the pid an install home's board.pid names, or null (no readable file, or no pid in it). Shared with the
+   update path, which asks the same question of the install it would run setup.sh against. */
+function boardPidIn(home) {
   let raw;
   try { raw = fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { return null; }
   return /^\d+$/.test(raw) ? raw : null;
@@ -386,4 +388,4 @@ function selfRestart(platform = process.platform, opts = {}) {
   return { ok: true };
 }
 
-module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, setInstallProbeRoot, OTHER_BOARD_NO_RESTART, NO_RECORD_NO_RESTART };
+module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, setInstallProbeRoot, OTHER_BOARD_NO_RESTART, NO_RECORD_NO_RESTART, boardPidIn };
