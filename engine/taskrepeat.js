@@ -402,6 +402,30 @@ function recordBy(rule, at, now = Date.now()) {
 /* kosmos#4787 slice 1b: the fields a screen shows for a repeating task (its rule in words, its next run in this board's
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
+/* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
+   task said so): one sentence for the missed runs, said from the last run, the same on the page and in `kosmos task show`.
+   "The last run was Nov 28 at 9am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
+   due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
+   yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
+   did not happen, never why: whether the agent was away or the computer was off is not known here. */
+function missedLine(t, now = Date.now()) {
+  if (t && t.onHold === true) return '';   // the card: a task on hold misses nothing (Kosmos neither nudges nor hands it out, #4771)
+  const missed = missedRuns(t, now);
+  if (!missed || !(missed.count >= 1)) return '';
+  const many = (missed.more ? 'more than ' : '') + missed.count + ' scheduled runs';
+  const latest = whenWords(missed.lastAt, now);
+  const lastRun = Date.parse(t.lastRunAt || '');
+  const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
+  const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
+  if (!ranUnderRule) {
+    return missed.count === 1 && !missed.more ? 'No run yet; the run due ' + latest + ' did not happen.'
+      : 'No run yet; ' + many + ' did not happen, the latest due ' + latest + '.';
+  }
+  const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
+  return missed.count === 1 && !missed.more ? since + 'the run due ' + latest + ' did not happen.'
+    : since + many + ' since then did not happen.';
+}
+
 function fieldsOf(t, now = Date.now()) {
   if (!t || !t.repeat || t.isClosed === true || t.closedAt) return {};
   const nextAt = nextAfter(t.repeat, now);
@@ -414,6 +438,9 @@ function fieldsOf(t, now = Date.now()) {
   /* slice 2: the missed runs, in the board's own time like the next run. */
   const missed = missedRuns(t, now);
   if (missed) Object.assign(out, { repeatMissed: missed.count, repeatMissedMore: missed.more, repeatMissedAt: missed.lastAt, repeatMissedWords: whenWords(missed.lastAt, now) });
+  /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for the page and `kosmos task show`. */
+  const line = missedLine(t, now);
+  if (line) out.repeatMissedLine = line;
   return out;
 }
 
@@ -562,4 +589,4 @@ function occurrenceWords(row, nameOf = (s) => s) {
   return '';
 }
 
-module.exports = { occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };
+module.exports = { missedLine, occurrences, occurrenceWords, OCCURRENCES_MAX, roomRunLine, sameWords, VALUE_MAX, valueProblem, normValue, EVERY, DAY_NAMES, NOTE_MAX, repeatProblem, normalise, nextAfter, describe, noteProblem, fromWords, waitingForNextRun, whenWords, fieldsOf, dueSlot, missedRuns, skippedBefore, recordBy, missGraceFor, earlyWindowFor, latestAtOrBefore, runIsLate, answeredSlot, MISSED_CAP };

@@ -1,0 +1,94 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
+/* kosmos#9655 (feedback: a daily task's next run kept moving while days passed with no run): taskrepeat.missedLine, one
+ * sentence said from the last run, the same on the page (repeatMissedLine) and in `kosmos task show` (tasklist "Missed").
+ *   node --test engine/taskrepeat-missedline-9655.test.js */
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+
+process.env.AGENT_WORKFORCE_DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-missedline-data-'));
+process.env.AGENT_WORKFORCE_PROJECTS = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-missedline-proj-'));
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const taskrepeat = require('./taskrepeat');
+
+const H = 60 * 60 * 1000;
+const D = 24 * H;
+// Noon on a Tuesday, local time, so 9am slots are plainly before it.
+const NOW = new Date(2026, 11, 1, 12, 0).getTime();
+const iso = (ms) => new Date(ms).toISOString();
+const at = (y, mo, d, h, mi = 0) => new Date(y, mo, d, h, mi).getTime();
+const daily = (o) => ({ repeat: { every: 'day', at: '09:00' }, createdAt: iso(NOW - 60 * D), repeatSetAt: iso(NOW - 60 * D), ...o });
+
+test('#9655: a missed day: said from the last run, with the run that did not happen', () => {
+  const t = daily({ lastRunAt: iso(at(2026, 10, 30, 9, 5)) });
+  assert.equal(taskrepeat.missedLine(t, NOW), 'The last run was yesterday at 9:05am; the run due today at 9am did not happen.');
+});
+
+test('#9655: several missed days: the count since the last run', () => {
+  const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
+  assert.equal(taskrepeat.missedLine(t, NOW), 'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen.');
+});
+
+test('#9655: a missed week of a weekly task', () => {
+  const t = { repeat: { every: 'week', day: 2, at: '09:00' }, createdAt: iso(NOW - 60 * D), repeatSetAt: iso(NOW - 60 * D),
+    lastRunAt: iso(at(2026, 10, 17, 9, 5)) };   // Tuesdays at 9am; the last run answered Nov 17
+  assert.equal(taskrepeat.repeatProblem(t.repeat), null, 'CONTROL: the weekly rule is a real one');
+  assert.equal(taskrepeat.missedLine(t, NOW), 'The last run was Nov 17 at 9:05am; 2 scheduled runs since then did not happen.');
+});
+
+test('#9655: a run today answers today: nothing is said', () => {
+  assert.equal(taskrepeat.missedLine(daily({ lastRunAt: iso(at(2026, 11, 1, 9, 5)) }), NOW), '');
+});
+
+test('#9655: a task on hold misses nothing, and the same task off hold says it', () => {
+  const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
+  assert.equal(taskrepeat.missedLine({ ...t, onHold: true }, NOW), '');
+  assert.notEqual(taskrepeat.missedLine(t, NOW), '', 'CONTROL: off hold the same task says its misses');
+});
+
+test('#9655: a task just made misses nothing yet', () => {
+  assert.equal(taskrepeat.missedLine(daily({ createdAt: iso(NOW - H), repeatSetAt: iso(NOW - H) }), NOW), '');
+});
+
+test('#9655: no run under this rule yet: counted from when the rule was set, and a run before it does not count', () => {
+  const set = iso(at(2026, 10, 28, 8, 0));
+  assert.equal(taskrepeat.missedLine(daily({ createdAt: set, repeatSetAt: set }), NOW),
+    'No run yet; 4 scheduled runs did not happen, the latest due today at 9am.');
+  assert.equal(taskrepeat.missedLine(daily({ createdAt: set, repeatSetAt: set, lastRunAt: iso(at(2026, 10, 20, 9, 0)) }), NOW),
+    'No run yet; 4 scheduled runs did not happen, the latest due today at 9am.', 'a run made before the rule was set');
+  const oneSet = iso(at(2026, 11, 1, 8, 0));
+  assert.equal(taskrepeat.missedLine(daily({ createdAt: oneSet, repeatSetAt: oneSet }), NOW), 'No run yet; the run due today at 9am did not happen.');
+});
+
+test('#9655: a closed task says nothing; the words carry no em dash', () => {
+  assert.equal(taskrepeat.missedLine(daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)), closedAt: iso(NOW) }), NOW), '');
+  for (const t of [daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) }), daily({ lastRunAt: iso(at(2026, 10, 30, 9, 5)) })]) {
+    assert.ok(!taskrepeat.missedLine(t, NOW).includes('—'));
+  }
+});
+
+test('#9655: fieldsOf hands the sentence to the page and the CLI; tasklist prints it as Missed', () => {
+  const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
+  const f = taskrepeat.fieldsOf(t, NOW);
+  assert.equal(f.repeatMissedLine, taskrepeat.missedLine(t, NOW));
+  assert.equal(f.repeatMissed, 3, 'CONTROL: the count the page already had is unchanged');
+  assert.equal(taskrepeat.fieldsOf(daily({ lastRunAt: iso(at(2026, 11, 1, 9, 5)) }), NOW).repeatMissedLine, undefined, 'no line when nothing is missed');
+  const src = fs.readFileSync(path.join(__dirname, 'tasklist.js'), 'utf8');
+  assert.ok(src.includes("field('Missed', one(x.repeatMissedLine))"), 'kosmos task show prints the sentence');
+});
+
+test('#9655: a run recorded as unchanged counts as a run (it moves lastRunAt, so the misses before it are gone)', () => {
+  const projects = require('./projects');
+  const tasks = require('./tasks');
+  const p = projects.create({ name: 'Missed ' + Math.random().toString(36).slice(2) });
+  const n = tasks.create(p.id, { sentence: 'Check the listings' }).number;
+  tasks.setRepeat(p.id, n, { every: 'hour' });
+  const runAt = Date.now() + 2 * H;
+  tasks.recordRun(p.id, n, 'mara', 'nothing new', runAt, { unchanged: true });
+  const t = tasks.byNumber(projects.readAll().find((x) => x.id === p.id), n);
+  assert.equal(t.lastRunAt, iso(runAt), 'an unchanged run sets lastRunAt like any run');
+  assert.equal(taskrepeat.missedLine(t, runAt + 30 * 60 * 1000), '', 'half an hour after an unchanged run, nothing is missed');
+});
