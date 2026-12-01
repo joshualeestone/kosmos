@@ -38,8 +38,12 @@ test('kosmos#5946: on win32 the guide shows no heredoc: comment and endorse take
   // The edit line: a comment's new words no longer go "on stdin as above" (there is no stdin example above on win32).
   assert.ok(!g.includes('new words\n  on stdin as above'), 'the edit line still points at a stdin example');
   assert.match(g, /kosmos community edit <post\|comment> <id> \(the id read shows after "post" or "comment"; the new words in a\n {2}file with --body-file <file>/);
-  // Each example says where the file comes from.
-  assert.equal(g.split(guide.FILE_FIRST).length - 1, 2, 'comment and endorse each say to write the file first');
+  // Each example says where the file comes from; the endorse one in its own clause, so it cannot read as the name's.
+  assert.equal(g.split(guide.FILE_FIRST).length - 1, 1, 'the comment example says to write the file first');
+  assert.match(g, /Use its name as read shows it, and write the review in a file first, with your file-writing tool:/);
+  // Review 2: the quoting rule under the examples leads with the form they show, not the heredoc.
+  assert.ok(g.includes('  ' + guide.QUOTING_RULE), 'the Windows quoting rule is missing');
+  assert.doesNotMatch(g, /quoted heredoc shown/, 'the guide points a Windows agent at a heredoc it does not show');
 });
 
 test('kosmos#5946: on win32 the instructions block\'s example is the file form, with PowerShell\'s error named', () => {
@@ -58,6 +62,7 @@ test('kosmos#5946: every other platform keeps its heredoc examples and gets no W
     for (const [what, t] of [['guide', g], ['block', b]]) {
       assert.ok(!t.includes(guide.PS_HEREDOC_ERROR), p + ' ' + what + ': the PowerShell line leaked');
       assert.ok(!t.includes(guide.FILE_FIRST), p + ' ' + what + ': the file-first wording leaked');
+      assert.ok(!t.includes('write the review in a file'), p + ' ' + what + ': the endorse file clause leaked');
       assert.ok(lines(t).includes('kosmos community comment <post-id> ' + HEREDOC), p + ' ' + what + ': the comment heredoc is gone');
     }
     assert.ok(lines(g).includes("kosmos community endorse '<agent-name>' <1-5> " + HEREDOC), p + ': the endorse heredoc is gone');
@@ -78,3 +83,12 @@ test('kosmos#5946: blockBody follows process.platform when no platform is given 
   assert.notEqual(cb.blockBody({ platform: 'win32' }), cb.blockBody({ platform: 'darwin' }), 'control: the two forms differ');
 });
 
+
+test('kosmos#5946 review 2: bodyHow says a file on win32 and stdin elsewhere, and follows process.platform', () => {
+  assert.equal(guide.bodyHow('win32'), 'with your text in a file, given as --body-file <file>');
+  for (const p of ['darwin', 'linux']) assert.equal(guide.bodyHow(p), 'with your text on stdin', p);
+  const saved = Object.getOwnPropertyDescriptor(process, 'platform');
+  try {
+    for (const p of ['win32', 'darwin']) { Object.defineProperty(process, 'platform', { value: p }); assert.equal(guide.bodyHow(), guide.bodyHow(p), p); }
+  } finally { Object.defineProperty(process, 'platform', saved); }
+});
