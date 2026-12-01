@@ -124,6 +124,28 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
     check(false, "KOSMOS_SIGNUP_VIEW names SignInView.swift (run-signup.sh sets it)")
 }
 
+// kosmos#9615 (b) slice 2: no computer yet. What it is, the link to send, and nothing that sells.
+check(U.setupTitle == "Set up your computer", "the no-computer screen's title")
+check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. Install it there and sign in with ada@example.com, and this iPhone can reach them.", "it says what a computer is for and which email to use there")
+check(U.setupWhat(email: nil).contains("the email you used here") && U.setupWhat(email: "  ").contains("the email you used here"), "with no email: says which")
+check(U.installURL.absoluteString == "https://installkosmos.com/#install" && U.installURL.scheme == "https", "the link is the install page's downloads (both computers; never /setup, the raw script)")
+let setupWords = [U.setupTitle, U.setupWhat(email: "ada@example.com"), U.sendLink, U.sendLinkMessage, U.setupWaiting, U.setupMovesOn]
+check(!setupWords.joined().contains("\u{2014}"), "no em dash on the no-computer screen")
+let selling = ["buy", "price", "subscri", "plan", "pay", "$", "trial", "upgrade", "purchase"]
+for w in setupWords { for s in selling { check(!w.lowercased().contains(s), "nothing sells on the no-computer screen: \"\(s)\" in \(w)") } }
+for w in [U.setupWhat(email: "ada@example.com"), U.setupMovesOn] { check(w.hasSuffix("."), "a full stop: \(w)") }
+check(!U.setupWhat(email: "a@b.c").contains("Mac"), "a computer, not a Mac (Windows too)")
+// It moves on by itself: a session with no computer lands on this screen, and the watch turns it into the Allow code
+// (SignInView.watchAllow). The view wires both: the screen's words and the one-way switch.
+if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
+   let view = try? String(contentsOfFile: viewPath, encoding: .utf8) {
+    check(view.contains("hasComputer ? \"Allow this iPhone on your computer\" : SignUp.setupTitle"), "the no-computer Allow step shows this screen")
+    check(view.contains("ShareLink(item: SignUp.installURL"), "the screen shares the install link")
+    check(view.contains("if case .allow(_, false) = self.step { self.step = .allow(matchCode: code, hasComputer: true) }"),
+          "a computer connecting moves this screen on to the Allow code")
+    check(!view.contains("No computer is connected to this account yet. Set up Kosmos"), "the old words are gone")
+}
+
 // The terms version is Kosmos+'s own: compared with kosmos-relay's signin.rs as its origin/main has it (run-signup.sh
 // writes that file and names the commit; not on CI).
 let signin = ProcessInfo.processInfo.environment["KOSMOS_RELAY_SIGNIN"] ?? ""
