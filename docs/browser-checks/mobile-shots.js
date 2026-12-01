@@ -3884,7 +3884,45 @@ const SCREENS = [
     await page.waitForSelector('#plus-waiting [data-wait="ctack"]', { state: 'visible', timeout: 8000 });
     await page.evaluate(() => { const el = document.getElementById('plus-waiting'); if (el) el.scrollIntoView({ block: 'start' }); });
   } },
+  /* kosmos#9468: Settings > Text Size as it opens, and with the largest step chosen in the preview and not saved. */
+  { name: 'settings-text', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+  } },
+  { name: 'settings-text-chosen', owner: 'PigeonPete', go: async (page) => {
+    await at(page, '?tab=settings&sec=text');
+    await page.waitForFunction(() => /\S/.test(document.getElementById('tsz-val').textContent), null, { timeout: 8000 });
+    for (let i = 0; i < 3; i++) await page.click('#tsz-up', { timeout: 3000 });
+    await page.waitForFunction(() => document.getElementById('tsz-val').textContent === '137.5%', null, { timeout: 5000 });
+  } },
 ];
+/* kosmos#9468: the room as a person finds it (project-room scrolls its thread to the top of the shot). */
+SCREENS.push({ name: 'project-room-open', owner: 'PigeonPete', go: async (page, data) => {
+  await openTab(page, 'projects');
+  await page.click(`#pj-list .pj-row[data-project="${data.projectId}"]`);
+  await page.waitForSelector('#pj-one-view', { state: 'visible', timeout: 8000 });
+  await page.waitForTimeout(600);
+} });
+/* kosmos#9468: the screens a person spends their time on, at the smallest and the largest saved text size. The board's
+   own setting is never written: each read of it answers this size, as a board with it saved would. */
+for (const base of ['home', 'agents-list', 'agent-chat', 'project-room', 'project-room-open', 'projects', 'settings', 'settings-text', 'settings-advanced', 'nav-menu', 'nl-home', 'nl-project-room']) {
+  const b = SCREENS.find((s) => s.name === base);
+  for (const [tag, pct] of [['small', 87.5], ['large', 137.5]]) {
+    SCREENS.push({ ...b, name: base + '-text-' + tag, owner: 'PigeonPete', go: async (page, data) => {
+      await page.route('**/api/settings', async (route) => {
+        try {
+          if (route.request().method() !== 'GET') { await route.continue(); return; }
+          const r = await route.fetch();
+          await route.fulfill({ response: r, json: { ...(await r.json()), textSize: pct } });
+        } catch { /* #6022: the page closed while this was in flight */ }
+      });
+      await at(page, '');
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+      await b.go(page, data);
+      await page.waitForFunction((p) => document.documentElement.style.getPropertyValue('--text-scale') === String(p / 100), pct, { timeout: 8000 });
+    }, noServiceWorker: true });
+  }
+}
 
 /* ------------------------------------------------------------------ args */
 function parseArgs(argv) {
