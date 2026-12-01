@@ -21965,6 +21965,13 @@ const server = http.createServer(async (req, res) => {
           bad.status = 400;
           throw bad;
         }
+        /* kosmos#9637: send_id, an optional id the sender's CLI made for this message, so the same message sent again
+           after an unanswered try is kept once. Refused, not ignored, when malformed: ignoring it would deliver a repeat. */
+        if ('send_id' in body && !messages.sendIdOk(body.send_id)) {
+          const bad = new Error('send_id must be 32 lowercase hexadecimal characters');
+          bad.status = 400;
+          throw bad;
+        }
         let roster = safeRoster();
         if (roster === null) {
           sendJson(res, 200, { delivery: { state: 'could_not', because: 'we could not check which agents are running, so nothing was sent' } });
@@ -22000,6 +22007,7 @@ const server = http.createServer(async (req, res) => {
           text: body.text,
           inReplyTo: body.in_reply_to,
           replyExpected: body.reply_expected,   // #7893, validated above
+          sendId: body.send_id,   // kosmos#9637, validated above
         }, roster);
         sendJson(res, 200, { delivery });
       })

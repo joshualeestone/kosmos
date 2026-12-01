@@ -4104,6 +4104,67 @@ test('#4580: the same message after the window is a new message (a deliberate re
   });
 });
 
+/* kosmos#9637: a send id (made by the sender's CLI, the same for the same message sent again) is kept once at any age
+   and across a board restart, because it is read from the log, not from the five-minute memory #4580 uses. */
+const SID = 'a'.repeat(32);
+test('#9637: the same send id again, after the window and a restart, is the first message: nothing typed again', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' })], (board) => {
+    armSender('leo-discord');
+    arm([ok(), ok(), ok(), ok()]);
+    const first = messages.send({ fromPane: '%7', to: 'mara', text: 'the build is out', sendId: SID }, board.agents);
+    assert.equal(first.state, chat.DELIVERY.PLACED);
+    assert.equal(messages.readLog().find((r) => r.kind === 'message' && r.id === first.id).send_id, SID, 'the row keeps the send id');
+    ageLog(messages.SEND_DEDUP_WINDOW_MS + 5000);   // past #4580's window, and resetForTests: a board restart's memory
+    armSender('leo-discord');
+    const tmux = arm([ok(), ok()]);
+    const again = messages.send({ fromPane: '%7', to: 'mara', text: 'the build is out', sendId: SID }, board.agents);
+    assert.equal(again.duplicate, true, JSON.stringify(again));
+    assert.equal(again.id, first.id);
+    assert.equal(again.state, first.state);
+    assert.equal(tmux.pastedMessages().length, 0, 'the repeat typed nothing');
+    assert.equal(messages.list('leo').length, 1, 'one message in the record');
+    // CONTROL: the same words at the same age with NO send id are a new message, so the fold above was the id's.
+    const plain = messages.send({ fromPane: '%7', to: 'mara', text: 'the build is out' }, board.agents);
+    assert.equal(plain.duplicate, undefined);
+    assert.notEqual(plain.id, first.id);
+  });
+});
+
+test('#9637: a send id is the sender\'s own: another agent with the same id, a new id, or a malformed one is a new message', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' }), fleet.agent('kai', { state: 'idle' })], (board) => {
+    armSender('leo-discord');
+    arm([ok(), ok(), ok(), ok(), ok(), ok(), ok(), ok()]);
+    const first = messages.send({ fromPane: '%7', to: 'mara', text: 'one', sendId: SID }, board.agents);
+    ageLog(messages.SEND_DEDUP_WINDOW_MS + 5000);
+    armSender('kai-discord');
+    arm([ok(), ok(), ok(), ok(), ok(), ok()]);
+    const kai = messages.send({ fromPane: '%7', to: 'mara', text: 'one', sendId: SID }, board.agents);
+    assert.equal(kai.duplicate, undefined, 'another sender\'s same id folded into leo\'s message');
+    armSender('leo-discord');
+    const other = messages.send({ fromPane: '%7', to: 'mara', text: 'one', sendId: 'b'.repeat(32) }, board.agents);
+    assert.equal(other.duplicate, undefined, 'a new id is a new message');
+    assert.notEqual(other.id, first.id);
+    const bad = messages.send({ fromPane: '%7', to: 'mara', text: 'two', sendId: 'A'.repeat(32) }, board.agents);
+    assert.equal(messages.readLog().find((r) => r.id === bad.id).send_id, undefined, 'a malformed id is not recorded');
+  });
+});
+
+test('#9637: rows appended after the first look are found too (the index grows with the log)', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' })], (board) => {
+    armSender('leo-discord');
+    arm([ok(), ok(), ok(), ok(), ok(), ok()]);
+    messages.send({ fromPane: '%7', to: 'mara', text: 'before', sendId: 'c'.repeat(32) }, board.agents);   // builds the index
+    const later = messages.send({ fromPane: '%7', to: 'mara', text: 'after', sendId: 'd'.repeat(32) }, board.agents);
+    // Appended by another process (a CLI's row), after the index was built: no reset, so only the tail read sees it.
+    fs.appendFileSync(messages.LOG, JSON.stringify({ kind: 'message', id: 'm900', from: 'leo', to: 'mara', text: 'outside', in_reply_to: null, send_id: 'e'.repeat(32), at: new Date(Date.now() - messages.SEND_DEDUP_WINDOW_MS - 10000).toISOString(), state: 'placed' }) + '\n');   // older than #4580's window: only the id finds it
+    const tmux = arm([ok(), ok()]);
+    assert.equal(messages.send({ fromPane: '%7', to: 'mara', text: 'after', sendId: 'd'.repeat(32) }, board.agents).id, later.id);
+    const outside = messages.send({ fromPane: '%7', to: 'mara', text: 'outside', sendId: 'e'.repeat(32) }, board.agents);
+    assert.equal(outside.id, 'm900', JSON.stringify(outside));
+    assert.equal(tmux.pastedMessages().length, 0, 'nothing typed for either repeat');
+  });
+});
+
 test('#4580: the SAME room post sent again is posted once; a person\'s identical posts are never folded', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');
