@@ -397,6 +397,10 @@ waited=0
 # escalation, which nothing should do outside a test of the quiet arm.
 POLL_SECS="${AGENT_WORKFORCE_WAIT_POLL_SECS:-5}"
 ESCALATE_SECS="${AGENT_WORKFORCE_WAIT_ESCALATE_SECS:-600}"
+# kosmos#9574: the pause between the two "session gone" answers below, before the run's token is retired. A seam
+# for tests that run this script to its end against a fake tmux (each paid the 2 s); nothing else should set it.
+# Digits only, else the shipped 2.
+case "${AGENT_WORKFORCE_GONE_RECHECK_SECS:-}" in ''|*[!0-9]*) GONE_RECHECK_SECS=2 ;; *) GONE_RECHECK_SECS="$AGENT_WORKFORCE_GONE_RECHECK_SECS" ;; esac
 _kosmos_supervisor_tmux   # #2955: before the first look, so every look below reads the live server
 while "$TMUX_BIN" has-session -t "$TARGET" 2>/dev/null; do
   if [ "$("$TMUX_BIN" show-options -t "$SESSION" -v @kosmos_agent 2>/dev/null)" = "$SESSION" ]; then
@@ -1950,7 +1954,7 @@ _kosmos_session_answer() {
 _gone=0
 _rc="$(_kosmos_session_answer)"
 if [ "$_rc" = 1 ]; then
-  sleep 2
+  sleep "$GONE_RECHECK_SECS"
   _rc="$(_kosmos_session_answer)"
   [ "$_rc" = 1 ] && _gone=1
 fi

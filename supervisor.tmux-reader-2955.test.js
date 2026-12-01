@@ -161,6 +161,9 @@ test('#2955: the end-of-run check reads the version wall as "wall", never as gon
   assert.equal(answer('echo "server exited unexpectedly" >&2; exit 1', false), '1', 'a clean Mac with no server was read as the wall');
   assert.equal(answer('exit 0', true), '0');
   // And the gone check uses it, comparing as strings (so "wall" can never pass for 1).
-  assert.match(SUP, /_rc="\$\(_kosmos_session_answer\)"\nif \[ "\$_rc" = 1 \]; then\n  sleep 2\n  _rc="\$\(_kosmos_session_answer\)"\n  \[ "\$_rc" = 1 \] && _gone=1/);
+  assert.match(SUP, /_rc="\$\(_kosmos_session_answer\)"\nif \[ "\$_rc" = 1 \]; then\n  sleep "\$GONE_RECHECK_SECS"\n  _rc="\$\(_kosmos_session_answer\)"\n  \[ "\$_rc" = 1 \] && _gone=1/);
+  // kosmos#9574: the pause is a seam for tests, and the shipped value stays 2 s; anything but digits keeps 2.
+  assert.match(SUP, /case "\$\{AGENT_WORKFORCE_GONE_RECHECK_SECS:-\}" in ''\|\*\[!0-9\]\*\) GONE_RECHECK_SECS=2 ;;/,
+    'the recheck pause must default to 2 s, and only digits may change it');
 });
 
