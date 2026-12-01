@@ -2328,10 +2328,10 @@ do {
     // would hand one text's result to another. Whether a reading is kept is checked by keptReadings further down.
     let big = "| a | b |\n|---|---|\n" + (0..<50).map { "| **x\($0)** | [l](https://example.com/\($0)) |" }.joined(separator: "\n")
     check(Board.messageTextKept("**x1**") == Board.messageText("**x1**") && Board.messageTextKept("**x2**") == Board.messageText("**x2**"),
-          "#9639: a kept cell is the fresh reading of its own text")
-    check(Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big), "#9639: a spoken label is kept by its own text")
+          "#9639: a cell is never handed another text's reading")
+    check(Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big), "#9639: a spoken label is never handed another text's")
     check(Board.messageLinks(big).count == 50 && Board.messageLinks("[l](https://example.com/z)").count == 1,
-          "#9639: a message's links come from its own kept reading")
+          "#9639: a message's links are never another text's")
     // Keys compare code unit by code unit, never by canonical equivalence: a precomposed é and an e followed by
     // U+0301 are equal Swift Strings but different texts here, and each is handed back its own reading.
     let pre = "caf\u{00E9}", dec = "cafe\u{0301}"
@@ -2341,7 +2341,8 @@ do {
           && Array(String(Board.messageTextKept(pre).characters).unicodeScalars) == Array(pre.unicodeScalars),
           "#9639 review 5: a kept reading is never handed to a canonically equal but different text")
     // The keeping itself: a new text is read for real (its parse, its spoken label, each cell); the same text again is
-    // read from what was kept. keptReadings counts inside readBlocks, readSpoken and a cell's messageText.
+    // read from what was kept. keptReadings counts inside readBlocks and readSpoken, and on each miss of messageTextKept.
+    // NSCache does not promise to keep an entry, so a one-off red here under memory pressure is not by itself a defect.
     let fresh = "| k |\n|---|\n" + (0..<20).map { "| **kept-check-\($0)** |" }.joined(separator: "\n")
     let before = Board.keptReadings
     let firstSpoken = Board.messageSpoken(fresh)
@@ -2350,6 +2351,11 @@ do {
     for c in (0..<20).map({ "**kept-check-\($0)**" }) { _ = Board.messageTextKept(c) }
     check(afterFirst > before && Board.keptReadings == afterFirst && Board.messageSpoken(fresh) == firstSpoken,
           "#9639: reading the same table again does no new reading (\(afterFirst - before) the first time, \(Board.keptReadings - afterFirst) after)")
+    // Review 8: the chat bubbles' drawing reads through the kept reading; keptReadings cannot see a direct messageText call.
+    let chatKept = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(chatKept.contains("var prose: (String) -> AttributedString = { Board.messageTextKept($0) }")
+          && chatKept.contains("var format: (String) -> AttributedString = { Board.messageTextKept($0) }")
+          && !chatKept.contains("{ Board.messageText($0) }"), "#9639 review 8: chat drawing (prose and cells) reads through messageTextKept")
     check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
           "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.

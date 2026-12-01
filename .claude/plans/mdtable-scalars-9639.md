@@ -58,3 +58,12 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
   Cost per entry gains 256 for the entry itself. MEASURED, three mutants each removing one cache (spoken, blocks,
   cells): each fails the keeping check (1, 1 and 20 re-readings); the real code reads 23 the first time, 0 after.
   Room 1120/1120, app build clean. Next and last: round 8, a whole-branch read with no plan file.
+- Review 8 (opus, the whole branch, no plan file; the last round by Splinter's usage rule): ChatView's two defaults
+  (prose and cell format through messageTextKept) had no guard: a source check now pins them, and its control (the
+  prose default reverted in the real file, restored after, checked by cmp) fails exactly that check. Three check names
+  claimed more than they test: renamed. Counter and cost comments corrected. Room 1121/1121. These last fixes are
+  tested, not re-read by a reviewer (the stop rule).
+- Not covered by a case: a joiner (U+200D) or a variation selector (U+FE0F) after a delimiter; the code-point method
+  treats them as it treats U+0301.
+- The PR opens after #9643 merges: this branch is stacked on it and #9643 squash-merges, so it rebases onto main then,
+  runs pre-pr there, and the proof is written on that base.
