@@ -269,3 +269,28 @@ test('#9549 review 1: the shim is matched as the quoted argument, so a longer pa
   assert.equal(r.refused, 'sandbox', 'a path that merely starts with this board\'s shim was taken as its own');
   assert.deepEqual(mutated(calls), []);
 });
+
+/* kosmos#9557: a board isolated by AGENT_WORKFORCE_HOME alone keeps the install's anchor, so nothing on a task tells its
+   own from the person's: it fails closed (acts on no registered task, lists none), and may still register a new one. */
+test('#9557: a HOME-only sandbox fails closed: no act on a registered task, an empty roster, a new task still allowed', () => {
+  const savedHome = process.env.AGENT_WORKFORCE_HOME;
+  delete process.env.AGENT_WORKFORCE_DATA;
+  process.env.AGENT_WORKFORCE_HOME = sandboxDir;
+  try {
+    assert.equal(job.sandboxBootPath(), '', 'HOME alone must read as a sandbox whose own tasks cannot be shown');
+    assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: sandboxDir }), '');
+    job.setSandboxGuard(true);
+    job.setPresenceTtl(0);
+    const calls = standIn({ homer: xmlFor(REAL_NODE, REAL_BOOT, 'homer') });
+    const r = job.disable('homer');
+    assert.equal(r.refused, 'sandbox');
+    assert.deepEqual(mutated(calls), []);
+    assert.equal(job.sandboxRefusal('zznew9557'), null, 'a task that is not there is still this board\'s to register');
+    job.setRunner((args) => (args.includes('/V')
+      ? { ok: true, out: verboseRow('agent-homer', 'Running', 'C:\\windows\\System32\\conhost.exe --headless "' + REAL_NODE + '" "' + REAL_BOOT + '" "homer"') }
+      : { ok: false, out: 'ERROR: unexpected' }));
+    assert.deepEqual([...job.list().names], [], 'a HOME-only sandbox listed a real agent');
+  } finally {
+    if (savedHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = savedHome;
+  }
+});

@@ -572,15 +572,18 @@ function* installSteps(spec) {
  * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js (remove, restart,
  * put-back) and delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
  *
- * 📌 A SANDBOX HERE IS AGENT_WORKFORCE_DATA (without a world's marker). NOT COVERED: a board isolated by
- * AGENT_WORKFORCE_HOME alone. Its store moves (store.js), but its anchor does not: anchorDir puts it under the account's
+ * 📌 A SANDBOX HERE IS AGENT_WORKFORCE_DATA (without a world's marker), OR (kosmos#9557) AGENT_WORKFORCE_HOME alone. A
+ * HOME-only board's store moves (store.js), but its anchor does not: anchorDir puts it under the account's
  * own AppData\Local\Kosmos, the install's, so its tasks run the install's shim and nothing on a task tells them from the
- * person's. The half-sandbox guard (engine/sandbox.js) does not count HOME either. Production never sets HOME (it only
- * reads it); a sandbox meant to be safe sets AGENT_WORKFORCE_DATA, which the half-sandbox guard then requires whole.
+ * person's. So it is a sandbox whose own tasks cannot be shown to be its own: it FAILS CLOSED ('', as an anchor that cannot
+ * be named): it acts on no registered task and lists none, and may still register a task that is not there. Production
+ * never sets HOME (it only reads it), and a test run skips the guard, so nothing else changes. (Refusing such a board at
+ * start, in engine/sandbox.js, was the other way; it would throw for every test that requires server.js with HOME set.)
  */
 function sandboxBootPath(env) {
   const e = env || process.env;
-  if (!require('./worlds').preWorldEnv(e).AGENT_WORKFORCE_DATA) return null;   // the product, in any world
+  const pre = require('./worlds').preWorldEnv(e);
+  if (!pre.AGENT_WORKFORCE_DATA) return pre.AGENT_WORKFORCE_HOME ? '' : null;   // HOME alone: fail closed (above); neither: the product
   try { return path.win32.join(win32anchor.anchorDir('win32', os.homedir(), e), win32anchor.BOOT_NAME); }
   catch { return ''; }   // sandboxed, but its own anchor cannot be named: nothing can be shown to be its own
 }
@@ -620,22 +623,45 @@ function taskLineFromXml(xml) {
 function sandboxRefusal(name, worldId) {
   const boot = guardBoot();
   if (boot === null) return null;
-  const tn = taskName(name, worldId);
-  const read = readTaskXml(name, worldId);
+  return foreignTaskRefusal({
+    tn: taskName(name, worldId), expected: boot, kind: 'agent',
+    query: (args) => run(args), ask: run,
+  });
+}
+
+/* kosmos#9557: the file a task of THIS sandbox runs from its anchor (`board-boot.js`, `board-watchdog.js`, ...), or null
+   for the product (any world), or '' when sandboxed but the anchor cannot be named (so nothing is shown to be its own). */
+function sandboxAnchoredPath(fileName, env) {
+  const boot = sandboxBootPath(env);
+  if (boot === null || boot === '') return boot;
+  return path.win32.join(path.win32.dirname(boot), fileName);
+}
+
+/**
+ * kosmos#9549 / #9557: THE ONE RULE for any Kosmos task with a fixed, machine-wide name (an agent's, the board's, the
+ * watchdog's): a sandboxed board acts on it only if its line runs THIS sandbox's own anchored file (`expected`, quoted,
+ * case-blind). Null when the act may go ahead (absent, or its own); otherwise the refusal, `{ ok:false, refused:'sandbox',
+ * because }`. `query(args)` and `ask` are the CALLER's schtasks runner (win32board has its own seam), so the same read
+ * serves every module; `kind` names what a foreign task is in the sentence ('agent', 'board', 'board check').
+ */
+function foreignTaskRefusal(o) {
+  const tn = o.tn;
+  const read = taskXmlFromQuery(o.query(['/Query', '/TN', tn, '/XML']));
   if (read.known && !read.registered) return null;
   /* Review 4: "no such task" is read from schtasks' ENGLISH sentence (NO_SUCH_TASK), so on another Windows language an
      absent task comes back unreadable, and a sandbox could not register even a new task of its own. The machine's whole
      task list is the locale-free answer (machineTaskPaths): a task it does not list is absent. */
   if (!read.known) {
-    const all = machineTaskPaths();
+    const all = machineTaskPaths(o.ask);
     if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return null;
   }
   const line = read.known ? taskLineFromXml(read.xml) : null;
-  if (lineRunsBoot(line, boot)) return null;
+  if (lineRunsBoot(line, o.expected)) return null;
   /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read". */
+  const what = o.kind || 'agent';
   const why = !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
-    : line ? "it runs another Kosmos's agent"
-      : "it runs no agent of this board's";
+    : line ? "it runs another Kosmos's " + what
+      : 'it runs no ' + what + " of this board's";
   return {
     ok: false,
     refused: 'sandbox',
@@ -1401,5 +1427,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */,
+  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };
