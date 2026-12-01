@@ -10,7 +10,7 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
 
 ## Decided (at review round 5)
 - Change the old rule in ONE place: the first line, and only when all of these hold:
-  - the line has no backtick (round 7: a template literal's `${ }` can hold quotes and backticks, which the scanner does not read);
+  - no backtick sits outside a string before the comment (round 7: a template literal's `${ }` can hold quotes and backticks, which the scanner does not read);
   - a `//` or `/*` starts outside quotes, and no other `/` comes before it (round 6: a regex can hold a quote, a bracket or a `;`, so a first line with one is left to the old rule);
   - a `/*` either never closes on the line or only whitespace follows its close;
   - the code before it ends in `;`;
@@ -34,7 +34,7 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - `node tools/check-frozen-roots.js engine`: rc 0.
 - On #9564's engine/win32job.js, main's checker flags FOLDER_MEMO (rc 1) and this branch's does not (rc 0).
 
-## Review round 1
+## Review round 1 (SUPERSEDED by round 5: the multi-line rightmost-`;` reader described here was replaced)
 - Fixed: the rightmost rule and block comments opened after the `;`, each with an arm. Four mutants red:
   - old line-end rule: 3 arms
   - leftmost: 1
@@ -43,7 +43,7 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - Noted: main's KNOWN is already empty. The two FOLDER_MEMO entries exist only on #9564's branch, so they come out after it merges.
 - Banner: the arm count is no longer printed.
 
-## Review round 2
+## Review round 2 (SUPERSEDED by round 5: the multi-line reader described here was replaced)
 - Fixed: a declaration ends only where the brackets its initializer opened have closed (`bracketDelta`, which skips quoted strings and a `//` comment). So the inner `; // note` of an eager IIFE no longer ends it. That also catches the plain IIFE, which main missed.
 - Fixed: a `/*` comment counts as trailing only when nothing but whitespace follows its close.
 - Comment wording now names template literals in the residual.
@@ -54,7 +54,7 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - Three more arms and three more mutants, each red: no depth gate, strings not skipped, loose block comment.
 - Residual, now stated: a string or template literal that spans lines, a block comment, or a regex literal holding an unbalanced bracket miscounts the depth.
 
-## Review round 3
+## Review round 3 (SUPERSEDED by round 5: the multi-line reader described here was replaced)
 - A quote still open at a line's end makes the bracket count untrustworthy. That covers a regex literal such as `/['"]/`, an apostrophe in a block comment, and a template literal that continues onto the next line. In those cases `st.broken` is set and the old rule (`initToLineEndSemicolon`) decides that declaration. It does so too when no end is found within the cap. Review 3 measured 47 real declarations that had run to the cap under round 2's code.
 - Template-literal state is not carried across lines. The broken flag sends that case to the old rule, which is what lets one arm guard it.
 - The guard on `broken` lives in one place, the final check, and that check's mutant reds the template arm. The other copies were redundant and are removed.
@@ -62,7 +62,7 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - Mutating the backslash-escape skip is safe by design: a mis-read escape leaves a quote open, which falls back to the old rule.
 - Re-measured over all 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main (trailing-comment false positives); `engine` stays rc 0.
 
-## Review round 4
+## Review round 4 (SUPERSEDED by round 5: the multi-line reader described here was replaced)
 - A `//` right after a backslash, the end of a regex such as `/^a:\/\//`, marks the count untrustworthy, so that declaration falls back to the old rule. Before, it was read as a comment and could hide an IIFE's root that main catches.
 - Arm added: the first line's own `; // note`, inside open brackets, is not the end. That covers the first-line depth gate, which had no arm. Both mutants red.
 - Comments state the rule without review-round labels. Brackets inside a block comment are counted, which leads to a fallback; the comment now says so.
@@ -96,3 +96,9 @@ The first-line reader models only ' and " strings with backslash escapes, bracke
 - A first line with a backtick is left to the old rule. A backtick inside a template's `${ }` closed the scanner's quote early, and a root main catches was lost. Arm added (two shapes); its mutant (backtick read as a quote again) is red.
 - The banner counts checks, not arms. The comment no longer claims a guarantee; the plan's weakest premise names what the reader does and does not model.
 - Re-measured: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.
+
+## Review round 8 (last, by the 8-round usage rule; no BLOCKER open)
+- Fixed: the comment and plan said "the line has no backtick". The code refuses a backtick only outside a string, before the comment; a backtick inside a string or inside the trailing comment is safe. Reworded.
+- Marked rounds 1 to 4 as superseded by round 5's design.
+- Noted: four arms (regex quote, apostrophe in a block comment, ANSI string, bracket in a comment) also pass on main, which reads those single-line declarations as one statement. They guard the new scanner against a future widening, and their mutants are red.
+- Round 8's reviewer could not build valid JavaScript where `firstLineEnd` answers and the statement does not end there.
