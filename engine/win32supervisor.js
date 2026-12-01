@@ -411,9 +411,12 @@ const NO_STREAM = { started() {}, event() {}, wrote() {}, stopped() {}, rekey() 
    answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
    or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
    answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
-const HEADER_RE = /^\[message from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;
+const HEADER_RE = /^\[(?:message )?from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;   // N1: a whole-room post opens '[from your operator in project'
 const HEADER_MAX = 300;
-const HEADS_KEPT = 20;
+const HEADS_KEPT = 50;
+/* How many times one lost message is told: a second try covers a told session that died before reading it (a resume
+   that found no conversation, then a fresh start); no more, so an agent that dies on every write is not told forever. */
+const TELLS_PER_MESSAGE = 2;
 function headerOf(text) {
   const m = HEADER_RE.exec(String(text || ''));
   if (!m) return null;
@@ -426,8 +429,7 @@ function headerOf(text) {
    `kosmos room <project-id> --post <post-id>` (#8616), and a colleague's `kosmos msg`, which no command reads again, by
    answering it from its header. The board's own resume line (#9602, at the SessionStart hook) says what is waiting on
    the agent overall; this one says only what this process took in and lost, so both are kept. */
-function lostLine(lost, heads) {
-  const n = lost.count;
+function lostLine(lost, heads, n) {
   const them = n === 1 ? 'it' : 'them';
   const what = n === 1 ? '1 message' : n + ' messages';
   const head = lost.lost
@@ -642,7 +644,8 @@ function superviseStreaming(spec, opts) {
 
   let running = true;
   let child = null;
-  const heads = [];   // kosmos#9649 half 1: { at, head } of each message this supervisor wrote, newest last
+  const heads = [];   // kosmos#9649 half 1: { key, at, head } of each message written, by the stream's key, newest last
+  const tells = new Map();   // kosmos#9649 half 1: key -> how many times it was told
   let lastStart = 0;
   const handle = { sessionId: s.resumeSessionId || null };
 
@@ -1047,9 +1050,9 @@ function superviseStreaming(spec, opts) {
       r.tokenBecause ? { because: 'it has no reporting token: ' + r.tokenBecause } : {}));
     if (!r.resumed) pruneEndedRows(r.sessionId);   // a resume adds no row, so it has nothing to prune
     /* kosmos#9649 half 1: the process before this one ended with messages it took in and never ran (Homer 12-01: a crash
-       one second after a message was placed, then a resume that nobody told). Told once, as this session's first message,
-       for the batch newly lost: a report carried on as it was is not told again. */
-    if (lostNow && Number.isInteger(lostNow.count) && lostNow.count > 0) tellLost(lostNow);
+       one second after a message was placed, then a resume that nobody told). Told as this session's first message, each
+       message at most TELLS_PER_MESSAGE times (tellLost). */
+    if (lostNow && Array.isArray(lostNow.keys) && lostNow.keys.length) tellLost(lostNow);
     /* #2281: a fresh start AND a resume can both land on an untrusted folder (the
        trust write can be dropped by a live Claude Code save, or revoked while the
        agent was down), so both are checked. */
@@ -1074,29 +1077,27 @@ function superviseStreaming(spec, opts) {
    * plus `unsure:true` when the bytes may have reached the agent anyway, which
    * `chat.js` reports as unconfirmed rather than could_not.
    */
-  /* kosmos#9649 half 1: the headers of the newest `count` messages written at or after `since`, oldest first. */
-  function lostHeads(lost) {
-    const sinceMs = Date.parse(lost.since);
-    const after = heads.filter((h) => !Number.isFinite(sinceMs) || h.at >= sinceMs);
-    const picked = after.slice(Math.max(0, after.length - lost.count));
-    return {
-      /* A line this supervisor wrote itself (a told line the next process also died on) is not one of the messages. */
-      told: picked.filter((h) => h.told === true).length,
-      named: picked.filter((h) => h.told !== true && h.head !== null).map((h) => ({ head: h.head, atIso: new Date(h.at).toISOString() })),
-    };
-  }
+  /* kosmos#9649 half 1: tell the new session about the messages the stream says never ran, matched BY KEY (review 1:
+     by position, a message answered between two lost ones was named and the lost one left out). Each key at most
+     TELLS_PER_MESSAGE times. The line is written UNTRACKED: the stream never counts it as a message, so a death on it
+     neither grows the report nor is told about (review 1: that looped, one tell per restart), and the card keeps its
+     report until a real later message, as before. */
   function tellLost(lost) {
-    let line;
+    let line; let keys;
     try {
-      const got = lostHeads(lost);
-      const count = lost.count - got.told;
-      if (count <= 0) return;   // only its own line was lost: nothing of anybody else's to tell
-      line = lostLine(Object.assign({}, lost, { count }), got.named);
+      keys = lost.keys.filter((k) => (tells.get(k) || 0) < TELLS_PER_MESSAGE);
+      if (!keys.length) return;
+      const named = [];
+      for (const k of keys) {
+        const h = heads.find((x) => x.key === k);
+        if (h && h.head !== null) named.push({ head: h.head, atIso: new Date(h.at).toISOString() });
+      }
+      line = lostLine(lost, named, keys.length);
     } catch { return; }
-    /* Through the ordinary send, so the stream counts it as a message taken in like any other; `told` marks it in `heads`,
-       so a crash on it is never counted or listed as one of the messages. */
-    const what = lost.count === 1 ? '1 message' : lost.count + ' messages';
-    send(line, (res) => onEvent({ action: 'told-lost', count: lost.count, because: res && res.ok
+    for (const k of keys) tells.set(k, (tells.get(k) || 0) + 1);
+    if (tells.size > HEADS_KEPT * 4) tells.delete(tells.keys().next().value);
+    const what = keys.length === 1 ? '1 message' : keys.length + ' messages';
+    send(line, (res) => onEvent({ action: 'told-lost', count: keys.length, because: res && res.ok
       ? 'the new session was told of ' + what + ' the last one took in and did not run'
       : 'the new session could not be told of ' + what + ' the last one did not run: ' + ((res && res.because) || 'unknown') }), { told: true });
   }
@@ -1135,11 +1136,14 @@ function superviseStreaming(spec, opts) {
            throw below proves nothing left this process. */
         if (err) answer({ ok: false, unsure: true, because: 'the write to it failed part-way (' + ((err && err.code) || 'unknown') + '), so we cannot tell whether it arrived' });
         else {
-          if (child === target) {
-            stream.wrote();
-            /* kosmos#9649 half 1: who it was from, for a session told after this process loses it. Never the words. */
-            heads.push(how && how.told === true ? { at: now(), head: null, told: true } : { at: now(), head: headerOf(text) });
-            if (heads.length > HEADS_KEPT) heads.shift();
+          /* kosmos#9649 half 1: a told line is not a message, so the stream never counts it. Every other one is, with who
+             it was from kept under the stream's key, for a session told after this process loses it. Never the words. */
+          if (child === target && !(how && how.told === true)) {
+            const key = stream.wrote();
+            if (Number.isInteger(key)) {
+              heads.push({ key, at: now(), head: headerOf(text) });
+              if (heads.length > HEADS_KEPT) heads.shift();
+            }
           }
           answer({ ok: true });
         }

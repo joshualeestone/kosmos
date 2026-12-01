@@ -780,6 +780,7 @@ function publisher(name, opts) {
   /* kosmos#8951: what the process that just ended had taken in and never run ({ since, count }), carried to the next one
      (on 11-23 each delivery killed the agent and the resume came back without the message). */
   let lostOnStop = null;
+  let writeSeq = 0;   // kosmos#9649 half 1: wrote()'s key for each message, unique for this publisher's life
   /* kosmos#8979: the restart to put on the next process's record ({ why }, and `at` when it is one kept from a
      process that was itself a restart and never had a good turn); and that ended process's own record, which only a
      restarting({ keepEarlier: true }) puts forward, so a deliberate stop carries nothing. */
@@ -968,9 +969,12 @@ function publisher(name, opts) {
       }
       flush();
       if (lost && lost.fresh) { try { onUnstarted({ since: lost.since, count: lost.count, lost: lost.lost }); } catch { /* the record is on disk; the log line is extra */ } }
-      /* kosmos#9649 half 1: the same newly lost batch, returned to the supervisor, which tells the new session about it
-         (win32supervisor tellLost). A report carried as it was is not returned again, as it is not said again. */
-      return lost && lost.fresh ? { since: lost.since, count: lost.count, lost: lost.lost === true } : null;
+      /* kosmos#9649 half 1: which messages the processes before this one took in and never ran, BY KEY (the value
+         wrote() returned for each), for the supervisor to tell the new session about (win32supervisor tellLost). Carried
+         ones too, not only a fresh loss: one the deadline reported before the process died was never told to anyone.
+         The supervisor keeps which keys it has told; the count on the card is unchanged. */
+      current.lostKeys = lost && Array.isArray(lost.keys) ? lost.keys : [];
+      return lost && Array.isArray(lost.keys) && lost.keys.length ? { since: lost.since, lost: lost.lost === true, keys: lost.keys.slice() } : null;
     },
     /** One parsed stream event. */
     event(e) {
@@ -1112,7 +1116,8 @@ function publisher(name, opts) {
          no main turn open). Review 18: a turn that opened just before this write's callback is NOT taken to be this message's:
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
-      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted };
+      writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
+      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
       current.msgs.push(m);
       if (current.msgs.length > MSGS_MAX) trimMsgs();
       current.lastWriteAt = nowMs();   // review 3: whether a death soon after is this message's doing
@@ -1125,6 +1130,7 @@ function publisher(name, opts) {
       current.reachedModel = false;
       current.authRefused = false;   // #7369
       flush();
+      return m.key;
     },
     /** The agent process is gone. */
     stopped() {
@@ -1152,7 +1158,13 @@ function publisher(name, opts) {
         /* `lost`: the process ended with them (review 1 W4: said differently, since the message may be what ended it);
            `fresh`: some of them are newly lost now (the task log says those; a report carried as it was is not said again). */
         lostOnStop = { since, count: ((a && a.count) || 0) + ((b && b.count) || 0), lost: !!t || (!!w && Number.isFinite(was.lastWriteAt) && nowMs() - was.lastWriteAt <= LOST_WINDOW_MS) || !!(a && a.lost), fresh: !!b,
-          reportAt: !b && a && Number.isFinite(was.reportAt) ? was.reportAt : nowMs() };   // review 4: a fresh loss gets a fresh hold
+          reportAt: !b && a && Number.isFinite(was.reportAt) ? was.reportAt : nowMs(),   // review 4: a fresh loss gets a fresh hold
+          /* kosmos#9649 half 1: by identity, the messages that never ran: those carried in (unless their report ran) and
+             this process's own that never started or died with it, reported ones included. Not the count's arithmetic:
+             a reported message can be credited late, out of order (review 13), so position cannot say which. */
+          keys: (a && Array.isArray(was.lostKeys) ? was.lostKeys : [])
+            .concat(was.msgs.filter((m) => Number.isInteger(m.key) && (m.startedAt === null || now - m.startedAt <= LOST_WINDOW_MS)).map((m) => m.key))
+            .filter((k, i, all) => all.indexOf(k) === i) };
         }
       }
       generation += 1;
