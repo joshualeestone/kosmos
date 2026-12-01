@@ -20,7 +20,8 @@
 # `-u` (force UTF-8) is an option before the command, as status.js's folder read and machinecost.js send it.
 [ "$1" = "-u" ] && shift
 # kosmos#9604: the Claude sign-in names its own server and reads no config (`-f /dev/null -L <name>`) before the command;
-# only that order is skipped (the other sign-ins send `-L <name> -f /dev/null` and still fall through to echo, as before).
+# the other sign-ins send `-L <name> -f /dev/null` on new-session only, so that one still echoes; their other `-L` calls
+# (capture-pane, send-keys, kill-session) now reach the command below, as an unflagged call does.
 [ "$1" = "-f" ] && shift 2
 [ "$1" = "-L" ] && shift 2
 case "$1" in
