@@ -28,8 +28,9 @@ filed like any nightly red.
   overlap on one Mac; run-tests.sh's queue serializes them and a dispatch never touches the card. Kept.
 - NITs kept: "Red checks" are files, so a second red test in an already-red file is not NEW (inherited from
   browser-checks-full); the extractor test has no indented-line control (node prints it flush-left, measured); with
-  the self-hosted runner offline the job waits to its 60-minute limit with no hosted fallback (test.yml's scope
-  fallback is not here; the card then reports the failure).
+  the self-hosted runner offline the job waits QUEUED, up to GitHub's 24 hours (timeout-minutes counts only from the
+  job's start), then fails with nothing captured; a second night pends behind it in the concurrency group and a third
+  replaces that one, so one night is lost without a card (review 3 corrected the earlier "60-minute" here).
 
 ## Review round 2 (opus, 2026-12-01 14:50): one should-fix, fixed
 - With KOSMOS_CI_RUNNER off, the job fell back to macos-latest, where one unsharded node part was cut at 45 minutes
@@ -38,3 +39,6 @@ filed like any nightly red.
   more named substitution in the held-equal test. Rejected: sharding the nightly like test.yml (three jobs and a
   joined result for a run that exists for the self-hosted Mac). Weakest premise: with the switch off the plain arm
   runs nowhere in CI, visible only as a skipped run in the Actions list.
+
+## Review round 3 (opus, 2026-12-01 15:04): converged, nits only
+- the 60-minute wording above corrected (queued jobs wait up to 24 h). Code unchanged.
