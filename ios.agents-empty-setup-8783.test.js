@@ -30,10 +30,14 @@ test('kosmos#8783: the empty Agents tab offers "Make an agent", which opens the 
   // kosmos#8954 (Mona Lisa, 11-23): native only when the computer is connected AND has an AI account; otherwise the board's
   // form and its first-run setup, as this card wants for a person not yet set up.
   assert.match(content, /createOnBoard: \{ makeFirstAgent\(\) \}/, 'the empty-state button does not go through makeFirstAgent');
-  assert.match(content, /guard board\.macURL != nil else \{ openCreate\(\.agent\); return \}/, 'not connected must open the board form');
+  assert.match(content, /guard firstAgentConnected else \{ openCreate\(\.agent\); return \}/, 'not connected must open the board form');
+  // kosmos#8954 sample hold: "connected" is board.macURL outside a Debug build's KOSMOS_SAMPLE_FIRSTAGENT shots, whose
+  // only other answer sits inside #if DEBUG.
+  assert.match(content, /private var firstAgentConnected: Bool \{\s*#if DEBUG\s*if NewAgentPicker\.sampleFirstAgent != nil \{ return true \}\s*#endif\s*return board\.macURL != nil\s*\}/,
+    'connected must be board.macURL, with the sample computer only in a Debug build');
   assert.match(content, /return NewAgentPicker\.emptyStateGoesNative\(connected: board\.macURL != nil, firstRunDone: done, accounts: rows\)/,
     'native only when the rule says so (first-run done and an account)');
-  assert.match(content, /guard NewAgentPicker\.tapAnswerStands\(epochAtTap: epoch, epochNow: board\.chatEpoch, unlocked: isUnlocked\) else \{ return \}\s*firstAgentGen \+= 1; firstAgentNative = native[^\n]*\n(\s*\/\/[^\n]*\n)?\s*if native && board\.macURL != nil \{ newAgentOpen = true \} else \{ openCreate\(\.agent\) \}/,
+  assert.match(content, /guard NewAgentPicker\.tapAnswerStands\(epochAtTap: epoch, epochNow: board\.chatEpoch, unlocked: isUnlocked\) else \{ return \}\s*firstAgentGen \+= 1; firstAgentNative = native[^\n]*\n(\s*\/\/[^\n]*\n)?\s*if native && firstAgentConnected \{ newAgentOpen = true \} else \{ openCreate\(\.agent\) \}/,
     'review 1: a late answer must not open anything after a switch or the lock');
   // Review 2: the busy flag is reset BEFORE the late-answer gate, so a refused answer can never leave the button stuck.
   assert.match(content, /firstAgentBusy = false\s*guard NewAgentPicker\.tapAnswerStands/, 'the busy flag is not reset before the gate');
