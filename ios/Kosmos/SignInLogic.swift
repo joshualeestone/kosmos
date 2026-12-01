@@ -521,7 +521,7 @@ enum SignIn {
     /// purchase, and its "Create one" sign-up hands the new sign-in back to the app.
     static let newHere = "New to Kosmos+? Make your account"
     static let newHereNote = "It opens the Kosmos+ page here in the app. Choose Create one there."
-    static let noCodeWithoutAccount = "A code is sent only to an address that has a Kosmos+ account."
+    static let noCodeWithoutAccount = "No code? Codes go only to addresses with a Kosmos+ account."
 
     static let webForCompany = "This continues on the Kosmos+ sign-in page, where your company's own sign-in opens."
     static let webForSetup = "Your account needs its second sign-in step set up first. That continues on the sign-in page."

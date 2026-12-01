@@ -1,18 +1,20 @@
 # newtokosmos-9615: no dead end on the iPhone for a person with no account (slice a)
 
 Finished means: on the iPhone's email step and code step, every address sees the same "New to Kosmos+? Make your
-account" link to <coordinator>/signup and a note to come back and sign in; the code step also says a code goes only to
-an address with an account. Nothing Kosmos+ answers changes, so nothing reveals whether an email has an account.
+account" line, which opens the Kosmos+ page in the app's own web view (useWeb, as "Sign in with your company's
+account" does), with "It opens the Kosmos+ page here in the app. Choose Create one there." under it; the code step also
+says "No code? Codes go only to addresses with a Kosmos+ account." Nothing Kosmos+ answers changes, so nothing reveals
+whether an email has an account. Not on "Sign in again" (its email is fixed and already has an account).
 
-- SignInLogic.swift: the three sentences and signupPage(coordinator:), which follows KosmosConfig.coordinatorOrigin.
-- SignInView.swift: the email step's grey "Make your account on your computer" footnote becomes the link + note; the
-  code step gains the sentence + link (not on "Sign in again", whose email is fixed and already has an account).
-- LogicTests/main.swift: the page follows the coordinator. KosmosUITests/TextSetupUITests.swift: the link on both
-  steps, the sentence on the code step, and a tap leaving for the page; ui-sample.sh's count for that class 2 -> 3.
+- SignInLogic.swift: the three sentences.
+- SignInView.swift: the email step's grey "Make your account on your computer" footnote becomes the line and note; the
+  code step gains the sentence, the line and the note.
+- KosmosUITests/TextSetupUITests.swift: the line and note on both steps, the sentence on the code step, and a tap that
+  leaves the sign-in screen for a web view with the app still in front; ui-sample.sh's count for that class 2 -> 3.
 
-Measured before building: login.kosmosplus.com/signup at 390 px, Chromium and WebKit, read only (on the card).
-Weakest premise: Apple's purchase rules. The sign-up page sells nothing today; once it takes payment, this link must
-point at the Mac download instead (#9615 plan, part b).
+The page: "/" serves the sign-in page (coordinator lib.rs), which is in sign-up mode only at /signup (signin.html
+SIGNUP), so at "/" it shows "No account yet? Create one." Measured before building: login.kosmosplus.com/signup at
+390 px, Chromium and WebKit, read only (on the card).
 
 ## Review iteration 1: the link opens the in-app page, not Safari
 In Safari the sign-up page cannot tell it came from the app (IN_IOS_APP reads window.webkit.messageHandlers.kosmosSession,
@@ -24,3 +26,10 @@ account": the page knows it is in the app (no purchase, whatever the server's se
 Weakest premise: that a sign-up finished in that page signs the app in; read from signin.html, not measured.
 Deferred: the code step's "We sent a six-digit code to <email>." is Mona Lisa's reviewed copy; the new line under it
 says plainly a code goes only to an address with an account. Rewording it is slice (b)'s, with design.
+
+## Review iteration 2
+- The code step's new line read as contradicting "We sent a six-digit code to <email>." just above it; it is now
+  "No code? Codes go only to addresses with a Kosmos+ account." (the reviewer's wording), which reads as the answer to
+  a code that does not come. The sentence above stays (design's copy; slice b).
+- The UI test now also asserts the note on both steps and that a web view shows after the tap.
+- CentredWaitsUITests (not in CI) is run by hand on iOS 27 beside it, since the email step grew by a line.
