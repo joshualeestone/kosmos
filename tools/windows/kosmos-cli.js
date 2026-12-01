@@ -4766,7 +4766,8 @@ async function verbConnect(ctx, args) {
   // kosmos#6464: `secret`: the body carries the service key, so it is never sent without a token to prove with.
   const r = await ctx.call('POST', route, { token }, { agent: false, timeoutMs: CONNECT_TIMEOUT_MS, secret: true });
   if (!r.reached) {
-    // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent
+    // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent. install/kosmos's
+    // connect still says its plain sentence for a refusal; that is #9606.
     if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
     ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"
@@ -5196,9 +5197,9 @@ async function main(argv, io) {
      (ECONNREFUSED, at the board check or at the request: nothing reached the board, so it is safe for a write too) is
      asked once more, after retryPauseMs, inside the caller's own time budget. Timeouts, resets and cut replies are not
      asked again here: they may have landed, and the verbs that may ask again after one (#4580) do so themselves.
-     `once: true` is one plain try, for a caller whose own loop asks again (task ran) or for whom a refusal means a board
-     that restarted and forgot a first copy (msg's and post's second ask after a cut reply), as install/kosmos's
-     _KOSMOS_CURL_ONCE. */
+     `once: true` is one plain try, for a caller whose own loop asks again (task ran), for whom a refusal means a board
+     that restarted and forgot a first copy (msg's and post's second ask after a cut reply), or that promises a short
+     wait (the file-notices and away hooks), as install/kosmos's _KOSMOS_CURL_ONCE. */
   async function call(method, route, body, opts) {
     const c = opts || {};
     lastWasRead = String(method).toUpperCase() === 'GET' || c.read === true;   // kosmos#8721: a POST that only reads (claim --status)

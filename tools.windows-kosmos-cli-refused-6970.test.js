@@ -324,7 +324,7 @@ test('#6970: a refused retry stays inside the caller\'s time: when the pause wou
 
 /* With a 1 s bound the budget rule already leaves no room for a second try unless the refusal took 0 ms, so this arm
    checks the outcome; `once: true` on the hooks is the guard for that edge, as the Mac's _KOSMOS_CURL_ONCE is. */
-test('#6970: the short-wait hooks are one plain try (the Mac passes _KOSMOS_CURL_ONCE there)', async () => {
+test('#6970: the short-wait hooks make one try and keep their short wait (the outcome; `once` guards the 0 ms edge)', async () => {
   const port = await freePort();
   for (const argv of [['file-notices', '--hook'], ['away', '--hook']]) {
     const t0 = Date.now();

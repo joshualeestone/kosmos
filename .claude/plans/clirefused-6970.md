@@ -41,7 +41,7 @@ caller the Mac marks ONCE.
 - post's second ask after a cut reply: ONCE, the same reason.
 - task ran: ONCE on every attempt. Its own #5643 loop already asks a refusal again (3 tries); with call()'s retry too
   it would be 6. told and repeat keep call()'s retry (the Mac keeps it for them too).
-- Hooks that promise a short wait (the Mac's keep-copy and tool-failed): NONE in this command. On Windows those two
+- Hooks that promise a short wait: `file-notices --hook` and `away --hook` pass `once: true` (added in review round 1; the Mac's _KOSMOS_CURL_ONCE sites around install/kosmos 4930 and 5002). The Mac's keep-copy and tool-failed: NONE in this command. On Windows those two
   requests are made by engine/kosmos-report-hook.js directly (its own bounded http, not call()), so they never get the
   retry; nothing to skip. Checked: the Windows CLI has no keep-copy or tool-failed verb.
 - community read's 202 loop: no change. A refusal ends that loop at once; call()'s one retry inside it is the same
@@ -92,7 +92,7 @@ asking again within the budget would do harm.
   (the same verb refused once goes through), so it cannot pass on a command that never retries.
 - Every arm fails on 8650ba3b8f (15 of 15). Perturbations, each red: msg's ONCE removed (3 asks, delivered twice),
   post's ONCE removed, ran's ONCE removed (2 arms), the 503-then-refused branch removed, the netstat reading ignored
-  (3 arms), the 1 s minimum removed.
+  (3 arms), the 1 s minimum removed (true of the round-0 arm only: since review round 1 checks the budget before the pause, no arm pins the floor's exact value; see review round 3).
 - cli.task-close-many-7412.test.js: its refused-connection test now compares the two commands' words (the Mac's
   `kosmos status` clause taken off). Its Mac arm runs on the Mac only; the Windows arm was run here.
 - tools.windows-kosmos-cli-busy-4466.test.js and the other tests that read the Windows CLI: see the commit.
@@ -136,3 +136,9 @@ live proof on the Windows box when asked.
   - The 1 s floor is tested at its extremes, not at the boundary. A boundary arm needs a pause within milliseconds of the bound, which a test cannot hold steady.
   - An AggregateError that mixes a refusal with another connect failure is retried. Nothing connected, so that is safe.
 - All 154 Windows-CLI test files: 1702 tests, 0 fail.
+
+## Review round 3
+- Recorded: Windows connect now says the passing words for a refusal, while install/kosmos's connect still says its plain sentence for curl 7. The card asks for the Windows words, so the Mac is the odd one out. Filed as #9606, and a comment at the connect branch names it.
+- Recorded: no arm pins the 1 s floor's exact value (0 would pass too). A deterministic arm needs a pause within half a second of the 15 s bound, so a 15 s test. Left out; the stale claim in Tests is corrected. The budget-first order is pinned (its mutant is red).
+- Retitled the hook arm to what it checks (one try, a short wait). The `call()` comment and the skip-sites list name the hooks as a third `once` caller.
+- The test file has 17 tests; off Windows one skips (nothing-listening) and one branches on ON_WINDOWS.
