@@ -223,5 +223,6 @@ test('the Grok sign-in socket fits the socket-path limit from the longest temp f
     const p = g.grokSocketPath(dir, 'a'.repeat(32));
     require('node:assert/strict').ok(Buffer.byteLength(p) <= 103, `${p} is ${Buffer.byteLength(p)} bytes`);
   }
-  require('node:assert/strict').match(g.grokSocketPath('/x', 'abcdef0123456789'), /^\/x\/abcdef012345\.sock$/);
+  // path.join's own separator, so Windows (backslashes) reads the same twelve-character name (windows shard 3, PR #9623).
+  require('node:assert/strict').equal(g.grokSocketPath('/x', 'abcdef0123456789'), nodePath.join('/x', 'abcdef012345.sock'));
 });
