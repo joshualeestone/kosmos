@@ -1079,9 +1079,10 @@ cap_hold $S/mcap4 "queued run (not a cut): fake heavy"
 o=$(cd /tmp && KOSMOS_RUN_MARKER_DIR=$S/mcap4 QUEUED_HEAVY_CAP_S=15m KOSMOS_WAIT_QUEUE_CEIL_S=2 perl -e 'alarm(shift); exec @ARGV or die' 60 /bin/bash $QH "badcap" touch $S/badcap-ran 2>&1); r=$?
 ok "#9139: a cap that is not a number is no cap (refused, nothing run beside)" '[ "$r" = 4 ] && [ ! -e $S/badcap-ran ] && [[ "$o" != *"waits at most"* ]]'
 
-# kosmos#9217: with QUEUED_HEAVY_ANNOUNCE=1 (the arms below that announce set it), a main turn tells the board (kosmos
-# heavy start) with this script's own pid, detached, so the run never waits on the board and the line clears itself when
-# the script exits; off (the script's default since kosmos#9543, and this file's and run-tests.sh's) it asks nothing; a light run does not, unless it runs a suite; a beside run does; a long name is cut to 80 characters; a
+# kosmos#9217: with QUEUED_HEAVY_ANNOUNCE=1 (the arms below that announce set it), a main turn tells the board
+# (kosmos heavy start) with this script's own pid, detached, so the run never waits on the board and the line clears
+# itself when the script exits; off (the script's default since kosmos#9543, and this file's and run-tests.sh's) it
+# asks nothing; a light run does not, unless it runs a suite; a beside run does; a long name is cut to 80 characters; a
 # failing, noisy kosmos changes nothing about the run. $S/bin/kosmos is the stand-in.
 calls() { until_true 10 '[ -s $S/kosmos-calls ]'; }
 rm -f $S/kosmos-calls

@@ -1061,11 +1061,10 @@ _qh_board_text() {
 # so a run whose PATH has no kosmos (a tmux run-shell or launchd job) shows it; it cannot tell a refusal from success
 # (nor a kosmos too old to have the verb), since nothing waits to hear.
 # On or off (kosmos#9543): OFF unless the caller sets QUEUED_HEAVY_ANNOUNCE=1. The board drew every announced run as a
-# box over whatever page the person was reading, so the fleet stopped announcing. Turns are unchanged: this script's
-# own queue (the run markers) decides them; the board's turns (`kosmos heavy take`) are a separate line that this
-# script never joined (the plan, heavyquiet-9543.md, says why that is safe). A caller that still wants its
-# run on the board sets QUEUED_HEAVY_ANNOUNCE=1 itself. Before kosmos#9543 the default was on wherever the run markers
-# were the real folder (#9217, #9246); that rule is gone with the default, so a test no longer needs to opt out (it still may).
+# box over whatever page the person was reading, so the fleet stopped announcing. What that does to the board's own
+# turns (`kosmos heavy take`) is in the plan, heavyquiet-9543.md. A caller that still wants its run on the board sets
+# QUEUED_HEAVY_ANNOUNCE=1 itself. Before kosmos#9543 the default was on wherever the run markers were the real folder
+# (#9217, #9246); that rule is gone with the default, so a test no longer needs to opt out (it still may).
 qh_announce=0
 [ "${QUEUED_HEAVY_ANNOUNCE:-}" = 1 ] && qh_announce=1
 # LANE != side is defensive: a side turn is a --light run with QH_RUNS_BC=0, which the class test already leaves out.
