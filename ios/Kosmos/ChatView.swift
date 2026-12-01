@@ -52,6 +52,11 @@ struct ChatView: View {
     // most `rebuildsMax` a chat open and Board.rebuildSpacing (2 s) apart, so a list that stays empty cannot rebuild itself in a loop.
     @State private var listEpoch = 0
     @State private var rebuilds: [Date] = []
+    // kosmos#7420 (12-01): this chat open has already stepped back from an empty end (once per open, so a person who goes back
+    // to the newest is never walked up again).
+    @State private var steppedBack = false
+    static let stepBackMax = 12
+    static let stepBackEvery: Double = 0.15
     // kosmos#7420: a rebuilt list draws its oldest rows for a moment before it reaches the newest (video, 11-07, about two frames at 30 a
     // second: "Message 42 of 260"). So it stays out of sight until the end shows, or for rebuildHideAfterLastAsk after the last
     // ask to go there, when the rows show wherever they are.
@@ -551,7 +556,7 @@ struct ChatView: View {
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's conversation starts clean
             epoch = now
             endSeen = false   // kosmos#7265 review 3: a rebuilt thread has not shown its end yet
-            positionId = nil; anchorLetGo = false; anchorOnEndAppear = false; rowTops.reset(); personScrolling = false; endVisible = true; rebuildHiding = false; rebuilds = []   // kosmos#7265 review: a fresh chat's anchor
+            positionId = nil; anchorLetGo = false; anchorOnEndAppear = false; rowTops.reset(); personScrolling = false; endVisible = true; rebuildHiding = false; rebuilds = []; steppedBack = false   // kosmos#7265 review: a fresh chat's anchor
             eagerFrom = nil   // kosmos#7265: the next conversation picks its own eager start
             thread = nil
             fullRead = false; threadTag = nil   // kosmos#7810
@@ -1635,6 +1640,11 @@ struct ChatView: View {
             let now = Date()
             if rebuilds.count >= Self.rebuildsMax || rebuilds.last.map({ now.timeIntervalSince($0) < Board.rebuildSpacing }) == true {
                 Self.trace("diag: empty within the content, not rebuilt again (\(rebuilds.count) this chat open)")
+                // kosmos#7420 (12-01, Josh's three captures): the list sits at its end and nothing is drawn there; the rebuilds
+                // have run out. Asking for the end again lands in the same place, so step back a screen at a time until a row draws.
+                if rebuilds.count >= Self.rebuildsMax, atBottom, !keepPlace, !scrolling, !steppedBack, !Self.sampleNoRebuild {
+                    stepBackToRow(); return
+                }
                 if !later && !keepPlace { goNewest(proxy) }
                 return
             }
@@ -1685,6 +1695,28 @@ struct ChatView: View {
         // (when it had one to make) leaves alone; this runs after it, in main-queue order, and helps only if SwiftUI wrote the
         // binding by then.
         if wrote, Self.idAnchor { DispatchQueue.main.async { if positionId != "end", !personScrolling, !scrollBox.underFinger { positionId = "end" } } }
+    }
+
+    // kosmos#7420 (12-01): the list is at its end, the end is empty, and three rebuilds did not draw a row there. The rows exist
+    // higher up (the content runs past the last one drawn), so the anchor is let go and the list moves one screen at a time
+    // toward the top, stopping where the first row draws, at most stepBackMax screens. The reader is then not at the newest, so
+    // the chat's own way back to the newest shows. Stops at once for a finger, another chat or another list.
+    private func stepBackToRow(step: Int = 0) {
+        if step == 0 {
+            steppedBack = true
+            if Self.idAnchor { positionId = nil; anchorLetGo = true }
+            atBottom = false
+            Self.trace("diag: empty at the end after the rebuilds, stepping back")
+        }
+        let chatAt = epoch, listAt = listEpoch
+        guard onScreen.isEmpty else { Self.trace("diag: stepped back \(step) screens, a row drew"); return }
+        guard step < Self.stepBackMax else { Self.trace("diag: stepped back \(step) screens, still empty, stopped"); return }
+        guard scrollBox.stepBack() else { Self.trace("diag: stepped back \(step) screens, could not step further"); return }
+        appMoves &+= 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.stepBackEvery) {
+            guard epoch == chatAt, listEpoch == listAt, visible, scenePhase == .active, !personScrolling, !scrollBox.underFinger else { return }
+            stepBackToRow(step: step + 1)
+        }
     }
 
     // kosmos#7575: when this chat open had a sideways shift, one report to the person's board (numbers and kind words,
@@ -4180,6 +4212,15 @@ final class ScrollBox {
         let y = Double(sv.contentOffset.y)
         guard y.isFinite, r.end.isFinite else { return nil }
         return max(0, r.end - y)
+    }
+    // kosmos#7420 (12-01): one screen nearer the top, never past it and never under a finger. True when it moved.
+    func stepBack() -> Bool {
+        guard let sv = view, !underFinger else { return false }
+        let i = sv.adjustedContentInset
+        let top = -i.top, screen = sv.bounds.height - i.top - i.bottom
+        guard screen > 0, sv.contentOffset.y.isFinite, sv.contentOffset.y > top + 1 else { return false }
+        sv.contentOffset = CGPoint(x: sv.contentOffset.x, y: max(top, sv.contentOffset.y - screen))
+        return true
     }
     // Outside either way it goes to the end, since the newest message follows. The end is read from the content's size now,
     // which for lazy rows is an estimate; goNewest then goes to the newest message. Never under a finger. True when it moved it.
