@@ -17,10 +17,6 @@ name: windows-rootacl-8439
 
 on:
   workflow_dispatch:
-  # TEMPORARY, remove before the PR (kosmos#8439): a workflow on a branch cannot be dispatched until it is on main, and
-  # the PR waits for the 0.8.41 pin, so a push to this one branch runs it now. One hosted Windows job, no node shards.
-  push:
-    branches: ['rootacl-8439']
   pull_request:
     paths:
       - engine/win32rootacl.js
