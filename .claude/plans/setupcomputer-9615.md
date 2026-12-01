@@ -35,8 +35,9 @@ sells.
   alive. A fresh launch with a stored session opens the tabs, not this screen (ContentView.startsSignedOut is
   `SessionKeychain.live.load() == nil`). The no-computer state then shows on the Account page only, in its older
   words (Account.noComputerHead/How) with no link. The session does not run out meanwhile (365 days, relay
-  config.rs SESSION, per Angel). Follow-up candidate, not this slice: the Account page's no-computer block could
-  carry the same share link. The simulator run after 18:00 should confirm the fresh-launch path.
+  config.rs SESSION, per Angel). So the Account page's no-computer block now carries the same share link
+  (account-send-link), its own element beside the combined text. The simulator run after 18:00 should confirm the
+  fresh-launch path. Proven: run-signup 117/117 (a copy without the link fails), run-account 163/163, the app builds.
 
 ## Not yet
 - A UI check (DEBUG sample `nomac`) and the share sheet itself: no simulator on this Mac before 18:00; CI or later.
