@@ -548,6 +548,7 @@ struct ChatView: View {
         .onChange(of: client.chatEpoch) { now in
             diagDone = false; diagWideDone = false; diagReport = nil; diagRebuilt = false   // kosmos#7420 review 1: another account or computer is a new chat
             diagThreadAt = nil; diagEverDrew = false   // review 4
+            diagSendKey = nil; diagSendState = .ready   // kosmos#9634: a send for the chat before is not this one's
             boxAskedAt = nil   // kosmos#7420 review 7: a box change in the chat before is not this one's
             // kosmos#7575 review 1: what one computer saw is dropped, never sent to another's board (deliberately lost).
             shifts.reset(); shifts.attach(send: shiftSender())
@@ -1751,7 +1752,7 @@ struct ChatView: View {
         let close = Button { diagReport = nil } label: {
             Image(systemName: "xmark").font(.footnote).frame(width: 44, height: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss")
+        .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss").accessibilityIdentifier("chat-diag-dismiss")
         let state = diagSendKey?.report == report ? diagSendState : .ready
         let words = Text(state == .failed ? diagWords + " " + Board.chatDiagFailedWord : diagWords).font(.footnote).foregroundColor(Palette.primary)
         let action = diagAction(report, state: state)
@@ -1801,9 +1802,11 @@ struct ChatView: View {
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
         let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: diagRebuilt, uikit: uikitList, app: app,
                                       ios: UIDevice.current.systemVersion, model: Board.deviceModel())
-        let client = self.client
+        let client = self.client, sentAt = epoch
         Self.trace("diag: sending the report")
         Task { @MainActor in
+            // As the shift report: only to the computer this chat holds (a change not yet seen here is another's).
+            guard sentAt == client.chatEpoch else { diagSendState = .failed; return }
             var task = UIBackgroundTaskIdentifier.invalid
             task = UIApplication.shared.beginBackgroundTask(withName: "chat-diag") {
                 if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
@@ -1813,7 +1816,7 @@ struct ChatView: View {
             // The sample board has no computer, so KOSMOS_SAMPLE_DIAG_ANSWER=kept or refused answers as a board would,
             // after a moment (ChatDiagSendUITests). A Debug build only; anything else leaves the real answer.
             if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_ANSWER"], sample == "kept" || sample == "refused" {
-                try? await Task.sleep(nanoseconds: 800_000_000)
+                try? await Task.sleep(nanoseconds: 2_500_000_000)   // long enough for a test to see Sending
                 let kept = sample == "kept"
                 let url = URL(string: "https://sample.invalid/api/phone/chat-diag")!
                 answer = HTTPURLResponse(url: url, statusCode: kept ? 200 : 500, httpVersion: nil, headerFields: nil)

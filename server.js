@@ -13150,7 +13150,9 @@ const server = http.createServer(async (req, res) => {
   }
   if (pathname === '/api/phone/chat-diag' && req.method === 'POST') {
     if (presentedAgentToken(req, {})) { sendJson(res, 403, { error: 'this comes from the person\'s phone, not an agent' }); return; }
-    readBody(req, 32768)   // a report is at most 16000 characters (chatdiags.MAX_TEXT) plus a few short fields
+    // Bytes, not characters: MAX_TEXT counts characters, and one can take 3 bytes in UTF-8 (6 as a JSON escape), so the
+    // limit leaves room for that and chatdiags answers 'report is too long' itself rather than the read cutting it off.
+    readBody(req, 6 * require('./engine/chatdiags').MAX_TEXT + 4096)
       .then((buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}'); }
