@@ -32,7 +32,8 @@ printf 'home=%s\n' "${AGENT_WORKFORCE_HOME-<unset>}"
 printf 'exported=%s\n' "$(bash -c 'printf %s "${AGENT_WORKFORCE_HOME-<unset>}"')"
 printf 'cuthome=%s\n' "${_rt_cut_home-}"
 RUN
-run() { env -u AGENT_WORKFORCE_HOME "$@" bash "$T/run.sh" "$T/kt1" "$T/block.sh" > "$T/out" 2> "$T/err"; echo $?; }
+# Both switches unset, so the CONTROL arm means unset even when the caller exported one (#9636 review 3).
+run() { env -u AGENT_WORKFORCE_HOME -u KOSMOS_TEST_CUT_HOME "$@" bash "$T/run.sh" "$T/kt1" "$T/block.sh" > "$T/out" 2> "$T/err"; echo $?; }
 val() { sed -n "s/^$1=//p" "$T/out"; }
 
 rc="$(run KOSMOS_TEST_CUT_HOME=0)"
@@ -89,7 +90,9 @@ if command -v ruby >/dev/null 2>&1; then
     want = "${{ matrix.part == '"'"'node'"'"' && '"'"'1'"'"' || '"'"'0'"'"' }}"
     raise "KOSMOS_TEST_CUT_HOME is not on for every node shard: #{st["env"]["KOSMOS_TEST_CUT_HOME"]}" unless st["env"]["KOSMOS_TEST_CUT_HOME"] == want
     first = st["run"].lines.map(&:strip).reject { |l| l.empty? || l.start_with?("#") }
-    raise "the step does not name its arm before the suite starts" unless first[0].include?("arm: CUT HOME") && first[1].include?("arm: plain") && first.index { |l| l.include?("tools/run-tests.sh") } > 1
+    suite = first.index { |l| l.include?("tools/run-tests.sh") }
+    before = suite ? first[0...suite] : []
+    raise "the step does not name its arm before the suite starts" unless first[0].include?("arm: CUT HOME") && ["arm: plain", "arm: shell"].all? { |a| before.any? { |l| l.include?(a) } }
   ' "$WF" 2> "$T/rb.err"; then
     pass "test.yml: every node shard runs in a cut's home (pull requests and main), and the first line names the arm"
   else bad "test.yml wiring: $(head -2 "$T/rb.err")"; fi

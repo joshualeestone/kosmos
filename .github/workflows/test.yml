@@ -393,7 +393,9 @@ jobs:
           KOSMOS_TEST_CUT_HOME: ${{ matrix.part == 'node' && '1' || '0' }}
         run: |
           # kosmos#9636: the first line says which arm this job is, so a red names the arm it came from.
+          # #9636 review 3: a shell shard runs in a cut's shape (KOSMOS_SHELL_CUT_ENV, cut-shape.sh), not the plain arm.
           if [ "$KOSMOS_TEST_CUT_HOME" = 1 ]; then echo "arm: CUT HOME (AGENT_WORKFORCE_HOME set, as a cut's step 3; #9636)"
+          elif [ "${KOSMOS_SHELL_CUT_ENV:-0}" = 1 ]; then echo "arm: shell, in a cut's shape (cut-shape.sh sets AGENT_WORKFORCE_HOME; #9636)"
           else echo "arm: plain (AGENT_WORKFORCE_HOME as the runner has it; #9636)"; fi
           # Review 2: unset on the cut-home arm, so run-tests.sh always makes the empty home this line names (it keeps one
           # already set, which a runner's own environment could hold).
