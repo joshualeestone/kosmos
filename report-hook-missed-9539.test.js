@@ -17,7 +17,7 @@ const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'rhmissed-'));
 const LOG = path.join(SB, 'calls.log');
 const CLI = path.join(SB, 'kosmos');
 fs.writeFileSync(CLI, '#!/bin/bash\n'
-  + '{ printf "%s|" "$@"; printf "\\n"; } >> "' + LOG + '"\n'
+  + '{ printf "MISSED=%s|" "${KOSMOS_REPORT_MISSED:-}"; printf "%s|" "$@"; printf "\\n"; } >> "' + LOG + '"\n'
   + '[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\n'
   + 'exit 0\n');
 fs.chmodSync(CLI, 0o755);
@@ -32,7 +32,7 @@ function prompt() {
   // The working report goes in the background: wait for it (at most 8 s).
   let line;
   for (let i = 0; i < 160; i++) {
-    line = fs.readFileSync(LOG, 'utf8').split('\n').find((l) => l.startsWith('report|working|'));
+    line = fs.readFileSync(LOG, 'utf8').split('\n').find((l) => /^MISSED=[^|]*\|report\|working\|/.test(l));
     if (line) break;
     sleepMs(50);
   }
@@ -40,20 +40,20 @@ function prompt() {
   return line;
 }
 
-test('Mac hook: a prompt after a lost turn end sends --missed with the mark\'s own time', () => {
+test('Mac hook: a prompt after a lost turn end passes the mark\'s own time to the CLI in KOSMOS_REPORT_MISSED, never as words', () => {
   fs.mkdirSync(path.dirname(LOST), { recursive: true });
   fs.writeFileSync(LOST, 'idle not delivered after a retry: x');
   const when = new Date('2026-11-30T18:05:07Z');
   fs.utimesSync(LOST, when, when);
   const line = prompt();
-  assert.equal(line, 'report|working|--auto|--missed|2026-11-30T18:05:07Z|answering|a|prompt|', line);
+  assert.equal(line, 'MISSED=2026-11-30T18:05:07Z|report|working|--auto|answering|a|prompt|', line);
   assert.equal(fs.existsSync(LOST), false, 'the mark is still told once and removed (#9422)');
 });
 
-test('CONTROL: with no mark the same prompt sends no --missed', () => {
+test('CONTROL: with no mark the same prompt passes no time', () => {
   fs.rmSync(LOST, { force: true });
   const line = prompt();
-  assert.equal(line, 'report|working|--auto|answering|a|prompt|', line);
+  assert.equal(line, 'MISSED=|report|working|--auto|answering|a|prompt|', line);
 });
 
 test('Windows hook: the report body carries missed only when there is one', () => {
@@ -103,4 +103,33 @@ test('lostReportsOf: still counts both when the day holds more rows than the def
   const rows = sr.history(name);
   assert.ok(rows.truncated && !rows.some((r) => r.missed), 'CONTROL: the default tail no longer holds either lost report');
   assert.equal(sr.lostReportsOf(name) && sr.lostReportsOf(name).count, 2, 'both lost reports are counted');
+});
+
+test('Windows hook: a prompt after a lost Stop posts missed through main(), read before the mark is told and removed', async () => {
+  const hook = require('./engine/kosmos-report-hook');
+  const dir = fs.mkdtempSync(path.join(SB, 'thr-'));
+  const posts = [];
+  const reply = (body) => ({ ok: true, status: 200, text: async () => body });
+  const run = (name, answer) => hook.main({
+    input: JSON.stringify({ hook_event_name: name, session_id: 's' }), env: { KOSMOS_AGENT_TOKEN: 'ab'.repeat(16) }, uid: -1,
+    url: 'http://127.0.0.1:1', boardToken: 'BOARD9539_' + 'e'.repeat(32), platform: 'win32', ppid: 4242, throttleDir: dir,
+    now: () => 1000, stdout: () => {}, retryPauseMs: 5, sleep: async () => {}, proveBoard: async () => true,
+    fetchImpl: async (u, init) => {
+      if (String(u).includes('/api/report')) { posts.push(JSON.parse(init.body)); return answer ? answer() : reply('{"recorded":true}'); }
+      return reply('');
+    },
+  });
+  await run('Stop', () => reply('{"recorded":false,"because":"we could not save that report"}'));
+  const mark = fs.readdirSync(dir).find((f) => f.endsWith('.reportlost'));
+  assert.ok(mark, 'CONTROL: the lost Stop left a mark');
+  const when = new Date('2026-11-30T18:05:07Z');
+  fs.utimesSync(path.join(dir, mark), when, when);
+  posts.length = 0;
+  await run('UserPromptSubmit');
+  const working = posts.filter((b) => b.state === 'working');
+  assert.equal(working.length, 1, JSON.stringify(posts));
+  assert.equal(working[0].missed, '2026-11-30T18:05:07Z');
+  posts.length = 0;
+  await run('UserPromptSubmit');
+  assert.equal('missed' in posts.find((b) => b.state === 'working'), false, 'CONTROL: the next prompt, mark gone, carries none');
 });

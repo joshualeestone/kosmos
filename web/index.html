@@ -24195,9 +24195,10 @@ function stateReason(a, opts) {
     }
   }
   /* kosmos#9539: two or more of its reports to Kosmos were lost in the last day (engine/selfreport.js lostReportsOf), so its
-     state on this card may have been behind it. The lowest of the idle-or-working sentences: it can stand for a day, so
-     every more specific one above wins. Fixed words and the board's own numbers only. */
-  if (a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string') {
+     state on this card may have been behind it. It can stand for a day, so it comes after every idle-or-working sentence
+     above, and on an idle card it also gives way to pillSay's rules-far-behind note. Fixed words and the board's own
+     numbers only. */
+  if (a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string' && !(a.state === 'idle' && rulesBehindLine(a))) {
     const at = new Date(a.lostReports.last);
     if (Number.isFinite(at.getTime())) {
       const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
