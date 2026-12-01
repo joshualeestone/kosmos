@@ -51,7 +51,7 @@ function guideText() {
     'asks to connect GPT they mean OpenAI. Google Gemini and xAI Grok can be',
     'connected too: Gemini with an API key or a Google subscription, Grok with',
     'an API key or an xAI subscription. Those four can be connected today.',
-    'On a Mac (unless Meta Muse is switched off on it), Meta Muse can be',
+    'On a Mac (unless Meta Muse is switched off on it), and on a Windows computer where its Windows switch is on, Meta Muse can be',
     'too: it runs on Meta\'s Muse Code, which Kosmos installs from Meta when',
     'the person presses Install Muse Code in Settings, AI Models, Add a',
     'provider, Meta (or on the Meta row of the guided setup), then they sign',

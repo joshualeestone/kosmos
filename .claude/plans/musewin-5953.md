@@ -354,3 +354,17 @@ win32codexsup.swapwait-8593, museinstall, musestatus and server.runners.
   file winning over the variable's 0), each red.
 - Next: one review round, then the PR. After merge and a served build: Homer turns the switch on and runs a real
   sign-in and a turn on Windows. Switching it on by default is a separate later call (on the card).
+
+### Slice 5, review 1 (opus): CONVERGED (0 BLOCKER, 0 WARNING, 4 NIT)
+The reviewer traced every reader of Muse's availability (server routes, create's provider gate and install job,
+museinstall, discover, runners, the page) to musestatus.enabled(platform), and the Windows create-to-turn path
+(win32StartViaJob, win32launch, win32supervisor, win32codexsup) by reading: nothing still says Mac only. Nothing on CI
+sets the switch, and the switch file is read under the sandboxed store.ROOT.
+- NIT, fixed: connectionsguide told agents Meta Muse is "On a Mac" only; it now names Windows with its switch.
+- NIT, fixed: two stale "Mac only" comments in create.js.
+- NIT, fixed: a create arm proving the provider gate follows the Windows switch (platform win32, off: refused as
+  unknown; on: not). Mutant (no Windows branch in enabled): red.
+- NIT recorded: switching Muse off does not stop a Muse agent that already exists (the supervisor never re-checks
+  enabled() before a turn); the Mac's front behaves the same.
+**Slice 5 converged at round 1. All slices converged.** Next: yarn test:pre-pr, the proof, then the PR when Baron lifts
+"push nothing" (his m8221, 17:04).
