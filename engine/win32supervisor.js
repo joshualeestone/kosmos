@@ -411,7 +411,7 @@ const NO_STREAM = { started() {}, event() {}, wrote() {}, wroteUntracked() {}, s
    answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
    or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
    answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
-const HEADER_RE = /^\[(?:message )?from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;   // N1: a whole-room post opens '[from your operator in project'
+const HEADER_RE = /^\[(?:message |background )?from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;   // review 3 N3: '[background from your colleague' too   // N1: a whole-room post opens '[from your operator in project'
 const HEADER_MAX = 300;
 const HEADS_KEPT = 50;
 /* How many times one lost message is told: a second try covers a told session that died before reading it (a resume
@@ -443,7 +443,8 @@ function lostLine(lost, heads, n) {
   for (const h of heads) lines.push('- ' + h.head + ' (reached you ' + h.atIso + ')');
   const unnamed = n - heads.length;
   if (unnamed > 0) lines.push('- ' + (heads.length ? unnamed + ' more' : n === 1 ? 'one' : 'all ' + n) + ' with no header Kosmos can name');
-  const person = heads.some((h) => h.head.startsWith('[message from your operator'));
+  /* The person's own direct message, not a room post they addressed to the agent (review 3 N3: that header names its project). */
+  const person = heads.some((h) => h.head.startsWith('[message from your operator') && !h.head.includes(' \u00b7 project '));
   lines.push('To read ' + them + ': the person\'s messages with `kosmos inbox --since ' + lost.since + '`'
     + (person ? ' (a message from the person is also in your unanswered count, if Kosmos told you one)' : '')
     + '; a room post with `kosmos room <project-id> --post <post-id>`; a colleague\'s message cannot be read again, so answer it with the command in its header, or ask them to send it again.'
@@ -1096,7 +1097,8 @@ function superviseStreaming(spec, opts) {
         const h = heads.find((x) => x.key === k);
         if (h && h.head !== null) named.push({ head: h.head, atIso: new Date(h.at).toISOString() });
       }
-      line = lostLine(Object.assign({}, lost, { retell: keys.some((k) => (tells.get(k) || 0) > 0) }), named, keys.length);
+      /* Review 3 N2: the retell words only when every message was told before; a batch with a new loss is that loss's. */
+      line = lostLine(Object.assign({}, lost, { retell: keys.every((k) => (tells.get(k) || 0) > 0) }), named, keys.length);
     } catch { return; }
     for (const k of keys) tells.set(k, (tells.get(k) || 0) + 1);
     while (tells.size > HEADS_KEPT * 4) tells.delete(tells.keys().next().value);

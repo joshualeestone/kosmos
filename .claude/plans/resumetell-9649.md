@@ -4,8 +4,9 @@ Agreed with April (m8220, m8222, card comment 2026-12-01 23:04Z); taken over by 
 Half 2 (the false page) is April's branch unstartedreply-9649; this branch is off main and rebases once that merges.
 
 ## What
-- engine/win32streamstate.js `started()` returns the newly lost batch it already reports to `onUnstarted` (since, count,
-  lost); a report carried on as it was returns null, as it is not said again.
+- engine/win32streamstate.js: `wrote()` returns a key per message; `stopped()` carries the keys of the messages that never
+  ran (at most 50, newest kept); `started()` returns them, carried ones included (review 1 S1); `wroteUntracked()` marks
+  the next turn as the told line's, which credits no message (review 2).
 - engine/win32supervisor.js keeps the board-written header of each message it writes (50 kept, by the stream's key, never the words). When a
   start carries a newly lost batch, the new session's first message is one line: how many, each header with its time, and
   the reader for each kind (the person's: `kosmos inbox --since`; a room post: `kosmos room <project-id> --post <id>`; a
@@ -53,3 +54,17 @@ Half 2 (the false page) is April's branch unstartedreply-9649; this branch is of
 - S4: tests pin the `a &&` guard (a death inside the report's hold) and the turn-first death; the person clause too.
   Mutants, each red: no told-turn flag, no stale clear, no guard, no died window, the clause always on.
 - Nits: a second tell is worded about the messages, not the session that just ended; tells map evicts in a loop.
+
+## Review 3 (opus, whole branch): no blocker, 2 should-fix, 5 nits.
+- S1 (more than 200 carried keys evicted the tell count and the loop came back): carried keys capped at 50, newest kept.
+  Test: 250 lost messages, ten deaths, two tells.
+- S2: the endReport clear is pinned by a test (a carried report that ended, then a deadline report, then a death).
+- N1: a told line answered with no turn opening (an error result) clears the told mark, so the next real turn is credited.
+- N2: the retell words only when every message was told before; the task log's count is pinned.
+- N3: '[background from your colleague' is a header; a room post the person addressed (its header names a project) gets no
+  inbox clause; the whole-room header is tested.
+- N4 (a failed told write uses one of the two tells): accepted. The task log says "could not be told", and a write that
+  fails means the process is gone, which the second tell covers.
+- N5: the What section above is corrected.
+Mutants, each red: no endReport clear, no key cap, no result clear, retell on some, no retell branch, the log counting the
+unfiltered keys, the old header pattern, the clause for any operator header.
