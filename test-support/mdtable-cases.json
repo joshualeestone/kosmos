@@ -104,6 +104,25 @@
       "text_kept": []
     },
     {
+      "name": "a pipe followed by a combining mark is still a pipe (kosmos#9639)",
+      "text": "| x |\u0301 y |\n|---|---|\n| 1 | 2 |",
+      "tables": [{ "header": ["x", "\u0301 y"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
+      "name": "a dash followed by a combining mark is not a separator dash (kosmos#9639)",
+      "text": "| a |\n|-\u0301-|\n| 1 |",
+      "tables": [],
+      "text_kept": ["| a |", "| 1 |"]
+    },
+    {
+      "name": "a fence whose last backtick carries a combining mark still opens (kosmos#9639)",
+      "fence": true,
+      "text": "```\u0301\n| a |\n|---|\n| 1 |\n```",
+      "tables": [],
+      "text_kept": []
+    },
+    {
       "name": "six columns",
       "text": "| Agent | Lane | Open | Merged | Red | Note |\n|---|---|--:|--:|--:|---|\n| Ana | relay | 3 | 12 | 0 | fine |\n| Bo | ios | 1 | 4 | 2 | **look** |",
       "tables": [{ "header": ["Agent", "Lane", "Open", "Merged", "Red", "Note"], "aligns": ["", "", "right", "right", "right", ""], "rows": [["Ana", "relay", "3", "12", "0", "fine"], ["Bo", "ios", "1", "4", "2", "**look**"]] }],
