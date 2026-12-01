@@ -867,7 +867,8 @@ fi
 # KOSMOS_TEST_PART_LOCAL=1 (#4317). Step 3's `yarn test` inherits this shell, so both left exported (or KOSMOS_TEST_PART
 # alone beside a leftover GITHUB_ACTIONS=true) would let a cut pass on half a suite, said only on stderr in a log
 # nobody reads while the cut is green. KOSMOS_TEST_PART=all (the whole suite) is allowed; anything else, an empty
-# value included, is refused, and so is KOSMOS_TEST_PART_LOCAL. So is KOSMOS_SHELL_SHARD, CI's shard of the shell part:
+# value included, is refused, and so is KOSMOS_TEST_PART_LOCAL. So are KOSMOS_SHELL_SHARD and KOSMOS_NODE_SHARD (#9526),
+# CI's shards of the two parts:
 # run-tests.sh refuses a non-empty one beside a whole suite, so a leftover one would stop the cut at step 3, after the
 # bump. An empty one is refused too, as the other two are, though run-tests.sh would ignore it. #6791: and so is
 # KOSMOS_SHELL_PLATFORM (CI's linux or mac share of the shell part), which run-tests.sh refuses without a shard.

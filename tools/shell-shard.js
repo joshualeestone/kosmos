@@ -4,8 +4,8 @@
  *
  * The test job ran the node suite and then `test:shell` (185 commands, run one after another) in
  * one job, 24 to 28 minutes on main. Measured on macos-latest (probe run 36412608975): the node
- * part 517 s, the shell part 1,021 s. So CI runs the node part as one job and the shell commands as
- * SHELL_SHARDS jobs, each command in exactly one of them.
+ * part 517 s, the shell part 1,021 s. So CI runs the node part apart (kosmos#9526: in shards of its own,
+ * tools/node-shard.js) and the shell commands as SHELL_SHARDS jobs, each command in exactly one of them.
  *
  * WHICH SHARD: a command's sha256, mod the shard count. A new command lands in a shard with no list
  * to edit, and the same command always lands in the same shard. The union of the shards is the

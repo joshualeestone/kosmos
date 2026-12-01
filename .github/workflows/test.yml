@@ -198,12 +198,13 @@ jobs:
 
   # #4317: the suite runs as parallel jobs, so no one job sits near its limit. On main the one job
   # took 24-28 min (the node part 517 s and test:shell 1,021 s when timed apart on this runner,
-  # probe run 36412608975). Now: the node suite in one job, and test:shell split by
-  # tools/shell-shard.js into SHELL_SHARDS jobs (every command in exactly one shard;
-  # tools.shell-shard-4317.test.js proves the union is the full list and pins this matrix to it).
+  # probe run 36412608975). Now: the node files split by tools/node-shard.js into
+  # NODE_SHARDS jobs (kosmos#9526: as one job they were cut at 45 min on a hosted Mac), and test:shell split by
+  # tools/shell-shard.js into SHELL_SHARDS jobs (every file and every command in exactly one shard;
+  # tools.shell-shard-4317.test.js proves each union is the full list and pins this matrix to both).
   # The `test` job below needs them all and is the one check named `test`, as before.
-  # The cost: a run then held three macos-latest runners instead of one (#6791: now at most two; the #3499 contention was
-  # about exactly those runners). Queue time is not part of timeout-minutes, so it cannot cancel a
+  # The cost: a run then held three macos-latest runners instead of one (#6791: two; kosmos#9526: four when the node part
+  # is hosted, three node and one shell, of about five; the #3499 contention was about exactly those runners). Queue time is not part of timeout-minutes, so it cannot cancel a
   # job; it can only delay the result.
   suite:
     # #5488: !cancelled() so a failed or timed-out scope job still runs the suite (fail toward testing).
@@ -258,6 +259,8 @@ jobs:
     # macOS-only shell job is always macos-latest.
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
     # and every Mac job routed to it ran serially (about 1.8 runs an hour, against about 4.2 on GitHub's 5).
+    # (kosmos#9526: those figures are for one node job. Routed there, the node shards share its runners, so the split
+    # makes a red shard cheaper to rerun but does not make a run finish sooner.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
     runs-on: ${{ fromJSON(matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
