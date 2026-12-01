@@ -1,24 +1,26 @@
-# restartsandbox-9559: a sandboxed board never restarts through the installed kosmos CLI
+# restartsandbox-9559: restart through the installed kosmos CLI only when it would stop THIS board
 
 Card: kosmos#9559 (found reading #9557's Mac and Linux side). Splinter claimed it for me 22:33 CST 11-30.
 
 ## Finished looks like
-- `engine/boardrestart.js`: the default installed-CLI lookup (`defaultInstalledCli`) finds nothing on a sandboxed board (any of engine/sandbox.js's four folders set), so `canSelfRestart` on Mac and Linux cannot fall back to `kosmos restart --force`. It answers canRestart:false and, on the real lookup, says the sandbox is why (`SANDBOX_NO_RESTART`).
-- Both callers go through it: `/api/engine/restart` and the Kosmos switch (server.js:8782/8790 and 10202/10220).
+- `engine/boardrestart.js`: the default installed-CLI lookup (`defaultInstalledCli`) offers `bin/kosmos` only when the board.pid in that CLI's home (KOSMOS_HOME when set, else the CLI's own folder, exactly as install/kosmos:45 and :154 resolve it) names this process. A board run from a person's installed app with a sandbox data root sees the person's board pid there, so `canSelfRestart` on Mac and Linux cannot fall back to `kosmos restart --force`. It answers canRestart:false with `OTHER_BOARD_NO_RESTART` (only when an installed CLI really sits beside the code).
+- All three callers go through canSelfRestart: the stale-engine check that decides whether the page offers Restart Kosmos (server.js:880), the `/api/engine/restart` route (8782/8790), and the Kosmos switch (10202/10220).
 
 ## Decided
-- Guard the default LOOKUP, not canSelfRestart's branching. The existing restart tests run sandboxed and inject a stand-in CLI through setInstalledCli to test the fallback on purpose; an injected CLI is a test asking for that CLI. Rejected: a sandbox check inside canSelfRestart, which would have needed every such test to fake an unsandboxed env.
-- The board's own-job paths (launchctl on Mac, systemd on Linux) are left as they are: each acts only on a job or unit whose file is in the sandbox's own folder and whose process is this board (boardrestart.js:75-79, 181; linuxboard.js:388-399, and its runner refuses a sandbox), so they cannot reach the person's board. Splinter asked for "every path"; this is every path that can reach an installed board.
+- Ask the question directly ("would this CLI stop THIS board?") instead of guessing "sandboxed" from the environment. My first two versions read sandbox.js's four folders, first from process.env and then from the pre-world environment. Challenge round 1 showed process.env refuses every named world (#2628's mistake). Round 3 showed even the pre-world reading refuses a supported install in a non-default KOSMOS_HOME, whose setup sets the data roots itself and whose restart was safe. The pid file has neither problem.
+- Both ways the CLI starts a board write that board's own pid to board.pid: the direct start (`printf '%s' "$_launched" > "$PIDFILE"`) and the supervised run (`printf '%s' "$$" > "$PIDFILE"` and then exec, which keeps the pid). This Mac's own install read 16974 = the live board's node at 22:5x. A missing or unreadable pid file refuses, which is the safe direction.
+- Guard the default LOOKUP, not canSelfRestart's branching. The existing restart tests inject a stand-in CLI through setInstalledCli to test the fallback on purpose. `setInstallProbeRoot` lets a test point the REAL lookup at a stand-in layout (excused as a seam in engine.reachable.test.js).
+- The board's own-job paths (launchctl on Mac, systemd on Linux) are left as they are. Each acts only on a job or unit whose file is in this board's own folder and whose process is this board (boardrestart.js launchctlKeepAlive; linuxboard.js:388-399), so they cannot reach another board.
 - Windows (`schtasks`) is #9557's, Homer's lane; not touched.
-- "Sandboxed" means one of sandbox.js's four folders is set in the PRE-WORLD environment (worlds.preWorldEnv). Not process.env: a named world (Kosmos 2 and later) writes its data, projects and workers roots there at boot, and that is the person's own board. server.js's sandbox.audit reads the launch's own environment for the same reason (#2628). Challenge round 1 caught my first version reading process.env, which would have refused every world switch on Mac and Linux.
-- A world marker that cannot be read (bad JSON, or no roots) is not trusted: the raw environment decides, which errs toward refusing. preWorldEnv alone would drop every root for it, and a board started with AGENT_WORKFORCE_HALF_SANDBOX_OK and no launch folder would then read as the person's (round 2). worlds.js now exports readWorldMarker for this, rather than a second copy of its parsing.
-- The sandbox sentence is shown only when the lookup would otherwise have found an installed CLI beside the code. A sandboxed board run from source finds none either way and keeps its own reason.
 
 ## Weakest premise
-That nothing else on a sandboxed board spawns the installed CLI. `update.installedRoot()` (update.js:833-846) would run setup.sh against the real install; noted on #9557 (my 22:3x comment there), not covered here and not carded; it is an update path, not a restart.
+That nothing else on such a board touches the person's install. `update.installedRoot()` (update.js:833-846) would run setup.sh against it; carded as #9560.
 
 ## Measured
-- engine/boardrestart-sandbox-9559.test.js: 6/6. The module's real lookup is pointed at a stand-in installed layout (setInstallProbeRoot), and spawns are recorded (setSpawner), never run, so it is safe on Windows nightly too. Nothing real is read: HOME and the systemd unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. Sandboxed (darwin and linux): refused with the sandbox sentence, nothing spawned. CONTROL, a person's board on a named world: canRestart via kosmos, and `<stand-in>/bin/kosmos restart --force` is spawned. A sandboxed board run from source keeps its own reason.
-- Mutants, each red, restored after: the lookup ignores the sandbox (3 of 6 at the time); sandboxed is read from process.env instead of the pre-world env (3 of 6); an unreadable marker trusted to preWorldEnv (the marker case red).
-- canSelfRestart-level cases: a sandbox on a named world, an unreadable marker, a marker with no roots: each refused with the sandbox sentence on darwin and linux, nothing spawned.
-- Existing tests that touch the module (boardrestart-2238, linux-4918, win32-570, server.engine-restart-4408, server.switch-arms-2238, engine.reachable, windows-coupling-audit-1732, use-strict-first-5663): 61/61.
+- engine/boardrestart-sandbox-9559.test.js: 7/7. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
+  - board.pid names this process: offered (CONTROL). Another process, or no file: refused. Whitespace around the pid: still offered.
+  - KOSMOS_HOME wins over the folder beside the CLI, both ways.
+  - darwin and linux, board.pid names another board: refused with OTHER_BOARD_NO_RESTART, nothing spawned. CONTROL: board.pid names this board, so `<stand-in>/bin/kosmos restart --force` is spawned.
+  - A board run from source keeps its own reason.
+- Mutants, each red, restored after: the lookup ignores board.pid (4 red); KOSMOS_HOME ignored (1 red).
+- Related tests (boardrestart-2238, linux-4918, win32-570, server.engine-restart-4408, server.switch-arms-2238, engine.reachable, windows-coupling-audit-1732, use-strict-first-5663) with the new file: 68/68.
