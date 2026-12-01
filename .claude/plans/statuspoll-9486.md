@@ -50,6 +50,12 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
   error. Deferred again: report latency under load (as review 3), and the ordering of back-to-back hooks (proven by the
   burst test's arrival order, with its control).
 
+- Review 7: the Antigravity quota tick (every minute, every board) and the Assigner (every minute while on) asked
+  lazily, so the poll never stopped; both now await the shared reading in their timer before the tick. Only permgrow
+  asks lazily. Report clients, read for the latency deferral: the Claude hook sends detached (15 s ceiling; its one
+  foreground send, at session start, allows 12 s), codex allows 5 s, agy's 1.5 s is fire-and-forget. A report waits for
+  at most two gathers, each under the 15 s ceiling and normally well under 1 s; still not measured under load.
+
 ## Not in this branch (next)
 - A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
   `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose

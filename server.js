@@ -3406,11 +3406,12 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    sweepRoster() never waits for one. It answers the last complete reading while that is under SWEEP_ROSTER_TTL_MS old,
    and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
    roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
-   own. Two kinds of reader (review 3, which measured the cost): the sweeps that tick each minute AWAIT the reading
-   (sweepRosterWait: this one, or one round when it is stale), so they pay about one round per minute between them, as
-   the blocking reads did, and never keep a poll running. The readers that ask lazily, on a tick that could act
-   (permgrow, the Antigravity quota tick, the Assigner, the usage poll's plan), call sweepRoster(), which never waits;
-   while one of those asked in the last SWEEP_ROSTER_WANTED_MS, a poll looks every SWEEP_ROSTER_POLL_MS and starts a
+   own. Three kinds of reader: every sweep that ticks each minute (delivery stalls, Gemini and Antigravity quota, account
+   notices, the crashloop and stuck tick, the Assigner while on; reviews 3 and 7) AWAITS the reading (sweepRosterWait:
+   this one, or one round when it is stale), so they pay about one round per stale minute between them, as the blocking
+   reads did, and never keep a poll running. The usage poll's plan PEEKS (sweepRosterPeek), just after its outside-agents
+   read awaited one. Only permgrow asks lazily, on a tick that could act, through sweepRoster(), which never waits;
+   while it asked in the last SWEEP_ROSTER_WANTED_MS, a poll looks every SWEEP_ROSTER_POLL_MS and starts a
    round only as the reading is about to age out (its TTL less twice the last round's time, 4 to 10 s), about one per
    16 s. Nobody asking: nothing runs. After a round that could not read, the poll waits SWEEP_ROSTER_FAILED_WAIT_MS
    before the next, so a tmux that is down is not asked back to back.
@@ -31940,10 +31941,11 @@ function start(port = PORT) {
          best-effort. */
       const agyQuota = require('./engine/agyquota');
       const AGY_QUOTA_BOOK = new Map();
+      let agyQuotaRoster = null;
       const agyQuotaTick = agyQuota.makeTick({
         allowed: () => liveExecution.liveExecutionAllowed(),
         env: process.env, // both brakes: AGY_QUOTA_RESUME_OFF, and AGY_QUOTA_HOLD_OFF for the pool gate (#4588 B review 5)
-        roster: () => sweepRoster(),
+        roster: () => agyQuotaRoster,   // kosmos#9486 review 7: read just before each tick (below), never asked lazily
         book: AGY_QUOTA_BOOK,
         deliver: (session, text) => chat.deliver(session, text, safeRoster(), undefined, undefined),   // #7693: a fresh roster at the send
         // #5382 (review 8): the parts the failover gave away that this agent was not yet told about, marked once told.
@@ -31959,7 +31961,9 @@ function start(port = PORT) {
         bound: (session, because) => { try { ownbounds.note(session, 'quota', because); } catch { /* best-effort */ } },   // #5154 slice B: periodic give-up signal, no stdout spam
         cleared: (session) => { try { ownbounds.recovered(session, 'quota'); } catch { /* best-effort */ } },   // #5154 slice B: recovery when the agent is no longer paused on the quota (not idle-gated, so no cheap board mootness)
       });
-      const agyQuotaSweep = setInterval(agyQuotaTick, Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) : 60 * 1000); // the env is the test seam only
+      /* kosmos#9486 review 7: this tick ran every minute on every board and asked lazily, which kept the poll running for
+         good; it now awaits the shared reading as the other minute sweeps do. */
+      const agyQuotaSweep = setInterval(async () => { try { agyQuotaRoster = await sweepRosterWait(); agyQuotaTick(); } catch { /* best-effort */ } finally { agyQuotaRoster = null; } }, Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) : 60 * 1000); // the env is the test seam only
       if (agyQuotaSweep && typeof agyQuotaSweep.unref === 'function') agyQuotaSweep.unref();
       /* #4004: a Gemini agent frozen on its usage-limit question (Keep trying / Stop) is answered Stop
          (engine/geminiquota.js -> chat.answerGeminiQuotaStop, which re-reads the pane first). Same gating as
@@ -32047,8 +32051,8 @@ function start(port = PORT) {
          so a read that hangs delays a poll and never stops it. Only where the poll itself may run, and with auto-balance on. */
       const outsideStep = (next) => outsideAgents.pollAfter({
         allowed: () => outsideReadRuns(),
-        /* kosmos#9486: awaited, so the poll's plan just after it (usagePollPlan, which asks sweepRoster) finds a reading
-           under its TTL rather than none, which would ask every account. */
+        /* kosmos#9486: awaited, so the poll's plan just after it (usagePollPlan, which peeks the reading) finds one under
+           its TTL rather than none, which would ask every account. */
         roster: () => sweepRosterWait(),
         tick: () => usagePollTick(),
         next,
@@ -32247,16 +32251,19 @@ function start(port = PORT) {
         told: (session, items) => { movedRecs.recs = null; require('./engine/failovertell').markAll(session, items, tasks.markMoveTold); },
       });
       let assignerSaved = null;
-      const assignerSweep = setInterval(() => {
+      const assignerSweep = setInterval(async () => {
         if (!liveExecution.liveExecutionAllowed()) return; // inert under test / before opt-in
         try {
+          /* kosmos#9486 review 7: the shared reading, awaited before the tick and only while the Assigner is on (it asked
+             lazily every minute before, which kept the poll running for good). */
+          const assignerRoster = (assignerSetting.read() || {}).on === true ? await sweepRosterWait() : null;
           // #7693 review 2: one fresh roster per tick, shared by every give and ask in it (not one capture per send).
           let freshAtSend;
           const sendRoster = () => (freshAtSend === undefined ? (freshAtSend = safeRoster()) : freshAtSend);
           const out = assigner.tick({
             prev: assignerPrev, now: Date.now(),
             readSetting: () => assignerSetting.read(),
-            readRoster: () => sweepRoster(),
+            readRoster: () => assignerRoster,
             readRecords: () => projects.readAll(),
             readCommitment: (session) => commitments.read(session),
             readRunner: (card) => failoverRunnerOf(card),   // #5382: the runner the failover compares (null: unknown)

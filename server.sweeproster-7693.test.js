@@ -7,13 +7,11 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    idle-retire sweep itself, which removes agents, reads a fresh safeRoster().
    kosmos#8048 adds a ninth, the outside-agents read before each timed usage poll (outsideAgents.pollAfter): it sends
    nothing, it only counts the agents Kosmos did not start, so the plan knows where they run.
-   kosmos#9486: the reading is filled off the board's thread, so the idle-retire view (a route, which can wait) awaits it
-   through sweepRosterWait(); the outside-agents read before each timed usage poll awaits a round the same way, so the
-   plan just after it has a reading; that plan (which accounts to ask, asking nothing of any agent) asks sweepRoster().
-   Review 3: the four sweeps that tick each minute (delivery stalls, Gemini quota, account notices, the crashloop and
-   stuck tick) await too, so they never keep the poll running. sweepRoster() is left to the lazy readers (permgrow, the
-   Antigravity quota tick, the Assigner): three call sites. Review 5: the plan peeks (sweepRosterPeek), asking nothing,
-   since its outside-agents read has just awaited a round. The awaiting ones and the peek are pinned below.
+   kosmos#9486: the reading is filled off the board's thread. The idle-retire view and the outside-agents read before
+   each timed usage poll await it (sweepRosterWait), and so does every sweep that ticks each minute (delivery stalls,
+   Gemini and Antigravity quota, account notices, the crashloop and stuck tick, the Assigner while on), so none keeps
+   the poll running. The usage poll's plan (which accounts to ask, asking nothing of any agent) peeks it
+   (sweepRosterPeek). Only permgrow asks lazily through sweepRoster(): one call site. Each is pinned below.
    Source-level, since these sweeps are wired inside server.js's start(). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -21,14 +19,16 @@ const fs = require('node:fs');
 const path = require('node:path');
 const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-test('the shared reading: asked by the three lazy sweeps, peeked by the usage poll\'s plan, awaited by the four minute sweeps, the outside-agents read and the idle-retire view', () => {
+test('the shared reading: asked lazily by permgrow only, peeked by the usage poll\'s plan, awaited by every minute sweep, the outside-agents read and the idle-retire view', () => {
   const uses = [...src.matchAll(/sweepRoster\(\)/g)].length;
-  assert.equal(uses, 3, 'sweepRoster() call sites: ' + uses);
+  assert.equal(uses, 1, 'sweepRoster() call sites: ' + uses);
   for (const [what, re] of [
     ['delivery stalls', /const r = await sweepRosterWait\(\);/],
     ['Gemini quota', /const roster = await sweepRosterWait\(\);[^\n]*\n\s*if \(!Array\.isArray\(roster\)\) return;/],
     ['account notices', /const cards = await sweepRosterWait\(\);/],
     ['crashloop and stuck tick', /try \{ roster = await sweepRosterWait\(\); \}/],
+    ['Antigravity quota', /agyQuotaRoster = await sweepRosterWait\(\); agyQuotaTick\(\);/],
+    ['the Assigner', /const assignerRoster = \(assignerSetting\.read\(\) \|\| \{\}\)\.on === true \? await sweepRosterWait\(\) : null;/],
   ]) assert.match(src, re, what + ' no longer awaits the shared reading');
   assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRosterPeek\(\) \}\);/, 'the usage poll plan does not peek the shared reading');
   // kosmos#8048: the ninth is the outside-agents read, which only reads; it must stay inside pollAfter, never a send.
