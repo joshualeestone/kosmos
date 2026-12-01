@@ -483,3 +483,50 @@ test('#9486 review 5: awaiting readers honour the failed-round wait too; the pla
     assert.deepEqual(sr.sweepRosterPeek(), ROWS, 'CONTROL: a peek does not see a fresh reading');
   } finally { fresh(); }
 });
+
+test('#9486 review 6: a report gather answers "could not see" past its ceiling, and the next report gather still runs', { skip: SKIP_POSIX_TMUX }, async () => {
+  const st = require('./engine/status');
+  const { line } = require('./test-support/fleet');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sweeproster-9486-ceil-'));
+  const bin = path.join(dir, 'tmux');
+  const slow = path.join(dir, 'slow');
+  fs.writeFileSync(slow, '1');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-panes) [ -f '${slow}' ] && sleep 3; printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    capture-pane) printf 'x\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = { bin: process.env.AGENT_WORKFORCE_TMUX_BIN, ceil: process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS };
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  process.env.AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS = '500';
+  try {
+    const began = Date.now();
+    await assert.rejects(st.snapshotUnheld({ after: true }), 'a gather past its ceiling answered as if it had seen the panes');
+    const took = Date.now() - began;
+    assert.ok(took < 2500, `the report waited ${took} ms, past the ceiling, for a list that takes 3 s`);
+    fs.rmSync(slow);
+    const board = await st.snapshotUnheld({ after: true });
+    assert.deepEqual(board.agents.map((a) => a.sessionName), ['one'], 'CONTROL: the chain did not recover after a gather past its ceiling');
+  } finally {
+    for (const [k, v] of [['AGENT_WORKFORCE_TMUX_BIN', saved.bin], ['AGENT_WORKFORCE_AFTER_GATHER_CEILING_MS', saved.ceil]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    await new Promise((resolve) => { setTimeout(resolve, 3200); });   // the late list ends before its temp dir goes
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('#9486 review 6: the Settings view tries again during the failed-round wait; a minute sweep does not', async () => {
+  fresh();
+  let reads = 0;
+  sr.setRead(() => { reads += 1; return Promise.resolve(reads === 1 ? null : ROWS); });
+  try {
+    assert.equal(await sr.sweepRosterWait(), null);
+    assert.equal(await sr.sweepRosterWait(), null, 'CONTROL: a sweep inside the wait was given a reading, so this cannot tell the two apart');
+    assert.equal(reads, 1);
+    assert.deepEqual(await sr.sweepRosterWait({ person: true }), ROWS, 'the page a person looks at was refused inside the wait');
+    assert.equal(reads, 2);
+  } finally { fresh(); }
+});

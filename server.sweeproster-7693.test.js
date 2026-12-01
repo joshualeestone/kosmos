@@ -34,7 +34,7 @@ test('the shared reading: asked by the three lazy sweeps, peeked by the usage po
   // kosmos#8048: the ninth is the outside-agents read, which only reads; it must stay inside pollAfter, never a send.
   assert.match(src, /const outsideStep = \(next\) => outsideAgents\.pollAfter\(\{[\s\S]{0,400}?roster: \(\) => sweepRosterWait\(\),/, 'the outside-agents read lost its shared roster');
   assert.match(src, /const rows = fresh \? safeRoster\(\) : kept;/, 'the idle-retire rows lost their fresh/shared split');
-  assert.equal([...src.matchAll(/idleRetireRows\(\{ fresh: false, kept: await sweepRosterWait\(\) \}\)/g)].length, 2, 'the idle-retire view (GET and PUT) does not read the shared reading');
+  assert.equal([...src.matchAll(/idleRetireRows\(\{ fresh: false, kept: await sweepRosterWait\(\{ person: true \}\) \}\)/g)].length, 2, 'the idle-retire view (GET and PUT) does not read the shared reading');
   assert.match(src, /roster: \(\) => idleRetireRows\(\{ fresh: true \}\)/, 'the idle-retire sweep, which removes agents, does not read a fresh roster');
   assert.match(src, /const SWEEP_ROSTER_TTL_MS = 20 \* 1000;/);
 });

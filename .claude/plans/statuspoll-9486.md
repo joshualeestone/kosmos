@@ -45,6 +45,11 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
   2.5 s wait), its list-panes 2 s. The `after` gathers' two-per-burst bound is their own chain's: they never join
   GET /api/status's gather.
 
+- Review 6: each report gather answers within a 15 s ceiling ("could not see" past it; the next starts), so no report
+  can wait on a hung chain; the idle-retire Settings view tries again inside the failed-round wait rather than show an
+  error. Deferred again: report latency under load (as review 3), and the ordering of back-to-back hooks (proven by the
+  burst test's arrival order, with its control).
+
 ## Not in this branch (next)
 - A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
   `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose

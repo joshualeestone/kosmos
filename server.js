@@ -3490,10 +3490,12 @@ function sweepRoster(now = Date.now()) {
 }
 /* For a reader that can wait (the minute sweeps, a Settings view): the reading under SWEEP_ROSTER_TTL_MS old, else the
    next round's. It does not keep the poll running. */
-async function sweepRosterWait() {
+async function sweepRosterWait({ person = false } = {}) {
   const kept = sweepRosterFresh(Date.now());
   if (kept) { sweepRosterAnswered(Date.now()); return kept.roster; }
-  if (sweepRosterBackingOff(Date.now())) { sweepRosterRefused(Date.now()); return null; }   // review 5: awaiting readers too
+  /* Review 5: awaiting readers honour the wait too. Review 6: except a page a person is looking at, which tries again
+     rather than show an error for up to 10 s after one tmux failure. */
+  if (!person && sweepRosterBackingOff(Date.now())) { sweepRosterRefused(Date.now()); return null; }
   await sweepRosterRoundNow();
   const after = sweepRosterFresh(Date.now());
   if (after) { sweepRosterAnswered(Date.now()); return after.roster; }
@@ -15413,7 +15415,7 @@ const server = http.createServer(async (req, res) => {
      that reads as "nobody would be retired". PUT {on} or {days}, screen-only as the Recommender's. */
   if (pathname === '/api/idle-retire' && (req.method === 'GET' || req.method === 'HEAD')) {
     try {
-      const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait() });
+      const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait({ person: true }) });
       if (!Array.isArray(rows)) { sendJson(res, 500, { error: 'the agent list could not be read' }); return; }
       sendJson(res, 200, require('./engine/idleretire').view(rows, undefined, undefined, { active: idleRetireActive() }));
     } catch { sendJson(res, 500, { error: 'that setting could not be read' }); }
@@ -15430,7 +15432,7 @@ const server = http.createServer(async (req, res) => {
         const idleretire = require('./engine/idleretire');
         const saved = idleretire.writeSetting({ on: body.on, days: body.days });
         if (!saved.ok) { sendJson(res, 400, { error: saved.because }); return; }
-        const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait() });
+        const rows = idleRetireRows({ fresh: false, kept: await sweepRosterWait({ person: true }) });
         // Saved either way; without the agent list the screen re-reads, and that read says what failed.
         sendJson(res, 200, Array.isArray(rows) ? idleretire.view(rows, undefined, undefined, { active: idleRetireActive() }) : { setting: idleretire.readSetting(), choices: idleretire.DAY_CHOICES, verdicts: null, recent: null });
       })
@@ -31858,9 +31860,9 @@ function start(port = PORT) {
       chat.setDraftSaver((session, text, opts) => require('./engine/unsentdrafts').add(session, text, opts));
       const stuckInputTick = require('./engine/stuckinput').makeTick({
         allowed: () => liveExecution.liveExecutionAllowed() && process.env.AGENT_WORKFORCE_STUCK_INPUT_OFF !== '1',
-        /* kosmos#9486: its minute's decision read no longer holds the board (12-01's 10:48 stall). Its own read, not the
-           20 s shared one, because this sweep TYPES (#7693: a sweep that types reads fresh); it types only after
-           chat.recoverStuckInput re-reads the box and the agent's idle state at the moment of the clear. */
+        /* kosmos#9486: its minute's decision read no longer holds the board (12-01's 10:48 stall). A gather of its own or
+           one already under way (seconds old at most), not the 20 s shared reading; what keeps a type safe is not this
+           read but chat.recoverStuckInput, which re-reads the box and the agent's idle state at the moment of the clear. */
         roster: () => safeRosterUnheld(),
         recover: (card, since) => chat.recoverStuckInput(card, since),
         stuckMs: chat.STUCK_INPUT_MS,
