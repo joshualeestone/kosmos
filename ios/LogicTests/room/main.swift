@@ -2340,7 +2340,15 @@ do {
     check(Array(String(Board.messageTextKept(dec).characters).unicodeScalars) == Array(dec.unicodeScalars)
           && Array(String(Board.messageTextKept(pre).characters).unicodeScalars) == Array(pre.unicodeScalars),
           "#9639 review 5: a kept reading is never handed to a canonically equal but different text")
-    check(Board.messageSpoken(big) == Board.messageSpoken(big), "#9639: a second reading of one text equals the first")
+    // Review 6: the keeping itself, guarded. A new text is read for real; the same text again is read from what was kept.
+    let fresh = "| k |\n|---|\n" + (0..<20).map { "| **kept-check-\($0)** |" }.joined(separator: "\n")
+    let before = Board.keptReadings
+    let firstSpoken = Board.messageSpoken(fresh)
+    let afterFirst = Board.keptReadings
+    _ = Board.messageBlocks(fresh); _ = Board.messageSpoken(fresh)
+    for c in (0..<20).map({ "**kept-check-\($0)**" }) { _ = Board.messageTextKept(c) }
+    check(afterFirst > before && Board.keptReadings == afterFirst && Board.messageSpoken(fresh) == firstSpoken,
+          "#9639 review 6: reading the same table again does no new reading (\(afterFirst - before) the first time, \(Board.keptReadings - afterFirst) after)")
     check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
           "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.

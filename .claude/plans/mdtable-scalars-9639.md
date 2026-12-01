@@ -49,3 +49,7 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
   comment names every reader of the kept text (messageLinks too). MEASURED that NSCache keys compare code unit by code
   unit: a precomposed e-acute and e + U+0301 (equal Swift Strings, the control) each get their own reading back. Cases
   for a fence close and a colon carrying a mark, board-checked. Room 1119/1119, app build clean.
+- Review 6 (opus): no test could see the keeping removed: Board.keptReadings counts real readings, and the suite
+  checks a second reading of the same table adds none. The cases that pass on the OLD parser too (regression pins, not
+  tests of the fix): the dash, colon, fence-close and space-trim cases. The five that fail on the old parser: a pipe in
+  a row, a header's only pipe, a body row's only pipe, a fence opener (five checks with their room readings).
