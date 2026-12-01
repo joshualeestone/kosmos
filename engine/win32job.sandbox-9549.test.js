@@ -23,13 +23,19 @@ const REAL_NODE = 'C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\node.exe'
 const MUTATING = new Set(['/Change', '/End', '/Run', '/Delete']);
 
 let savedData;
+let savedHomeRoot;
 let sandboxDir;
 test.beforeEach(() => {
   savedData = process.env.AGENT_WORKFORCE_DATA;
+  /* #9557: HOME alone is a sandbox too, and the release cut runs this suite with AGENT_WORKFORCE_HOME set: take it out,
+     or the "product (no sandbox)" controls below are not one (red in the 0.8.41 cut, green in CI). */
+  savedHomeRoot = process.env.AGENT_WORKFORCE_HOME;
+  delete process.env.AGENT_WORKFORCE_HOME;
   sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sbx9549-'));
 });
 test.afterEach(() => {
   if (savedData === undefined) delete process.env.AGENT_WORKFORCE_DATA; else process.env.AGENT_WORKFORCE_DATA = savedData;
+  if (savedHomeRoot === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = savedHomeRoot;
   job.setRunner(null);
   job.setSandboxGuard(false);
   job.setPresenceTtl(null);
