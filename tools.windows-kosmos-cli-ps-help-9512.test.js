@@ -24,6 +24,7 @@ test('reply, msg, post, community and feedback: the here-string, the error, and 
       const last = r.out.split('\n').pop();
       assert.match(last, /^PowerShell \(not Git Bash\) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The '<' operator is reserved for future use"\. /, verb);
       assert.match(last, /single-quoted here-string/, verb);
+      if (verb !== 'community' && verb !== 'feedback') assert.ok(last.includes("@' at the end of the first line") && last.includes("'@ at the start of its own line"), verb + ': the form itself');
       assert.equal(/--body-file <file>/.test(last), verb === 'community' || verb === 'feedback', verb + ': --body-file only where the verb takes it');
       assert.ok(r.out.startsWith(cli.USAGE[verb].split('\n')[0]), verb + ': the usage comes first');
     }

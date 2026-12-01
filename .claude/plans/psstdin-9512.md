@@ -13,4 +13,6 @@ rules) for a form the rules already show.
 **Weakest premise:** that an agent that met the error asks for --help next. The first error's words were seen in pwsh 7.6.5 (review 1);
 the second, for a single `<` there, is what the feedback quoted.
 
-**Review 1 (3 WARNINGs, 4 NITs): converged.** Said of PowerShell only, not Git Bash; nothing said twice; `notice` left out on purpose (a job's verb, stdin only).
+**Review 1 (3 WARNINGs, 4 NITs): converged.** Said of PowerShell only, not Git Bash; the file verbs' note is short; `notice` left out on purpose (a job's verb, stdin only).
+
+**Review 2 (no WARNING, 6 NITs): converged.** Taken: the test pins the here-string form; a comment. Left: the file verbs' usage and note both name the here-string.

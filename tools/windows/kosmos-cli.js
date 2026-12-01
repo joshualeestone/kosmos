@@ -793,8 +793,8 @@ function helpFor(verb, rules = path) {
 }
 /* kosmos#9512 (feedback): an agent that writes Bash's << in PowerShell gets PowerShell's own parse error, before kosmos
    runs, and nothing in it names the form that works. The help of each verb an agent gives text to does, with that error's
-   words. Not `notice`, a job's verb, which takes its text on stdin only. community's and feedback's usage already end with
-   their PowerShell form, so they are pointed at it. */
+   words. Not `notice`, a job's verb, which takes its text on stdin only. community and
+   feedback take a file, so theirs names that first (their usage already says a pipe does not reach them). */
 const PS_HEREDOC_SAYS = 'PowerShell (not Git Bash) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The \'<\' operator is reserved for future use". ';
 const PS_HERE_STRING = 'Give the text as one single-quoted here-string after the command, without --stdin: @\' at the end of the first line, the text, then \'@ at the start of its own line, and never with a line in the text that starts with \'@.';
 const PS_HELP_NOTES = { reply: PS_HERE_STRING, msg: PS_HERE_STRING, post: PS_HERE_STRING,
