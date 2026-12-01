@@ -33,7 +33,7 @@ const MIN = 60 * 1000;
 /* kosmos#8021: a REAL verdict note() counts: chat.js's refusal while a menu is up (its shape, as returned). The old
    { could_not, inputHeld } matched no real one: the input-held delivery verdict also carries busy: true (chat.js), which
    note() skips, and the stuck-input sweep's pass carries swept: true; a full box reaches a stall only through those passes
-   (fullboxstall-8021). The test below pins both, so this fixture cannot drift back to a shape nothing returns. */
+   (fullboxstall-8021). The tests below pin those two and this one, so the fixture cannot drift back to a shape nothing returns. */
 const FAIL = { state: 'could_not', because: 'a menu is up', at: '2026-11-02T10:00:00.000Z', paneState: null, paneNote: null };
 const PLACED = { state: 'placed' };
 
@@ -252,7 +252,7 @@ test('kosmos#8021: chat.js still returns the input-held verdict with busy, and s
   const fs = require('node:fs'); const path = require('node:path');
   const chat = fs.readFileSync(path.join(__dirname, 'chat.js'), 'utf8');
   const server = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.match(chat, /inputHeld: true, busy: true/, 'the input-held verdict changed shape: restate this test and the fixture');
+  assert.match(chat, /return \{ state: DELIVERY\.COULD_NOT, because: NOT_OURS_BECAUSE, inputHeld: true, busy: true,/, 'the input-held verdict changed shape: restate this test and the fixture');
   assert.match(server, /note\(session, \{ state: 'could_not', inputHeld: true, swept: true \}, now\)/, 'the sweep pass changed shape');
   assert.match(chat, /if \(menu\) return \{ state: DELIVERY\.COULD_NOT, because: menu, at, paneState: null, paneNote: null \}/, 'the fixture\'s real verdict changed shape');
 });
