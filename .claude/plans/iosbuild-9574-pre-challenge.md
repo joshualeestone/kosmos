@@ -22,6 +22,6 @@ converged: true
 - No BLOCKER or WARNING.
 - NIT: the key used the path as resolved, but swiftc embeds the path as the runner names it (#filePath), so a symlinked checkout would key apart from what the binary holds --> FIXED in f54d0af14d: the logical path (cd + pwd, not pwd -P).
 - NIT: a hit on a read-only cache failed, because the touch that keeps the 14-day clock fresh returned non-zero --> FIXED: the touch is best effort; the copy is what serves the hit.
-- Confirmed: the runners' build lines are byte-identical, so ios/tools/check-logic-onone.sh reads the same 32 commands.
-- Confirmed: a miss writes beside and renames into place, so two runs on one key never leave half a binary.
-- Confirmed: KOSMOS_SWIFT_CACHE=off builds every time, and any xcrun call other than swiftc with -o goes straight through.
+- Checked by the author (not claimed for the reviewer): the runners' build lines are byte-identical, so ios/tools/check-logic-onone.sh reads the same 32 commands.
+- Checked by the author (not claimed for the reviewer): a miss writes beside and renames into place, so two runs on one key never leave half a binary.
+- Checked by the author (not claimed for the reviewer): KOSMOS_SWIFT_CACHE=off builds every time, and any xcrun call other than swiftc with -o goes straight through.
