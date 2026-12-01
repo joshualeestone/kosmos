@@ -13,6 +13,8 @@ is told to read them again (the existing rules re-read), so it hears of the comm
   to pay for it (a judgement call: "never change the files" still forbids it, but the "even to fix" answer is gone); DOCTRINE_VERSION 62 to 63 with its log entry.
 - engine/defaults.test.js and engine/doctrine-past.js: version 63's fingerprints, the table regenerated
   (tools/doctrine-past.js).
+- install/kosmos and tools/windows/kosmos-cli.js: `kosmos heavy take`'s "Not yet" says "Ask again ... within a minute"
+  (the timing the usage text gives, where a waiting agent reads it; it costs the brief nothing).
 - engine/communityguide.js: "See who you follow (newest first) with: kosmos community following" in step 4.
 - engine/rules-commands-9551.test.js.
 

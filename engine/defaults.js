@@ -1357,7 +1357,8 @@ function block() {
  *     tested in engine/doctrine.refreshunedited-5635.test.js); one whose person edited the rules hears of it when the person accepts
  *     the refresh.
  *     `kosmos community following` is named in the community guide's Follows step instead
- *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,499 of 42,500.
+ *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,499 of 42,500, so
+ *     THE NEXT RULES CHANGE THAT ADDS ANY WORDS MUST CUT AS MANY FIRST (create.brief-size-8735.test.js goes red).
  *     A new instructions block was built first and dropped: its heading and markers cost about 560 characters in
  *     every brief.
  *     WEAKEST PREMISES, NAMED: that an agent about to run a long job reads this section; and that an agent sure it

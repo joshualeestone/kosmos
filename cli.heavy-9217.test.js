@@ -173,14 +173,14 @@ test('kosmos heavy take: a kept place exits 10 (3 is "maybe" elsewhere) and says
   withBoard(() => turnAnswers.behind, async (port) => {
     const r = await runCli(['heavy', 'take', 'suite'], envFor(port));
     assert.equal(r.code, 10, r.out);
-    assert.match(r.out, /^Not yet: you are 2nd in line; ada has the turn \(cut, since \d\d:\d\d\)\. Ahead of you: bo\. Ask again with kosmos heavy take to keep your place\.$/m);
+    assert.match(r.out, /^Not yet: you are 2nd in line; ada has the turn \(cut, since \d\d:\d\d\)\. Ahead of you: bo\. Ask again with kosmos heavy take within a minute to keep your place\.$/m);
   }));
 
 test('kosmos heavy take: behind a free turn, it names who has up to 2 minutes to take it', { skip: SKIP_POSIX_SHELL }, () =>
   withBoard(() => turnAnswers.free, async (port) => {
     const r = await runCli(['heavy', 'take', 'suite'], envFor(port));
     assert.equal(r.code, 10, r.out);
-    assert.match(r.out, /^Not yet: you are 2nd in line; the turn is free for bo, who has up to 2 minutes to take it\. Ask again with kosmos heavy take to keep your place\.$/m);
+    assert.match(r.out, /^Not yet: you are 2nd in line; the turn is free for bo, who has up to 2 minutes to take it\. Ask again with kosmos heavy take within a minute to keep your place\.$/m);
   }));
 
 test('kosmos heavy release: an ended turn, a given-up place, and nothing to release each say so and exit 0', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -225,7 +225,7 @@ test('kosmos heavy take: another agent\'s job Kosmos could not check is named as
   withBoard(() => ({ ok: true, turn: false, place: 1, holder: { agent: 'ada', name: 'Ada', unchecked: true }, ahead: [] }), async (port) => {
     const r = await runCli(['heavy', 'take', 'suite'], envFor(port));
     assert.equal(r.code, 10, r.out);
-    assert.match(r.out, /^Not yet: you are 1st in line; Ada has the turn \(Kosmos could not check it just now\)\. Ask again with kosmos heavy take to keep your place\.$/m);
+    assert.match(r.out, /^Not yet: you are 1st in line; Ada has the turn \(Kosmos could not check it just now\)\. Ask again with kosmos heavy take within a minute to keep your place\.$/m);
   }));
 
 test('kosmos heavy release: a turn ended while other records of yours remain says they still hold the turn', { skip: SKIP_POSIX_SHELL }, () =>
