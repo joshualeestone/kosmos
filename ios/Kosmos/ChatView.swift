@@ -1811,7 +1811,7 @@ struct ChatView: View {
         Task { @MainActor in
             // As the shift report: only to the computer this chat holds (a change not yet seen here is another's).
             guard sentAt == client.chatEpoch else {
-                Self.trace("diag: report not sent")
+                Self.trace("diag: report not sent, the chat changed")
                 if diagSendKey?.id == key.id { diagSendState = .failed }
                 return
             }
