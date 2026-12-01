@@ -2709,8 +2709,8 @@ const SCREENS = [
       organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
       connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
     const accounts = [
-      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H } }),
-      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H } }),
+      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7 } }),
+      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4 } }),
     ];
     const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recent: [], recording: true, moving: true, armed: true,
       atRisk: [{ from: '/home/.claude-work', why: 'it has used 84% of its weekly limit and does not reset for 2 days', kind: 'usage' }],

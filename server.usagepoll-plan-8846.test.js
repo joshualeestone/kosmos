@@ -134,3 +134,10 @@ test('kosmos#8048 slice B: the view counts every such agent and how many are rea
     assert.equal(server._outsideAgentsViewForTest(null, list), null, 'a roster not read was said as a number');
   } finally { board.restore(); outside.resetForTests(); }
 });
+
+test('kosmos#8048 slice B: each Claude row of the accounts read carries the count of agents on it that Kosmos did not start', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /if \(wantAgents && claudeAgents && Array\.isArray\(claudeAgents\.roster\)\) \{ try \{ outsideKnown = outsideAgents\.known\(claudeAgents\.roster\); \}/);
+  assert.match(src, /\.\.\.\(outsideKnown \? \{ outside: outsideKnown\.on\(a\.dir, !!a\.isDefault\)\.length \} : \{\}\)/);
+  assert.match(src, /autobalance\.outside = outsideAgentsView\(claudeAgents \? claudeAgents\.roster : null, claude\)/);
+});

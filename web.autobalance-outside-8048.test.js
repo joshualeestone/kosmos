@@ -63,3 +63,22 @@ test('the switch off, or the setting unread, says nothing about them', () => {
   assert.ok(!lines({ ...base, ok: false, on: null, outside: { count: 3, on: {} } }).includes(SAID));
 });
 
+
+test('an account\'s own box: agents Kosmos did not start are said apart, and replace "cannot see any agents" when they are all it has', () => {
+  const run = (here, named, own) => { const ctx = {}; vm.createContext(ctx); return vm.runInContext(lift('acctAgentsLines') + '\nacctAgentsLines(H, N, L);', Object.assign(ctx, { H: here, N: named, L: own })); };
+  const NONE = '<p>Kosmos cannot see any agents on it on this computer.</p>', NAMES = '<p>Its agents on this computer: Ada</p>', UNSURE = '<p>Kosmos could not check which agents are on it.</p>';
+  assert.equal(run({ complete: true, outside: 0 }, 0, NONE), NONE, 'CONTROL: none of them, the row as before');
+  assert.equal(run({ complete: true }, 0, NONE), NONE, 'CONTROL: an older board with no count');
+  assert.equal(run({ complete: true, outside: 4 }, 0, NONE), '<p class="acct-agents-line">4 agents on it on this computer were not started by Kosmos, so Kosmos cannot move them.</p>');
+  assert.match(run({ complete: true, outside: 1 }, 0, NONE), /One agent on it on this computer was not started by Kosmos, so Kosmos cannot move it\./);
+  assert.equal(run({ complete: true, outside: 2 }, 1, NAMES), NAMES + '<p class="acct-agents-line">2 more agents on it were not started by Kosmos, so Kosmos cannot move them.</p>');
+  assert.match(run({ complete: true, outside: 1 }, 1, NAMES), /One more agent on it was/);
+  assert.ok(run({ complete: false, outside: 2 }, 0, UNSURE).startsWith(UNSURE), 'an unchecked list lost its "could not check" line');
+});
+
+test('the account row draws its agents through acctAgentsLines', () => {
+  const row = lift('acctUsageHtml');
+  assert.match(row, /const agentsLineSaid = acctAgentsLines\(here, names\.length, agentsLine\);/);
+  assert.match(row, /usage \+ agentsLineSaid \+ move/);
+  assert.ok(!/usage \+ agentsLine \+ move/.test(row), 'the row still draws the old line alone');
+});

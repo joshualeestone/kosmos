@@ -15510,6 +15510,10 @@ const server = http.createServer(async (req, res) => {
         try { wantAgents = new URL(req.url, ROUTING_BASE).searchParams.get('agents') === '1'; } catch { wantAgents = false; }
         let claudeAgents = null;
         if (wantAgents) { try { claudeAgents = claudeAgentsByAccount(); } catch { claudeAgents = null; } }
+        /* kosmos#8048 slice B: the agents read on each account that Kosmos did not start (engine/outsideagents.js, the usage
+           poll's readings), counted apart from names, which are only the agents Kosmos can move. Null when not known. */
+        let outsideKnown = null;
+        if (wantAgents && claudeAgents && Array.isArray(claudeAgents.roster)) { try { outsideKnown = outsideAgents.known(claudeAgents.roster); } catch { outsideKnown = null; } }
         const claude = claudeRows.map((a) => {
           /* #3136: the badge is the FRESHER of a passively-witnessed agent
              observation (claudeObservationsFor, filled by the ~60s sweep) and a
@@ -15585,7 +15589,7 @@ const server = http.createServer(async (req, res) => {
             weeklyBlocked: require('./engine/accountsweekly').weeklyBlockedOf(a),   // #6178: one helper, shared with /api/status
             /* #6108: the agents on this account on THIS computer, by session name. complete is false when any could not
                be read, so the page can say the list may be short rather than call it whole. */
-            ...(wantAgents ? { agentsHere: claudeAgents ? { names: claudeAgents.on(a.dir, !!a.isDefault), complete: !!claudeAgents.complete, moving: claudeAgents.moving(a.dir, !!a.isDefault) } : { names: [], complete: false, moving: [] } } : {}),
+            ...(wantAgents ? { agentsHere: claudeAgents ? { names: claudeAgents.on(a.dir, !!a.isDefault), complete: !!claudeAgents.complete, moving: claudeAgents.moving(a.dir, !!a.isDefault), ...(outsideKnown ? { outside: outsideKnown.on(a.dir, !!a.isDefault).length } : {}) } : { names: [], complete: false, moving: [] } } : {}),
           };
         });
         /* 🛑 `offerable` TRAVELS WITH THE ROW, for the same reason `memoryShared` does
