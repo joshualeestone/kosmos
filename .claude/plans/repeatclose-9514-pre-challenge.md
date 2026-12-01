@@ -2,17 +2,17 @@
 pre_challenge: true
 method: challenge-loop
 branch: repeatclose-9514
-diff_hash: 5c979b9e123a3c4c989cad5a489414da66740477a81231b4a85b2bf4d58a8867
+diff_hash: cba90acdda1967458a9af0206508ac1ee974e58c070aba9756029640313fd980
 validation: passed
 subdir_audit: passed
-timestamp: 2026-12-01T01:48:14Z
-iterations: 3
+timestamp: 2026-12-01T02:03:57Z
+iterations: 4
 converged: true
 ---
 
 ## [CHALLENGE-LOOP] Summary
 
-**Iterations:** 3 (whole branch each time)
+**Iterations:** 4 (the whole branch three times, then the one commit added after CI)
 **Converged:** Yes. Round 3 found no CRITICAL; its one WARNING is fixed, its NITs are left.
 
 **Validation:** focused tests and the pre-PR guards (kosmos#9486), not the whole suite; CI runs the whole suite. Guards at 220bbaad02: rc 0.
@@ -29,3 +29,8 @@ converged: true
 #### Iteration 3 (sonnet)
 - [WARNING] A holder could be told again of a replacement it named itself. Fixed.
 - [NIT] Four (spacing, a header line, a log callback, a source pin). Left.
+
+#### Iteration 4 (sonnet, the commit for kosmos#9542 only)
+CI's Windows run went red on win32swap.test.js, which #9514 does not touch: a 400 ms timer raced the first rename. The test now kills the holder when the first rename has been refused. Run here: 23 pass, 0 fail, 2 skipped (the Windows arms, so this arm was not run here). The guards were not run again after it.
+- [NIT] A holder taking over about 900 ms to die would still turn it red. Left.
+- [NIT] The second kill in release() and a kill on any throw are harmless (read). Left.
