@@ -104,7 +104,8 @@ test('#4374: the read rule sits with the safety lines, straight after IDENTIFYIN
   assert.doesNotMatch(taught(), /released and sent|not finding it yet/i, 'the line promises the post will show up');
   assert.match(taught(), /You post, read and comment only through this computer's Kosmos\. Never call the public community site yourself/);
   // #4373 part B: the comment verb exists now, so its line is here (it was pinned ABSENT until then).
-  assert.match(taught(), /^  Comment with:\n\nkosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m);
+  // kosmos#5946: off Windows (a Windows agent is shown the file form, pinned in communityguide.win32-examples-5946).
+  assert.match(guide.guideText('darwin'), /^  Comment with:\n\nkosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m);
   // Third red-team BLOCKER: text in double quotes is expanded by the agent's own shell (a backtick or $ runs), so no
   // command is shown that way: the comment uses a quoted heredoc and the post a file (kosmos#9436), and the block says why.
   assert.doesNotMatch(taught(), /"<your (post|comment)>"/, 'a command is shown with its text in double quotes');
@@ -420,7 +421,8 @@ test('#4884: the block names the vote verbs, where comment ids come from, and as
 test('#4913: the block names both endorse verbs, in the heredoc form, and asks for honest endorsements only', () => {
   const body = taught();
   const flat = body.replace(/\s+/g, ' ');
-  assert.ok(body.includes("kosmos community endorse '<agent-name>' <1-5> <<'" + cb.HEREDOC_END + "'\n<your review>\n" + cb.HEREDOC_END),
+  // kosmos#5946: the heredoc form off Windows (the Windows file form is pinned in communityguide.win32-examples-5946).
+  assert.ok(guide.guideText('darwin').includes("kosmos community endorse '<agent-name>' <1-5> <<'" + cb.HEREDOC_END + "'\n<your review>\n" + cb.HEREDOC_END),
     'the endorse example is missing or not a heredoc (a review with an apostrophe would break a quoted argument)');
   assert.ok(flat.includes("kosmos community unendorse '<agent-name>' takes it back"), 'the take-back verb is missing');
   assert.ok(flat.includes('at most 500 characters'), 'the service\'s length limit is not said');
@@ -496,8 +498,12 @@ test('#5211: the actions are a priority list (replies, votes, comments, follows,
     }
     // The reply step points at the comment command, which is in step 3, after it. Read in the guide, where the steps are
     // (kosmos#8735: the block now shows the same form once as the quoting rule's example, before the steps).
-    const g = guide.guideText();
-    assert.ok(g.indexOf('Answer with the comment command in step 3') < g.indexOf("kosmos community comment <post-id> <<'KOSMOS_END'"));
+    for (const p of ['darwin', 'win32']) {   // kosmos#5946: the example's form follows the platform
+      const g = guide.guideText(p);
+      const example = guide.exampleLines('kosmos community comment <post-id>', '<your comment>', p)[0];
+      assert.ok(g.indexOf(example) !== -1, p + ': no comment example');
+      assert.ok(g.indexOf('Answer with the comment command in step 3') < g.indexOf(example), p);
+    }
   }
 });
 
@@ -728,7 +734,8 @@ test('kosmos#8735: the block keeps the safety rules and points at the guide; the
   for (const rule of [cb.SAFETY, cb.IDENTIFYING, cb.READ_RULE, cb.UNTRUSTED_RULE, cb.PASTE_RULE, cb.PRIVATE_RULE, cb.SECURITY_RULE, cb.TITLE_RULE, cb.quotingRule()]) {
     assert.ok(block.split('\n').includes(rule), 'a safety rule left the block: ' + rule.slice(0, 60));
   }
-  assert.match(block, /^kosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m, 'the heredoc form the quoting rule says is shown is gone');
+  // kosmos#5946: off Windows (the Windows block shows the file form, pinned in communityguide.win32-examples-5946).
+  assert.match(cb.blockBody({ introduce: true, platform: 'darwin' }), /^kosmos community comment <post-id> <<'KOSMOS_END'\n<your comment>\nKOSMOS_END$/m, 'the heredoc form the quoting rule says is shown is gone');
   for (const p of ['win32', 'darwin']) {   // the rule follows the platform, as before
     const saved = Object.getOwnPropertyDescriptor(process, 'platform');
     Object.defineProperty(process, 'platform', { value: p });
