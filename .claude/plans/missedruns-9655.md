@@ -1,0 +1,30 @@
+# missedruns-9655: a repeating task says its missed runs (kosmos#9655)
+
+Branch only, not for 0.8.41. PR when merges open for 0.8.42.
+
+## Done when
+A repeating task whose last run is older than one interval plus grace says so in `kosmos task show`:
+"Missed: The last run was Nov 28 at 9am; 3 scheduled runs since then did not happen." Tests cover a
+missed day, a missed week, a hold, an unchanged run, and Kosmos not running at the due time.
+Nothing on hold, just made, or closed says it. When the next run is due never changes.
+
+## Slice A: the sentence
+- `engine/taskrepeat.js` `missedLine` builds it; the board sends it as `repeatMissedLine`
+  (`engine/tasklist.js`, `server.js`); `kosmos task show` prints it.
+- Rejected: the same sentence on the page. The row already says "Missed 3 runs, the latest due
+  today at 9am" and the last run in the same row, so it would repeat. Tried at 4e527a8456, reverted.
+- Left as they are: the once-per-slot due tell (repeatdue.js, #8581) and the reviewer miss tell
+  (missedtell.js, #4787).
+
+## Slice B: "while Kosmos was not running"
+- `engine/boardup.js` keeps board-up.json: a beat once a minute; at start, a gap of more than
+  3 minutes since the last beat is kept as a down time (90 days, at most 200).
+- Not restartnote's board-alive.json: `kosmos stop` deletes it, and a deliberate stop is still
+  time Kosmos was not running.
+- Uninstall removes the file (setup.sh), storecheck names it, tools/test-install.sh
+  EXPECTED_ADDS lists it.
+- It says the board was not running, never that the computer was off.
+
+## Weakest premise
+A down time starts at the last beat, so a crash loses up to a minute at each end; a board never
+started before on this computer has no down times, so its first misses get no clause.
