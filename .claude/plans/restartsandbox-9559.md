@@ -3,7 +3,7 @@
 Card: kosmos#9559 (found reading #9557's Mac and Linux side). Splinter claimed it for me 22:33 CST 11-30.
 
 ## Finished looks like
-- `engine/boardrestart.js`: the default installed-CLI lookup (`defaultInstalledCli`) offers `bin/kosmos` only when the board.pid in that CLI's home (KOSMOS_HOME when set, else the CLI's own folder, exactly as install/kosmos:45 and :154 resolve it) names this process. A board run from a person's installed app with a sandbox data root sees the person's board pid there, so `canSelfRestart` on Mac and Linux cannot fall back to `kosmos restart --force`. It answers canRestart:false with `OTHER_BOARD_NO_RESTART` (only when an installed CLI really sits beside the code).
+- `engine/boardrestart.js`: the default installed-CLI lookup (`defaultInstalledCli`) offers `bin/kosmos` only when the board.pid in that CLI's home (KOSMOS_HOME when set, else the CLI's own folder, exactly as install/kosmos:45 and :154 resolve it) names this process. A board run from a person's installed app with a sandbox data root sees the person's board pid there, so `canSelfRestart` on Mac and Linux cannot fall back to `kosmos restart --force`. It answers canRestart:false, in the person's words: `OTHER_BOARD_NO_RESTART` when board.pid names another process ("restarting from here would stop your regular Kosmos instead of this one"), `NO_RECORD_NO_RESTART` when there is no readable board.pid. Both only when an installed CLI really sits beside the code.
 - All three callers go through canSelfRestart: the stale-engine check that decides whether the page offers Restart Kosmos (server.js:880), the `/api/engine/restart` route (8782/8790), and the Kosmos switch (10202/10220).
 
 ## Decided
@@ -17,12 +17,12 @@ Card: kosmos#9559 (found reading #9557's Mac and Linux side). Splinter claimed i
 That nothing else on such a board touches the person's install. `update.installedRoot()` (update.js:833-846) would run setup.sh against it; carded as #9560.
 
 ## Measured
-- engine/boardrestart-sandbox-9559.test.js: 9/9 at the final commit. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
+- engine/boardrestart-sandbox-9559.test.js: 10/10 at the final commit. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
   - board.pid names this process: offered (CONTROL). Another process, or no file: refused. Whitespace around the pid: still offered.
   - KOSMOS_HOME wins over the folder beside the CLI, both ways.
-  - darwin and linux, board.pid names another board: refused with OTHER_BOARD_NO_RESTART, nothing spawned. CONTROL: board.pid names this board, so `<stand-in>/bin/kosmos restart --force` is spawned.
+  - darwin and linux, board.pid names another board: refused with OTHER_BOARD_NO_RESTART, nothing spawned. No board.pid at all: refused with NO_RECORD_NO_RESTART, nothing spawned. CONTROL: board.pid names this board, so `<stand-in>/bin/kosmos restart --force` is spawned.
   - The spawned restart keeps KOSMOS_HOME (the env handed to the spawn is read back).
   - An injected CLI is not blamed on another board, and setInstalledCli(null) puts the real lookup back.
   - A board run from source keeps its own reason.
-- Mutants on the final file, each red, restored after: the lookup ignores board.pid (5 of 9 red); KOSMOS_HOME ignored when reading (2); KOSMOS_HOME stripped from the spawn (1); the injected-CLI check dropped (1); setInstalledCli(null) not restoring (1).
+- Mutants on the final file, each red, restored after: the lookup ignores board.pid (6 of 10 red); KOSMOS_HOME ignored when reading (2); KOSMOS_HOME stripped from the spawn (1); the injected-CLI check dropped (1); setInstalledCli(null) not restoring (1); one sentence for both refusals (1).
 - Related tests (boardrestart-2238, linux-4918, win32-570, server.engine-restart-4408, server.switch-arms-2238, engine.reachable, windows-coupling-audit-1732, use-strict-first-5663) with the new file: see the PR body for the count at the final commit.

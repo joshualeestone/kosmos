@@ -61,37 +61,31 @@ const BOARD_LABEL = 'com.kosmos.board';
    test that injects a stand-in CLI through setInstalledCli is asking for that CLI on purpose. */
 let installProbeRoot;   // undefined: beside this code, as installedKosmosCli does; a test points it at a stand-in layout
 function setInstallProbeRoot(root) { installProbeRoot = root; }
-function cliStopsThisBoard(cli, env = process.env, pid = process.pid) {
+/* The pid the CLI's home's board.pid names, or null when there is no readable file. */
+function pidNamedFor(cli, env = process.env) {
   const home = env.KOSMOS_HOME || path.dirname(path.dirname(cli));
-  let named = null;
-  try { named = fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { named = null; }
-  /* A stale pid file that happens to name this process (pids are reused after a reboot) would offer the CLI; it would
-     then stop this board, which asked to restart, and start the install's own board: the person's is never stopped. */
-  return named === String(pid);
+  try { return fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { return null; }
 }
+/* A stale pid file that happens to name this process (pids are reused after a reboot) would offer the CLI. When the
+   file names this process no other board is running from that home, so the restart stops only this board, which asked
+   for it, and starts the install's own board: a running board of the person's is never stopped. */
+function cliStopsThisBoard(cli, env = process.env, pid = process.pid) { return pidNamedFor(cli, env) === String(pid); }
 function defaultInstalledCli(env = process.env, pid = process.pid) {
   const cli = installedKosmosCli(installProbeRoot);
   return cli && cliStopsThisBoard(cli, env, pid) ? cli : null;
 }
-/* The other board is the reason only when an installed CLI really sits beside this code; a board run from source finds
-   none either way and keeps its own reason. */
-function cliRefusedForAnotherBoard() {
-  if (installedCliFn !== defaultCliLookup) return false;
+/* Why the real lookup refused an installed CLI that sits beside this code, in the person's words, or null when it did
+   not (a board run from source finds no CLI either way and keeps its own reason; an injected CLI is a test's). */
+function cliRefusal() {
+  if (installedCliFn !== defaultCliLookup) return null;
   const cli = installedKosmosCli(installProbeRoot);
-  return Boolean(cli) && !cliStopsThisBoard(cli);
+  if (!cli) return null;
+  const named = pidNamedFor(cli);
+  if (named === String(process.pid)) return null;
+  return named === null ? NO_RECORD_NO_RESTART : OTHER_BOARD_NO_RESTART;
 }
-const OTHER_BOARD_NO_RESTART = 'the installed Kosmos would stop a different board than this one, so this board cannot restart itself; restart it by hand';
-/* #2454: THE INSTALLED BOARD IS NOT A LAUNCHD-SUPERVISED PROCESS, so the
-   launchctl-stop path below cannot restart it. The login job `com.kosmos.board`
-   runs `kosmos start`, which DAEMONISES a detached node board and EXITS
-   (RunAtLoad + NO KeepAlive, deliberately -- see install/setup.sh); the running
-   board is a detached grandchild, never the launchd job's pid. So `launchctl
-   stop` targets an already-exited job and never touches the board, and
-   canSelfRestart's launchctl arm correctly reports the installed board as
-   not-self-restartable (no unconditional KeepAlive). The restart that DOES work
-   for it is `kosmos restart` -- the SAME CLI the software-update path drives --
-   spawned detached so it outlives the board it stops. Injectable so tests never
-   spawn a real kosmos or probe a real install. */
+const OTHER_BOARD_NO_RESTART = 'restarting from here would stop your regular Kosmos instead of this one, so restart this one by hand';
+const NO_RECORD_NO_RESTART = 'the installed Kosmos has no record of which board it runs, so this board cannot restart itself through it; restart it by hand';
 const defaultCliLookup = () => defaultInstalledCli();
 let installedCliFn = defaultCliLookup;
 function setInstalledCli(fn) {
@@ -248,7 +242,7 @@ function canSelfRestart(platform = process.platform) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
   // Neither path viable: surface the launchctl reason for the manual banner, or the sandbox's (kosmos#9559).
-  return { canRestart: false, because: cliRefusedForAnotherBoard() ? OTHER_BOARD_NO_RESTART : la.because, via: null };
+  return { canRestart: false, because: cliRefusal() || la.because, via: null };
 }
 
 function linuxCanRestart() {
@@ -263,7 +257,7 @@ function linuxCanRestart() {
   if (cli) {
     return { canRestart: true, via: 'kosmos', cli, because: 'the installed board will be restarted with `kosmos restart` onto the new world' };
   }
-  return { canRestart: false, because: cliRefusedForAnotherBoard() ? OTHER_BOARD_NO_RESTART : can.because, via: null };
+  return { canRestart: false, because: cliRefusal() || can.because, via: null };
 }
 
 /**
@@ -389,4 +383,4 @@ function selfRestart(platform = process.platform, opts = {}) {
   return { ok: true };
 }
 
-module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, setInstallProbeRoot, OTHER_BOARD_NO_RESTART };
+module.exports = { canSelfRestart, selfRestart, setRunner, setInstalledCli, setSpawner, setBoardOps, setUid, defaultInstalledCli, setInstallProbeRoot, OTHER_BOARD_NO_RESTART, NO_RECORD_NO_RESTART };
