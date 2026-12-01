@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: answercheck-9496
-diff_hash: b0ad9e57d858d2c24b8f28fe60eacdccc15fd1e7c51483353cac649d92ef44fb
+diff_hash: 7b72ba963537c6deb8194995be67776d8346194ae715f70ef919d8bdbf5594d9
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-01T00:45:36Z
@@ -39,3 +39,7 @@ converged: true
 #### After the rebase on main (2026-11-30 23:45 CST)
 
 Conflicts with #9501 and #9488 in server.js and server.agent-token-sender-570.test.js, resolved by keeping both sides: GET /api/find and the two agent-check routes in AGENT_TOKEN_ROUTES and WORLD_CHECKED_AGENT_ROUTES, and the pinned route list as their union (22). The five route and answercheck test files pass, 32 of 32. The hash above is of the rebased diff.
+
+#### After the second rebase on main (2026-12-01 06:2x CST)
+
+Clean rebase; the route lists still carry GET /api/find and both agent-check routes; the five route and answercheck test files pass, 32 of 32. Its only red before was server.task-wake-8669's cleanup race (#9580), not this change.
