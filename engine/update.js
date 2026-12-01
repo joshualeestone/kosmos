@@ -663,6 +663,7 @@ let autoFailedAt = 0;
 function autoInstallWouldStart() {
   if (!available()) return false;
   if (!installedRoot()) return false;
+  if (!installIsThisBoards()) return false;   // kosmos#9560: never update an install another board runs from
   // kosmos#7935: a board that cannot replace itself (Linux) never starts an install of its own, so it neither asks the
   // coordinator about a pause nor records a refusal as its last attempt on every look; its card gives the command.
   // kosmos#8786: canSelfInstall, NOT canPressUpdate: swapping them would install automatically on every Linux board.
@@ -906,7 +907,26 @@ function setupUrl() {
  * 📌 `platform` is a parameter defaulting to updatePlatform() (process.platform
  * unless a test overrides it), so both arms are testable from either OS.
  */
+/* kosmos#9560: an update runs setup.sh against the install beside the running code (installedHomeAsInstalled), and
+   setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
+   a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
+   board.pid names THIS process: the same question #9559 asks before `kosmos restart`. A person's own board updating
+   itself is that case by design. Windows (win32 bundle, schtasks) is #9557's and is not read here. Only the real
+   lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
+   turns the check on (setInstallOwnerCheckForTests). */
+let ownerCheckForTests = false;
+function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; }
+const OTHER_BOARD_NO_UPDATE = 'this board runs from an install that belongs to a different board, so it does not update that install; update it from that board, or run the install line by hand';
+function installIsThisBoards(platform = updatePlatform()) {
+  if (platform === 'win32') return true;
+  if (installedRootFn && !ownerCheckForTests) return true;
+  const home = installedHomeAsInstalled();
+  if (!home) return true;   // nothing installed beside this code: the other gates refuse on their own
+  return require('./boardrestart').boardPidIn(home) === String(process.pid);
+}
+
 function selfInstallRefusal(platform = updatePlatform()) {
+  if (!installIsThisBoards(platform)) return OTHER_BOARD_NO_UPDATE;   // kosmos#9560
   // kosmos#8786: read fresh, because this is the press (the route and beginInstall), not the card's poll.
   if (canPressUpdate(platform, { fresh: true })) {
     if (platform === 'linux' && externalInstallUnderWay()) return EXTERNAL_INSTALL_SENTENCE;
@@ -1720,7 +1740,7 @@ module.exports = {
   installStartedFile, // #1728: the durable in-flight marker path (tests + direct readers)
   installStatusFile,  // kosmos#8423: for its absolute-root test
   selfInstallRefusal, // #570: null where self-update works, else the sentence to show
-  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setAutoPref, setAutoDefer,
+  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
   resetCache, RUNNING, TTL, lastLook, checkNow,
   prodPublishesRunning, // #2934: has prod published the build we are running? true/false/null(unknown)
   readSourceChannelAt, setRecordedChannel, installPointer, // #2969: the install stamp the Mac channel falls back to, its test seam, and the pointer the installer reads
