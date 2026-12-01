@@ -1056,13 +1056,13 @@ _qh_board_text() {
 # already reused (then the 12 h ceiling bounds it). A heavy run only: a --light run is not announced, whichever lane it
 # gets, unless it was made an ordinary turn because it runs a suite, a page layer, an install harness or a cut
 # (QH_RUNS_BC). Best-effort and detached: the run starts at once and never waits on the board (a busy one is given 2 s,
-# KOSMOS_BUSY_WAIT), and the call's own output and exit status are discarded. One line says whether the board was asked,
+# KOSMOS_BUSY_WAIT), and the call's own output and exit status are discarded. When on, one line says whether the board was asked,
 # so a run whose PATH has no kosmos (a tmux run-shell or launchd job) shows it; it cannot tell a refusal from success
 # (nor a kosmos too old to have the verb), since nothing waits to hear.
 # On or off (kosmos#9543): OFF unless the caller sets QUEUED_HEAVY_ANNOUNCE=1. The board drew every announced run as a
 # box over whatever page the person was reading, so the fleet stopped announcing. Turns are unchanged: this script's
-# own queue (the run markers) decides them, and nothing on the fleet takes a turn from the board (`kosmos heavy take`:
-# no heavy-line.json existed on Agent1s, and no tool here calls it, measured 2026-11-30). A caller that still wants its
+# own queue (the run markers) decides them; the board's turns (`kosmos heavy take`) are a separate line that this
+# script never joined (the plan, heavyquiet-9543.md, says why that is safe). A caller that still wants its
 # run on the board sets QUEUED_HEAVY_ANNOUNCE=1 itself. Before kosmos#9543 the default was on wherever the run markers
 # were the real folder (#9217, #9246); that rule is gone with the default, so a test no longer needs to opt out (it still may).
 qh_announce=0

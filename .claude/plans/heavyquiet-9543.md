@@ -15,4 +15,7 @@ Card: kosmos#9543, step 1 ("first, tonight, on this fleet"). The page half is br
 That nobody takes board turns. The measurement is one point in time on one computer; an agent that starts using `kosmos heavy take` later would no longer see queued-heavy runs as holding the turn. It would still wait on queued-heavy's own queue if it runs its job through queued-heavy, which every full suite must.
 
 ## Measured
-- (filled in below)
+- tools/test-queued-heavy-4977.sh, run through queued-heavy --light at 76b4dca904: 224 OK, 0 BAD, expected 224.
+- Mutant (unset means on again, `${QUEUED_HEAVY_ANNOUNCE:-1}`): 219 OK, 5 BAD, the three #9543 arms among them; restored, tree clean after.
+- Agent1s 20:1x CST 11-30: no heavy-line.json in ~/Library/Application Support/Kosmos (only heavy-jobs.json); `git grep 'kosmos heavy'` under tools/ finds only queued-heavy.sh's own start call and the Windows CLI's usage text. Mortals: `grep -c "kosmos heavy start"` on its installed copy is 0.
+- Full suite: not run before the PR (Splinter, #9486, 13:26 11-30): focused tests and guards, then CI.
