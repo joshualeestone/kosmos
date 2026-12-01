@@ -25,20 +25,26 @@ const OTHER = 'S-1-5-21-9-9-9-1002';
 const one = (rules, extra = {}) => ({ user: USER, dirs: [{ dir: 'D:\\data\\Kosmos', owner: USER, driveType: 'Fixed', rules, ...extra }] });
 const allow = (sid) => ({ sid, name: null, allow: true });
 const verdict = (a) => rootacl.decide(a).verdict;
+const userIn = (a) => rootacl.decide(a).userIn;
 
 test('#8439: decide reads a folder as private only when nobody else is let in and one of the three owns it', () => {
   assert.equal(verdict(one([allow(USER), allow('S-1-5-18'), allow('S-1-5-32-544')])), 'private', 'the profile default');
   assert.equal(verdict(one([allow(USER), allow('S-1-3-0')])), 'private', 'CREATOR OWNER is whoever creates inside: the person');
   assert.equal(verdict(one([allow(USER), allow('S-1-5-18')], { owner: 'S-1-5-32-544' })), 'private', 'owned by Administrators');
   assert.deepEqual(rootacl.decide(one([allow(USER), allow('S-1-5-32-545'), allow('S-1-5-11'), allow('S-1-5-32-545')])),
-    { verdict: 'protect', loose: ['S-1-5-32-545', 'S-1-5-11'], foreignOwner: false }, 'each loose account once');
-  assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true },
+    { verdict: 'protect', loose: ['S-1-5-32-545', 'S-1-5-11'], foreignOwner: false, userIn: true }, 'each loose account once');
+  assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true, userIn: true },
     'review 1: another account owns it, so it can grant itself back in');
   assert.equal(verdict(one([allow(USER), { sid: 'S-1-1-0', name: 'Everyone', allow: false }])), 'private', 'a deny entry lets nobody in');
   assert.equal(verdict(one([allow(USER), allow(OTHER)], { owner: OTHER })), 'shared',
     'review 3: owned by another person\'s account that is also let in: never taken, it could lock them out of their own data');
   assert.equal(verdict(one([allow(USER)], { owner: 'S-1-5-32-545' })), 'protect', 'a group owner is taken back as before');
   assert.equal(verdict(one([], { format: 'exFAT' })), 'fat');
+  // Review 4: whether the person is let in at all (a folder only SYSTEM and Administrators may enter reads as private).
+  assert.equal(verdict(one([allow('S-1-5-18'), allow('S-1-5-32-544')])), 'private');
+  assert.equal(userIn(one([allow('S-1-5-18'), allow('S-1-5-32-544')])), false);
+  assert.equal(userIn(one([{ sid: USER, name: 'me', allow: false }, allow('S-1-5-18')])), false, 'a deny entry for the person is not letting them in');
+  assert.equal(userIn(one([allow(USER), allow('S-1-5-18')])), true, 'control');
   assert.equal(verdict(one([allow('S-1-1-0')], { driveType: 'Network' })), 'network', 'review 1: a mapped network drive is never changed');
   assert.equal(verdict(one([allow('S-1-1-0')], { dir: '\\\\nas\\kosmos\\Kosmos', driveType: null })), 'network', 'a share by its path');
   assert.equal(verdict({ user: USER, dirs: { dir: 'D:\\x', owner: USER, rules: allow('S-1-5-32-545') } }), 'protect', 'ConvertTo-Json\'s one-item shapes');
@@ -81,7 +87,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   const seq = (...answers) => { let i = 0; return async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (a instanceof Error) throw a; return a; }; };
   const priv = one([allow(USER), allow('S-1-5-18')]);
   const loose = one([allow(USER), allow('S-1-5-32-545')]);
-  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), ...o }); return { r, calls }; };
+  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (p) => p, ...o }); return { r, calls }; };
 
   assert.deepEqual((await rootacl.ensurePrivateRoot('D:\\x', { platform: 'darwin' })).outcome, 'skipped');
   assert.deepEqual((await run({ fs: fakeFs({ exists: false }), read: seq(loose) })).r.outcome, 'skipped', 'no folder yet');
@@ -116,7 +122,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   x = await run({ fs: fakeFs({ marker: 'done\n' }), read: seq(priv) });
   assert.equal(x.calls.length, 0, 'a finished one is left alone');
 
-  const halfway = await run({ fs: fakeFs(), read: seq(loose), resetContents: async () => { throw new Error('killed'); } });
+  const halfway = await run({ fs: fakeFs(), read: seq(loose, priv), resetContents: async () => { throw new Error('killed'); } });
   assert.ok(halfway.r.detail.includes('not what is inside yet (killed); the next start tries again'), halfway.r.detail);
 
   const stillLoose = await run({ fs: fakeFs(), read: seq(loose, priv), resetContents: async () => ({ bad: 2, failed: [] }) });
@@ -129,8 +135,66 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   }
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(new Error('boom')) })).r, { outcome: 'failed', detail: 'could not read its access list (boom)' });
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } })).r,
-    { outcome: 'failed', detail: 'could not make it private (Access is denied.)' });
+    { outcome: 'failed', detail: 'could not make it private (Access is denied.); its inherited permissions were turned back on' });
   assert.equal((await run({ fs: fakeFs(), read: seq(loose, loose) })).r.outcome, 'failed', 'read again after, and still loose');
+});
+
+test('#8439 review 4: a failure never locks the person out, never leaves the contents half changed silently, and never goes through a link', async () => {
+  const seq = (...answers) => { let i = 0; return async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (a instanceof Error) throw a; return a; }; };
+  const priv = one([allow(USER), allow('S-1-5-18')]);
+  const adminsOnly = one([allow('S-1-5-18'), allow('S-1-5-32-544')]);
+  const loose = one([allow(USER), allow('S-1-5-32-545')]);
+  let walked;
+  const run = async (o) => {
+    const calls = []; walked = 0;
+    const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); },
+      resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, realpath: (p) => p, ...o });
+    return { r, calls };
+  };
+
+  // icacls stopping part way (after /inheritance:r, before its grants) gets inheritance back, and nothing inside is touched.
+  let n = 0;
+  let x = await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { if (++n === 1) throw new Error('stopped'); } });
+  assert.equal(x.r.outcome, 'failed');
+  assert.match(x.r.detail, /inherited permissions were turned back on/);
+  assert.equal(walked, 0, 'the contents are never reset after a failed change');
+  const undo = []; n = 0;
+  await run({ fs: fakeFs(), read: seq(loose), icacls: async (a) => { undo.push(a); if (++n === 1) throw new Error('stopped'); } });
+  assert.deepEqual(undo[undo.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'the undo is the last call');
+
+  // A folder that lets nobody but SYSTEM and Administrators in reads as private; with a 'started' marker it is never walked.
+  x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(adminsOnly) });
+  assert.equal(x.r.outcome, 'failed');
+  assert.match(x.r.detail, /does not let you in yourself, so nothing inside was changed/);
+  assert.equal(walked, 0);
+  x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv) });
+  assert.equal(walked, 1, 'control: a resumed folder that lets the person in is walked');
+  x = await run({ fs: fakeFs({ marker: 'started\n', probeFails: true }), read: seq(priv) });
+  assert.equal(walked, 0, 'a resumed folder the board cannot write in is not walked');
+  assert.match(x.r.detail, /cannot write in it, so nothing inside was changed/);
+  // After a change, the folder is read again before the contents: still loose, or the person not let in, stops there.
+  for (const after of [loose, adminsOnly]) {
+    x = await run({ fs: fakeFs(), read: seq(loose, after) });
+    assert.equal(x.r.outcome, 'failed', JSON.stringify(after));
+    assert.equal(walked, 0, 'nothing inside is changed: ' + x.r.detail);
+  }
+
+  // The marker comes first: when it cannot be written, nothing is changed at all.
+  const noWrite = { ...fakeFs(), writeFileSync: () => { throw new Error('EACCES'); } };
+  x = await run({ fs: noWrite, read: seq(loose) });
+  assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
+  assert.match(x.r.detail, /could not write in it, so nothing was changed/);
+
+  // A data folder that is, or sits under, a link is never changed, and a private one is not even looked at for links.
+  x = await run({ fs: fakeFs(), read: seq(loose), realpath: () => 'E:\\elsewhere' });
+  assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
+  assert.match(x.r.detail, /leads through a link to E:\\elsewhere/);
+  x = await run({ fs: fakeFs(), read: seq(loose, priv), realpath: () => 'd:\\DATA\\kosmos' });
+  assert.equal(x.r.outcome, 'protected', 'control: the same folder in another spelling is not a link');
+  x = await run({ fs: fakeFs(), read: seq(loose), realpath: () => { throw new Error('ENOENT'); } });
+  assert.deepEqual([x.r.outcome, x.calls.length], ['failed', 0], 'a folder whose link state cannot be read is left as it is');
+  x = await run({ fs: fakeFs(), read: seq(priv), realpath: () => { throw new Error('never asked'); } });
+  assert.equal(x.r.outcome, 'private');
 });
 
 test('#8439: a real board makes its data folders private beside the Mac\'s owner-only step, off the boot path, never in a test on the real folder', () => {

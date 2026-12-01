@@ -70,7 +70,10 @@ function decide(answer) {
   if (foreignOwner && /^S-1-5-21-/.test(d.owner) && list(d.rules).some((r) => r && r.sid === d.owner && r.allow === true)) {
     return { verdict: 'shared', loose, foreignOwner };
   }
-  return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner };
+  // Review 4: whether the person is let in at all. A folder only SYSTEM and Administrators may enter reads as private
+  // (nobody else is let in), and making its contents inherit only would shut the person out of their own files.
+  const userIn = list(d.rules).some((r) => r && r.sid === answer.user && r.allow === true);
+  return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner, userIn };
 }
 
 /* The folder itself: inheritance off (nothing copied from the parent), exactly the three granted for it and, through
@@ -120,6 +123,15 @@ const CONTENTS_SCRIPT = [
   '$user = $me.Value',
   "$own = @($user, 'S-1-5-18', 'S-1-5-32-544', 'S-1-3-0')",
   "$owners = @($user, 'S-1-5-18', 'S-1-5-32-544')",
+  /* Review 4: the walk makes everything inside inherit only, so it first proves the folder passes the person's own access
+     down (an allow entry for them, inherited by folders and files, with at least Modify). If it does not, nothing inside
+     is touched: stripping their own entries would shut them out of their files. */
+  '$rootAcl = (New-Object System.IO.DirectoryInfo $env:KOSMOS_ACL_ROOT).GetAccessControl()',
+  '$passes = $false',
+  '$both = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit',
+  '$modify = [System.Security.AccessControl.FileSystemRights]::Modify',
+  "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { if ([string] $r.AccessControlType -eq 'Allow' -and $r.IdentityReference.Value -eq $user -and (($r.InheritanceFlags -band $both) -eq $both) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } }",
+  'if (-not $passes) { [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ refused = $true })); exit 0 }',
   '$bad = 0; $failed = New-Object System.Collections.ArrayList',
   '$stack = New-Object System.Collections.Stack; $stack.Push($env:KOSMOS_ACL_ROOT)',
   'while ($stack.Count) {',
@@ -156,6 +168,7 @@ function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICAC
       (err, stdout) => {
         let r = null;
         try { r = JSON.parse(String(stdout).trim()); } catch { r = null; }
+        if (!err && r && r.refused === true) { reject(new Error('the folder does not pass your own access down to what is inside, so nothing inside was changed')); return; }
         if (err || !r || !Number.isInteger(r.bad)) { reject(new Error('the files inside could not be walked')); return; }
         resolve({ bad: r.bad, failed: [].concat(r.failed || []) });
       });
@@ -192,18 +205,38 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (first.verdict === 'shared') return { outcome: 'failed', detail: `${root} belongs to another person's account on this computer, which is also let in, so Kosmos does not change it; if it should be private, its owner can make it so` };
   const resumed = first.verdict === 'private' && readMarker(root, fsImpl) === 'started';
   if (first.verdict === 'private' && !resumed) return { outcome: 'private', detail: null };
+  // Review 4: never through a link. A data folder that is (or sits under) a junction or symlink would have the list of
+  // the folder it points at changed, which may not be Kosmos's; it is reported and left as it is.
+  const real = (opts.realpath || ((p) => fs.realpathSync.native(p)));
+  let through = null;
+  try { through = path.win32.resolve(real(root)).toLowerCase() !== path.win32.resolve(root).toLowerCase() ? real(root) : null; }
+  catch (e) { return { outcome: 'failed', detail: `could not tell whether ${root} is a link (${(e && e.message) || e}), so nothing was changed` }; }
+  if (through) return { outcome: 'failed', detail: `${root} leads through a link to ${through}, so Kosmos does not change its permissions; point the data folder at the real folder to have it private` };
+  let mid = first;
   if (!resumed) {
-    writeMarker(root, 'started', fsImpl);
+    // Review 4: the marker first, so a start that dies part way is always finished by the next one; without it, nothing.
+    if (!writeMarker(root, 'started', fsImpl)) return { outcome: 'failed', detail: 'could not write in it, so nothing was changed' };
     try {
       if (first.foreignOwner) await icacls([root, '/setowner', `*${answer.user}`, '/Q'], opts);
       await icacls(icaclsArgs(root, answer.user, first.loose), opts);
-    } catch (e) { return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e})` }; }
+    } catch (e) {
+      // Review 4: icacls can stop after /inheritance:r and before its grants, leaving the folder letting nobody in. Its
+      // inherited permissions are turned back on, as when the board is shut out below.
+      try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
+      return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); its inherited permissions were turned back on` };
+    }
     if (!boardCanUse(root, fsImpl)) {
       try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { /* reported below either way */ }
       // Review 2: only inheritance is turned back on; the removed entries and any new owner stay as they were made.
       return { outcome: 'failed', detail: `after making it private the board could not write in it, so its inherited permissions were turned back on (the other changes stay as made)` };
     }
+    try { mid = decide(await read([root], opts)); } catch (e) { return { outcome: 'failed', detail: `made it private but could not read it again (${(e && e.message) || e}); nothing inside was changed` }; }
+    if (mid.verdict !== 'private') return { outcome: 'failed', detail: 'it is still reachable by others after making it private; nothing inside was changed' };
   }
+  // Review 4: the contents are made to inherit only, so they are touched only when the folder lets the person in and the
+  // board can use it now (on a resumed start too). The walk itself checks the person's entry is passed down.
+  if (!mid.userIn) return { outcome: 'failed', detail: 'it does not let you in yourself, so nothing inside was changed' };
+  if (resumed && !boardCanUse(root, fsImpl)) return { outcome: 'failed', detail: 'the board cannot write in it, so nothing inside was changed' };
   // Reviews 2 and 3: the contents, by one walk that never enters a junction or symlink (icacls /T would follow it out of
   // the data folder): each item taken back from another account, made to inherit only, and read again.
   let left;
@@ -213,9 +246,6 @@ async function ensurePrivateRoot(root, opts = {}) {
       + (left.failed.length ? ` (for example ${left.failed.join(', ')})` : '') + '; the next start tries again' };
   }
   writeMarker(root, 'done', fsImpl);
-  let after;
-  try { after = await read([root], opts); } catch (e) { return { outcome: 'failed', detail: `made it private but could not read it again (${(e && e.message) || e})` }; }
-  if (decide(after).verdict !== 'private') return { outcome: 'failed', detail: 'it is still reachable by others after making it private' };
   return { outcome: 'protected', detail: resumed ? 'finished making everything in it private'
     : 'it was reachable by other accounts on this computer until now, so the keys and tokens in it may already have been read' };
 }
