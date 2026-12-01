@@ -247,16 +247,17 @@ test('#7412: a close Kosmos does not answer stops the run: the ones before are s
 });
 
 /* Runs either command against a stand-in board at `pbase`. */
-async function runVia(label, port, argv, agentToken, winFetch) {
+async function runVia(label, port, argv, agentToken, winFetch, winListening) {
   if (label === 'Mac') return mac(argv, agentToken, port);
   const pbase = 'http://127.0.0.1:' + port;
   const out = []; const err = [];
-  const code = await cli.main(argv, { env: {}, url: pbase, ...(winFetch ? { fetch: winFetch } : {}), hook: { resolveUrl: () => pbase, readBoardToken: () => null, agentToken: () => agentToken }, out: (s) => out.push(s), err: (s) => err.push(s) });
+  const code = await cli.main(argv, { env: {}, url: pbase, ...(winFetch ? { fetch: winFetch } : {}), ...(winListening ? { listening: winListening } : {}), hook: { resolveUrl: () => pbase, readBoardToken: () => null, agentToken: () => agentToken }, out: (s) => out.push(s), err: (s) => err.push(s) });
   return { code, text: out.concat(err).join('\n') };
 }
 
 test('#7412 review 4: a close whose connection is refused sent nothing, so it is named as not tried, never as maybe closed', async () => {
   const http = require('node:http');
+  const texts = {};
   for (const [label] of CLIS) {
     const [a, b, c] = open('refusedconn ' + label);
     // A board that answers task a's close, then stops listening: the next connection is refused (curl 7, ECONNREFUSED).
@@ -272,16 +273,26 @@ test('#7412 review 4: a close whose connection is refused sent nothing, so it is
     });
     await new Promise((r) => proxy.listen(0, '127.0.0.1', r));
     try {
-      const r = await runVia(label, proxy.address().port, ['task', 'close', projectId, String(a), String(b), String(c)], token('mara'));
+      /* kosmos#6970: the Windows command asks netstat.exe whether anything still listens, which only Windows has; the
+         Mac asks lsof. The proxy has really stopped listening, so the Windows arm is told "nothing listening" here
+         (netstat's own reading is tested in tools.windows-kosmos-cli-refused-6970.test.js). */
+      const r = await runVia(label, proxy.address().port, ['task', 'close', projectId, String(a), String(b), String(c)], token('mara'), null, () => false);
       assert.notEqual(r.code, 0, label + ': ' + r.text);
       assert.match(r.text, new RegExp('^\\s*Closed task ' + a + ' on ', 'm'), label + ': ' + r.text);
       assert.doesNotMatch(r.text, /may have closed/, label + ': nothing was sent for task ' + b + ': ' + r.text);
       assert.match(r.text, new RegExp('^\\s*Not tried: ' + b + ', ' + c + '\\.$', 'm'), label + ': ' + r.text);
+      assert.match(r.text, new RegExp('^\\s*Kosmos did not take the connection and we could not see anything listening at http://127\\.0\\.0\\.1:[0-9]+, so we did not close task ' + b + ' and nothing was sent\\.', 'm'), label + ': ' + r.text);
+      assert.doesNotMatch(r.text, /Is it running/, label + ': ' + r.text);
       assert.equal(isDone(a), true, label); assert.equal(isDone(b), false, label); assert.equal(isDone(c), false, label);
+      texts[label] = r.text.split('\n').map((l) => l.trim()).filter(Boolean).join('\n').replace(/[0-9]+/g, 'N');
     } finally {
       proxy.close();
     }
   }
+  /* kosmos#6970: the same words on both commands, but for the Mac's pointer to `kosmos status`, a verb the Windows
+     command does not have (its board runs from Kosmos.exe). */
+  // On Windows the Mac command is skipped (CLIS, #8378), so there is nothing to compare there.
+  if (texts.Mac !== undefined) assert.equal(texts.Windows, texts.Mac.replace('; kosmos status says whether it is running.', '.'), 'the two commands disagree');
 });
 
 test('#7412 review 4: an agent not on the project is told once, and the rest are not sent', async () => {
