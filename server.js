@@ -3406,16 +3406,20 @@ const SWEEP_ROSTER_TTL_MS = 20 * 1000;
    sweepRoster() never waits for one. It answers the last complete reading while that is under SWEEP_ROSTER_TTL_MS old,
    and otherwise null, which every reader already takes as "could not read" and skips the tick; it is never an empty
    roster, so "could not ask" never reads as "no agents". A failed round keeps the reading it had, which ages out on its
-   own. The poll looks every SWEEP_ROSTER_POLL_MS and starts a round only when the reading is about to age out: at its TTL
-   less a margin of twice the last round's time (4 to 10 s), so about one round every 16 s, about the same rate as the
-   blocking reads it replaces (one per 20 s at most per sweep that acted, and several sweeps act). It does so only while
-   a sweep asked in the last SWEEP_ROSTER_WANTED_MS, so an idle board pays nothing, and a sweep that asks first (or after
-   a quiet spell) skips once while the first round runs.
+   own. Two kinds of reader (review 3, which measured the cost): the sweeps that tick each minute AWAIT the reading
+   (sweepRosterWait: this one, or one round when it is stale), so they pay about one round per minute between them, as
+   the blocking reads did, and never keep a poll running. The readers that ask lazily, on a tick that could act
+   (permgrow, the Antigravity quota tick, the Assigner, the usage poll's plan), call sweepRoster(), which never waits;
+   while one of those asked in the last SWEEP_ROSTER_WANTED_MS, a poll looks every SWEEP_ROSTER_POLL_MS and starts a
+   round only as the reading is about to age out (its TTL less twice the last round's time, 4 to 10 s), about one per
+   16 s. Nobody asking: nothing runs. After a round that could not read, the poll waits SWEEP_ROSTER_FAILED_WAIT_MS
+   before the next, so a tmux that is down is not asked back to back.
    Sends still read a fresh safeRoster() (above), and those stay synchronous in this slice. */
 const SWEEP_ROSTER_POLL_MS = 2 * 1000;   // a look only (no tmux); must be shorter than the margin
 const SWEEP_ROSTER_MARGIN_MIN_MS = 4 * 1000;
 const SWEEP_ROSTER_MARGIN_MAX_MS = 10 * 1000;
 const SWEEP_ROSTER_WANTED_MS = 90 * 1000;
+const SWEEP_ROSTER_FAILED_WAIT_MS = 10 * 1000;
 let sweepRosterKept = null;     // { at, roster }: the last complete reading, `at` when its round began
 let sweepRosterRound = null;    // the round in flight
 let sweepRosterAskedAt = null;  // when a sweep last asked
@@ -3438,8 +3442,11 @@ function sweepRosterRoundNow() {
     .then(() => sweepRosterUnheld())
     .then((roster) => roster, () => null)
     .then((roster) => {
-      sweepRosterLastRound = { ms: Date.now() - began, ok: Array.isArray(roster) };
-      if (Array.isArray(roster)) sweepRosterKept = { at: began, roster };
+      sweepRosterLastRound = { ms: Date.now() - began, ok: Array.isArray(roster), endedAt: Date.now() };
+      if (Array.isArray(roster)) {
+        sweepRosterKept = { at: began, roster };
+        if (!sweepRosterRefusalSaid) sweepRosterRefusedSince = null;   // a stretch is counted only while no reading came
+      }
     })
     .finally(() => { sweepRosterRound = null; });
   return sweepRosterRound;
@@ -3475,6 +3482,8 @@ async function sweepRosterWait() {
 function sweepRosterPollTick(now = Date.now(), allowed = liveExecution.liveExecutionAllowed()) {
   if (!allowed || sweepRosterAskedAt === null || now - sweepRosterAskedAt > SWEEP_ROSTER_WANTED_MS) return false;
   if (sweepRosterRound) return false;   // one round at a time
+  const last = sweepRosterLastRound;
+  if (last && !last.ok && now - last.endedAt < SWEEP_ROSTER_FAILED_WAIT_MS) return false;   // not back to back on a failing tmux
   const kept = sweepRosterKept;
   const lastMs = sweepRosterLastRound && Number.isFinite(sweepRosterLastRound.ms) ? sweepRosterLastRound.ms : 0;
   const margin = Math.min(SWEEP_ROSTER_MARGIN_MAX_MS, Math.max(SWEEP_ROSTER_MARGIN_MIN_MS, 2 * lastMs));
@@ -31523,10 +31532,10 @@ function start(port = PORT) {
       const turnSaid = new Map();
       /* #7212 slice 2: an agent no message has been seen to reach for half an hour, whatever the cause, is said once per
          stall and again each day it lasts. Agents gone from the board lose their streaks (not on an empty read). */
-      const sayStalls = () => {
+      const sayStalls = async () => {
         try {
           const ds = require('./engine/deliverystreak');
-          const r = sweepRoster();   // #7693 (0.7.91, 11-05): the largest single blocker; it only tells, never types
+          const r = await sweepRosterWait();   // #7693: the shared reading; kosmos#9486: awaited, so this minute's tick never keeps the poll running
           if (!Array.isArray(r) || !r.length) return;
           const names = r.map((c) => c && c.sessionName).filter((n) => typeof n === 'string' && n);
           ds.sweep(names);
@@ -31828,7 +31837,8 @@ function start(port = PORT) {
       chat.setDraftSaver((session, text, opts) => require('./engine/unsentdrafts').add(session, text, opts));
       const stuckInputTick = require('./engine/stuckinput').makeTick({
         allowed: () => liveExecution.liveExecutionAllowed() && process.env.AGENT_WORKFORCE_STUCK_INPUT_OFF !== '1',
-        /* kosmos#9486: its minute's decision read no longer holds the board (12-01's 10:48 stall). It types only after
+        /* kosmos#9486: its minute's decision read no longer holds the board (12-01's 10:48 stall). Its own read, not the
+           20 s shared one, because this sweep TYPES (#7693: a sweep that types reads fresh); it types only after
            chat.recoverStuckInput re-reads the box and the agent's idle state at the moment of the clear. */
         roster: () => safeRosterUnheld(),
         recover: (card, since) => chat.recoverStuckInput(card, since),
@@ -31932,10 +31942,10 @@ function start(port = PORT) {
          AGENT_WORKFORCE_GEMINI_QUOTA_OFF=1, own ~1-min timer, unref'd, best-effort. */
       const geminiQuota = require('./engine/geminiquota');
       const GEMINI_QUOTA_BOOK = new Map();
-      const geminiQuotaSweep = setInterval(() => {
+      const geminiQuotaSweep = setInterval(async () => {
         if (!liveExecution.liveExecutionAllowed() || process.env.AGENT_WORKFORCE_GEMINI_QUOTA_OFF === '1') return;
         try {
-          const roster = sweepRoster();
+          const roster = await sweepRosterWait();   // kosmos#9486: awaited (a tick every minute must not keep the poll running)
           if (!Array.isArray(roster)) return;   // kosmos#9486: no reading skips the tick; as [] it would empty the answer book
           geminiQuota.sweepOnce({
             roster, book: GEMINI_QUOTA_BOOK, now: Date.now(),
@@ -31951,12 +31961,12 @@ function start(port = PORT) {
          own ~1-min timer, unref'd, best-effort. */
       const accountNotify = require('./engine/accountnotify');
       let accountBusy = false;
-      const accountTick = () => {
+      const accountTick = async () => {
         if (accountBusy) return;
         if (!liveExecution.liveExecutionAllowed() || process.env.AGENT_WORKFORCE_ACCOUNT_NOTIFY_OFF === '1') return;
         accountBusy = true;
         try {
-          const cards = sweepRoster();
+          const cards = await sweepRosterWait();   // kosmos#9486: awaited, as the other minute sweeps
           if (!Array.isArray(cards) || !cards.length) return;
           const profile = (s) => { try { return store.readProfile(s) || {}; } catch { return {}; } };
           accountNotify.sweepOnce({
@@ -31985,7 +31995,7 @@ function start(port = PORT) {
       let usagePollOffSaid = false;   // kosmos#8846: the Settings-off line is said once, until it is on again
       /* Returns whether it started a read (kosmos#8846 review 3: the sweep's trigger retries when it did not).
          `emptyOnly`: only the accounts with no agents (the trigger's read; the timed poll read the busy ones). */
-      const usagePollTick = ({ emptyOnly = false } = {}) => {
+      const usagePollTick = ({ emptyOnly = false, walkDeps = null } = {}) => {
         /* Review 12: a sweep that somehow never settles must not stop every later one, so a busy flag older than three
            poll periods is taken as stale. Every await inside has its own deadline, so this is a backstop. */
         if (usagePollBusy && Date.now() - usagePollBusy < 3 * usagePoll.POLL_MS) return false;
@@ -31994,7 +32004,9 @@ function start(port = PORT) {
         try { list = accounts.list(); } catch { list = []; }
         /* kosmos#8846: which accounts this sweep asks about, and none while auto-balance is off in Settings
            (usagePoll.planPoll, review 2 of the card). Decided before the busy flag is set, so an off sweep leaves none. */
-        const { asked, needTargets, off } = usagePollPlan(list, autobalanceSweepRun, { emptyOnly });
+        /* kosmos#9486: the triggered read (5 s after an auto-balance tick) walks with that tick's own fresh walk; the timed
+           poll walks the shared reading, which its outside-agents read has just awaited. */
+        const { asked, needTargets, off } = usagePollPlan(list, autobalanceSweepRun, { emptyOnly, walkDeps });
         if (off) { if (!usagePollOffSaid) process.stdout.write('usage-poll: not asking about any account: auto-balance is switched off in Settings\n'); usagePollOffSaid = true; return false; }
         usagePollOffSaid = false;
         const started = Date.now();
@@ -32099,7 +32111,7 @@ function start(port = PORT) {
                    Review 4: with this tick's walk, so the plan walks no agents of its own. */
                 const step = usagePoll.triggerStep(abNeededTargets, usagePollPlan(list, abSweep, { walkDeps: sweepDeps }).needTargets === true);
                 abNeededTargets = step.needed;
-                if (step.fire) { const h = setTimeout(() => { let ran = false; try { ran = usagePollTick({ emptyOnly: true }) === true; } catch { ran = false; } abNeededTargets = usagePoll.afterTrigger(abNeededTargets, ran); }, 5000); if (h && typeof h.unref === 'function') h.unref(); }
+                if (step.fire) { const h = setTimeout(() => { let ran = false; try { ran = usagePollTick({ emptyOnly: true, walkDeps: sweepDeps }) === true; } catch { ran = false; } abNeededTargets = usagePoll.afterTrigger(abNeededTargets, ran); }, 5000); if (h && typeof h.unref === 'function') h.unref(); }
               } catch { /* never into the timer */ }
               let unmeasured = 0;
               try { unmeasured = (abSweep.state.unmeasuredNow || []).length; } catch { /* a count, never a failed tick */ }
@@ -32799,7 +32811,7 @@ function start(port = PORT) {
       // switch (engine/phonenotify.js masterChoice). Not under the test runner: a test file that calls start() would
       // otherwise run the real schedule against its fixtures.
       try { if (!process.env.NODE_TEST_CONTEXT) phonenotify.startDefaultOn(); } catch { /* never block boot */ }
-      const crashLoopTick = setInterval(() => {
+      const crashLoopTick = setInterval(async () => {
         try {
           /* Review 1: read the run files themselves, not the live roster. Between crashes a looping agent has no
              session, so a roster-based tick missed it most minutes and re-pushed each time it reappeared; it also
@@ -32810,7 +32822,7 @@ function start(port = PORT) {
           // read the stuck sweep is skipped entirely (below) so it never mis-advances an anchor; crashloop is
           // unaffected either way (it reads its own run files, not the roster).
           let roster = null;
-          try { roster = sweepRoster(); } catch { /* a snapshot can fail; the stuck sweep skips this tick. #7693: these only tell, never type */ }
+          try { roster = await sweepRosterWait(); } catch { /* a snapshot can fail; the stuck sweep skips this tick. #7693: these only tell, never type. kosmos#9486: awaited */ }
           try { require('./engine/restartnote').noteRunning(roster); } catch { /* kosmos#8287: a courtesy */ }
           const names = new Map();
           for (const a of (roster || [])) if (a && a.sessionName) names.set(store.safeKey(a.sessionName), a.name || a.sessionName);
@@ -33506,7 +33518,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
