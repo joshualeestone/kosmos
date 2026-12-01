@@ -3848,7 +3848,10 @@ extension Board {
 // text is read as inline Markdown (messageText), which has no tables, so a message is first cut into pieces: text, and
 // tables. These are the board's own rules for what counts as a table (web/index.html pjTableCells, pjTableAligns and
 // pjRich's loop, #2701): a line is a table's header only when the next line is a separator, body rows run to a blank
-// line or a line with no `|`, and nothing inside a code fence is a table. test-support/mdtable-cases.json holds the cases
+// line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
+// chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
+// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. One difference is
+// kept: Swift reads a `|` followed by a combining mark as one character, not a pipe. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
     enum TableAlign: String, Equatable { case none = "", left, right, center }
@@ -3859,8 +3862,10 @@ extension Board {
     }
     enum MessageBlock: Equatable { case text(String), table(MessageTable) }
 
-    // What JavaScript's trim() removes: white space and line ends, and the byte-order mark (review 1).
+    // What JavaScript's trim() removes: white space and line ends, and the byte-order mark (review 1), but not U+0085,
+    // which trim() keeps (review 2).
     private static let jsTrim = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+        .subtracting(CharacterSet(charactersIn: "\u{0085}"))
 
     // A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells).
     static func tableCells(_ line: String) -> [String] {
@@ -3901,9 +3906,23 @@ extension Board {
 
     // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
     // draws as it always has.
-    static func messageBlocks(_ s: String) -> [MessageBlock] {
+    static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
         guard s.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
-        let lines = s.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        // Split by code point (review 2: "\r\n" is one Character), each line losing one trailing \r, as /\r?\n/ splits.
+        let lines = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { part -> String in
+            let line = String(String.UnicodeScalarView(part))
+            return line.hasSuffix("\r") ? String(line.unicodeScalars.dropLast().map(Character.init)) : line
+        }
+        // A room post's fences count only when every one of them closes (pjBody: `open || !closedAny` reads it as prose).
+        var fences = true
+        if room {
+            var open: Int? = nil
+            var closed = false
+            for line in lines {
+                if let o = open { if fenceCloses(line, open: o) { open = nil; closed = true } } else if let o = fenceOpen(line) { open = o }
+            }
+            fences = open == nil && closed
+        }
         var blocks: [MessageBlock] = []
         var text: [String] = []
         var found = false
@@ -3917,7 +3936,7 @@ extension Board {
         var i = 0
         while i < lines.count {
             let line = lines[i]
-            if let open = fenceOpen(line) {
+            if fences, let open = fenceOpen(line) {
                 text.append(line)
                 i += 1
                 while i < lines.count && !fenceCloses(lines[i], open: open) { text.append(lines[i]); i += 1 }
@@ -3948,13 +3967,14 @@ extension Board {
 
     // What VoiceOver reads for a whole table: its headers, then each row.
     static func tableSpoken(_ t: MessageTable) -> String {
-        (["Table: " + t.header.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) }).joined(separator: ". ")
+        (["Table: " + t.header.filter { !$0.isEmpty }.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) })
+            .joined(separator: ". ")
     }
 
     // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
     // bubble is one element whose label is the message, so without this a table was read pipe by pipe).
-    static func messageSpoken(_ s: String) -> String {
-        messageBlocks(s).map { block -> String in
+    static func messageSpoken(_ s: String, room: Bool = false) -> String {
+        messageBlocks(s, room: room).map { block -> String in
             switch block {
             case .text(let t): return t
             case .table(let t): return tableSpoken(t)

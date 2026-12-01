@@ -3206,7 +3206,7 @@ struct ChatBubble: View {
 
     // Split out of body so the compiler type-checks each part on its own (CI's Xcode timed out on the pending bubble's).
     private var spokenLabel: String {
-        var said = Self.spoken(who: mine ? "You" : name, at: row.at, text: Board.messageSpoken(row.text))   // kosmos#9619
+        var said = Self.spoken(who: mine ? "You" : name, at: row.at, text: row.text)
         if let head { said = ReplyHeadLine.words(head) + " " + said }
         if let p = row.preview { said += ". " + Board.linkPreviewSpoken(p) }
         if !row.reactions.isEmpty { said += ". Reactions: " + row.reactions.map { $0.emoji + ($0.count > 1 ? " \($0.count)" : "") }.joined(separator: ", ") }
@@ -3234,8 +3234,10 @@ struct ChatBubble: View {
         }
     }
 
+    // kosmos#9619: a table in the message is read as its rows, never pipe by pipe (every bubble's label comes through here,
+    // a pending one too, review 2).
     static func spoken(who: String, at: Date?, text: String) -> String {
-        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + text
+        who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": " + Board.messageSpoken(text)
     }
 }
 
@@ -3432,9 +3434,10 @@ struct BubbleText: View {
 struct MessageBody: View {
     let text: String
     var prose: (String) -> AttributedString = { Board.messageText($0) }
+    var room = false   // a room post reads its fences as the board's pjBody does (Board.messageBlocks)
 
     var body: some View {
-        let blocks = Board.messageBlocks(text)
+        let blocks = Board.messageBlocks(text, room: room)
         if blocks.count == 1, case .text(let only) = blocks[0] {
             Text(prose(only))
         } else {
@@ -3455,20 +3458,32 @@ struct MessageBody: View {
 // at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. A table wider than
 // the bubble scrolls sideways inside it and never widens it. No ViewThatFits, no GeometryReader, no measured state.
 struct MessageTableView: View {
+    @Environment(\.openURL) private var openURL
     let table: Board.MessageTable
     static let columnCap: CGFloat = 200
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: true) {
+        // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
+        // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
+        FitWidth { ScrollView(.horizontal, showsIndicators: true) {
             TableCellsLayout(columns: max(1, table.header.count), cap: Self.columnCap) {
                 ForEach(table.header.indices, id: \.self) { k in cell(table.header[k], column: k, header: true) }
                 ForEach(table.rows.indices, id: \.self) { r in
                     ForEach(table.rows[r].indices, id: \.self) { k in cell(table.rows[r][k], column: k, header: false) }
                 }
             }
-        }
+        } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Board.tableSpoken(table))
+        // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
+        // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
+        // children, so there these are dropped and its own list (from the whole message) is the one heard.
+        .accessibilityActions {
+            let links = table.header.flatMap { Board.messageLinks($0) } + table.rows.flatMap { $0.flatMap { Board.messageLinks($0) } }
+            ForEach(Array(links.enumerated()), id: \.offset) { i, url in
+                Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
+            }
+        }
     }
 
     private func cell(_ s: String, column: Int, header: Bool) -> some View {
@@ -3484,6 +3499,24 @@ struct MessageTableView: View {
             .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 0.5))
     }
 
+}
+
+// Holds one view at its own width (what it asks for with no width given), or at the width offered when that is less;
+// its height is the view's at that width. A table's ScrollView is the one view: its height does not depend on its width
+// (TableCellsLayout never reads one), so this never changes a row's height, only how wide the bubble is (review 2).
+struct FitWidth: Layout {
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let own = subviews.first?.sizeThatFits(.unspecified).width ?? 0
+        return min(own, proposal.width ?? own)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let w = width(proposal, subviews)
+        return CGSize(width: w, height: v.sizeThatFits(ProposedViewSize(width: w, height: nil)).height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
 }
 
 // Lays a table's cells out row by row (subviews in reading order, `columns` to a row). Its size depends only on the cells:

@@ -2282,7 +2282,16 @@ do {
         let kept = blocks.compactMap { b -> String? in if case .text(let s) = b { return s } else { return nil } }.joined(separator: "\n")
         for k in c["text_kept"] as? [String] ?? [] { check(kept.contains(k), "#9619 case '\(name)': kept as text: \(k)") }
         if want.isEmpty { check(blocks == [.text(text)], "#9619 case '\(name)': no table, so the message is one piece, exactly as given") }
+        // Review 2: a room post reads fences as the board's pjBody does; room_tables is what it finds where that differs.
+        let roomWant: [Board.MessageTable] = ((c["room_tables"] ?? c["tables"]) as? [[String: Any]] ?? []).map { t in
+            Board.MessageTable(header: t["header"] as? [String] ?? [],
+                               aligns: (t["aligns"] as? [String] ?? []).map { Board.TableAlign(rawValue: $0) ?? .none },
+                               rows: t["rows"] as? [[String]] ?? [])
+        }
+        let roomTables: [Board.MessageTable] = Board.messageBlocks(text, room: true).compactMap { if case .table(let t) = $0 { return t } else { return nil } }
+        check(roomTables == roomWant, "#9619 case '\(name)': the tables a room post finds")
     }
+    check(cases.contains { $0["room_tables"] != nil }, "#9619 control: a case where a room post and a chat message differ")
     // Controls: the reader can see a table, and a table's row reads each cell after its header.
     let t = Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.none, .none, .right], rows: [["Ana", "x", "0"]])
     check(Board.tableRowLabel(t, row: 0) == "Agent: Ana, x, Red: 0", "#9619: VoiceOver reads a row as its cells after their headers")
@@ -2298,7 +2307,12 @@ do {
           "#9619: VoiceOver reads a table in a message as its rows")
     check(Board.messageSpoken("plain | words") == "plain | words", "#9619: a message with no table is read as written")
     let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
-    check(chatSource.contains("text: Board.messageSpoken(row.text)"), "#9619: the chat bubble's spoken label goes through messageSpoken")
+    check(chatSource.contains("\": \" + Board.messageSpoken(text)"), "#9619: every chat bubble's spoken label (a pending one too) goes through messageSpoken")
+    check(chatSource.contains("MessageBody(text: text)"), "#9619 review 2: the chat bubble draws through MessageBody")
+    check(bubbleSource.contains("names: mentionNames) }, room: true)"), "#9619 review 2: a room post reads its fences as a room does")
+    check(Board.tableSpoken(Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.none, .none, .none], rows: []))
+          == "Table: Agent, Red", "#9619 review 2: an empty header is not read as an empty item")
+    check(Board.tableCells("| a\u{0085} | b |") == ["a\u{0085}", "b"], "#9619 review 2: U+0085 is kept, as JavaScript's trim() keeps it")
     // A cell keeps JavaScript's trim: a byte-order mark and a form feed at a cell's edge go, as in the board.
     check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
 }

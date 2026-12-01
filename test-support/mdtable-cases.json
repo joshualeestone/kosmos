@@ -1,5 +1,5 @@
 {
-  "about": "kosmos#9619: what counts as a Markdown table in a message, read by the board (web.mdtable-cases-9619.test.js, against pjRich and pjProse in web/index.html) and by the iPhone (ios/LogicTests/room, against Board.messageBlocks). Each case: the message, the tables in it in order (header cells, per-column alignment of left, right, center or empty, and body rows padded or cut to the header's width), and text that must stay text. fence: true marks a case with a code fence, which only pjRich reads (pjProse is handed prose with the fences already taken out).",
+  "about": "kosmos#9619: what counts as a Markdown table in a message, read by the board (web.mdtable-cases-9619.test.js, against pjRich and pjProse in web/index.html) and by the iPhone (ios/LogicTests/room, against Board.messageBlocks). Each case: the message, the tables in it in order (header cells, per-column alignment of left, right, center or empty, and body rows padded or cut to the header's width), and text that must stay text. fence: true marks a case with a code fence. A chat message is read as pjRich reads it; a room post as pjBody does, which differs only when a fence does not close (the whole post is then read with no fences); room_tables, where present, is what a room post finds.",
   "cases": [
     {
       "name": "framed table with text before it",
@@ -124,10 +124,19 @@
       "text_kept": []
     },
     {
+      "name": "a closed fence, then an unclosed one with a table after it",
+      "fence": true,
+      "text": "```\nx\n```\n```\n| a | b |\n|---|---|\n| 1 | 2 |",
+      "tables": [],
+      "room_tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [["1", "2"]] }],
+      "text_kept": []
+    },
+    {
       "name": "an unclosed fence runs to the end",
       "fence": true,
       "text": "```\n| a | b |\n|---|---|",
       "tables": [],
+      "room_tables": [{ "header": ["a", "b"], "aligns": ["", ""], "rows": [] }],
       "text_kept": []
     }
   ]

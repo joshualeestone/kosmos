@@ -1884,7 +1884,7 @@ struct RoomBubble: View {
                         Text(AttributedString(words))
                     } else {
                         // kosmos#9619: a Markdown table draws as a table; the text around it keeps its mention marks.
-                        MessageBody(text: words, prose: { Self.withMentions(Board.messageText($0), mentioned: row.mentioned, names: mentionNames) })
+                        MessageBody(text: words, prose: { Self.withMentions(Board.messageText($0), mentioned: row.mentioned, names: mentionNames) }, room: true)
                     }
                 }
                     .font(.body).foregroundColor(Palette.primary).tint(Palette.link)
