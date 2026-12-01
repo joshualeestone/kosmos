@@ -22746,8 +22746,8 @@ const server = http.createServer(async (req, res) => {
          * waiting for. So it is dropped rather than refused, and the bubble
          * falls back to showing what was actually sent.
          */
-        let chose = (typeof body.chose === 'string' && !chat.messageProblem(body.chose))
-          ? body.chose : null;
+        const choseOffered = typeof body.chose === 'string' && !chat.messageProblem(body.chose);   // kosmos#9603: read by reply_to too
+        let chose = choseOffered ? body.chose : null;
         /* #4959: `automatic: true` marks a message the board sends FOR the person (the restart wake 'hello'),
            not one they typed. It goes through chat.deliverAutomaticAsync, the gate every other automatic sender
            uses (#4588), so a Gemini (Google subscription) agent is not typed into while this machine's shared
@@ -23123,7 +23123,7 @@ const server = http.createServer(async (req, res) => {
           if (typeof body.reply_to !== 'string' || !body.reply_to) {
             /* kosmos#9603: with a chose that passes its own check, whether this line runs depends on the agent asking
                (chose is dropped when it is not), so the same request can pass later: no flag. */
-            if (typeof body.chose === 'string' && !chat.messageProblem(body.chose)) {
+            if (choseOffered) {
               const bad = new Error('That is not a message you can reply to.'); bad.status = 400; throw bad;
             }
             throw neverClears('That is not a message you can reply to.');

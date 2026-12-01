@@ -94,6 +94,7 @@ const NEVER = [
   ['request that is not 64 hex', /names a request Kosmos did not make/, () => send({ text: '1', request: 'nope' })],
   ['more attachments than allowed', /files; send these first/, () => send({ text: 'hi', attachments: Array.from({ length: 11 }, (_, i) => 'a' + i) })],
   ['reply_to that is not a non-empty string', /not a message you can reply to/, () => send({ text: 'hi', reply_to: 7 })],
+  ['reply_to that is not a non-empty string, beside a chose that fails its own check', /not a message you can reply to/, () => send({ text: 'hi', chose: '', reply_to: 7 })],
 ];
 for (const [what, says, call] of NEVER) {
   test('#9603 never clears: ' + what + ' answers retry: false, because invalid', async () => {

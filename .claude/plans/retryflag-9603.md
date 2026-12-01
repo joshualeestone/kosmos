@@ -18,6 +18,9 @@ with `retry: false` and a reason, so a retrying listener (homer-listener) can sk
   unless the agent is asking, so the reply_to line may or may not run for the same request (review round 2).
 - Both duplicateOf paths answer kept: the first (a copy already kept) and the race (the same words kept by a send in
   flight at once, answered from the final sendJson) (review round 2).
+- 'kept' means already queued, do not resend; it does not mean the words can never go. Once the kept copy has
+  gone, or anything is said in the thread since, the same words are a new message (keptForTheBox). A listener counts
+  'kept' as delivered and must not report it as a loss (review round 3; Splinter asked for the separate reason).
 - Too many attachments never clears; an unknown attachment may still be uploading, so it carries no flag
   (`tooMany: true` on resolveForMessage's refusal).
 - Rejected: flagging could_not 200s other than duplicateOf (busy, quiet hours, usage cap can all clear); flagging
