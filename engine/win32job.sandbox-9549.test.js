@@ -297,8 +297,20 @@ test('#9557: a HOME-only sandbox fails closed: no act on a registered task, an e
       assert.equal(anchored, 0, 'a HOME-only sandbox anchored the person\'s startup files before refusing');
     } finally { job.setAnchorer(null); }
     assert.deepEqual(mutated(calls), [], 'a /Create or a change reached schtasks');
-    assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: require('node:os').homedir().toUpperCase() + '\\' }), null,
+    const own = require('node:os').userInfo().homedir;
+    assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: own.toUpperCase() + '\\' }), null,
       'HOME set to the account\'s own home (any case, a trailing backslash) is the product, not a sandbox');
+    /* Review 3: os.homedir() reads USERPROFILE (HOME off Windows), which a sandbox commonly moves along with
+       AGENT_WORKFORCE_HOME. Moved, it is a sandbox: the task names are still the person's. */
+    const savedProfile = { USERPROFILE: process.env.USERPROFILE, HOME: process.env.HOME };
+    try {
+      process.env.USERPROFILE = sandboxDir;
+      process.env.HOME = sandboxDir;
+      assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: sandboxDir }), '', 'HOME and USERPROFILE moved together read as the product');
+      assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: own }), '', 'USERPROFILE moved away from the account\'s home read as the product');
+    } finally {
+      for (const k of Object.keys(savedProfile)) { if (savedProfile[k] === undefined) delete process.env[k]; else process.env[k] = savedProfile[k]; }
+    }
     job.setRunner((args) => (args.includes('/V')
       ? { ok: true, out: verboseRow('agent-homer', 'Running', 'C:\\windows\\System32\\conhost.exe --headless "' + REAL_NODE + '" "' + REAL_BOOT + '" "homer"') }
       : { ok: false, out: 'ERROR: unexpected' }));

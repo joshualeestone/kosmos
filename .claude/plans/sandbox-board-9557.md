@@ -29,3 +29,8 @@
 - **Fixed (W2):** the suite's `remove` call (and one `install`) passed an env without the sandbox's DATA, so a guard regression would have deleted this computer's real board claim file. Every call now carries the sandbox's roots.
 - **Fixed (NIT):** AGENT_WORKFORCE_HOME set to the account's own home (any case, trailing backslash) is the product, not a sandbox, as tools/setup.sh and tools/browser-checks.sh already read it.
 - **Left as a NIT:** server.js's boot note can say "your agents may start an older copy" beside the sandbox sentence on a HOME-only boot (sandbox only).
+
+## Challenge round 3 (12-01)
+- **Fixed (W1, reproduced, a regression from round 2's NIT):** "HOME equal to its own home is the product" compared with os.homedir(), which reads USERPROFILE; a sandbox moving USERPROFILE with HOME read as the product, guard off. Now "own" is the ACCOUNT's home (os.userInfo().homedir), and os.homedir() must still be it too; anything unsure is a sandbox. The comparison resolves the file system's own name (8.3, junctions) where the folder exists (round-3 NIT). Tests: moved together, and USERPROFILE moved alone; fails on the old code.
+- **Fixed (W2, reasoned):** the Windows update path (update.js said Windows was "#9557's and not read here"). installOwner on win32 now answers 'sandbox' for a sandboxed board (DATA, or HOME alone), so the button, the offer and the automatic install refuse with a sentence; skipped in a test run unless setInstallOwnerCheckForTests, like the guard. New engine/update-sandbox-9557.test.js (5, incl. product and Mac/Linux controls); its two sandbox arms fail on the old code.
+- **Left as a NIT:** a HOME-only board's log (win32boardlog) goes into the person's Kosmos\logs (outside runtime\; sandbox only).

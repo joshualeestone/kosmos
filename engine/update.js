@@ -897,7 +897,8 @@ function setupUrl() {
    a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
    board.pid names THIS process. #9559 asks that before `kosmos restart` of KOSMOS_HOME; here it is asked of the install
    beside the code, the one setup.sh changes. A person's own board updating itself is that case by design. Windows
-   (win32 bundle, schtasks) is #9557's and is not read here. Only the real lookup is checked: a test that injects an
+   (win32 bundle, schtasks) asks whether this board is sandboxed instead (kosmos#9557, below). Only the real lookup is
+   checked: a test that injects an
    install root through setInstalledRoot is asking for that root, unless it turns the check on
    (setInstallOwnerCheckForTests). */
 let ownerCheckForTests = false;
@@ -905,9 +906,19 @@ let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
 const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone.';
-/* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
+const SANDBOX_NO_UPDATE = 'Kosmos does not update from here: this board runs in a sandbox, and an update on Windows changes the Kosmos installed on this computer, so it leaves that alone.';
+/* 'this' (update it), 'other' (its board.pid names another process), 'unknown' (no readable board.pid), or 'sandbox'
+   (Windows: kosmos#9557). An update on Windows (win32update) writes its journal and status into the anchor, stops and
+   restarts the board's task, and swaps the installed folder; a board with a sandbox data root (or HOME alone, whose
+   anchor IS the person's) run from the installed app would do that to the person's install. So a sandboxed Windows board
+   offers no update and starts none. Skipped where nothing could reach the real install (a test run), unless a test turns
+   the check on (setInstallOwnerCheckForTests), as the guard in engine/win32job.js is. */
 function installOwner(platform = updatePlatform()) {
-  if (platform === 'win32') return 'this';
+  if (platform === 'win32') {
+    const job = require('./win32job');
+    if (!ownerCheckForTests && !job.schtasksMayRunInThisProcess()) return 'this';
+    return job.sandboxBootPath() === null ? 'this' : 'sandbox';
+  }
   if (installedRootFn && !ownerCheckForTests) return 'this';
   const home = installedHomeAsInstalled();
   if (!home) return 'this';   // nothing installed beside this code: the other gates refuse on their own
@@ -915,7 +926,10 @@ function installOwner(platform = updatePlatform()) {
   if (pid === null) return 'unknown';
   return pid === String(process.pid) ? 'this' : 'other';
 }
-function ownerRefusal(owner) { return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE; }
+function ownerRefusal(owner) {
+  if (owner === 'sandbox') return SANDBOX_NO_UPDATE;
+  return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE;
+}
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
 
 /**

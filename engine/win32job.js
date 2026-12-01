@@ -580,16 +580,32 @@ function* installSteps(spec) {
  * never sets HOME (it only reads it), and a test run skips the guard, so nothing else changes. (Refusing such a board at
  * start, in engine/sandbox.js, was the other way; it would throw for every test that requires server.js with HOME set.)
  */
+/* One folder, however it is spelled: resolved, a trailing separator off, case-blind, and through the file system's own
+   name where it exists (an 8.3 short name, a junction), as win32anchor.bundleIsInUpdateWork compares. */
 function sameDir(a, b) {
-  const norm = (p) => path.win32.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+  const norm = (p) => {
+    let at = path.win32.resolve(String(p));
+    try { at = fs.realpathSync.native(at); } catch { /* not there, or unreadable: its spelling is all there is */ }
+    return at.replace(/[\\/]+$/, '').toLowerCase();
+  };
   try { return norm(a) === norm(b); } catch { return false; }
+}
+/* The account's own home, from the account itself: os.homedir() reads USERPROFILE, which a sandbox commonly moves too. */
+function accountHome() {
+  try { return os.userInfo().homedir || null; } catch { return null; }
 }
 function sandboxBootPath(env) {
   const e = env || process.env;
   const pre = require('./worlds').preWorldEnv(e);
   /* #9557 review 2: HOME set to the account's own home is the product, as tools/setup.sh and tools/browser-checks.sh
-     already read it; only another HOME is a sandbox. */
-  if (!pre.AGENT_WORKFORCE_DATA) return pre.AGENT_WORKFORCE_HOME && !sameDir(pre.AGENT_WORKFORCE_HOME, os.homedir()) ? '' : null;
+     already read it; only another HOME is a sandbox. Review 3: "own" is the ACCOUNT's home, and USERPROFILE must still be
+     it too: a sandbox that moved USERPROFILE along with HOME would otherwise read as the product, with the guard off,
+     while the board and watchdog task names are still the person's. Anything unsure is a sandbox (fail closed). */
+  if (!pre.AGENT_WORKFORCE_DATA) {
+    if (!pre.AGENT_WORKFORCE_HOME) return null;
+    const own = accountHome();
+    return own && sameDir(pre.AGENT_WORKFORCE_HOME, own) && sameDir(os.homedir(), own) ? null : '';
+  }
   try { return path.win32.join(win32anchor.anchorDir('win32', os.homedir(), e), win32anchor.BOOT_NAME); }
   catch { return ''; }   // sandboxed, but its own anchor cannot be named: nothing can be shown to be its own
 }
