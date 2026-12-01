@@ -307,6 +307,9 @@ if (args[0] === 'signin') {
       // What the tunnel's write_registration writes before the certificate fetch.
       for (const f of ['mac_id', 'mac_key', 'coordinator_pubkey', 'allow_list']) fs.writeFileSync(path.join(d0, f), 'fake');
       fs.writeFileSync(path.join(d0, 'address'), flag('--name') + '.kosmos.invalid\\n');
+      // kosmos#9574: 'partial-register-now' is the same register killed mid-certificate, killed at once instead of by
+      // the caller's bound, so a test that only needs the half identity does not wait KILL_BOUND_MS for it.
+      if (mode.includes('partial-register-now')) process.kill(process.pid, 'SIGKILL');
       const until = Date.now() + 15000; while (Date.now() < until) { /* hung at the certificate */ }
     }
     // A register that wrote the whole identity and then hung, so its bound kills it
@@ -2086,7 +2089,7 @@ test('kosmos#5422: an older tunnel after a key moves the id in use only once the
 
 test('kosmos#5422: finishing an unfinished earlier sign-in keeps the device key (no new device next time)', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register devkey';
+  process.env.FAKE_TUNNEL_MODE = 'partial-register-now devkey';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   const keyFile = nodePath.join(process.env.AGENT_WORKFORCE_TUNNEL_STATE || nodePath.join(DATA_ROOT, 'remote'), 'signin-device.key');
   try {
@@ -2519,7 +2522,7 @@ test('#3827: a register that hangs cannot hang Forget: both are bounded', async 
 
 test('#3827: a register killed after writing the key and id (mid-certificate) is still retired by Forget', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register';
+  process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   try {
     await remote.signinStart('her@example.com');
@@ -2845,7 +2848,7 @@ test('#3827: the older Settings setup is refused while a register is in flight',
 
 test('#3827: a register after one cut off mid-certificate retires the half identity first, with no dead end', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register';
+  process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   try {
     await remote.signinStart('her@example.com');
@@ -2923,7 +2926,7 @@ test('#3827: every sign-in step and the Settings setup are refused while a Forge
 
 test('#3827: a half identity whose retire gets no answer is kept, the register waits, and a retry retires it', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register';
+  process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   const logged = [];
   const orig = process.stderr.write;
@@ -2967,7 +2970,7 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '1500';
   const orig = process.stderr.write;
   const halfThen = async (mode) => {
-    process.env.FAKE_TUNNEL_MODE = 'partial-register';
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
     const killed = await remote.signinRegister('hers');
     assert.equal(killed.ok, false, 'fixture: the register was killed by its bound');
@@ -3029,7 +3032,7 @@ test('#3827: after Kosmos+ refused to retire a half identity, its "already in us
 
 test('#3827: the Settings setup also retires a half identity before it registers', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register';
+  process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   try {
     await remote.signinStart('her@example.com');
@@ -3222,7 +3225,7 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     process.stderr.write = () => true;
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
-    process.env.FAKE_TUNNEL_MODE = 'partial-register';
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
     assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture: the register was killed by its bound');
     assert.ok(halfHere(), HALF_MSG);
     // Only the kill needs the short bound; a register expected to succeed gets room
@@ -3241,7 +3244,7 @@ test('#3827: the Settings setup gets the same stranded-name answer', async () =>
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
-    process.env.FAKE_TUNNEL_MODE = 'partial-register';
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
     assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture (computer wording): the register was killed by its bound');
     assert.ok(halfHere(), HALF_MSG);
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000'; process.env.AGENT_WORKFORCE_RETIRE_TIMEOUT_MS = '20000';   // #6140: said here, not left over
@@ -3420,7 +3423,7 @@ test('#3827: the Settings setup also keeps a half identity whose retire got no a
     process.stderr.write = () => true;
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
-    process.env.FAKE_TUNNEL_MODE = 'partial-register';
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
     assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture: the register was killed by its bound');
     assert.ok(halfHere(), HALF_MSG);
     // Only the kill needs the short bound; a register expected to succeed gets room
@@ -3475,7 +3478,7 @@ test('#3827: a Sign out during the half-identity retire means the register is ne
   try {
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
-    process.env.FAKE_TUNNEL_MODE = 'partial-register';
+    process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
     assert.equal((await remote.signinRegister('hers')).ok, false, 'fixture: the register was killed by its bound');
     assert.ok(halfHere(), HALF_MSG);
     process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = '20000';
