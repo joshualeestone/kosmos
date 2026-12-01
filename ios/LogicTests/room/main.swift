@@ -2390,6 +2390,13 @@ do {
           "kosmos#9634: Sending before the request; the state is set from the computer's answer, after it")
     check(!chatSource.contains("diagSendState = .sent"), "kosmos#9634: nothing marks it sent without the computer's answer")
     check(chatSource.contains("guard diagSendKey?.id == key.id else { return }"), "kosmos#9634: an answer for an older report does not mark a newer one")
+    // The board keeps only a report that starts with its HEADING (engine/chatdiags.js), so the report the chat builds, and
+    // the sample one, must start with it: a reworded heading would make every send fail.
+    let diagsSource = (try? String(contentsOf: repo.appendingPathComponent("engine/chatdiags.js"), encoding: .utf8)) ?? ""
+    let heading = diagsSource.components(separatedBy: "\n").first { $0.hasPrefix("const HEADING = '") }
+        .map { String($0.dropFirst("const HEADING = '".count).prefix { $0 != "'" }) } ?? ""
+    check(!heading.isEmpty && chatSource.contains("var lines = [\"" + heading) && chatSource.contains("diagReport = \"" + heading),
+          "kosmos#9634: the report the chat builds starts with the heading the board requires")
 }
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
