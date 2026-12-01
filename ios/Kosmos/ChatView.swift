@@ -701,7 +701,8 @@ struct ChatView: View {
         let sampleUp: String? = nil
         #endif
         // row() also records each row's place for the keyboard hold (RowTop), read in the lazy list's content space; a hosted
-        // cell has no such space, so those readings are not to be used here.
+        // cell has no such space, so those positions are not to be used here. Its heights are the row's own size, which the
+        // blank check's report reads (kosmos#7420, build 79).
         ChatList(ids: ids, cell: { id in
             if let item = byId[id] { return AnyView(row(item)) }
             if let p = sends.first(where: { $0.id == id }) { return AnyView(pendingBubble(p, layout)) }
@@ -1480,6 +1481,8 @@ struct ChatView: View {
         // Review 3: a send's bubble is not a row (onScreen counts rows only), so a tall send filling the screen at the end is not a
         // blank: the same exemption as the lazy list's (Board.listBlank's endShowing and sending).
         let sendShowing = endVisible && !pending.isEmpty
+        // Review 5: as on the lazy list, never under a finger or a fling (cells are being reconfigured); look again once it rests.
+        if onScreen.isEmpty, visible, personScrolling || scrollBox.underFinger { diagLookAgain(); return }
         guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !sendShowing, count > 0, thread != nil, diagEverDrew || settled else {
             if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
                 Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")
@@ -1490,6 +1493,7 @@ struct ChatView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
             guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
                   !(thread?.rows.isEmpty ?? true) else { return }
+            guard !(personScrolling || scrollBox.underFinger) else { diagLookAgain(); return }   // a finger that arrived during the wait
             diagDone = true
             Self.trace("diag: no message on screen (uikit), reported, not repaired")
             diagRebuilt = false
