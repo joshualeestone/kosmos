@@ -211,9 +211,16 @@ function writeMarker(root, state, fsImpl) { try { fsImpl.writeFileSync(path.join
  *   'skipped'    not Windows, or the folder does not exist.
  * Never throws.
  */
+/* Splinter's merge condition (12-01): a switch that turns this off without an update. KOSMOS_PRIVATE_DATA_FOLDER=0 (or
+   off, false, no) makes every start leave the data folders exactly as they are; set it for the person's account
+   (setx KOSMOS_PRIVATE_DATA_FOLDER 0) and restart Kosmos. Anything else, or unset, leaves it on. */
+const OFF_VAR = 'KOSMOS_PRIVATE_DATA_FOLDER';
+function turnedOff(env = process.env) { return /^(0|off|false|no)$/i.test(String((env && env[OFF_VAR]) || '').trim()); }
+
 async function ensurePrivateRoot(root, opts = {}) {
   const platform = opts.platform || process.platform;
   if (platform !== 'win32') return { outcome: 'skipped', detail: 'not Windows' };
+  if (turnedOff(opts.env || process.env)) return { outcome: 'off', detail: `turned off by ${OFF_VAR}` };
   const fsImpl = opts.fs || fs;
   try { if (!fsImpl.statSync(root).isDirectory()) return { outcome: 'skipped', detail: 'not a folder' }; } catch { return { outcome: 'skipped', detail: 'no such folder' }; }
   const read = opts.read || recordacl.readAcls;
@@ -313,4 +320,4 @@ function dataRoots({ base, storeRoot, legacyRoot }) {
   return out;
 }
 
-module.exports = { decide, icaclsSteps, dataRoots, ensurePrivateRoot, MARKER };
+module.exports = { OFF_VAR, turnedOff, decide, icaclsSteps, dataRoots, ensurePrivateRoot, MARKER };

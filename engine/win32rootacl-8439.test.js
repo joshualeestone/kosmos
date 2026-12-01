@@ -93,6 +93,18 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (p) => p, ...o }); return { r, calls }; };
 
   assert.deepEqual((await rootacl.ensurePrivateRoot('D:\\x', { platform: 'darwin' })).outcome, 'skipped');
+  // The off switch (Splinter's merge condition): nothing read, nothing changed, for each spelling; anything else is on.
+  for (const v of ['0', 'off', 'OFF', 'false', 'no', ' 0 ']) {
+    const calls = []; let reads = 0;
+    const y = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', env: { [rootacl.OFF_VAR]: v }, fs: fakeFs(),
+      read: async () => { reads++; return loose; }, icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q });
+    assert.deepEqual([y.outcome, reads, calls.length], ['off', 0, 0], JSON.stringify(v));
+  }
+  assert.equal(rootacl.OFF_VAR, 'KOSMOS_PRIVATE_DATA_FOLDER');
+  for (const v of [undefined, '', '1', 'on', 'yes']) {
+    const y = await run({ fs: fakeFs(), env: { [rootacl.OFF_VAR]: v }, read: seq(loose, priv) });
+    assert.equal(y.r.outcome, 'protected', 'control: ' + JSON.stringify(v) + ' leaves it on');
+  }
   assert.deepEqual((await run({ fs: fakeFs({ exists: false }), read: seq(loose) })).r.outcome, 'skipped', 'no folder yet');
 
   let x = await run({ fs: fakeFs(), read: seq(priv) });
@@ -262,6 +274,7 @@ test('#8439: a real board makes its data folders private beside the Mac\'s owner
   assert.match(block, /if \(process\.platform === 'win32'\) \{\s*setImmediate\(async \(\) => \{\s*try \{/, 'not Windows-only, off the boot path, and caught');
   assert.match(block, /rootacl\.dataRoots\(\{ base, storeRoot: store\.ROOT, legacyRoot \}\)/, 'not every data folder');
   assert.match(block, /store\.isTestProcess\(process\.env\) && \(!realParent \|\|/, 'a test process could change the real folder');
+  assert.match(server.slice(at, at + 400), /r\.outcome === 'off'\) \{ process\.stderr\.write\(.*\); break; \}/, 'the off switch is not said in the log');
 });
 
 const WINDOWS_ONLY = process.platform !== 'win32' && 'Windows only: it reads and sets real access lists with PowerShell and icacls';
