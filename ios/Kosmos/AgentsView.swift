@@ -417,9 +417,10 @@ struct AgentsView: View {
                     .overlay { if creatingFirst { WorkingDots(color: Palette.card) } }
             }
                 .buttonStyle(.borderedProminent)
-                // Design review 12-01: the half is on the FILL only, so the dots stay fully the card colour (on the dimmed
-                // fill, about 3.6:1; a whole-button opacity dimmed them too, to 1.87:1).
-                .tint(Palette.primary.opacity(creatingFirst ? 0.5 : 1))
+                // Design review 12-01: dimmed on the FILL only, so the dots stay fully the card colour (a whole-button
+                // opacity dimmed them too, to 1.87:1). 0.6, not 0.5: measured from the simulator's pixels, the 4 pt dots
+                // reach 235, not white, so 0.5 gave 2.98:1 in light (4.43:1 in dark), under the 3:1 a graphic needs.
+                .tint(Palette.primary.opacity(creatingFirst ? 0.6 : 1))
                 .allowsHitTesting(!creatingFirst)
                 /* kosmos#8954: what VoiceOver (and a UI test) reads is a plain button with the name on the button itself (on
                    the dots inside it the name never reached it, 12-01) and truly disabled while the computer is read, so it
