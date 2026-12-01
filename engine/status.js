@@ -1923,6 +1923,24 @@ function restartedOf(pane) {
     return require('./macrestart').restartedFor(pane.name);
   } catch { return null; }
 }
+/* kosmos#8142: the imports in a Claude agent's instruction files that Claude Code leaves out because they lie outside its
+   folder, as { files: [{ as, from }], more }, else null. When it is shown is engine/outsideimports.js leftOutField's call:
+   a Windows agent runs headless (never asked), a Mac pane asks in its terminal (#8039 puts that question on the card).
+   Claude panes tied to our agents only. Never throws. */
+function importsLeftOutOf(pane) {
+  try {
+    if (!pane || !pane.name || (pane.runner && pane.runner !== 'claude')) return null;
+    const headless = require('./win32roster').isWin32Pane(pane);
+    if (!headless && (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude')) return null;
+    const create = require('./create');
+    const dir = create.workerDir(pane.name);
+    let job = null;
+    try { job = create.readJob(pane.name); } catch { job = null; }
+    const configDir = job && typeof job.configDir === 'string' && job.configDir ? job.configDir : null;
+    const answer = require('./trust').importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
+    return require('./outsideimports').leftOutField(dir, { headless, answer });
+  } catch { return null; }
+}
 /* kosmos#8286: one tool call running for minutes ({ tool, since }), from the agent's own transcript (engine/onestep.js).
    Review 1: only for a WORKING card (the only one the page says it for, and the cheap way to skip the transcript lookup on
    most cards), only for a pane tied to one of our agents (as readModel and readContext, which never read another agent's
@@ -10611,6 +10629,9 @@ function snapshot() {
       deliveryStall: deliveryStallOf(pane, status),
       /* kosmos#8979: its process ended and the supervisor started it again ({ at, why }), until a turn ends well; else null. */
       restarted: restartedOf(pane),
+      /* kosmos#8142: imports in its instruction files that Claude Code leaves out (outside its folder, never allowed), as
+         { files: [{ as, from }], more }, else null. See importsLeftOutOf. */
+      importsLeftOut: importsLeftOutOf(pane),
       /* kosmos#9011: what ended the agent's own needs_you or blocked, recently ({ at, by, state, held }), else null. */
       waitCleared: waitClearedOf(reportNow, now),
       /* #5959 slice 2: when it was last seen working, for the health line on its page (see lastWorkedOf). */
@@ -11082,7 +11103,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { setPaneLoginReaderForTests, importsLeftOutOf /* kosmos#8142 */, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

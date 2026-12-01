@@ -1326,4 +1326,23 @@ function declineExternalImports(dir, opts) {
   return r.ok ? r.value : { ok: false, because: r.because };
 }
 
-module.exports = { trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };
+/**
+ * kosmos#8142: the account's recorded answer to "allow external imports?" for an agent's folder, read only. true for
+ * Yes, false for No (an entry that records the question as shown without a Yes is a No, as importsAnswered reads it),
+ * null when there is no answer or it cannot be read (the folder is gone, a git checkout keeps the answer elsewhere, the
+ * config is unreadable). Same key and the same account file as declineExternalImports, so a read and a write agree.
+ *
+ * @param {string} dir the agent's folder.
+ * @param {{configDir?: string|null, agentDefaultAccount?: boolean}} opts the account, as for declineExternalImports.
+ * @returns {boolean|null}
+ */
+function importsAnswerOf(dir, opts) {
+  const where = importsAnswerKey(dir);
+  if (!where.ok) return null;
+  let entry;
+  try { entry = readProjectEntry(configTarget(opts || {}), where.key); } catch { return null; }
+  if (!importsAnswered(entry)) return null;
+  return entry[IMPORTS_KEY] === true;
+}
+
+module.exports = { trustFolder, forgetFolder, folderTrusted, preacceptBypass, preacceptOnboarding, carryExternalImports, declineExternalImports, importsAnswerOf, importsAnswerKey, IMPORTS_KEY, IMPORTS_SHOWN_KEY, KEY, BYPASS_KEY, SWITCH_KEY, ONBOARDING_KEY, recordWrite, recordedWrite, dropRecord, forgetAlso, recordAlsoWrite, recordedAlsoWrite, dropAlsoRecord, defaultAgentConfig, defaultAgentSettings, canonicalOnDisk };

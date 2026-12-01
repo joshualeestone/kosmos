@@ -24096,6 +24096,19 @@ function stateReason(a, opts) {
       return 'Restarted at ' + when + ': ' + a.restarted.why;
     }
   }
+  /* kosmos#8142: part of its instructions is an import from outside its folder, which Claude Code leaves out without a
+     word when nobody is asked (engine/status.js importsLeftOutOf). Last of the idle and working sentences: it is true for
+     as long as the file stays outside, so anything more urgent goes first. Names the import as the person wrote it. */
+  if (a && (a.state === 'idle' || a.state === 'working') && a.importsLeftOut && Array.isArray(a.importsLeftOut.files) && a.importsLeftOut.files.length) {
+    const f = a.importsLeftOut.files[0];
+    if (f && typeof f.as === 'string' && f.as && typeof f.from === 'string' && f.from) {
+      const others = a.importsLeftOut.files.length - 1 + (Number.isFinite(a.importsLeftOut.more) ? a.importsLeftOut.more : 0);
+      const what = others > 0 ? f.as + ' and ' + others + ' more ' + (others === 1 ? 'file' : 'files') : f.as;
+      const them = others > 0 ? 'them' : 'it';
+      return 'Its instructions use ' + what + ' from outside its folder (in ' + f.from + '), and it is not reading '
+        + them + '. To include ' + them + ', put a copy in its folder.';
+    }
+  }
   /* #2019: a disruption we started names itself calmly. This mirrors boardfail's
      "This is not the same as having none": it pre-empts the fear the state exists
      to answer. Placed FIRST so it is not swallowed by the rate_limited guard
