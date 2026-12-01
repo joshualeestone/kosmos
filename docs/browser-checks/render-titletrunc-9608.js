@@ -79,10 +79,16 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
         chk(m.text === 'Direct Message to ' + LONG && m.title === m.text, at + ': the whole title is the text and the hover title');
         chk(m.cut, at + ': the long title is actually cut (its text is wider than its box)', m.text.length + ' characters');
         const s = await measure('Ada');
-        // In the new look the row also holds Back, the crumb lead and the search: at 660 even their floors leave a short title
-        // a few pixels short, so the control there says so rather than claim a fit.
-        if (look === 'new' && width < 700) chk(s.h < s.lh * 1.5, at + ': a short name stays one line (the row is too short to fit it whole)', JSON.stringify(s.why));
-        else chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut', JSON.stringify(s.why));
+        chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut', JSON.stringify(s.why));
+        // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
+        // the search): pin the row there and a short title must still fit whole, the long one still be cut.
+        if (look === 'new' && width === 790) {
+          await page.evaluate(() => { const r = document.querySelector('#d-talk-box .d-talk-caprow'); r.style.width = '440px'; r.style.flex = 'none'; });
+          const ns = await measure('Ada');
+          chk(!ns.cut && ns.h < ns.lh * 1.5, at + ' (row pinned to 440 px): CONTROL a short name fits, uncut', JSON.stringify(ns.why));
+          const nl = await measure(LONG);
+          chk(nl.cut && nl.h < nl.lh * 1.5, at + ' (row pinned to 440 px): the long title is cut on one line', JSON.stringify(nl.why));
+        }
         chk(errs.length === 0, at + ': no page errors', errs.join(' | '));
         await page.close();
       }

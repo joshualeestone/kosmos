@@ -11860,11 +11860,12 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow > #d-talk-label { flex: 0 1 auto; margin-right: auto; }
 /* kosmos#9608: the title no longer wraps, so this row (Back, the crumb lead, the title, the search) shares out a short
    row by flex-shrink. Proportional shrinking would cut even a short title by a few pixels, so the order is set instead:
-   the search gives way first (to 9rem, still a word), then the lead (to 5.5rem), and the title last. The phone
+   the search gives way first (to 6rem, still a short word), then the lead (to 3rem), and the title last. The floors leave
+   a short title room in a row of about 440 px, which is what a wide window has beside the My Agents column. The phone
    width's own rules below keep their layout, so these two hold only above it. */
 @media (min-width: 40.01rem) {
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 1000; min-width: 9rem; }
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 100; min-width: 5.5rem; }
+  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 1000; min-width: 6rem; }
+  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 100; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-root { font: inherit; color: var(--nl-ink-3); padding: 0; text-decoration: none; }

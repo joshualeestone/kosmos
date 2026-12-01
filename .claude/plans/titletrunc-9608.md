@@ -11,6 +11,8 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   screen reader reads the element's text, which is whole; the ellipsis is only drawn.
 
 ## Not changed
+- The hover title is the whole heading even when it fits; some screen readers may then read it twice. Accepted: the
+  name is the same words, and setting it only when cut needs a resize-aware read (review 3).
 - Layouts that hide the title (the compact header that already names the agent) keep hiding it.
 - Part 2 of #9608.
 
@@ -32,3 +34,6 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
 - Its first new-look run found the short-title cut (row 646 px at 790: Back 40, lead 110, title 221, search 247); fixed
   by the shrink order above the phone width (search, then lead, then title).
 - render-newlook-4470.js and render-agentdm-3414.js: exit 0 on 5c54c01601.
+- Review 3: the floors are search 6rem and lead 3rem, so a short title fits in a row of about 440 px (a wide window
+  beside the My Agents column, opened from a project); the check pins the new look's row to 440 px at 790 and requires a
+  short title whole and a long one cut. The short-name control applies at every width again, 660 included.
