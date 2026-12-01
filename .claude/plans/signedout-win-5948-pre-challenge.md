@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: signedout-win-5948
-diff_hash: d00d4f8fbb8737d732eaa86edbd83136764534b9b9385708d1da5965cdee1d1e
+diff_hash: 50ff2406c5ba48375a974305333af02448a5bf1290c0db8f83929b19dfbca36b
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
 timestamp: 2026-12-01T16:09:59Z
@@ -70,3 +70,5 @@ converged: false
 - [NIT] three small items --> kosmos#9561
 
 **Amended after the loop (12-01):** a narrow read of round 8's unreviewed fix (Ice Cream Kitty, at Splinter's ask, on PR #9626) found one WARNING, a lost-message window while a late-read hold waited for the running turn. Fixed with a stop-inside-the-window test (two arms) and mutants that fail. Detail in the plan. Kitty reads only that fix next. diff_hash recomputed.
+
+**Amended (12-01, test only):** added the drain branch's stop-between-send-and-clear test (Kitty's last question); a mutant that drops the owed flag fails it. diff_hash recomputed.
