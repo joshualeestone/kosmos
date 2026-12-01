@@ -5,7 +5,9 @@
  * process.execPath and adds `--require <this file>` to the child's NODE_OPTIONS, so this file runs first, reads the
  * muse command from argv (node has resolved it as a script path: `exec` or `login`), acts, and exits before node
  * would look for that script. The real lines it prints are the ones measured from Muse Code 1.4.6 on Windows
- * (2026-10-12; see engine/win32musesignin.js and engine/win32muse.js).
+ * (2026-10-12; see engine/win32muse.js), re-measured on 1.4.25 by Homer (2026-12-01: the signed-out line now also names
+ * META_API_KEY). Its `login` half belongs to the sign-in slice of kosmos#5953 (engine/win32musesignin.js, not built yet);
+ * until then only the `exec` half is used.
  *
  * FAKE_MUSE_MODE picks what it does (a comma list is taken one per run, counted in FAKE_MUSE_COUNTER).
  * FAKE_MUSE_ENV_OUT, when set, gets the environment Muse reads, as JSON, one line per run.
