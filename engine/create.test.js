@@ -1625,7 +1625,10 @@ esac
   // rather than left to whatever this test process happens to carry (a
   // developer's own CLAUDE_CONFIG_DIR would otherwise make the unset case
   // untestable, and pass).
-  const spawnEnv = { ...process.env };
+  // kosmos#9574: every launch here runs the supervisor to its end, where it pauses 2 s between two "session gone"
+  // answers before retiring the run's token. The fake tmux's answer never changes in those 2 s, so the pause tests
+  // nothing here: 0 (supervisor.tmux-reader-2955 pins the shipped 2). A caller's env can still set it.
+  const spawnEnv = { ...process.env, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0' };
   for (const [k, v] of Object.entries(env || {})) {
     if (v === undefined) delete spawnEnv[k]; else spawnEnv[k] = v;
   }
