@@ -76,9 +76,21 @@ test('#7693: live reads are capped: past the cap a pane with no text is marked r
 
 test('#7693: a hung pane cannot hold the answer past the wait', async () => {
   await withSeams((target) => (target.startsWith('one') ? new Promise(() => {}) : Promise.resolve(ASKING)), async () => {
-    const t0 = Date.now();
-    const board = await st.snapshotUnheld();
-    assert.ok(Date.now() - t0 < 2700 + 1500, 'answered near the 2.5 s wait');
+    /* kosmos#9527: the wait is held here and ended by hand, so nothing is measured on the clock: how long it was set
+       for, that the answer waited for it, and that the answer came when it ended. */
+    const real = global.setTimeout;
+    const waits = [];
+    global.setTimeout = function (fn, ms, ...rest) { if (ms >= 1000) { waits.push({ fn, ms }); return real(fn, 3600000, ...rest).unref(); } return real(fn, ms, ...rest); };   // an hour off, cleared by the gather, and never holding a failed run open
+    let board = null;
+    try {
+      const asked = st.snapshotUnheld().then((b) => { board = b; return b; });
+      for (let i = 0; i < 1000 && !waits.length; i += 1) await new Promise((r) => setImmediate(r));
+      assert.deepEqual(waits.map((w) => w.ms), [2500], 'the hung pane is waited for 2.5 s, once');
+      for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
+      assert.equal(board, null, 'CONTROL: the hung pane is what it waits on');
+      waits[0].fn();
+      await asked;
+    } finally { global.setTimeout = real; }
     assert.equal(stateOf(board, 'two'), 'needs_you');
   });
 });
