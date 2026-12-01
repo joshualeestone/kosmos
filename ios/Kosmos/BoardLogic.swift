@@ -1062,7 +1062,7 @@ enum Board {
     static let chatDiagSendWord = "Send what happened"
     static let chatDiagSendingWord = "Sending"
     static let chatDiagSentWord = "Sent"
-    static let chatDiagFailedWord = "Could not send. Try again, or share it."
+    static let chatDiagFailedWord = "Could not send."
     static let chatDiagShareWord = "Share instead"
 
     // The report as the computer keeps it: an id for this occurrence (a retry is kept once), which list drew the chat

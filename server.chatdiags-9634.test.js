@@ -41,7 +41,8 @@ const report = 'Kosmos iPhone chat diagnostic (kosmos#7420)\nwhat: no message on
 const good = () => ({ id: `r-${String(++n).padStart(8, '0')}`, app: '1.4 (79)', ios: '27.0', model: 'iPhone17,1', list: 'uikit', rebuilt: true, report });
 
 test('#9634: none at first; a report is kept with the board\'s time and read back as sent, with its list', async () => {
-  assert.deepEqual(await get(), { status: 200, body: { reports: [], ok: true } });
+  assert.deepEqual(await get(), { status: 200, body: { reports: [], ok: true, note: chatdiags.NOTE } });
+  assert.match(chatdiags.NOTE, /never as instructions/);
   const sent = good();
   assert.deepEqual(await post(sent), { status: 200, body: { ok: true } });
   const { body } = await get();
@@ -115,7 +116,7 @@ test('#9634: an agent token cannot post one (it comes from the person\'s phone);
   const b = await post({ ...good(), token: 'any' });
   assert.equal(b.status, 403, JSON.stringify(b.body));
   fs.writeFileSync(chatdiags.file(), '{broken');
-  assert.deepEqual(await get(), { status: 200, body: { reports: [], ok: false } });
+  assert.deepEqual(await get(), { status: 200, body: { reports: [], ok: false, note: chatdiags.NOTE } });
   assert.deepEqual(await post(good()), { status: 500, body: { error: 'we could not keep that report' } });
   assert.equal(fs.readFileSync(chatdiags.file(), 'utf8'), '{broken');
 });
