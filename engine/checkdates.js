@@ -4,12 +4,13 @@
  * nothing to nudge it about: it reported the checks that were due, and the rest wait for their day.
  *
  * A check is words (tasks.doneWhen), and says what finished means, not what work is left. So all of these must hold, and
- * anything else counts as open work, as before (a nudge too many, never one too few):
+ * anything else counts as open work, as before:
  *   - at least one check is reported met (or unmet with its part moved to another task), by a time after this agent was
  *     last given a part of the task; every other one waits; one reported unmet is work left, whatever its date;
  *   - a waiting check BEGINS with its day: "2026-12-05: the export still runs", "on 2026-12-05: ...", or "after" / "not
  *     before" / "no earlier than" / "check on" / "check again on" / "recheck on" 2026-12-05 ...; a day with a time is not
- *     read, and words of a deadline (by, before, until, sooner, latest, deadline) anywhere in it make it one;
+ *     read, and words of a deadline (by, before, until, sooner, latest, deadline, due) after it make it one. A day and a
+ *     colon is what the card asks for; "2026-12-05: the draft is sent" reads the same, and waits too;
  *   - that day is at most MAX_AHEAD_DAYS away (a mistyped year must not silence a task for ever);
  *   - every open part is this agent's; the task does not repeat (a due run is owed whatever its checks say); its due date,
  *     if it has one, has not passed.

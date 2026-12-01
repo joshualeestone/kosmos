@@ -72,7 +72,7 @@ function openParts(session, projects, now = Date.now(), seen = null) {
       if (prog.closed || tasks.builtFor(t, session)) continue;
       if (require('./projects').isSwarmOff(p, session)) continue;
       // kosmos#9513: nothing on it can be looked at before a day to come. `seen.waiting`, for the caller that asked.
-      if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) seen.waiting = true; continue; }
+      if (require('./checkdates').waitsForADate(t, session, now)) { if (seen) (seen.waiting = seen.waiting || []).push(p.id + '#' + t.number); continue; }
       for (const x of prog.parts) {
         if (x.who !== session || x.closedAt) continue;
         /* When the part came to this agent: moved to it, or created on it (a part added with a who,
@@ -266,11 +266,16 @@ function sweepOnce(o) {
       try {
         const seen = {};
         const parts = openParts(session, o.projects, now, seen);
-        /* kosmos#9513: the day a waited-for check arrives, the agent is nudged once again, though its stall (one nudge each)
-           never ended: it reported in a turn shorter than the Prompter's interval. */
+        /* kosmos#9513: the day a waited-for check arrives, the agent is nudged about it once, though its stall (one nudge
+           each) never ended: it reported in a turn shorter than the Prompter's interval. Only for a task it waited on (other
+           work given meanwhile keeps the stall's rule), and the tries already spent stay spent. */
         let entry = book.get(session);
-        if (seen.waiting && !parts.length) { entry = { ...(entry || { nudgedAt: null, tries: 0 }), waited: true }; book.set(session, entry); }
-        else if (entry && entry.waited && parts.length) { book.delete(session); entry = undefined; }
+        if (seen.waiting && !parts.length) { book.set(session, { ...(entry || { nudgedAt: null, tries: 0 }), waited: seen.waiting }); continue; }
+        if (entry && entry.waited) {
+          const { waited, ...rest } = entry;
+          if (parts.some((x) => waited.includes(x.projectId + '#' + x.n))) { entry = { ...rest, nudgedAt: null }; book.set(session, entry); }
+        }
+        if (seen.waiting && entry) { entry = { ...entry, waited: seen.waiting }; book.set(session, entry); }
         const p = plan(card, parts, entry, now, intervalMs, ask);
         // #5154 slice B: the nudge gave up (tries exhausted). Signal the board via `bound` (not `say`), so the
         // give-up surfaces on the card without the sweep otherwise just `continue`-ing past it, and without a
@@ -292,7 +297,7 @@ function sweepOnce(o) {
         const delivered = D.PLACED != null && state === D.PLACED;
         const mayHaveReached = delivered || (D.UNCONFIRMED != null && state === D.UNCONFIRMED);
         const tries = ((entry && Number.isInteger(entry.tries)) ? entry.tries : 0) + 1;
-        book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state });
+        book.set(session, { nudgedAt: mayHaveReached ? now : null, tries, delivery: state, ...(seen.waiting ? { waited: seen.waiting } : {}) });
         if (mayHaveReached) sent.push(now);
         results.push({ session, name: display, act: 'nudge', delivered, delivery: state, because: p.because, task: p.part.n });
         // Logged when it may have reached the pane, on the first try, and when given up on (firstreply-nudge's rule).

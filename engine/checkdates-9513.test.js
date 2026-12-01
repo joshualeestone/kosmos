@@ -98,6 +98,30 @@ test('the sweep: not before the day, and once on it, though the stall it was nud
   assert.equal(pass(at(2026, 12, 4, 10), book, [reported]), 0, 'once');
 });
 
+test('other work given while it waits keeps the stall\'s rule; the waited task still re-arms; spent tries stay spent', () => {
+  const book = new Map(); const waiting = W('2026-12-04: it runs'); const other = { ...T(undefined), number: 2 };
+  assert.equal(pass(NOW, book, [T(['2026-11-20: it runs', '2026-12-04: it runs'])]), 1);
+  assert.equal(pass(NOW + 3600000, book, [waiting]), 0);
+  assert.equal(pass(NOW + 7200000, book, [waiting, other]), 0, 'new work in a stall already nudged');
+  assert.equal(pass(at(2026, 12, 4, 9), book, [waiting, other]), 1, 'the day came');
+  const both = new Map();
+  assert.equal(pass(NOW, both, [waiting, other]), 1, 'nudged about the other work');
+  assert.equal(pass(NOW + 3600000, both, [waiting, other]), 0);
+  assert.equal(pass(at(2026, 12, 4, 9), both, [waiting]), 1, 'the day came, after a nudge about other work');
+  const spent = new Map([['mara', { nudgedAt: null, tries: 3, delivery: 'x' }]]);
+  let bounds = 0;
+  nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: [waiting] }],
+    book: spent, sent: [], now: NOW, intervalMs: 900000, limit: { on: false }, deliver: () => ({ state: 'placed' }), DELIVERY: { PLACED: 'placed' }, bound: () => { bounds += 1; } });
+  assert.equal(bounds, 0, 'an agent that waits was shown as given up');
+  assert.equal(pass(at(2026, 12, 4, 9), spent, [waiting]), 0, 'three tries that reached nothing were forgotten');
+});
+
+test('a waiting task in a paused project leaves no mark', () => {
+  const seen = {};
+  nudge.openParts('mara', [{ id: 'p', name: 'P', paused: true, agents: ['mara'], tasks: [W('2026-12-04: it runs')] }], NOW, seen);
+  assert.deepEqual(seen, {});
+});
+
 test('the one-nudge-per-stall rule is unchanged for everything else', () => {
   const book = new Map(); const plain = { ...T(undefined), number: 2 };
   assert.equal(pass(NOW, book, [plain]), 1);

@@ -13,3 +13,5 @@ when the earliest date arrives.
 - The person's check-in uses the same list and clock. The Assigner is unchanged: not given other work in its place.
 **Hold-until:** a task on hold is already never nudged about.
 **Weakest premise:** that agents begin a dated check with its date. What would change it: a real check seen worded another way.
+
+**Review 2 (3 WARNINGs, 3 NITs), taken:** re-armed only for a task it waited on; spent tries stay spent; no give-up mark while it waits. Left, on purpose: "2026-12-05: the draft is sent" waits too; a day and a colon is what the card asks to read (and one check must already be reported).
