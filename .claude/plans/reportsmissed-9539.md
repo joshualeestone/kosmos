@@ -15,8 +15,8 @@ shows nothing.
 2. CLIs (install/kosmos, tools/windows/kosmos-cli.js): `--missed`, only with `--auto` on `working`.
 3. Report route passes `missed`; engine/selfreport.js keeps it only on a sane automatic working report (missedOf),
    history passes it through, lostReportsOf counts them (2 or more in 24 h).
-4. engine/status.js: `lostReports` card field, cached a minute per name.
-5. web/index.html stateReason: the sentence, after the restart line, idle or working only.
+4. engine/status.js: `lostReports` card field; selfreport reads a record again only when its size or time changed.
+5. web/index.html stateReason: the sentence, the lowest of the idle-or-working sentences.
 6. Golden card fixture gets `lostReports: null`.
 
 ## Decisions
