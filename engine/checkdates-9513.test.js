@@ -24,42 +24,59 @@ const met = (how = 'x') => ({ met: true, how, by: 'mara', at: '2026-11-30T00:00:
 const unmet = (more = {}) => ({ met: false, how: 'x', by: 'mara', at: '2026-11-30T00:00:00.000Z', ...more });
 const T = (doneWhen, doneWhenResults, more = {}) => ({ number: 1, sentence: 'watch it', doneWhen, ...(doneWhenResults ? { doneWhenResults } : {}),
   parts: [{ id: 1, n: 1, sentence: 'watch it', who: 'mara', createdAt: '2026-11-01T00:00:00.000Z' }], createdAt: '2026-11-01T00:00:00.000Z', ...more });
+/* The card's task: what was due is reported, the last waits for `words`. */
+const W = (words, more) => T(['2026-11-20: it runs', words], [met(), null], more);
+const waits = (t, now = NOW, who = 'mara') => waitsForADate(t, who, now);
 
 test('the card: both due checks reported, the next one dated in the future', () => {
   const t = T(['2026-11-20: it runs', '2026-11-27: it runs', '2026-12-04: it runs'], [met(), met(), null]);
-  assert.equal(waitsForADate(t, NOW), true);
-  assert.equal(waitsForADate(t, at(2026, 12, 3, 23)), true, 'the evening before');
-  assert.equal(waitsForADate(t, at(2026, 12, 4, 0)), false, 'the day itself');
-  assert.equal(waitsForADate(T(t.doneWhen, [met(), null, null]), NOW), false, 'a due check not reported');
-  assert.equal(waitsForADate(T(t.doneWhen, [met(), unmet(), null]), NOW), false, 'a due check reported unmet is work left');
-  assert.equal(waitsForADate(T(t.doneWhen, [met(), unmet({ movedTo: 7 }), null]), NOW), true, 'its unmet part went to another task');
+  assert.equal(waits(t), true);
+  assert.equal(waits(t, at(2026, 12, 3, 23)), true, 'the evening before');
+  assert.equal(waits(t, at(2026, 12, 4, 0)), false, 'the day itself');
+  assert.equal(waits(T(t.doneWhen, [met(), null, null])), false, 'a due check not reported');
+  assert.equal(waits(T(t.doneWhen, [met(), unmet(), null])), false, 'a due check reported unmet is work left');
+  assert.equal(waits(T(t.doneWhen, [met(), unmet({ movedTo: 7 }), null])), true, 'its unmet part went to another task');
+  assert.equal(waits(T(t.doneWhen, [met(), met(), unmet()])), false, 'looked at early and found unmet is work left');
 });
 
 test('two future checks: the earliest decides', () => {
-  const t = T(['2026-12-09: second', '2026-12-04: first']);
-  assert.equal(waitsForADate(t, at(2026, 12, 3)), true);
-  assert.equal(waitsForADate(t, at(2026, 12, 4)), false);
+  const t = T(['it starts', '2026-12-09: second', '2026-12-04: first'], [met(), null, null]);
+  assert.equal(waits(t, at(2026, 12, 3)), true);
+  assert.equal(waits(t, at(2026, 12, 4)), false);
 });
 
-test('only words that begin with a not-before date count', () => {
-  for (const w of ['2026-12-04: it runs', 'On 2026-12-04 it runs', 'after 2026-12-04 nobody asked', 'From 2026-12-04, the new page', 'not before 2026-12-04: look', 'Check again on 2026-12-04', 'recheck on 2026-12-04']) {
-    assert.equal(waitsForADate(T([w]), NOW), true, w);
+test('only words that begin with a day nothing can be done before count; a deadline never does', () => {
+  for (const w of ['2026-12-04: it runs', '2026-12-04', 'On 2026-12-04: it runs', 'after 2026-12-04 nobody asked', 'not before 2026-12-04: look', 'no earlier than 2026-12-04 look', 'Check on 2026-12-04', 'check again on 2026-12-04 that it runs', 'recheck on 2026-12-04']) {
+    assert.equal(waits(W(w)), true, w);
   }
-  for (const w of ['by 2026-12-04 the draft is sent', 'before 2026-12-04 it is sent', 'until 2026-12-04 it stays up', 'sent by 2026-12-04', 'the 2026-12-04 export is read', '2026-02-30: no such day', '2026-12-045', '2026-11-30: past', 'on Friday', '']) {
-    assert.equal(waitsForADate(T([w]), NOW), false, w);
+  for (const w of ['by 2026-12-04 the draft is sent', 'before 2026-12-04 it is sent', 'until 2026-12-04 it stays up', 'sent by 2026-12-04', 'the 2026-12-04 export is read', '2026-12-04 export is read',
+    '2026-12-04 at the latest: sent', '2026-12-04: the deadline for the draft', '2026-12-04: or sooner', 'on 2026-12-04, or before if ready', 'on 2026-12-04 the newsletter goes out',
+    'from 2026-12-04 the page shows the new price', 'starting 2026-12-04 it runs', '2026-12-04T02:00Z: it runs', 'after 2026-12-04T02:00Z', '2026-02-30: no such day', '2026-13-01: no such month', '2026-12-045: x', '2026-11-30: past', '2027-12-04: far off', '9999-12-31: never', 'on Friday: x', '']) {
+    assert.equal(waits(W(w)), false, w);
   }
-  assert.equal(waitsForADate(T(['after 2026-12-04 nobody asked']), at(2026, 12, 4)), true, '"after" waits out the day itself');
-  assert.equal(waitsForADate(T(['after 2026-12-04 nobody asked']), at(2026, 12, 5, 0)), false);
+  assert.equal(waits(W('after 2026-12-04 nobody asked'), at(2026, 12, 4)), true, '"after" waits out the day itself');
+  assert.equal(waits(W('after 2026-12-04 nobody asked'), at(2026, 12, 5, 0)), false);
+  assert.equal(waits(W('2027-03-01: the last one')), true, 'ninety days');
+  assert.equal(waits(W('2027-03-02: the last one')), false, 'one more');
 });
 
-test('no checks, or every check met, is not waiting', () => {
-  assert.equal(waitsForADate(T(undefined), NOW), false);
-  assert.equal(waitsForADate(T(['2026-12-04: it runs'], [met()]), NOW), false);
-  assert.equal(waitsForADate(null, NOW), false);
+test('not waiting: nothing reported, all met, given since, a colleague\'s part, a repeat, a passed due date, another agent asking', () => {
+  assert.equal(waits(T(['2026-12-04: it runs'])), false, 'not begun');
+  assert.equal(waits(T(undefined)), false);
+  assert.equal(waits(T(['2026-12-04: it runs'], [met()])), false);
+  assert.equal(waits(null), false);
+  const part = { id: 1, n: 1, sentence: 'x', who: 'mara', createdAt: '2026-11-01T00:00:00.000Z' };
+  assert.equal(waits(W('2026-12-04: x', { parts: [{ ...part, movedAt: '2026-11-30T12:00:00.000Z' }] })), false, 'given after the report');
+  assert.equal(waits(W('2026-12-04: x', { parts: [part, { ...part, id: 2, who: 'kai' }] })), false, 'a colleague still has a part');
+  assert.equal(waits(W('2026-12-04: x', { parts: [part, { ...part, id: 2, who: 'kai', closedAt: '2026-11-20T00:00:00.000Z' }] })), true, 'CONTROL: theirs is closed');
+  assert.equal(waits(W('2026-12-04: x', { repeat: { every: 'day', at: '09:00' } })), false);
+  assert.equal(waits(W('2026-12-04: x', { dueDate: '2026-11-28' })), false);
+  assert.equal(waits(W('2026-12-04: x', { dueDate: '2026-12-05' })), true, 'CONTROL');
+  assert.equal(waits(W('2026-12-04: x'), NOW, 'kai'), false);
 });
 
 test('the nudge: nothing to name until the day, then the task; an undated task beside it is still named', () => {
-  const dated = T(['2026-12-04: it runs']);
+  const dated = W('2026-12-04: it runs');
   const p = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [dated] }];
   assert.deepEqual(nudge.openParts('mara', p, NOW), []);
   assert.deepEqual(nudge.openParts('mara', p, at(2026, 12, 4)).map((x) => x.n), [1]);
@@ -67,11 +84,30 @@ test('the nudge: nothing to name until the day, then the task; an undated task b
   assert.deepEqual(nudge.openParts('mara', two, NOW).map((x) => x.n), [2]);
 });
 
-test('the sweep itself uses its own clock', () => {
-  const p = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [T(['2026-12-04: it runs'])] }];
-  const card = { sessionName: 'mara', name: 'Mara', state: 'idle', stateConfidence: 'high', isNamedOurs: true, isAgentPane: true, target: 'mara:0.0' };
-  const go = (now) => { const sent = []; nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', {}]]), roster: [card], projects: p, book: new Map(), sent: [], now,
-    intervalMs: 900000, limit: { on: false }, deliver: (s, text) => { sent.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } }); return sent.length; };
-  assert.equal(go(at(2026, 12, 4)), 1, 'CONTROL: on the day it is nudged');
-  assert.equal(go(NOW), 0);
+const card = { sessionName: 'mara', name: 'Mara', state: 'idle', stateConfidence: 'high', isNamedOurs: true, isAgentPane: true, target: 'mara:0.0' };
+const pass = (now, book, tasksOf) => { const sent = []; nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card],
+  projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: tasksOf }], book, sent: [], now, intervalMs: 900000, limit: { on: false }, deliver: (s2, text) => { sent.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } }); return sent.length; };
+
+test('the sweep: not before the day, and once on it, though the stall it was nudged in never ended', () => {
+  const book = new Map();
+  const due = T(['2026-11-20: it runs', '2026-12-04: it runs']);       // the first check is due and not reported
+  assert.equal(pass(NOW, book, [due]), 1, 'CONTROL: nudged about the due check');
+  const reported = W('2026-12-04: it runs');
+  for (const d of [1, 2, 3]) assert.equal(pass(at(2026, 12, d, 12), book, [reported]), 0, 'Dec ' + d);
+  assert.equal(pass(at(2026, 12, 4, 9), book, [reported]), 1, 'the day came');
+  assert.equal(pass(at(2026, 12, 4, 10), book, [reported]), 0, 'once');
+});
+
+test('the one-nudge-per-stall rule is unchanged for everything else', () => {
+  const book = new Map(); const plain = { ...T(undefined), number: 2 };
+  assert.equal(pass(NOW, book, [plain]), 1);
+  assert.equal(pass(NOW + 3600000, book, []), 0, 'finished');
+  assert.equal(pass(NOW + 7200000, book, [plain]), 0, 'work again in the same stall');
+});
+
+test('the person\'s check-in does not list an agent that waits for a day', () => {
+  const p = [{ id: 'p', name: 'P', agents: ['mara'], tasks: [W('2026-12-04: it runs')] }];
+  const ask = [{ session: 'mara', from: 'idle', to: 'idle' }];
+  assert.deepEqual(nudge.realStalls(ask, p, NOW), []);
+  assert.equal(nudge.realStalls(ask, p, at(2026, 12, 4)).length, 1, 'CONTROL');
 });

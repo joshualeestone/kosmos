@@ -3,12 +3,13 @@
 **Done means:** the Prompter's nudge skips a task whose every open done-when check is dated in the future, and names it again
 when the earliest date arrives.
 
-**Decided**
-- A check is words, so its date is read only where they BEGIN with one that says "not before" (a bare YYYY-MM-DD, or on /
-  after / from / not before / check on ...). "by", "before", "until" are deadlines: work to do now. A date later in the words
-  is a mention. Unrecognised words are open work, as before.
-- A check reported met, or unmet with its part moved to another task, is not open. Reported unmet is work left.
-- The person's check-in (realStalls) uses the same list, so it does not call that agent stalled.
-- The Assigner still reads the task as the agent's (hasOpenWork unchanged): it is not handed other work in its place.
+**Decided** (after review 1, opus, 6 WARNINGs: checks say what finished means, not what work is left, so the skip is narrow)
+- At least one check reported met (or unmet with its part moved) since this agent was last given a part; every other one
+  waits; one reported unmet is work left, even a future one.
+- Every open part is this agent's; not a repeat (its due run is owed); its due date has not passed; the day is at most 90
+  days off, so a mistyped year cannot silence it for ever.
+- A waiting check begins with its day and a colon, or after / not before / check on ...; any deadline word makes it one.
+- The day it arrives the agent is nudged once again, though its stall never ended (the book marks that it waited).
+- The person's check-in uses the same list and clock. The Assigner is unchanged: not given other work in its place.
 **Hold-until:** a task on hold is already never nudged about.
 **Weakest premise:** that agents begin a dated check with its date. What would change it: a real check seen worded another way.

@@ -1,49 +1,72 @@
 'use strict';
 /**
- * kosmos#9513: a task whose every open done-when check cannot be looked at before a date that has not come.
+ * kosmos#9513: an agent's task on which nothing can be looked at before a day that has not come, so the Prompter has
+ * nothing to nudge it about: it reported the checks that were due, and the rest wait for their day.
  *
- * A check is words (tasks.doneWhen), so its date is read only when the words BEGIN with one that says "not before":
- *   2026-12-05: the export still runs          on 2026-12-05 the export runs
- *   after 2026-12-05 nobody has asked for it   from / not before / no earlier than / check on / recheck on 2026-12-05 ...
- * A deadline ("by 2026-12-05", "before", "until") is work to do NOW, and a date anywhere later in the words is only a
- * mention, so neither counts. Anything not recognised counts as open work, as before: a nudge too many, never one too few.
+ * A check is words (tasks.doneWhen), and says what finished means, not what work is left. So all of these must hold, and
+ * anything else counts as open work, as before (a nudge too many, never one too few):
+ *   - at least one check is reported met (or unmet with its part moved to another task), by a time after this agent was
+ *     last given a part of the task; every other one waits; one reported unmet is work left, whatever its date;
+ *   - a waiting check BEGINS with its day: "2026-12-05: the export still runs", "on 2026-12-05: ...", or "after" / "not
+ *     before" / "no earlier than" / "check on" / "check again on" / "recheck on" 2026-12-05 ...; a day with a time is not
+ *     read, and words of a deadline (by, before, until, sooner, latest, deadline) anywhere in it make it one;
+ *   - that day is at most MAX_AHEAD_DAYS away (a mistyped year must not silence a task for ever);
+ *   - every open part is this agent's; the task does not repeat (a due run is owed whatever its checks say); its due date,
+ *     if it has one, has not passed.
  */
 const { localStamp, dayPassed } = require('./localstamp');
 
-const NOT_BEFORE = /^(?:(on|after|from|not before|no earlier than|starting|check(?: again)? on|re-?check on)\s+)?(\d{4}-\d\d-\d\d)(?![\d-])/i;
+const MAX_AHEAD_DAYS = 90;
+const DAY = '(\\d{4}-\\d\\d-\\d\\d)';
+const COLON = new RegExp('^(?:on\\s+)?' + DAY + '\\s*(?::|$)', 'i');
+const WORDED = new RegExp('^(after|not before|no earlier than|check(?: again)? on|re-?check on)\\s+' + DAY + '(?![\\dT-])', 'i');
+const DEADLINE = /\b(?:by|before|until|till|sooner|earlier|latest|deadline|due)\b/i;
 
-/** The day (YYYY-MM-DD) a check says it waits for, with whether that day itself is too early; null when it says none. */
+/* The day a check waits for, with whether that day itself is too early; null when it says none. */
 function notBefore(words) {
-  const m = NOT_BEFORE.exec(String(words == null ? '' : words).trim());
-  if (!m) return null;
-  const d = new Date(m[2] + 'T12:00:00Z');
-  if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== m[2]) return null;   // 2026-02-30 is no day
-  return { day: m[2], after: /^after$/i.test(m[1] || '') };
+  const s = String(words == null ? '' : words).trim();
+  const colon = COLON.exec(s);
+  const worded = colon ? null : WORDED.exec(s);
+  if (!colon && !worded) return null;
+  const day = colon ? colon[1] : worded[2];
+  if (DEADLINE.test(s.slice((colon || worded)[0].length))) return null;
+  const d = new Date(day + 'T12:00:00Z');
+  if (!Number.isFinite(d.getTime()) || d.toISOString().slice(0, 10) !== day) return null;   // 2026-02-30 is no day
+  return { day, after: !!worded && /^after$/i.test(worded[1]) };
 }
 
-/** Is that day still to come on this computer's calendar? */
-function stillToCome(words, now = Date.now()) {
+/* Is that day still to come, on this computer's calendar, and near enough to wait for? */
+function stillToCome(words, now) {
   const at = notBefore(words);
-  if (!at) return false;
-  if (at.after) return !dayPassed(at.day, now);
   const today = localStamp(now);
-  return today !== null && at.day > today.slice(0, 10);
+  if (!at || today === null) return false;
+  const d = new Date(now);
+  const far = localStamp(new Date(d.getFullYear(), d.getMonth(), d.getDate() + MAX_AHEAD_DAYS, 12).getTime());
+  if (far === null || at.day > far.slice(0, 10)) return false;
+  return at.after ? !dayPassed(at.day, now) : at.day > today.slice(0, 10);
 }
 
-/** Every check is reported met (or its unmet part went to another task) or waits for a day to come, and at least one waits. */
-function waitsForADate(t, now = Date.now()) {
-  const checks = t && Array.isArray(t.doneWhen) ? t.doneWhen : [];
-  if (!checks.length) return false;
-  const results = require('./tasks').checkResultsOf(t) || [];
+/** Does `session` have nothing it can do on `t` before a day to come (the rules above)? */
+function waitsForADate(t, session, now = Date.now()) {
+  const tasks = require('./tasks');
+  const results = tasks.checkResultsOf(t);
+  if (!results || t.repeat || dayPassed(t.dueDate, now)) return false;
+  const open = tasks.partsOf(t).filter((x) => x && !x.closedAt);
+  if (!open.length || open.some((x) => x.who !== session)) return false;
+  const given = Math.max(...open.map((x) => Date.parse(x.movedAt || x.createdAt || t.createdAt || '') || 0));
   let waiting = 0;
-  for (let i = 0; i < checks.length; i += 1) {
+  let reported = 0;
+  for (let i = 0; i < results.length; i += 1) {
     const r = results[i];
-    if (r && (r.met === true || r.movedTo)) continue;
-    // A report of unmet is work left, whatever the words begin with, unless its day is still to come.
-    if (!stillToCome(checks[i], now)) return false;
+    if (r) {
+      if (r.met !== true && !r.movedTo) return false;
+      if (Date.parse(r.at || '') > given) reported += 1;
+      continue;
+    }
+    if (!stillToCome(t.doneWhen[i], now)) return false;
     waiting += 1;
   }
-  return waiting > 0;
+  return waiting > 0 && reported > 0;
 }
 
 module.exports = { waitsForADate };
