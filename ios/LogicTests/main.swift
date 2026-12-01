@@ -6910,5 +6910,32 @@ do {
         check(!words.contains("\u{2014}") && !words.contains("board") && !words.contains("Esc"), "plain words, no dash, no terminal: \(words)")
     }
 }
+// kosmos#9634: the blank chat's "Send what happened": the body, the route, and when the check mark may show.
+do {
+    section("kosmos#9634: Send what happened")
+    let report = "Kosmos iPhone chat diagnostic (kosmos#7420)\nwhat: no message on screen"
+    let body = Board.chatDiagBody(id: "a1b2c3d4-0000", report: report, rebuilt: true, uikit: true, app: "1.4 (79)", ios: "27.0", model: "iPhone17,1")
+    check(Set(body.keys) == ["id", "report", "rebuilt", "list", "app", "ios", "model"], "the body holds only the fields the board keeps (engine/chatdiags.js)")
+    check(body["list"] as? String == "uikit" && Board.chatDiagBody(id: "x", report: report, rebuilt: false, uikit: false, app: "1", ios: "1", model: "m")["list"] as? String == "lazy",
+          "which list drew the chat is sent (Angel, m8168)")
+    check(body["report"] as? String == report, "the report goes out exactly as the chat built it")
+    let req = Board.chatDiagRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: body)
+    check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/chat-diag", "POST /api/phone/chat-diag")
+    let sent = (req?.httpBody).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    check(sent?["id"] as? String == "a1b2c3d4-0000" && sent?["rebuilt"] as? Bool == true, "the body is sent as JSON")
+    // The check mark: only on the computer's answer that it kept it.
+    let ok = Data(#"{"ok":true}"#.utf8)
+    check(Board.chatDiagResult(status: 200, data: ok) == .sent, "200 with ok true: sent")
+    check(Board.chatDiagResult(status: nil, data: nil) == .failed, "no answer (the phone could not reach its computer): not sent")
+    check(Board.chatDiagResult(status: 404, data: Data("{}".utf8)) == .failed, "an older board without the route: not sent")
+    check(Board.chatDiagResult(status: 400, data: Data(#"{"error":"report is too long"}"#.utf8)) == .failed, "a refusal: not sent")
+    check(Board.chatDiagResult(status: 500, data: Data(#"{"error":"we could not keep that report"}"#.utf8)) == .failed, "the board could not keep it: not sent")
+    check(Board.chatDiagResult(status: 200, data: Data("{}".utf8)) == .failed && Board.chatDiagResult(status: 200, data: Data(#"{"ok":false}"#.utf8)) == .failed,
+          "a 200 that does not say ok: not sent")
+    check(Board.chatDiagResult(status: 200, data: Data("not json".utf8)) == .failed && Board.chatDiagResult(status: 200, data: nil) == .failed, "an unreadable 200: not sent")
+    for w in [Board.chatDiagSendWord, Board.chatDiagSendingWord, Board.chatDiagSentWord, Board.chatDiagFailedWord, Board.chatDiagShareWord] {
+        check(!w.contains("\u{2014}"), "no em dash: \(w)")
+    }
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
