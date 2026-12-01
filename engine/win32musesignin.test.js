@@ -29,7 +29,10 @@ const NODE_OPTIONS_WAS = process.env.NODE_OPTIONS;
 test.after(() => {
   signin.resetForTests(); gate.resetForTests();
   if (NODE_OPTIONS_WAS === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = NODE_OPTIONS_WAS;
-  fs.rmSync(SANDBOX, { recursive: true, force: true });
+  /* On Windows a login child ended through taskkill (asynchronous) can still hold its folder for a moment: EPERM, measured
+     on windows-latest (run 46763178785). Node's own retries wait that out; a child still there after them is a leak and
+     stays red. */
+  fs.rmSync(SANDBOX, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
 });
 
 /* Muse switched on (the enabled seam: Windows has no switch of its own until kosmos#5953 slice 5), the fake as muse,
