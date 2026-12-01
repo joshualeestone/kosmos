@@ -174,11 +174,12 @@ jobs:
     # card); 120, up from 60 (2026-10-08), because a page diff touching widely shared functions
     # (openDetail, showTab, PJ_CURRENT) selected 146 checks and #5634's run was cut at 60:27 with 185
     # passed and 0 failed. A cut-off run gives the PR no verdict, so the selected checks never report.
-    # The worst case is every check selected, which is the nightly full step: 84 to 94 min (10-03 to 10-08).
+    # The worst case is every check selected, which is the whole page layer: the nightly full step took 84 to 94 min
+    # (10-03 to 10-08) and over 120 by 10-16 (browser-checks-full.yml, #6312), so no limit here covers it.
     # 150, up from 120 (2026-12-01): #9548 changes web/index.html and the agent-card fixture most page checks load,
     # so it selected 338 checks (366 with the allowlist). Run 46581951378 was cut at 120:22 with 330 started,
-    # 15,299 PASS and 0 FAIL, at about 21 s a check, so the 36 left needed about 13 minutes more. A selection near
-    # the whole layer can still pass 150: the nightly full step (browser-checks-full.yml) has its own, longer limit.
+    # about 15,300 PASS and 0 FAIL, at about 21 s a check, so the 36 left needed about 13 minutes more. A selection
+    # near the whole layer can still run past 150; the nightly full step (browser-checks-full.yml) runs all of it.
     timeout-minutes: 150
     steps:
       # #4119: full history, so the selection step below can diff the PR against its merge
