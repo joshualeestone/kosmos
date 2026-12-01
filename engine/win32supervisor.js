@@ -420,7 +420,8 @@ const TELLS_PER_MESSAGE = 2;
 function headerOf(text) {
   const m = HEADER_RE.exec(String(text || ''));
   if (!m) return null;
-  return m[0].length > HEADER_MAX ? m[0].slice(0, HEADER_MAX - 2) + '..]' : m[0];
+  /* Review 4 N2: a long header keeps its start (who, which message) and its end (how to answer), cut in the middle. */
+  return m[0].length > HEADER_MAX ? m[0].slice(0, 150) + ' .. ' + m[0].slice(m[0].length - (HEADER_MAX - 154)) : m[0];
 }
 
 /* kosmos#9649 half 1: the line a new session gets when the process before it ended with messages it had taken in and
@@ -434,12 +435,15 @@ function lostLine(lost, heads, n) {
   const what = n === 1 ? '1 message' : n + ' messages';
   /* A second tell (review 2): the session that just ended was told and may not have read it, so the words describe the
      messages, not that session's end. */
+  /* Review 4 N1: a message that died inside its own turn may have been answered before the crash, so the words say it
+     may not have run to the end, and ask the agent to check, never that nothing answered it. N3: "Kosmos here:", as
+     every other line Kosmos writes into an agent opens. */
   const head = lost.retell
-    ? 'Kosmos: your last session ended before it ran ' + what + ' an earlier session of yours took in, and Kosmos started you again.'
+    ? 'Kosmos here: your last session ended before it ran ' + what + ' an earlier session of yours took in, and Kosmos started you again.'
     : lost.lost
-      ? 'Kosmos: your last session ended right after ' + what + ' reached it, before running ' + them + ', and Kosmos started you again.'
-      : 'Kosmos: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
-  const lines = [head + ' ' + (n === 1 ? 'It is' : 'They are') + ' not in this conversation, so nothing has answered ' + them + ':'];
+      ? 'Kosmos here: your last session ended right after ' + what + ' reached it, before it finished with ' + them + ', and Kosmos started you again.'
+      : 'Kosmos here: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
+  const lines = [head + ' ' + (n === 1 ? 'It may not have been' : 'They may not have been') + ' answered. If you already answered one, leave it:'];
   for (const h of heads) lines.push('- ' + h.head + ' (reached you ' + h.atIso + ')');
   const unnamed = n - heads.length;
   if (unnamed > 0) lines.push('- ' + (heads.length ? unnamed + ' more' : n === 1 ? 'one' : 'all ' + n) + ' with no header Kosmos can name');

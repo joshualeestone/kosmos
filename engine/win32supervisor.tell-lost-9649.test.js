@@ -56,7 +56,7 @@ function rig() {
   const turn = () => { stream.event({ type: 'system', subtype: 'init' }); stream.event({ type: 'assistant', message: { content: [] } }); stream.event({ type: 'result', is_error: false }); };
   return { h, kids, events, told, clock, stream, turn, records, fireDeadline: () => { for (const f of deadlines.splice(0)) f(); } };
 }
-const toldLines = (r) => r.kids.map((k) => k.written.map(textOf).filter((t) => t.startsWith('Kosmos: your last session'))).flat();
+const toldLines = (r) => r.kids.map((k) => k.written.map(textOf).filter((t) => t.startsWith('Kosmos here: your last session'))).flat();
 
 test('#9649: a crash one second after a message was placed tells the resumed session, by header, never the words', () => {
   const r = rig();
@@ -67,7 +67,9 @@ test('#9649: a crash one second after a message was placed tells the resumed ses
   assert.deepEqual(r.told, [{ since: new Date(T0).toISOString(), count: 1, lost: true }], 'premise: the stream reports it lost');
   assert.equal(r.kids[1].written.length, 1, 'the resumed session is told once, as its first message');
   const line = textOf(r.kids[1].written[0]);
-  assert.match(line, /ended right after 1 message reached it, before running it/);
+  assert.match(line, /ended right after 1 message reached it, before it finished with it/);
+  assert.ok(line.startsWith('Kosmos here: '), 'opens as every Kosmos line into an agent does');
+  assert.ok(line.includes('(reached you ' + new Date(T0).toISOString() + ')'), 'with the time it reached the agent');
   assert.ok(line.includes('[message from your operator \u00b7 to answer, run: kosmos reply]'), 'the header names who sent it and how to answer');
   assert.ok(line.includes('kosmos inbox --since ' + new Date(T0).toISOString()), 'and how to read it');
   assert.ok(line.includes('also in your unanswered count'), "the person's message gets the clause about #9602's count");
@@ -88,7 +90,7 @@ test('#9649: lost messages of two kinds, and one with no header, are each accoun
   r.clock.t += 500;
   r.kids[0].die(3);
   const line = textOf(r.kids[1].written[0]);
-  assert.match(line, /after 3 messages reached it, before running them/);
+  assert.match(line, /after 3 messages reached it, before it finished with them/);
   assert.ok(line.includes('[message from your colleague leo \u00b7 m2'), "the colleague's header");
   assert.ok(line.includes('[message from your operator'), "the person's header");
   assert.ok(line.includes('1 more with no header Kosmos can name'), 'the bare line is counted, not dropped');
@@ -131,6 +133,7 @@ test('#9649 review 1 S1: a message the deadline reported before the process died
   const lines = toldLines(r);
   assert.equal(lines.length, 1);
   assert.ok(lines[0].includes('[message from your operator'));
+  assert.match(lines[0], /ended with 1 message it had taken in and never started on/, 'a deadline-reported message, not lost in a crash, is worded so');
   r.h.stop();
 });
 
@@ -150,9 +153,9 @@ test('#9649 review 1 B2: a told session that dies in its turn on the told line l
   r.h.send(PERSON);
   r.clock.t += 1000;
   r.kids[0].die(3);
-  r.turn();   // the resumed session opens a turn on the told line
+  r.stream.event({ type: 'system', subtype: 'init' });   // the resumed session opens a turn on the told line ...
   r.clock.t += 500;
-  r.kids[1].die(3);
+  r.kids[1].die(3);                                       // ... and dies in it, before it ends
   const lines = toldLines(r);
   assert.equal(lines.length, 2, 'told again in the next session');
   assert.ok(lines[1].includes('[message from your operator'));
@@ -335,5 +338,71 @@ test('#9649 review 3 N3: a whole-room post and a background post are named; a ro
   assert.ok(line.includes('[background from your colleague gus'), 'the background header');
   assert.ok(!line.includes('no header'), 'all three named');
   assert.ok(!line.includes('also in your unanswered count'), "a room post is not the person's direct message");
+  r.h.stop();
+});
+
+test('#9649 review 4 S1: a told session that read the line and finished its turn is not told again when it later dies', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  r.turn();                               // the told turn reaches the model and ends well
+  r.clock.t += 60 * 60 * 1000;
+  r.kids[1].die(3);                       // an hour later the idle process crashes
+  assert.equal(toldLines(r).length, 1, 'told once: the session read it');
+  assert.ok(r.records[r.records.length - 1].unstarted, 'the card keeps its report until a real later message, as decided');
+  r.h.stop();
+});
+
+test('#9649 review 4 S2: a message whose turn is still open past the lost window is not named', () => {
+  const r = rig();
+  const RUNNING = '[message from your colleague hal \u00b7 m11 \u00b7 to answer] long job';
+  const BEHIND = '[message from your colleague ivy \u00b7 m12 \u00b7 to answer] next';
+  r.h.send(RUNNING);
+  r.stream.event({ type: 'system', subtype: 'init' });   // its turn opens and runs on
+  r.clock.t += 5 * 60 * 1000;
+  r.h.send(BEHIND);                                       // written behind the open turn
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('ivy \u00b7 m12'), 'the one never taken is told');
+  assert.ok(!line.includes('hal \u00b7 m11'), 'the one that ran for five minutes is not');
+  assert.match(line, /1 message/);
+  r.h.stop();
+});
+
+test('#9649 review 4 S2: a bracket in the words never carries them into the told line', () => {
+  const r = rig();
+  r.h.send(PERSON + ' see [the doc] now');
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('[message from your operator'));
+  assert.ok(!line.includes('the doc') && !line.includes('secret plan words'), 'never the words');
+  r.h.stop();
+});
+
+test('#9649 review 4 S2: over the 50-message cap the newest lost messages are the ones told', () => {
+  const r = rig();
+  for (let i = 0; i < 60; i += 1) { r.h.send('[message from your colleague bulk \u00b7 m' + i + ' \u00b7 to answer] x'); r.clock.t += 10; }
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('\u00b7 m59 \u00b7'), 'the newest is told');
+  assert.ok(!line.includes('\u00b7 m0 \u00b7'), 'the oldest, over the cap, is not');
+  assert.match(line, /50 messages/);
+  r.h.stop();
+});
+
+test('#9649 review 4 N2: a long header is cut in the middle and keeps how to answer', () => {
+  const r = rig();
+  const long = '[message from your colleague kim \u00b7 m13 \u00b7 project ' + 'P'.repeat(200) + ' \u00b7 to answer, run: kosmos post --in-reply-to m13 proj] hi';
+  r.h.send(long);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('[message from your colleague kim \u00b7 m13'), 'who and which message');
+  assert.ok(line.includes('kosmos post --in-reply-to m13 proj]'), 'and how to answer');
+  assert.ok(!line.includes('P'.repeat(200)), 'cut in the middle');
   r.h.stop();
 });

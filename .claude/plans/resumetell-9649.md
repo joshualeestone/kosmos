@@ -68,3 +68,16 @@ Half 2 (the false page) is April's branch unstartedreply-9649; this branch is of
 - N5: the What section above is corrected.
 Mutants, each red: no endReport clear, no key cap, no result clear, retell on some, no retell branch, the log counting the
 unfiltered keys, the old header pattern, the clause for any operator header.
+
+## Review 4 (opus, whole branch): no blocker, 2 should-fix, 6 nits.
+- S1 (a message told again after the told session read it and finished, on any later death before a real message): when
+  the told turn ends well (the restart mark's own rule: reached the model, no error), the carried keys are cleared. The
+  card's report stays (review 2 S3). A told turn that dies before ending is still retold (the second try).
+- S2: tests pin that a message whose turn ran past the lost window is not named, that a `]` in the words never carries
+  them, and that over the cap the newest are told.
+- N1: the words no longer say nothing answered it ("before it finished with it ... may not have been answered. If you
+  already answered one, leave it"). N2: a long header is cut in the middle and keeps how to answer. N3: "Kosmos here:".
+  N4: the "never started on" wording and the time are tested. Accepted: the eviction bounds (reasoned by the reviewer: a
+  carried key is never evicted), and N5's two harmless survivors.
+Mutants, each red: no told-turn clear, the died window always true, the header pattern without `]` excluded, oldest kept,
+a head-only cut, the crash wording forced.
