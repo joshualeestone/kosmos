@@ -31057,6 +31057,7 @@ function museCreateAsk() {
       if (!b || typeof b !== 'object') return;
       const on = b.enabled === true;
       MUSE_CREATE = { on, installed: on && b.installed === true, ready: on && b.installed === true && b.signedIn === true, at: Date.now() };
+      museInstallHintFrom(b);   // kosmos#5953: the first-run Meta step says the size, or "being installed", too
     })
     .catch(() => { /* kept as it was: never a confident answer from a failed read */ })
     .finally(() => {
@@ -38098,6 +38099,18 @@ document.getElementById('acct-grok-sub-cancel').addEventListener('click', () => 
 const MUSE_NOT_HERE = 'Meta Muse is not available on this computer just now.';
 /* #6004: what the Muse step says before its Install press (the press is the confirm, as Antigravity's is). */
 const MUSE_INSTALL_INTRO = 'Meta Muse runs on Meta\'s Muse Code, which is not on this computer yet. Kosmos can install it for you: it is a download from Meta.';
+/* kosmos#5953 slice 4: what the board last said about an install (/api/muse): its size, said before the press (Windows
+   only), and whether one is under way now, which is not the same as "not on this computer". */
+let MUSE_INSTALL_HINT = { about: '', installing: false };
+function museInstallHintFrom(out) {
+  if (!out || out.enabled !== true || out.installed === true) { MUSE_INSTALL_HINT = { about: '', installing: false }; return; }
+  const about = typeof out.downloadAbout === 'string' && /^about \d+ [MG]B$/.test(out.downloadAbout) ? out.downloadAbout : '';
+  MUSE_INSTALL_HINT = { about, installing: out.installing === true };
+}
+function museInstallIntro() {
+  if (MUSE_INSTALL_HINT.installing) return 'Kosmos is installing Meta\'s Muse Code on this computer now. Press Install Muse Code to follow it here.';
+  return MUSE_INSTALL_HINT.about ? MUSE_INSTALL_INTRO.replace(/\.$/, ', ' + MUSE_INSTALL_HINT.about + '.') : MUSE_INSTALL_INTRO;
+}
 // #6004: whether Muse Code is on this computer, from Add a provider's last read (null: not read yet).
 let MUSE_CODE_HERE = null;
 const MUSE_BUSY = 'Finish or stop the Claude sign-in first, then sign in to Meta again.';   // round 9: say which
@@ -38120,6 +38133,7 @@ async function museAsk() {
     if (mine === MUSE_ASK_GEN) {
       const was = MUSE_CODE_HERE;
       MUSE_CODE_HERE = out && out.enabled === true ? out.installed === true : null;   // the latest read wins
+      museInstallHintFrom(out);
       // #6004: the step may have been painted from the previous visit's answer; repaint it while nothing is running.
       const flow = document.getElementById('acct-muse-flow');
       if (was !== MUSE_CODE_HERE && flow && !flow.hidden && typeof ACCT_MUSE !== 'undefined' && !ACCT_MUSE.busy) ACCT_MUSE.reset();
@@ -38192,7 +38206,7 @@ function museSigninFlow(prefix, opts) {
     // A reopened step starts fresh (review round 1); a failure relabels after. #6004: no Muse Code here, install first.
     if (g) { g.textContent = needsInstall() ? 'Install Muse Code' : 'Sign in with Meta'; g.removeAttribute('aria-disabled'); }   // #6004: no busy mark left by an install the panel was closed on
     { const sp0 = el('spin'); if (sp0 && sp0.dataset.was) { sp0.lastChild.textContent = sp0.dataset.was; delete sp0.dataset.was; } }
-    if (needsInstall()) say(MUSE_INSTALL_INTRO);
+    if (needsInstall()) say(museInstallIntro());
     if (opts && opts.onReset) opts.onReset();
   }
   /* #4569: a sign-in that failed or ended offers Try again on the same button. */
@@ -38271,7 +38285,7 @@ function museSigninFlow(prefix, opts) {
       if (/not on this computer/.test((out && (out.error || out.because)) || '') && opts && opts.onMissing) {
         try { opts.onMissing(); } catch { /* the next read decides */ }
         if (go) go.textContent = 'Install Muse Code';
-        say(MUSE_INSTALL_INTRO);   // the press installs here; never "go to Settings" from the screen that installs
+        say(museInstallIntro());   // the press installs here; never "go to Settings" from the screen that installs
       }
       return;
     }
@@ -38315,6 +38329,7 @@ function museSigninFlow(prefix, opts) {
     catch { out = null; }
     if (mine !== gen) return;
     installing = false;
+    if (out) MUSE_INSTALL_HINT.installing = false;   // kosmos#5953: this press saw the board's run end, either way
     if (spin) { spin.hidden = true; if (spin.dataset.was) spin.lastChild.textContent = spin.dataset.was; }
     if (go) go.removeAttribute('aria-disabled');
     if (!out) {
@@ -38326,7 +38341,8 @@ function museSigninFlow(prefix, opts) {
     }
     if (!out.ok) {
       // A refusal a retry cannot change offers nothing to press (as Antigravity's goes to Check again, not Try again).
-      const stuck = /different home|switched off|not available/.test(out.error || out.because || '');
+      // kosmos#5953: Windows's own (a pinned AGENT_WORKFORCE_MUSE_BIN: "another Muse Code") cannot change on a retry either.
+      const stuck = /different home|switched off|not available|another Muse Code/.test(out.error || out.because || '');
       say(pjSentence(out.error || out.because) || 'We could not install Muse Code just now.');
       if (go) {
         if (stuck) { const m = el('say'); if (m) { m.tabIndex = -1; m.focus(); } go.hidden = true; }   // focus to the reason first, never stranded
@@ -38343,7 +38359,7 @@ function museSigninFlow(prefix, opts) {
   function leave() {
     const was = id;
     finish(null); say('');
-    if (needsInstall()) say(MUSE_INSTALL_INTRO);
+    if (needsInstall()) say(museInstallIntro());
     if (was) post('stop', { id: was }).catch(() => { /* the engine's own limit ends it regardless */ });
   }
   return { start, retry, leave, reset, install, press, get active() { return !!id; }, get busy() { return installing || !!id; } };
