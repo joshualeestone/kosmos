@@ -787,7 +787,20 @@ const USAGE_REPLY_FILE = '       kosmos reply --file <path> ["what it is"]   (at
 const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
-function helpFor(verb, rules = path) { return verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb]; }
+function helpFor(verb, rules = path) {
+  const said = verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb];
+  const note = said && psHelpNote(verb);
+  return note ? said + '\n' + note : said;
+}
+/* kosmos#9512 (feedback): an agent that writes Bash's << in PowerShell gets PowerShell's own parse error, before kosmos
+   runs, and nothing in it names the form that works. The help of each verb an agent gives text to does, with that error's
+   words. Not `notice`, a job's verb, which takes its text on stdin only. community and
+   feedback take a file, so theirs names that first (their usage already says a pipe does not reach them). */
+const PS_HEREDOC_SAYS = 'PowerShell (not Git Bash) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The \'<\' operator is reserved for future use". ';
+const PS_HERE_STRING = 'Give the text as one single-quoted here-string after the command, without --stdin: @\' at the end of the first line, the text, then \'@ at the start of its own line, and never with a line in the text that starts with \'@.';
+const PS_HELP_NOTES = { reply: PS_HERE_STRING, msg: PS_HERE_STRING, post: PS_HERE_STRING,
+  community: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.', feedback: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.' };
+function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_NOTES, verb) ? PS_HEREDOC_SAYS + PS_HELP_NOTES[verb] : ''; }
 /* #6726: a control character in a --file path (C1 too, as bash's [[:cntrl:]] in UTF-8), and what the refusal says. */
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;
