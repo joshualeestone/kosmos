@@ -25,6 +25,12 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
    `TBH_CREDENTIAL_BACKEND=file`), the LocalLow sweep, `installable`; `/api/muse` reports it.
 4. **Sign-in**: `engine/win32musesignin.js` (start, status, retry, stop; install on the person's press, size first),
    the server routes, the web UI.
+4b. **The answer reaches the DM** (added 12-01 after slice 2's review 1): on a Mac, musefront carries a Muse agent's
+   plain-text answer to a DM on its idle report (#4612, cut with a marker at 4000 characters, #6319), so an agent that
+   never ran `kosmos reply` still answers; and a failed turn's words (quota, not signed in, busy) reach the pane. The
+   Windows per-turn supervisor carries neither (win32codexsup never reads `response`). Required before the switch, since
+   the card's done line is "replies in Kosmos". Whether Codex, Gemini, Grok and Antigravity on Windows lose plain-text
+   answers the same way is not measured here; if they do, that is a card of its own.
 5. **The switch**: `musestatus.enabled('win32')` needs the Windows switch and the preview switch; default OFF; the tests
    that pin Mac-only keep pinning it by default. On only after Homer's live run on a served build (the card's done line).
 
@@ -139,3 +145,15 @@ From Homer's 10-12 build, on main's current files:
   Added: a muserun arm running a real Windows-shaped turn on any computer through the platform seam (the env the
   supervisor gave it reaches the turn; a stop goes through the tree kill; a Mac control never calls it), and source
   pins for the supervisor's real start (it cannot run in a test process). All six now red.
+
+### Slice 2, review 1 (sonnet): 2 WARNING, 4 NIT
+- WARNING, made slice 4b (above): a Windows Muse agent's plain-text DM answer, and a failed turn's words, never reach
+  the board; the Mac front carries both. Not fixed in slice 2: it needs the supervisor to know which messages are DMs
+  and to send the answer as the Mac reporter does, a design of its own. Required before the switch.
+- WARNING, fixed: `windowsHide` and "never detached" could not fail any test. Pinned in the source (the two arms of one
+  spawn choice; the Mac arm keeps `detached: true` as the control). Two mutants (drop windowsHide; add detached), red.
+- NIT, fixed: stale comments (muserun's "POSIX; runTurn refuses anything but a Mac", win32launch's PowerShell runner list).
+- NIT recorded, not fixed: no per-turn stop on Windows, so a stop-then-message can meet BUSY with no retry (the siblings
+  are the same, and nothing can stop only the turn there today).
+- NIT recorded for 4b: the #5636 turn log, forgetModel at start, the operator-first ordering and loadSession's note are
+  Mac-front behaviours the Windows path lacks; nothing is lost (a backlog arrives as one turn), but slice 4b reads them.

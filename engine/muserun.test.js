@@ -726,3 +726,16 @@ test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supe
     assert.equal(killed.length, 0);
   } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); run.resetForTests(); }
 });
+
+/* kosmos#5953 slice 2 review 1: the Windows spawn's options cannot be seen from a Mac run (spawn is the module's own), so
+   the Windows branch is pinned in the source: a hidden window, the supervisor's env, and never detached (a detached
+   child on Windows gets its own console, which would flash on the person's desktop every turn). */
+test('kosmos#5953: the Windows turn is spawned hidden, in the supervisor\'s env, and never detached', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'muserun.js'), 'utf8');
+  const m = /child = windows\s*\?\s*spawn\(bin, args, \{([^}]*)\}\)\s*:\s*spawn\(bin, args, \{([^}]*)\}\);/.exec(src);
+  assert.ok(m, 'the Windows and Mac spawns are no longer the two arms of one choice');
+  assert.match(m[1], /windowsHide: true/);
+  assert.match(m[1], /env: opts\.env \|\| process\.env/);
+  assert.doesNotMatch(m[1], /detached/, 'the Windows turn is detached');
+  assert.match(m[2], /detached: true/, 'CONTROL: the Mac turn keeps its own group');
+});

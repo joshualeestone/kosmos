@@ -181,7 +181,7 @@ function childEnv(baseEnv, token, configDir, cliDir, runner, opts) {
   if (['claude', 'codex', 'gemini', 'grok', 'antigravity', 'muse'].includes(policyRunner)) {
     envSet(env, 'PSExecutionPolicyPreference', 'Bypass');   // one key, whatever case it arrived in (#5358)
   }
-  /* #5385: the PowerShell runners (codex, gemini, grok, antigravity) run Windows PowerShell 5.1 (powershell.exe). Claude
+  /* #5385: the PowerShell runners (codex, gemini, grok, antigravity, and muse since kosmos#5953) run Windows PowerShell 5.1 (powershell.exe). Claude
      Code's PowerShell tool being 5.1 too is a premise from #570, not measured here; the delete is harmless either way,
      since pwsh 7 also rebuilds its own path when the variable is unset. A board started from a PowerShell 7 terminal inherits pwsh 7's
      PSModulePath, and a 5.1 shell given it cannot load Microsoft.PowerShell.Security (execution policy, Get-Acl, the
