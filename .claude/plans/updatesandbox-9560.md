@@ -44,3 +44,9 @@ The same as #9559's: every way a person's installed board is started writes its 
 - Rounds 1, 2 and 5 found each of the two simple shapes false: no offer reads "Up to date" with a newer build out; the [Update] offer opens a confirm saying Kosmos closes while it updates, then refuses. So the case is a third shape, a manual offer with no action: { version, held: <selfInstallRefusal's sentence> }. The card says "Version X is out." plus the sentence, the button stands down; the toast shows the existing no-action chip. Rejected: changing the confirm's body for this case (the toast would still say "An update is available [Update]").
 - The no-board.pid sentence now says "Starting Kosmos from this install records that, and that board can then update it", which holds from the person's own board and from a sandbox board alike.
 - Weakest premise: a person's own board that lost its board.pid also loses the Linux command line (it gets the held line instead). Rare (both start paths write board.pid), and the sentence names the way back.
+
+## Review round 6
+- The held card arm keeps the Check for Update button (act check), so keyboard focus is not dropped to the page; it installs nothing.
+- The held toast chip has its own words, local and remote: "A newer version is out, see Settings, Updates" (no "Install"). Its key names held, so the chip repaints when the same version stops being held.
+- iOS: UpdatesLogic.swift does not read the held shape and can fall to "Up to date". Filed as #9577 (claimed by me), kept out of this PR: a phone viewing a sandbox board or a pid-less board is rare, and the Swift side needs its own LogicTests runners.
+- Deferred: the sentence's "from here" read over Kosmos+. "This board" still names the board the phone is viewing, so it stays true remotely.

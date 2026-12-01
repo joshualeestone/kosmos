@@ -26727,12 +26727,13 @@ function renderUpdateToast(u, manual) {
     /* Over Kosmos+ the person is on another device, so it names the computer that installs (review 1: kplusRemote, not
        offlineRemoteView, which is false on Windows, the platform a manual offer comes from). */
     const remote = typeof kplusRemote === 'function' && kplusRemote();
-    const key = 'manual:' + m.version + (remote ? ':remote' : '');
+    const key = 'manual:' + m.version + (remote ? ':remote' : '') + (m.held ? ':held' : '');
     if (slot.dataset.v === key) return;
     slot.dataset.v = key;
     slot.innerHTML = '<div class="uchip noact" role="status">'
       + '<span class="udot" aria-hidden="true"></span>'
-      + '<span class="uchip-t">' + (remote ? 'Install the update on your Kosmos computer' : 'An update is available in Settings, Updates') + '</span>'
+      + '<span class="uchip-t">' + (m.held ? 'A newer version is out, see Settings, Updates'   // kosmos#9560: nothing installs from here
+        : remote ? 'Install the update on your Kosmos computer' : 'An update is available in Settings, Updates') + '</span>'
       + '</div>';
     return;
   }
@@ -26857,9 +26858,10 @@ function paintUpdateCard(running, offer, look, manual, channel, rollback = null)
     if (checkHadFocus && !remote && cmd && typeof cmd.focus === 'function') cmd.focus();   // a hidden field cannot take it
   } else if (manual && manual.version && manual.held) {
     /* kosmos#9560: a newer version is out, and this board does not update the install it runs from (another board runs
-       it, or none is recorded). The sentence says why and where; nothing here installs, so the button stands down. */
+       it, or none is recorded). The sentence says why and where. Nothing here installs, so the button stays Check for
+       Update, which also keeps keyboard focus where it was. */
     put(v + 'Version ' + manual.version + ' is out. ' + manual.held);
-    btn.hidden = true;
+    putBtn('Check for Update');
     btn.dataset.act = 'check';
   } else if (manual && manual.version && manual.download) {   // kosmos#7938: renderUpdateToast follows this arm and the command arm above
     /* 🛑 WINDOWS, BEFORE THE IN-APP UPDATER IS ARMED (win32-update-check). A Windows bundle
