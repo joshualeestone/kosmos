@@ -78,4 +78,4 @@ render-stepuphere-8728 passed. Two failed, neither among the 48 the surface gate
   showed a real edge: the fit test assumed 16px below the nav where the page leaves 64px, so at the page's end the first
   pill was pushed under the header (15px at 900x600; a click still reached it). The fit test counts that space now, so in such a window
   the nav scrolls with the page. The check reads the height it needs off the page and looks at the end too.
-Cost: between 573px and 605px tall at 1200 wide the nav scrolls where it used to stick.
+Cost: between 557px and 605px tall at 1200 wide the nav scrolls where it used to stick.
