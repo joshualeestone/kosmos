@@ -74,3 +74,11 @@ set to 0 (a re-read from the start; clearing `offsets` instead is NOT a re-read,
 
 So the fix restores main's two-rule hold. The weakest premise above ("ticks after the turn-on do not compare against
 the backdated turn-on") is false for any test with a second transition; this was the only converted test with one.
+
+## Review 2 (blind, different model)
+- The `backMs` helpers now assert, through `oe.readEnrollment`, that the moved `enrolledAt` is what the product reads,
+  and name the file by `oe.ENROLLMENT_FILE`.
+- Kept on real time, deliberately (so nobody reads them as missed conversions): manipcheck "an agent whose guard is
+  not in force sends no refusal" (its second turn-on; see review 1), plus those named earlier in this plan.
+- Not taken: one shared helper for the two `enrolled()` functions (their signatures differ, and each file is
+  self-contained by convention), and one comment in place of the per-line ones (each line says what it replaced).

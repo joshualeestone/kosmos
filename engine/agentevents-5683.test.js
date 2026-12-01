@@ -256,10 +256,13 @@ async function enrolled(t, opts) {
      back too (enroll stamps it with the real clock), so no event is left out for being before the enrollment instead of
      by the rule under test. As in manipcheck-5683.test.js. */
   if (opts && Number.isFinite(opts.backMs)) {
-    const file = path.join(s.root, 'org-enrollment.json');
+    const file = path.join(s.root, oe.ENROLLMENT_FILE);
     const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
     rec.enrolledAt = new Date(Date.now() - opts.backMs).toISOString();
     fs.writeFileSync(file, JSON.stringify(rec));
+    /* The product's own reader sees the moved time, so the helper did move it (review 2): a record it refused, or a
+       field it does not read, would leave every test here measuring the real enrollment. */
+    assert.equal((oe.readEnrollment({ root: s.root }) || {}).enrolledAt, rec.enrolledAt, 'the enrollment was not moved back');
   }
   accept(s.root);
   return { s, c };
