@@ -1185,20 +1185,25 @@ function installMuseWin32(opts) {
       let oldMarker = null;
       try { oldMarker = fs.readFileSync(museWin32Marker(), 'utf8'); } catch { oldMarker = null; }
       let there = false;
-      try { fs.lstatSync(bin); there = true; } catch { there = false; }
-      /* Review 2: true only when the old copy and its marker are back. A rename replaces what is at `bin` (MoveFileEx with
-         replace on Windows), so the new copy is not deleted first: a failed move back then leaves both where they were.
-         With no old copy, the unproven new one is removed, so nothing that never started is left at `bin`. */
+      // Review 3: only "no such file" means nothing is there; any other lstat failure is taken as a copy that may be.
+      try { fs.lstatSync(bin); there = true; } catch (e) { there = !(e && e.code === 'ENOENT'); }
+      /* Reviews 2 and 3: says exactly where the old copy is: 'back' (copy and marker), 'unmarked' (the copy is back at
+         muse.exe but its marker could not be written, so it is not counted until a reinstall), or 'aside' (it is still at
+         .old-<pid>). A rename replaces what is at `bin` (MoveFileEx with replace on Windows), so the new copy is not
+         deleted first. With no old copy, the unproven new one is removed, so nothing that never started is left at `bin`. */
       let asideDone = false;
       const putBack = async () => {
-        if (!there) { try { fs.rmSync(bin, { force: true }); } catch { /* held: no marker names it, so it is not counted */ } return true; }
-        if (!asideDone) return true;
-        try { await rename(old, bin, 'win32'); } catch { return false; }
+        if (!there) { try { fs.rmSync(bin, { force: true }); } catch { /* held: no marker names it, so it is not counted */ } return 'back'; }
+        if (!asideDone) return 'back';   // never moved: the copy and its marker are where they were
+        try { await rename(old, bin, 'win32'); } catch { return 'aside'; }
         asideDone = false;
-        try { if (oldMarker !== null) fs.writeFileSync(museWin32Marker(), oldMarker); } catch { return false; }
-        return true;
+        try { if (oldMarker !== null) fs.writeFileSync(museWin32Marker(), oldMarker); } catch { return 'unmarked'; }
+        return 'back';
       };
-      museSwap = putBack;
+      const backWords = (back) => back === 'aside' ? `the copy that was there could not be put back (it is at ${old})`
+        : back === 'unmarked' ? 'the copy that was there is back, but Kosmos could not mark it as checked, so install Muse Code again to use it'
+          : 'the copy that was there is kept';
+      museSwap = async () => { const b = await putBack(); return [b, backWords(b)]; };
       if (there) {
         await rename(bin, old, 'win32');
         asideDone = true;
@@ -1214,8 +1219,7 @@ function installMuseWin32(opts) {
       if (!proved || !MUSE_VERSION_LINE.test(proved)) {
         museSwap = null;
         const back = await putBack();
-        return { ok: false, because: 'Muse Code was downloaded but did not start on this computer'
-          + (!there ? '' : back ? ', so the copy that was there is kept' : `, and the copy that was there could not be put back (it is at ${old})`) };
+        return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' + (there ? ', and ' + backWords(back) : '') };
       }
       fs.writeFileSync(museWin32Marker(), JSON.stringify({ bin, version: m.version, sha256: m.sha256, proved, at: new Date().toISOString() }));
       museSwap = null;
@@ -1225,9 +1229,9 @@ function installMuseWin32(opts) {
       /* Review 2: anything that throws after the old copy was moved aside (the move into place, the new marker's write
          on a full disk) puts it back first, and says whether that worked. */
       if (museSwap) {
-        const back = await museSwap();
+        const [back, words] = await museSwap();
         museSwap = null;
-        if (!back) return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) + `; the copy that was there could not be put back (it is at ${path.join(dir, path.basename(museWin32Bin()) + '.old-' + process.pid)})` };
+        if (back !== 'back') return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) + '; ' + words };
       }
       return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) };
     } finally {
