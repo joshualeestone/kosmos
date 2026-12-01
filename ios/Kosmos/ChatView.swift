@@ -1131,6 +1131,15 @@ struct ChatView: View {
                     // Build 43 (Josh 11-04 21:11): shortOfEnd reads 0 past the end too, so a list 387 pt past its end, nothing drawn, was
                     // called "at the newest already" and left blank until a later look. Past the end is never at the newest, unless a finger or a fling is on it: that is a bounce, and is not moved.
                     if scrollBox.reading()?.place != "past the end" || scrollBox.underFinger, let s = scrollBox.shortOfEnd(), s <= Double(Self.listPadV) + 4 { Self.trace("keyboard shown, at the newest already"); return }
+                    // kosmos#7420 (build 78, Josh 12-01 13:05): the newest message was drawn and at the newest, the keyboard passed
+                    // through 591 pt, and the two asks for the end below sent the list into its estimate (content 179964 against
+                    // 70884 real, two rows of 1409 and 1637 pt), where nothing was drawn. When the newest row is drawn and measured,
+                    // the list is put by that measure instead: its bottom at the bottom of the screen, no estimate asked. A send
+                    // on its way keeps the old way (its bubble is not a row).
+                    if pending.isEmpty, let id = Board.newestRowIds(items).last, onScreen.contains(id), let r = rowTops.y[id],
+                       let h = rowTops.height[id], scrollBox.placeBottom(r.content + h + Double(Self.listPadV)) {
+                        Self.trace("keyboard shown, the newest placed by its own measure"); return
+                    }
                     Self.trace("keyboard shown, to the newest")
                     // kosmos#7344: re-setting an anchor that already reads "end" does not move the thread, so scroll to it.
                     // Not animated under the anchor, as goNewest is (the side lock, #7574, relies on that).
@@ -4180,6 +4189,16 @@ final class ScrollBox {
         let y = Double(sv.contentOffset.y)
         guard y.isFinite, r.end.isFinite else { return nil }
         return max(0, r.end - y)
+    }
+    // kosmos#7420 (build 78): puts a point of the content (a measured row's bottom) at the bottom of what shows, never past the
+    // top and never under a finger. False when it could not (no scroll view, a finger, or a number that is not finite).
+    func placeBottom(_ bottom: Double) -> Bool {
+        guard let sv = view, !underFinger, bottom.isFinite else { return false }
+        let i = sv.adjustedContentInset
+        let y = max(-Double(i.top), bottom - Double(sv.bounds.height - i.bottom))
+        guard y.isFinite else { return false }
+        sv.contentOffset = CGPoint(x: -sv.adjustedContentInset.left, y: CGFloat(y))
+        return true
     }
     // Outside either way it goes to the end, since the newest message follows. The end is read from the content's size now,
     // which for lazy rows is an estimate; goNewest then goes to the newest message. Never under a finger. True when it moved it.
