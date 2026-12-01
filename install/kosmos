@@ -3004,6 +3004,29 @@ _say_msg_id() {
   return 0
 }
 
+# kosmos#9637: a send id for one message, so the same message sent again after an unanswered try is kept once by the
+# board (it records the id on the row and answers a repeat with that row's receipt, at any age, across a restart).
+# The id is kept in a private file named by a hash of (board, sender, to, in-reply-to, fyi, text), so running the same
+# command again finds it; an answered send removes it, and one older than a day is not reused. Only in an installed
+# Kosmos (its app/ folder), as the room copies (#8769); elsewhere, or with no hash or random source, it prints nothing
+# and the message goes with no id, as before. Prints "<id> <file>".
+_msg_send_id() {   # <to> <text> <in-reply-to> <no-reply> <token or board marker>
+  [ -d "$KOSMOS_HOME/app" ] || return 0
+  local _dir="$KOSMOS_HOME/state/msg-pending" _key _f _id=""
+  _key="$(printf '%s\n%s\n%s\n%s\n%s\n%s' "$URL" "${5:-}" "$1" "${3:-}" "${4:-0}" "$2" | { shasum -a 256 2>/dev/null || sha256sum 2>/dev/null; } | cut -c1-32 || true)"
+  case "$_key" in ''|*[!0-9a-f]*) return 0 ;; esac
+  _f="$_dir/$_key"
+  if [ -f "$_f" ] && [ -n "$(find "$_f" -mtime -1 2>/dev/null)" ]; then
+    _id="$(LC_ALL=C tr -dc '0-9a-f' < "$_f" 2>/dev/null | cut -c1-32)"
+  fi
+  if [ "${#_id}" -ne 32 ]; then
+    _id="$(od -An -N16 -tx1 /dev/urandom 2>/dev/null | LC_ALL=C tr -dc '0-9a-f')"
+    [ "${#_id}" -eq 32 ] || return 0
+    ( umask 077; mkdir -p "$_dir" && printf '%s\n' "$_id" > "$_f.$$" && mv -f "$_f.$$" "$_f" ) 2>/dev/null || { rm -f "$_f.$$" 2>/dev/null; return 0; }
+  fi
+  printf '%s %s\n' "$_id" "$_f"
+}
+
 cmd_msg() {
   local to text body verdict state because _a
   # kosmos#8961: --status <id> is its own verb (a read), never mixed with sending.
@@ -3127,6 +3150,11 @@ cmd_msg() {
     _data="{\"to\":\"$esc_to\",\"text\":\"$esc_text\",\"from_pane\":\"$esc_pane\",\"in_reply_to\":\"$esc_irt\"}"
   fi
   [ "$no_reply" -eq 1 ] && _data="${_data%\}},\"reply_expected\":false}"   # #7893
+  # kosmos#9637: this message's send id (the same one if it is being sent again), so the board keeps one copy of it.
+  local _sid="" _sid_file="" _sid_line
+  _sid_line="$(_msg_send_id "$to" "$text" "$in_reply_to" "$no_reply" "${KOSMOS_AGENT_TOKEN:-}${_bt:+board}")"
+  case "$_sid_line" in [0-9a-f]*' '/*) _sid="${_sid_line%% *}"; _sid_file="${_sid_line#* }" ;; esac
+  [ -n "$_sid" ] && _data="${_data%\}},\"send_id\":\"$_sid\"}"
   # #2909: refuse a body over the board's read limit with the real reason, and send it to curl on
   # stdin (printf is a builtin, so no argv limit applies to a long piped message).
   if [ "$(printf '%s' "$_data" | LC_ALL=C wc -c | LC_ALL=C tr -d ' ')" -gt "$POST_BODY_MAX_BYTES" ]; then
@@ -3166,13 +3194,17 @@ cmd_msg() {
   # kosmos#9243: what to do when it may have arrived. A --no-reply send gets no answer to wait for, so it is told plainly.
   local _after="with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again."
   [ "$no_reply" -eq 1 ] && _after="with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again."
+  # kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
+  local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
   if [ "$rc" -eq 28 ]; then
-    say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"
+    if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
+    else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi
     exit 3
   elif [ "$_retried" = 1 ] && [ "$rc" -ne 0 ]; then
     # kosmos#9243, as the Windows CLI: the first attempt was not refused, so it may have landed; a retry that also
     # failed proves nothing, and there is no id to check.
-    say "Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; $_after"
+    if [ -n "$_sid" ]; then say "Kosmos did not answer, and did not answer when asked once more, $_sid_tail"
+    else say "Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; $_after"; fi
     _keep_piped maybe   # a piped message keeps its copy, as before (the Windows CLI keeps none)
     exit 3
   elif [ "$rc" -ne 0 ]; then
@@ -3180,6 +3212,9 @@ cmd_msg() {
     _keep_piped   # kosmos#9243: a cut reply (18/52/56) is always asked once more, so it ends above, as a maybe
     exit 1
   fi
+  # kosmos#9637: the board answered this send, so its id is not needed for a repeat; a message sent again is a new one.
+  # A board serving another Kosmos (below) keeps the request, id and all, in the outbox, so the id is kept for that one.
+  case "$body" in '{"wrongWorld":true'*) ;; *) [ -z "$_sid_file" ] || rm -f "$_sid_file" 2>/dev/null || true ;; esac
   # #1704 PR2: the board is serving another Kosmos; keep this for later (exits).
   case "$body" in '{"wrongWorld":true'*) keep_in_outbox msg "$_data" ;; esac
   case "$body" in
