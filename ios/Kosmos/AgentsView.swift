@@ -409,8 +409,11 @@ struct AgentsView: View {
             Text("It takes a few steps, and you can stop at any point.").font(.subheadline).foregroundColor(Palette.secondary)
             // kosmos#8954: while the computer is read, the app's one wait, the working dots (the sweep suite allows no system spinner).
             Button { createOnBoard() } label: {
-                if creatingFirst { WorkingDots(color: Palette.card).accessibilityLabel("Checking your computer") } else { Text("Make an agent").foregroundColor(Palette.card) }
+                if creatingFirst { WorkingDots(color: Palette.card) } else { Text("Make an agent").foregroundColor(Palette.card) }
             }
+                // kosmos#8954: on the button itself. On the dots inside it the label never reached the button, which was
+                // spoken (and read by UI tests) as a button with no name while the computer was read (simulator, 12-01).
+                .accessibilityLabel(creatingFirst ? "Checking your computer" : "Make an agent")
                 .buttonStyle(.borderedProminent)
                 .disabled(creatingFirst)
                 .padding(.top, 6)
