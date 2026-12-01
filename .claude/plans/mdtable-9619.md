@@ -37,8 +37,9 @@ the desktop app?" The screenshot is a Markdown table drawn as raw pipes. Splinte
    ViewThatFits and a horizontal ScrollView all size during the first layout. A message with no table draws exactly as
    today (the same single Text), so no existing row changes. Whether this holds inside ChatList's self-sizing cells
    is the question for Angel (below), and the iOS 27 long-chat run is how it is measured.
-3. **Accessibility and copy.** Each row is one VoiceOver element reading "header: value" for each cell; the header row
-   is marked a header. Copy keeps giving the message's original text (the context menu already copies the raw string:
+3. **Accessibility and copy.** (As built: the table is ONE VoiceOver element, labelled "Table: <headers>. <header: cell,
+   ...>. ..." by Board.tableSpoken; no header trait, since the rows are inside one label. A chat bubble's own label reads
+   the same words through Board.messageSpoken.) Copy keeps giving the message's original text (the context menu already copies the raw string:
    check, do not assume). Dynamic Type: cells use the bubble's font, so the largest size wraps or scrolls, never clips.
 4. **Other text surfaces.** Search: the iPhone chat has none. Quote/reply and the notification text: find where each
    reads the message and measure what a table message shows there; if it is raw `|---|`, give those a plain form (the
@@ -119,3 +120,9 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
   substring check (the tables' equality is the strong check); VoiceOver cannot scroll the table (its label reads it all).
 - Still only reasoned, for CI: that ScrollView(.horizontal).sizeThatFits(.unspecified) gives the table's own width, so
   FitWidth narrows the bubble. If it does not, every table bubble is full width (height unaffected).
+- Round 4 (opus): files bubble spoken label; a room table's cells mark mentions (format: prose); task detail draws
+  tables; ScaledMetric cap; empty cells not read; TableAlign.unset. Fixed b93f1e53c2.
+- Round 5 (sonnet): plan item 3 claimed a header trait that does not exist (text corrected above). Deferred, with
+  reason: a table's size is bounded by the board's 10,000-character message limit (worst case about 1,600 one-letter
+  rows) and the board does not cap tables either; the CI long-chat run adds a maximum-size table to measure it.
+  Duplicates of recorded items: FitWidth's width (CI shots); messageSpoken in room mode (no room caller reaches it).
