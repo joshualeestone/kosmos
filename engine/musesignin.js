@@ -327,5 +327,5 @@ function resetForTests() {
   tickMs = TICK_MS;
 }
 
-module.exports = { start, status, retry, stop, socket, SESSION, SCREENS, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf,
+module.exports = { start, status, retry, stop, socket, SESSION, SCREENS, tryOf, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf,
   setForTests, tickForTests, resetForTests };

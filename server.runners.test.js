@@ -414,6 +414,37 @@ test('#3939 slice 3: /api/muse is off with AGENT_WORKFORCE_MUSE=0; on, the sign-
   } finally { signin.resetForTests(); delete process.env.AGENT_WORKFORCE_MUSE; delete process.env.AGENT_WORKFORCE_MUSE_BIN; if (xdg !== undefined) process.env.XDG_CONFIG_HOME = xdg; }
 });
 
+/* kosmos#5953 slice 4: on Windows the sign-in route drives engine/win32musesignin.js (a pipe, no tmux); everywhere
+   else, engine/musesignin.js. Both share NOT_ON's words, so the driver is told apart by which one's spawn seam a start
+   reaches. On a Mac the Windows driver must never be reached (the control); on Windows CI it must be. */
+test('kosmos#5953 slice 4: /api/muse/signin uses the Windows driver on Windows and only there', { skip: !['darwin', 'win32'].includes(process.platform) && 'a Mac or Windows host' }, async () => {
+  const win = require('./engine/win32musesignin');
+  const mac = require('./engine/musesignin');
+  const gate = require('./engine/live-execution');
+  const spawned = [];
+  const tmuxed = [];
+  win.setForTests({ enabled: () => true, museBin: () => ({ installed: true, bin: 'C:\\K\\muse.exe' }),
+    spawn: (bin, args) => { spawned.push(args.join(' ')); throw Object.assign(new Error('no'), { code: 'ENOENT' }); } });
+  mac.setForTests({ tmux: (args) => { tmuxed.push(args.join(' ')); throw new Error('none'); } });
+  const was = process.env.AGENT_WORKFORCE_MUSE; process.env.AGENT_WORKFORCE_MUSE = '0';   // the Mac driver refuses at once
+  gate.allowLiveExecution();
+  try {
+    const r = await req('/api/muse/signin', { method: 'POST' });
+    assert.equal(r.status, 400, r.body);
+    if (process.platform === 'win32') {
+      assert.deepEqual(spawned, ['login'], 'the route did not start `muse login` through the Windows driver');
+      assert.equal(json(r).error, win.COULD_NOT_START);
+      assert.equal(json(await req('/api/muse/signin')).state, 'failed', 'GET did not read the Windows driver');
+    } else {
+      assert.deepEqual(spawned, [], 'the Windows driver was reached on a Mac');
+      assert.equal(json(r).error, mac.NOT_ON, 'CONTROL: the Mac driver did not answer');
+    }
+  } finally {
+    win.resetForTests(); mac.resetForTests(); gate.resetForTests();
+    if (was === undefined) delete process.env.AGENT_WORKFORCE_MUSE; else process.env.AGENT_WORKFORCE_MUSE = was;
+  }
+});
+
 test('#3939 3c-2 / #4569: /api/accounts lists Meta Muse only when it is on and installed: green once seen working, red Not connected after a refusal', { skip: process.platform !== 'darwin' && 'the Muse flag is Mac only' }, async () => {
   const musestatus = require('./engine/musestatus');
   const dir = path.join(SANDBOX, 'museacct'); fs.mkdirSync(dir, { recursive: true });
