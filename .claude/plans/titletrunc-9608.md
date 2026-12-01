@@ -38,3 +38,6 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   fits in a row of about 440 px (the reviewer's estimate, not measured, for a wide window
   beside the My Agents column, opened from a project); the check pins the new look's row to 440 px at 790 and requires a
   short title whole and a long one cut. The short-name control applies at every width again, 660 included.
+- On 5d77e5700b (the title capped, not shrunk, in the new look): render-titletrunc-9608.js ALL PASS, the 440 px row arm
+  included (shrink factors alone had left the title 1 to 3 px short there); render-newlook-4470.js and
+  render-agentdm-3414.js exit 0.
