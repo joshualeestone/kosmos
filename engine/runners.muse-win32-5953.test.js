@@ -344,6 +344,50 @@ test('#5953: every request to Meta carries a User-Agent (Meta\'s download host a
   } finally { https.get = realGet; }
 });
 
+/* kosmos#5953 slice 4: the install holds a swap lock beside muse.exe (as Codex's, kosmos#8593) from the swap until the
+   job ends, so a Windows Muse agent's turn waits it out. */
+test('kosmos#5953 slice 4: swapLockFor finds the lock beside Kosmos\'s muse.exe, and only for that file', () => {
+  assert.equal(runners.swapLockFor('C:\\K\\runners\\muse\\muse.exe'), 'C:\\K\\runners\\muse\\' + runners.SWAP_LOCK);
+  assert.equal(runners.swapLockFor('C:/K/runners/muse/MUSE.EXE'), 'C:\\K\\runners\\muse\\' + runners.SWAP_LOCK, 'forward slashes and case');
+  assert.equal(runners.swapLockFor('\\\\?\\C:\\K\\runners\\muse\\muse.exe'), 'C:\\K\\runners\\muse\\' + runners.SWAP_LOCK);
+  assert.equal(runners.swapLockFor('C:\\K\\runners\\muse\\muse.exe.old-1-2'), null, 'an aside copy is not the copy');
+  assert.equal(runners.swapLockFor('C:\\Tools\\muse.exe'), null, 'a copy outside a muse folder');
+  assert.equal(runners.swapLockFor('muse'), null);
+  // CONTROL: Codex's still resolves as before.
+  assert.equal(runners.swapLockFor('C:\\K\\runners\\openai\\pkg\\codex.exe'), 'C:\\K\\runners\\openai\\' + runners.SWAP_LOCK);
+});
+
+test('kosmos#5953 slice 4: the swap lock is up through the prove and gone after, whether the install worked or not', async () => {
+  const lock = () => path.join(SANDBOX, 'runners', 'muse', runners.SWAP_LOCK);
+  for (const proved of ['Muse Code 1.4.6 (1.4.6-R6000.1)', null]) {
+    clean();
+    const s = seams({ proved });
+    const seen = [];
+    const prove = s.opts.prove;
+    /* On Windows the lock is also the one a turn's wait finds from muse.exe (swapLockFor speaks Windows paths only). */
+    s.opts.prove = (bin, done) => { seen.push(fs.existsSync(lock()) && (process.platform !== 'win32' || runners.swapLockFor(bin) === lock())); prove(bin, done); };
+    const r = await runners.installMuseWin32(s.opts);
+    assert.equal(r.ok, proved !== null, JSON.stringify(r));
+    assert.deepEqual(seen, [true], 'no lock beside muse.exe while it was being proved');
+    assert.equal(fs.existsSync(lock()), false, 'the lock was left after the install ended');
+  }
+  // A failure before the swap never puts one up.
+  clean();
+  const early = seams({ sig: { status: 'NotSigned', subject: '' } });
+  assert.equal((await runners.installMuseWin32(early.opts)).ok, false);
+  assert.equal(fs.existsSync(lock()), false);
+});
+
+test('kosmos#5953 slice 4: a lock another job wrote since is kept', async () => {
+  clean();
+  const s = seams();
+  const lock = path.join(SANDBOX, 'runners', 'muse', runners.SWAP_LOCK);
+  const prove = s.opts.prove;
+  s.opts.prove = (bin, done) => { fs.writeFileSync(lock, 'another board\n'); prove(bin, done); };
+  assert.equal((await runners.installMuseWin32(s.opts)).ok, true);
+  assert.equal(fs.readFileSync(lock, 'utf8'), 'another board\n', 'another job\'s lock was taken down');
+});
+
 test('#5953: the pure checks name what they accept', () => {
   assert.throws(() => runners.museCheckChannel({ version: 'x', manifest_url: MANIFEST_URL }), /form Kosmos knows/);
   assert.deepEqual(runners.museCheckChannel(CHANNEL), { version: VERSION, manifestUrl: MANIFEST_URL });
