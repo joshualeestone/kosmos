@@ -1,7 +1,8 @@
 # claimwait-9574: cli.claim-6946's no-send cases stop waiting 5 s for a send (kosmos#9574)
 
-**Measured (alone on the mini).** cli.claim-6946.test.js: 33 s for 12 tests. Three tests that expect NOTHING sent (two
-usage errors, a cut-off status check) took 5.1 s each, all of it the claim() helper's `eventually(..., 5000)` waiting
+**Measured (alone on the mini).** cli.claim-6946.test.js: 33 s for 12 tests. Three tests whose `seen` records NOTHING
+(two usage errors that send nothing, and the hang-up status check, which does send but passes a throwaway array its
+stub cannot fill; review 1 corrected my wording) took 5.1 s each, all of it the claim() helper's `eventually(..., 5000)` waiting
 for a request after the CLI had already exited. After: 19.1 s, 12/12 (the one 15.3 s test is the status check's own
 `-m 15` curl limit in install/kosmos, a hot file, left alone).
 
