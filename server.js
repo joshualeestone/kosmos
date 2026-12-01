@@ -16543,7 +16543,9 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (pathname === '/api/muse/signin' || pathname === '/api/muse/signin/retry' || pathname === '/api/muse/signin/stop') {
-    const signin = require('./engine/musesignin');
+    /* kosmos#5953: Windows has no tmux; its sign-in reads `muse login` off a pipe (engine/win32musesignin.js), with the
+       same start / status / retry / stop surface and the same words, so this route and the page need no other change. */
+    const signin = process.platform === 'win32' ? require('./engine/win32musesignin') : require('./engine/musesignin');
     const sub = pathname.slice('/api/muse/signin'.length);
     if (sub === '' && req.method === 'GET') {
       try { sendJson(res, 200, signin.status()); } catch { sendJson(res, 500, { error: 'we could not read the sign-in just now' }); }
