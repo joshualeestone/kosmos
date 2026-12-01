@@ -1,0 +1,56 @@
+# roomlist-9644: project rooms on the new message list (kosmos#9644)
+
+Splinter 12-01 15:19, from Angel's read for Josh. Read on main 62afbc0d24. Plan first; the simulator only after 18:00 and
+after build 79's own checks.
+
+## Done when (this card)
+1. A plan that says what a room's list does that a chat's does not, and whether ChatList can draw rooms with a small seam.
+2. A yes or no on the fault for rooms, from the code and then from the simulator (200 posts, two tall ones, tap the box,
+   send ten).
+3. If yes: rooms on ChatList behind their own switch, OFF until it does everything the old list does, and one named person
+   who will try it on a real phone, asked once.
+
+## What the code says now (read, not run)
+- **The room's list is the same SwiftUI lazy list the chat had.** RoomView.thread is ScrollView + LazyVStack + an id anchor
+  (PositionById) + the DM's KeyboardHold (#7654). The chat moved off exactly this (#8221: the lazy list drew nothing in 15 of
+  15 box-flip runs on the simulator).
+- **Rooms already blank.** RoomView carries the chat's older answers: roomBlankLook rebuilds a list with no post drawn
+  (#7957, "CI, twice on one PR": the hold placed the list by id and the room stayed blank), and BlankListRing (#8053) shows
+  the dots and Try again. So the fault class is present in rooms, mitigated the way the chat was before #8221.
+- **Rooms send no blank report.** RoomView has no diagCapture, no report and no chat-open count (grep on main: no
+  diagReport, chatOpenRequest or chatShift). Its rebuild only writes a trace line into ChatView's ring. So the card's weakest
+  premise, "the seven captures on 12-01 were all chats", cannot tell us rooms do not blank: a room's blank has no way to
+  arrive as a capture at all.
+
+## What a room's list does that a chat's does not (the seam list)
+| Room does | ChatList today | Seam |
+|---|---|---|
+| Posts from many speakers, grouped (items), reply headers | cells are any SwiftUI view (`cell: (String) -> AnyView`) | none: the room's itemView as the cell |
+| A reply's header jumps to the post it answers, centred, and flashes it (#7101); also from search | only "go to the newest" (`newest` bump) | NEW: go to an id, centred, as an input like `newest` |
+| Earlier pages at the top (store.older, cursor, failed line with Try again) | earlier pages for chats (`landing`, `dropped`, `atTop`, `topRead`, slices 7, 14, 16) | likely none: the same contract, fed by the room store; to confirm with Angel |
+| The archive (#7365): its own rows, its own top, a boundary row in the live part | none | the archive as a second ids list; where it opens is the question |
+| Search: filters the rows shown, partial-read line, no-match line | chat search | ids change; the lines are cells or overlays |
+| Sends on their way (store.pending), "cannot read this room" line | sends and the room at the end | cells |
+| Keyboard: KeyboardHold keeps a reader's row as the keyboard rises | ChatList keeps a reader's place itself (slice 3) | the hold goes, as it did for chats |
+| Blank: roomBlankLook rebuild + BlankListRing | reports and never repairs (build 79's diagCheckUIKit) | a room report, sent as #9634's chat report is (a later slice) |
+| Above the list, not in it: needs line, held notice, working line, composer | not the list's | none |
+
+## Plan (proposed; Angel to confirm the ChatList parts)
+- Slice 0 (now, no app change): this plan and the count above.
+- Slice 1: a room blank becomes visible: the room's rebuild and ring send a report the way a chat's does (#9634's road,
+  `list: "room"`), so a field blank in a room is counted before and after the move. Small, and it settles the weakest premise
+  with data rather than a guess.
+- Slice 2: ChatList gains "go to an id, centred" (the reply jump and search need it), with its own UI check on chats first.
+- Slice 3: RoomView draws its live part with ChatList behind `kosmos.room.uikitlist` (OFF by default; a Settings switch beside
+  the chat's), the room's cells as they are. The archive stays on the old list in this slice.
+- Slice 4: the archive on ChatList; then the switch defaults on once the room's UI tests pass on both lists and one person has
+  tried it on a phone.
+
+## Simulator (after 18:00, after 79's checks)
+KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
+counted the chat (15 of 15 box-flip runs). Both lists once slice 3 exists. A count of zero on the old list makes this card the
+plan only, as it says.
+
+## Weakest premise
+That ChatList's earlier-pages contract fits the room store as is. The room's older pages, archive and search were built
+for the lazy list, and Angel knows where ChatList's assumptions about a chat sit.
