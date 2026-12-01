@@ -57,3 +57,8 @@ converged: true
 
 ### Not verified
 - Not every dialog was looked at by eye at 137.5%: the shots cover the screens people spend time on. The design review saw 12 shots full size, not all of them.
+
+### After the PR opened (the hash above is the pre-PR state)
+- Main brought #8728's step-up dialog; its field and heading follow the size now. CI's wide browser run found two more checks red on this branch; both fixed, one of them a real layout edge (the plan says which).
+- Round 6 (opus, on those commits): 3 NITs, all FIXED. render-stepuphere-8728, render-mobilenav-4823 and render-snav-head-4979 ran green at d77c2c16e2; with the old fit test put back the last one is red (10 failures).
+- The full suite on this state is the PR's CI, not a second local run.
