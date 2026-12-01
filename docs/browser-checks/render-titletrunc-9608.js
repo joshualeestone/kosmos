@@ -31,7 +31,8 @@ const FX = {
   olderCount: 0, historyBecause: null, historyUnfilable: false,
   presence: 'on', presenceBecause: null, asking: false, question: null, questionBecause: null, options: null,
 };
-const LONG = 'Renet Tilley of the Northern Coordination Team';
+// Long enough to be cut at every width checked, in both looks (about 90 characters).
+const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Launch and Everything After It';
 
 (async () => {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
@@ -74,7 +75,7 @@ const LONG = 'Renet Tilley of the Northern Coordination Team';
         chk(m.h < m.lh * 1.5, at + ': a long title is one line', 'height ' + m.h.toFixed(1) + ', line ' + m.lh.toFixed(1));
         chk(m.ws === 'nowrap' && m.to === 'ellipsis', at + ': cut with an ellipsis', m.ws + ' / ' + m.to);
         chk(m.text === 'Direct Message to ' + LONG && m.title === m.text, at + ': the whole title is the text and the hover title');
-        if (width === 730) chk(m.cut, at + ': the long title is actually cut at the width Josh saw wrap');
+        chk(m.cut, at + ': the long title is actually cut (its text is wider than its box)', m.text.length + ' characters');
         const s = await measure('Ada');
         chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut');
         chk(errs.length === 0, at + ': no page errors', errs.join(' | '));
