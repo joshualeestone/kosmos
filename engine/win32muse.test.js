@@ -171,7 +171,8 @@ test('the Windows launch pieces know muse: the PowerShell policy for kosmos repl
 /* Point muse at node itself, with the fake loaded first in the child (its NODE_OPTIONS). */
 function fakeMuseEnv(extra) {
   const env = wm.turnEnv(Object.assign({}, process.env, extra || {}));
-  env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' --require ' + FAKE).trim();
+  // Review 3: quoted, so a checkout path with a space still loads the fake (node's NODE_OPTIONS parser takes "...").
+  env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' --require "' + FAKE + '"').trim();
   return env;
 }
 function withFakeBin(fn) {
@@ -217,7 +218,9 @@ test('a Windows host: a stop ends the turn\'s whole tree (Muse and what it start
   let handed = null;
   const p = wm.runMuseTurn({ cwd, message: 'long', env: fakeMuseEnv({ FAKE_MUSE_MODE: 'hang', FAKE_MUSE_PIDS: pids }), onSpawn: (c) => { handed = c; } });
   const until = Date.now() + 20000;
-  while (!fs.existsSync(pids) && Date.now() < until) await new Promise((res) => setTimeout(res, 50));
+  // Review 3: until the file holds both pids (a plain write can be read half done).
+  const both = () => { try { return /^\d+ \d+$/.test(fs.readFileSync(pids, 'utf8').trim()); } catch { return false; } };
+  while (!both() && Date.now() < until) await new Promise((res) => setTimeout(res, 50));
   const [own, helper] = fs.readFileSync(pids, 'utf8').trim().split(' ').map(Number);
   const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   assert.ok(alive(own) && alive(helper), 'CONTROL: the tree is running');

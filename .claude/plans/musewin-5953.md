@@ -171,3 +171,15 @@ test that skips on a Mac has not been run at all until a Windows host runs it).
 - NIT recorded: live execution opens on `inTestProcess()`, as musefront.main() does; `inTestRun()` would be stricter.
   Kept for one rule on both platforms. NIT recorded: a relative cwd gives the session's refusal, not the folder's (the
   supervisor always passes an absolute cwd).
+
+### Slice 2, review 3 (sonnet): 1 WARNING, 3 NIT; all taken
+- WARNING, fixed: `engine.reachable.test.js` went red on `installMuseWin32` (slice 1's export, with no caller until slice 4).
+  An EXCUSED entry says why and says to remove it when the sign-in slice calls it. (A guard I had not run; slice 1's
+  measurement listed runner and Windows-selection files, not this one.)
+- NIT, fixed: the tree-kill arm read the pids file as soon as it existed (a plain write can be read half done); it now
+  waits until the file holds both pids.
+- NIT, fixed: `NODE_OPTIONS --require` is quoted (a checkout path with a space; node accepts it, checked).
+- NIT, fixed: `fake-muse.js`'s header names 1.4.25 and says its `login` half belongs to the sign-in slice.
+- The reviewer replayed the Windows-gated arms of win32muse.test.js on a Mac through the seams: the real-turn and
+  signed-out arms pass against fake-muse.js; the tree-kill arm depends on taskkill and is not provable off Windows. All
+  three still need a Windows host run (Homer, asked through Splinter, or Windows CI on the PR).
