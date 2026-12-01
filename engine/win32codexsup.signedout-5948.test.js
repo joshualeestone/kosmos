@@ -1035,3 +1035,11 @@ test('#5948 forgetKept clears the kept messages of a name, in the file the super
   assert.equal(forgetKept('gonename').ok, true);
   assert.deepEqual(real.load('gonename').parts, [], 'the kept message outlived the name');
 });
+
+/* delete-leftover's full delete must call forgetKept for the name, or a new agent under a deleted name gets the old
+   one's kept messages. Pinned by reading the source, as the sibling forgets are (lastworked-5959, instructionreread-7149). */
+test('#5948 delete-leftover forgets a deleted name\'s kept messages (the call is wired, not only the function)', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, 'delete-leftover.js'), 'utf8');
+  assert.match(src, /require\('\.\/win32codexsup'\)\.forgetKept\(p\.name\)/, 'the full delete no longer forgets the kept messages');
+  assert.equal(typeof require('./win32codexsup').forgetKept, 'function', 'the export the delete calls is gone');
+});

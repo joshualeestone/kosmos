@@ -222,3 +222,20 @@ test('#5948 gemini: a tool\'s lower-case "unauthenticated" is not the account si
   const google = keyed.parseTurn('gemini', '{\n  "session_id": "s",\n  "error": {\n    "type": "Error",\n    "message": "{\\"error\\":{\\"code\\":401,\\"status\\":\\"UNAUTHENTICATED\\",\\"message\\":\\"Request had invalid authentication credentials.\\"}}",\n    "code": 401\n  }\n}\n');
   assert.equal(google.signedOut, true);
 });
+
+/* A gemini turn that ANSWERED and also printed a 429 error object is never held: the plain-text fallback must not
+   catch the object's fragments ("code": 429), which would replay a turn that already acted and put a fragment on the
+   card. Control: a bare plain-text limit line with no JSON and no answer still holds. */
+test('#5948 runKeyedTurn: an answered gemini turn with a 429 error object is not held; a bare plain-text limit is', async (t) => {
+  t.after(() => keyed.setSpawn(null));
+  const answered = '{\n  "session_id": "s1",\n  "response": "I posted the reply.",\n  "error": {\n    "type": "Error",\n'
+    + '    "message": "You have exhausted your daily quota on this model.",\n    "code": 429\n  }\n}\n';
+  keyed.setSpawn(() => fakeChild('', 1, answered));
+  const r = await keyed.runKeyedTurn({ runner: 'gemini', bin: 'C:\\r\\gemini.exe', message: 'hi', newSessionId: 'n1', platform: 'win32' });
+  assert.equal(r.quota, undefined, 'an answered turn was held for a replay: ' + JSON.stringify(r));
+  assert.equal(r.signedOut, undefined);
+  assert.doesNotMatch(String(r.because || ''), /"code"/, 'a JSON fragment would have reached the card');
+  keyed.setSpawn(() => fakeChild('', 1, 'Quota exceeded for quota metric. You have exhausted your daily quota on this model.\n'));
+  const plain = await keyed.runKeyedTurn({ runner: 'gemini', bin: 'C:\\r\\gemini.exe', message: 'hi', newSessionId: 'n2', platform: 'win32' });
+  assert.equal(plain.quota, true, 'control: a plain-text limit with no JSON and no answer is still held: ' + JSON.stringify(plain));
+});

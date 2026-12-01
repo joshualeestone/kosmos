@@ -999,7 +999,9 @@ function superviseCodexStreaming(spec, opts) {
     /* #5948: a pending retry ends with the run; the kept messages stay in their file for the
        next start of this agent (startOnce). */
     if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
-    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; }
+    /* A rewrite still owed (the last one failed) is tried once more now, not dropped: left as it was, the file could still
+       list messages already delivered, and the next start would send them again. */
+    if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; persist(true); }
     const waiting = (inFlight || []).length + queue.length;
     if (keeps && (held || draining) && waiting) {
       const n = waiting + ' message' + (waiting === 1 ? '' : 's');
