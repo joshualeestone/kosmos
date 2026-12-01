@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /** kosmos#9521: in the Tasks view a parent starts folded; a person's own choice, a search, and a row waiting on them beat it. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
