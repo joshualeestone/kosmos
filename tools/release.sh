@@ -346,16 +346,6 @@ esac
 # Defence in depth: the test sandbox also strips it, and that strip is what its tests exercise.
 _allow_jump="${KOSMOS_ALLOW_VERSION_JUMP:-}"
 unset KOSMOS_ALLOW_VERSION_JUMP
-# #9120: NODE_TEST_CONTEXT is set by `node --test` in the per-file child it spawns, so THIS script
-# inherits it only when it is itself run under `node --test`. That happens in the test suite, where
-# tools.release-gate.test.js's arms spawn this script (and step 3's own `yarn test` reaches those
-# arms). With the var set, step 1e's own `node --test` child inherits it, and a `node --test` whose
-# file fails to LOAD then prints nothing and EXITS 0 -- so step 1e read as green while checking
-# nothing (measured in #9104's review). Unset it so every `node --test` this script starts runs as
-# an ordinary run: a load failure is rc 1 and step 1e refuses. A real cut starts from an ordinary
-# shell and never has it set, so this is a no-op there; the release-gate arm that breaks the guard's
-# load is what exercises it.
-unset NODE_TEST_CONTEXT
 # A version is three numbers, always (the override does not waive this), with no leading zero on the major or
 # the minor: 0.07.00 is 0.7.00 to every install, a second spelling (see the 0.6 guard above). The patch keeps its
 # padding. Checked in bash before node sees it, so "--version" or "-p" can never be read as node's own option.
@@ -1004,7 +994,16 @@ step "== 1e. no browser-check quarantine expires at $V (#4160) =="
 # expiring quarantine refuses before the bump rather than aborting the cut after it.
 # Captured once, and the assignment carries its status through `&& ||`, so `set -e` cannot end
 # the script before the message below prints (review round 4).
-_q_out="$( cd "$REPO" && KOSMOS_QUARANTINE_AT_VERSION="$V" node --test "$REPO/browser-checks-quarantine-guard.test.js" 2>&1 )" && _q_rc=0 || _q_rc=$?
+# #9120: strip NODE_TEST_CONTEXT for THIS node --test child only. node --test sets it in each
+# per-file child, so when release.sh is itself run under node --test (the release-gate arms spawn it,
+# and step 3's yarn test reaches those arms) release.sh inherits it and step 1e's own node --test child
+# would inherit it in turn -- and a node --test whose file throws at LOAD prints nothing and EXITS 0,
+# so step 1e read green while checking nothing (the masking #9104's review measured). `env -u` clears
+# it for this one invocation, so a load failure is rc 1 and step 1e refuses. Scoped here rather than
+# unset script-wide so every other node child release.sh starts keeps the test-process marker
+# engine/store.js reads; step 1e is the only node --test release.sh runs. A real cut runs from an
+# ordinary shell and never has the var set, so this is a no-op there.
+_q_out="$( cd "$REPO" && KOSMOS_QUARANTINE_AT_VERSION="$V" env -u NODE_TEST_CONTEXT node --test "$REPO/browser-checks-quarantine-guard.test.js" 2>&1 )" && _q_rc=0 || _q_rc=$?
 if [ "$_q_rc" -ne 0 ]; then
   echo "a browser-check quarantine expires at $V, or a check says PASS and exits before its browser starts:"
   # The failing tests by name (a node --test ✖ line) and the problems they report, so a failure

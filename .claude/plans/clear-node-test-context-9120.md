@@ -26,11 +26,14 @@ older and still present: any other load failure of that file would be swallowed 
 
 ## The fix
 
-1. **`tools/release.sh`** — `unset NODE_TEST_CONTEXT` in the early env-hygiene block (right after the
-   existing `unset KOSMOS_ALLOW_VERSION_JUMP`), so every `node --test` this script starts runs as an
-   ordinary run: a load failure is rc 1 and step 1e refuses. A real cut never has it set, so this is
-   a no-op there. Placed with the other inherited-test-state strips; covers step 1e and any future
-   `node --test` release.sh starts.
+1. **`tools/release.sh`** — clear `NODE_TEST_CONTEXT` for step 1e's `node --test` child only, with
+   `env -u NODE_TEST_CONTEXT` on that one invocation (step 1e is the only `node --test` in release.sh).
+   So a guard that fails to LOAD is rc 1 and step 1e refuses, instead of the inherited context making
+   that load failure print nothing and exit 0. Scoped to the single invocation rather than unset
+   script-wide: a process-wide unset would also strip the test-process marker that `engine/store.js`
+   `isTestProcess` reads from `NODE_TEST_CONTEXT`, affecting every other `node` child release.sh starts
+   under a bare `node --test` (iteration-1 review WARNING). A real cut runs from an ordinary shell and
+   never has the var set, so this is a no-op there.
 
 2. **`tools.release-gate.test.js`** — a proving arm. `git_sandbox` gains a `breakGuardLoad` option
    that removes the copied guard's `./test-support/tmpscope` (the card's exact measured repro, since
@@ -42,7 +45,7 @@ older and still present: any other load failure of that file would be swallowed 
 
 ## What "done" looks like
 
-- release.sh clears `NODE_TEST_CONTEXT` before step 1e. (done)
+- release.sh clears `NODE_TEST_CONTEXT` for step 1e's `node --test` child (`env -u`, scoped to that invocation). (done)
 - A release-gate arm proves a guard that throws at load makes step 1e refuse. (done)
 - The arm goes **red** on the pre-fix script (negative control) and **green** on the fix. (verified:
   red run reached `== 2. the version ==`; green run refused at step 1e)
