@@ -1382,11 +1382,9 @@ function resolveBin(provider, opts) {
        this before musestatus.enabled('win32'), which stays false until the Windows switch (slice 5). */
     if (plat === 'win32') {
       const managed = museWin32Bin();
-      const present = isRunnable(managed) && museWin32Verified(managed);
-      /* Until the sign-in slice offers the install, a missing copy keeps the old words: nothing on Windows can install
-         it yet, so "install it in Settings" would send a person to a button that is not there. */
-      return present ? { bin: managed, present, managed: true, overridden: false }
-        : { bin: managed, present, managed: true, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
+      /* Slice 3: the install is offered on Windows now (museinstall.install on the person's press), so a missing copy gets
+         the Mac's words from musestatus ("install it in Settings"), not slice 1's "not wired up". */
+      return { bin: managed, present: isRunnable(managed) && museWin32Verified(managed), managed: true, overridden: false };
     }
     if (plat !== 'darwin') return { bin: null, present: false, managed: false, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'muse');

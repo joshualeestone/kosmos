@@ -208,3 +208,21 @@ The reviewer ran 229 guard and neighbour test files against the branch; one was 
 - Noted: the reviewer's own first selection started an unintended full-suite run on the shared Mac; it stopped the
   parent xargs by pid within a minute. Reviewer prompts should say how to pick files, not only "never run full suites".
 **Slice 2 converged after 5 rounds. Homer's Windows run: 12/12, 0 skipped (above).**
+
+## Slice 3: the install press on Windows, and its words (built 12-01, about 16:10 CST)
+**Changed from Homer's design, on purpose:** main has its own Confirm-press install since October (#6004:
+`/api/muse/install` -> `engine/museinstall.js`, Mac only; the page offers it whenever `/api/muse` says installed:false).
+Homer's build put the install inside the sign-in start. Rebuilt on main's shape instead: the same press, the same route,
+the same shared run, so the page needs no change.
+- `museinstall.install()` on win32 runs `runners.installMuseWin32` (slice 1): refused while Muse is off on Windows
+  (until slice 5), refused when AGENT_WORKFORCE_MUSE_BIN pins another copy, gated by live execution like the Mac's, and
+  "installed" only when musestatus then finds a verified copy. A different home is NOT a refusal on Windows (the install
+  writes only into Kosmos's own runners folder, which follows the board).
+- `resolveBin('muse')` on win32 no longer says "not wired up" for a missing copy: musestatus gives the Mac's words
+  ("install it in Settings"), now true on Windows. musestatus.test.js's and the slice-1 arm's pins updated.
+- engine.reachable: the slice-2 excuse for installMuseWin32 is removed (museinstall calls it now; the guard passes).
+- Tests: a museinstall arm (off until Muse is; two presses share one install; installed already runs nothing; a refusal
+  keeps the installer's words; a throw or an ok with no verified copy is not an install; a pinned copy refuses; the
+  real installer never runs from a test). #6004's own arm now expects "switched off" on win32. Five mutants, each red.
+- For slice 4 (the page): say the size (about 400 MB, Homer 12-01) before the press on Windows; split "being installed"
+  from "not installed"; give a Muse turn the swap wait (review 4 of slice 2).

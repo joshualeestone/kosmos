@@ -70,7 +70,8 @@ test('#6004: an installer that fails, or finishes without the launcher, says whi
 
 test('#6004: refused, with nothing run, off a Mac, when switched off, and on a board with a different home', async () => {
   const cases = [
-    [{ platform: 'win32' }, null, /not available on this computer/],
+    // kosmos#5953 slice 3: Windows now has its own install, refused (nothing run) while Muse is off there, as on a Mac.
+    [{ platform: 'win32' }, null, /switched off on this computer/],
     [{ platform: 'linux' }, null, /not available on this computer/],
     [{}, () => { process.env.AGENT_WORKFORCE_MUSE = '0'; }, /switched off/],
     [{ sandboxOk: false }, null, /different home/],
@@ -156,4 +157,53 @@ test('#6004: run with plain node (no --test flags) and the board never started, 
   } finally { process.execArgv = argv; museinstall.resetForTests(); }
   assert.equal(r.ok, false);
   assert.match(r.because, /only from a running board/, 'a plain-node test run would have fetched and run Meta\'s real installer');
+});
+
+/* kosmos#5953 slice 3: on Windows the press installs Muse Code through runners.installMuseWin32 (Meta ships no Windows
+   installer). musestatus.enabled('win32') stays false until the Windows switch (slice 5), so the arms that need it on
+   swap the module's own enabled for the test and put it back. */
+test('kosmos#5953: on Windows the install is off until Muse is, then runs Kosmos\'s own installer once per press group', async () => {
+  const musestatus = require('./musestatus');
+  const realEnabled = musestatus.enabled;
+  const realInstalled = musestatus.installed;
+  const calls = [];
+  // This file pins AGENT_WORKFORCE_MUSE_BIN for its Mac arms; a pinned copy is a refusal on Windows, so it is cleared here.
+  const pinned = process.env.AGENT_WORKFORCE_MUSE_BIN;
+  delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+  museinstall.setPlatformForTests('win32');
+  try {
+    museinstall.setWin32InstallerForTests(async () => { calls.push('install'); return { ok: false, because: 'a stand-in' }; });
+    let r = await museinstall.install();
+    assert.deepEqual([r.ok, r.because, calls.length], [false, 'Meta Muse is switched off on this computer', 0], 'CONTROL: switched off, nothing runs');
+    musestatus.enabled = () => true;
+    let have = false;
+    musestatus.installed = () => ({ installed: have, bin: null, because: have ? null : 'not here' });
+    museinstall.setWin32InstallerForTests(async () => { calls.push('install'); have = true; return { ok: true, version: '1.4.25-R9361.1' }; });
+    const [a, b] = await Promise.all([museinstall.install(), museinstall.install()]);
+    assert.deepEqual([a.ok, a.installed, a.version, calls.length], [true, true, '1.4.25-R9361.1', 1], 'two presses share one install');
+    assert.equal(b, a);
+    r = await museinstall.install();
+    assert.deepEqual([r.ok, r.installed, calls.length], [true, true, 1], 'installed already: nothing runs');
+    // A failed install says Kosmos's own words, never claims an install.
+    have = false;
+    museinstall.setWin32InstallerForTests(async () => ({ ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' }));
+    r = await museinstall.install();
+    assert.deepEqual([r.ok, r.installed, r.because], [false, false, 'the Muse Code download is not signed by Meta, so it was discarded']);
+    // An installer that throws, or says ok while no copy is found, is not an install.
+    museinstall.setWin32InstallerForTests(async () => { throw new Error('boom'); });
+    assert.equal((await museinstall.install()).ok, false);
+    museinstall.setWin32InstallerForTests(async () => ({ ok: true }));
+    assert.equal((await museinstall.install()).ok, false, 'an install that says ok but left no verified copy was believed');
+    // A pinned Muse Code is never installed over; a different home is not a refusal on Windows.
+    process.env.AGENT_WORKFORCE_MUSE_BIN = 'C:\\elsewhere\\muse.exe';
+    assert.match((await museinstall.install()).because, /AGENT_WORKFORCE_MUSE_BIN/);
+    delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+    // The real installer is never run from a test.
+    museinstall.setWin32InstallerForTests(null);
+    assert.match((await museinstall.install()).because, /from a test/);
+  } finally {
+    musestatus.enabled = realEnabled; musestatus.installed = realInstalled;
+    if (pinned === undefined) delete process.env.AGENT_WORKFORCE_MUSE_BIN; else process.env.AGENT_WORKFORCE_MUSE_BIN = pinned;
+    museinstall.resetForTests();
+  }
 });
