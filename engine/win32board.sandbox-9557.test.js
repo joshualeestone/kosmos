@@ -74,7 +74,7 @@ test("#9557: a sandboxed board refuses every act on the person's REAL board task
     assert.equal(r.refused, 'sandbox', act);
     assert.match(r.because, /did not create the startup job Kosmos\\board \(it runs another Kosmos's board\)/, act);
   }
-  const rm = board.remove({ platform: 'win32', env: ENV });
+  const rm = board.remove({ platform: 'win32', env: sandboxEnv() });
   assert.equal(rm.refused, 'sandbox');
   assert.equal(rm.boardRemoved, false);
   assert.deepEqual(mutated(calls), [], 'a mutating command reached schtasks: ' + JSON.stringify(mutated(calls)));
@@ -136,7 +136,7 @@ test('#9557: where the board task is missing, a sandboxed board does not registe
   let anchored = 0;
   board.setAnchorer(() => { anchored += 1; return { ok: true, node: nodePath.join(sandboxDir, 'node.exe'), dir: sandboxDir }; });
   const calls = livingStandIn({});
-  const r = board.install({ platform: 'win32', env: ENV });
+  const r = board.install({ platform: 'win32', env: sandboxEnv() });
   assert.equal(r.refused, 'sandbox', JSON.stringify(r));
   assert.match(r.because, /does not register the startup job Kosmos\\board/);
   assert.equal(anchored, 0, 'install anchored before its refusal');

@@ -576,14 +576,20 @@ function* installSteps(spec) {
  * HOME-only board's store moves (store.js), but its anchor does not: anchorDir puts it under the account's
  * own AppData\Local\Kosmos, the install's, so its tasks run the install's shim and nothing on a task tells them from the
  * person's. So it is a sandbox whose own tasks cannot be shown to be its own: it FAILS CLOSED ('', as an anchor that cannot
- * be named): it acts on no registered task and lists none, and may still register a task that is not there. Production
+ * be named): it acts on no registered task, lists none and registers none (review 2: its anchor is the person's). Production
  * never sets HOME (it only reads it), and a test run skips the guard, so nothing else changes. (Refusing such a board at
  * start, in engine/sandbox.js, was the other way; it would throw for every test that requires server.js with HOME set.)
  */
+function sameDir(a, b) {
+  const norm = (p) => path.win32.resolve(String(p)).replace(/[\\/]+$/, '').toLowerCase();
+  try { return norm(a) === norm(b); } catch { return false; }
+}
 function sandboxBootPath(env) {
   const e = env || process.env;
   const pre = require('./worlds').preWorldEnv(e);
-  if (!pre.AGENT_WORKFORCE_DATA) return pre.AGENT_WORKFORCE_HOME ? '' : null;   // HOME alone: fail closed (above); neither: the product
+  /* #9557 review 2: HOME set to the account's own home is the product, as tools/setup.sh and tools/browser-checks.sh
+     already read it; only another HOME is a sandbox. */
+  if (!pre.AGENT_WORKFORCE_DATA) return pre.AGENT_WORKFORCE_HOME && !sameDir(pre.AGENT_WORKFORCE_HOME, os.homedir()) ? '' : null;
   try { return path.win32.join(win32anchor.anchorDir('win32', os.homedir(), e), win32anchor.BOOT_NAME); }
   catch { return ''; }   // sandboxed, but its own anchor cannot be named: nothing can be shown to be its own
 }
@@ -626,6 +632,10 @@ function sandboxRefusal(name, worldId) {
   return foreignTaskRefusal({
     tn: taskName(name, worldId), expected: boot, kind: 'agent',
     query: (args) => run(args), ask: run,
+    /* #9557 review 2: a HOME-only sandbox's anchor is the PERSON's, so a new agent task it registered would run the
+       person's shim (their board would take it for theirs), the anchoring before it would rewrite their pointer, and
+       the sandbox could never remove it again (it fails closed on every registered task). So it registers none. */
+    absentRefused: boot === '' ? "its startup files cannot be told from the person's own" : null,
   });
 }
 

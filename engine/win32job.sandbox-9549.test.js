@@ -271,8 +271,10 @@ test('#9549 review 1: the shim is matched as the quoted argument, so a longer pa
 });
 
 /* kosmos#9557: a board isolated by AGENT_WORKFORCE_HOME alone keeps the install's anchor, so nothing on a task tells its
-   own from the person's: it fails closed (acts on no registered task, lists none), and may still register a new one. */
-test('#9557: a HOME-only sandbox fails closed: no act on a registered task, an empty roster, a new task still allowed', () => {
+   own from the person's: it fails closed (acts on no registered task, lists none) and registers no new one either (review
+   2: a new task would run the person's shim, the anchoring before it would rewrite their pointer, and the sandbox could
+   never remove it). HOME set to the account's own home is the product, as setup.sh and browser-checks.sh read it. */
+test('#9557: a HOME-only sandbox fails closed: no act on a registered task, an empty roster, no new task, nothing anchored', () => {
   const savedHome = process.env.AGENT_WORKFORCE_HOME;
   delete process.env.AGENT_WORKFORCE_DATA;
   process.env.AGENT_WORKFORCE_HOME = sandboxDir;
@@ -285,7 +287,18 @@ test('#9557: a HOME-only sandbox fails closed: no act on a registered task, an e
     const r = job.disable('homer');
     assert.equal(r.refused, 'sandbox');
     assert.deepEqual(mutated(calls), []);
-    assert.equal(job.sandboxRefusal('zznew9557'), null, 'a task that is not there is still this board\'s to register');
+    const fresh = job.sandboxRefusal('zznew9557');
+    assert.equal(fresh && fresh.refused, 'sandbox', 'a HOME-only sandbox may register a task that would run the person\'s shim');
+    let anchored = 0;
+    job.setAnchorer(() => { anchored += 1; return { ok: true, node: 'C:\\x\\node.exe', boot: 'C:\\x\\supervisor-boot.js' }; });
+    try {
+      const made = job.install({ name: 'zznew9557', cwd: 'C:\\work\\workers\\zznew9557', env: { USERNAME: 'person', USERDOMAIN: 'BOX' } });
+      assert.equal(made.refused, 'sandbox', JSON.stringify(made));
+      assert.equal(anchored, 0, 'a HOME-only sandbox anchored the person\'s startup files before refusing');
+    } finally { job.setAnchorer(null); }
+    assert.deepEqual(mutated(calls), [], 'a /Create or a change reached schtasks');
+    assert.equal(job.sandboxBootPath({ AGENT_WORKFORCE_HOME: require('node:os').homedir().toUpperCase() + '\\' }), null,
+      'HOME set to the account\'s own home (any case, a trailing backslash) is the product, not a sandbox');
     job.setRunner((args) => (args.includes('/V')
       ? { ok: true, out: verboseRow('agent-homer', 'Running', 'C:\\windows\\System32\\conhost.exe --headless "' + REAL_NODE + '" "' + REAL_BOOT + '" "homer"') }
       : { ok: false, out: 'ERROR: unexpected' }));
