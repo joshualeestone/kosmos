@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9562: tools/windows-test-times.js turns "windows shard" job logs into tools/windows-test-times.json, the
  * seconds per file that tools/windows-tests.js splits its shards by.
