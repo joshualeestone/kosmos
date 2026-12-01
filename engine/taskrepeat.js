@@ -407,23 +407,34 @@ function recordBy(rule, at, now = Date.now()) {
    "The last run was Nov 28 at 9am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
    due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
-   did not happen, never why: whether the agent was away or the computer was off is not known here. */
-function missedLine(t, now = Date.now()) {
+   did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
+   in them are said as such ("2 of them while Kosmos was not running"). Nothing else about why is known here. */
+function missedLine(t, now = Date.now(), downs = []) {
   if (t && t.onHold === true) return '';   // the card: a task on hold misses nothing (Kosmos neither nudges nor hands it out, #4771)
   const missed = missedRuns(t, now);
   if (!missed || !(missed.count >= 1)) return '';
   const many = (missed.more ? 'more than ' : '') + missed.count + ' scheduled runs';
   const latest = whenWords(missed.lastAt, now);
+  /* Slice B: the missed slots themselves, from the same first slot and grace missedRuns counts (capped as it is). */
+  const grace = missGraceFor(t.repeat);
+  const off = [];
+  for (let slot = firstUnanswered(t, now), k = 0; slot !== null && slot + grace <= now && k < MISSED_CAP; k += 1, slot = nextAfter(t.repeat, slot)) {
+    if ((downs || []).length && require('./boardup').wasDown(slot, downs)) off.push(slot);
+  }
+  const single = missed.count === 1 && !missed.more;
+  const offWords = !off.length ? '' : single ? ', when Kosmos was not running'
+    : off.length === missed.count && !missed.more ? ', all while Kosmos was not running'
+      : ', ' + off.length + ' of them while Kosmos was not running';
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);
   if (!ranUnderRule) {
-    return missed.count === 1 && !missed.more ? 'No run yet; the run due ' + latest + ' did not happen.'
-      : 'No run yet; ' + many + ' did not happen, the latest due ' + latest + '.';
+    return single ? 'No run yet; the run due ' + latest + ' did not happen' + offWords + '.'
+      : 'No run yet; ' + many + ' did not happen, the latest due ' + latest + offWords + '.';
   }
   const since = 'The last run was ' + whenWords(lastRun, now) + '; ';
-  return missed.count === 1 && !missed.more ? since + 'the run due ' + latest + ' did not happen.'
-    : since + many + ' since then did not happen.';
+  return single ? since + 'the run due ' + latest + ' did not happen' + offWords + '.'
+    : since + many + ' since then did not happen' + offWords + '.';
 }
 
 function fieldsOf(t, now = Date.now()) {
@@ -439,7 +450,9 @@ function fieldsOf(t, now = Date.now()) {
   const missed = missedRuns(t, now);
   if (missed) Object.assign(out, { repeatMissed: missed.count, repeatMissedMore: missed.more, repeatMissedAt: missed.lastAt, repeatMissedWords: whenWords(missed.lastAt, now) });
   /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for `kosmos task show`. */
-  const line = missedLine(t, now);
+  let downs = [];
+  try { downs = require('./boardup').downs(now); } catch { downs = []; }   // slice B: best effort, a courtesy in the words
+  const line = missedLine(t, now, downs);
   if (line) out.repeatMissedLine = line;
   return out;
 }

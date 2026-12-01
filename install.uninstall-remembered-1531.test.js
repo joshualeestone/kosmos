@@ -94,7 +94,7 @@ test('#1531: the comment’s count matches what the rm line actually deletes', (
      rather than about the code. */
   const rm = rmLine();
   const n = (rm.match(/\$_support\/[a-z-]+\.json/g) || []).length;
-  const words = { 2: 'Two', 3: 'Three', 4: 'FOUR', 5: 'Five', 6: 'Six', 7: 'Seven' };
+  const words = { 2: 'Two', 3: 'Three', 4: 'FOUR', 5: 'Five', 6: 'Six', 7: 'Seven', 8: 'Eight' };
   assert.ok(words[n], `no word for ${n} files; extend this map`);
   assert.ok(SETUP.includes(`${words[n]} tiny files`),
     `the uninstall deletes ${n} remembered-answer files but the comment above it does not `
@@ -110,4 +110,13 @@ test('#5359: uninstall removes the restart note\'s files, read from engine/resta
   assert.deepEqual(names.slice().sort(), ['board-alive.json', 'board-restart-history.json', 'board-restart-note.json']);   // kosmos#8866: the history
   const rm = rmLine();
   for (const n of names) assert.ok(rm.includes(n), n + ' is written by engine/restartnote.js and NOT removed by the uninstall rm line');
+});
+
+/* kosmos#9655: engine/boardup.js keeps one more remembered file at store.ROOT (when Kosmos was not running), removed by
+   the uninstall like restartnote's. Derived from the module, as above. */
+test('#9655: uninstall removes engine/boardup.js\'s file, read from the module', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'engine', 'boardup.js'), 'utf8');
+  const names = [...src.matchAll(/path\.join\(store\.ROOT,\s*'([^']+)'\)/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['board-up.json'], 'CONTROL: the derivation finds the file');
+  for (const n of names) assert.ok(rmLine().includes(n), n + ' is written by engine/boardup.js and NOT removed by the uninstall rm line');
 });

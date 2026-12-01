@@ -96,3 +96,42 @@ test('#9655: a run recorded as unchanged counts as a run (it moves lastRunAt, so
   assert.equal(t.lastRunAt, iso(runAt), 'an unchanged run sets lastRunAt like any run');
   assert.equal(taskrepeat.missedLine(t, runAt + 30 * 60 * 1000), '', 'half an hour after an unchanged run, nothing is missed');
 });
+
+/* Slice B: when Kosmos was not running (engine/boardup.js), a missed run due then is said as such. */
+const dn = (a, b) => ({ from: a, to: b });
+test('#9655 slice B: the computer (Kosmos) off at the due time: said, and only for the runs it covers', () => {
+  const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
+  assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12))]),
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them while Kosmos was not running.');
+  assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 28, 12), NOW)]),
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, all while Kosmos was not running.');
+  const one = daily({ lastRunAt: iso(at(2026, 10, 30, 9, 5)) });
+  assert.equal(taskrepeat.missedLine(one, NOW, [dn(at(2026, 11, 1, 8), at(2026, 11, 1, 10))]),
+    'The last run was yesterday at 9:05am; the run due today at 9am did not happen, when Kosmos was not running.');
+  // CONTROL: a down time that covers no missed slot changes nothing.
+  assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 10), at(2026, 10, 29, 11))]), taskrepeat.missedLine(t, NOW, []));
+});
+
+test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not a slow minute, and never overwrites a file it cannot read', () => {
+  const boardup = require('./boardup');
+  fs.rmSync(boardup.file(), { force: true });
+  const T = Date.now();
+  assert.equal(boardup.atStart(T), null, 'a first start has no last beat to measure from');
+  boardup.beat(T + 60 * 1000);
+  assert.equal(boardup.atStart(T + 2 * 60 * 1000), null, 'a minute since the last beat is not a down time');
+  const added = boardup.atStart(T + 2 * 60 * 1000 + 3 * H);
+  assert.deepEqual(added, { from: iso(T + 2 * 60 * 1000), to: iso(T + 2 * 60 * 1000 + 3 * H) });
+  const list = boardup.downs(T + 4 * H);
+  assert.equal(list.length, 1);
+  assert.ok(boardup.wasDown(T + H, list) && !boardup.wasDown(T + 5 * H, list));
+  // Old down times are dropped; the file holds at most MAX.
+  const old = { lastBeatAt: iso(T), downs: [{ from: iso(T - 100 * D), to: iso(T - 99 * D) }, { from: iso(T - 2 * D), to: iso(T - D) }] };
+  fs.writeFileSync(boardup.file(), JSON.stringify(old));
+  boardup.atStart(T + 1000);
+  assert.deepEqual(boardup.read().downs, [old.downs[1]], 'a down time older than 90 days is dropped');
+  fs.writeFileSync(boardup.file(), '{broken');
+  assert.equal(boardup.atStart(T + 5 * H), null);
+  boardup.beat(T + 5 * H);
+  assert.equal(fs.readFileSync(boardup.file(), 'utf8'), '{broken', 'an unreadable record is never overwritten');
+  fs.rmSync(boardup.file(), { force: true });
+});

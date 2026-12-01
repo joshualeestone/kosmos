@@ -1,0 +1,98 @@
+'use strict';
+/**
+ * kosmos#9655 slice B: when Kosmos (this board) was not running, so a repeating task's missed run can say that Kosmos was
+ * off at the time it was due, rather than only that it did not happen (the card's weakest premise: a missed run is not
+ * always the agent's).
+ *
+ * The board beats once a minute into store.ROOT/board-up.json (lastBeatAt). At each start, a gap since the last beat of
+ * more than GAP_MS is kept as one down time { from: the last beat, to: this start }. Its own file, not restartnote's
+ * board-alive.json: `kosmos stop` removes that one on purpose (a deliberate stop makes no restart note), and a deliberate
+ * stop is still time Kosmos was not running.
+ *
+ * What a down time means, and does not: the board was not running, so it neither told nor nudged anybody. It does not mean
+ * the computer was off, nor that an agent could not have run the task by itself. A crash between beats loses at most one
+ * minute at either end.
+ *
+ * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller; a file it cannot read reads as no down
+ * times and is never overwritten from that reading.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+const store = require('./store');
+
+const BEAT_MS = 60 * 1000;
+const GAP_MS = 3 * BEAT_MS;   // more than a couple of missed beats is a stop, not a slow minute
+const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX = 200;
+
+const file = () => path.join(store.ROOT, 'board-up.json');
+
+const iso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
+
+/** { lastBeatAt, downs: [{ from, to }] } as kept, or null when the file is there but unreadable. No file is an empty record. */
+function read() {
+  let raw;
+  try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? { lastBeatAt: null, downs: [] } : null; }
+  try {
+    const v = JSON.parse(raw);
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    const downs = (Array.isArray(v.downs) ? v.downs : []).filter((d) => d && iso(d.from) && iso(d.to) && Date.parse(d.to) > Date.parse(d.from));
+    return { lastBeatAt: iso(v.lastBeatAt) ? v.lastBeatAt : null, downs };
+  } catch { return null; }
+}
+
+function write(rec) {
+  try {
+    fs.mkdirSync(store.ROOT, { recursive: true });
+    store.saveFlushed(file(), JSON.stringify(rec));
+    return true;
+  } catch { return false; }
+}
+
+function pruned(downs, now) {
+  return downs.filter((d) => now - Date.parse(d.to) <= KEEP_MS).slice(-MAX);
+}
+
+/** At the board's start: the time since the last beat, if long enough, is kept as one down time. Returns it, or null. */
+function atStart(now = Date.now()) {
+  const rec = read();
+  if (!rec) return null;
+  let added = null;
+  const last = Date.parse(rec.lastBeatAt || '');
+  if (Number.isFinite(last) && now - last > GAP_MS) added = { from: rec.lastBeatAt, to: new Date(now).toISOString() };
+  const downs = pruned(added ? rec.downs.concat([added]) : rec.downs, now);
+  write({ lastBeatAt: new Date(now).toISOString(), downs });
+  cache = null;
+  return added;
+}
+
+/** The once-a-minute beat. */
+function beat(now = Date.now()) {
+  const rec = read();
+  if (!rec) return false;
+  return write({ lastBeatAt: new Date(now).toISOString(), downs: rec.downs });
+}
+
+/** Start the beat. The timer does not hold the process open. */
+function startBeating() {
+  const t = setInterval(() => { beat(); }, BEAT_MS);
+  if (t.unref) t.unref();
+  return t;
+}
+
+/* The down times, read at most once a minute (the task routes ask once per task). */
+let cache = null;
+function downs(now = Date.now()) {
+  if (cache && now - cache.at < BEAT_MS && now >= cache.at) return cache.list;
+  const rec = read();
+  const list = rec ? rec.downs.map((d) => ({ from: Date.parse(d.from), to: Date.parse(d.to) })) : [];
+  cache = { at: now, list };
+  return list;
+}
+
+/** Whether Kosmos was not running at `ms`, by the down times given (ms pairs, as downs() returns). */
+function wasDown(ms, list) {
+  return (list || []).some((d) => ms >= d.from && ms <= d.to);
+}
+
+module.exports = { read, atStart, beat, startBeating, downs, wasDown, file, BEAT_MS, GAP_MS, KEEP_MS, MAX };
