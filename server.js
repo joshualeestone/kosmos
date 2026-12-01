@@ -13364,8 +13364,9 @@ const server = http.createServer(async (req, res) => {
      shift routes above: POST comes from the person's phone, so an agent's token is refused there; GET is for an agent on
      this Mac reading the reports (#7420). The phone shows its check mark only on this route's { ok: true }. */
   if (pathname === '/api/phone/chat-diags' && (req.method === 'GET' || req.method === 'HEAD')) {
-    const r = require('./engine/chatdiags').read();
-    sendJson(res, 200, { reports: r.reports, ok: r.ok });
+    const diags = require('./engine/chatdiags');
+    const r = diags.read();
+    sendJson(res, 200, { reports: r.reports, ok: r.ok, note: diags.NOTE });
     return;
   }
   if (pathname === '/api/phone/chat-diag' && req.method === 'POST') {
