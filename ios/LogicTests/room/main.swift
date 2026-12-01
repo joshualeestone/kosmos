@@ -657,7 +657,6 @@ let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("i
 check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
 check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)"), "kosmos#7420: ChatView reads the switch's key through Board.uikitListChosen")
 check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
-// The two defaults must agree, or the switch would show off while the chat draws the new list.
 // Settings' @AppStorage default and Board.uikitListChosen's never-set answer agree (both on), or the switch would show one
 // thing while the chat draws the other.
 do {

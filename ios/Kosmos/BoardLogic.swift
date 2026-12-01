@@ -754,11 +754,11 @@ enum Board {
     static func blankRing(blankFor: Double) -> BlankRing {
         blankFor >= blankRingGivesUp ? .failed : blankFor >= blankRingAfter ? .ring : .none
     }
-    // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
-    // flag can read as showing with nothing drawn.
     // kosmos#7420 (build 79): whether a chat opens on the New chat list (#8221). A person's stored choice is kept; a switch never
     // touched reads on. ChatView.uikitListChosen reads it, and LogicTests room calls this same function.
     static func uikitListChosen(_ d: UserDefaults, key: String) -> Bool { (d.object(forKey: key) as? Bool) ?? true }
+    // A showing end counts only with a send on its way, whose bubble can fill the list and is not counted as a row; otherwise the end
+    // flag can read as showing with nothing drawn.
     static func listBlank(rows: Int, drawn: Int, endShowing: Bool, sending: Bool, visible: Bool, searching: Bool) -> Bool {
         rows > 0 && drawn == 0 && !(endShowing && sending) && visible && !searching
     }

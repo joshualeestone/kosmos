@@ -3,9 +3,8 @@ import XCTest
 // kosmos#8221 slice 5: Settings' "New chat list" switch. Off, a chat opens on the lazy list; on, the next chat opened is drawn
 // by the UIKit list (ChatList's collection view, "chat-list-uikit"). This check deliberately does NOT call UIKitListArm.set:
 // KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch, so the switch is only what decides here. It puts the switch back
-// to its default, ON since build 79 (kosmos#7420), in its teardown, which runs whether or not the check passed.
-// A sample run reads the switch only with
-// KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, which only this class sets.
+// to its default, ON since build 79 (kosmos#7420), in its teardown, which runs whether or not the check passed. A sample run
+// reads the switch only with KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, which only this class sets.
 final class NewChatListSwitchUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
@@ -78,8 +77,14 @@ final class NewChatListSwitchUITests: XCTestCase {
     // the switch then shows on without being touched, and a chat opens on the UIKit list. Before build 79 both read off.
     // It sets no KOSMOS_SAMPLE_UIKITLIST, which would win over the switch; so it means something only in a run that sets none,
     // which is ui-sample.sh's lazy arm, where this class runs.
+    // Review 3: the switch is first stored OFF, so a reused simulator's stored on cannot pass this; only the launch that forgets
+    // the key (the unset) can bring it back to on.
     func testANeverTouchedSwitchIsOnAndTheChatOpensOnTheNewList() {
         let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_UIKITLIST_SWITCH": "1"]
+        app.launch()
+        set(toggle(app), on: false)
+        app.terminate()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_UIKITLIST_SWITCH": "1", "KOSMOS_SAMPLE_UIKITLIST_UNSET": "1"]
         app.launch()
         let sw = toggle(app)
