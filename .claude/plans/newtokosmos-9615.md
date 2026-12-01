@@ -13,3 +13,14 @@ an address with an account. Nothing Kosmos+ answers changes, so nothing reveals 
 Measured before building: login.kosmosplus.com/signup at 390 px, Chromium and WebKit, read only (on the card).
 Weakest premise: Apple's purchase rules. The sign-up page sells nothing today; once it takes payment, this link must
 point at the Mac download instead (#9615 plan, part b).
+
+## Review iteration 1: the link opens the in-app page, not Safari
+In Safari the sign-up page cannot tell it came from the app (IN_IOS_APP reads window.webkit.messageHandlers.kosmosSession,
+which only the app's web view registers), so CAN_BUY_HERE is true there, and the sign-up already routes an account with
+no Mac to the Stripe checkout once accounts stop being born entitled: the link would become an outside purchase link
+from the app with no app change. Now the line calls useWeb, the same in-app page as "Sign in with your company's
+account": the page knows it is in the app (no purchase, whatever the server's setting), its sign-in screen offers
+"No account yet? Create one." (/signup), and its signed-in render calls handToApp, which signs the app in.
+Weakest premise: that a sign-up finished in that page signs the app in; read from signin.html, not measured.
+Deferred: the code step's "We sent a six-digit code to <email>." is Mona Lisa's reviewed copy; the new line under it
+says plainly a code goes only to an address with an account. Rewording it is slice (b)'s, with design.
