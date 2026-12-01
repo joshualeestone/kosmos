@@ -55,8 +55,10 @@ const SENTENCE_CAP = 160;
 
 /* The open parts this agent holds in live projects. The same rule as assigner.hasOpenWork (a closed
    task, or one this agent marked built, holds nothing; agentnudge.test.js holds the two to agreement),
-   narrowed to live projects because it must name a part the agent can pick up. */
-function openParts(session, projects) {
+   narrowed to live projects because it must name a part the agent can pick up. Narrower too for a task whose every open
+   check waits for a day to come (kosmos#9513): the Assigner still reads it as the agent's, so it is neither nudged about it
+   nor given other work in its place. */
+function openParts(session, projects, now = Date.now()) {
   const tasks = require('./tasks');
   const out = [];
   for (const p of Array.isArray(projects) ? projects : []) {
@@ -66,6 +68,7 @@ function openParts(session, projects) {
     for (const t of Array.isArray(p.tasks) ? p.tasks : []) {
       if (tasks.isOnHold(t)) continue;
       if (require('./taskrepeat').waitingForNextRun(t)) continue;   // #4787: between runs a repeating task holds no work
+      if (require('./checkdates').waitsForADate(t, now)) continue;   // kosmos#9513: nothing on it can be looked at yet
       const prog = tasks.progressOf(t);
       if (prog.closed || tasks.builtFor(t, session)) continue;
       if (require('./projects').isSwarmOff(p, session)) continue;
@@ -261,7 +264,7 @@ function sweepOnce(o) {
       // One agent's failure is recorded and the pass goes on to the next agent.
       try {
         const entry = book.get(session);
-        const p = plan(card, openParts(session, o.projects), entry, now, intervalMs, ask);
+        const p = plan(card, openParts(session, o.projects, now), entry, now, intervalMs, ask);
         // #5154 slice B: the nudge gave up (tries exhausted). Signal the board via `bound` (not `say`), so the
         // give-up surfaces on the card without the sweep otherwise just `continue`-ing past it, and without a
         // per-sweep stdout line. Gated on `card.state === 'idle'` (like firstreply): a nudge give-up only applies
