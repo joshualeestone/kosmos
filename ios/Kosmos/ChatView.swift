@@ -1835,11 +1835,11 @@ struct ChatView: View {
         }
         .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss").accessibilityIdentifier("chat-diag-dismiss")
         let state = diagSendKey?.report == report ? diagSendState : .ready
-        let words = Text(state == .failed ? diagWords + " " + Board.chatDiagFailedWord : diagWords).font(.footnote).foregroundColor(Palette.primary)
+        let words = Text(state == .failed || state == .refused ? diagWords + " " + Board.chatDiagFailedWord : diagWords).font(.footnote).foregroundColor(Palette.primary)
         let action = diagAction(report, state: state)
         return Group {
             // A failed send has two buttons: below the words, as at the largest text sizes, so none is squeezed on a phone.
-            if typeSize.isAccessibilitySize || state == .failed {
+            if typeSize.isAccessibilitySize || state == .failed || state == .refused {
                 VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; action }
             } else {
                 HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); action; close }
@@ -1865,11 +1865,14 @@ struct ChatView: View {
                 .accessibilityIdentifier("chat-diag-sent")
         case .failed:
             HStack(spacing: 10) {
-                Button { sendDiag(report) } label: { Text("Try again").font(.footnote.weight(.semibold)) }
+                Button { sendDiag(report) } label: { Text(Board.chatDiagRetryWord).font(.footnote.weight(.semibold)) }
                     .accessibilityIdentifier("chat-diag-retry")
                 ShareLink(item: report, subject: Text("Kosmos chat diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
                     .accessibilityIdentifier("chat-diag-share")
             }
+        case .refused:
+            ShareLink(item: report, subject: Text("Kosmos chat diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("chat-diag-share")
         }
     }
 
@@ -1878,7 +1881,7 @@ struct ChatView: View {
     // arrived is kept once. The state moves to sent only on the computer's answer (Board.chatDiagResult).
     private func sendDiag(_ report: String) {
         if diagSendKey?.report != report { diagSendKey = (report, UUID().uuidString); diagSendState = .ready }
-        guard let key = diagSendKey, diagSendState != .sending, diagSendState != .sent else { return }
+        guard let key = diagSendKey, diagSendState != .sending, diagSendState != .sent, diagSendState != .refused else { return }
         diagSendState = .sending
         let info = Bundle.main.infoDictionary
         let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"

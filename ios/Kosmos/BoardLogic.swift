@@ -1057,13 +1057,15 @@ enum Board {
         case ready     // not sent yet
         case sending
         case sent      // the computer answered that it kept it
-        case failed    // not kept: the report stays, and the share sheet is offered
+        case failed    // not kept: the report stays, and Try again and the share sheet are offered
+        case refused   // the computer refused this report (a 400): sending it again cannot help, so only the share sheet
     }
     static let chatDiagSendWord = "Send what happened"
     static let chatDiagSendingWord = "Sending"
     static let chatDiagSentWord = "Sent"
     static let chatDiagFailedWord = "Could not send."
     static let chatDiagShareWord = "Share instead"
+    static let chatDiagRetryWord = "Try again"
 
     // The report as the computer keeps it: an id for this occurrence (a retry is kept once), which list drew the chat
     // (Angel's ask: from build 79 there are two lists), whether it was rebuilt, versions and model, and the text exactly
@@ -1085,7 +1087,9 @@ enum Board {
 
     // What the computer's answer means. Sent only on a 200 whose body says ok true: no answer, any other status, an
     // older board without the route (404) or a body that does not say ok, is not sent, and never shows the check mark.
+    // A 400 is the computer refusing this report itself, which the same report would meet again.
     static func chatDiagResult(status: Int?, data: Data?) -> ChatDiagSend {
+        if status == 400 { return .refused }
         guard status == 200, let data,
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any], obj["ok"] as? Bool == true else { return .failed }
         return .sent
