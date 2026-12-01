@@ -673,7 +673,8 @@ const triagedHere = (o) => { const at = o.indexOf(' exports '); const rel = o.sl
 
 test('no engine export is tested, excused by nobody, and reachable from nowhere', () => {
   const orphans = orphansBeforeTriage().filter((o) => !triagedHere(o));
-  // The filter may drop only triaged entries: one that drops more would hide a new orphan and still pass.
+  // Cannot fail with triagedHere as written (it matches one exact file and name pair each). It is here for a later edit
+  // to the filter: one that dropped more than the triaged entries would hide a new orphan and still pass.
   assert.ok(orphansBeforeTriage().length - orphans.length <= Object.keys(TRIAGED_5548).length,
     'the triage filter dropped more than the triaged names: ' + orphansBeforeTriage().filter(triagedHere).join(', '));
   assert.deepEqual(orphans, [],
