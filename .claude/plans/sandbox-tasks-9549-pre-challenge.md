@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: sandbox-tasks-9549
-diff_hash: 14c1ab550a3df5727856e1374bc0f1f387c193477bf0783f48ba3153c135b817
+diff_hash: 38c64f27a1bd14f81f6724bd5ca666587d176fb615023cff136f67393fb9c68e
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
 timestamp: 2026-12-01T04:22:44Z
@@ -96,3 +96,5 @@ One mid-loop comparison showed a `server.test.js` #338 failure on the branch onl
 - One choke point: every act on an agent task, and installPlan shared by install/installSteps, asks the guard; every /Change, /End, /Run, /Delete, /Create on `Kosmos\agent-*` in engine/ and server.js goes through it (iter 4, 5 grep).
 - Ownership read from the task itself (its quoted anchored supervisor-boot.js), via anchorDir's existing world-vs-sandbox split: no side record to drift; the product's queries are unchanged and pinned.
 - Fails closed on an unreadable task or an unnamable anchor; tests use the real install's task line, the real /V row shape with raw quotes, and controls that can fail.
+
+**Amended 2026-12-01 (after convergence):** CI shell shard 2/2 failed `tools/check-frozen-roots.js engine` on `engine/win32job.js:FOLDER_MEMO`, a false positive (a plain object literal; the reader runs past its statement into `function folderRows()`, which now reaches os.homedir() at call time via sandboxBootPath). As Splinter directed, the guard's own named-debt list (`KNOWN`) now carries it, printed on every run, with both path spellings. No engine code changed. diff_hash recomputed for this commit.
