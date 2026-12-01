@@ -19,4 +19,9 @@ converged: true
 - BLOCKER: the key held source contents but not their path. Several suites compile #filePath in and read web/ and fixtures from it, so worktree B reusing A's binary would test A's page --> FIXED in 2bb6af4588: each file argument's absolute path and the SDK path are in the key; the test asserts another folder builds its own, with a control that a second run there reuses it.
 
 #### Iteration 2
-- No BLOCKER or WARNING. NITs: the path should be the logical one swiftc embeds, not a resolved one --> FIXED in f54d0af14d; a hit failed on a read-only cache because of the touch --> FIXED (touch is best effort).
+- No BLOCKER or WARNING.
+- NIT: the key used the path as resolved, but swiftc embeds the path as the runner names it (#filePath), so a symlinked checkout would key apart from what the binary holds --> FIXED in f54d0af14d: the logical path (cd + pwd, not pwd -P).
+- NIT: a hit on a read-only cache failed, because the touch that keeps the 14-day clock fresh returned non-zero --> FIXED: the touch is best effort; the copy is what serves the hit.
+- Confirmed: the runners' build lines are byte-identical, so ios/tools/check-logic-onone.sh reads the same 32 commands.
+- Confirmed: a miss writes beside and renames into place, so two runs on one key never leave half a binary.
+- Confirmed: KOSMOS_SWIFT_CACHE=off builds every time, and any xcrun call other than swiftc with -o goes straight through.
