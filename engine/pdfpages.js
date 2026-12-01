@@ -60,8 +60,10 @@ const SCRIPT = [
    A JPEG: a page of pure noise is 14 MB as a PNG and 5 MB as this; a page of text is about 1 MB either way. */
 const PAGE_SIDE = 1024;
 const ZOOM_SIDE = 4096;
-const ZOOM_MAX_BYTES = 16 * 1024 * 1024;   // past this it is not kept, and the viewer keeps the page it has
-const ZOOM_KEEP = 8;   // at most this many are kept per PDF: each is several times a plain page
+/* Past the first it is not kept, and the viewer keeps the page it has; at most the second many are kept per PDF: each is
+   several times a plain page. */
+const ZOOM_MAX_BYTES = 16 * 1024 * 1024;
+const ZOOM_KEEP = 8;
 
 /* The test seam: { count(file) -> number|null, render(file, index, out, side) -> boolean }, synchronous. */
 let seam = null;
