@@ -183,3 +183,17 @@ test that skips on a Mac has not been run at all until a Windows host runs it).
 - The reviewer replayed the Windows-gated arms of win32muse.test.js on a Mac through the seams: the real-turn and
   signed-out arms pass against fake-muse.js; the tree-kill arm depends on taskkill and is not provable off Windows. All
   three still need a Windows host run (Homer, asked through Splinter, or Windows CI on the PR).
+
+### Slice 2, review 4 (opus): 2 BLOCKER, 1 WARNING, 1 NIT
+The reviewer ran 229 guard and neighbour test files against the branch; one was red.
+- BLOCKER, fixed: `rawwrites-8718` red (engine/runners.js 8 -> 10): slice 1's two marker writes. Raised with the reason (a
+  torn marker fails JSON.parse in museWin32Verified, which reads as not installed). I had fixed this same guard on #8439
+  an hour earlier and not run it here.
+- BLOCKER, fixed (my review-3 fix caused it): quoting the fake's path in NODE_OPTIONS broke every Windows arm, because
+  node's parser treats a backslash inside double quotes as an escape. Now `JSON.stringify(path)`. A new arm runs on any
+  computer with a real folder named with a backslash and a space (a Mac allows a backslash in a name): the fake loads,
+  and plain quotes, as a control, do not. Mutant (plain quotes back): red.
+- WARNING, for slice 4: a Muse turn has no swap wait. While slice 1's install proves a new copy (up to 60 s, marker
+  absent), a turn fails "not wired up" and is consumed (Codex waits on the swap lock, #8593). Inert until slice 4 offers the
+  install; slice 4 gives Muse the same swap wait, or the install refuses while a Muse turn runs.
+- NIT, for slice 4: "not wired up" also covers "being installed"; slice 4 splits them.
