@@ -155,7 +155,9 @@ struct NewAgentView: View {
     // Design shots only: KOSMOS_SAMPLE_NEWAGENT=kind|role|own|setup|swarm|made|notup|team|teambottom|teammade opens that screen on a sample catalogue,
     // since a simulator run has no board to read the roles from.
     private func showSample() -> Bool {
-        guard let at = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"], !at.isEmpty else { return false }
+        // kosmos#8954: KOSMOS_SAMPLE_FIRSTAGENT=native opens here from the empty Agents tab's tap, on its first screen.
+        let named = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"].flatMap { $0.isEmpty ? nil : $0 }
+        guard let at = named ?? (NewAgentPicker.sampleFirstAgent == "native" ? "kind" : nil) else { return false }
         let json = #"""
         {"models":[{"key":"opus","provider":"anthropic","label":"Claude Opus","default":false},{"key":"sonnet","provider":"anthropic","label":"Claude Sonnet","default":true}],
          "own":{"key":"own","instructions":"You are **{{NAME}}**, an assistant.\n\nYou take on what they hand you and work it through to something they can use."},
@@ -968,7 +970,7 @@ struct NewAgentView: View {
         // kosmos#7502: design shots (KOSMOS_SAMPLE_NEWAGENT) draw the picker from sample accounts, as there is no board:
         // two Claude accounts on one email (so the Account row shows) and an OpenAI key; KOSMOS_SAMPLE_PROVIDER=openai
         // opens on OpenAI with a listed model.
-        if let _ = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"] {
+        if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_NEWAGENT"] != nil || NewAgentPicker.sampleFirstAgent == "native" {
             let json = #"{"accounts":[{"dir":"/s/.claude","provider":"anthropic","email":"you@example.com","isDefault":true,"memoryShared":true,"connection":{"badge":"connected"}},{"dir":"/s/.claude-work","provider":"anthropic","email":"you@example.com","label":"work","memoryShared":true,"connection":{"badge":"connected"}},{"dir":"/s/.codex","provider":"openai","keyTail":"4f2a","isDefault":true,"connection":{"state":"connected"}}]}"#
             pickAccounts = .init(rows: NewAgentPicker.parseAccounts(Data(json.utf8)) ?? [], known: true, failed: false)
             pickReady = .init(agy: (true, false), muse: (false, false, false), compat: false)

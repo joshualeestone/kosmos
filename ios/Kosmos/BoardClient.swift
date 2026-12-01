@@ -551,6 +551,8 @@ final class BoardClient: ObservableObject {
             // kosmos#7532 (Mona Lisa): in the order the person chose, as a real read gives it (Board.agentOrder below).
             agents = Board.agentOrder(Board.sorted(Board.parseAgents(Data(sample.utf8)) ?? []), sort: agentSort, projects: sortProjects, stars: shownStars)
             waitingCount = Board.waitingCount(Data(sample.utf8))
+            // kosmos#8954: KOSMOS_SAMPLE_FIRSTAGENT (NewAgentPicker.sampleFirstAgent) is a computer with no agents yet.
+            if NewAgentPicker.sampleFirstAgent != nil { agents = []; waitingCount = 0 }
             projectsUnread = AppTabs.projectsUnread(fromStatus: Data(sample.utf8))
             updatedAt = Date()
             fresh = true
