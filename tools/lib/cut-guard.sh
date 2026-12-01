@@ -1859,10 +1859,20 @@ _kosmos_beside_break_mine() {   # <break dir> <token>: 0 when the token is the d
   for e in "$1"/*; do [ -e "$e" ] && n=$((n + 1)); done
   [ "$n" = 1 ] && [ -e "$1/$2" ]
 }
+# kosmos#9362: mkdir alone is not a lock. Ubuntu 26.04's mkdir (uutils coreutils 0.10.0) answers success to a loser of the
+# race: 98 of 600 races had two winners there, 0 of 600 with GNU's on 24.04 and 22.04 (measured on hosted runners). So the
+# dir is claimed by a file the shell itself creates exclusively (noclobber), which had one winner every time there too. A
+# claim that fails is a lost race, or a folder that cannot be written: the dir goes if it is empty, and the writer waits on.
+_kosmos_beside_take() {
+  mkdir "$1" 2>/dev/null || return 1
+  ( set -C; : > "$1/own" ) 2>/dev/null && return 0
+  rmdir "$1" 2>/dev/null || true
+  return 1
+}
 _kosmos_beside_lock() {
   local d="$1" i=0 h1 tk t1
   [ -w "${d%/*}" ] || return 1
-  until mkdir "$d" 2>/dev/null; do
+  until _kosmos_beside_take "$d"; do
     i=$((i + 1)); [ "$i" -ge "${KOSMOS_BESIDE_LOCK_TRIES:-100}" ] && return 1   # a count, not a time: under load it is reached
     if _kosmos_beside_stale "$d"; then
       if mkdir "$d.break" 2>/dev/null; then
@@ -1877,7 +1887,7 @@ _kosmos_beside_lock() {
           h1="$(cat "$d/pid" 2>/dev/null)"
           if _kosmos_beside_stale_h "$d" "$h1" && [ "$(cat "$d/pid" 2>/dev/null)" = "$h1" ] \
             && { [ -n "$h1" ] || _kosmos_beside_stale_h "$d" ""; }; then
-            rm -f "$d/pid" 2>/dev/null; rmdir "$d" 2>/dev/null || true
+            rm -f "$d/pid" 2>/dev/null; rm -f "$d/own" 2>/dev/null; rmdir "$d" 2>/dev/null || true   # own last: a claim can only follow it
             rm -f "$d.break/$tk" 2>/dev/null; rmdir "$d.break" 2>/dev/null || true
             continue
           fi
@@ -1903,7 +1913,7 @@ _kosmos_beside_lock() {
 }
 _kosmos_beside_unlock() {   # _kosmos_beside_unlock <lock dir>: removes it only while it carries this writer's pid
   if [ -n "${_KOSMOS_BESIDE_OWN:-}" ] && [ "$(cat "$1/pid" 2>/dev/null)" = "$_KOSMOS_BESIDE_OWN" ]; then
-    rm -f "$1/pid" 2>/dev/null || true; rmdir "$1" 2>/dev/null || true
+    rm -f "$1/pid" 2>/dev/null || true; rm -f "$1/own" 2>/dev/null || true; rmdir "$1" 2>/dev/null || true
   fi
   return 0
 }
