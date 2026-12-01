@@ -3444,8 +3444,9 @@ driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, no
   await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 5000);
   assert.equal(connect.submitCode('abCD1234#efGH5678').ok, true);
   await until(() => term.all.some((a) => a[0] === 'send-keys' && a.includes('-l')), 5000);
+  const killsBefore = term.killed;
   await connect.cancel().catch(() => {});
-  await until(() => term.all.some((a) => a[0] === 'kill-session'), 5000);
+  await until(() => term.killed > killsBefore, 5000);   // cancel's own kill, not the leftover one before the start
   const kinds = ['new-session', 'capture-pane', 'send-keys', 'kill-session'];
   const tmuxCalls = seen.filter((c) => kinds.includes(c.cmd));
   for (const k of kinds) assert.ok(tmuxCalls.some((c) => c.cmd === k), `no ${k} was made, so that path went unchecked`);
@@ -3475,4 +3476,15 @@ test('#9604: run() hands the program the socket in front of the subcommand', asy
     connect.setDryRun(true);
     connect.setExecForTests(null);
   }
+});
+
+/* #9604: taking the program-call seam away re-arms dry-run in any teardown order, as setRunner(null) does. */
+test('#9604: dropping the exec seam first still leaves nothing able to run for real', async () => {
+  connect.setRunner(null);
+  connect.setExecForTests(() => { throw new Error('the fake ran after it was taken away'); });
+  connect.setDryRun(false);
+  connect.setExecForTests(null);   // the "wrong" order: the seam goes before dry-run is turned back on
+  assert.throws(() => connect.setDryRun(false), /refusing to leave dry-run/);
+  const got = await connect.runForTests('/bin/echo', ['x'], {});
+  assert.equal(got.dryRun, true, 'run() executed a real program after the seam was taken away');
 });
