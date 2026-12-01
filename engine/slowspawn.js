@@ -23,6 +23,33 @@ const SLOW_MS = 1000;
 const MAX_PER_MINUTE = 20;
 const MAX_FRAMES = 14;   // six stopped inside snapshot() on the live board, short of the timer that called it (#7693, 11-01)
 let blocked = 0;   // every wrapped call's time, quick ones too: engine/loopheld.js says how much of a stall this explains
+/* kosmos#9486: the same time BY CALLER, quick calls included, so a stall names who held it even when no single call
+   crossed SLOW_MS (12-01: about 25 s of each stall Josh felt was calls under a second, which no line named). Keyed by
+   the first CALLER_FRAMES frames past the readers below (the module that runs the command is never the answer: the
+   question is who asked it). Drained by engine/loopheld.js each tick; at most MAX_CALLERS keys between drains. */
+const READERS = /^(status|slowspawn|chat)\.js:/;
+const CALLER_FRAMES = 3;
+const MAX_CALLERS = 50;
+let byCaller = new Map();   // key -> { ms, calls }
+function callerOf(frames) {
+  const list = String(frames || '').split(' < ').filter(Boolean);
+  let i = 0;
+  while (i < list.length - 1 && READERS.test(list[i])) i += 1;
+  return list.slice(i, i + CALLER_FRAMES).join(' < ') || '?';
+}
+function noteCaller(key, took) {
+  const had = byCaller.get(key);
+  if (had) { had.ms += took; had.calls += 1; return; }
+  if (byCaller.size >= MAX_CALLERS) key = '(other callers)';
+  const other = byCaller.get(key);
+  if (other) { other.ms += took; other.calls += 1; } else byCaller.set(key, { ms: took, calls: 1 });
+}
+/* The callers since the last drain, most time first, and a fresh count. */
+function drainCallers() {
+  const out = [...byCaller.entries()].map(([key, v]) => ({ key, ms: v.ms, calls: v.calls })).sort((a, b) => b.ms - a.ms);
+  byCaller = new Map();
+  return out;
+}
 
 // The program's name only. A shell's first argument is a whole command line (execSync, or any call with the shell
 // option), which can open with a secret or a quoted path, so none of it is logged.
@@ -62,10 +89,12 @@ function install(cp, opts = {}) {
         try {
           const took = now() - began;
           blocked += took;
+          const frames = framesOf(deepStack());
+          noteCaller(callerOf(frames), took);
           if (took >= SLOW_MS) {
             const at = now();
             if (at - windowAt >= 60000) { windowAt = at; inWindow = 0; }
-            if (inWindow++ < MAX_PER_MINUTE) log(`[slow-spawn] ${took} ms ${name} ${programOf(name, args[0], args.slice(1))} from ${framesOf(deepStack())}`);
+            if (inWindow++ < MAX_PER_MINUTE) log(`[slow-spawn] ${took} ms ${name} ${programOf(name, args[0], args.slice(1))} from ${frames}`);
           }
         } catch { /* watching never breaks the call it watches */ }
       }
@@ -75,4 +104,4 @@ function install(cp, opts = {}) {
   }
 }
 
-module.exports = { install, programOf, framesOf, blockedMs: () => blocked, SLOW_MS, MAX_PER_MINUTE, MAX_FRAMES };
+module.exports = { install, programOf, framesOf, blockedMs: () => blocked, drainCallers, callerOf, SLOW_MS, MAX_PER_MINUTE, MAX_FRAMES, MAX_CALLERS };

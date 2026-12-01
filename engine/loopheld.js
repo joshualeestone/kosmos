@@ -36,6 +36,13 @@ function loadFigure(read) {
   } catch { return ''; }
 }
 const loadWords = (read) => { const f = loadFigure(read); return f ? `, load ${f}` : ''; };
+/* kosmos#9486: the top TOP_CALLERS callers of that blocking time, as "; by <frames> <ms> ms (<calls>)". Frames only,
+   as engine/slowspawn.js logs them: never arguments. Nothing when no blocking command ran. */
+const TOP_CALLERS = 3;
+function byWhom(held) {
+  const top = (Array.isArray(held) ? held : []).filter((c) => c && c.ms > 0).slice(0, TOP_CALLERS);
+  return top.length ? '; by ' + top.map((c) => `${c.key} ${c.ms} ms (${c.calls})`).join(', ') : '';
+}
 
 // A logger that writes at most `max` lines a minute, so a stalled machine does not also fill the log.
 function perMinute(log, max = MAX_PER_MINUTE, now = monotonic) {
@@ -53,6 +60,9 @@ function watch(opts = {}) {
   const write = opts.log || ((line) => console.warn(line));
   const log = perMinute(write, MAX_PER_MINUTE, now);
   const blockedMs = opts.blockedMs || (() => 0);
+  /* kosmos#9486: who held it. engine/slowspawn.js counts blocking time by caller; drained every tick, so what a stall
+     line names is what ran inside that stall (and the half second before it), quick calls included. */
+  const callers = opts.callers || (() => []);
   const load = opts.load || (() => os.loadavg()[0]);
   const every = opts.setInterval || setInterval;
   let last = null;
@@ -62,13 +72,15 @@ function watch(opts = {}) {
     try {
       const at = now();
       const blocked = blockedMs();
+      let held = [];
+      try { held = callers() || []; } catch { held = []; }
       // The first tick only sets the clock: everything before it is the board loading its modules.
       if (last !== null) {
         const late = at - last - TICK_MS;
         // Capped at the stall: the window also holds the half second before it, when a quick command may have run.
         // Floored at 0: slowspawn times with the wall clock, which can step back during a command.
         if (late >= ASLEEP_MS) log(`[loop-held] gap ${late} ms, a sleeping computer or a very long stall${loadWords(load)}`);
-        else if (late >= HELD_MS) log(`[loop-held] ${late} ms, ${Math.max(0, Math.min(blocked - blockedAt, late))} ms of it in blocking commands${loadWords(load)}`);
+        else if (late >= HELD_MS) log(`[loop-held] ${late} ms, ${Math.max(0, Math.min(blocked - blockedAt, late))} ms of it in blocking commands${loadWords(load)}${byWhom(held)}`);
       }
       last = at;
       blockedAt = blocked;
@@ -85,4 +97,4 @@ function watch(opts = {}) {
   return { tick, timer };
 }
 
-module.exports = { watch, perMinute, TICK_MS, HELD_MS, ASLEEP_MS, MAX_PER_MINUTE, LOAD_EVERY_MS };
+module.exports = { watch, perMinute, byWhom, TOP_CALLERS, TICK_MS, HELD_MS, ASLEEP_MS, MAX_PER_MINUTE, LOAD_EVERY_MS };
