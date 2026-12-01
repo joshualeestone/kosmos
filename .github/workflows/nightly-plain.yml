@@ -1,0 +1,260 @@
+# The node suite's PLAIN arm, nightly on main (kosmos#9636).
+#
+# 🛑 WHY. A release cut runs the suite with AGENT_WORKFORCE_HOME set to one empty folder, and the 0.8.41 cut was lost to
+# three node tests red only there. So test.yml runs every node shard of every pull request and of main in a cut's home
+# (KOSMOS_TEST_CUT_HOME=1), and main can still reuse its pull request's verdict (#9526): both ran the same arm. What that
+# leaves untested in CI is the PLAIN arm, AGENT_WORKFORCE_HOME as a developer's shell has it (unset). Splinter 12-01: run
+# it once a day on main's tip, off-peak, on the self-hosted Mac, and file its red like any nightly red. A fault red only
+# without the cut's home then waits a day at most, and a developer's own `yarn test` (plain) can find it sooner.
+#
+# The whole node part in one job (no shards): about 17 minutes on the self-hosted Mac (main's three shards on 12-01 took
+# 5:06, 6:27 and 5:51), off-peak at 09:00 UTC (03:00 CST / 04:00 CDT), so it queues behind nobody. The shell part is not
+# run: it does not change with this variable (its own jobs run in a cut's shape, #6977).
+#
+# The card job is browser-checks-full.yml's, copied with five things changed (the job it needs, the label, the title, the
+# opening words of its reports, and the card's advice); tools/test-nightly-plain-9636.sh fails if the two copies differ
+# anywhere else, so a fix to one is made to both. Its "Red checks" are the test FILES that failed.
+#
+# ⚠️ SILENCE IS NOT GREEN, as for browser-checks-full: GitHub disables a schedule after 60 days without repository
+# activity, and a queued run can be superseded before it starts; neither files a card.
+# workflow_dispatch runs it on demand (`gh workflow run nightly-plain.yml --ref main`); a dispatch never touches the card.
+name: nightly-plain
+
+on:
+  schedule:
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: nightly-plain-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+# kosmos#6742, as test.yml: dead-address the install "created" ping.
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  node-plain:
+    # The self-hosted Mac when the repo's kill switch KOSMOS_CI_RUNNER is `on` (as test.yml routes main), else GitHub's.
+    runs-on: ${{ vars.KOSMOS_CI_RUNNER == 'on' && fromJSON('["self-hosted","macOS","arm64","kosmos-ci"]') || 'macos-latest' }}
+    timeout-minutes: 60
+    outputs:
+      failed: ${{ steps.failed.outputs.labels }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: install tmux (#1794)
+        run: command -v tmux || { [ "$RUNNER_ENVIRONMENT" != self-hosted ] || { echo "::error::tmux is missing on the self-hosted runner (or not on its PATH); not installing into the machine owner's Homebrew, card 5488"; exit 1; }; brew install tmux; }
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: which node is this
+        run: |
+          echo "node:  $(node --version 2>&1 || echo ABSENT)"
+          echo "image: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+      - name: 'the node part, PLAIN arm (AGENT_WORKFORCE_HOME unset; kosmos#9636)'
+        env:
+          KOSMOS_TEST_PART: node
+          KOSMOS_TEST_CUT_HOME: '0'
+        run: |
+          set -o pipefail
+          echo "arm: plain (AGENT_WORKFORCE_HOME as the runner has it; #9636)"
+          # Unset even if the runner's environment has it, so this is the arm a developer's shell runs.
+          unset AGENT_WORKFORCE_HOME
+          bash tools/run-tests.sh 2>&1 | tee "$RUNNER_TEMP/node-plain.log"
+      # The test files that failed, for the card: node's own summary names each as "test at <file>:<line>:<col>".
+      - name: 'collect the red test files (kosmos#9636)'
+        id: failed
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/node-plain.log"
+          labels=""
+          if [ -f "$log" ]; then labels=$(sed -n 's/^.*test at \([^:]*\):[0-9][0-9]*:[0-9][0-9]*$/\1/p' "$log" | sort -u | paste -sd'|' - || true); fi
+          echo "labels=${labels:-(none captured; see the run log)}" >> "$GITHUB_OUTPUT"
+
+  # 🔑 A nightly red must reach the fleet, not just the run's actor (GitHub mails only
+  # them). So every SCHEDULED run reports into the work queue the fleet reads: any
+  # non-success (failure, a timeout, a cancel) opens a card or comments on the open one,
+  # leading with the checks NEW since the last red night, so a regression stands out
+  # from runner noise; the first green scheduled run closes the card, so a streak ends.
+  # A dispatch of this file as written never reaches this job (the schedule gate), so a
+  # dispatched branch does not get the token; editing the gate needs push access anyway.
+  file-red-card:
+    needs: node-plain
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      issues: write
+    steps:
+      - name: 'report a scheduled run to the card (#2518, kosmos#9636)'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RED: ${{ needs.node-plain.outputs.failed }}
+          RESULT: ${{ needs.node-plain.result }}
+        run: |
+          # A transient API error must not lose a red night: the READS and the close (safe to
+          # repeat) retry, and a final failure is an ::error:: annotation on the run. Creating
+          # a card or commenting is NOT retried: a request that failed after GitHub had done
+          # it would be done twice (a duplicate card, a doubled report).
+          # Each attempt's output is buffered and only a SUCCESSFUL attempt's is emitted: a paged
+          # read that fails part-way would otherwise print its first pages twice (a card listed
+          # twice is a card closed or commented twice).
+          ghr() { local i o; for i in 1 2 3; do if o=$("$@"); then [ -n "$o" ] && printf '%s\n' "$o"; return 0; fi
+                    [ "$i" -lt 3 ] && sleep $((i * ${GH_RETRY_SECONDS:-10})); done
+                  echo "::error::${*:1:3} failed 3 times; see the steps above. Run: $RUN_URL" >&2; return 1; }
+          gh1() { "$@" || { echo "::error::${*:1:3} failed; the card was NOT updated for this run (not retried, so it cannot be done twice). Run: $RUN_URL" >&2; return 1; }; }
+          label=nightly-node-plain-red
+          title="Nightly plain-arm node suite is not green on main"
+          # Every lookup is the REST issues LIST, never GitHub search: `gh issue list --label`
+          # queries the search index, which lags a just-made issue (a missed card is a duplicate).
+          # The list is newest first; pull requests (also returned by it) are dropped.
+          # Bot-authored only, like cards_by_title: a green night closes EVERY card this returns,
+          # so an issue someone else put the label on must never be one of them.
+          cards_by_label() { ghr gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&labels=$label&per_page=100" -q '[.[] | select(.pull_request == null and ((.user.login // "") | test("^(app/)?github-actions(\\[bot\\])?$"))) | .number] | .[]'; }
+          cards_by_title() { ghr gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" -q "[.[] | select(.pull_request == null and .title == \"$title\" and (.user.login // \"\" | test(\"^(app/)?github-actions(\\\\[bot\\\\])?$\"))) | .number] | .[]"; }
+          # If even this lookup fails, the report is not dropped: a red night files a NEW card
+          # (a possible duplicate is better than silence); a green night does nothing.
+          lookup_failed=""
+          open_list=$(cards_by_label) || { open_list=""; lookup_failed=1; }
+          open=${open_list%%$'\n'*}
+          # A green night that cannot even list the cards ends RED (the next night retries), so
+          # the run list shows it; a quiet green here would hide a card left open.
+          if [ -n "$lookup_failed" ] && [ "$RESULT" = success ]; then echo "::error::green, but the open cards could not be listed; not closed. Run: $RUN_URL" >&2; exit 1; fi
+          if [ "$RESULT" = success ]; then
+            [ -n "$open" ] || exit 0
+            # Only a FIRST attempt may close: a re-run of an older night (same event, old sha)
+            # must not close a card a newer red night opened. First attempts of the schedule
+            # lane cannot finish out of order (one concurrency lane that never cancels a running
+            # night, so each night starts only after the previous one ended), so the attempt
+            # alone decides; comparing with main's head would
+            # refuse most green nights, since merges land overnight.
+            if [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]; then
+              gh1 gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "A re-run (attempt ${GITHUB_RUN_ATTEMPT}) of the night at $GITHUB_SHA was green: $RUN_URL. Not closing on a re-run; the next scheduled night decides." || true
+              exit 0
+            fi
+            close_failed=""
+            for n in $open_list; do
+              # Close first (safe to repeat, retried), then the note ONCE and only if it closed,
+              # so a card that stays open never gets a second "closing" note tomorrow. A note that
+              # fails is an ::error:: but not a red job, deliberately: the card is closed, which is
+              # the state that matters, and a red job would invite a re-run that cannot close or
+              # note anything (only first attempts close).
+              if ghr gh issue close "$n" --repo "$GITHUB_REPOSITORY"; then
+                gh1 gh issue comment "$n" --repo "$GITHUB_REPOSITORY" --body "Green again at $GITHUB_SHA: $RUN_URL. Closed; the next red night opens a new card." || true
+              else close_failed=1; fi
+            done
+            # A card left open on a green main ends the job RED, so the run list shows it. Do not
+            # "re-run failed jobs" for it: a re-run is not a first attempt and will not close.
+            [ -z "$close_failed" ] || { echo "::error::green, but a card could not be closed: close it by hand, or let the next scheduled night close it. A re-run will NOT close it (only a first attempt closes). Run: $RUN_URL" >&2; exit 1; }
+            exit 0
+          fi
+          # A red RE-RUN still reports (the first attempt's comment may be what failed), tagged
+          # so it reads as the same night again, not a new one.
+          rerun=""; [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ] && rerun=" (a re-run, attempt ${GITHUB_RUN_ATTEMPT}, of an earlier night)"
+          # Entries are separated by "|" (they can contain spaces); shown as " | ".
+          red=$(printf '%s' "${RED:-(none captured; see the run log)}" | sed 's/[[:space:]]*|[[:space:]]*/ | /g')
+          if [ -n "$open" ]; then
+            # The entries named by this card's most recent report, found by the opening words
+            # this job writes (startswith: same meaning in gh's gojq and in jq; a person
+            # pasting a report verbatim would also match), so only NEW ones lead.
+            # If that report cannot be read, say so rather than calling everything new.
+            unread=""
+            # Only reports THIS JOB wrote count: the repo is public, and anyone could post a
+            # comment starting "Still not green" to steer NEW. The bot login is matched in all
+            # three spellings gh and the API use (github-actions, app/github-actions,
+            # github-actions[bot]).
+            # The card's body, then EVERY page of its comments (the paginated REST list, oldest
+            # first): a card open for months, or one an outsider floods with comments, must not
+            # freeze the baseline at an old report, which could hide a check newly red (iteration
+            # 30). Each page prints its own last report; the last line over all of them wins.
+            if prevb=$(ghr gh issue view "$open" --repo "$GITHUB_REPOSITORY" --json author,body \
+                  -q '[select((.author.login // "") | test("^(app/)?github-actions(\\[bot\\])?$")) | .body | select(startswith("The nightly plain-arm") or startswith("Still not green"))] | last // ""') \
+               && prevc=$(ghr gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$open/comments?per_page=100" \
+                  -q '[.[] | select((.user.login // "") | test("^(app/)?github-actions(\\[bot\\])?$")) | .body | select(startswith("The nightly plain-arm") or startswith("Still not green"))] | last // empty'); then
+              prev=$(printf '%s\n%s\n' "$prevb" "$prevc" | tr -d '\r' | sed -n 's/^.*Red checks: //p' | tail -n 1)
+            else
+              prev=""; unread=" (the previous report could not be read, so every entry is listed)"
+            fi
+            new=""
+            # A readable card whose text holds no report of ours (hand-made or hand-edited): say so.
+            [ -z "$prev" ] && [ -z "$unread" ] && unread=" (no earlier report of this job was found on the card, so every entry is listed)"
+            # No real baseline on one side: list everything as NEW (as for an unreadable report),
+            # never "none", which would hide a first-time regression. When it is THIS run that
+            # captured nothing, there are no entries at all: say so, never list the placeholder.
+            case "$prev" in *"(none captured"*) unread="${unread:- (the previous report had no labels, so every entry is listed)}"; prev="" ;; esac
+            set -f; _ifs=$IFS; IFS='|'
+            for w in $red; do
+              w="${w# }"; w="${w% }"; [ -n "$w" ] || continue
+              seen=""
+              for q in $prev; do q="${q# }"; q="${q% }"; [ "$q" = "$w" ] && seen=1; done
+              [ -n "$seen" ] || new="${new:+$new | }$w"
+            done
+            IFS=$_ifs; set +f
+            case "$red" in *"(none captured"*) new="(not computed: no labels were captured this run)" ;; esac
+            gh1 gh issue comment "$open" --repo "$GITHUB_REPOSITORY" --body "Still not green ($RESULT) at $GITHUB_SHA$rerun: $RUN_URL
+          NEW since the last red night: ${new:-none}$unread
+          Red checks: $red"
+          else
+            # A red night with no open card MUST end with a card. A failed label lookup counts as
+            # "not known"; a label that cannot be created means the card is filed without it.
+            have=$(ghr gh label list --repo "$GITHUB_REPOSITORY" --search "$label" --json name -q '.[].name') || have=""
+            if ! grep -qx "$label" <<<"$have"; then
+              # --force succeeds whether or not the label exists, so a failed LOOKUP of an
+              # existing label cannot end in an unlabelled (never found, never closed) card.
+              if ghr gh label create "$label" --repo "$GITHUB_REPOSITORY" --color B60205 --force \
+                   --description "The nightly plain-arm node suite on main is not green (kosmos#9636)"; then have="$label"
+              else echo "::warning::could not create the $label label; filing the card without it"; fi
+            fi
+            labelled=(); grep -qx "$label" <<<"$have" && labelled=(--label "$label")
+            rerun_note=""; [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ] && rerun_note=" This card was filed by a RE-RUN (attempt ${GITHUB_RUN_ATTEMPT}) of an earlier night; main may be green since."
+            card_body="The nightly plain-arm node suite (nightly-plain.yml, kosmos#9636: AGENT_WORKFORCE_HOME unset, as a developer runs it; every pull request and main run in a cut's home) ended $RESULT on main at $GITHUB_SHA: $RUN_URL$rerun_note
+
+          Red checks: $red
+
+          A test red here and green on pull requests and main is red only WITHOUT the cut's home: fix the test or the product, as for any red, before the next cut. Runner noise is recorded here with its output. Each further night that is not green comments here and leads with the checks NEW since the last one. The first green scheduled night (a first attempt) closes this card; recording noise does not, so while any runner false-red remains this card stays open and the NEW line is what to read. A check that is red EVERY night is never NEW, so a regression inside it adds no signal: fix it or record it as runner noise rather than reading past it."
+            [ "${#labelled[@]}" -eq 0 ] && card_body="$card_body
+
+          (Filed without the $label label, which could not be created: add it, or later nights will not find, comment on or close this card.)"
+            create_card() { gh issue create --repo "$GITHUB_REPOSITORY" ${labelled[@]+"${labelled[@]}"} \
+              --title "$title" --body "$card_body"; }
+            # Not blindly retried (a create that failed after GitHub did it would duplicate):
+            # wait, look for the card, and create again only if there is none.
+            if ! create_card; then
+              sleep "${GH_RETRY_SECONDS:-10}"
+              # Look by label, or by title when the card had to be filed without one.
+              if [ "${#labelled[@]}" -gt 0 ]; then again=$(cards_by_label) || again=""
+              else again=$(cards_by_title) || again=""; fi
+              again_all=$again; again=${again%%$'\n'*}
+              # If this re-lookup ALSO fails, $again is empty and a second create is tried: after
+              # two failures in a row a possible duplicate card is accepted over no report.
+              if [ -z "$again" ]; then
+                gh1 create_card
+              elif [ -n "$lookup_failed" ]; then
+                # The first lookup failed, so the list may hold a card that was ALREADY open: the
+                # report goes on it. Not on the card THIS run just made despite the error (its
+                # body names this run): that card already carries the report.
+                # (A view that fails here reads as "not this run's card": after two failures in a
+                # row the report may land on the wrong card, which the next night corrects.)
+                older=""
+                for c in $again_all; do
+                  b=$(ghr gh issue view "$c" --repo "$GITHUB_REPOSITORY" --json body -q .body) || b=""
+                  case "$b" in *"$RUN_URL"*) ;; *) older="$c"; break ;; esac
+                done
+                [ -z "$older" ] || gh1 gh issue comment "$older" --repo "$GITHUB_REPOSITORY" --body "Still not green ($RESULT) at $GITHUB_SHA$rerun: $RUN_URL
+          NEW since the last red night: (not computed: the card lookup failed this run)
+          Red checks: $red"
+              else
+                echo "::warning::issue create reported an error but card #$again exists; treating the create as done"
+              fi
+            fi
+          fi

@@ -1,0 +1,24 @@
+# nightlyplain-9636: the node suite's plain arm, nightly on main (kosmos#9636)
+
+## Why
+cuthome-9636 runs every node shard of every pull request and of main in a cut's home (AGENT_WORKFORCE_HOME set), so
+main can still reuse its pull request's verdict (#9526). The plain arm (AGENT_WORKFORCE_HOME unset, as a developer's
+shell) then runs nowhere in CI. Splinter 12-01: once a day on main's tip, off-peak, on the self-hosted Mac, its red
+filed like any nightly red.
+
+## What
+- .github/workflows/nightly-plain.yml: 09:00 UTC (03:00 CST) and workflow_dispatch. One job, the whole node part
+  (KOSMOS_TEST_PART=node, no shard; about 17 runner-minutes on the self-hosted Mac), KOSMOS_TEST_CUT_HOME=0 and
+  AGENT_WORKFORCE_HOME unset, routed by KOSMOS_CI_RUNNER as test.yml routes main. Its red test files go to the card.
+- Its card job is browser-checks-full.yml's, copied with five things changed (the job it needs, the label
+  nightly-node-plain-red, the title, the reports' opening words, the card's advice).
+- tools/test-nightly-plain-9636.sh: the card jobs are equal but for those changes (a fix to one not made to the other
+  is red); the wiring (schedule, plain arm, unset before the suite, pipefail, card only on schedule); the red-file step
+  run on a node-summary-shaped log, with a green control. Two mutants measured red (one changed word in the copy; the
+  arm set to 1).
+
+## Decided, rejected, weakest premise
+- Decided: a copy of the card job, held equal by a test. Rejected: lifting it into one shared script now, which means
+  reworking the 542-line test that runs browser-checks-full's step by its YAML position; a later card can do that.
+- Weakest premise: that a test red only WITHOUT the cut's home is rare enough for a day's delay. The cut runs in a cut's
+  home, so such a test never costs a cut; it costs a developer a confusing local red.
