@@ -327,6 +327,7 @@ test('#9486: POST /api/report reads from a gather that starts after it arrived; 
   const gates = [];
   st.setPaneSource(() => { lists += 1; return panes; });
   st.setCaptureAsync(() => new Promise((resolve) => { gates.push(resolve); }));
+  st.setSessionSource(() => '');   // slice 3: a gather also reads the session list; a seam keeps this test's turns countable
   const turn = () => new Promise((resolve) => { setImmediate(resolve); });
   /* Release every capture asked for until all the given reads have settled: no count of microtask hops is assumed. */
   const settle = async (ps) => {
@@ -358,7 +359,7 @@ test('#9486: POST /api/report reads from a gather that starts after it arrived; 
     assert.deepEqual(await names(second), ['new', 'newer', 'old'], 'a report joined a gather that started before it arrived');
     assert.deepEqual(await names(first), ['new', 'old'], 'CONTROL: the earlier gather did see the later pane, so this cannot tell joining from waiting');
     assert.equal(lists, 2);
-  } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); }
+  } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); st.setSessionSource(null); }
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{\n\s*noteTurnEndRefusal\(body, 'we could not check which agents are running'\);/);
 });
