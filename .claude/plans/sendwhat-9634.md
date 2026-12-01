@@ -19,7 +19,7 @@ says which list drew the chat ("list": "lazy" | "uikit"), as its own field, not 
   text must start with the diagnostic's heading, stay under 16000 characters and carry no control character but a line
   break. The same id twice (a retry) is kept once and answered ok. As chatshifts: what is read is checked again; a file
   that cannot be read is never overwritten.
-- server.js: POST /api/phone/chat-diag (an agent token refused, body read to 32 KB) and GET /api/phone/chat-diags.
+- server.js: POST /api/phone/chat-diag (an agent token refused; the body's read limit is in the route) and GET /api/phone/chat-diags.
 - BoardLogic.swift: Board.ChatDiagSend (ready, sending, sent, failed), the words, chatDiagBody, chatDiagRequest, and
   chatDiagResult: sent only on a 200 whose body says ok true.
 - ChatView.swift: the banner's button is "Send what happened"; Sending with the dots; a check mark and Sent; or the
@@ -53,8 +53,8 @@ reach its computer: if not, it says so, keeps the report, and Try again or Share
   proven on the board (server.chatdiags-9634.test.js), not through the sample board.
 
 ## Left for Angel
-- ChatView diagCapture's doc comment (about line 1428, her region tonight) still says "Nothing leaves the phone unless
-  the person shares it." It now leaves when the person sends it. Told her rather than editing her lines.
+- ChatView diagCapture's doc comment (about line 1428, her region tonight): changed here with her go (m8185); her
+  branch does not touch it.
 
 ## Not yet
 - The sample-board tap (a UI check): no simulator on this Mac before 18:00; CI or later.
