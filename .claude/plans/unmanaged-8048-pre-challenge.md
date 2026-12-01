@@ -2,8 +2,8 @@
 pre_challenge: true
 method: challenge-loop
 branch: unmanaged-8048
-diff_hash: 0d4c3a9e81eb454acfdcd4a5f77a9129d05357f6809969760e12266463829d32
-validation: targeted (Splinter's #9486 call, no full validation): on 4112c94f8e, 391/391 across engine/outsideagents-8048, engine/status.paneaccount-8048, server.usagepoll-plan-8846, engine/usagepoll-7152, engine/usagepoll-offbyenv-8841, engine/automove-default-8846, engine/status.test.js and the static guards (install.this-computer-1290, cli.exit-code-mapping-3628, fixture-discipline, engine.reachable); browser-check surface gate passes; the full suite runs on the PR's CI
+diff_hash: 8ec1a28ae91864ae448fdcf124dbe51a2771cbb9abb211247f171118f1f1dff5
+validation: targeted (Splinter's #9486 call): yarn test:pre-pr on accb07c97f found one real red (a fixture name on the #3071 real-name guard), fixed in 0f1dda26a9, then PASSED on the stacked slice B tree 9fba6d7544 (5052 tests, 592 files, both gates); on e59aea8706 (main merged again, server.js overlapped) 395/396 across the changed files, the usage-poll and status suites and the static guards, the 1 a Windows-only arm; the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-01T02:22:55Z
 iterations: 4
@@ -37,3 +37,8 @@ converged: true
 
 ### Mutants
 8 of 8 red (round 2), 4 of 4 red on paneAccountRead, 7 of 7 red (round 3, including both timers put back to a bare tick), 1 of 1 red (round 4). Each was checked to have applied, and the unmutated files pass.
+
+### After the PR opened (2026-11-30)
+- CI's Windows shard 4 was red on this branch: `engine/status.paneaccount-8048.test.js` skipped every test on Windows, which `tools/windows-tests.js` refuses. Fixed in 369cf65992 with a Windows arm (no pane there: none), the documented behaviour.
+- `yarn test:pre-pr` (#9486) found a fixture agent named after a real person (#3071's guard); renamed in 0f1dda26a9.
+- Held unpushed while Baron cleared the node queue for 0.8.40; pushed on his post m7755 (23:16).
