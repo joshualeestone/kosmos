@@ -76,6 +76,8 @@ final class NewChatListSwitchUITests: XCTestCase {
 
     // kosmos#7420 (build 79): a phone that never touched the switch. KOSMOS_SAMPLE_UIKITLIST_UNSET=1 forgets the key at launch;
     // the switch then shows on without being touched, and a chat opens on the UIKit list. Before build 79 both read off.
+    // It sets no KOSMOS_SAMPLE_UIKITLIST, which would win over the switch; so it means something only in a run that sets none,
+    // which is ui-sample.sh's lazy arm, where this class runs.
     func testANeverTouchedSwitchIsOnAndTheChatOpensOnTheNewList() {
         let app = XCUIApplication()
         app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_UIKITLIST_SWITCH": "1", "KOSMOS_SAMPLE_UIKITLIST_UNSET": "1"]

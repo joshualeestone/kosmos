@@ -77,7 +77,7 @@ struct ChatView: View {
         if let v = env["KOSMOS_SAMPLE_UIKITLIST"] { return v == "1" }
         if env["KOSMOS_SAMPLE_AGENTS"] == "1", env["KOSMOS_SAMPLE_UIKITLIST_SWITCH"] != "1" { return false }
         #endif
-        return (UserDefaults.standard.object(forKey: uikitListKey) as? Bool) ?? true   // never set: on (build 79)
+        return Board.uikitListChosen(UserDefaults.standard, key: uikitListKey)   // never set: on (build 79)
     }
     @State private var uikitList = ChatView.uikitListChosen()
     // kosmos#8221: bumped to send the UIKit list to the newest message (a send, New messages).
@@ -786,8 +786,9 @@ struct ChatView: View {
             // the hosted cells' own onAppear, so drawn-once is kept, not reset; only a new chat clears it (chatEpoch, above).
             diagThreadAt = Date(); diagEverDrew = diagEverDrew || !onScreen.isEmpty
             openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)
-            // kosmos#7420 (build 79): a list that never drew is looked at once the never-drew clock has passed, as on the lazy list.
-            DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
+            // kosmos#7420 (build 79): a list that never drew is looked at once the never-drew clock has passed, as on the lazy list,
+            // and again later (review 2: with no row ever appearing, nothing else bumps the tick).
+            for at in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] { DispatchQueue.main.asyncAfter(deadline: .now() + at) { diagTick &+= 1 } }
         }
         // kosmos#7420 (build 79): the new list's blank check, on the same tick the lazy list's uses (bumped by row() when the last
         // row leaves), at the same waits. It reports; it never moves the list.
@@ -805,6 +806,8 @@ struct ChatView: View {
                 else if n < lastPendingCount { Self.trace("pending down to \(pending.count)") }
             }
             if n > lastPendingCount { uikitNewest &+= 1 }
+            // kosmos#7420 (build 79, review 2): a send is when build 78 went blank (Josh 13:44), so the blank check looks after it too.
+            if n > lastPendingCount { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { diagTick &+= 1 } }
             lastPendingCount = n
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatScrollToEnd)) { _ in
