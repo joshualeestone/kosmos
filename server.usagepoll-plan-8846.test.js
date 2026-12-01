@@ -117,3 +117,20 @@ test('kosmos#8048: both usage-poll timers read the agents Kosmos did not start b
   assert.match(block, /setTimeout\(\(\) => \{\s*(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/\s*)?outsideStep\(\(started\) => usagePollNext\(usagePoll\.timedNext\(started, !started && !!usagePollBusy\)\)\);\s*\}, ms\)/, 'the timed poll does not go through the read');
   assert.match(block, /setTimeout\(\(\) => \{ outsideStep\(null\); \}, 30 \* 1000\)/, 'the first poll does not go through the read');
 });
+
+/* kosmos#8048 slice B: what Settings is told about the agents Kosmos did not start. */
+test('kosmos#8048 slice B: the view counts every such agent and how many are read on each row; a roster not read is null', async () => {
+  const outside = require('./engine/outsideagents');
+  const status = require('./engine/status');
+  const fleet = require('./test-support/fleet');
+  outside.resetForTests();
+  const board = fleet.install([fleet.agent('zed', { state: 'idle' }), fleet.agent('yan', { state: 'idle' })]);
+  try {
+    const roster = status.snapshot().agents;
+    await outside.refresh(roster, { login: async (t) => (String(t).startsWith('zed') ? { ccd: list[1].dir } : null) });
+    const k = outside.known(roster);
+    assert.deepEqual([k.on(list[1].dir, false), k.unread], [['zed'], ['yan']], 'premise: zed read on b, yan not read');
+    assert.deepEqual(server._outsideAgentsViewForTest(roster, list), { count: 2, on: { [list[1].dir]: 1 } }, 'an unread agent counts, and is on no row');
+    assert.equal(server._outsideAgentsViewForTest(null, list), null, 'a roster not read was said as a number');
+  } finally { board.restore(); outside.resetForTests(); }
+});

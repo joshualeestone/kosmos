@@ -32009,6 +32009,21 @@ function paintAutobalance(ab, list) {
       /* kosmos#8862 review 1: a risk from one model's limit is about the agents on that model, not all of them. */
       .map((x) => line(opening(x) + (typeof x.model === 'string' && x.model ? ', but none of its agents on ' + esc(x.model) + ' is free to move.' : ', but none of its agents is free to move.'))).join('');
     if (!html) html = line('Nothing to move right now.');
+    /* kosmos#8048 slice B: agents started some other way (a person's own launcher) have no Kosmos job to restart them
+       with, so nothing above can move them. Said, with how many sit on each account that is running out. */
+    const out = ab.outside && typeof ab.outside === 'object' && Number.isInteger(ab.outside.count) && ab.outside.count > 0 ? ab.outside : null;
+    if (out) {
+      html += line(out.count === 1 ? 'One agent here was not started by Kosmos, so Kosmos cannot move it.'
+        : out.count + ' agents here were not started by Kosmos, so Kosmos cannot move them.');
+      const on = out.on && typeof out.on === 'object' ? out.on : {};
+      const seen = new Set();
+      for (const x of (Array.isArray(ab.atRisk) ? ab.atRisk : [])) {
+        const n = x && Number.isInteger(on[x.from]) ? on[x.from] : 0;
+        if (n < 1 || seen.has(x.from)) continue;
+        seen.add(x.from);
+        html += line(esc(label(x.from)) + (x.kind === 'login' ? ', which cannot be used right now, has ' : ', which is running out, has ') + (n === 1 ? 'one of them' : n + ' of them') + ' on it.');
+      }
+    }
   }
   /* Slice 3: what Kosmos would have moved lately, from the sweep's record. Shown also when the current decision could
      not be worked out, since the history is what a person needs then. Worded from the sweep's own gate (recording), so

@@ -3573,6 +3573,22 @@ function autobalanceSweepOffWhy() {
 /* kosmos#8846 review 2: the board's poll plan (engine/usagepoll.js planPoll) from its real wiring: the account list given,
    the sweep's last decision and what its last tick did, the Settings switch, and the agents walk. A function, so a test
    runs it against the real wiring (server.usagepoll-plan-8846.test.js). An account whose agents cannot be told is asked. */
+/* kosmos#8048 slice B: for Settings, how many running agents of ours have no Kosmos job (so nothing can move them), and
+   how many of them are read on each Claude row: { count, on: { [dir]: n } }, or null when the roster was not read. */
+function outsideAgentsView(roster, rows) {
+  if (!Array.isArray(roster)) return null;
+  try {
+    const count = outsideAgents.outsideOf(roster).length;
+    const k = outsideAgents.known(roster);
+    const on = {};
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || typeof r.dir !== 'string') continue;
+      const n = k.on(r.dir, r.isDefault === true).length;
+      if (n > 0) on[r.dir] = n;
+    }
+    return { count, on };
+  } catch { return null; }
+}
 function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false, walkDeps = null } = {}) {
   const usagePoll = require('./engine/usagepoll');
   let settingOn = false;
@@ -15989,6 +16005,10 @@ const server = http.createServer(async (req, res) => {
               }
             }
             autobalance = { on: setting.on, ok: setting.ok === true, eligible: eligibleCount, ...decision };   // review 5: ok, so a corrupt file is not a confident Off
+            /* kosmos#8048 slice B: the agents here Kosmos did not start, which it cannot move, so the page can say so. From
+               the readings the usage poll keeps (engine/outsideagents.js), nothing new is looked at. A roster that could not
+               be read says nothing (null), never "none". */
+            if (setting.on && eligibleCount >= 2) autobalance.outside = outsideAgentsView(claudeAgents ? claudeAgents.roster : null, claude);
           } catch { autobalance = { on: setting.on, ok: setting.ok === true, eligible: eligibleCount, moves: [], held: [], short: [], atRisk: [], unreadable: true }; }
           /* Slice 3: whether the sweep records here at all (its own gate, so the page never says it records where it
              does not), and its newest decisions (no email in them). */
@@ -33101,6 +33121,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member
   _tellOwnBoundForTest: tellOwnBound, _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, _ownboundsPushKeyForTest: ownboundsPushKey, // kosmos#7633: the stall push's own-bounds question, for its test
   _usagePollPlanForTest: usagePollPlan, // kosmos#8846 review 2
+  _outsideAgentsViewForTest: outsideAgentsView, // kosmos#8048 slice B
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, _moveHandoffDepsForTest: moveHandoffDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test
