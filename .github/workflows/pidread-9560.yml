@@ -1,0 +1,55 @@
+# kosmos#9560, never merged: on a served Linux staging install, board.pid names the listening board and the board offers the update.
+name: pidread-9560
+on:
+  push:
+    branches: [pidread-9560-never-merge]
+permissions:
+  contents: read
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+  KOSMOS_PORT: '16180'
+jobs:
+  read:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: systemd user session
+        run: |
+          sudo loginctl enable-linger "$USER" || true
+          sudo systemctl start user@"$(id -u)".service || true
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - name: install from staging, as a person does
+        run: |
+          curl -fsS https://installkosmos.com/dist/latest-linux-staging.json; echo
+          export KOSMOS_UPDATE_CHANNEL=staging KOSMOS_RELEASE_BASE=https://installkosmos.com/dist
+          curl -fsSL https://installkosmos.com/setup-staging | sh
+      - name: board.pid names the listening board
+        run: |
+          K="$HOME/.local/share/kosmos"; D="$HOME/Library/Application Support/Kosmos"
+          for i in $(seq 1 30); do curl -fsS -m 5 "http://127.0.0.1:$KOSMOS_PORT/" >/dev/null && break; sleep 2; done
+          V="$("$K/runtime/bin/node" -p 'require(process.argv[1]).version' "$K/app/package.json")"
+          M="$(systemctl --user show -p MainPID --value kosmos-board.service)"
+          L="$(ss -ltnpH "sport = :$KOSMOS_PORT" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)"
+          echo "version $V; board.pid $(cat "$K/board.pid"); systemd MainPID $M; listener $L"
+          test "$(cat "$K/board.pid")" = "$L"
+          test -f "$D/board.token"
+      - name: the board offers the update, and a board.pid naming another process holds it
+        run: |
+          K="$HOME/.local/share/kosmos"; D="$HOME/Library/Application Support/Kosmos"
+          mkdir -p /tmp/rel/dist && cd /tmp/rel
+          for f in latest.json latest-staging.json latest-linux.json latest-linux-staging.json; do echo '{"version":"9.9.9"}' > dist/$f; done
+          (python3 -m http.server 9999 --bind 127.0.0.1 >/tmp/rel/http.log 2>&1 &)
+          echo '{"on":false}' > "$D/autoupdate.json"
+          mkdir -p "$HOME/.config/systemd/user/kosmos-board.service.d"
+          printf '[Service]\nEnvironment=AGENT_WORKFORCE_RELEASE_BASE=http://127.0.0.1:9999/dist\n' > "$HOME/.config/systemd/user/kosmos-board.service.d/t.conf"
+          systemctl --user daemon-reload; systemctl --user restart kosmos-board.service
+          for i in $(seq 1 30); do curl -fsS -m 5 "http://127.0.0.1:$KOSMOS_PORT/" >/dev/null && break; sleep 2; done
+          read_status() { T="$(cat "$D/board.token")"; for i in 1 2 3 4; do curl -fsS -m 10 -H "x-kosmos-board-token: $T" "http://127.0.0.1:$KOSMOS_PORT/api/status" > /tmp/st.json; sleep 4; done; "$K/runtime/bin/node" -e 'const s=require("/tmp/st.json");const o={};for(const k of Object.keys(s))if(/update|manual|offer/i.test(k))o[k]=s[k];console.log(JSON.stringify(o))'; }
+          L="$(ss -ltnpH "sport = :$KOSMOS_PORT" | grep -oE 'pid=[0-9]+' | head -1 | cut -d= -f2)"
+          echo "after restart: board.pid $(cat "$K/board.pid"); listener $L"
+          echo "OWN:"; read_status
+          cp "$K/board.pid" /tmp/pid.keep; echo 1 > "$K/board.pid"; echo "CONTROL, board.pid names pid 1:"; read_status; cp /tmp/pid.keep "$K/board.pid"
+          grep -c 'GET /dist' /tmp/rel/http.log || true
