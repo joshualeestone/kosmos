@@ -1128,8 +1128,16 @@ function sweepMuseLeftovers(dir, tmpDir) {
   /* Review 2: an .old copy is the working copy whenever muse.exe is missing or unverified (a put-back that failed), so
      .old copies are swept only while a verified muse.exe is in place. And a moved-aside copy is touched on the move (a
      rename keeps the time it was last written), so "over an hour" counts from when it was set aside. */
-  if (museWin32Verified(museWin32Bin()) && fs.existsSync(museWin32Bin())) sweep(dir, /^muse\.exe\.old-\d+$/);
+  if (museWin32Verified(museWin32Bin()) && fs.existsSync(museWin32Bin())) sweep(dir, /^muse\.exe\.old-\d+(-\d+)?$/);
   sweep(tmpDir, /^muse-\d+-\d+\.exe$/);
+}
+/* Review 4: plainFailure's words, logged as it logs them, except the swap's, which speak of unpacking (Muse Code is one
+   exe: nothing is unpacked). */
+function museFailure(err, stage) {
+  const said = plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage);
+  return stage === 'swap' && !/^we could not write|permission/i.test(said) && /unpacked/.test(said)
+    ? `Kosmos downloaded and checked ${MUSE_NAME} but could not move it into place, possibly because security software was still checking it. Wait a moment, then try again`
+    : said;
 }
 let museWin32Job = null;
 function installMuseWin32(opts) {
@@ -1177,7 +1185,9 @@ function installMuseWin32(opts) {
       phase('swap');
       fs.mkdirSync(dir, { recursive: true });
       const bin = museWin32Bin();
-      const old = bin + '.old-' + process.pid;
+      /* Review 4: a name of its own per install (pid AND time): a retry in the same board must never rename onto an
+         earlier aside copy, which may be the only working Muse Code (a put-back that failed). */
+      const old = bin + '.old-' + process.pid + '-' + Date.now();
       const rename = o.rename || renameRetrying;
       /* Review 1 (12-01): a reinstall that fails at any point puts the copy that was there back, with its marker, so a
          working Muse Code is never lost to a failed update. The old marker is read first and removed only once the old
@@ -1186,7 +1196,11 @@ function installMuseWin32(opts) {
       try { oldMarker = fs.readFileSync(museWin32Marker(), 'utf8'); } catch { oldMarker = null; }
       let there = false;
       // Review 3: only "no such file" means nothing is there; any other lstat failure is taken as a copy that may be.
-      try { fs.lstatSync(bin); there = true; } catch (e) { there = !(e && e.code === 'ENOENT'); }
+      try { (o.lstat || fs.lstatSync)(bin); there = true; } catch (e) { there = !(e && e.code === 'ENOENT'); }
+      /* Review 4: only a copy its marker vouched for is "the copy that was there" in a message; an unproven leftover (a
+         failed put-back's new copy) is moved aside and back the same way, but never called kept. */
+      let oldVerified = false;
+      try { oldVerified = oldMarker !== null && JSON.parse(oldMarker).bin === bin; } catch { oldVerified = false; }
       /* Reviews 2 and 3: says exactly where the old copy is: 'back' (copy and marker), 'unmarked' (the copy is back at
          muse.exe but its marker could not be written, so it is not counted until a reinstall), or 'aside' (it is still at
          .old-<pid>). A rename replaces what is at `bin` (MoveFileEx with replace on Windows), so the new copy is not
@@ -1200,9 +1214,10 @@ function installMuseWin32(opts) {
         try { if (oldMarker !== null) fs.writeFileSync(museWin32Marker(), oldMarker); } catch { return 'unmarked'; }
         return 'back';
       };
-      const backWords = (back) => back === 'aside' ? `the copy that was there could not be put back (it is at ${old})`
-        : back === 'unmarked' ? 'the copy that was there is back, but Kosmos could not mark it as checked, so install Muse Code again to use it'
-          : 'the copy that was there is kept';
+      /* Review 4: no full path in words a person reads (it holds their Windows user name); the file's own name only. */
+      const backWords = (back) => back === 'aside' ? `the copy that was there could not be put back (it is set aside in Kosmos's Muse Code folder as ${path.basename(old)})`
+        : back === 'unmarked' ? 'the copy that was there is back, but Kosmos could not mark it as checked, so it will not be used until Muse Code is installed and starts'
+          : oldVerified ? 'the copy that was there is kept' : 'nothing was changed';
       museSwap = async () => { const b = await putBack(); return [b, backWords(b)]; };
       if (there) {
         await rename(bin, old, 'win32');
@@ -1231,9 +1246,9 @@ function installMuseWin32(opts) {
       if (museSwap) {
         const [back, words] = await museSwap();
         museSwap = null;
-        if (back !== 'back') return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) + '; ' + words };
+        if (back !== 'back') return { ok: false, because: museFailure(err, stage) + '; ' + words };
       }
-      return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) };
+      return { ok: false, because: museFailure(err, stage) };
     } finally {
       try { fs.rmSync(staging, { force: true }); } catch { /* best effort */ }
     }
