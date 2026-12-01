@@ -35,3 +35,7 @@ The same as #9559's: every way a person's installed board is started writes its 
 - No readable board.pid now gets its own sentence ("cannot confirm that this board is the one that runs it"): a person's own board can lose its board.pid (setup.sh names that case), and "belongs to a different board" would be false there.
 - The automatic path checks ownership last and writes one board-log line per board life when that check alone holds a ready install back, so an auto-update that stops on this gate is visible.
 - Deferred: a reused pid (the person's board died leaving a stale board.pid, and a sandbox board later gets that pid). Very unlikely; install/kosmos's kosmos_start_token (pid plus start time) is the tightening if it is ever needed.
+
+## Review round 4
+- The no-board.pid sentence names the next step: restarting Kosmos records board.pid (install/kosmos PIDFILE, written by both start paths), then update again. The card keeps the offer in this case, so the person sees the version and gets that sentence on the press, not silence.
+- autoInstallWouldStart stays a pure question (refresh asks it about the pause); the one-time line is written from maybeAutoInstall through autoLog, the board-log writer #8421 already uses.
