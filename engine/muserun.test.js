@@ -693,7 +693,9 @@ test('#4603 R7 review 3: a turn that times out still carries the model its strea
 /* kosmos#5953 slice 2 (rebuild, 12-01): the Windows turn, on any computer through muserun's platform seam. The mutant run
    of slice 2 found these four untested: the platform gate letting win32 through, the env the supervisor hands a turn,
    the Windows spawn using it, and the tree kill. */
-test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supervisor gave it, and its stop is a tree kill', { timeout: 20000 }, async () => {
+/* Review 2: POSIX only. It reaches the Windows branch through the platform seam, with a #!/bin/sh stand-in that Windows
+   cannot run; on Windows the real-host arms in win32muse.test.js cover the same ground. */
+test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supervisor gave it, and its stop is a tree kill', { timeout: 20000, skip: process.platform === 'win32' && 'POSIX only: a #!/bin/sh stand-in through the platform seam' }, async () => {
   fs.mkdirSync(WORK, { recursive: true });
   const mark = path.join(SANDBOX, 'win-env.txt');
   fakeMuse('printf "%s" "$MUSE_WIN_MARK" > "' + mark + '"\ncat "' + path.join(SANDBOX, 'win-turn.jsonl') + '"');
@@ -708,7 +710,7 @@ test('kosmos#5953: a Windows turn runs (not "not wired up"), in the env the supe
     assert.notEqual(r.because, run.NOT_WIRED_UP);
     assert.equal(fs.readFileSync(mark, 'utf8'), 'from-the-supervisor', 'the turn did not run in the env the supervisor gave it');
     // A stop: the tree kill, never a POSIX group signal.
-    fakeMuse('sleep 30');
+    fakeMuse('exec sleep 30');   // review 2: exec, so the tree kill's stand-in ends the sleep itself (no orphan holding the pipe)
     let stopIt = null;
     const p = run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'long', onStop: (s) => { stopIt = s; } });
     await new Promise((r2) => setTimeout(r2, 300));
