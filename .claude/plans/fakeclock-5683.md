@@ -34,3 +34,28 @@ way the sleep never exercised. The equal red sets under four timing mutants say 
 two tests where it was not true (several turn-ons) went back to real time.
 
 **Next:** engine/agentevents-5683.test.js the same way.
+
+## engine/agentevents-5683.test.js (the same method)
+
+**Converted:** 13 tests whose wait directly followed a tick with a plain `now: Date.now()`, with `enrolled(t, { backMs })`.
+**Kept on real time:** the 17 tests whose waits sit between several turn-ons, stops or word changes (cl-rebase, r1, r3
+twice, r4 twice, r8, r12, r17, r24, r26, r36, r40, r44, r45, #5791, #7404), 33 real waits; not converted by rule, so
+the real wait stays covered.
+**Measured.** 62.2 s to 48.6 s (46.9 s on a quieter run), 129/129, three full runs clean.
+
+**Mutants, the converted file against the original:**
+
+| mutant | converted red | original red |
+|---|---|---|
+| turn-on moved 5 s later | 0 | 0 |
+| turn-on never set | 0 | 0 |
+| listing bound ignored | 2 or 3 | 1 |
+| "counting began in the last second" guard narrowed | 0 | 0 |
+| future events let through | 1 | 1 |
+
+No mutant is caught by the original and missed by the converted file. Under "listing bound ignored" the converted file
+catches MORE: **r2 ("an agent made token-only after joining sends nothing from before it was listed") is red on the
+converted file in every run and green on the original**, because the original's event fell before the real enrollment
+and was left out for that reason, so the listing rule was never what that test checked. Moving the enrollment back
+fixes exactly that. r45 (real time, not converted) went red once in a full mutant run and not in two reruns: a timing
+flake under the mutant, not a lost check.
