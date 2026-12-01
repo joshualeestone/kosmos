@@ -118,6 +118,7 @@ const USAGE = {
     '  kosmos task list <project-id> --stale [<days>]               the same for one project',
     '  kosmos task add  <project-id> "<what the task is>" ["more detail"]  add one (quote each part)',
     '      --parent <task-number>                                   make it a subtask of that task',
+    '      --pieces-stdin                                           make its pieces under it, one title per line on stdin',
     '      --who <agent>                                            give it to that agent (--who me: to you)',
     '      --add-member                                             with --who: put that agent on the project first, if it is not on it',
     '      --done "<check>"                                         what finished means for it; up to 3, one --done each',
@@ -1694,7 +1695,7 @@ async function taskAdd(ctx, args) {
      and the option check work as usual, so `add <p> -- --t --parent 3` files a subtask, not "--parent 3" as detail. */
   const escaped = args[1] === '--';
   const sentence = escaped ? args[2] : args[1];
-  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]'); return 2; }
+  if (!project || !sentence) { ctx.err('Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]'); return 2; }
   /* #3861, as install/kosmos cmd_task add: the sentence comes first, and `--parent <n>` is
      taken out of the rest wherever it sits; everything else is still the detail. */
   /* Review 3, as install/kosmos: `--parent=3` in the title slot gets the same words as anywhere else. */
@@ -1704,7 +1705,7 @@ async function taskAdd(ctx, args) {
   if (!escaped && (sentence === '--who' || sentence.startsWith('--who='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --who <agent>'); return 2; }
   /* #5152 review 3, as install/kosmos: --done in the sentence's place too. */
   if (!escaped && (sentence === '--done' || sentence.startsWith('--done='))) { ctx.err('Put what the task is first: kosmos task add <project-id> "<what the task is>" --done "<check>"'); return 2; }
-  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]', sentence); return 2; }
+  if (!escaped && /^--[A-Za-z]/.test(sentence)) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', sentence); return 2; }
   const rest = args.slice(escaped ? 3 : 2);
   let parent = null;
   let who = null;
@@ -1738,7 +1739,7 @@ async function taskAdd(ctx, args) {
     }
     if (rest[i] === '--add-member') { addMember = true; continue; }
     if (rest[i] === '--pieces-stdin') { piecing = true; continue; }
-    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]', rest[i]); return 2; }
+    if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"] [--pieces-stdin]', rest[i]); return 2; }
     if (rest[i] === '--parent') {
       const n = rest[i + 1];
       if (typeof n !== 'string' || !/^[0-9]+$/.test(n)) { ctx.err('--parent needs a task number, from: kosmos task list <project-id>.'); return 2; }
@@ -1748,11 +1749,14 @@ async function taskAdd(ctx, args) {
   }
   /* kosmos#9521, as install/kosmos: the pieces, one title per line on stdin; a blank line is no piece, control characters go. */
   let pieces = null;
+  let oldBoard = false;
   if (piecing) {
+    if (ctx.psPipeline) return psPipelineRefused(ctx, 'Nothing was made', 'cmd /c "kosmos task add <project-id> <what-the-task-is> --pieces-stdin < pieces.txt"');
     const said = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES);
     if (said.overflow) { ctx.err('The list of pieces is too long.'); return 2; }
     if (!said.ended && said.text.trim()) { ctx.err('Nothing was made: the list of pieces went quiet before it ended, so it may be cut short. Pipe it in again.'); return 2; }
     pieces = String(said.text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').split(/\r\n|\r|\n/).map((l) => l.replace(/\t/g, ' ')).filter((l) => l.trim());
+    if (pieces.length > 50) { ctx.err('That is more than 50 pieces; a task is made with up to 50 at once. Nothing was made.'); return 2; }
     if (!pieces.length) { ctx.err('--pieces-stdin needs at least one piece, one per line, on standard input.'); return 2; }
   }
   if (addMember && who === null) { ctx.err('--add-member goes with --who <agent>: it puts that agent on the project, then gives it the task.'); return 2; }
@@ -1773,13 +1777,13 @@ async function taskAdd(ctx, args) {
     if (typeof r.json.addedMember === 'string' && r.json.addedMember) ctx.out(addedMemberLine(r.json.addedMember, project));   // kosmos#8501
     ctx.out('Task' + num + ' added to ' + project + (parent !== null ? ', under task ' + parent : '') + forWho + '. See it with: kosmos task list ' + project);
     if (pieces) {
-      if (Array.isArray(r.json.pieces) && r.json.pieces.length) ctx.out('With ' + pieces.length + ' pieces under it: tasks ' + r.json.pieces.join(', ') + '. Nobody has them yet.');
-      else ctx.out('This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ' + project + ' "<piece>" --parent ' + (num.trim() || '<task-number>'));
+      if (Array.isArray(r.json.pieces) && r.json.pieces.length) ctx.out('With ' + r.json.pieces.length + ' pieces under it: tasks ' + r.json.pieces.join(', ') + '.' + (forWho ? ' All for ' + r.json.task.who + '.' : ''));
+      else oldBoard = true, ctx.out('This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ' + project + ' "<piece>" --parent ' + (num.trim() || '<task-number>'));
     }
     /* #5376, as install/kosmos: given to nobody (the board says null), the Assigner may hand it to an idle agent; say so. */
     if (r.json.task.who === null) ctx.out('Nobody has it yet: it waits for someone to take it, or Kosmos gives it to an idle agent on the project. To choose who does it: kosmos task assign ' + project + ' ' + (num ? num.trim() : '<task-number>') + ' <agent> (or me)');
     if (typeof r.json.note === 'string' && r.json.note) ctx.out(r.json.note);   // #5319: open tasks with the same text
-    return 0;
+    return oldBoard ? 1 : 0;   // kosmos#9521: half of what was asked is not success
   }
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that task: ' + ctx.refusedBy(r) + '.'); return 1; }
   ctx.err('Kosmos gave an answer we could not read when adding that task.');

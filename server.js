@@ -27762,11 +27762,12 @@ const server = http.createServer(async (req, res) => {
           }
           // kosmos#9521: a list of pieces is that many tasks, so it counts as that many before any is made (a list longer than
           // the engine takes is refused there; here it only has to count enough to trip the breaker).
-          const also = Array.isArray(body.pieces) ? Math.min(body.pieces.length, tasks.PIECES_MAX + 1) : 0;
+          const also = Array.isArray(body.pieces) ? Math.min(body.pieces.filter((s) => typeof s === 'string' && s.trim()).length, tasks.PIECES_MAX + 1) : 0;
           const refusal = agentRunawayRefusal([...times, ...Array(also).fill(Date.now())], 'tasks');
           if (refusal) {
             res.setHeader('retry-after', String(refusal.retryAfterSecs));
-            sendJson(res, 429, { error: refusal.because, retry_after_secs: refusal.retryAfterSecs }); return;
+            /* The breaker counts the pieces asked for as if made; say what they are, so it does not read as made already. */
+            sendJson(res, 429, { error: refusal.because + (also ? ' This ask would make ' + (also + 1) + ' tasks; a smaller list may fit.' : ''), retry_after_secs: refusal.retryAfterSecs }); return;
           }
         }
         /* #4887: `kosmos task add --who <agent>`, resolved by the helper `task assign` shares (#4914). */
