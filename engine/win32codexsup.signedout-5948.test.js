@@ -1247,3 +1247,44 @@ for (const arm of ['idle', 'ordinary turn running', 'held retry running']) {
     assert.deepEqual(kept.files.get('grokker') || [], [], 'delivered, so no message is left on the record');
   });
 }
+
+/* #9626 review (after round 8): a kept file read late while a turn runs used to stay unwritten (keptOff) until the turn
+   ended, so a held agent's NEW messages were held in memory only and a stop or a crash inside that window lost them.
+   Now the old messages are taken and the file written at once; only the hold's switch waits for the turn's end. The run
+   is stopped INSIDE the window, then the kept file is read: it must list the old batch and the new message, as the hold
+   it was. Arms: an ordinary turn running, and a held run whose retry is running. */
+for (const arm of ['ordinary turn running', 'held retry running']) {
+  test('#5948 a stop inside the window after a late read keeps old AND new messages on disk, as the hold (' + arm + ')', async (t) => {
+    const kept = memKept({ grokker: ['old'] });
+    kept.meta.set('grokker', { kind: 'quota', owed: true });
+    let fails = arm === 'held retry running' ? 2 : 1;
+    const load = kept.load.bind(kept);
+    kept.load = (name) => (fails-- > 0 ? { ok: false, because: 'its kept messages could not be read (EBUSY)' } : load(name));
+    let release = null;
+    let earlyN = 0;
+    const runTurn = async (o) => {
+      if (o.message.includes('early')) {
+        earlyN += 1;
+        if (arm === 'held retry running' && earlyN === 1) return { ok: false, quota: true, because: 'out of usage' };
+        await new Promise((r) => { release = r; });
+        return OK;
+      }
+      return OK;
+    };
+    const h = start(runTurn, { board: fakeBoard(), keptStore: kept });
+    t.after(() => { if (release) release(); });
+    await settle();
+    h.send('early', () => {});
+    await settle();
+    await wait(arm === 'held retry running' ? 110 : 60);   // the reload has read the file while the turn runs
+    assert.ok(release, 'control: a turn is running inside the window');
+    h.send('late', () => {});
+    await settle();
+    h.stop();   // inside the window: the turn has not ended
+    await settle();
+    const onDisk = kept.files.get('grokker') || [];
+    assert.ok(onDisk.some((m) => String(m).includes('old')), 'the earlier run\'s kept message is gone from disk: ' + JSON.stringify(onDisk));
+    assert.ok(onDisk.some((m) => String(m).includes('late')), 'the new message was held in memory only and lost at the stop: ' + JSON.stringify(onDisk));
+    assert.equal((kept.meta.get('grokker') || {}).kind, 'quota', 'on disk it no longer reads as the hold it was');
+  });
+}

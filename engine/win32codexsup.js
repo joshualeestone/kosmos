@@ -484,13 +484,13 @@ function superviseCodexStreaming(spec, opts) {
      branch that settles a retry answered just before the stop writes after it (`afterStop`). */
   function persist(afterStop) {
     if (keptOff || (!running && !afterStop)) return;
-    const parts = held || draining ? (inFlight || []).concat(queue) : [];
+    const parts = held || pendingHold || draining ? (inFlight || []).concat(queue) : [];
     if (!parts.length && !clearOwed) {
       const c = kept.clear(s.name);
       if (c && c.ok === false) { say('kept-not-cleared', c.because); persistLater(); }
       return;
     }
-    const r = kept.save(s.name, parts, held || (draining ? DRAINING : null), clearOwed);
+    const r = kept.save(s.name, parts, held || pendingHold || (draining ? DRAINING : null), clearOwed);
     keptSaved = !(r && r.ok === false);
     if (!keptSaved) { say('kept-not-saved', r.because); persistLater(); }
   }
@@ -510,12 +510,11 @@ function superviseCodexStreaming(spec, opts) {
      brought them back: a file a hold left is a hold again (its retry goes at once, with the hold's note, its strikes
      and its set-aside), and only a file that was waiting its turn is a drain. If this run is already held, its own
      hold stands and the old messages join it. Set aside instead (unparsable), nothing is left to overwrite.
-     A file that reads while a turn runs is applied when that turn has ended (pump), never under it: the turn's own
-     ending would otherwise end the restored hold before its retry ran (an ordinary turn's success, or a held run's
-     retry succeeding), and the old batch would go out as a plain drain. Until then the file is still not written
-     (keptOff stays), so nothing this run saves can overwrite the messages it has not taken yet. */
+     A file that reads while a turn runs (takeKeptNow): its messages are taken and saved at once, old and new together;
+     only the hold's switch waits for the turn's end (pump), because the turn's own ending would otherwise end the
+     restored hold before its retry ran (an ordinary turn's success, or a held run's retry succeeding). */
   let reloadTimer = null;
-  let pendingRestore = null;
+  let pendingHold = null;   // a kept hold taken while a turn ran: its switch waits for the turn's end (takeKeptNow)
   function reloadKeptLater() {
     if (reloadTimer || !running || !keptOff) return;
     reloadTimer = setTimeout(() => {
@@ -524,10 +523,28 @@ function superviseCodexStreaming(spec, opts) {
       let k;
       try { k = kept.load(s.name); } catch (e) { k = { ok: false, because: 'it threw (' + ((e && e.code) || 'unknown') + ')' }; }
       if (k && k.ok === false && !k.aside) { reloadKeptLater(); return; }
-      if (turning) { pendingRestore = k; return; }
+      if (turning) { takeKeptNow(k); return; }
       applyKept(k);
     }, retryMsFor(null));
     if (reloadTimer && typeof reloadTimer.unref === 'function') reloadTimer.unref();
+  }
+
+  /* A file read while a turn runs (#9626 review): its messages are taken NOW and the file is written again at once, old
+     and new together, so a stop or a crash before the turn ends loses nothing. Only the hold's own switch (a new spell,
+     held, the retry) waits for the turn to end (pump), because the turn's ending would otherwise end it (round 8).
+     Until then persist() records the file's kind from pendingHold, so a restart in the window still reads it as the hold
+     it was. */
+  function takeKeptNow(k) {
+    keptOff = false;
+    if (k && k.ok && k.parts.length) {
+      queue.unshift(...k.parts);
+      if (k.kind === DRAINING) {
+        if (!held) draining = true;
+        if (k.owed && !clearOwed) clearOwed = true;   // made when the turn ends (endSpell), never under it
+      } else pendingHold = Object.hasOwn(HOLDS, k.kind) ? k.kind : 'signedOut';
+      say('kept-restored', k.parts.length + ' message' + (k.parts.length === 1 ? '' : 's') + ' kept by an earlier run could be read now and go first');
+    } else if (k && k.aside) say('kept-unreadable', k.because);
+    persist();
   }
 
   function applyKept(k) {
@@ -883,7 +900,20 @@ function superviseCodexStreaming(spec, opts) {
 
   function pump() {
     /* A kept file read late, while a turn ran, is taken now that the turn has ended (reloadKeptLater). */
-    if (pendingRestore && !turning && running) { const k = pendingRestore; pendingRestore = null; applyKept(k); return; }
+    if (pendingHold && !turning && running) {
+      const kind = pendingHold;
+      pendingHold = null;
+      if (!held) {   // as the start does for a kept hold: a new spell of the file's kind, retried at once
+        spell += 1;
+        announced = false;
+        seamWritten = false;
+        strikes = 0;
+        held = kind;
+        clearOwed = true;
+        retryDue = true;
+      }
+      persist();
+    }
     /* A clear the timer deferred because a turn was running goes first, before any next turn (clearSeam holds turns). */
     if (clearDue && !turning && running) { clearDue = false; if (clearOwed && !held) { clearSeam(); return; } }
     if (turning || hookPending || !running || queue.length === 0) return;
@@ -1085,22 +1115,23 @@ function superviseCodexStreaming(spec, opts) {
     if (!alive) return answer({ ok: false, because: 'its task was ended, so we did not hand it the message' });
     /* A hold can last until a daily reset, and the board does not hold for a usage limit, so without a cap
        every message would pile up here (memory and the kept file). Past MAX_KEPT, a definite no the sender sees. */
-    if (keeps && (held || draining) && queue.length + (inFlight ? inFlight.length : 0) >= MAX_KEPT) {
+    if (keeps && (held || pendingHold || draining) && queue.length + (inFlight ? inFlight.length : 0) >= MAX_KEPT) {
       return answer({ ok: false, because: 'it has ' + MAX_KEPT + ' messages waiting until it can answer again, so it did not take more' });
     }
     queue.push(String(text));
     if (front && front.answersTheDm(String(text))) {   // kosmos#5953 slice 4b
       const l = dmArrived.get(String(text)) || []; l.push(new Date().toISOString()); dmArrived.set(String(text), l);
     }
-    /* #5948: held, it waits with the kept batch (and is saved with it); it does not run. */
-    if (keeps && (held || draining)) {
+    /* #5948: held, it waits with the kept batch (and is saved with it); it does not run. A hold taken from a late read
+       whose switch waits for the running turn (pendingHold) is kept the same way (#9626 review). */
+    if (keeps && (held || pendingHold || draining)) {
       persist();
       /* Kept only in memory, a stop would lose it while the board counts it delivered. A definite no instead:
          the board refuses it back to its sender, who knows it did not arrive (messages.js finish). */
       if (keptOff || !keptSaved) {
         queue.pop();
         persist();
-        return answer({ ok: false, because: (held ? 'it is waiting to answer again' : 'it still has messages waiting their turn')
+        return answer({ ok: false, because: (held || pendingHold ? 'it is waiting to answer again' : 'it still has messages waiting their turn')
           + ' and we could not keep the message on this computer, so we did not hand it over' });
       }
     }
@@ -1118,9 +1149,9 @@ function superviseCodexStreaming(spec, opts) {
        list messages already delivered, and the next start would send them again. */
     if (persistTimer) { clearTimeout(persistTimer); persistTimer = null; persist(true); }
     const waiting = (inFlight || []).length + queue.length;
-    if (keeps && (held || draining) && waiting) {
+    if (keeps && (held || pendingHold || draining) && waiting) {
       const n = waiting + ' message' + (waiting === 1 ? '' : 's');
-      const why = held ? 'kept while ' + HOLDS[held].words : 'kept from its last hold';
+      const why = held || pendingHold ? 'kept while ' + HOLDS[held || pendingHold].words : 'kept from its last hold';
       if (!keptOff && keptSaved) say('kept-for-next-start', n + ' ' + why + ' wait for its next start');
       else say('kept-lost', n + ' ' + why + ' were held in memory only (the kept file could not be '
         + (keptOff ? 'read' : 'saved') + '), so they are not delivered');
