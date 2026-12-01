@@ -889,6 +889,8 @@ test('a launch gets no browser config while its temporary output folder is not a
     process.env.TMPDIR = sb;
     assert.equal(ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} }), null, 'a config was written with a refused output folder');
     assert.deepEqual(fs.readdirSync(elsewhere), [], 'something went through the link');
+    ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} });   // a second launch says nothing more
+    assert.equal(said.filter((m) => /temporary folder/.test(m)).length, 1, 'the refusal was not said exactly once: ' + JSON.stringify(said));
   } finally {
     if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was;
     console.warn = realWarn;
