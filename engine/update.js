@@ -417,6 +417,41 @@ function rollbackOffer() {
   } catch { return null; }
 }
 
+/**
+ * kosmos#5960: once at a Windows board's start, remove the old builds an update could not (a build something still ran
+ * from at that update's H9), through win32oldbuilds.sweep: only folders proved old builds of ours, renamed aside first,
+ * the rollback copy (keptPreviousBuild) never. The same gates as rollbackOffer, and never while an update or rollback is
+ * in flight here or its journal on disk is unfinished. Returns the sweep's { removed, held, left }, or null when it did
+ * not run (and why, in `skipped`). `o`: { log, sweep, anchor } (seams).
+ */
+function sweepOldBuilds(o = {}) {
+  const log = typeof o.log === 'function' ? o.log : (line) => { try { console.error('old Kosmos builds: ' + line); } catch { /* nowhere to log */ } };
+  const skip = (why) => ({ skipped: why });
+  if (updatePlatform() !== 'win32') return skip('not Windows');
+  if (installOwner() !== 'this') return skip('this board does not own the install');
+  const root = installedRoot();
+  if (!root) return skip('no installed root');
+  if (windowsLocationRefusal()) return skip('the install is somewhere Kosmos does not update');
+  if (inFlightKind()) return skip('an update or rollback is running');
+  const anchor = o.anchor !== undefined ? o.anchor : windowsAnchorDir();   // a seam: off Windows the real one is a Windows path
+  if (!anchor) return skip('no update anchor');
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(anchor, require('./win32anchor').UPDATE_JOURNAL_NAME), 'utf8'));
+    if (!j || j.finished !== true) return skip('an update journal is unfinished');
+  } catch (e) {
+    if (!(e && e.code === 'ENOENT')) return skip('the update journal could not be read');
+  }
+  const win32update = require('./win32update');
+  let kept = null;
+  try { kept = keptPreviousBuildFn ? keptPreviousBuildFn(root) : win32update.keptPreviousBuild(root); } catch { return skip('the kept build could not be read'); }
+  let installed = null;
+  try { installed = JSON.parse(fs.readFileSync(path.join(root, 'app', 'package.json'), 'utf8')).version; } catch { installed = null; }
+  if (typeof installed !== 'string') return skip('the installed version could not be read');
+  return (o.sweep || require('./win32oldbuilds').sweep)(path.join(root, win32update.WORK_DIRNAME), {
+    keep: kept && kept.dir, installed, allowed: [...win32update.ENTRIES, require('./win32apply').ANCHORED_NODE_COPY_NAME], log,
+  });
+}
+
 /** kosmos#7935, kosmos#8786: the command for a Linux board that cannot take the press. It is this install's own
     `kosmos update`, which works out the channel, the subscription and the base as beginInstall does, checks the
     installer against its signed manifest (never curl | sh, #6468), and runs it over THIS home. --install because the
@@ -1802,7 +1837,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, sweepOldBuilds /* kosmos#5960 */, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time

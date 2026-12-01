@@ -32185,6 +32185,13 @@ function start(port = PORT) {
       // release request recorded the period's start first: #4373 part B, #4938).
       const communityBoot = setTimeout(() => { try { communitysend.sweep(); } catch { /* best-effort */ } }, 15 * 1000);
       if (communityBoot && typeof communityBoot.unref === 'function') communityBoot.unref();
+      /* kosmos#5960: on Windows, once a minute after start, the old builds an update could not remove (a program still ran
+         from one at that update) are tried again (engine/update.js sweepOldBuilds: proved ours, renamed aside first, the
+         rollback copy never). Its own lines go to the board log. */
+      if (process.platform === 'win32') {
+        const oldBuilds = setTimeout(() => { try { require('./engine/update').sweepOldBuilds(); } catch { /* best-effort */ } }, 60 * 1000);
+        if (oldBuilds && typeof oldBuilds.unref === 'function') oldBuilds.unref();
+      }
       /* #3734: an existing guide's instructions still say it never creates agents; say what it may do now.
          #3947: and still tell it to open its first answer with an AI note the greeting now covers.
          Once, at start; a no-op when neither paragraph is there. */
