@@ -53,3 +53,8 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
   checks a second reading of the same table adds none. The cases that pass on the OLD parser too (regression pins, not
   tests of the fix): the dash, colon, fence-close and space-trim cases. The five that fail on the old parser: a pipe in
   a row, a header's only pipe, a body row's only pipe, a fence opener (five checks with their room readings).
+- Review 7 (sonnet): the reading counter sat in the cache-miss branches, so removing the blocks or spoken cache
+  outright went unseen: it now counts inside the work (readBlocks, readSpoken, a cell's messageText), under a lock.
+  Cost per entry gains 256 for the entry itself. MEASURED, three mutants each removing one cache (spoken, blocks,
+  cells): each fails the keeping check (1, 1 and 20 re-readings); the real code reads 23 the first time, 0 after.
+  Room 1120/1120, app build clean. Next and last: round 8, a whole-branch read with no plan file.

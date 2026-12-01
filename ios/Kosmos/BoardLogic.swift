@@ -3919,18 +3919,23 @@ extension Board {
     // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
     // they are kept by text: a message's table pieces, its spoken label, and the drawn text of its cells and of every
     // bubble (messageLinks reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
-    // units times 20, a rough proxy for what the kept value holds (review 5), so one 10,000-character message cannot
-    // crowd out the rest; NSCache treats the limit as a hint and drops entries under memory pressure.
+    // units times 20 plus 256 for the entry itself, a rough proxy for what the kept value holds, so neither one
+    // 10,000-character message nor thousands of short cells grow past it by much; NSCache treats the limit as a hint and
+    // drops entries under memory pressure.
     private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
     private static func keptCache<V: AnyObject>(costLimit: Int) -> NSCache<NSString, V> {
         let c = NSCache<NSString, V>()
         c.totalCostLimit = costLimit
         return c
     }
-    // How many real readings (a table parse, or a messageText) the kept readings have had to do: the logic suite checks
-    // that reading the same text again adds none (review 6), so removing the keeping fails a test, not only a timing.
-    static var keptReadings = 0
-    private static func keptCost(_ s: String) -> Int { max(1, s.utf16.count) * 20 }
+    // How many real readings the kept readings have done: a table parse (readBlocks), a spoken label, a cell's messageText.
+    // Counted inside the work, so a reading the cache skips is never counted and one it no longer skips always is. The
+    // logic suite checks that reading the same text again adds none. Under a lock: callers need not be on one thread.
+    private static let keptLock = NSLock()
+    private static var keptCount = 0
+    static var keptReadings: Int { keptLock.lock(); defer { keptLock.unlock() }; return keptCount }
+    private static func countReading() { keptLock.lock(); keptCount += 1; keptLock.unlock() }
+    private static func keptCost(_ s: String) -> Int { s.utf16.count * 20 + 256 }
     private static let keptBlocks: NSCache<NSString, Kept<[MessageBlock]>> = keptCache(costLimit: 20_000_000)
     private static let keptCells: NSCache<NSString, Kept<AttributedString>> = keptCache(costLimit: 40_000_000)
     private static let keptSpoken: NSCache<NSString, NSString> = keptCache(costLimit: 20_000_000)
@@ -3938,7 +3943,7 @@ extension Board {
     // messageText, kept by text: what MessageBody draws with (cells and prose) and what messageLinks reads.
     static func messageTextKept(_ s: String) -> AttributedString {
         if let hit = keptCells.object(forKey: s as NSString) { return hit.value }
-        keptReadings += 1
+        countReading()
         let out = messageText(s)
         keptCells.setObject(Kept(out), forKey: s as NSString, cost: keptCost(s))
         return out
@@ -3949,13 +3954,13 @@ extension Board {
         guard s.unicodeScalars.contains("|") else { return [.text(s)] }
         let key = ((room ? "r" : "c") + s) as NSString
         if let hit = keptBlocks.object(forKey: key) { return hit.value }
-        keptReadings += 1
         let out = readBlocks(s, room: room)
         keptBlocks.setObject(Kept(out), forKey: key, cost: keptCost(s))
         return out
     }
 
     private static func readBlocks(_ s: String, room: Bool) -> [MessageBlock] {
+        countReading()
         // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
         // /\r?\n/ splits, and the last line keeps its own (review 7).
         let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
@@ -4031,14 +4036,19 @@ extension Board {
     static func messageSpoken(_ s: String) -> String {
         guard s.unicodeScalars.contains("|") else { return s }
         if let hit = keptSpoken.object(forKey: s as NSString) { return hit as String }
-        let out = messageBlocks(s).map { block -> String in
+        let out = readSpoken(s)
+        keptSpoken.setObject(out as NSString, forKey: s as NSString, cost: keptCost(s))
+        return out
+    }
+
+    private static func readSpoken(_ s: String) -> String {
+        countReading()
+        return messageBlocks(s).map { block -> String in
             switch block {
             case .text(let t): return t
             case .table(let t): return tableSpoken(t)
             }
         }.joined(separator: "\n")
-        keptSpoken.setObject(out as NSString, forKey: s as NSString, cost: keptCost(s))
-        return out
     }
 
     // A cell as it is drawn, not as it was typed (review 6): its bold, code and link marks are read as their words.

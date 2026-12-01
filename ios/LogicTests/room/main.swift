@@ -2324,15 +2324,15 @@ do {
     // Review 6: a cell is read as drawn, never as typed.
     let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
     check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
-    // kosmos#9639 item 1: KEY SEPARATION guards. They cannot see whether anything is kept (that was measured with a timing
-    // probe); they fail if a key ignores the text or the room-or-chat reading, which would hand one text's result to another.
+    // kosmos#9639 item 1: key-separation guards: they fail if a key ignores the text or the room-or-chat reading, which
+    // would hand one text's result to another. Whether a reading is kept is checked by keptReadings further down.
     let big = "| a | b |\n|---|---|\n" + (0..<50).map { "| **x\($0)** | [l](https://example.com/\($0)) |" }.joined(separator: "\n")
     check(Board.messageTextKept("**x1**") == Board.messageText("**x1**") && Board.messageTextKept("**x2**") == Board.messageText("**x2**"),
           "#9639: a kept cell is the fresh reading of its own text")
     check(Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big), "#9639: a spoken label is kept by its own text")
     check(Board.messageLinks(big).count == 50 && Board.messageLinks("[l](https://example.com/z)").count == 1,
           "#9639: a message's links come from its own kept reading")
-    // Review 5: keys compare code unit by code unit, never by canonical equivalence: a precomposed é and an e followed by
+    // Keys compare code unit by code unit, never by canonical equivalence: a precomposed é and an e followed by
     // U+0301 are equal Swift Strings but different texts here, and each is handed back its own reading.
     let pre = "caf\u{00E9}", dec = "cafe\u{0301}"
     check(pre == dec, "#9639 control: Swift calls the two forms equal, so this test asks the right question")
@@ -2340,7 +2340,8 @@ do {
     check(Array(String(Board.messageTextKept(dec).characters).unicodeScalars) == Array(dec.unicodeScalars)
           && Array(String(Board.messageTextKept(pre).characters).unicodeScalars) == Array(pre.unicodeScalars),
           "#9639 review 5: a kept reading is never handed to a canonically equal but different text")
-    // Review 6: the keeping itself, guarded. A new text is read for real; the same text again is read from what was kept.
+    // The keeping itself: a new text is read for real (its parse, its spoken label, each cell); the same text again is
+    // read from what was kept. keptReadings counts inside readBlocks, readSpoken and a cell's messageText.
     let fresh = "| k |\n|---|\n" + (0..<20).map { "| **kept-check-\($0)** |" }.joined(separator: "\n")
     let before = Board.keptReadings
     let firstSpoken = Board.messageSpoken(fresh)
@@ -2348,7 +2349,7 @@ do {
     _ = Board.messageBlocks(fresh); _ = Board.messageSpoken(fresh)
     for c in (0..<20).map({ "**kept-check-\($0)**" }) { _ = Board.messageTextKept(c) }
     check(afterFirst > before && Board.keptReadings == afterFirst && Board.messageSpoken(fresh) == firstSpoken,
-          "#9639 review 6: reading the same table again does no new reading (\(afterFirst - before) the first time, \(Board.keptReadings - afterFirst) after)")
+          "#9639: reading the same table again does no new reading (\(afterFirst - before) the first time, \(Board.keptReadings - afterFirst) after)")
     check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
           "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.
