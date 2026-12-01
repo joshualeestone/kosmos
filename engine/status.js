@@ -9934,6 +9934,38 @@ function paneCcdRead(target) {
   return { ccd: require('./loginexpiry').ccdFromPsEnv(env), pid };
 }
 
+/* kosmos#9486 slice 3: the same read without holding the board, for GET /api/status's snapshot (12-01: a login-expiry
+   display-message held it 1.3 s inside that snapshot). Same answers as paneCcdRead. */
+async function paneCcdReadAsync(target) {
+  const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
+  if (!d.ran || d.status !== 0) return { ccd: undefined, pid: null };
+  const pid = String(d.out).trim();
+  if (!/^\d+$/.test(pid)) return { ccd: undefined, pid: null };
+  const env = await shDetailAsync('ps', ['eww', pid]);
+  if (!env.ran || env.status !== 0) return { ccd: undefined, pid };
+  return { ccd: require('./loginexpiry').ccdFromPsEnv(env.out), pid };
+}
+/* Each pane's last read, kept warm off the thread (the pattern of paneLogin above): a gathered snapshot answers from it and
+   never waits. Until a read has landed, the pane reads as "could not resolve" (undefined), which the advisory already
+   skips; a landed read that changed what was known clears the advisory's cache, so the next poll shows it. Read again
+   after LOGIN_ADV_TTL_MS, or after PANE_LOGIN_RETRY_MS when the last read settled nothing. */
+const paneCcdWarm = new Map();   // target -> { at, asking, have, got }
+function paneCcdReadWarm(target, now = Date.now()) {
+  let e = paneCcdWarm.get(target);
+  if (!e) { e = { at: -Infinity, asking: false, have: false, got: null }; paneCcdWarm.set(target, e); }
+  const fresh = e.have && e.got && e.got.ccd !== undefined ? LOGIN_ADV_TTL_MS : PANE_LOGIN_RETRY_MS;
+  if (!e.asking && now - e.at >= fresh) {
+    e.asking = true; e.at = now;
+    Promise.resolve().then(() => paneCcdReadAsync(target)).then((got) => {
+      const next = got || { ccd: undefined, pid: null };
+      const changed = !e.have || !e.got || e.got.ccd !== next.ccd;
+      e.got = next; e.have = true;
+      if (changed) loginAdvCache.at = 0;
+    }, () => {}).then(() => { e.asking = false; });
+  }
+  return e.have ? e.got : { ccd: undefined, pid: null };
+}
+
 /* kosmos#7194 review 3: the program a pid runs, by a second `ps` of that pid, for the board log only (null when it
    cannot be read). Never its arguments or environment. A pid that exits and is reused between the two reads names the
    new program; accepted for a log line, which also records the pid. */
@@ -10015,7 +10047,8 @@ function computeLoginAdvisories(panes, nowMs, opts = {}) {
   /* kosmos#7194: every read is kept with its process, for the board log when the notices change (logLoginAdvReads). */
   const reads = new Map();
   const readDetail = opts.readCcd ? ((a) => ({ ccd: opts.readCcd(a), pid: null }))
-    : (opts.readDetail || ((opts.platform || process.platform) === 'win32' ? ((a) => win32JobCcd(a.name, opts.readJob)) : ((a) => paneCcdRead(a.target))));
+    : (opts.readDetail || ((opts.platform || process.platform) === 'win32' ? ((a) => win32JobCcd(a.name, opts.readJob))
+      : gathered ? ((a) => paneCcdReadWarm(a.target)) : ((a) => paneCcdRead(a.target))));   // kosmos#9486: the status page's snapshot never waits on it
   const readCcd = (a) => { const r = readDetail(a) || {}; reads.set(a.name, { ccd: r.ccd, pid: r.pid || null, cmd: r.cmd, target: a.target }); return r.ccd; };
   // The TTL + last-good-on-failure logic lives in loginexpiry.cachedAdvisories (unit-tested);
   // here we supply the impure compute: filter to our named panes, resolve each one's live CCD.

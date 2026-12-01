@@ -123,3 +123,48 @@ exit 0
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('#9486 slice 3: the login-expiry read (display-message, ps) never holds the board inside the status page\'s snapshot', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loginadv-9486-'));
+  const bin = path.join(dir, 'tmux');
+  fs.writeFileSync(bin, `#!/bin/sh
+case "$*" in
+  *pane_pid*) sleep 1.5; printf '999999\\n'; exit 0 ;;
+esac
+for a in "$@"; do
+  case "$a" in
+    list-panes) printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    list-sessions) printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+    capture-pane) printf 'idle\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  const realNow = Date.now;
+  let shift = 2 * 60 * 60 * 1000;   // past any advisory an earlier test computed
+  Date.now = () => realNow() + shift;
+  try {
+    /* CONTROL first: a plain snapshot computes the advisory with the blocking read, and is held by it. */
+    const began = realNow();
+    st.snapshot();
+    assert.ok(realNow() - began >= 1400, 'CONTROL: the plain snapshot never ran the slow display-message, so the spin below measures nothing');
+    shift += 10 * 60 * 1000;   // past the advisory's 5-minute cache
+    let longest = 0, last = 0, turns = 0, running = true;
+    const spin = () => { const t = realNow(); turns += 1; if (last) longest = Math.max(longest, t - last); last = t; if (running) setImmediate(spin); };
+    setImmediate(spin);
+    while (!last) await new Promise((resolve) => { setImmediate(resolve); });
+    await st.snapshotUnheld();
+    const before = turns;
+    await new Promise((resolve) => { setImmediate(resolve); });
+    running = false;
+    assert.ok(turns > before, 'CONTROL: the spin did not turn after the snapshot');
+    assert.ok(longest < 1000, `the board's thread was held for ${longest} ms by the login-expiry read`);
+    await new Promise((resolve) => { setTimeout(resolve, 1700); });   // the warm read, started off the thread, ends before its tmux goes
+  } finally {
+    Date.now = realNow;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
