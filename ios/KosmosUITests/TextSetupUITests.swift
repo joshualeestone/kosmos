@@ -24,14 +24,14 @@ final class TextSetupUITests: XCTestCase {
     // (a plain GET, nothing submitted); what the page then says is the server's, not asserted here.
     func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
         let label = "New to Kosmos+? Make your account"
-        let note = "It opens the Kosmos+ page here in the app. Choose Create one there."
+        let note = "It opens the Kosmos+ sign-in page here in the app. Choose Create one there."
         var app = launch("email")
         XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 10), "the email step offers no way to make an account")
         XCTAssertTrue(app.staticTexts[note].exists, "the email step does not say where the line goes")
         keep(app, "email-new-here")
         app.terminate()
         app = launch("code")
-        XCTAssertTrue(app.staticTexts["No code? Codes go only to addresses with a Kosmos+ account."].waitForExistence(timeout: 10),
+        XCTAssertTrue(app.staticTexts["No code yet? Check the address for a typo, and look in spam. Codes go only to addresses with a Kosmos+ account."].waitForExistence(timeout: 10),
                       "the code step does not say why a new address gets no code")
         let out = app.buttons[label]
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")

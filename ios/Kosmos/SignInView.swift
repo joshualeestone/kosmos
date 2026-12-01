@@ -754,7 +754,9 @@ struct SignInView: View {
         }
     }
     // kosmos#9615: the way out for a person with no account (SignIn.newHere says why it is useWeb). The note is read
-    // once, as the line after the button, so the button carries no hint repeating it.
+    // once, as the line after the button, so the button carries no hint repeating it. Shown only where fixedEmail is
+    // false, which today is only the sign-in screen whose useWeb opens the Kosmos+ page; a new caller with fixedEmail
+    // false and a useWeb that opens nothing would make the note untrue.
     @ViewBuilder private var newHere: some View {
         link(SignIn.newHere, action: useWeb).disabled(model.busy)
         footnote(SignIn.newHereNote)
