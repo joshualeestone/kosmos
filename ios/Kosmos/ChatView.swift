@@ -788,7 +788,8 @@ struct ChatView: View {
             openCount.messagesArrived(rowsDrawn: !onScreen.isEmpty)
             // kosmos#7420 (build 79): a list that never drew is looked at once the never-drew clock has passed, as on the lazy list,
             // and again later (review 2: with no row ever appearing, nothing else bumps the tick).
-            for at in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] { DispatchQueue.main.asyncAfter(deadline: .now() + at) { diagTick &+= 1 } }
+            let chatAt = epoch   // review 4: a look scheduled for one chat open does nothing in another
+            for at in [Board.endNeverShownCheck, Board.endNeverShownCheck + 4] { DispatchQueue.main.asyncAfter(deadline: .now() + at) { if epoch == chatAt, visible { diagTick &+= 1 } } }
         }
         // kosmos#7420 (build 79): the new list's blank check, on the same tick the lazy list's uses (bumped by row() when the last
         // row leaves), at the same waits. It reports; it never moves the list.
@@ -807,7 +808,7 @@ struct ChatView: View {
             }
             if n > lastPendingCount { uikitNewest &+= 1 }
             // kosmos#7420 (build 79, review 2): a send is when build 78 went blank (Josh 13:44), so the blank check looks after it too.
-            if n > lastPendingCount { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { diagTick &+= 1 } }
+            if n > lastPendingCount { let chatAt = epoch; DispatchQueue.main.asyncAfter(deadline: .now() + 1) { if epoch == chatAt, visible { diagTick &+= 1 } } }
             lastPendingCount = n
         }
         .onReceive(NotificationCenter.default.publisher(for: .chatScrollToEnd)) { _ in
