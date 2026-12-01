@@ -786,7 +786,17 @@ const USAGE_REPLY_FILE = '       kosmos reply --file <path> ["what it is"]   (at
 const replyFileTaught = () => true;
 /* What --help prints for a verb: its usage, and for reply the --file line too where it is taught, as install/kosmos's
    help does on a Mac. */
-function helpFor(verb, rules = path) { return verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb]; }
+function helpFor(verb, rules = path) {
+  const said = verb === 'reply' && replyFileTaught(rules) ? USAGE.reply + '\n' + USAGE_REPLY_FILE : USAGE[verb];
+  const note = said && psHelpNote(verb);
+  return note ? said + '\n' + note : said;
+}
+/* kosmos#9512 (feedback): an agent that writes Bash's << in PowerShell gets PowerShell's own parse error, before kosmos
+   runs, and nothing in it names the form that works. The help of every verb that takes text on stdin does, with that
+   error's words, and each verb's own form (a file first where it takes one). */
+const PS_HEREDOC_SAYS = 'In PowerShell there is no << heredoc (it stops with "The \'<\' operator is reserved for future use", or "Missing file specification after redirection operator"). ';
+const PS_HELP_NOTES = { reply: POWERSHELL_PIPE_NOTE, msg: POWERSHELL_PIPE_NOTE, post: POWERSHELL_PIPE_NOTE, community: COMMUNITY_PS_NOTE, feedback: FEEDBACK_PS_NOTE };
+function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_NOTES, verb) ? PS_HEREDOC_SAYS + PS_HELP_NOTES[verb] : ''; }
 /* #6726: a control character in a --file path (C1 too, as bash's [[:cntrl:]] in UTF-8), and what the refusal says. */
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 const REPLY_FILE_CONTROL_ALL = /[\u0000-\u001f\u007f-\u009f]/g;

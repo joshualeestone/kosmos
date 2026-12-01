@@ -160,11 +160,12 @@ test('#6726 review 1: kosmos reply --help names --file, as install/kosmos\'s hel
   assert.match(r.out, /Usage: kosmos reply \[--stdin\]/);
   assert.ok(r.out.includes(cli.USAGE_REPLY_FILE), 'reply --help does not show the --file line');
   // Review 14: the one exact pin on reply's help (the sibling help tests compare against helpFor itself).
-  assert.equal(r.out.replace(/\n$/, ''), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE);
+  assert.equal(r.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE);   // and, last, kosmos#9512's PowerShell line
+  assert.match(r.out, /\nIn PowerShell there is no << heredoc [^\n]+\n?$/);
   /* Review 8, then 11-05: held back on Windows until #7221 and one real Windows run; taught there now, the same line. */
   const w = await run(['reply', '--help'], kept, undefined, { pathRules: path.win32 });
   assert.equal(w.code, 0, w.err);
-  assert.equal(w.out.replace(/\n$/, ''), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE, 'the Windows help does not name --file');
+  assert.equal(w.out.replace(/\n$/, '').split('\n').slice(0, -1).join('\n'), cli.USAGE.reply + '\n' + cli.USAGE_REPLY_FILE, 'the Windows help does not name --file');
   const bare = await run(['reply'], kept, undefined, { pathRules: path.win32 });
   assert.equal(bare.code, 2);
   assert.ok(bare.err.includes(cli.USAGE_REPLY_FILE), 'the Windows usage a bare reply prints does not name --file');
