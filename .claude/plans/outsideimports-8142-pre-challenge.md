@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: outsideimports-8142
-diff_hash: 9c9a3d6cbb6dac63e6d73db4bcea5174ec06aeb44b94e1a104ffb77e504bcd0b
+diff_hash: 8b200fc1b32ee0ed0faf3eae802f8f769400784fe15bf566570109b5668fda29
 validation: passed
 subdir_audit: passed
 timestamp: 2026-12-01T16:22:29Z
@@ -18,6 +18,8 @@ converged: false
 **Fixed:** 20 | **Deferred:** 9 | **Asked (awaiting user):** 0
 
 Final validation (6j): `validation_log_run_or_skip` PASSED on 51e88bda2e (pre-pr: 617 test files, 5748 tests, 0 failed, 10 skipped), subdir audit passed.
+
+Rebased 10:2x CST onto main 076bfdf40b (after kosmos #9595, which also edits web/index.html): clean, and `git range-diff` shows all ten commits identical (=), so diff_hash was recomputed for the moved context lines only. pre-pr on the rebased branch PASSED: 618 test files, 5755 tests, 0 failed, 10 skipped.
 
 ### Per-Iteration Breakdown
 
