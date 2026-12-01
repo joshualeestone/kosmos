@@ -550,10 +550,81 @@ function* installSteps(spec) {
  * agents of a NON-current (hidden) world -- without it every act would resolve
  * against `currentWorldId()` and hit the booted world's same-named task instead.
  */
+/*
+ * 🛑 kosmos#9549: A SANDBOXED BOARD ACTS ONLY ON THE TASKS IT CREATED. Task Scheduler is the
+ * computer's, not the store's: a board started with its own AGENT_WORKFORCE_DATA (a test's or a
+ * check's throwaway store) still names `Kosmos\agent-<name>` exactly as the real install does
+ * (taskName: only the WORLD keys a name), so its Remove, Restart and Restore reached the person's
+ * REAL agents' tasks (read in code at 0.8.39, #9549 item 1; nothing was tried on a real agent).
+ *
+ * 🔑 WHAT "CREATED HERE" MEANS, READ FROM THE TASK ITSELF. Every agent task runs the supervisor
+ * shim anchored under the store that registered it (taskExec + anchorFor: `<anchor>\runtime\
+ * supervisor-boot.js`, quoted on the task's line). win32anchor.anchorDir already tells the two
+ * cases apart: it takes a NAMED WORLD's data root back out (every world shares the install's one
+ * anchor, #1704) and keeps a sandbox's own. So:
+ *   - not sandboxed (the product, in any world): `sandboxBootPath()` is null and nothing here runs;
+ *   - sandboxed: a task is this board's only if its line names THIS anchor's supervisor-boot.js.
+ * No record to keep in step and none to lose: the answer is on the task.
+ *
+ * ⚠️ FAIL CLOSED. A task whose line could not be read is refused too, with its own sentence. A
+ * task that does not exist is left to the act itself (there is nothing of anyone's to reach).
+ */
+function sandboxBootPath(env) {
+  const e = env || process.env;
+  if (!require('./worlds').preWorldEnv(e).AGENT_WORKFORCE_DATA) return null;   // the product, in any world
+  try { return path.win32.join(win32anchor.anchorDir('win32', os.homedir(), e), win32anchor.BOOT_NAME); }
+  catch { return ''; }   // sandboxed, but its own anchor cannot be named: nothing can be shown to be its own
+}
+/* The anchor the guard and the roster filter judge against, or null when neither applies. A stand-in runner
+   (setRunner) reaches no real task, so the guard has nothing to protect there and the 249 test files that set
+   their own AGENT_WORKFORCE_DATA keep the commands they pin; a test of THIS guard turns it on with
+   setSandboxGuard(true). A test process cannot run the real schtasks at all (REFUSED_IN_TEST), so this only
+   changes what a test sees, never what reaches Task Scheduler. */
+let sandboxGuardForced = false;
+function setSandboxGuard(on) { sandboxGuardForced = on === true; }
+function guardBoot() {
+  if (runFn && !sandboxGuardForced) return null;
+  return sandboxBootPath();
+}
+/* Does a task's command line run THIS anchor's supervisor shim? Case-blind, as Windows paths are. */
+function lineRunsBoot(line, boot) {
+  return Boolean(boot) && typeof line === 'string' && line.toLowerCase().includes(boot.toLowerCase());
+}
+/* A task's whole command line from its XML: the program and its arguments, unescaped. */
+function taskLineFromXml(xml) {
+  const cmd = /<Command>([\s\S]*?)<\/Command>/.exec(String(xml || ''));
+  const args = /<Arguments>([\s\S]*?)<\/Arguments>/.exec(String(xml || ''));
+  if (!cmd && !args) return null;
+  return xmlUnescape((cmd ? cmd[1] : '') + ' ' + (args ? args[1] : ''));
+}
+/**
+ * The refusal for an act on a task this sandboxed board did not create, or null when the act may go
+ * ahead (not sandboxed; no such task; or the task is this board's). Same { ok:false, because } shape
+ * as every act below, plus `refused: 'sandbox'` so a caller or a test can tell it from a failed act.
+ */
+function sandboxRefusal(name, worldId) {
+  const boot = guardBoot();
+  if (boot === null) return null;
+  const tn = taskName(name, worldId);
+  const read = readTaskXml(name, worldId);
+  if (read.known && !read.registered) return null;
+  const line = read.known ? taskLineFromXml(read.xml) : null;
+  if (lineRunsBoot(line, boot)) return null;
+  return {
+    ok: false,
+    refused: 'sandbox',
+    because: 'this board runs in a sandbox and did not create the startup job ' + tn + ' ('
+      + (line ? "it runs another Kosmos's agent" : 'we could not read what it runs, so we cannot show it is this board\'s')
+      + '), so it leaves that job alone',
+  };
+}
+
 /* `worldId` (win32-installer-native): the uninstall reaches ANOTHER Kosmos's agent task by
    that world's key, parsed from the task path, never by guessing. Absent means this
    process's own world, which is every other caller. */
 function disable(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   // #3013: the cached spec carries the enabled flag now, and this flips it, so
   // forget the entry -- the same discipline install/remove keep, for the same
   // reason (a cached answer this call can change must not outlive it).
@@ -564,6 +635,8 @@ function disable(name, worldId) {
 }
 
 function enable(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   forgetTaskSpec(name, worldId);   // #3013: flips the cached enabled flag; see disable()
   const r = run(['/Change', '/TN', taskName(name, worldId), '/ENABLE']);
   if (!r.ok) return { ok: false, because: 'we could not set it to start again (' + (r.out || '').trim().split('\n')[0] + ')' };
@@ -592,6 +665,8 @@ function endedOk(r) {
  * window between the two cannot bring it back).
  */
 function end(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   return endedOk(run(['/End', '/TN', taskName(name, worldId)]));
 }
 /* #6183: `end` as an async step. Yields the schtasks /End to engine/remove.js's run()/runAsync (off the board's
@@ -599,6 +674,8 @@ function end(name, worldId) {
    PRESENCE_MEMO up front exactly as run() does on a mutating call (the step bypasses run(), so presence() would
    otherwise serve a stale answer for the memo's TTL after a step-driven stop). Mirrors end() command-for-command. */
 function* endSteps(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   forgetReads();
   const r = yield { exec: ['schtasks.exe', ['/End', '/TN', taskName(name, worldId)], { timeout: SCHTASKS_TIMEOUT_MS }] };
   return endedOk(win32StepResult(r));
@@ -616,11 +693,15 @@ function startedOk(r) {
  * next signed in, which is not what "start it again" says.
  */
 function start(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   return startedOk(run(['/Run', '/TN', taskName(name, worldId)]));
 }
 /* #6183: `start` as an async step; mirrors start() command-for-command through remove.js's runner. Clears
    PRESENCE_MEMO up front as run() does on a mutating call (the step bypasses run()). */
 function* startSteps(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   forgetReads();
   const r = yield { exec: ['schtasks.exe', ['/Run', '/TN', taskName(name, worldId)], { timeout: SCHTASKS_TIMEOUT_MS }] };
   return startedOk(win32StepResult(r));
@@ -718,6 +799,8 @@ const NO_SUCH_TASK = /cannot find|does not exist/i;
 
 /** Remove the job entirely (the agent is being deleted, not stopped). */
 function remove(name, worldId) {
+  const refused = sandboxRefusal(name, worldId);   // kosmos#9549
+  if (refused) return refused;
   forgetTaskSpec(name, worldId);   // #2717: the task is going; its remembered definition goes with it
   const r = run(['/Delete', '/F', '/TN', taskName(name, worldId)]);
   /* A job that was never registered is already gone -- the same posture
@@ -859,6 +942,21 @@ function csvFields(line) {
   return fields;
 }
 
+/* kosmos#9549: every field of one VERBOSE row (`/V`). schtasks quotes each field but does NOT escape a quote inside
+   one, and the "Task To Run" command line is full of them (measured on the Windows box, 2026-11-30: raw `"` inside
+   the field; csvFields above, which stops there by design, returned 9 of 28 fields and a line cut at its first
+   quote). What schtasks does write between fields is exactly `","`, and an agent task's line separates its quoted
+   arguments with `" "`, never `","`, so the row is split on that delimiter. A row that does not split into the 28
+   verbose fields is not one we can read and has no fields. Only the verbose listing reads this; csvFields' callers
+   are unchanged. */
+const VERBOSE_FIELD_COUNT = 28;
+function verboseCsvFields(line) {
+  const s = String(line || '').trim();
+  if (s.length < 2 || s[0] !== '"' || s[s.length - 1] !== '"') return [];
+  const fields = s.slice(1, -1).split('","');
+  return fields.length === VERBOSE_FIELD_COUNT ? fields : [];
+}
+
 /* The Task Scheduler folder every Kosmos task lives in, as a query names it. */
 const TASK_FOLDER = TASK_PREFIX.split('\\')[0] + '\\';
 
@@ -923,8 +1021,20 @@ function folderRows() {
   if (ttl > 0 && answer.known) { FOLDER_MEMO.at = Date.now(); FOLDER_MEMO.world = world; FOLDER_MEMO.answer = answer; }
   return answer;
 }
+/* kosmos#9549: the verbose listing's columns (`/V /FO CSV /NH`). Their ORDER is fixed on every Windows
+   language (only the header words are translated, and /NH drops them): HostName, TaskName, Next Run Time,
+   Status, Logon Mode, Last Run Time, Last Result, Author, Task To Run, ... (measured on the Windows box,
+   2026-11-30: 28 fields, the agent's quoted supervisor-boot.js in the ninth). */
+const VERBOSE_NAME_FIELD = 1;
+const VERBOSE_STATUS_FIELD = 3;
+const VERBOSE_TASK_TO_RUN_FIELD = 8;
 function folderRowsNow() {
-  const r = run(['/Query', '/TN', TASK_FOLDER, '/FO', 'CSV', '/NH']);
+  /* kosmos#9549: a sandboxed board lists only the tasks IT created (see sandboxRefusal), so it reads the
+     verbose listing, whose Task To Run column says whose supervisor each task runs. The product's query
+     is exactly what it was. */
+  const boot = guardBoot();
+  const verbose = boot !== null;
+  const r = run(['/Query', '/TN', TASK_FOLDER, '/FO', 'CSV', '/NH'].concat(verbose ? ['/V'] : []));
   if (!r.ok) {
     if (NO_SUCH_TASK.test(r.out || '')) return { known: true, rows: [] };
     return { known: false, rows: [] };
@@ -932,8 +1042,13 @@ function folderRowsNow() {
   const rows = [];
   const named = new Set();
   for (const line of String(r.out || '').split('\n')) {
-    const fields = csvFields(line);
+    let fields = verbose ? verboseCsvFields(line) : csvFields(line);
     if (!fields.length) continue;
+    if (verbose) {
+      // Too short to be a verbose row is not a row we can judge, so it is not this board's.
+      if (fields.length <= VERBOSE_TASK_TO_RUN_FIELD || !lineRunsBoot(fields[VERBOSE_TASK_TO_RUN_FIELD], boot)) continue;
+      fields = [fields[VERBOSE_NAME_FIELD], '', fields[VERBOSE_STATUS_FIELD]];   // the plain listing's shape, below
+    }
     // Task paths come back rooted ("\Kosmos\agent-ava"); our prefix is not.
     const at = fields[0].replace(/^\\+/, '');
     if (!at.startsWith(TASK_PREFIX)) continue;
@@ -1254,4 +1369,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
+  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };
