@@ -22538,7 +22538,7 @@ const server = http.createServer(async (req, res) => {
      post that does not exist. */
   if (pathname === '/api/react' && req.method === 'POST') {
     readBody(req)
-      .then((buf) => {
+      .then(async (buf) => {
         let body;
         try { body = JSON.parse(buf.toString('utf8') || '{}'); } catch {
           const bad = new Error('that request is not something we can read'); bad.status = 400; throw bad;
@@ -22546,7 +22546,10 @@ const server = http.createServer(async (req, res) => {
         if (!body || typeof body !== 'object') {
           const bad = new Error('that request is not the shape we expect'); bad.status = 400; throw bad;
         }
-        const roster = safeRoster();
+        /* kosmos#9486: `kosmos react` and `kosmos claim` find the sender without holding the board (12-01: this read held it
+           4.5 s on Josh's Mac), from a gather that starts after the request arrived. Those gathers run one at a time, so
+           claims keep their order; nothing below awaits before messages.react. */
+        const roster = await safeRosterUnheld({ after: true });
         if (roster === null) { sendJson(res, 200, { ok: false, because: 'we could not check which agents are running' }); return; }
         let found = null;
         try { found = projects.get(String(body.project == null ? '' : body.project).trim(), roster); } catch { found = null; }
@@ -26702,7 +26705,9 @@ const server = http.createServer(async (req, res) => {
            one). null for a read nobody identified (the person's board token, an older CLI): that read is unchanged. */
         let readerName = null;
         try {
-          const reader = senderFromAgentToken(req, null, safeRoster());
+          /* kosmos#9486: found without holding the board (12-01: this read held it on Josh's Mac), from a gather that
+             starts after the request arrived, as POST /api/report finds its sender. */
+          const reader = senderFromAgentToken(req, null, await safeRosterUnheld({ after: true }));
           readerName = reader && reader.ok && reader.card && typeof reader.card.sessionName === 'string' ? reader.card.sessionName : null;
         } catch { readerName = null; }
         /* #4926: a post the reader answered by id (--in-reply-to) says so, so an agent in a long session that reads the room

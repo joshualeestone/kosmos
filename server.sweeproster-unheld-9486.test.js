@@ -560,3 +560,16 @@ test('#9486 review 8: the Antigravity timer reads nothing where its tick would n
   assert.equal(q.resumeEnabled(true, { AGENT_WORKFORCE_AGY_QUOTA_RESUME_OFF: '1' }), false, 'premise: the brake is not enabled');
   assert.equal(q.resumeEnabled(true, {}), true, 'CONTROL: on with no brake is enabled');
 });
+
+test('#9486 slice 3: the room read and POST /api/react find their caller from a gather after arrival, never the blocking read', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const reader = senderFromAgentToken\(req, null, await safeRosterUnheld\(\{ after: true \}\)\);/, 'the room read holds the board again');
+  const at = src.indexOf("if (pathname === '/api/react' && req.method === 'POST') {");
+  assert.ok(at > 0);
+  const route = src.slice(at, src.indexOf('\n  }\n', at));
+  assert.match(route, /\.then\(async \(buf\) => \{/);
+  assert.match(route, /const roster = await safeRosterUnheld\(\{ after: true \}\);/, '/api/react holds the board again');
+  assert.doesNotMatch(route, /safeRoster\(\)/, 'CONTROL: /api/react still has a blocking read');
+  const afterRead = route.slice(route.indexOf('await safeRosterUnheld'));
+  assert.equal((afterRead.match(/\bawait\b/g) || []).length, 1, 'something awaits between the read and messages.react, so claims could reorder');
+});
