@@ -374,7 +374,9 @@ function runKeyedTurn(opts) {
         error: `exit ${code}${why ? '; ' + String(why).slice(0, 300) : ''}`,
         ...(parsed.signedOut ? { signedOut: true, because: parsed.because } : {}),
         ...(parsed.quota ? { quota: true, because: parsed.because } : {}),
-        ...(!parsed.signedOut && !parsed.quota ? plainQuota(runner, err) : {}),
+        /* The plain-text fallback is for a limit printed with NO JSON: never for a turn that answered (it would be replayed)
+           or one whose JSON error object parseTurn already read and judged (its fragments are not a sentence). */
+        ...(!parsed.signedOut && !parsed.quota && !parsed.response && !parsed.error ? plainQuota(runner, err) : {}),
       });
     });
   });
