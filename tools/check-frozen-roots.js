@@ -64,6 +64,15 @@ const KNOWN = new Map([
    resolves per call. This is the distinction the whole check turns on. */
 const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*function\b/.test(init);
 
+/* kosmos#9592: the index of the `;` that ends a statement on this line, or -1. It is a `;` followed only by
+   whitespace, or by a trailing line or block comment. Leftmost such `;` wins, so a `;` inside an earlier
+   string ('a;b') is skipped, because text that is not a comment follows it. Residual, as for the brace
+   counter below: a string ending in `; //` on a line with no real terminator would read as an end. */
+function statementEnd(line) {
+  const m = /;\s*(?:\/\/.*|\/\*.*\*\/\s*)?$/.exec(line);
+  return m ? m.index : -1;
+}
+
 function declarations(src) {
   /* Multi-line aware, and LINEAR rather than a regex.
      🛑 The first version of this used /^const NAME =((?:[^;]|\n)*?);\s*$/m and
@@ -79,11 +88,20 @@ function declarations(src) {
     let init = m[2];
     let j = i;
     /* Continue while the declaration has not been terminated. A cap keeps a
-       missing semicolon from swallowing the rest of the file. */
-    while (!/;\s*$/.test(lines[j]) && j - i < 12 && j + 1 < lines.length) {
+       missing semicolon from swallowing the rest of the file.
+       kosmos#9592: a statement also ends at a `;` followed only by a trailing
+       comment. Keyed on `;` at the very end of the line, the reader ran past
+       `const FOLDER_MEMO = { ... };   // note` into the next function and
+       flagged a plain literal. The comment is cut off the initializer too. */
+    let piece = init;   // the text appended last: the first line's initializer, then each whole next line
+    let end = statementEnd(piece);
+    while (end < 0 && j - i < 12 && j + 1 < lines.length) {
       j += 1;
-      init += '\n' + lines[j];
+      piece = lines[j];
+      end = statementEnd(piece);
+      init += '\n' + piece;
     }
+    if (end >= 0) init = init.slice(0, init.length - (piece.length - end - 1));   // keep the `;`, drop what trails it
     out.push({ name: m[1], init, line: i + 1 });
   }
   return out;
