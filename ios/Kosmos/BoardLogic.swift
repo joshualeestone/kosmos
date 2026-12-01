@@ -1161,8 +1161,13 @@ enum Board {
     // (Angel's ask: from build 79 there are two lists), whether it was rebuilt, versions and model, and the text exactly
     // as the chat built it.
     static func chatDiagBody(id: String, report: String, rebuilt: Bool, uikit: Bool, app: String, ios: String, model: String) -> [String: Any] {
-        ["id": id, "report": report, "rebuilt": rebuilt, "list": uikit ? "uikit" : "lazy", "app": app, "ios": ios, "model": model]
+        chatDiagBody(id: id, report: report, rebuilt: rebuilt, list: uikit ? "uikit" : "lazy", app: app, ios: ios, model: model)
     }
+    // kosmos#9644 slice 1: a project room's report says list "room" (engine/chatdiags.js LISTS).
+    static func chatDiagBody(id: String, report: String, rebuilt: Bool, list: String, app: String, ios: String, model: String) -> [String: Any] {
+        ["id": id, "report": report, "rebuilt": rebuilt, "list": list, "app": app, "ios": ios, "model": model]
+    }
+    static let roomDiagWords = "This room went blank and was rebuilt."
 
     // POST /api/phone/chat-diag with the report. nil when the body cannot be made.
     static func chatDiagRequest(mac: URL, body: [String: Any]) -> URLRequest? {

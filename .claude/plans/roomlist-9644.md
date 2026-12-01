@@ -76,7 +76,17 @@ merge and is then rebased onto main; until then this branch's diff includes #964
   Board.roomOpenRequest, and RoomView feeds Board.ChatOpenCount where ChatView does (shown, rows drawn, the last post
   leaving, a rebuild, messages arriving, finished as the room leaves or the app goes to the background; excused by a
   search, the archive, or sends filling the screen).
-- 1b, the report: a room blank's banner sends a report on #9634's road, list "room".
+- 1b, the report: on the first rebuild of a showing (roomBlankLook), RoomView offers a banner above the posts, "This room
+  went blank and was rebuilt.", with the chat's Send what happened, Sending, Sent with a check mark, Could not send with Try
+  again and Share instead, or Share instead alone on a refusal. The report: the board's heading, what happened, versions,
+  list room, the room's numbers (posts, drawn, rebuilds, search, archive) and the shared ring of recent events, never a
+  post's words. Sent with Board.chatDiagBody(list: "room") to POST /api/phone/chat-diag; checked by Board.chatDiagResult.
+  RoomDiagSendUITests (springcatalogue, KOSMOS_SAMPLE_ROOM_DIAG=1, kept and refused) on CI.
+  - Rejected: one shared banner view for chats and rooms. It would rework #9642's banner, reviewed over 8 rounds, before
+    that PR merges. The parts that decide the check mark are shared already (Board.chatDiagResult, the body, the request
+    and the words); only the view and its send are the room's own. A later card can fold the two views into one.
+  - Weakest premise: that a rebuild is the room's blank worth reporting. A room blank the ring shows but no rebuild
+    follows is counted (1a), not offered as a report.
 
 ## Simulator (after 18:00, after 79's checks)
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1

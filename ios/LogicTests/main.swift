@@ -7468,5 +7468,12 @@ do {
         check(!w.contains("\u{2014}"), "no em dash: \(w)")
     }
 }
+// kosmos#9644 slice 1: a room's report names its list.
+do {
+    let b = Board.chatDiagBody(id: "a1b2c3d4-0001", report: "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)", rebuilt: true, list: "room", app: "1", ios: "1", model: "m")
+    check(b["list"] as? String == "room" && Set(b.keys) == ["id", "report", "rebuilt", "list", "app", "ios", "model"], "kosmos#9644: a room's report says list room, with the board's fields only")
+    check(Board.chatDiagBody(id: "x", report: "r", rebuilt: false, uikit: true, app: "1", ios: "1", model: "m")["list"] as? String == "uikit", "kosmos#9644: a chat's report still names its list")
+    check(!Board.roomDiagWords.contains("\u{2014}") && Board.roomDiagWords.hasSuffix("."), "kosmos#9644: the room's words")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

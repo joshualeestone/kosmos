@@ -158,6 +158,9 @@ classes="$classes TableBubbleUITests:2"
 # kosmos#9634: ChatDiagSendUITests, the blank chat's banner sends its report with one tap: Sending, then Sent with a check
 #   mark (KOSMOS_SAMPLE_DIAG_ANSWER=kept), or the failure with Try again and Share instead (refused) (2 checks).
 classes="$classes ChatDiagSendUITests:2"
+# kosmos#9644: RoomDiagSendUITests, a project room's blank banner sends its report (Sent, or the failure with Try again and
+#   Share instead) (2 checks). Lazy arm only: rooms draw with the lazy list.
+classes="$classes RoomDiagSendUITests:2"
 skip=""
 arm="lazy"
 if [ "$uikit" = 1 ]; then
