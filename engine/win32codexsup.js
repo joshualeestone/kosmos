@@ -263,7 +263,11 @@ function superviseCodexStreaming(spec, opts) {
     const turnAt = Date.now();   // #5949: an idle the agent's own hook reports after this belongs to this turn
     /* kosmos#8593: a Codex turn waits while the managed Codex is being swapped for a newer version (runners.waitForSwap,
        capped; past the cap it runs as before), so it never starts on a tree that is being taken away. */
-    Promise.resolve(runner === 'codex' ? swapWait(binNow()) : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
+    Promise.resolve(runner === 'codex' ? swapWait(binNow())
+      /* kosmos#5953 slice 4: a Muse turn waits out an install of Kosmos's own Muse Code. The lock is found from the bin
+         this agent runs when that is the managed copy (the Codex rule: two processes may spell one folder differently),
+         else from the managed path this process sees (a stale or bare bin; a pinned copy is never installed over). */
+      : runner === 'muse' ? swapWait(require('./runners').swapLockFor(binNow()) ? binNow() : require('./runners').museWin32Bin()) : true).then(() => (!running ? { ok: false, stopped: true } : runTurn({
       bin: binNow(),
       message: msg,
       sessionId: threadId || undefined,   // resume the codex thread for continuity
