@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.39",
+  "lastProd": "0.8.40",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3242,7 +3242,8 @@
       "icon": "spark",
       "rank": 10.4,
       "since": "0.8.40",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.40"
     },
     {
       "title": "The newest message stays whole",
@@ -3250,7 +3251,8 @@
       "icon": "chat",
       "rank": 10.5,
       "since": "0.8.40",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.40"
     },
     {
       "title": "kosmos find",
@@ -3297,7 +3299,8 @@
       "icon": "spark",
       "rank": 10.1,
       "since": "0.8.40",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.40"
     },
     {
       "title": "A narrow window keeps the conversation",
@@ -3305,8 +3308,36 @@
       "icon": "list",
       "rank": 10.2,
       "since": "0.8.40",
+      "status": "shown",
+      "shownIn": "0.8.40"
+    },
+    {
+      "title": "Text Size in Settings",
+      "line": "Settings has a Text Size section: make the words larger or smaller everywhere in Kosmos, and see a sample before you save.",
+      "icon": "list",
+      "rank": 10.3,
+      "since": "0.8.40",
+      "status": "pending"
+    },
+    {
+      "title": "Pictures come back on their own",
+      "line": "An agent's picture, or yours, that did not load while Kosmos was starting now loads by itself a moment later, in the org chart too.",
+      "icon": "swarm",
+      "rank": 10.4,
+      "since": "0.8.40",
+      "status": "pending"
+    },
+    {
+      "title": "Zoomed PDF pages stay sharp",
+      "line": "In a file preview, a PDF page you zoom into is drawn again in more detail, so its words stay sharp.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 10.5,
+      "since": "0.8.41",
       "status": "pending"
     }
   ],
-  "lastProdWin": "0.8.39"
+  "lastProdWin": "0.8.40"
 }

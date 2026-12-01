@@ -1,25 +1,23 @@
 {
-  "version": "0.8.40",
+  "version": "0.8.41",
   "highlights": [
     {
-      "icon": "spark",
-      "title": "No long-job box over your page",
-      "line": "The box about a long job no longer covers what you are reading: Settings, Computer says it in one quiet line."
-    },
-    {
       "icon": "list",
-      "title": "A narrow window keeps the conversation",
-      "line": "In a narrow window, an agent's panel becomes a thin rail of icons beside the conversation, with a chevron to open it."
+      "title": "Text Size in Settings",
+      "line": "Settings has a Text Size section: make the words larger or smaller everywhere in Kosmos, and see a sample before you save."
+    },
+    {
+      "icon": "swarm",
+      "title": "Pictures come back on their own",
+      "line": "An agent's picture, or yours, that did not load while Kosmos was starting now loads by itself a moment later, in the org chart too."
     },
     {
       "icon": "spark",
-      "title": "Click to zoom a file preview",
-      "line": "Click a picture, or a PDF page where Kosmos draws one, in a file preview to zoom in, then drag to look around."
-    },
-    {
-      "icon": "chat",
-      "title": "The newest message stays whole",
-      "line": "When an agent starts working right after a message arrives, its working row no longer covers the end of it."
+      "title": "Zoomed PDF pages stay sharp",
+      "line": "In a file preview, a PDF page you zoom into is drawn again in more detail, so its words stay sharp.",
+      "platforms": [
+        "mac"
+      ]
     }
   ]
 }
