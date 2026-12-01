@@ -2580,7 +2580,7 @@ enum Board {
     // words if any, how many files, and the Mac's word for one not sent.
     static func filesRowSpoken(who: String, at: Date?, text: String, count: Int, notSent: String?) -> String {
         var said = who + (at.map { ", " + $0.formatted(date: .omitted, time: .shortened) } ?? "") + ": "
-        said += text.isEmpty ? "" : text + ", "
+        said += text.isEmpty ? "" : messageSpoken(text) + ", "   // kosmos#9619 review 4: a table is read as rows here too
         said += count == 1 ? "1 file" : "\(count) files"
         if let notSent { said += ", " + notSent.lowercased() }
         return said
@@ -3854,7 +3854,8 @@ extension Board {
 // kept: Swift reads a `|`, a backtick or a `-` followed by a combining mark as one character, not that mark. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
-    enum TableAlign: String, Equatable { case none = "", left, right, center }
+    // `unset` rather than `none`, which reads as Optional.none beside an optional (review 4).
+    enum TableAlign: String, Equatable { case unset = "", left, right, center }
     struct MessageTable: Equatable {
         let header: [String]
         let aligns: [TableAlign]
@@ -3887,7 +3888,7 @@ extension Board {
             let right = body.last == ":"
             if right { body = body.dropLast() }
             guard !body.isEmpty, body.allSatisfy({ $0 == "-" }) else { return nil }
-            out.append(left && right ? .center : right ? .right : left ? .left : .none)
+            out.append(left && right ? .center : right ? .right : left ? .left : .unset)
         }
         return out.isEmpty ? nil : out
     }
@@ -3954,7 +3955,7 @@ extension Board {
                     j += 1
                 }
                 flush()
-                blocks.append(.table(MessageTable(header: header, aligns: header.indices.map { $0 < aligns.count ? aligns[$0] : .none }, rows: rows)))
+                blocks.append(.table(MessageTable(header: header, aligns: header.indices.map { $0 < aligns.count ? aligns[$0] : .unset }, rows: rows)))
                 found = true
                 i = j
                 continue
@@ -3968,8 +3969,9 @@ extension Board {
 
     // What VoiceOver reads for a whole table: its headers, then each row.
     static func tableSpoken(_ t: MessageTable) -> String {
-        (["Table: " + t.header.filter { !$0.isEmpty }.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) })
-            .joined(separator: ". ")
+        let heads = t.header.filter { !$0.isEmpty }
+        return ([heads.isEmpty ? "Table" : "Table: " + heads.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) })
+            .filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     // A message as VoiceOver reads it: its text, with each table read as its rows rather than its pipes (review 1: a chat
@@ -3986,6 +3988,7 @@ extension Board {
     // What VoiceOver reads for one body row: each cell after its column's header.
     static func tableRowLabel(_ table: MessageTable, row: Int) -> String {
         guard table.rows.indices.contains(row) else { return "" }
-        return zip(table.header, table.rows[row]).map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
+        // An empty cell is skipped, not read as "Agent: ," (review 4).
+        return zip(table.header, table.rows[row]).filter { !$0.1.isEmpty }.map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
     }
 }

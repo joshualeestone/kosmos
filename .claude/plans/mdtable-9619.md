@@ -62,7 +62,7 @@ at background priority through the queue. So: logic suite (run.sh) through the q
 long-chat run go to CI. Branch only until Baron pins 0.8.41.
 
 ## Tests
-- node: web.mdtable-corpus-9619.test.js runs the corpus against the board's pjTableCells/pjTableAligns/pjProse.
+- node: web.mdtable-cases-9619.test.js runs the corpus against the board's pjTableCells/pjTableAligns/pjProse.
 - Swift: LogicTests/room cases for messageBlocks over the same corpus, plus the a11y row label function.
 - Mutants: drop the "next line must be a separator" rule; drop the separator's pipe requirement; scan inside fences;
   stop body rows at a pipe-less line no more. Each must turn a corpus case red on BOTH sides.

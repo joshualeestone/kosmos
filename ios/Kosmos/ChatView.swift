@@ -3425,8 +3425,6 @@ struct BubbleText: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    // The message as drawn (Board.messageText, under ios/LogicTests).
-    static func formatted(_ s: String) -> AttributedString { Board.messageText(s) }
 }
 
 // kosmos#9619: a message's text as the bubble draws it. A message with no Markdown table is the one Text it has always
@@ -3446,7 +3444,7 @@ struct MessageBody: View {
                 ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                     switch block {
                     case .text(let s): Text(prose(s))
-                    case .table(let t): MessageTableView(table: t)
+                    case .table(let t): MessageTableView(table: t, format: prose)   // review 4: a room's cells mark mentions too
                     }
                 }
             }
@@ -3461,13 +3459,17 @@ struct MessageBody: View {
 struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
     let table: Board.MessageTable
-    static let columnCap: CGFloat = 200
+    // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
+    var format: (String) -> AttributedString = { Board.messageText($0) }
+    // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
+    // It reads the text size, never the offered width, so a row's height still depends only on its cells.
+    @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
 
     var body: some View {
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
         FitWidth { ScrollView(.horizontal, showsIndicators: true) {
-            TableCellsLayout(columns: max(1, table.header.count), cap: Self.columnCap) {
+            TableCellsLayout(columns: max(1, table.header.count), cap: columnCap) {
                 ForEach(table.header.indices, id: \.self) { k in cell(table.header[k], column: k, header: true) }
                 ForEach(table.rows.indices, id: \.self) { r in
                     ForEach(table.rows[r].indices, id: \.self) { k in cell(table.rows[r][k], column: k, header: false) }
@@ -3488,8 +3490,8 @@ struct MessageTableView: View {
     }
 
     private func cell(_ s: String, column: Int, header: Bool) -> some View {
-        let align = column < table.aligns.count ? table.aligns[column] : .none
-        return Text(Board.messageText(s))
+        let align = column < table.aligns.count ? table.aligns[column] : .unset
+        return Text(format(s))
             .font(header ? .body.weight(.semibold) : .body)
             .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
             .padding(.vertical, 6)
