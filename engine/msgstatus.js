@@ -44,6 +44,8 @@ const STATUS = Object.freeze({
 });
 
 const ID_RE = /^m[1-9][0-9]{0,15}$/;
+// kosmos#9637: the send id the CLI makes (engine/messages.js sendIdOk), 32 lowercase hex characters.
+const SEND_ID_RE = /^[0-9a-f]{32}$/;
 
 /* The report rows that mark a turn, from the report hook only: an agent's own `kosmos report idle` mid-turn is not a
    turn end, and a person's clear is not anything the agent did. */
@@ -66,9 +68,22 @@ function iso(ms) { return new Date(ms).toISOString(); }
  *              the route always passes it, and any new caller serving an agent must too.
  */
 function status(id, o) {
-  const key = String(id == null ? '' : id).trim();
-  if (!ID_RE.test(key)) return { found: false, because: 'that is not a message id; ids look like m12' };
+  let key = String(id == null ? '' : id).trim();
   const rows = Array.isArray(o && o.rows) ? o.rows : [];
+  /* kosmos#9637 slice 2: a send id (SEND_ID_RE) the sender's CLI printed when it could not tell whether a message
+     arrived. A send id is the sender's own (the board keeps one copy per sender and id), so it is looked up only for an
+     asker, among the rows it sent; the newest such row is the message (a repeat is kept once, unless the board
+     restarted mid-send). None means the board never recorded it: not arrived, or still being sent. */
+  let sendId = null;
+  if (SEND_ID_RE.test(key)) {
+    if (!(o && typeof o.asker === 'string')) return { found: false, because: 'a send id can only be checked by the agent that sent it' };
+    let hit = null;
+    for (const r of rows) if (r && r.kind === 'message' && r.from === o.asker && r.send_id === key && typeof r.id === 'string') hit = r;
+    if (!hit) return { found: false, sendId: key, because: 'Kosmos has no message from you with send id ' + key + ', so it has not arrived (or is still being sent). Sending it again is safe' };
+    sendId = key;
+    key = hit.id;
+  }
+  if (!ID_RE.test(key)) return { found: false, because: 'that is not a message id; ids look like m12, or a send id of 32 letters and digits' };
   /* Names compare as the roster resolves them: a message row's `to` is the name as the sender typed it (only
      trimmed), while `from` is the sender's session name, and delivery matches case-insensitively (#989). */
   const canon = (name) => {
@@ -87,7 +102,7 @@ function status(id, o) {
   }
   if (!msg) return { found: false, because: 'there is no direct message ' + key + ' on this board' };
   const name = String(msg.to).replace(/["\\]/g, '');   // for the because sentences: never a quote or backslash
-  const base = { found: true, id: key, from: msg.from, to: msg.to, at: msg.at,
+  const base = { found: true, id: key, ...(sendId ? { sendId } : {}), from: msg.from, to: msg.to, at: msg.at,
     ...(msg.replyExpected === false ? { replyExpected: false } : {}),
     ...(msg.unsubmitted === true ? { unsubmitted: true } : {}) };
   let sentAt = Date.parse(msg.at || '');
@@ -202,6 +217,11 @@ function status(id, o) {
    as the board's ISO stamps; the CLI prints them as given. */
 function sentence(s) {
   if (!s || s.found !== true) return (s && s.because) || 'we could not read that message';
+  // kosmos#9637: asked by send id, the answer first says which message that is, so the agent can use its id after.
+  if (s.sendId) return 'Send id ' + s.sendId + ' is message ' + s.id + '. ' + sentenceOf(s);
+  return sentenceOf(s);
+}
+function sentenceOf(s) {
   const who = String(s.to).replace(/["\\]/g, '');   // the name as typed: never a quote or backslash in the sentence
   const fyi = (s.replyExpected === false ? ' It was sent with --no-reply, so no answer was asked for.' : '')
     + (s.unsubmitted === true ? ' When it was typed, Kosmos saw it left unsent in its input box.' : '');
@@ -232,4 +252,4 @@ function sentence(s) {
   }
 }
 
-module.exports = { status, sentence, STATUS, turnMark, ID_RE };
+module.exports = { status, sentence, STATUS, turnMark, ID_RE, SEND_ID_RE };
