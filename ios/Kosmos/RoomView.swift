@@ -1879,7 +1879,14 @@ struct RoomBubble: View {
                 if let away = also.away { Text(away).font(.footnote).foregroundColor(Palette.tertiary) }
             }
             if !words.isEmpty || row.attachments.isEmpty {
-                Text(row.kind == .external ? AttributedString(words) : Self.withMentions(Board.messageText(words), mentioned: row.mentioned, names: mentionNames))
+                Group {
+                    if row.kind == .external {
+                        Text(AttributedString(words))
+                    } else {
+                        // kosmos#9619: a Markdown table draws as a table; the text around it keeps its mention marks.
+                        MessageBody(text: words, prose: { Self.withMentions(Board.messageText($0), mentioned: row.mentioned, names: mentionNames) })
+                    }
+                }
                     .font(.body).foregroundColor(Palette.primary).tint(Palette.link)
                     .fixedSize(horizontal: false, vertical: true)
             }

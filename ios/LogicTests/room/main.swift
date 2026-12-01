@@ -894,7 +894,7 @@ let roomView = (try? String(contentsOf: here.appendingPathComponent("../../Kosmo
 // Review 2: aimed at the drawing itself, so a revert of either branch goes red.
 // Only RoomBubble's own source: Kosmos's lines (drawn elsewhere in the file, never with files) keep their raw text.
 let bubbleSource = roomView.components(separatedBy: "struct RoomBubble").dropFirst().first?.components(separatedBy: "\nstruct ").first ?? ""
-check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("Board.messageText(words)")
+check(!bubbleSource.isEmpty && bubbleSource.contains("Board.roomWords(row)") && bubbleSource.contains("AttributedString(words)") && bubbleSource.contains("MessageBody(text: words,")
       && !bubbleSource.contains("AttributedString(row.text)") && !bubbleSource.contains("Board.messageText(row.text)") && !bubbleSource.contains("Text(row.text)"),
       "RoomBubble shows roomWords, not the stored text")
 let filesItems = Board.roomItems(filesRows, now: now, calendar: cal)
@@ -2260,6 +2260,35 @@ check(w3?.label == "Also answers" && w3?.away == "2 more not shown here", "none 
 check(boardPage.contains("'<span class=\"msg-alsoans\">Also answers' + (here.length ? ':' : '') + '</span>'")
       && boardPage.contains("(here.length ? 'and ' : '') + away + ' more not shown here</span>'"),
       "the page still says the same words (web/index.html, kosmos#9424), so a change there fails here")
+
+// kosmos#9619: a Markdown table in a message, by the board's own rules. The cases are test-support/mdtable-cases.json,
+// which web.mdtable-cases-9619.test.js runs against the board's renderers, so the two cannot disagree unnoticed.
+do {
+    let casesURL = repo.appendingPathComponent("test-support/mdtable-cases.json")
+    let raw = (try? Data(contentsOf: casesURL)) ?? Data()
+    let cases = ((try? JSONSerialization.jsonObject(with: raw)) as? [String: Any])?["cases"] as? [[String: Any]] ?? []
+    check(cases.count >= 15, "#9619: the shared table cases were read (\(cases.count))")
+    for c in cases {
+        let name = c["name"] as? String ?? "?"
+        let text = c["text"] as? String ?? ""
+        let blocks = Board.messageBlocks(text)
+        let tables: [Board.MessageTable] = blocks.compactMap { if case .table(let t) = $0 { return t } else { return nil } }
+        let want: [Board.MessageTable] = (c["tables"] as? [[String: Any]] ?? []).map { t in
+            Board.MessageTable(header: t["header"] as? [String] ?? [],
+                               aligns: (t["aligns"] as? [String] ?? []).map { Board.TableAlign(rawValue: $0) ?? .none },
+                               rows: t["rows"] as? [[String]] ?? [])
+        }
+        check(tables == want, "#9619 case '\(name)': the tables found")
+        let kept = blocks.compactMap { b -> String? in if case .text(let s) = b { return s } else { return nil } }.joined(separator: "\n")
+        for k in c["text_kept"] as? [String] ?? [] { check(kept.contains(k), "#9619 case '\(name)': kept as text: \(k)") }
+        if want.isEmpty { check(blocks == [.text(text)], "#9619 case '\(name)': no table, so the message is one piece, exactly as given") }
+    }
+    // Controls: the reader can see a table, and a table's row reads each cell after its header.
+    let t = Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.none, .none, .right], rows: [["Ana", "x", "0"]])
+    check(Board.tableRowLabel(t, row: 0) == "Agent: Ana, x, Red: 0", "#9619: VoiceOver reads a row as its cells after their headers")
+    check(Board.tableRowLabel(t, row: 3) == "", "#9619: a row that is not there reads as nothing")
+    if case .table = Board.messageBlocks("| a |\n|---|\n| 1 |").first {} else { check(false, "#9619 control: a bare table is read as one") }
+}
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

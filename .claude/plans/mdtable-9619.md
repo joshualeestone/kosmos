@@ -88,3 +88,21 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
 - **Board side measured:** web.mdtable-cases-9619.test.js runs the 17 shared cases against pjRich and pjProse. Mutants
   on the board (separator's pipe, separator's cell rule, leading-pipe framing, the fence close length) each red. The
   blank-line condition in the body loop is an equivalent mutant: a line with a pipe is never blank.
+
+## Built (12-01 ~11:05) and measured so far
+- Board.messageBlocks / tableCells / tableAligns / tableRowLabel (BoardLogic.swift, an extension at the end, away
+  from #9509's hunk). A message with no table returns [.text(s)] with s exactly as given.
+- MessageBody + MessageTableView + TableCellsLayout (ChatView.swift beside BubbleText). The DM bubble (BubbleText) and
+  room rows from this computer (RoomView; outside rows stay plain words) draw through MessageBody. Every column is
+  its widest cell capped at 200 pt; rows are their tallest cell at those widths; the Layout never reads the offered
+  width, so its size is the same on every pass (Angel's property). Wider than the bubble: scrolls inside it.
+- VoiceOver: the table is one element, "Table: <headers>. <header: cell, ...>. ..." (tableRowLabel per row).
+- Other surfaces, measured by reading the code: chat search (Board.chatFilter) matches the raw text and shows the
+  row itself, now drawn as a table: as the board's talkFilterRows, no change. Copy copies the raw text (ChatView
+  item.text, RoomView roomWords): the card's "Copy gives the original text". A room reply's gist is the first line, as
+  the board's pjReplyGist: a post opening with a table quotes its header row (never the |---| line), the same on both;
+  left at parity. The notification text is built by the Mac, the same text the board's own notices carry: not this card.
+- Corrected in flight: I first wrote "the iPhone chat has no search"; it has one (#7089). It needed no change.
+- Angel (m8087): the box-grow check already fails on main and build 77 (#7817, newest message 372 to 413 against box
+  top 394, 4 of 4 on iOS 27), and ui-sample.sh leaves it out of CI. Judge the table by whether those numbers move
+  against a no-table control, never by pass or fail; it needs its own job or a by-hand run after 18:00.

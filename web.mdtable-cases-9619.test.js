@@ -20,13 +20,13 @@ const lift = (names) => names.map((n) => page.lift(SCRIPT, n)).join('\n');
 const CASES = JSON.parse(fs.readFileSync(path.join(__dirname, 'test-support', 'mdtable-cases.json'), 'utf8')).cases;
 
 /* The board's renderer with its table drawing replaced by a recorder: each table it finds is recorded as the cells it would
-   draw (the header's width, a missing cell empty, as pjTableHtml does), and leaves a marker in the output. */
+   draw (the header's width, a missing cell or alignment empty, as pjTableHtml does), and leaves a marker in the output. */
 const MARK = '\u0000TABLE\u0000';
 function reader(renderer) {
   const deps = ['esc', 'pjRichSpans', 'pjListDepth', 'pjTableCells', 'pjTableAligns'];
   const recorder = 'function pjTableHtml(headerLine, aligns, bodyLines) {'
     + ' const header = pjTableCells(headerLine);'
-    + ' __tables.push({ header, aligns: aligns.slice(), rows: bodyLines.map((l) => { const c = pjTableCells(l); return header.map((_, k) => (c[k] == null ? "" : c[k])); }) });'
+    + ' __tables.push({ header, aligns: header.map((_, k) => aligns[k] || ""), rows: bodyLines.map((l) => { const c = pjTableCells(l); return header.map((_, k) => (c[k] == null ? "" : c[k])); }) });'
     + ' return ' + JSON.stringify(MARK) + '; }';
   const make = new Function('__tables', lift(deps) + '\n' + recorder + '\n' + lift([renderer]) + '\nreturn ' + renderer + ';');
   return (text) => { const tables = []; const html = make(tables)(text); return { tables, html }; };

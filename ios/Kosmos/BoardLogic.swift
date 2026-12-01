@@ -3841,3 +3841,104 @@ extension Board {
         return Commitments(state: (o["state"] as? String) ?? "unknown", items: items, because: o["because"] as? String)
     }
 }
+
+// MARK: - Markdown tables in a message (kosmos#9619)
+
+// Josh, 2026-12-01: an agent's Markdown table drew on the iPhone as raw pipes, where the board draws a table. A bubble's
+// text is read as inline Markdown (messageText), which has no tables, so a message is first cut into pieces: text, and
+// tables. These are the board's own rules for what counts as a table (web/index.html pjTableCells, pjTableAligns and
+// pjRich's loop, #2701): a line is a table's header only when the next line is a separator, body rows run to a blank
+// line or a line with no `|`, and nothing inside a code fence is a table. test-support/mdtable-cases.json holds the cases
+// both sides are tested against, so a message is never a table in one place and pipes in the other.
+extension Board {
+    enum TableAlign: String, Equatable { case none = "", left, right, center }
+    struct MessageTable: Equatable {
+        let header: [String]
+        let aligns: [TableAlign]
+        let rows: [[String]]      // each as wide as the header: a missing cell is empty, an extra one is dropped
+    }
+    enum MessageBlock: Equatable { case text(String), table(MessageTable) }
+
+    // A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells).
+    static func tableCells(_ line: String) -> [String] {
+        var inner = Substring(line.trimmingCharacters(in: .whitespaces))
+        if inner.first == "|" { inner = inner.dropFirst() }
+        if inner.last == "|" { inner = inner.dropLast() }
+        return inner.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    }
+
+    // A separator row's alignments, or nil when the line is not one: it carries a `|` and a `-`, and every cell is
+    // dashes with an optional colon at either end (pjTableAligns).
+    static func tableAligns(_ line: String) -> [TableAlign]? {
+        guard line.contains("-"), line.contains("|") else { return nil }
+        var out: [TableAlign] = []
+        for c in tableCells(line) {
+            var body = Substring(c)
+            let left = body.first == ":"
+            if left { body = body.dropFirst() }
+            let right = body.last == ":"
+            if right { body = body.dropLast() }
+            guard !body.isEmpty, body.allSatisfy({ $0 == "-" }) else { return nil }
+            out.append(left && right ? .center : right ? .right : left ? .left : .none)
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    // A fence's opening run of backticks, or nil: three or more, and no backtick after them (pjRich, #3679).
+    private static func fenceOpen(_ line: String) -> Int? {
+        let t = line.drop { $0 == " " || $0 == "\t" }
+        let run = t.prefix { $0 == "`" }.count
+        return run >= 3 && !t.dropFirst(run).contains("`") ? run : nil
+    }
+    // Whether a line closes a fence opened with `open` backticks: a bare run at least as long.
+    private static func fenceCloses(_ line: String, open: Int) -> Bool {
+        let t = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+        return t.count >= open && t.allSatisfy { $0 == "`" }
+    }
+
+    // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
+    // draws as it always has.
+    static func messageBlocks(_ s: String) -> [MessageBlock] {
+        let lines = s.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
+        var blocks: [MessageBlock] = []
+        var text: [String] = []
+        var found = false
+        func flush() { if !text.isEmpty { blocks.append(.text(text.joined(separator: "\n"))); text = [] } }
+        var i = 0
+        while i < lines.count {
+            let line = lines[i]
+            if let open = fenceOpen(line) {
+                text.append(line)
+                i += 1
+                while i < lines.count && !fenceCloses(lines[i], open: open) { text.append(lines[i]); i += 1 }
+                if i < lines.count { text.append(lines[i]); i += 1 }
+                continue
+            }
+            if line.contains("|"), i + 1 < lines.count, let aligns = tableAligns(lines[i + 1]) {
+                let header = tableCells(line)
+                var rows: [[String]] = []
+                var j = i + 2
+                while j < lines.count, lines[j].contains("|") {
+                    let c = tableCells(lines[j])
+                    rows.append(header.indices.map { $0 < c.count ? c[$0] : "" })
+                    j += 1
+                }
+                flush()
+                blocks.append(.table(MessageTable(header: header, aligns: header.indices.map { $0 < aligns.count ? aligns[$0] : .none }, rows: rows)))
+                found = true
+                i = j
+                continue
+            }
+            text.append(line)
+            i += 1
+        }
+        flush()
+        return found ? blocks : [.text(s)]
+    }
+
+    // What VoiceOver reads for one body row: each cell after its column's header.
+    static func tableRowLabel(_ table: MessageTable, row: Int) -> String {
+        guard table.rows.indices.contains(row) else { return "" }
+        return zip(table.header, table.rows[row]).map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
+    }
+}

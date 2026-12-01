@@ -3402,7 +3402,7 @@ struct BubbleText: View {
     var faded = false
 
     var body: some View {
-        Text(Self.formatted(text))
+        MessageBody(text: text)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
             .font(.body)
             .foregroundColor(Palette.primary.opacity(faded ? 0.6 : 1))
             .tint(Palette.link)
@@ -3424,6 +3424,113 @@ struct BubbleText: View {
 
     // The message as drawn (Board.messageText, under ios/LogicTests).
     static func formatted(_ s: String) -> AttributedString { Board.messageText(s) }
+}
+
+// kosmos#9619: a message's text as the bubble draws it. A message with no Markdown table is the one Text it has always
+// been; one with a table is its pieces in order, each table drawn as a table. `prose` draws the text pieces (the room adds
+// its mention marks there); cells are drawn by Board.messageText, so a cell reads inline Markdown as a sentence does.
+struct MessageBody: View {
+    let text: String
+    var prose: (String) -> AttributedString = { Board.messageText($0) }
+
+    var body: some View {
+        let blocks = Board.messageBlocks(text)
+        if blocks.count == 1, case .text(let only) = blocks[0] {
+            Text(prose(only))
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
+                    switch block {
+                    case .text(let s): Text(prose(s))
+                    case .table(let t): MessageTableView(table: t)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A table inside a bubble. Angel's call on #9619 (m8085): its height must be the same on every layout pass, at every
+// width the list offers, so nothing here depends on the offered width. Each column is as wide as its widest cell, capped
+// at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. A table wider than
+// the bubble scrolls sideways inside it and never widens it. No ViewThatFits, no GeometryReader, no measured state.
+struct MessageTableView: View {
+    let table: Board.MessageTable
+    static let columnCap: CGFloat = 200
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: true) {
+            TableCellsLayout(columns: max(1, table.header.count), cap: Self.columnCap) {
+                ForEach(table.header.indices, id: \.self) { k in cell(table.header[k], column: k, header: true) }
+                ForEach(table.rows.indices, id: \.self) { r in
+                    ForEach(table.rows[r].indices, id: \.self) { k in cell(table.rows[r][k], column: k, header: false) }
+                }
+            }
+            .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 1))
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Self.spoken(table))
+    }
+
+    private func cell(_ s: String, column: Int, header: Bool) -> some View {
+        let align = column < table.aligns.count ? table.aligns[column] : .none
+        return Text(Board.messageText(s))
+            .font(header ? .body.weight(.semibold) : .body)
+            .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
+            .padding(.vertical, 6)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity,
+                   alignment: align == .right ? .topTrailing : align == .center ? .top : .topLeading)
+            .background(header ? Palette.ringTrack : Color.clear)
+            .overlay(Rectangle().strokeBorder(Palette.primary.opacity(0.18), lineWidth: 0.5))
+    }
+
+    // VoiceOver reads the whole table as one element: the header row, then each row as its cells after their headers.
+    static func spoken(_ t: Board.MessageTable) -> String {
+        (["Table: " + t.header.joined(separator: ", ")] + t.rows.indices.map { Board.tableRowLabel(t, row: $0) }).joined(separator: ". ")
+    }
+}
+
+// Lays a table's cells out row by row (subviews in reading order, `columns` to a row). Its size depends only on the cells:
+// the width it is offered is never read, so every layout pass gives the same size (kosmos#9619, #7420).
+struct TableCellsLayout: Layout {
+    let columns: Int
+    let cap: CGFloat
+
+    private func measure(_ subviews: Subviews) -> (widths: [CGFloat], heights: [CGFloat]) {
+        var widths = [CGFloat](repeating: 0, count: columns)
+        for (i, v) in subviews.enumerated() {
+            widths[i % columns] = max(widths[i % columns], min(cap, v.sizeThatFits(.unspecified).width.rounded(.up)))
+        }
+        let rows = (subviews.count + columns - 1) / columns
+        var heights = [CGFloat](repeating: 0, count: rows)
+        for (i, v) in subviews.enumerated() {
+            let h = v.sizeThatFits(ProposedViewSize(width: widths[i % columns], height: nil)).height.rounded(.up)
+            heights[i / columns] = max(heights[i / columns], h)
+        }
+        return (widths, heights)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let m = measure(subviews)
+        return CGSize(width: m.widths.reduce(0, +), height: m.heights.reduce(0, +))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let m = measure(subviews)
+        var y = bounds.minY
+        for r in m.heights.indices {
+            var x = bounds.minX
+            for k in 0..<columns {
+                let i = r * columns + k
+                guard i < subviews.count else { break }
+                subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
+                                  proposal: ProposedViewSize(width: m.widths[k], height: m.heights[r]))
+                x += m.widths[k]
+            }
+            y += m.heights[r]
+        }
+    }
 }
 
 // The small tail on the last bubble of a run, at the bottom corner on the speaker's side (Messages' convention).

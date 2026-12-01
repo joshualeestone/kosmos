@@ -26,6 +26,15 @@
       "text_kept": []
     },
     {
+      "name": "a separator narrower or wider than the header: alignments follow the header's width",
+      "text": "| a | b | c |\n|:--|--:|\n| 1 | 2 | 3 |\n\n| d |\n|:-:|---|\n| 4 |",
+      "tables": [
+        { "header": ["a", "b", "c"], "aligns": ["left", "right", ""], "rows": [["1", "2", "3"]] },
+        { "header": ["d"], "aligns": ["center"], "rows": [["4"]] }
+      ],
+      "text_kept": []
+    },
+    {
       "name": "inline marks stay in the cell text for the inline reader",
       "text": "| Name | Note |\n|---|---|\n| **Bold** | `code` and [a link](https://example.com) |",
       "tables": [{ "header": ["Name", "Note"], "aligns": ["", ""], "rows": [["**Bold**", "`code` and [a link](https://example.com)"]] }],
