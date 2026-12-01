@@ -297,7 +297,7 @@ test('kosmos#9217 slice 2: take is the turn on a free computer, a kept place beh
   assert.deepEqual([wait.turn, wait.place, wait.holder.agent, wait.ahead], [false, 1, ada, []]);
   const status = await (await fetch(`${base}/api/status`)).json();
   assert.deepEqual(status.heavyLine.map((e) => [e.agent, e.label]), [[bo, 'bo validation']]);
-  assert.ok(status.heavyLine[0].name && status.heavyLine[0].name !== bo, 'the line carries the name the board shows');
+  assert.ok(status.heavyLine[0].name && status.heavyLine[0].name !== bo, 'the line carries a display name (kosmos heavy prints it; the page no longer shows the line, kosmos#9543)');
   const got = await (await fetch(`${base}/api/heavy`, { headers: { 'x-kosmos-agent-token': tb } })).json();
   assert.deepEqual(got.line.map((e) => e.agent), [bo], 'GET /api/heavy lists the line too');
   assert.deepEqual(await (await asAgent(ta, { action: 'release' })).json(), { ok: true, left: 0, ended: 1, others: 0 });

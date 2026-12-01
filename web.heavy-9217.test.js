@@ -64,6 +64,15 @@ test('one agent with two jobs is named once, with its earliest time', () => {
   assert.equal(b.line.textContent, 'Angel is running long jobs on this computer, since 09:05.');
 });
 
+test('jobs are grouped by the agent\'s id: two agents sharing a display name stay two; one agent with and without a name is one', () => {
+  const b = board();
+  b.paint([{ agent: 'a1', name: 'Sam', label: 'x', since: at(9, 5) }, { agent: 'a2', name: 'Sam', label: 'y', since: at(9, 6) }]);
+  assert.equal(b.line.textContent, 'Long jobs are running on this computer: Sam since 09:05, Sam since 09:06.');
+  const c = board();
+  c.paint([{ agent: 'a1', name: 'Sam', label: 'x', since: at(9, 5) }, { agent: 'a1', label: 'y', since: at(9, 6) }]);
+  assert.equal(c.line.textContent, 'Sam is running long jobs on this computer, since 09:05.');
+});
+
 test('the agent is named by the display name the server adds, and by its session name when there is none', () => {
   const b = board();
   b.paint([{ agent: 'ada-discord', name: 'Ada', label: 'suite', since: at(9, 5) }, { agent: 'bo-discord', label: 'build', since: at(9, 6) }]);

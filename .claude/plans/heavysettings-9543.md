@@ -17,4 +17,7 @@ Card: kosmos#9543, items 1 and 2 (Josh's screenshot 2026-11-30 20:10: the box co
 That the covering is what Josh objected to, not the wording or that a job runs at all (the card's own weakest premise). This change fixes covering and wording; it cannot make a job not run.
 
 ## Measured
-- (filled in below)
+- web.heavy-9217.test.js (the real function lifted from web/index.html): all arms pass; see the PR body for the count at the final commit.
+- docs/browser-checks/render-heavy-9217.js against a board from this worktree, through queued-heavy --light, at 5de5332f1e: 28/28 (desktop and phone, light and dark, agents/projects/tasks/settings and Settings > Computer, plus both controls). Re-run at the final commit with detail and create added: in the PR body.
+- Mutant (paintHeavyJobs also appends a fixed box with the same sentence to the page): the check went red on every view, then the page was restored from git (tree clean).
+- Full suite: not run before the PR (Splinter, #9486): focused tests and guards, then CI.

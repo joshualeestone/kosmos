@@ -32,7 +32,9 @@ const LABEL = 'zq7420 rebuild-land sim';   // an agent's shorthand: it must neve
 const SIZES = [['desktop', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 844 }]];
 const SCHEMES = ['light', 'dark'];
 // Settings opens on its first section; the line lives in its Computer section (?sec=mac), so both are looked at.
-const TABS = ['agents', 'projects', 'tasks', 'settings', 'settings&sec=mac'];
+// Every view the page knows (web/index.html KNOWN_TABS). The board under test has no agents, so detail opens empty, but
+// the old box sat above every view, so a box drawn there still shows.
+const TABS = ['agents', 'projects', 'tasks', 'settings', 'settings&sec=mac', 'detail', 'create'];
 const LINE_AT = 'settings&sec=mac';
 
 (async () => {
