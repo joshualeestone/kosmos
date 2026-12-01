@@ -302,9 +302,9 @@ test('#9637 `kosmos msg` cut twice in an installed Kosmos: says its send id and 
   fs.rmSync(PENDING, { recursive: true, force: true });
   const out = await runCli(['msg', 'mara', 'the', 'lease', 'is', 'signed'], baseEnv(port, { TMUX_PANE: '%42' }));
   assert.equal(out.code, 3, out.stdout + out.stderr);
-  const said = (out.stdout.match(/Its send id is ([0-9a-f]{32})\./) || [])[1];
+  const said = (out.stdout.match(/Its send id is ([0-9a-f]{32}):/) || [])[1];
   assert.ok(said, 'no send id said: ' + out.stdout);
-  assert.match(out.stdout, /so this computer cannot tell yet whether the message was delivered\. Its send id is [0-9a-f]{32}\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
+  assert.match(out.stdout, /so this computer cannot tell yet whether the message was delivered\. Its send id is ([0-9a-f]{32}): kosmos msg --status \1 says whether it arrived\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
   assert.doesNotMatch(out.stdout, /may have been delivered/, 'the "may or may not" words are gone when there is an id');
   assert.deepEqual(sidsOf(firstFile), [said, said], 'the try and its retry carry the id it said');
   assert.equal(fs.readdirSync(PENDING).length, 1, 'the id is kept on this computer for a repeat');

@@ -32,3 +32,13 @@ the reading side (--status by send id) is slice 2.
 ## Weakest premise
 One copy holds when the first send's row was written. If Kosmos stops while typing the first copy, before the row is
 written, a repeat is delivered again; the sentence says so ("unless it restarted while sending this one").
+
+## Slice 2 folded in (2026-12-01 14:50)
+Decided: slice 2 (`kosmos msg --status <send id>`) goes on this branch, not a stacked one, because slice 1's review had
+not started: one review, one validation, one CI run. engine/msgstatus.status resolves a 32-hex send id among the
+ASKER's own rows (newest wins: a repeat is kept once unless the board restarted mid-send); none found says "has not
+arrived (or is still being sent). Sending it again is safe", the same refusal for another agent's id as for an unused
+one. The found sentence starts "Send id X is message mN." Both CLIs accept the id and the give-up sentence now points at
+the command. Mutants red: drop the asker check, take the oldest row, drop the prefix, bash length 31.
+Weakest premise: "still being sent" covers a send the board has not finished appending; a send id checked in that
+window reads as not arrived, and the agent's resend is then deduplicated by the board, so it costs nothing.

@@ -650,7 +650,8 @@ const MSG_STATUS_USAGE = '   or: kosmos msg --status <id>  (whether they replied
    by command, read with no answer, still in its turn, or not read yet). A read: nothing is sent, so no retry is needed. */
 async function verbMsgStatus(ctx, args) {
   const id = args.length === 1 ? String(args[0]) : '';
-  if (!/^m[1-9][0-9]{0,15}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id>, like: kosmos msg --status m12'); return 2; }
+  // kosmos#9637 slice 2: or the send id printed when a send could not tell whether it arrived.
+  if (!/^m[1-9][0-9]{0,15}$/.test(id) && !/^[0-9a-f]{32}$/.test(id)) { ctx.err('Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12'); return 2; }
   const r = await ctx.call('POST', '/api/msg/status', { id, from_pane: '' });
   if (!r.reached) return ctx.unreachable('check that message');
   if (ctx.refusedBy(r)) { ctx.err('Kosmos refused that request: ' + ctx.refusedBy(r) + '.'); tokenRefusedHint(ctx, r); return 1; }
@@ -740,10 +741,10 @@ async function verbMsg(ctx, args) {
     const after = noReply ? 'with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again.'
       : 'with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again.';
     // kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
-    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + SEND_ID_TAIL + sid.id + SEND_ID_SAFE
+    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
       : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
-    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + SEND_ID_TAIL + sid.id + SEND_ID_SAFE
+    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + SEND_ID_TAIL + sid.id + SEND_ID_CHECK(sid.id) + SEND_ID_SAFE
       : 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
     const code = ctx.unreachable('send that');
     keepPiped();
@@ -1431,6 +1432,8 @@ function roomCopyPaths(ctx, project) {
    sender, to, in-reply-to, fyi, text), so the same message sent again carries the same id and the board keeps one copy.
    An answered send lets it go; one older than a day is not reused. Only in an installed Kosmos; null elsewhere (no id). */
 const SEND_ID_TAIL = 'so this computer cannot tell yet whether the message was delivered. Its send id is ';
+// kosmos#9637 slice 2: the command that settles it, by the same id.
+const SEND_ID_CHECK = (id) => ': kosmos msg --status ' + id + ' says whether it arrived';
 const SEND_ID_SAFE = '. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one.';
 function msgSendId(ctx, to, text, inReplyTo, noReply) {
   try {

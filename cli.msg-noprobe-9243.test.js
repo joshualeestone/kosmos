@@ -51,6 +51,7 @@ test('#9637: both CLIs carry the same send-id sentence for a message the board d
   for (const [name, src] of [['install/kosmos', MAC], ['tools/windows/kosmos-cli.js', WIN]]) {
     assert.ok(src.includes(HEAD), name + ' lost: ' + HEAD);
     assert.ok(src.includes(SAFE), name + ' lost: ' + SAFE);
+    assert.ok(src.includes(' says whether it arrived'), name + ' lost the --status pointer (kosmos#9637 slice 2)');
     assert.ok(src.includes('Kosmos was slow to answer and we stopped waiting, ') && src.includes('Kosmos did not answer, and did not answer when asked once more, '), name + ' lost an opening joined to the send-id sentence');
   }
 });

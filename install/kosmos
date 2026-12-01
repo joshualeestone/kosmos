@@ -2968,9 +2968,10 @@ _msg_status() {
   local id="${1:-}" body rc=0 sentence because
   case "$id" in
     m[123456789]*) case "${id#m}" in *[!0123456789]*) id="" ;; esac; [ "${#id}" -le 17 ] || id="" ;;   # the board's ID_RE: m and 1 to 16 digits
-    *) id="" ;;
+    *[!0123456789abcdef]*) id="" ;;
+    *) [ "${#id}" -eq 32 ] || id="" ;;   # kosmos#9637 slice 2: a send id, 32 lowercase hex (the board's SEND_ID_RE)
   esac
-  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id>, like: kosmos msg --status m12"; exit 2; fi
+  if [ -z "$id" ] || [ $# -ne 1 ]; then say "Usage: kosmos msg --status <message id or send id>, like: kosmos msg --status m12"; exit 2; fi
   if ! healthy; then say_not_up "nothing can be checked"; exit 1; fi
   local esc_pane; esc_pane=$(printf '%s' "${TMUX_PANE:-}" | tr '\n\t\r' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g')
   local _bt; _bt="$(agent_board_token || true)"
@@ -3195,7 +3196,7 @@ cmd_msg() {
   local _after="with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again."
   [ "$no_reply" -eq 1 ] && _after="with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again."
   # kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
-  local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
+  local _sid_tail="so this computer cannot tell yet whether the message was delivered. Its send id is $_sid: kosmos msg --status $_sid says whether it arrived. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one."
   if [ "$rc" -eq 28 ]; then
     if [ -n "$_sid" ]; then say "Kosmos was slow to answer and we stopped waiting, $_sid_tail"
     else say "Kosmos was slow to answer and we stopped waiting. The message may have been delivered; $_after"; fi

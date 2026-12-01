@@ -191,9 +191,9 @@ test('#9637 Windows: an unanswered msg says its send id and that sending again i
   const home = installedHome();
   const a = withSendIds([reset(), reset()], home);
   assert.equal(await cli.main(['msg', 'mara', 'the lease is signed'], a.io), 3, a.out() + a.err());
-  const said = (a.err().match(/Its send id is ([0-9a-f]{32})\./) || [])[1];
+  const said = (a.err().match(/Its send id is ([0-9a-f]{32}):/) || [])[1];
   assert.ok(said, a.err());
-  assert.match(a.err(), /did not answer when asked once more, so this computer cannot tell yet whether the message was delivered\. Its send id is [0-9a-f]{32}\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
+  assert.match(a.err(), /did not answer when asked once more, so this computer cannot tell yet whether the message was delivered\. Its send id is ([0-9a-f]{32}): kosmos msg --status \1 says whether it arrived\. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one\./);
   assert.doesNotMatch(a.err(), /may have been delivered/);
   assert.deepEqual(a.sids(), [said, said]);
   const t = withSendIds([timeoutErr(), timeoutErr()], home);
