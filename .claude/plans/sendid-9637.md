@@ -53,3 +53,13 @@ window reads as not arrived, and the agent's resend is then deduplicated by the 
    one id and the second's answer deleted the first's. The key now carries the pane. Test + mutant red.
 4. nit: Windows added send_id after the size check; moved before it, as the Mac.
 Weakest premise: fix 2 is pinned by source, not run; the fold it feeds is run by engine/messages.test.js.
+
+## Review round 2 (opus, 2026-12-01 15:07): converged, nits only, all accepted
+1. A pending file written before a size refusal or an unreachable exit is left until its one-day expiry: clutter, and
+   a smaller rewrite hashes to another key, so it never misleads.
+2. On a wrongWorld answer the id is kept, so the same words to the same name within a day fold into the drained copy.
+   Kept on purpose: the agent was told the message is KEPT, not delivered, and its likely next move is to send it
+   again; folding that is the point. Rejected: dropping the id there (the repeat would become a second copy once
+   drained). Weakest premise: a deliberate same-words repeat inside a day is rare.
+3. A repeat answered by send id does not carry `unsubmitted`, as #4580's five-minute fold already does not. Left for
+   both together, not here.
