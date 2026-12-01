@@ -52,6 +52,10 @@ test('#9655: a task on hold misses nothing, and the same task off hold says it',
   assert.equal(held.repeatMissed, undefined);
   assert.equal(held.repeatMissedLine, undefined);
   assert.equal(taskrepeat.fieldsOf(t, NOW).repeatMissed, 3, 'CONTROL: off hold the page is sent the count');
+  // A task in a paused project misses nothing either (as repeatdue and missedtell skip it).
+  assert.equal(taskrepeat.missedLine({ ...t, projectPaused: true }, NOW), '');
+  assert.equal(taskrepeat.fieldsOf({ ...t, projectPaused: true }, NOW).repeatMissed, undefined);
+  assert.equal(taskrepeat.missedLine({ ...t, projectPaused: false }, NOW).length > 0, true, 'CONTROL: unpaused it says its misses');
 });
 
 test('#9655: a task just made misses nothing yet', () => {
@@ -117,6 +121,13 @@ test('#9655 slice B: Kosmos not running at the due time: said, and only for the 
   const long = daily({ createdAt: iso(NOW - 400 * D), repeatSetAt: iso(NOW - 400 * D), lastRunAt: iso(NOW - 300 * D) });
   assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 350 * D, NOW)]),
     /; more than \d+ scheduled runs since then did not happen, at least \d+ of them due while Kosmos was not running\.$/);
+  // Past the count's cap, a recent down time is still seen: it is sought, not reached by walking from the oldest miss.
+  assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 10 * D - 12 * H, NOW)]),
+    /; more than \d+ scheduled runs since then did not happen, 11 of them due while Kosmos was not running\.$/);
+  // No run yet: the clause sits with the count, before "the latest due".
+  const set = iso(at(2026, 10, 28, 8, 0));
+  assert.equal(taskrepeat.missedLine(daily({ createdAt: set, repeatSetAt: set }), NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12))]),
+    'No run yet; 4 scheduled runs did not happen, 2 of them due while Kosmos was not running, the latest due today at 9am.');
   // CONTROL: a down time that covers no missed slot changes nothing.
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 10), at(2026, 10, 29, 11))]), taskrepeat.missedLine(t, NOW, []));
 });
@@ -132,7 +143,7 @@ test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not
   assert.deepEqual(added, { from: iso(T + 2 * 60 * 1000), to: iso(T + 2 * 60 * 1000 + 3 * H) });
   const list = boardup.downs(T + 4 * H);
   assert.equal(list.length, 1);
-  assert.ok(boardup.wasDown(T + H, list) && !boardup.wasDown(T + 5 * H, list));
+  assert.deepEqual(list, [{ from: T + 2 * 60 * 1000, to: T + 2 * 60 * 1000 + 3 * H }], 'as ms pairs, the shape missedLine takes');
   // Old down times are dropped; the file holds at most MAX.
   const old = { lastBeatAt: iso(T), downs: [{ from: iso(T - 100 * D), to: iso(T - 99 * D) }, { from: iso(T - 2 * D), to: iso(T - D) }] };
   fs.writeFileSync(boardup.file(), JSON.stringify(old));

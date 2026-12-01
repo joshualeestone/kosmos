@@ -28,7 +28,7 @@ const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX = 200;
 
 const file = () => path.join(store.ROOT, 'board-up.json');
-let cache = null;   // downs(), below; cleared when a down time is kept
+let cache = null;   // downs(), below; cleared at a start and when a beat keeps a down time (a pruned one can show for a minute)
 
 const iso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
@@ -108,9 +108,4 @@ function downs(now = Date.now()) {
   return list;
 }
 
-/** Whether Kosmos was not running at `ms`, by the down times given (ms pairs, as downs() returns). */
-function wasDown(ms, list) {
-  return (list || []).some((d) => ms >= d.from && ms <= d.to);
-}
-
-module.exports = { read, atStart, beat, startBeating, downs, wasDown, file, BEAT_MS, GAP_MS, KEEP_MS, MAX };
+module.exports = { read, atStart, beat, startBeating, downs, file, BEAT_MS, GAP_MS, KEEP_MS, MAX };
