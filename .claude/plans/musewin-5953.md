@@ -105,3 +105,13 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
 - NIT, fixed: the swap's fallback words spoke of unpacking (Muse Code is one exe): `museFailure` keeps plainFailure's
   log and words except that one; the "unmarked" advice now says the copy is not used until Muse Code installs and starts.
 - Six mutants, each red. The test file: 14 tests, 0 failed.
+
+### Slice 1, review 5 (sonnet): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT)
+The reviewer traced every throw and return as a state machine, including sequences of installs in one board, and found
+each message true of its end state. Five mutants: four red; the fifth was a dead clause in `museFailure` (NIT 1), now
+removed.
+- NIT declined: after a double fault (failed move into place and failed put-back), later failures do not name the aside
+  copy again. The first message names it; no data is lost (it is swept only after a later install succeeds).
+- NIT declined: a failed rm of the old marker plus a crash between the move into place and `--version` would leave an
+  unproven copy behind the old marker. Same class as the declined "marker names a path"; needs two faults.
+**Slice 1 converged after 5 rounds.**
