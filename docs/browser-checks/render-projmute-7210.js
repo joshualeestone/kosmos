@@ -17,6 +17,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-projmute-7210.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -53,7 +54,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       p.on('pageerror', (e) => errs.push(String(e)));
       const t = (n) => scheme + ' ' + n;
       await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
       const name = 'Quiet Room ' + scheme;
       const id = await p.evaluate(async (nm) => {
         const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: nm }) });
@@ -98,7 +99,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
         JSON.stringify({ checked: await checked(), focused, level: await level() }));
 
       await p.reload({ waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
       await p.click('[data-tab="projects"]');
       await p.locator('#pj-list').getByText(name).first().click();
       await p.waitForSelector('#pj-head-notify', { state: 'visible', timeout: 5000 }).catch(() => {});

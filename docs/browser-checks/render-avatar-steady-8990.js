@@ -28,6 +28,7 @@
  */
 // Browser-check-surface: setGridHtml ALIST_HTML paintAgentListNow repaintAgentOrder AVATAR_RETRY_FIRST_MS AVATAR_RETRY_MAX_MS avatarRetrySoon
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -95,7 +96,7 @@ const say = (n, cond, note) => {
   p.on('pageerror', (e) => say('no page error', false, e.message));
   try {
     await p.goto(BASE + '/', { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     const id = await p.evaluate(async () => {
       const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Avatar Check' }) });
       const pid = (await r.json()).project.id;

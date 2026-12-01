@@ -4,6 +4,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-movefolder-5340.js
  * Sandboxed roots, removed on exit; kills only what it starts. */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,7 +50,7 @@ const PORT = freePort();
   };
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     const made2 = await p.evaluate(async () => {
       const out = {};
       for (const name of ['Moved Project', 'Still Here']) {
@@ -71,7 +72,7 @@ const PORT = freePort();
     chk(!(await p.isVisible('#pjs-move')), 'CONTROL: a project whose folder is there offers no move');
 
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await openSettings('Moved Project');
     await p.waitForSelector('#pjs-move', { state: 'visible', timeout: 8000 });
     const state = (await shown(p.locator('#pj-one-folder-state'))).trim();

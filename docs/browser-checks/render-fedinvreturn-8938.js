@@ -18,6 +18,7 @@
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-fedinvreturn-8938.js [shots-dir]
  */
 const path = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 let chromium;
 try { ({ chromium } = require('playwright')); }
 catch { console.log('render-fedinvreturn-8938: playwright not on NODE_PATH - SKIPPED, not passed.'); process.exit(0); }
@@ -73,7 +74,7 @@ async function newPage(browser) {
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
   await page.goto(PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
   return { ctx, page, errs };
 }
 
@@ -114,7 +115,7 @@ const press = (page) => page.evaluate(() => {
 async function afterReload(page, beforeGate) {
   await page.reload();
   // First run comes up on this stubbed board; the return waits behind it (and keeps the note) until it goes.
-  if (await page.isVisible('#firstrun')) { await page.waitForTimeout(700); await page.keyboard.press('Escape'); }
+  await pastFirstRun(page);
   // The gate, stamped as /api/status's tick stamps it (this stub's status reply is too thin for the tick to get there;
   // render-federation-invite-4649 stamps it the same way). Until then inviting is off, and the return waits.
   await page.waitForTimeout(700);

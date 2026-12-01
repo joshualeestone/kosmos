@@ -29,6 +29,7 @@
  */
 
 const nodePath = require('node:path');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const fs = require('node:fs');
 let playwright;
 try { playwright = require('playwright'); }
@@ -131,7 +132,7 @@ const posted = (page, re, method) => page.evaluate(({ src, m }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.addInitScript(initStub);
   await page.goto(PAGE);
-  if (await page.isVisible('#firstrun')) await page.keyboard.press('Escape');
+  await pastFirstRun(page);
 
   await page.evaluate(() => {
     // Shrink every timing seam so the flow drives fast and deterministically.

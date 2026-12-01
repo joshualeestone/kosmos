@@ -4,6 +4,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules node docs/browser-checks/render-rename-folder-7968.js
  * Sandboxed roots, removed on exit; kills only what it starts. */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -49,7 +50,7 @@ const PORT = freePort();
   };
   try {
     await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     const fixture = await p.evaluate(async () => {
       const out = {};
       for (const [name, to] of [['Starter Name', 'Launch Plan'], ['Matches Already', null]]) {
@@ -75,7 +76,7 @@ const PORT = freePort();
     chk(!(await p.isVisible('#pjs-rename-folder')), 'CONTROL: a folder that already matches is not offered a rename');
 
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await openSettings('Launch Plan');
     await p.waitForSelector('#pjs-rename-folder', { state: 'visible', timeout: 8000 });
     const offer = (await shown(p.locator('#pjs-rename-folder-text'))).trim();
@@ -118,7 +119,7 @@ const PORT = freePort();
       }
     });
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     // CONTROL: the offer IS showing, and this Save changes no name, so it still returns to the project.
     await openSettings('Offer Renamed');
     await p.waitForSelector('#pjs-rename-folder', { state: 'visible', timeout: 8000 });
@@ -127,7 +128,7 @@ const PORT = freePort();
     await p.waitForSelector('#pj-settings-view', { state: 'hidden', timeout: 8000 }).catch(() => {});
     chk(!(await p.isVisible('#pj-settings-view')), 'CONTROL: with an offer showing, a Save that changes no name still returns to the project');
     await p.reload({ waitUntil: 'networkidle' });
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);
     await openSettings('Saved Start');
     await p.setViewportSize({ width: 390, height: 700 });   // a phone: the offer is furthest from Save here
     await p.fill('#pjs-name', 'Saved Other');

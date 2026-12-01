@@ -18,6 +18,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-reactions-2255.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -64,7 +65,7 @@ const bad = (n, why) => { ran++; failures++; console.log('FAIL  ' + n + '  --  '
       p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|favicon|status 404/.test(m.text())) errs.push(m.text()); });
 
       await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
 
       const pjName = 'Reax ' + theme;
       const made = await p.evaluate(async (name) => {

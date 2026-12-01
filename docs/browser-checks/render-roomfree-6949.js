@@ -18,6 +18,7 @@
  * Run: NODE_PATH=$HOME/work/pw-runtime/node_modules HEADED=0 node docs/browser-checks/render-roomfree-6949.js
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -70,7 +71,7 @@ const check = (cond, n, why) => (cond ? ok(n) : bad(n, why));
       p.on('console', (m) => { if (m.type() === 'error' && !/ERR_FILE_NOT_FOUND|favicon|status (of )?404|status of 409 \(Conflict\)|net::ERR_FAILED/.test(m.text())) errs.push(m.text()); });
 
       await p.goto('http://127.0.0.1:' + PORT + '/', { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+      await pastFirstRun(p);
 
       const pjName = 'Claims ' + theme;
       const made = await p.evaluate(async (name) => {

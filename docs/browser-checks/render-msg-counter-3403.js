@@ -32,6 +32,7 @@
  *      (HEADED=0 on a machine with no console session)
  */
 require('./lib-sandbox-home.js'); // #3675: never read the host Mac's real accounts
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -113,7 +114,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
     const T = (n) => `[${theme}] ` + n;
     try {
       await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+      await pastFirstRun(p);
       await p.waitForSelector('[data-agent="mc"]', { timeout: 15000 });
       await p.click('[data-agent="mc"]');
       await p.waitForSelector('#panel-detail:not([hidden])', { timeout: 15000 });
@@ -220,7 +221,7 @@ const say = (n, cond, note) => (cond ? ok(n, note) : bad(n, note || 'assertion f
     const T = (n) => '[pj-post] ' + n;
     try {
       await p.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'networkidle' });
-      if (await p.isVisible('#firstrun')) { await p.keyboard.press('Escape'); await p.waitForTimeout(300); }
+      await pastFirstRun(p);
       await p.evaluate(async () => {
         const r = await fetch('/api/projects', { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ name: 'Msg Counter' }) });
