@@ -1,0 +1,84 @@
+// Browser-check-surface: d-talk-label d-talk-box
+'use strict';
+
+/**
+ * kosmos#9608 (Josh, 2026-12-01): on a narrow window the agent page's "Direct Message to <agent>" title stays on ONE
+ * line, cut with an ellipsis, instead of wrapping to two beside the search. The whole title stays the element's text
+ * (what a screen reader reads) and its title attribute (hover). Checked at the widths Josh looked at (790, 730) and
+ * below (611, 480), light and dark, with a long agent name; and, as the control, a short name that fits is not cut.
+ *
+ * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
+ * paintTalk.
+ *
+ *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-titletrunc-9608.js
+ */
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
+
+const fail = [];
+const chk = (ok, label, extra) => {
+  console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
+  if (!ok) fail.push(label);
+};
+
+const FX = {
+  messages: [{ from: 'X', at: new Date().toISOString(), text: 'hello' }],
+  olderCount: 0, historyBecause: null, historyUnfilable: false,
+  presence: 'on', presenceBecause: null, asking: false, question: null, questionBecause: null, options: null,
+};
+const LONG = 'Renet Tilley of the Northern Coordination Team';
+
+(async () => {
+  const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    for (const theme of ['light', 'dark']) {
+      for (const width of [790, 730, 611, 480]) {
+        const page = await browser.newPage({ viewport: { width, height: 800 }, colorScheme: theme });
+        const errs = [];
+        page.on('pageerror', (e) => errs.push('pageerror ' + e.message));
+        await page.addInitScript(() => {
+          window.__fx = null;
+          const enc = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+          window.setInterval = () => 0;
+          window.fetch = async (url) => {
+            const u = String(url);
+            if (u.includes('/thread')) return enc(window.__fx);
+            if (u.includes('/api/status')) return enc({ agents: [], version: '0.0.0' });
+            return enc({});
+          };
+        });
+        await page.goto(PAGE);
+        const measure = (name) => page.evaluate(({ f, n }) => {
+          window.__fx = f;
+          CURRENT = { sessionName: 'longname', name: n };
+          document.getElementById('panel-detail').hidden = false;
+          const fr = document.getElementById('firstrun'); if (fr) fr.hidden = true;
+          document.querySelectorAll('body > *').forEach((el) => { el.inert = false; });
+          paintTalk('longname', n);
+          const el = document.getElementById('d-talk-label');
+          const cs = getComputedStyle(el);
+          const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2;
+          return { shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
+            cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
+        }, { f: FX, n: name });
+        const at = theme + ' ' + width + 'px';
+        const m = await measure(LONG);
+        if (!m.shown) { chk(true, at + ': the title is not shown at this width (a layout that names the agent elsewhere)'); await page.close(); continue; }
+        chk(m.h < m.lh * 1.5, at + ': a long title is one line', 'height ' + m.h.toFixed(1) + ', line ' + m.lh.toFixed(1));
+        chk(m.ws === 'nowrap' && m.to === 'ellipsis', at + ': cut with an ellipsis', m.ws + ' / ' + m.to);
+        chk(m.text === 'Direct Message to ' + LONG && m.title === m.text, at + ': the whole title is the text and the hover title');
+        if (width === 730) chk(m.cut, at + ': the long title is actually cut at the width Josh saw wrap');
+        const s = await measure('Ada');
+        chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut');
+        chk(errs.length === 0, at + ': no page errors', errs.join(' | '));
+        await page.close();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+  if (fail.length) { console.log('\nFAILED: ' + fail.length + '\n - ' + fail.join('\n - ')); process.exit(1); }
+  console.log('\nALL PASS');
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -3500,7 +3500,10 @@ a.oa-card:hover, a.oa-card:focus-visible { border-color: var(--k-ink-2); }
    dark-#000 ground pair, so the pair reads together; border-radius:0 overrides .dbox's 16px. */
 #d-talk-box { background: var(--k-surface); border-radius: 0; }
 #d-talk-label { font-size: 1.375rem; font-weight: 700; letter-spacing: -.02em; text-transform: none;
-                color: var(--k-ink); margin: 0; line-height: 1.2; }
+                color: var(--k-ink); margin: 0; line-height: 1.2;
+                /* kosmos#9608 (Josh, 12-01): one line at every width, cut with an ellipsis rather than wrapped; the
+                   whole title is the element's text (screen readers) and its title (hover). */
+                white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* .d-talk-caprow layout, center-alignment and the #d-talk-label flex live with the
    #2622 rule below, one place, so the two declarations cannot drift (Convention #5). */
 .dlab { font-size: .75rem; letter-spacing: .14em; text-transform: uppercase;
@@ -47127,7 +47130,9 @@ async function paintTalk(sessionName, agentName) {
    * wrong.
    */
   const name = agentName || sessionName;
-  document.getElementById('d-talk-label').textContent = 'Direct Message to ' + name;
+  const talkLabel = document.getElementById('d-talk-label');
+  talkLabel.textContent = 'Direct Message to ' + name;
+  talkLabel.title = talkLabel.textContent;   // kosmos#9608: the whole title on hover, as the line may be cut
   /* #3414: the "Just between you and <name>. Nothing here belongs to a project." hint is
      gone -- nothing here belongs to a project, so it says nothing. The element was removed
      from the markup, so nothing sets it. */
