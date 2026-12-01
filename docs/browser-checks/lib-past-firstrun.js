@@ -8,9 +8,10 @@
  * for half a second, so the screen opens after the look and every later click waits behind it (kosmos#4520 in one check;
  * measured for two more on kosmos#9519 by answering that request two seconds late: 6 of 6 red).
  *
- * So this waits for the page's OWN first-run answer (its resource timing, which every engine keeps, says when it ended),
- * lets the page act on it, dismisses the screen if it opened, and waits until it has closed, since it closes only once
- * the page's own POST to /api/first-run/complete has been answered. Throws, saying which of these did not happen.
+ * So this waits until the page itself says it has asked and acted on the answer (FIRST_RUN_ASKED, set by firstRunBoot
+ * whatever the answer was, an error included, and after the screen has been opened), dismisses the screen if it opened,
+ * and waits until it has closed, since it closes only once the page's own POST to /api/first-run/complete has been
+ * answered. It does not depend on how the page was served: a stubbed fetch and a file:// page say so too.
  *
  *   const { pastFirstRun } = require('./lib-past-firstrun.js');
  *   await page.goto(url, { waitUntil: 'networkidle' });
@@ -21,17 +22,18 @@
  * where the check starts the board itself.
  */
 async function pastFirstRun(page, { timeout = 30000 } = {}) {
-  await page.waitForFunction(() => performance.getEntriesByType('resource')
-    .some((e) => { try { return new URL(e.name).pathname === '/api/first-run' && e.responseEnd > 0; } catch { return false; } }), null, { timeout })
-    .catch(() => { throw new Error('pastFirstRun: the page never had an answer to /api/first-run within ' + timeout + ' ms'); });
-  // The answer has ended; the page reads it and opens the screen in the same turn or the next. Two frames and a moment.
-  await page.evaluate(() => new Promise((done) => { setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(done)), 150); }));
+  try {
+    await page.waitForFunction(() => typeof FIRST_RUN_ASKED !== 'undefined' && FIRST_RUN_ASKED === true, null, { timeout });
+  } catch (err) {
+    if (err && err.name === 'TimeoutError') throw new Error('pastFirstRun: the page had not acted on /api/first-run within ' + timeout + ' ms');
+    throw err;   // a closed page or a lost context is its own news
+  }
   if (!(await page.isVisible('#firstrun'))) return false;
   /* Escape asks the page to close it; the page closes it when its POST is answered, and a POST that failed leaves it up
-     with a second press needed. So it is pressed again every 3 s until it has closed. */
+     with a second press needed. So it is pressed again while it is up: each press only after a look that still sees it. */
   for (const until = Date.now() + timeout; ;) {
     await page.keyboard.press('Escape');
-    const gone = await page.waitForSelector('#firstrun', { state: 'hidden', timeout: 3000 }).then(() => true, () => false);
+    const gone = await page.waitForSelector('#firstrun', { state: 'hidden', timeout: 10000 }).then(() => true, () => false);
     if (gone) break;
     if (Date.now() > until) throw new Error('pastFirstRun: the first-run screen did not close within ' + timeout + ' ms of Escape');
   }

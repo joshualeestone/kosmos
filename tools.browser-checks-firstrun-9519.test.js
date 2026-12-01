@@ -18,9 +18,10 @@ const path = require('node:path');
 const DIR = path.join(__dirname, 'docs', 'browser-checks');
 const FILES = fs.readdirSync(DIR).filter((f) => f.endsWith('.js')).sort();
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
-/* `if (await page.isVisible('#firstrun'))`: the once-only look. An assertion about first run (click-first-run's ok(...)) is not one. */
-const ONCE = /if\s*\(\s*!?\(?\s*await\s+[\w.]+\.isVisible\(\s*['"]#firstrun['"]/;
-const LEGACY_LOOK = /\$\('#firstrun(?::not\(\[hidden\]\)|\[hidden\])'\)/;
+/* Any isVisible asked of '#firstrun', however it is spelled; only the helper and the check about first run itself may. */
+const ONCE = /isVisible\(\s*['"`]#firstrun['"`]|locator\(\s*['"`]#firstrun['"`]\s*\)\.isVisible/;
+const MAY = new Set(['lib-past-firstrun.js', 'click-first-run.js']);
+const LEGACY_LOOK = /\$\(\s*['"`]#firstrun(?::not\(\[hidden\]\)|\[hidden\])['"`]/;
 
 const LEGACY = [
   'contrast.js',
@@ -176,19 +177,30 @@ const LEGACY = [
   'render-worlds-switcher-1704.js',
 ];
 
+const SAY = 'looks once for the first-run screen; use pastFirstRun(page) from lib-past-firstrun.js after each load';
+
+test('CONTROL: both patterns see the shapes, and neither sees the helper\'s call', () => {
+  for (const x of ["if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');", 'const up = await pages[0].isVisible("#firstrun");', "if (x && await p.locator('#firstrun').isVisible()) go();"]) assert.match(x, ONCE);
+  for (const x of ["if (await page.$('#firstrun:not([hidden])')) {", "if (!(await pg.$(\"#firstrun[hidden]\"))) {"]) assert.match(x, LEGACY_LOOK);
+  for (const re of [ONCE, LEGACY_LOOK]) assert.doesNotMatch('await pastFirstRun(page);', re);
+});
+
 test('no check dismisses first run on one isVisible look', () => {
-  assert.ok(ONCE.test("if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');"), 'CONTROL: the shape that went red');
-  assert.ok(ONCE.test("      if (await ph.isVisible('#firstrun')) { await ph.waitForTimeout(700); }"), 'CONTROL');
-  const bad = FILES.filter((f) => f !== 'lib-past-firstrun.js' && ONCE.test(read(f)));
-  assert.deepEqual(bad, [], "looks once for the first-run screen; use pastFirstRun(page) from lib-past-firstrun.js after each load");
+  assert.deepEqual(FILES.filter((f) => !MAY.has(f) && ONCE.test(read(f))), [], SAY);
 });
 
 test('the older spelling of the same look is in no check that did not already have it', () => {
   const have = FILES.filter((f) => LEGACY_LOOK.test(read(f)));
-  assert.ok(have.length > 50, 'CONTROL: the spelling is still found, so an empty list means something');
-  assert.deepEqual(have.filter((f) => !LEGACY.includes(f)), [], "looks once for the first-run screen; use pastFirstRun(page) from lib-past-firstrun.js after each load");
+  assert.deepEqual(have.filter((f) => !LEGACY.includes(f)), [], SAY);
   assert.deepEqual(LEGACY.filter((f) => !have.includes(f)), [], 'converted: delete its line, so it cannot come back');
   assert.deepEqual(LEGACY, [...new Set(LEGACY)].sort(), 'keep LEGACY sorted, once each');
+});
+
+test('the page says when first run has been acted on, after the screen is opened and on every way out', () => {
+  const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  assert.match(page, /var FIRST_RUN_ASKED = false;\nasync function firstRunBoot\(/);
+  assert.match(page, /\} finally \{[\s\S]{0,400}?FIRST_RUN_ASKED = true;/);
+  assert.equal(page.match(/FIRST_RUN_ASKED = true/g).length, 1);
 });
 
 test('every check that calls pastFirstRun requires it', () => {

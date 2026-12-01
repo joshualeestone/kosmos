@@ -98988,6 +98988,9 @@ function frChoose() {
   });
 }
 
+/* kosmos#9519: true once this load's first-run question has been answered and acted on (the screen is up, or is not
+   coming), so a browser check can wait for that instead of looking once. Nothing in the page reads it. */
+var FIRST_RUN_ASKED = false;
 async function firstRunBoot(force, step) {
   try {
     let state;
@@ -99018,6 +99021,7 @@ async function firstRunBoot(force, step) {
     /* #1553: reveal in EVERY path, and AFTER frOpen if first-run is needed, so the
        hand-off is cover -> opaque overlay, never a flash of the board. On the
        done/error paths the cover comes down onto the board, which is correct. */
+    FIRST_RUN_ASKED = true;   // kosmos#9519
     revealBoot();
     tipsStart();   // #3574: the tips read the screen, so they wait out first run by themselves
     oaStart();     // kosmos#4812: the other computers' agents, on a Kosmos+ address only
