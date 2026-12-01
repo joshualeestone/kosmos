@@ -120,7 +120,7 @@ test('runMuseTurn: signed out is said in words and marked; another failure keeps
    so nothing here removes anything. Pinned: the module has no sweep to call. */
 test('kosmos#5953: no LocalLow sweep (decided on the card: Kosmos leaves Muse\'s empty sandbox folders)', () => {
   assert.equal(typeof wm.sweepSandboxLeftovers, 'undefined');
-  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'win32muse.js'), 'utf8'), /rmdirSync|rmSync|unlinkSync/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, 'win32muse.js'), 'utf8'), /rmdir|\.rm\(|rmSync|unlink|promises/, 'review 2: any removal, sync or not');
 });
 
 test('the per-turn supervisor runs a muse spec through win32muse, with its env, and keeps the conversation it answered', { timeout: 30000 }, async () => {
