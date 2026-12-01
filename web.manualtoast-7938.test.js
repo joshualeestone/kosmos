@@ -97,8 +97,8 @@ test('#7938 review 1: a manual offer with neither a download nor a command shows
 });
 
 test('#7938 review 1: the chip text stays short enough for the pill (the stack is 460px at most, the chip does not wrap)', () => {
-  for (const remote of [false, true]) {
-    const m = toast({ manual: MANUAL, remote }).html.match(/<span class="uchip-t">([^<]*)<\/span>/);
+  for (const [remote, manual] of [[false, MANUAL], [true, MANUAL], [false, { version: '0.7.89', held: 'x' }], [true, { version: '0.7.89', held: 'x' }]]) {   // kosmos#9560: held too
+    const m = toast({ manual, remote }).html.match(/<span class="uchip-t">([^<]*)<\/span>/);
     assert.ok(m, 'no chip text');
     assert.ok(m[1].length <= 45, 'chip text too long for the pill: ' + m[1].length + ' chars: ' + m[1]);
   }

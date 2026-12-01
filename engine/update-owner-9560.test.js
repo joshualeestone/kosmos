@@ -60,8 +60,9 @@ test.afterEach(() => {
   update.setInstallOwnerCheckForTests(false);
 });
 
-test('automatic: an install whose board.pid names another board is never updated; CONTROL, its own board updates it', async () => {
+test('automatic: an install whose board.pid names another board is never updated; CONTROL, its own board updates it', async (t) => {
   update.setAutoPref(() => ({ on: true }));
+  update.setAutoLog(() => {}); t.after(() => update.setAutoLog(null));   // the one-time held line has its own test
   const runs = [];
   update.setInstallRunner((url) => { runs.push(url); return null; });
   await look('darwin', 'arm64', OTHER_PID);
