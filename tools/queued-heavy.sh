@@ -778,7 +778,7 @@ _qh_slot_held() {   # 0 when a live run holds the beside slot; a dead holder's s
 }
 _qh_slot_take() {
   local d; d="$(_qh_slot_dir)"
-  mkdir "$d" 2>/dev/null || return 1
+  _qh_mkdir_excl "$d" || return 1
   { _qh_pid_start "$$" > "$d/pstart"; } 2>/dev/null || true   # review 7: before the pid it describes
   # A write that fails leaves a dir with no pid, which reads live for 300 s and then is broken (it holds beside runs
   # back for that long, the safe side); this run does not go beside on it.

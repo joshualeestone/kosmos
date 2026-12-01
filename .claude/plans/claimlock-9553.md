@@ -10,10 +10,13 @@ and an old one of either kind is cleared.
 
 **Weakest premise:** that noclobber is exclusive in KOSMOS_HOME (measured on local disks only).
 
-**Also here:** queued-heavy.sh's two locks (its test runs on CI's ubuntu-latest): perl makes the dir where mkdir is uutils'. The locks keep
+**Also here:** queued-heavy.sh's three locks (its test runs on CI's ubuntu-latest): perl makes the dir where mkdir is uutils'. The locks keep
 their shape, so copies still agree.
 **Not here:** site-autodeploy and tunnel-handshake-gate are macOS only (stat -f), where mkdir is the system call's own.
 
 **Review 1 (sonnet): two WARNINGs, neither new.** The stale clear is look-then-remove, as it was with rmdir (now said in the comment);
 an OLD CLI cannot clear a lock file left by a killed new one (its rmdir), and refuses until a new CLI does: a short mixed window.
 Its doubt whether the first test fails without the fix: run against origin/main's install/kosmos, it does (3 of 8 went ahead).
+
+**Review 2 (sonnet, the whole branch): 1 WARNING, 3 NITs.** The beside slot was a third bare mkdir the first grep missed: fixed, and the test refuses any. The
+lib's two are #9362's. The perl test skips without perl.

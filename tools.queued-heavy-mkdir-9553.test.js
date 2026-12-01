@@ -2,7 +2,7 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 
 /**
- * kosmos#9553: queued-heavy.sh's two locks under a mkdir that tells a loser it made the dir (uutils, Ubuntu 26.04). The
+ * kosmos#9553: queued-heavy.sh's three locks under a mkdir that tells a loser it made the dir (uutils, Ubuntu 26.04). The
  * CONTROL is the same stand-in under GNU's name, which does hand a held lock out.
  *
  *   node --test tools.queued-heavy-mkdir-9553.test.js
@@ -16,10 +16,12 @@ const { spawnSync } = require('node:child_process');
 
 const FILE = path.join(__dirname, 'tools', 'queued-heavy.sh');
 const SRC = fs.readFileSync(FILE, 'utf8');
-const SKIP = process.platform === 'win32' ? 'a bash script' : false;
+const SKIP = process.platform === 'win32' ? 'a bash script' : spawnSync('perl', ['-e', '1']).status === 0 ? false : 'no perl here, and the rule uses it';
 
-test('queued-heavy.sh takes both its locks by _qh_mkdir_excl, and it is defined before either', () => {
-  assert.deepEqual(SRC.match(/until (_qh_mkdir_excl|mkdir) "[^"]+"/g), ['until _qh_mkdir_excl "$QH_LIB_LOCK"', 'until _qh_mkdir_excl "$lock"']);
+test('queued-heavy.sh makes no lock by a bare mkdir: its three (lib, take, beside slot) go by _qh_mkdir_excl, defined first', () => {
+  const body = SRC.replace(/^_qh_mkdir_excl\(\) \{\n[\s\S]*?^\}/m, '').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.deepEqual(body.match(/\bmkdir (?!-p)"[^"]+"/g), null, 'a bare mkdir of one name');
+  assert.deepEqual(body.match(/_qh_mkdir_excl "[^"]+"/g), ['_qh_mkdir_excl "$QH_LIB_LOCK"', '_qh_mkdir_excl "$lock"', '_qh_mkdir_excl "$d"']);
   assert.ok(SRC.indexOf('_qh_mkdir_excl() {') < SRC.indexOf('until _qh_mkdir_excl'), 'used before it is defined');
 });
 
