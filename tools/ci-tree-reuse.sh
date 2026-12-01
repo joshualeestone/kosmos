@@ -8,7 +8,7 @@
 # Reusable only when ALL of these hold:
 #   - this commit is the one a single merged pull request put at main's head;
 #   - a successful `test.yml` pull_request run exists at that pull request's final head, whose suite jobs RAN and passed
-#     (not itself a reuse), created at most KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
+#     on its first attempt (not itself a reuse, and not green only after a rerun), created at most KOSMOS_REUSE_MAX_AGE_S seconds ago (default 21600, six hours);
 #   - that run's checkout says which main it merged the head into, and that commit is in this main's history;
 #   - merging the head into that main gives EXACTLY this commit's tree. So the same files, the workflow and its tests
 #     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs.
@@ -38,9 +38,9 @@ if ! sha40 "$heads"; then say "not the head of exactly one merged pull request o
 HEAD_SHA="$heads"
 
 runs="$(gh run list --workflow test.yml --commit "$HEAD_SHA" --event pull_request --status success \
-  --limit 10 --json databaseId,headSha,createdAt \
-  --jq '.[] | select(.headSha == "'"$HEAD_SHA"'") | "\(.databaseId) \((now - (.createdAt | fromdateiso8601)) | floor)"' 2>/dev/null)"
-if [ -z "$runs" ]; then say "no green pull request run at $HEAD_SHA: run the suite"; exit 0; fi
+  --limit 10 --json databaseId,headSha,createdAt,attempt \
+  --jq '.[] | select(.headSha == "'"$HEAD_SHA"'" and .attempt == 1) | "\(.databaseId) \((now - (.createdAt | fromdateiso8601)) | floor)"' 2>/dev/null)"
+if [ -z "$runs" ]; then say "no pull request run green on its first attempt at $HEAD_SHA: run the suite"; exit 0; fi
 read -r id age <<EOF
 $runs
 EOF
@@ -67,7 +67,8 @@ base="$(gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" 2>/dev/null \
 if ! sha40 "$base"; then say "run $id's log does not say one base it merged: run the suite"; exit 0; fi
 if ! git merge-base --is-ancestor "$base" "$SHA" 2>/dev/null; then say "$base is not in this main's history: run the suite"; exit 0; fi
 
-git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null || git fetch -q --no-tags origin "$HEAD_SHA" 2>/dev/null \
+# Not through a lazy fetch, which negotiates nothing and can download the head's whole history again.
+GIT_NO_LAZY_FETCH=1 git cat-file -e "${HEAD_SHA}^{commit}" 2>/dev/null || git fetch -q --no-tags origin "$HEAD_SHA" 2>/dev/null \
   || { say "could not get $HEAD_SHA: run the suite"; exit 0; }
 tested="$(git merge-tree --write-tree "$base" "$HEAD_SHA" 2>/dev/null)" \
   || { say "could not merge $HEAD_SHA into $base: run the suite"; exit 0; }

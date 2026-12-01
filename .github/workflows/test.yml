@@ -1,7 +1,8 @@
 # The first CI this repo has ever had (#835).
 #
 # 🛑 WHAT THIS IS AND IS NOT. It runs the full suite (tools/run-tests.sh) on every
-# push to `main` and every PR (#3499 gated push to main; see the `on:` block) and
+# push to `main` and every PR (#3499 gated push to main; see the `on:` block), or reuses the
+# verdict of a green run that already did (the scope job: #5488, kosmos#9526), and
 # reports red or green. It is ADVISORY: nothing here blocks a
 # merge, because gh pr merge is server-side and no workflow can gate it without
 # branch protection with a required check. Branch protection is a separate decision
@@ -42,7 +43,7 @@ on:
     # That forced a manual cancel-vs-fail check on every co-land and risked masking a
     # real failure as "just the cap" (a false-green class). Gating push to main removes
     # the duplicate: a PR now runs the suite ONCE via pull_request, and main still runs
-    # it on push (the green-main signal the release cut gates on). The prior code kept
+    # it on push (the green-main signal the release cut gates on; kosmos#9526: or names the run that tested its exact tree). The prior code kept
     # push on every branch and called the double-run "harmless"; #3499 is the evidence
     # it was not. A branch pushed but never PR'd is now untested until its PR opens --
     # accepted, because such a branch never merges, so its CI would be moot anyway.
@@ -114,7 +115,7 @@ jobs:
           fetch-depth: 0
           filter: blob:none
       - id: decide
-        name: reuse an earlier green verdict? (plans-only change)
+        name: reuse an earlier green verdict? (plans-only change, or main's tree already tested)
         # Values arrive through env, never pasted into the script: a branch name can hold shell syntax.
         env:
           GH_TOKEN: ${{ github.token }}
@@ -124,6 +125,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           BASE_REF: ${{ github.base_ref }}
           PUSH_SHA: ${{ github.sha }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
           MAIN_REUSE: ${{ vars.KOSMOS_CI_MAIN_REUSE }}
           CI_RUNNER: ${{ vars.KOSMOS_CI_RUNNER }}
           # #4601: leave KOSMOS_CI_SHELL_SHARDS UNSET until (1) a second kosmos-ci runner exists on ANOTHER Mac, or at
@@ -134,7 +136,7 @@ jobs:
           CI_SHELL_SHARDS: ${{ vars.KOSMOS_CI_SHELL_SHARDS }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           THIS_REPO: ${{ github.repository }}
-        # The decider runs from the BASE branch, never from this PR's checkout, so a PR's own mistake
+        # A pull request's decider runs from the BASE branch, never from this PR's checkout, so a PR's own mistake
         # in the decider cannot skip that PR's suite. (Not a security boundary: a PR can edit this
         # workflow too.) No copy on the base (the PR that adds it, or a fetch problem) means nothing
         # to run, and the suite runs.
@@ -145,8 +147,9 @@ jobs:
              [ -s "$RUNNER_TEMP/decide.sh" ]; then
             reuse="$(bash "$RUNNER_TEMP/decide.sh" "$HEAD_SHA" "$HEAD_REF")" || reuse=""
           fi
-          # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main).
-          if [ "$EVENT_NAME" = push ] && [ "$MAIN_REUSE" != off ] && [ -f tools/ci-tree-reuse.sh ]; then
+          # kosmos#9526: main's own copy, on main's own commit (this workflow's only push is main). First attempt only: a
+          # rerun is somebody asking for a run, and a red main run must never turn green by reuse.
+          if [ "$EVENT_NAME" = push ] && [ "$RUN_ATTEMPT" = 1 ] && [ "$MAIN_REUSE" != off ] && [ -f tools/ci-tree-reuse.sh ]; then
             reuse="$(bash tools/ci-tree-reuse.sh "$PUSH_SHA")" || reuse=""
           fi
           case "$reuse" in ''|*[!0-9]*) reuse="" ;; esac
