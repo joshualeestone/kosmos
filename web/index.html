@@ -57838,14 +57838,15 @@ function drailSet(open, focus) {
   // The icons' words as tooltips, and the Files icon only while there are files.
   for (const b of document.querySelectorAll('#d-nav button')) { const l = b.querySelector('.dnav-lab'); if (l && !b.title) b.title = l.textContent.trim(); }
   const files = () => document.getElementById('d-rail-files').classList.toggle('shown', !document.getElementById('d-files').hidden);
-  new MutationObserver(files).observe(document.getElementById('d-files'), { attributes: true, attributeFilter: ['hidden'] });
   files();
+  drailSay();
+  if (typeof MutationObserver !== 'function') return;   // the page's script is also run in tests that have none
+  new MutationObserver(files).observe(document.getElementById('d-files'), { attributes: true, attributeFilter: ['hidden'] });
   const say = new MutationObserver(drailSay);
   for (const id of DRAIL_NEEDS) { const e = document.getElementById(id); if (e) say.observe(e, { attributes: true, attributeFilter: ['hidden'] }); }
   for (const id of ['d-name', 'd-state']) say.observe(document.getElementById(id), { childList: true, characterData: true, subtree: true });
   // Leaving the page by any route closes it: the next agent's page opens with its rail.
   new MutationObserver(() => { if (p.hidden) drailSet(false, false); }).observe(p, { attributes: true, attributeFilter: ['hidden'] });
-  drailSay();
 })();
 document.getElementById('my-agents-fold').addEventListener('click', () => {
   MY_AGENTS_FOLDED = !myAgentsFolded();
