@@ -20,3 +20,13 @@ converged: true
 #### Iteration 1 (sonnet)
 - [NIT] The wait can run to about 5.05 s. Left.
 - [NIT] One sighting: if it comes back, check first whether the delete still fails after 5 s. Left, in the plan.
+
+What round 1 looked for and found sound, by reading (it ran nothing):
+- Passing when it should fail: no way found. Off Windows the first error is rethrown.
+- On Windows only EPERM, EACCES and EBUSY are retried; anything else, ENOENT included, is thrown at once.
+- After 5 s the original error is thrown, so a file that stays locked still fails the test.
+- The assertion after the delete is unchanged, so the test still proves the cache override.
+- Off Windows the only difference is an async wrapper; a failing delete still fails the test.
+- The comment's claim that maxRetries needs `recursive` matches Node's docs as the reviewer knows them (not fetched).
+- No other delete in the file; its temp folders are cleaned by test-support/tmpscope.
+- No em dash in the diff, in any of the five spellings.
