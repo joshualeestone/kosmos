@@ -32,3 +32,11 @@ The full list of differences between a cut's suite run and CI's (14 rows) is on 
   merge with or before this one. Only linux.yml runs the node part plain in CI today.
 - Weakest premise: that AGENT_WORKFORCE_HOME is the difference that matters most. Rows 2 to 5 (live cut process,
   claim cookie, run marker, release.sh as an ancestor) and 7 (the cut runs from a linked worktree) are not covered.
+
+## Review round 3 (opus, 2026-12-01 14:50): no blocker
+- nit, fixed: the arm line printed "plain" for the shell shards, which run in a cut's shape; now three cases, and the
+  wiring check requires all three before the suite starts (control: removing the shell line goes red).
+- nit, fixed: run() in the branch test now unsets KOSMOS_TEST_CUT_HOME too, so the unset CONTROL means unset even when
+  the caller exported it (measured: it went red with KOSMOS_TEST_CUT_HOME=1 before, green after).
+- nit, accepted: the exit trap's second leak_process_stop_root costs one more ps pass at teardown. Correct either way;
+  revisit only if the #4317 timing warning fires.
