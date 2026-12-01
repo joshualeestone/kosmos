@@ -736,9 +736,9 @@ struct ChatView: View {
         }, scroller: { view in
             // kosmos#8221 slice 9: the pull past the newest message (#8072) on this list too. Its guard (allowed: at the
             // newest, not searching) reads endVisible, which this list's atEnd sets.
-            endPull.attach(to: view)
             // kosmos#7420 (build 79): the blank check's report reads this list's scroll view (its place, never moved by it).
             scrollBox.view = view
+            endPull.attach(to: view)
         }, sampleUp: sampleUp, sampleRested: {
             #if DEBUG
             sampleScrollRested = true; Self.trace("debug scroll-up rested, atBottom \(atBottom)")

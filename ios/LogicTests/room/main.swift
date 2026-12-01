@@ -611,6 +611,7 @@ let allowedInTrace: Set<String> = ["rowsNow.count", "rowsAll", "Self.jumpLine(a,
     "caller", "start.before", "start.opening", "askedEpoch", "client.chatEpoch", "earlier.opening", "Board.olderKind(read)", "next.rows.count", "next.before", "next.opening", "next.loading",
     "Int(x.rounded())", "self.shifts",   // build 16: the stack's width and a sideways offset, both numbers
     "Int(moved)",   // kosmos#7609: how far iOS 26 moved the list when the keyboard came up (a number of points)
+    "diagEverDrew",   // kosmos#7420 (build 79): whether any row drew in this chat open, a flag (the new list's blank check)
     "Int(f * 100)",   // kosmos#7609: where on the screen a reader's message is placed again (a percentage)
     "rebuilds.count",   // kosmos#7420: how many times this chat open rebuilt its list (a count)
     "Board.anchorKind(positionId)",   // kosmos#7645: the anchor's kind (none, end, top, a message), never its id
