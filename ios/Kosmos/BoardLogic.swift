@@ -3910,10 +3910,13 @@ extension Board {
     // draws as it always has.
     static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
         guard s.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
-        // Split by code point (review 2: "\r\n" is one Character), each line losing one trailing \r, as /\r?\n/ splits.
-        let lines = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false).map { part -> String in
-            let line = String(String.UnicodeScalarView(part))
-            return line.hasSuffix("\r") ? String(line.unicodeScalars.dropLast().map(Character.init)) : line
+        // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
+        // /\r?\n/ splits, and the last line keeps its own (review 7).
+        let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = parts.enumerated().map { n, part -> String in
+            var u = String.UnicodeScalarView(part)
+            if n < parts.count - 1, u.last == "\r" { u.removeLast() }
+            return String(u)
         }
         // A room post's fences count only when every one of them closes (pjBody: `open || !closedAny` reads it as prose).
         var fences = true
@@ -3969,9 +3972,10 @@ extension Board {
     }
 
     // What VoiceOver reads for a whole table: its headers, then each row.
-    static func tableSpoken(_ t: MessageTable) -> String {
-        let heads = t.header.map(cellSpoken).filter { !$0.isEmpty }
-        return ([heads.isEmpty ? "Table" : "Table: " + heads.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0) })
+    // `cell` turns a cell as typed into its words; a caller that already drew the cells passes them drawn, with { $0 }.
+    static func tableSpoken(_ t: MessageTable, cell: (String) -> String = cellSpoken) -> String {
+        let heads = t.header.map(cell).filter { !$0.isEmpty }
+        return ([heads.isEmpty ? "Table" : "Table: " + heads.joined(separator: ", ")] + t.rows.indices.map { tableRowLabel(t, row: $0, cell: cell) })
             .filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
@@ -3990,10 +3994,10 @@ extension Board {
     static func cellSpoken(_ cell: String) -> String { String(messageText(cell).characters) }
 
     // What VoiceOver reads for one body row: each cell after its column's header.
-    static func tableRowLabel(_ table: MessageTable, row: Int) -> String {
+    static func tableRowLabel(_ table: MessageTable, row: Int, cell: (String) -> String = cellSpoken) -> String {
         guard table.rows.indices.contains(row) else { return "" }
         // An empty cell is skipped, not read as "Agent: ," (review 4).
-        return zip(table.header.map(cellSpoken), table.rows[row].map(cellSpoken)).filter { !$0.1.isEmpty }
+        return zip(table.header.map(cell), table.rows[row].map(cell)).filter { !$0.1.isEmpty }
             .map { h, v in h.isEmpty ? v : "\(h): \(v)" }.joined(separator: ", ")
     }
 }

@@ -3466,32 +3466,37 @@ struct MessageTableView: View {
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
 
     var body: some View {
+        // Review 7: each cell is read once; its drawing, its links and its spoken words all come from that one reading.
+        let head = table.header.map(format)
+        let rows = table.rows.map { $0.map(format) }
+        let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
+                                       rows: rows.map { $0.map { String($0.characters) } })
+        let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
-        FitWidth { ScrollView(.horizontal, showsIndicators: true) {
-            TableCellsLayout(columns: max(1, table.header.count), cap: columnCap) {
-                ForEach(table.header.indices, id: \.self) { k in cell(table.header[k], column: k, header: true) }
-                ForEach(table.rows.indices, id: \.self) { r in
-                    ForEach(table.rows[r].indices, id: \.self) { k in cell(table.rows[r][k], column: k, header: false) }
+        return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
+            TableCellsLayout(columns: max(1, head.count), cap: columnCap) {
+                ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
+                ForEach(rows.indices, id: \.self) { r in
+                    ForEach(rows[r].indices, id: \.self) { k in cell(rows[r][k], column: k, header: false) }
                 }
             }
         } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Board.tableSpoken(table))
+        .accessibilityLabel(Board.tableSpoken(drawn, cell: { $0 }))
         // Review 2: hidden children take their links with them, and a room post (merged with .combine) has no list of its
         // own, so each link in a cell is offered here as an action, as a chat bubble names them. A chat bubble ignores its
         // children, so there these are dropped and its own list (from the whole message) is the one heard.
         .accessibilityActions {
-            let links = table.header.flatMap { Board.messageLinks($0) } + table.rows.flatMap { $0.flatMap { Board.messageLinks($0) } }
             ForEach(Array(links.enumerated()), id: \.offset) { i, url in
                 Button("Open link \(links.count > 1 ? "\(i + 1) " : "")to \(url.host ?? url.absoluteString)") { openURL(url) }
             }
         }
     }
 
-    private func cell(_ s: String, column: Int, header: Bool) -> some View {
+    private func cell(_ text: AttributedString, column: Int, header: Bool) -> some View {
         let align = column < table.aligns.count ? table.aligns[column] : .unset
-        return Text(format(s))
+        return Text(text)
             .font(header ? .body.weight(.semibold) : .body)
             .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
             .padding(.vertical, 6)
@@ -3557,7 +3562,8 @@ struct TableCellsLayout: Layout {
             var x = bounds.minX
             for k in 0..<columns {
                 let i = r * columns + k
-                guard i < subviews.count else { break }
+                // Review 7: the cache is rebuilt whenever the cells change; these guards make a stale one harmless.
+                guard i < subviews.count, k < cache.widths.count, r < cache.heights.count else { break }
                 subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
                                   proposal: ProposedViewSize(width: cache.widths[k], height: cache.heights[r]))
                 x += cache.widths[k]

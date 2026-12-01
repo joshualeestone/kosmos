@@ -2324,6 +2324,15 @@ do {
     // Review 6: a cell is read as drawn, never as typed.
     let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
     check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
+    // Review 7: cells already drawn are read as they are, not read a second time.
+    check(Board.tableSpoken(Board.MessageTable(header: ["*x*"], aligns: [.unset], rows: [["a"]]), cell: { $0 }) == "Table: *x*. *x*: a",
+          "#9619 review 7: tableSpoken with drawn cells does not read them again")
+    // Review 7: a \r is dropped only before a \n, as /\r?\n/ splits; the last line keeps its own (trimmed with the cell).
+    check(Board.messageBlocks("| a |\r\n|---|\r\n| 1 |\r") == [.table(Board.MessageTable(header: ["a"], aligns: [.unset], rows: [["1"]]))],
+          "#9619 review 7: a trailing \\r on the last row is trimmed with its cell")
+    let chatSrc7 = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
+    check(chatSrc7.contains("Board.tableSpoken(drawn, cell: { $0 })") && !chatSrc7.contains("Board.messageLinks($0)"),
+          "#9619 review 7: the table reads each cell once (drawing, links and words from one reading)")
     let taskSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/TaskPageView.swift"), encoding: .utf8)) ?? ""
     check(taskSrc.contains("MessageBody(text: detail)") && !taskSrc.contains("Text(Board.messageText(detail))"), "#9619 review 4: a task's detail draws tables")
     check(chatSource.contains("MessageTableView(table: t, format: prose)"), "#9619 review 4: a table's cells use the bubble's prose reader (a room's mentions)")

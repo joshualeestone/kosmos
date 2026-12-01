@@ -131,3 +131,7 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
   extending-code-point note). The bare `FitWidth { }` form compiled in the round 2 to 4 iOS builds (measured).
   Added to the CI / by-hand checks: a sideways drag that starts on a table cell scrolls the table and does not start the
   bubble's long press (ComposerExtras.swift's highPriorityGesture).
+- Round 7 (sonnet): a table read each cell three times per draw (draw, links, words): now once, and the links and
+  spoken label come from that reading (tableSpoken(cell:)). The layout's placement guards a stale cache. A \r is dropped
+  only before a \n, as /\r?\n/ splits. Duplicates: FitWidth's width; layout drawn only in CI. Room 1078/1078, compile clean.
+  Committed locally and NOT pushed at 14:29: Baron (m8170) asked for no pushes while the 0.8.41 cut is redone.
