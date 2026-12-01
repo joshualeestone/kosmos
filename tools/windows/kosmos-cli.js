@@ -1759,6 +1759,15 @@ async function taskAdd(ctx, args) {
     }
     words.push(rest[i]);
   }
+  /* kosmos#9521, as install/kosmos: the pieces, one title per line on stdin; a blank line is no piece, control characters go. */
+  let pieces = null;
+  if (piecing) {
+    const said = await ctx.readStdin(CARDS_STDIN_QUIET_LIMIT_MS, POST_BODY_MAX_BYTES);
+    if (said.overflow) { ctx.err('The list of pieces is too long.'); return 2; }
+    if (!said.ended && said.text.trim()) { ctx.err('Nothing was made: the list of pieces went quiet before it ended, so it may be cut short. Pipe it in again.'); return 2; }
+    pieces = String(said.text).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '').split(/\r\n|\r|\n/).map((l) => l.replace(/\t/g, ' ')).filter((l) => l.trim());
+    if (!pieces.length) { ctx.err('--pieces-stdin needs at least one piece, one per line, on standard input.'); return 2; }
+  }
   if (addMember && who === null) { ctx.err('--add-member goes with --who <agent>: it puts that agent on the project, then gives it the task.'); return 2; }
   const detail = words.join(' ');
   const body = { sentence, detail, from_pane: '' };
@@ -1766,6 +1775,7 @@ async function taskAdd(ctx, args) {
   if (who !== null) body.who = who;
   if (addMember) body.addMember = true;
   if (done.length) body.doneWhen = done;
+  if (pieces) body.pieces = pieces;
   const r = await ctx.call('POST', '/api/project/' + projectSlug(project) + '/tasks', body);   // #4491 slice 5: with the agent's own token
   if (!r.reached) return ctx.unreachable('add that task');
   if (r.json && r.json.task) {
@@ -1775,6 +1785,10 @@ async function taskAdd(ctx, args) {
     const num = Number.isInteger(r.json.task.number) && r.json.task.number > 0 ? ' ' + r.json.task.number : '';
     if (typeof r.json.addedMember === 'string' && r.json.addedMember) ctx.out(addedMemberLine(r.json.addedMember, project));   // kosmos#8501
     ctx.out('Task' + num + ' added to ' + project + (parent !== null ? ', under task ' + parent : '') + forWho + '. See it with: kosmos task list ' + project);
+    if (pieces) {
+      if (Array.isArray(r.json.pieces) && r.json.pieces.length) ctx.out('With ' + pieces.length + ' pieces under it: tasks ' + r.json.pieces.join(', ') + '. Nobody has them yet.');
+      else ctx.out('This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ' + project + ' "<piece>" --parent ' + (num.trim() || '<task-number>'));
+    }
     /* #5376, as install/kosmos: given to nobody (the board says null), the Assigner may hand it to an idle agent; say so. */
     if (r.json.task.who === null) ctx.out('Nobody has it yet: it waits for someone to take it, or Kosmos gives it to an idle agent on the project. To choose who does it: kosmos task assign ' + project + ' ' + (num ? num.trim() : '<task-number>') + ' <agent> (or me)');
     if (typeof r.json.note === 'string' && r.json.note) ctx.out(r.json.note);   // #5319: open tasks with the same text
