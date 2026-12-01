@@ -120,6 +120,8 @@ test('an injected CLI (a test asking for it) is not blamed on another board', ()
   const { board } = fresh();
   board.setInstalledCli(() => null);
   for (const platform of ['darwin', 'linux']) assert.notEqual(board.canSelfRestart(platform).because, board.OTHER_BOARD_NO_RESTART, platform);
+  board.setInstalledCli(null);   // the real lookup back: now it is another board again
+  for (const platform of ['darwin', 'linux']) assert.equal(board.canSelfRestart(platform).because, board.OTHER_BOARD_NO_RESTART, platform + ' after setInstalledCli(null)');
 });
 
 test('a board run from source (no installed CLI beside it) keeps its own reason', () => {
