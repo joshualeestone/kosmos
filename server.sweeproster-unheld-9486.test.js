@@ -280,7 +280,7 @@ test('#9486: a refusal line names the last round, and a short gap is never said'
 
 test('#9486: the Gemini quota sweep skips a tick with no reading rather than reading it as an empty fleet', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /const roster = sweepRoster\(\);\n\s*if \(!Array\.isArray\(roster\)\) return;[^\n]*\n\s*geminiQuota\.sweepOnce\(\{\n\s*roster, book: GEMINI_QUOTA_BOOK/);
+  assert.match(src, /const roster = await sweepRosterWait\(\);[^\n]*\n\s*if \(!Array\.isArray\(roster\)\) return;[^\n]*\n\s*geminiQuota\.sweepOnce\(\{\n\s*roster, book: GEMINI_QUOTA_BOOK/);
   /* CONTROL: why it matters. sweepOnce reads a non-array as [] and forgets every answer it spaced. */
   const gq = require('./engine/geminiquota');
   const book = new Map([['x', Date.now()]]);
@@ -314,7 +314,7 @@ test('#9486: the stuck-input sweep takes a roster that is a promise, and decides
     assert.deepEqual(tried, [card.sessionName], `a ${shape} roster was not read`);
   }
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /const stuckInputTick = require\('\.\/engine\/stuckinput'\)\.makeTick\(\{[\s\S]{0,400}?roster: \(\) => safeRosterUnheld\(\),/);
+  assert.match(src, /const stuckInputTick = require\('\.\/engine\/stuckinput'\)\.makeTick\(\{[\s\S]{0,900}?roster: \(\) => safeRosterUnheld\(\),/);
 });
 
 test('#9486: POST /api/report reads from a gather that starts after it arrived; a burst shares one, in the order they came', async () => {
@@ -359,4 +359,68 @@ test('#9486: POST /api/report reads from a gather that starts after it arrived; 
   } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); }
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /const roster = await safeRosterUnheld\(\{ after: true \}\);\n\s*if \(roster === null\) \{\n\s*noteTurnEndRefusal\(body, 'we could not check which agents are running'\);/);
+});
+
+test('#9486 review 3: after a round that could not read, the poll waits FAILED_WAIT before the next, then tries again', async () => {
+  fresh();
+  sr.setRead(() => Promise.resolve(null));
+  try {
+    const t0 = Date.now();
+    sr.sweepRoster(t0);   // a lazy reader asks; its round fails
+    await sr.round();
+    assert.equal(sr.sweepRosterPollTick(Date.now() + 2000, true), false, 'a failed round was followed by another two seconds later');
+    assert.equal(sr.sweepRosterPollTick(Date.now() + sr.FAILED_WAIT + 1, true), true, 'CONTROL: the poll never tried again after a failed round');
+    await sr.round();
+  } finally { fresh(); }
+});
+
+test('#9486 review 3: a round that reads ends an unsaid stretch, so a later refusal counts from itself', async () => {
+  fresh();
+  const said = [];
+  sr.setSay((line) => said.push(line));
+  const h = heldReads();
+  sr.setRead(h.read);
+  try {
+    const t0 = Date.now();
+    sr.sweepRoster(t0);              // refused, stretch from t0
+    await Promise.resolve();
+    h.calls[0].resolve(ROWS);
+    await sr.round();                // a reading came: the stretch is over, though nobody asked again
+    sr.setRead(() => Promise.resolve(null));
+    const later = Date.now() + sr.TTL + 1000;   // the reading has aged out; a new stretch begins here
+    sr.sweepRoster(later);
+    await sr.round();
+    sr.sweepRoster(later + sr.SAY - 1000);
+    assert.equal(said.length, 0, 'a refusal stretch was counted from before a reading that came');
+    sr.sweepRoster(later + sr.SAY);
+    assert.equal(said.length, 1, 'CONTROL: the new stretch was never said');
+    await sr.round();
+  } finally { sr.setSay(null); fresh(); }
+});
+
+test('#9486 review 3: the minute sweeps await the reading, so they never keep the poll running', async () => {
+  fresh();
+  sr.setRead(() => Promise.resolve(ROWS));
+  try {
+    assert.deepEqual(await sr.sweepRosterWait(), ROWS);
+    assert.equal(sr.sweepRosterPollTick(Date.now() + sr.TTL, true), false, 'a reader that only awaited kept the poll running');
+    sr.sweepRoster();   // CONTROL: a lazy reader does
+    assert.equal(sr.sweepRosterPollTick(Date.now() + sr.TTL, true), true, 'CONTROL: a lazy reader did not start the poll');
+    await sr.round();
+  } finally { fresh(); }
+});
+
+test('#9486 review 3: the triggered usage read walks with the auto-balance tick\'s own walk', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /ran = usagePollTick\(\{ emptyOnly: true, walkDeps: sweepDeps \}\) === true;/);
+  assert.match(src, /usagePollPlan\(list, autobalanceSweepRun, \{ emptyOnly, walkDeps \}\);/);
+});
+
+test('#9486 review 3: the outside-agents read takes a roster that is a promise and refreshes from its rows', async () => {
+  const outside = require('./engine/outsideagents');
+  for (const shape of ['plain', 'promise']) {
+    let got;
+    await outside.settled({ allowed: () => true, roster: () => (shape === 'promise' ? Promise.resolve(ROWS) : ROWS), ms: 5000, refresh: async (r) => { got = r; } });
+    assert.deepEqual(got, ROWS, `a ${shape} roster did not reach the refresh`);
+  }
 });

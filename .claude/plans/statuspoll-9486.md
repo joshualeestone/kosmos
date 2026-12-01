@@ -28,6 +28,16 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
 5. Gemini quota sweep skips on null (null as [] emptied its answer book).
 6. Refusals are said in the board log after 2 min, and the recovery is said.
 
+## Review 3 changes
+- Cost: the four minute sweeps AWAIT the reading (sweepRosterWait), so steady state is about one round per stale ask,
+  shared, as before; the poll runs only while a lazy reader (permgrow, Antigravity quota, Assigner, the usage plan) asks.
+  A failed round is followed by the next no sooner than 10 s later.
+- The triggered empty-account usage read walks with the auto-balance tick's own fresh walk.
+- Known gap, deferred: a report arriving while a report gather runs waits for that one and its own (each bounded:
+  list-panes 5 s kill, captures 2.5 s). agy's report bridge times out at 1.5 s, but it is fire-and-forget (marker
+  recorded before the POST, answer never read) and the board records a report whether or not the client still waits,
+  so a timeout loses nothing. Not measured under load.
+
 ## Not in this branch (next)
 - A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
   `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose
