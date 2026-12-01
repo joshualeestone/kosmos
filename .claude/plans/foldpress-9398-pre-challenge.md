@@ -34,3 +34,7 @@ converged: true
 
 #### Iteration 4
 - [NIT] rows undefined reads "one row" (the one caller always passes it); the end before the start reads by position; a fold our line mentions stays characters. Deferred.
+
+#### After the rebase on main (2026-12-01 05:2x CST, after #9540)
+
+Rebased cleanly onto main with #9540 in (1588eb6cda), whose sigwhy skip removes this branch's only red. The hash above is of the rebased diff.
