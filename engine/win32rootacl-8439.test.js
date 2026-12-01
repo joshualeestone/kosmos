@@ -32,8 +32,8 @@ test('#8439: decide reads a folder as private only when nobody else is let in an
   assert.equal(verdict(one([allow(USER), allow('S-1-3-0')])), 'private', 'CREATOR OWNER is whoever creates inside: the person');
   assert.equal(verdict(one([allow(USER), allow('S-1-5-18')], { owner: 'S-1-5-32-544' })), 'private', 'owned by Administrators');
   assert.deepEqual(rootacl.decide(one([allow(USER), allow('S-1-5-32-545'), allow('S-1-5-11'), allow('S-1-5-32-545')])),
-    { verdict: 'protect', loose: ['S-1-5-32-545', 'S-1-5-11'], foreignOwner: false, userIn: true }, 'each loose account once');
-  assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true, userIn: true },
+    { verdict: 'protect', loose: ['S-1-5-32-545', 'S-1-5-11'], foreignOwner: false, userIn: true, empty: false }, 'each loose account once');
+  assert.deepEqual(rootacl.decide(one([allow(USER)], { owner: OTHER })), { verdict: 'protect', loose: [], foreignOwner: true, userIn: true, empty: false },
     'review 1: another account owns it, so it can grant itself back in');
   assert.equal(verdict(one([allow(USER), { sid: 'S-1-1-0', name: 'Everyone', allow: false }])), 'private', 'a deny entry lets nobody in');
   assert.equal(verdict(one([allow(USER), allow(OTHER)], { owner: OTHER })), 'shared',
@@ -56,10 +56,12 @@ test('#8439: decide reads a folder as private only when nobody else is let in an
   }
 });
 
-test('#8439: icacls makes the folder private by SID and removes every other account\'s own entry; its contents inherit', () => {
-  assert.deepEqual(rootacl.icaclsArgs('D:\\data\\Kosmos', USER), ['D:\\data\\Kosmos', '/inheritance:r', '/grant:r',
-    `*${USER}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q']);
-  assert.deepEqual(rootacl.icaclsArgs('D:\\k', USER, ['S-1-5-11', OTHER]).slice(-4), ['/remove:g', '*S-1-5-11', `*${OTHER}`, '/Q']);
+test('#8439: icacls makes the folder private by SID, GRANT FIRST (review 7), then removes every other account\'s own entry', () => {
+  const [grant, strip] = rootacl.icaclsSteps('D:\\data\\Kosmos', USER);
+  assert.deepEqual(grant, ['D:\\data\\Kosmos', '/grant:r', `*${USER}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q']);
+  assert.ok(!grant.includes('/inheritance:r'), 'review 7: inheritance is turned off only after the person is granted');
+  assert.deepEqual(strip, ['D:\\data\\Kosmos', '/inheritance:r', '/Q']);
+  assert.deepEqual(rootacl.icaclsSteps('D:\\k', USER, ['S-1-5-11', OTHER])[1].slice(-4), ['/remove:g', '*S-1-5-11', `*${OTHER}`, '/Q']);
 });
 
 test('#8439: dataRoots names each Kosmos data folder once, leaving one inside another to the outer one', () => {
@@ -102,7 +104,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   assert.equal(x.r.outcome, 'protected');
   assert.match(x.r.detail, /may already have been read/, 'review 1: says the secrets were exposed until now');
   // Review 3: icacls changes only the folder itself; everything inside is the walk's (resetContents), never icacls /T.
-  assert.deepEqual(x.calls, [rootacl.icaclsArgs('D:\\data\\Kosmos', USER, ['S-1-5-32-545'])], 'the folder only, by icacls');
+  assert.deepEqual(x.calls, rootacl.icaclsSteps('D:\\data\\Kosmos', USER, ['S-1-5-32-545']), 'the folder only, by icacls: grant, then strip');
   assert.ok(!x.calls.some((c) => c.includes('/T')), 'icacls /T follows junctions out of the folder');
   assert.equal(ffs.files.get(rootacl.MARKER), 'done\n');
   assert.ok(![...ffs.files.keys()].some((f) => f.endsWith('.probe')), 'the probe is cleaned up');
@@ -136,8 +138,7 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   }
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(new Error('boom')) })).r, { outcome: 'failed', detail: 'could not read its access list (boom)' });
   assert.deepEqual((await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { throw new Error('Access is denied.'); } })).r,
-    { outcome: 'failed', detail: 'could not make it private (Access is denied.); turning its inherited permissions back on failed too, so if the first call changed it, it may let nobody in; run: icacls "D:\\data\\Kosmos" /inheritance:e' },
-    'review 5: the undo is said to have worked only when it did');
+    { outcome: 'failed', detail: 'could not make it private (Access is denied.); nothing was taken away, and the next start tries again' });
   assert.equal((await run({ fs: fakeFs(), read: seq(loose, loose) })).r.outcome, 'failed', 'read again after, and still loose');
 });
 
@@ -154,25 +155,34 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
     return { r, calls };
   };
 
-  // icacls stopping part way (after /inheritance:r, before its grants) gets inheritance back, and nothing inside is touched.
-  let n = 0;
-  let x = await run({ fs: fakeFs(), read: seq(loose), icacls: async () => { if (++n === 1) throw new Error('stopped'); } });
-  assert.equal(x.r.outcome, 'failed');
-  assert.match(x.r.detail, /inherited permissions were turned back on/);
-  assert.equal(walked, 0, 'the contents are never reset after a failed change');
-  const undo = []; n = 0;
-  await run({ fs: fakeFs(), read: seq(loose), icacls: async (a) => { undo.push(a); if (++n === 1) throw new Error('stopped'); } });
-  assert.deepEqual(undo[undo.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'the undo is the last call');
+  // Review 7: grant first, strip second, and no undo after either fails (nothing was taken from the person, and an undo
+  // spreading through a large tree could itself be cut short). Nothing inside is touched after a failed change.
+  for (const failAt of [1, 2]) {
+    const calls = []; let n = 0;
+    const x = await run({ fs: fakeFs(), read: seq(loose), icacls: async (a) => { calls.push(a); if (++n === failAt) throw new Error('stopped'); } });
+    assert.equal(x.r.outcome, 'failed');
+    assert.match(x.r.detail, failAt === 1 ? /nothing was taken away, and the next start tries again/ : /you keep your own access, and the next start tries again/);
+    assert.equal(walked, 0, 'the contents are never reset after a failed change');
+    assert.ok(!calls.some((c) => c.includes('/inheritance:e')), 'no undo is needed, so none is run');
+    assert.ok(!calls[0].includes('/inheritance:r'), 'the first call already took inheritance away');
+  }
+  let x;
 
   // A folder that lets nobody but SYSTEM and Administrators in reads as private; with a 'started' marker it is never walked.
   x = await run({ fs: fakeFs({ marker: 'started\n' }), read: seq(adminsOnly) });
   assert.equal(x.r.outcome, 'failed');
-  assert.match(x.r.detail, /does not let you in yourself/);
+  assert.match(x.r.detail, /does not give you your own access .*so Kosmos changes nothing there/);
   assert.equal(walked, 0);
-  // Review 5: and without a marker (two failed calls on an earlier start, the marker then unreadable): said, never 'private'.
-  x = await run({ fs: fakeFs(), read: seq(adminsOnly) });
+  // Review 5: without a marker it is said, never silently 'private', when the board cannot use it. Review 7: the undo
+  // command only for a folder that lets nobody in; a board let in another way (elevated) has nothing to do there.
+  x = await run({ fs: fakeFs({ probeFails: true }), read: seq(adminsOnly) });
   assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
-  assert.match(x.r.detail, /does not let you in yourself, so the board cannot use what is in it.*icacls "D:\\data\\Kosmos" \/inheritance:e/);
+  assert.doesNotMatch(x.r.detail, /inheritance:e/, 'the undo command is offered for a folder that is not empty');
+  x = await run({ fs: fakeFs({ probeFails: true }), read: seq(one([])) });
+  assert.equal(x.r.outcome, 'failed');
+  assert.match(x.r.detail, /lets nobody in, so the board cannot use what is in it.*icacls "D:\\data\\Kosmos" \/inheritance:e/);
+  x = await run({ fs: fakeFs(), read: seq(adminsOnly) });
+  assert.deepEqual([x.r.outcome, x.calls.length, walked], ['private', 0, 0], 'a board let in through Administrators has nothing to do');
   // After a change the re-read still guards the walk: a folder that lost the person is not walked.
   let changed = 0;
   x = await run({ fs: fakeFs(), read: async () => (changed ? adminsOnly : loose), icacls: async () => { changed++; } });
@@ -189,20 +199,6 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
     assert.equal(walked, 0, 'nothing inside is changed: ' + x.r.detail);
   }
 
-  // Review 5: a call that failed (a timeout on a large tree) after the folder was in fact made private is kept, not
-  // undone and spread again; one that left it loose or shutting the person out is undone.
-  let k = 0;
-  x = await run({ fs: fakeFs(), read: seq(loose, priv, priv), icacls: async () => { if (++k === 1) throw new Error('timed out'); } });
-  assert.equal(x.r.outcome, 'protected', JSON.stringify(x.r));
-  assert.equal(walked, 1);
-  const kept = []; k = 0;
-  await run({ fs: fakeFs(), read: seq(loose, priv, priv), icacls: async (a) => { kept.push(a); if (++k === 1) throw new Error('timed out'); } });
-  assert.ok(!kept.some((c) => c.includes('/inheritance:e')), 'a finished protection was undone');
-  for (const now of [loose, adminsOnly]) {
-    const calls = []; k = 0;
-    await run({ fs: fakeFs(), read: seq(loose, now), icacls: async (a) => { calls.push(a); if (++k === 1) throw new Error('timed out'); } });
-    assert.deepEqual(calls[calls.length - 1], ['D:\\data\\Kosmos', '/inheritance:e', '/Q'], 'control: not private after: undone');
-  }
 
   // Review 5: a path the walk could not handle fails the start even when nothing was counted bad, and links are named.
   x = await run({ fs: fakeFs(), read: seq(loose, priv), resetContents: async () => ({ bad: 0, failed: ['D:\\data\\Kosmos\\locked'] }) });

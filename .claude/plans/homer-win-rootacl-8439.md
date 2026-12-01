@@ -100,3 +100,11 @@ The reviewer walked every await and return and found no lockout, no silent half-
 - NIT declined: `/inheritance:e` on a folder that had inheritance off with loose entries re-adds the parent's entries. It only follows a failed change, never locks anyone out, and the next start protects it again.
 - NIT already covered: a person let in only through a group reads `failed` (weakest premise, review 5).
 Mutants, each red: the Deny check in `decide`; the probe cleanup. Not testable on a Mac: the PowerShell guard's new flags (the Windows arm covers it).
+
+## Review 7 (opus, whole branch, 12-01 12:20 CST): 1 WARNING, 3 NIT; all taken
+- WARNING (ask 1), fixed: ONE failure, not two, could leave the folder letting nobody in: the board killed (restart, update, shutdown) while the single icacls call was spreading `/inheritance:r` down the tree, before its grants. The undo never ran, and on a large tree the undo itself spread under the same timeout. Fixed by order, not by undo: `icaclsSteps` grants the three first, with inheritance still on, then a second call turns inheritance off and removes the loose entries. Stopped anywhere, every item holds the old list or one with the person's own entry. No undo is run after either call fails (removed: the review 4 undo and the review 5 "kept" read are no longer needed). The undo after a board probe failure stays (that case is a list that shuts the board out).
+- NIT, fixed: a Deny for any group the person is in (from WindowsIdentity.Groups, not the SID) fails the walk's guard.
+- NIT, fixed: the "not let in" return: a board that can still use the folder (elevated, through Administrators) and no started marker is `private`, nothing to do; the undo command is offered only for a folder that lets nobody in at all; otherwise it names an entry for another account or a Deny.
+- NIT, fixed: an unreadable folder list in the walk is said as unreadable, not as "does not pass your access down".
+- Caught in my own read before commit: `$me.Groups` on the SID would always be empty; it reads the identity's Groups.
+Mutants, each red (six): steps reversed; inheritance:r in the grant call; an undo after a failed grant; the elevated-board return removed; the wording switch inverted; `empty` always false.

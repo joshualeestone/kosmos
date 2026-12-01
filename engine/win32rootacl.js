@@ -75,17 +75,22 @@ function decide(answer) {
   // Review 6: a Deny entry for the person anywhere on the folder counts as not let in (it may deny exactly what matters).
   const userIn = list(d.rules).some((r) => r && r.sid === answer.user && r.allow === true)
     && !list(d.rules).some((r) => r && r.sid === answer.user && r.allow === false);
-  return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner, userIn };
+  // Review 7: whether the folder lets anyone in at all (the state a cut-short change could leave), for the wording.
+  const empty = !list(d.rules).some((r) => r && r.allow === true);
+  return { verdict: loose.length || foreignOwner ? 'protect' : 'private', loose, foreignOwner, userIn, empty };
 }
 
-/* The folder itself: inheritance off (nothing copied from the parent), exactly the three granted for it and, through
-   (OI)(CI), everything inside, and every other account's own entry removed (review 1: /grant:r replaces only the
-   named accounts' entries). *SID form, so no account name has to be spelt in any language. */
-function icaclsArgs(root, userSid, loose = []) {
-  const args = [root, '/inheritance:r',
-    '/grant:r', `*${userSid}:(OI)(CI)F`, `*${SYSTEM_SID}:(OI)(CI)F`, `*${ADMINISTRATORS_SID}:(OI)(CI)F`];
-  if (loose.length) args.push('/remove:g', ...loose.map((s) => `*${s}`));
-  return args.concat('/Q');
+/* The folder itself, in two calls, GRANT FIRST (review 7): the three are granted for it and, through (OI)(CI),
+   everything inside, while inheritance is still on; only then is inheritance turned off (nothing copied from the
+   parent) and every other account's own entry removed (review 1: /grant:r replaces only the named accounts' entries).
+   Stopped at any point (a kill, a timeout, the board closing), the folder and every file inside still let the person
+   in: they hold either the old list or one that includes the person's own entry. *SID form, so no account name has to
+   be spelt in any language. */
+function icaclsSteps(root, userSid, loose = []) {
+  const grant = [root, '/grant:r', `*${userSid}:(OI)(CI)F`, `*${SYSTEM_SID}:(OI)(CI)F`, `*${ADMINISTRATORS_SID}:(OI)(CI)F`, '/Q'];
+  const strip = [root, '/inheritance:r'];
+  if (loose.length) strip.push('/remove:g', ...loose.map((s) => `*${s}`));
+  return [grant, strip.concat('/Q')];
 }
 
 
@@ -130,7 +135,9 @@ const CONTENTS_SCRIPT = [
   /* Review 4: the walk makes everything inside inherit only, so it first proves the folder passes the person's own access
      down (an allow entry for them, inherited by folders and files, with at least Modify). If it does not, nothing inside
      is touched: stripping their own entries would shut them out of their files. */
-  '$rootAcl = (New-Object System.IO.DirectoryInfo $env:KOSMOS_ACL_ROOT).GetAccessControl()',
+  "try { $rootAcl = (New-Object System.IO.DirectoryInfo $env:KOSMOS_ACL_ROOT).GetAccessControl() } catch { [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ unreadable = $true })); exit 0 }",
+  /* Review 7: a Deny for any group the person is in counts too (it can beat an allow the walk would remove). */
+  "$mine = @($user) + @([System.Security.Principal.WindowsIdentity]::GetCurrent().Groups | ForEach-Object { $_.Value })",
   '$passes = $false',
   '$both = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit',
   '$modify = [System.Security.AccessControl.FileSystemRights]::Modify',
@@ -138,7 +145,7 @@ const CONTENTS_SCRIPT = [
      would get nothing), and no Deny entry for the person on the folder at all. */
   "$none = [System.Security.AccessControl.PropagationFlags]::None",
   "$denied = $false",
-  "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { if ($r.IdentityReference.Value -eq $user) { if ([string] $r.AccessControlType -ne 'Allow') { $denied = $true } elseif ((($r.InheritanceFlags -band $both) -eq $both) -and ($r.PropagationFlags -eq $none) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } } }",
+  "foreach ($r in $rootAcl.GetAccessRules($true, $true, $sidType)) { $who = $r.IdentityReference.Value; if ([string] $r.AccessControlType -ne 'Allow') { if ($mine -contains $who) { $denied = $true } } elseif ($who -eq $user -and (($r.InheritanceFlags -band $both) -eq $both) -and ($r.PropagationFlags -eq $none) -and (($r.FileSystemRights -band $modify) -eq $modify)) { $passes = $true } }",
   'if ($denied) { $passes = $false }',
   'if (-not $passes) { [Console]::Out.Write((ConvertTo-Json -Compress -InputObject @{ refused = $true })); exit 0 }',
   /* Review 5: a folder that cannot be listed counts as bad, the listing is read whole inside its own try (a lazy one
@@ -180,6 +187,7 @@ function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICAC
       (err, stdout) => {
         let r = null;
         try { r = JSON.parse(String(stdout).trim()); } catch { r = null; }
+        if (!err && r && r.unreadable === true) { reject(new Error('its own access list could not be read, so nothing inside was changed')); return; }
         if (!err && r && r.refused === true) { reject(new Error('the folder does not pass your own access down to what is inside, so nothing inside was changed')); return; }
         if (err || !r || !Number.isInteger(r.bad) || r.complete !== true) { reject(new Error('the files inside could not be walked')); return; }
         resolve({ bad: r.bad, failed: [].concat(r.failed || []), links: Number.isInteger(r.links) ? r.links : 0, linkNames: [].concat(r.linkNames || []) });
@@ -216,9 +224,15 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (first.verdict === 'unreadable') return { outcome: 'failed', detail: 'its access list could not be read' };
   if (first.verdict === 'shared') return { outcome: 'failed', detail: `${root} belongs to another person's account on this computer, which is also let in, so Kosmos does not change it; if it should be private, its owner can make it so` };
   const resumed = first.verdict === 'private' && readMarker(root, fsImpl) === 'started';
-  // Review 5: a folder that lets nobody but SYSTEM and Administrators in (two failed calls in a row on an earlier start
-  // can leave that, with the marker then unreadable) is said, not called private: the board could not read its files.
-  if (first.verdict === 'private' && !first.userIn) return { outcome: 'failed', detail: `${root} does not let you in yourself, so the board cannot use what is in it; Kosmos changes nothing there. Run: icacls "${root}" /inheritance:e` };
+  // Review 5: a folder that does not let the person in is said, not silently called private. Review 7: a board that can
+  // still use it (running elevated, let in through Administrators) has nothing to do there, and the undo command is given
+  // only for a folder that lets nobody in at all; a narrower Deny is named instead.
+  if (first.verdict === 'private' && !first.userIn) {
+    if (readMarker(root, fsImpl) !== 'started' && boardCanUse(root, fsImpl)) return { outcome: 'private', detail: null };
+    return { outcome: 'failed', detail: first.empty
+      ? `${root} lets nobody in, so the board cannot use what is in it; Kosmos changes nothing there. Run: icacls "${root}" /inheritance:e`
+      : `${root} does not give you your own access (an entry for another account, or one that denies you something), so Kosmos changes nothing there` };
+  }
   if (first.verdict === 'private' && !resumed) return { outcome: 'private', detail: null };
   // Review 4: never through a link. A data folder that is (or sits under) a junction or symlink would have the list of
   // the folder it points at changed, which may not be Kosmos's; it is reported and left as it is.
@@ -231,23 +245,16 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (!resumed) {
     // Review 4: the marker first, so a start that dies part way is always finished by the next one; without it, nothing.
     if (!writeMarker(root, 'started', fsImpl)) return { outcome: 'failed', detail: 'could not write in it, so nothing was changed' };
+    // Review 7: grant first, strip second (icaclsSteps), so no failure here can leave the person out, and nothing has to
+    // be undone (an undo spreading through the same large tree under the same timeout could itself be cut short). The
+    // next start reads the folder again: still loose, it tries again; private, it finishes the contents (marker).
+    const [grant, strip] = icaclsSteps(root, answer.user, first.loose);
     try {
       if (first.foreignOwner) await icacls([root, '/setowner', `*${answer.user}`, '/Q'], opts);
-      await icacls(icaclsArgs(root, answer.user, first.loose), opts);
-    } catch (e) {
-      // Review 5: a call stopped by its timeout on a large tree may have finished the folder itself; if a fresh read says
-      // it is private and lets the person in, that is kept and the start goes on, rather than undone and spread again.
-      let kept = false;
-      try { const now = decide(await read([root], opts)); kept = now.verdict === 'private' && now.userIn === true; } catch { kept = false; }
-      if (!kept) {
-        // Review 4: icacls can stop after /inheritance:r and before its grants, leaving the folder letting nobody in. Its
-        // inherited permissions are turned back on, as when the board is shut out below. Review 5: said only if it worked.
-        let undone = true;
-        try { await icacls([root, '/inheritance:e', '/Q'], opts); } catch { undone = false; }
-        return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); ` + (undone
-          ? 'its inherited permissions were turned back on'
-          : `turning its inherited permissions back on failed too, so if the first call changed it, it may let nobody in; run: icacls "${root}" /inheritance:e`) };
-      }
+      await icacls(grant, opts);
+    } catch (e) { return { outcome: 'failed', detail: `could not make it private (${(e && e.message) || e}); nothing was taken away, and the next start tries again` }; }
+    try { await icacls(strip, opts); } catch (e) {
+      return { outcome: 'failed', detail: `could not finish making it private (${(e && e.message) || e}); you keep your own access, and the next start tries again` };
     }
     if (!boardCanUse(root, fsImpl)) {
       let undone = true;
@@ -299,4 +306,4 @@ function dataRoots({ base, storeRoot, legacyRoot }) {
   return out;
 }
 
-module.exports = { decide, icaclsArgs, dataRoots, ensurePrivateRoot, MARKER };
+module.exports = { decide, icaclsSteps, dataRoots, ensurePrivateRoot, MARKER };
