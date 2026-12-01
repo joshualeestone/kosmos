@@ -68,7 +68,7 @@ test('#9601: a startup read never answered is said at the next prompt, once, as 
   assert.equal(p.printed.length, 1, p.printed.join(''));
   const out = JSON.parse(p.printed[0]);
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  assert.match(out.hookSpecificOutput.additionalContext, /^The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from the person in this prompt is among the unanswered it counts:\n\n/);
+  assert.match(out.hookSpecificOutput.additionalContext, /^The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from the person that came with this prompt may be counted in it:\n\n/);
   assert.ok(out.hookSpecificOutput.additionalContext.endsWith(GREETING));
   const again = await a.run('UserPromptSubmit', [JSONLINE]);
   assert.equal(again.aways.length, 0, 'asked once only');

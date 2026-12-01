@@ -23,7 +23,7 @@ before the crash was not mentioned in the next session; the agent found it in `k
    throttle folder. The first later UserPromptSubmit whose own report the board took, after any lost-report notice and
    before file notices, asks /api/away?as=hook once more with its own 3000 ms budget and prints it as that prompt's
    additionalContext, prefixed "The startup summary Kosmos could not give at the start of this session, counted as of
-   now, so a message from the person in this prompt is among the unanswered it counts:".
+   now, so a message from the person that came with this prompt may be counted in it:".
    File notices then wait a prompt. Once only; SessionEnd, a newer startup, a /clear and a resume drop the mark; a turn
    end and a compaction do not.
 
