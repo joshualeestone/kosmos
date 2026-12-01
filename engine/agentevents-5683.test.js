@@ -248,20 +248,28 @@ test('#5683 r1: a subagent transcript names its parent session', () => {
   assert.equal(ae.sessionOf(path.join('/p', 'proj', 'sess-7.jsonl')), 'sess-7');
 });
 
-async function enrolled(t) {
+async function enrolled(t, opts) {
   const s = setup(t);
   const c = coordinator();
   await oe.enroll('ACME-JOIN-1234', true, { root: s.root, remote: c });
+  /* kosmos#9574: a test on the fake clock (ticks with `now` in the past instead of sleeping) moves the stored enrollment
+     back too (enroll stamps it with the real clock), so no event is left out for being before the enrollment instead of
+     by the rule under test. As in manipcheck-5683.test.js. */
+  if (opts && Number.isFinite(opts.backMs)) {
+    const file = path.join(s.root, 'org-enrollment.json');
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    rec.enrolledAt = new Date(Date.now() - opts.backMs).toISOString();
+    fs.writeFileSync(file, JSON.stringify(rec));
+  }
   accept(s.root);
   return { s, c };
 }
 
 test('#5683 r1: an event from the future is not sent (it would cost its whole batch)', async (t) => {
-  const { s, c } = await enrolled(t);
+  const { s, c } = await enrolled(t, { backMs: 10000 });
   /* Review 36: with no earlier tick the agent was first listed in this one and its file skipped to the end unread, so
      the test passed with the filter removed. Listed first; a present-time refusal beside it is the control. */
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('fut', 'Bash', { command: 'x' }, Date.now() + 3600e3), result('fut', DENIED('x'), true, Date.now() + 3600e3),
     use('nowr', 'Bash', { command: 'x' }), result('nowr', DENIED('x'), true));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
@@ -350,9 +358,8 @@ test('#5683 r1: an enrollment with no readable start time sends nothing', async 
 });
 
 test('#5683 r1: a call in one tick and its sandbox result in the next is sent as a sandbox refusal', { skip: SKIP_MAC_SANDBOX }, async (t) => {
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });   // Scout is seen listed
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // Scout is seen listed   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('sp', 'Bash', { command: 'touch ' + path.join(s.root, 'x') }));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
   append(s.file, result('sp', 'touch: x: Operation not permitted', true));
@@ -364,13 +371,12 @@ test('#5683 r1: a call in one tick and its sandbox result in the next is sent as
 /* ---- review 2 ---- */
 
 test('#5683 r2: an agent made token-only after joining sends nothing from before it was listed', async (t) => {
-  const { s, c } = await enrolled(t);
+  const { s, c } = await enrolled(t, { backMs: 10000 });
   /* Rex is not token-only yet: a refusal by the person's own rule. */
   const rexFile = path.join(path.dirname(s.file), 'rex-1.jsonl');
   fs.writeFileSync(rexFile, use('own', 'Bash', { command: 'x' }) + '\n' + result('own', DENIED('x'), true) + '\n');
   const src = (agents) => ({ agents: () => agents, everyAgent: () => agents, transcriptDirsOf: (d) => ['/p' + d], guarded: () => true, dirOf: (n) => '/w/' + n, transcripts: async (d) => (d === '/w/Rex' ? [rexFile] : []) });
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src([]), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src([]), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src(['Rex']), now: Date.now() });   // now listed
   assert.equal(c.sent.some((x) => x.route === ae.ROUTE), false, "the person's own rule's refusal was sent as the company's");
 });
@@ -414,9 +420,8 @@ test('#5683 r2: a batch refused as too big is dropped, and not_enrolled asks the
 });
 
 test('#5683 r2: words withdrawn while the transcripts are read stop the send', async (t) => {
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('lv', 'Bash', { command: 'x' }), result('lv', DENIED('x'), true));
   const src = s.sources();
   /* Review 36: the sources lacked everyAgent, transcriptDirsOf and guarded, so the tick returned before reading. */
@@ -929,9 +934,8 @@ test('#5683 r21: one agent whose transcripts cannot be listed does not silence t
 /* ---- review 23 ---- */
 
 test('#5683 r23: a failed state write keeps the calls, so the re-read is classed with its call', { skip: SKIP_MAC_SANDBOX }, async (t) => {
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('wf', 'Bash', { command: 'touch ' + path.join(s.root, 'x') }));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });   // the call: written
   append(s.file, result('wf', 'touch: x: Operation not permitted', true));
@@ -1188,9 +1192,8 @@ test('#5683 r35: a bracket class keeps its typed case (negation and mixed-case r
 
 test('#5683 r36: refusals made while the Kosmos was not reporting (a Leave the company refused) are not sent', async (t) => {
   for (const arm of ['without', 'with']) {
-    const { s, c } = await enrolled(t);
-    await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-    await new Promise((r) => setTimeout(r, 1100));
+    const { s, c } = await enrolled(t, { backMs: 10000 });
+    await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
     const enr = fs.readdirSync(s.root).map((f) => path.join(s.root, f)).filter((f) => /enroll/i.test(path.basename(f)) && fs.statSync(f).isFile());
     assert.ok(enr.length >= 1, 'no enrollment file found to remove');
     const saved = enr.map((f) => [f, fs.readFileSync(f)]);
@@ -1308,9 +1311,8 @@ test('#5683 r36: a path held in a variable or behind a command substitution is s
 test('#5683 r38: a Leave left unanswered, then refused, inside one timer interval sends nothing from while it was left', async (t) => {
   /* The board's timer never ran here: the stop is marked where the enrollment is cleared (engine/orgenroll.js). Red on
      the pre-fix orgenroll.js (the refusal was sent). */
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const off = { macRequest: async () => ({ ok: false, because: 'unreachable' }) };
   const r1 = await oe.leave({ root: s.root, remote: off });
   assert.equal(r1.pending, true);
@@ -1359,9 +1361,8 @@ test('#5683 r38: a walk from a folder that holds a board root reaches the board\
 test('#5683 r39: a Leave left pending and refused WHILE a tick reads sends nothing from the gap, then or next tick', async (t) => {
   /* The reviewer's repro: the tick loaded its state before the Leave, so its write erased the stop mark and the same
      record back passed the enrollment check. Red on the pre-fix agentevents.js. */
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const w = fs.readFileSync(path.join(s.root, oe.WORLD_ID_FILE), 'utf8').trim();
   const off = { macRequest: async () => ({ ok: false, because: 'unreachable' }) };
   const refuse = { macRequest: async (m, route) => (route === oe.ROUTES.status
@@ -1489,9 +1490,8 @@ test('#5683 r40: a bare cd, a pushd, and tar -C move where a walk starts', { ski
 test('#5683 r41: a stop whose state write failed still makes the next tick start from then', async (t) => {
   /* Words withdrawn and the same words accepted again: only ONE stop is marked (a Leave retry marks again, which is why
      a Leave does not show this). The mark's write fails; the carried stop must still start the next tick from then. */
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const blocker = path.join(s.root, 'agent-events.json.' + process.pid + '.tmp');
   fs.mkdirSync(blocker);   // the state write fails (a directory where its temp file goes); the file itself stays readable
   const hash = oe.readEnrollment({ root: s.root }).consentHash;
@@ -1548,9 +1548,8 @@ test('#5683 r42: deeply nested substitutions and quotes are linear', () => {
 });
 
 test('#5683 r42: a stop on a state that cannot be read now is carried to the next tick', async (t) => {
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const file = path.join(s.root, 'agent-events.json');
   const good = fs.readFileSync(file);
   fs.writeFileSync(file, '{"torn');   // unreadable at the moment of the stop
@@ -1569,12 +1568,11 @@ test('#5683 r42: a stop on a state that cannot be read now is carried to the nex
 test('#5683 r43: a state that cannot be read is never overwritten with an empty one', async (t) => {
   /* Review 44: an unreadable state is an I/O error (here a directory in its place), never a parse failure, which is
      damage and recovers (next test). */
-  const { s } = await enrolled(t);
+  const { s } = await enrolled(t, { backMs: 10000 });
   const file = path.join(s.root, 'agent-events.json');
   let block = false;
   const c = coordinator(() => { if (block) { fs.rmSync(file); fs.mkdirSync(file); } return { ok: true, data: { ok: true } }; });
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('t1', 'Bash', { command: 'x' }), result('t1', DENIED('x'), true));
   block = true;   // the state cannot be read while the send is in flight
   const r = await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
@@ -1710,13 +1708,12 @@ test('#5683 cl2: only the contract\'s eight fields are sent, whatever a stored e
 /* ---- challenge-loop iteration 3 ---- */
 
 test('#5683 cl3: a sandbox refusal of a write into an agent that is not read this tick is another agent\'s', { skip: SKIP_MAC_SANDBOX }, async (t) => {
-  const { s, c } = await enrolled(t);
+  const { s, c } = await enrolled(t, { backMs: 10000 });
   /* rex is on the board but not token-only: not read, yet its folder is still another agent's. */
   const rexDir = '/Users/ann/work/workers/rex';
   const src = { ...s.sources(), everyAgent: () => ['Scout', 'Rex'],
     dirOf: (n) => '/Users/ann/work/workers/' + n.toLowerCase(), transcriptDirsOf: (d) => ['/p' + d] };
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src, now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src, now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('rx', 'Bash', { command: 'touch ' + rexDir + '/x' }), result('rx', 'touch: Operation not permitted', true));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: src, now: Date.now() });
   const ev = c.sent.filter((x) => x.route === ae.ROUTE).flatMap((x) => x.body.events);
@@ -1762,9 +1759,8 @@ test('#5683 cl-rebase: a sandbox refusal inside a network command is judged by t
 });
 
 test('#5683 cl-rebase: a transcript with no unanswered call holds no memory', async (t) => {
-  const { s, c } = await enrolled(t);
-  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
-  await new Promise((r) => setTimeout(r, 1100));
+  const { s, c } = await enrolled(t, { backMs: 10000 });
+  await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() - 1100 });   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   append(s.file, use('open-1', 'Bash', { command: 'ls' }));
   await ae.tick({ platform: 'darwin', root: s.root, remote: c, sources: s.sources(), now: Date.now() });
   assert.ok(ae._callFiles().includes(s.file), 'control: an unanswered call is kept');
