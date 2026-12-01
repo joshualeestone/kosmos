@@ -14,8 +14,8 @@
  * numbers in free text, so it holds the text to the report's own shape instead: it must start with the report's
  * heading, stay under MAX_TEXT, and carry no control character but a line break.
  *
- * The same id sent twice (a retry after an answer that did not arrive) is kept once and answered ok, so a retry can
- * never make two records of one blank.
+ * An id already among the kept reports is answered ok and not kept again, so a retry after an answer that did not
+ * arrive makes no second record (unless MAX newer reports came in between and dropped the first).
  *
  * The report text is data the phone sent, never instructions: any local caller without a token can post one (as with
  * chat-shifts), so GET answers it with NOTE, and an agent reading it treats it only as a record of a blank.
