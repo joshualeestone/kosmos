@@ -226,6 +226,11 @@ check(page.contains("return ' Suggested: ' + s + (/[.!?]$/.test(s) ? '' : '.');"
 let parsedSug = Board.parseTasks(Data(#"{"tasks":[{"projectId":"p","number":1,"state":"decision","onHold":true,"onHoldForPerson":true,"onHoldSuggest":"  yes  "},{"projectId":"p","number":2,"state":"decision","onHold":true,"onHoldForPerson":true,"onHoldSuggest":"   "},{"projectId":"p","number":3,"state":"decision","onHold":true,"onHoldForPerson":true,"onHoldSuggest":7}]}"#.utf8))?.tasks ?? []
 check(parsedSug.count == 3 && parsedSug[0].holdSuggest == "yes" && parsedSug[1].holdSuggest == nil && parsedSug[2].holdSuggest == nil,
       "the read trims the suggestion, and drops a blank one and one that is not text")
+check(Tasks.lineShownWhole(suggested), "a hold for you is shown whole")
+check(!Tasks.lineShownWhole(row(1, "decision") { $0.holdSuggest = "yes" }), "control: another decision keeps its two lines")
+check(!Tasks.lineShownWhole(row(1, "built") { $0.holdForYou = true }), "control: a row whose line carries no hold keeps its two lines")
+check(repoText("ios/Kosmos/TasksView.swift").contains("let whole = Tasks.lineShownWhole(t)") && repoText("ios/Kosmos/TasksView.swift").contains(".lineLimit(large || whole ? nil : 2)"),
+      "the row's line has no limit then (seen on a simulator: the wait is line one, so two lines cut the suggestion off)")
 let noStart = row(1, "decision") { $0.waitingOn = [.init(who: "rex-discord", reason: "trust")] }
 check(Tasks.rowLine(noStart, now: now, name: name) == "Rex: Waiting for you to approve it before it can start.", "no known start: the who line alone")
 // kosmos#7918 (tskRow, #7916): a question the agent holds until the person is back reads held, with no age.
