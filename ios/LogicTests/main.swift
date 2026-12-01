@@ -7459,12 +7459,12 @@ do {
     check(Board.chatDiagResult(status: 200, data: ok) == .sent, "200 with ok true: sent")
     check(Board.chatDiagResult(status: nil, data: nil) == .failed, "no answer (the phone could not reach its computer): not sent")
     check(Board.chatDiagResult(status: 404, data: Data("{}".utf8)) == .failed, "an older board without the route: not sent")
-    check(Board.chatDiagResult(status: 400, data: Data(#"{"error":"report is too long"}"#.utf8)) == .failed, "a refusal: not sent")
+    check(Board.chatDiagResult(status: 400, data: Data(#"{"error":"report is too long"}"#.utf8)) == .refused, "a refusal of the report itself: not sent, and not offered again")
     check(Board.chatDiagResult(status: 500, data: Data(#"{"error":"we could not keep that report"}"#.utf8)) == .failed, "the board could not keep it: not sent")
     check(Board.chatDiagResult(status: 200, data: Data("{}".utf8)) == .failed && Board.chatDiagResult(status: 200, data: Data(#"{"ok":false}"#.utf8)) == .failed,
           "a 200 that does not say ok: not sent")
     check(Board.chatDiagResult(status: 200, data: Data("not json".utf8)) == .failed && Board.chatDiagResult(status: 200, data: nil) == .failed, "an unreadable 200: not sent")
-    for w in [Board.chatDiagSendWord, Board.chatDiagSendingWord, Board.chatDiagSentWord, Board.chatDiagFailedWord, Board.chatDiagShareWord] {
+    for w in [Board.chatDiagSendWord, Board.chatDiagSendingWord, Board.chatDiagSentWord, Board.chatDiagFailedWord, Board.chatDiagShareWord, Board.chatDiagRetryWord] {
         check(!w.contains("\u{2014}"), "no em dash: \(w)")
     }
 }
