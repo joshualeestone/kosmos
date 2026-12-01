@@ -30,3 +30,15 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
   text stays text. Round 2 (opus): the header-pipe and body-row-pipe tests and the space-before-mark trim had no case:
   three cases added, each checked on the board first. Room 1104/1104; against #9643's parser 11 checks fail, all in
   the new cases (the trim case passes on both: a parity pin).
+
+## #9639 item 1 on the same branch: keep what a table's text reads to (measured, not assumed)
+- Measured (timing probe on these logic sources, Swift -O, background priority, so an upper bound): a maximum-size table
+  (the 10,000-character limit) took 370 to 570 ms for the chat bubble's spoken label and 200 to 320 ms to read its cells
+  for drawing, on EVERY body evaluation: about 0.26 ms per cell in messageText. A 60-cell table: about 40 ms a redraw.
+- The call: keep the results by text (NSCache): messageBlocks (keyed by room or chat too), messageTextKept for cells and
+  for the bubbles that draw through MessageBody, and messageSpoken. messageText itself is untouched (#9509 edits it).
+- After: a second reading 0.001 ms; cells drawn again 0.2 to 0.3 ms; the first reading of a maximum-size table still up
+  to about 300 ms once per message (a 60-cell table 0.5 ms). Rejected: a shared NSDataDetector inside messageText (it
+  is #9509's function, and creation was only part of the 0.26 ms).
+- Tests: a kept result equals a fresh reading; kept by text and by room or chat, never handed to another text.
+  Room 1107/1107; app build clean.

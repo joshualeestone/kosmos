@@ -3432,7 +3432,7 @@ struct BubbleText: View {
 // (the room adds its mention marks there), so a cell reads inline Markdown as a sentence does.
 struct MessageBody: View {
     let text: String
-    var prose: (String) -> AttributedString = { Board.messageText($0) }
+    var prose: (String) -> AttributedString = { Board.messageTextKept($0) }   // kosmos#9639: kept by text
     var room = false   // a room post reads its fences as the board's pjBody does (Board.messageBlocks)
 
     var body: some View {
@@ -3460,7 +3460,7 @@ struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
     let table: Board.MessageTable
     // How a cell's text is drawn: the bubble's own prose reader, so a room's cells mark mentions as the board's do.
-    var format: (String) -> AttributedString = { Board.messageText($0) }
+    var format: (String) -> AttributedString = { Board.messageTextKept($0) }
     // 200 pt at the default text size, growing with it (review 4), so the largest sizes are not a few letters a line.
     // It reads the text size, never the offered width, so a row's height still depends only on its cells.
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
