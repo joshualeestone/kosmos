@@ -408,14 +408,20 @@ struct AgentsView: View {
                Settings to find it (a customer's first setup, 11-19). One tap, never an automatic jump. */
             Text("It takes a few steps, and you can stop at any point.").font(.subheadline).foregroundColor(Palette.secondary)
             // kosmos#8954: while the computer is read, the app's one wait, the working dots (the sweep suite allows no system spinner).
+            /* kosmos#8954 design review (Mona Lisa, 12-01): while reading, the same dark pill at the same size, dimmed, with
+               the dots where the words were, so nothing on the screen moves. The words stay in the layout (hidden) to hold
+               the width. Not .disabled: a disabled bordered button draws a pale grey pill that read as the button gone.
+               A second tap is refused here and by makeFirstAgent's own guard. */
             Button { createOnBoard() } label: {
-                if creatingFirst { WorkingDots(color: Palette.card) } else { Text("Make an agent").foregroundColor(Palette.card) }
+                Text("Make an agent").foregroundColor(Palette.card).opacity(creatingFirst ? 0 : 1)
+                    .overlay { if creatingFirst { WorkingDots(color: Palette.card) } }
             }
                 // kosmos#8954: on the button itself. On the dots inside it the label never reached the button, which was
                 // spoken (and read by UI tests) as a button with no name while the computer was read (simulator, 12-01).
                 .accessibilityLabel(creatingFirst ? "Checking your computer" : "Make an agent")
                 .buttonStyle(.borderedProminent)
-                .disabled(creatingFirst)
+                .allowsHitTesting(!creatingFirst)
+                .opacity(creatingFirst ? 0.5 : 1)
                 .padding(.top, 6)
                 .accessibilityIdentifier("agents-empty-setup")
             // kosmos#8957, wrapped by kosmos#8954 (agreed with Mona Lisa): only when the tap goes to the board, never while the

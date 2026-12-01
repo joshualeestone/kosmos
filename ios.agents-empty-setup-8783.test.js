@@ -24,8 +24,14 @@ function noAgentsView() {
 test('kosmos#8783: the empty Agents tab offers "Make an agent", which opens the BOARD\'s New agent form', () => {
   const view = noAgentsView();
   assert.match(view, /accessibilityIdentifier\("agents-empty"\)/, 'CONTROL: this is the empty state');
-  assert.match(view, /Button \{ createOnBoard\(\) \} label: \{\s*if creatingFirst \{ WorkingDots\(color: Palette\.card\)[^}]*\} else \{ Text\("Make an agent"\)/, 'no button that makes an agent');
-  assert.match(view, /\.disabled\(creatingFirst\)/, 'kosmos#8954 review 1: a second tap while the computer is read is not ignored');
+  assert.match(view, /Button \{ createOnBoard\(\) \} label: \{\s*Text\("Make an agent"\)\.foregroundColor\(Palette\.card\)\.opacity\(creatingFirst \? 0 : 1\)\s*\.overlay \{ if creatingFirst \{ WorkingDots\(color: Palette\.card\) \} \}/,
+    'no button that makes an agent (the words keep the width while the dots show, 12-01 design review)');
+  assert.match(view, /\.allowsHitTesting\(!creatingFirst\)/, 'kosmos#8954 review 1: a second tap while the computer is read is not ignored');
+  assert.match(view, /\.opacity\(creatingFirst \? 0\.5 : 1\)/, 'the reading button is the same pill, dimmed');
+  // 12-01 design review: a disabled bordered button draws a pale grey pill that read as the button gone.
+  assert.doesNotMatch(view, /\.disabled\(creatingFirst\)/, 'the reading button must not be drawn disabled');
+  assert.match(fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8'),
+    /private func makeFirstAgent\(\) \{\s*guard !firstAgentBusy else \{ return \}/, 'a tap during the read must be refused by makeFirstAgent too');
   const content = fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', 'ContentView.swift'), 'utf8');
   // kosmos#8954 (Mona Lisa, 11-23): native only when the computer is connected AND has an AI account; otherwise the board's
   // form and its first-run setup, as this card wants for a person not yet set up.

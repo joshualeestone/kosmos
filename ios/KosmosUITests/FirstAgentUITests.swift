@@ -39,10 +39,16 @@ final class FirstAgentUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 6.0)   // past the sample's four-second read, so the note would have shown by now
         XCTAssertFalse(app.staticTexts[note].exists, "a set-up computer showed the board note")
         shoot(app, "firstagent-native-empty")
+        let before = (button: button.frame, title: app.staticTexts["agents-empty"].frame)
         button.tap()
         // The working dots, once drawn: shot straight after the tap catches the button mid-fade (run 1, 12-01). Read by
         // the button's LABEL: a query by name matches identifiers only, and the button keeps "agents-empty-setup" (run 2).
         XCTAssertTrue(waitFor(reading(button), 3), "the button did not say it was reading (its label: \(button.exists ? button.label : "gone"))")
+        // Design review 12-01: while reading nothing moves, the button keeps its size and the words above keep their place.
+        let during = (button: button.frame, title: app.staticTexts["agents-empty"].frame)
+        XCTAssertEqual(during.button.width, before.button.width, accuracy: 1, "the reading button changed width")
+        XCTAssertEqual(during.button.height, before.button.height, accuracy: 1, "the reading button changed height")
+        XCTAssertEqual(during.title.minY, before.title.minY, accuracy: 1, "No agents yet moved while the computer was read")
         Thread.sleep(forTimeInterval: 0.3)
         shoot(app, "firstagent-native-reading")
         XCTAssertTrue(app.staticTexts["What would you like to create?"].waitForExistence(timeout: 10), "the native New Agent did not open")
