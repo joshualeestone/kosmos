@@ -23,3 +23,13 @@ Final validation (6j): test:pre-pr on b29ac19166, on origin/main 62afbc0d24: 65 
 - nit: the fixture lacks a few odd shapes the code already handles (accepted).
 - nit: test 1 compares with a copy of the old rule (accepted; the copy was diffed against the removed lines).
 - nit: two guards skip parses only (accepted).
+
+### Mutants run by the round 1 reviewer (copies outside the worktree)
+- A: drop `operator !== true` from authored: red (test 1)
+- B: mention map keeps the last row, not the latest time: red (test 1)
+- C: post map keeps the last row, not the latest time: red (test 1)
+- D: drop `kind === 'message'`: red (test 1)
+- E: one shared Map for mentions and posts: red (test 1)
+- F: remove the null-row guard: red (both tests)
+- G: remove the no-time skip: survives (equivalent except times before 1970)
+- Control: the new test on the parent commit's server.js: test 2 red (6012 reads of 501 row times), test 1 green as intended.
