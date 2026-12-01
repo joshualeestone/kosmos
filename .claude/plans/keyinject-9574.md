@@ -26,5 +26,6 @@ about 140 s: agent-token-argv-4497 (10), adopt-grok-3953 (10), grokhook-7976 (8)
 gemini-include-dirs-5812 (7), anthropiccompat-7206 (7), agyseed-4417 (6), adopt-runner-linked-8724 (5),
 qwen-endpoint-5977 (3), muse-launch-3939 (3), adopt-linked-8724 (3). None spreads process.env: each builds the
 supervisor's environment as an object, and the setting is added to those objects. Together they went from 189 s to
-41 s, every test passing (65 tests). anthropiccompat-7206's second harness (the `tm` tmux wrapper at its line 135,
-and the env at its line 144) is left alone: I have not shown its tmux is fake, so one recheck remains there.
+41 s, every test passing (65 tests). anthropiccompat-7206's second harness is left alone on purpose: it launches the supervisor against a REAL tmux (`wrap`
+execs it on a private -L socket), where the recheck is a real second look, so the setting stays off there (its line
+144); the `tm` helper at line 135 calls tmux directly and never runs the supervisor (review 2 corrected my wording).
