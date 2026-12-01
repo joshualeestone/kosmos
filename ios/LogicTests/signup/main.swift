@@ -145,6 +145,16 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
     check(view.contains("if case .allow(_, false) = self.step { self.step = .allow(matchCode: code, hasComputer: true) }"),
           "a computer connecting moves this screen on to the Allow code")
     check(!view.contains("No computer is connected to this account yet. Set up Kosmos"), "the old words are gone")
+    // After a relaunch the Account page is where a person with no computer lands: it offers the same link.
+    let accountPath = (viewPath as NSString).deletingLastPathComponent + "/AccountView.swift"
+    if let account = try? String(contentsOfFile: accountPath, encoding: .utf8),
+       let block = account.range(of: "account-no-computer\")") {
+        let after = account[block.upperBound...].prefix(900)
+        check(after.contains("ShareLink(item: SignUp.installURL") && after.contains("account-send-link"),
+              "the Account page's no-computer block offers the same link to send")
+    } else {
+        check(false, "AccountView.swift and its no-computer block are beside SignInView.swift")
+    }
 }
 
 // The terms version is Kosmos+'s own: compared with kosmos-relay's signin.rs as its origin/main has it (run-signup.sh

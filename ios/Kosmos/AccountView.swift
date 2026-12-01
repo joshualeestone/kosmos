@@ -218,6 +218,13 @@ struct AccountView: View {
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("account-no-computer")
+                    // kosmos#9615 (b) slice 2: the sign-in's "Set up your computer" screen moves on only while the app
+                    // is open; after a relaunch the person lands here (a stored session opens the tabs), so the same
+                    // link to send is offered here too. Its own element, so the combined text above does not swallow it.
+                    ShareLink(item: SignUp.installURL, subject: Text("Kosmos"), message: Text(SignUp.sendLinkMessage)) {
+                        Text(SignUp.sendLink)
+                    }
+                    .accessibilityIdentifier("account-send-link")
                 } else if meComputers == .refused {
                     // A refused device is shown none of the account's computers; that is not "no computer yet" (relay#217).
                     // The page's own sentence says why (review 7).
