@@ -42,8 +42,13 @@ env:
 
 jobs:
   node-plain:
-    # The self-hosted Mac when the repo's kill switch KOSMOS_CI_RUNNER is `on` (as test.yml routes main), else GitHub's.
-    runs-on: ${{ vars.KOSMOS_CI_RUNNER == 'on' && fromJSON('["self-hosted","macOS","arm64","kosmos-ci"]') || 'macos-latest' }}
+    # The self-hosted Mac only, while the repo's kill switch KOSMOS_CI_RUNNER is `on` (as test.yml routes main).
+    # kosmos#9636 review 2: with the switch off the night is SKIPPED, not moved to GitHub's Mac. One unsharded node
+    # part on a hosted Mac was cut at 45 minutes (test.yml, #9526), so every night would end cancelled and the card
+    # would read "not green, none captured", noise that hides a real red. The card job skips a skipped night too.
+    # Weakest premise: while the switch is off the plain arm runs nowhere in CI (the Actions list shows it skipped).
+    if: vars.KOSMOS_CI_RUNNER == 'on'
+    runs-on: [self-hosted, macOS, arm64, kosmos-ci]
     timeout-minutes: 60
     outputs:
       failed: ${{ steps.failed.outputs.labels }}
@@ -89,7 +94,7 @@ jobs:
   # dispatched branch does not get the token; editing the gate needs push access anyway.
   file-red-card:
     needs: node-plain
-    if: always() && github.event_name == 'schedule'
+    if: always() && github.event_name == 'schedule' && needs.node-plain.result != 'skipped'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

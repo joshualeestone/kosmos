@@ -2,7 +2,7 @@
 # kosmos#9636: the nightly plain-arm node suite (.github/workflows/nightly-plain.yml). Checks that it runs the node part
 # with AGENT_WORKFORCE_HOME unset and KOSMOS_TEST_CUT_HOME=0 (the arm pull requests and main no longer run), on the
 # schedule; that its red-file step reads node's own summary (run on a real-shaped log, with a control); and that its
-# card job is browser-checks-full.yml's, word for word, but for the five things it names: a fix to one card job that
+# card job is browser-checks-full.yml's, word for word, but for the things it names: a fix to one card job that
 # is not made to the other makes this red.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -22,6 +22,7 @@ const MARK = '  # \u{1F511} A nightly red must reach the fleet';
 const tail = (s) => { const i = s.indexOf(MARK); if (i < 0) throw new Error('no card job marker'); return s.slice(i); };
 const subs = [
   ['    needs: browser-checks-full\n', '    needs: node-plain\n'],
+  ["    if: always() && github.event_name == 'schedule'\n", "    if: always() && github.event_name == 'schedule' && needs.node-plain.result != 'skipped'\n"],
   ['${{ needs.browser-checks-full.outputs.failed }}', '${{ needs.node-plain.outputs.failed }}'],
   ['${{ needs.browser-checks-full.result }}', '${{ needs.node-plain.result }}'],
   ["report a scheduled run to the card (#2518)'", "report a scheduled run to the card (#2518, kosmos#9636)'"],
