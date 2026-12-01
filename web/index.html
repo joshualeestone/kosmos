@@ -11859,7 +11859,8 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap > .pj-crumb-sep { flex: none; opacity: .55; margin: 0 8px; color: var(--nl-ink-3); }
 :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow > #d-talk-label { flex: 0 1 auto; margin-right: auto; }
 /* kosmos#9608: the title no longer wraps, so this row (Back, the crumb lead, the title, any read-aloud button, the search)
-   shares out a short row by flex-shrink, which goes in proportion to each item's shrink factor times its width. With
+   shares out a short row by flex-shrink, in both looks (the search rule is not look-scoped: in the classic look the title
+   and the search would otherwise shrink alike, cutting a medium name while the search kept about 230 px; review 7), which goes in proportion to each item's shrink factor times its width. With
    factors this far apart the search gives all it has first (to 5.5rem), then the lead (to 3rem), and the title's share
    before that is far under the 1/64 px a layout can show, so a short title keeps every letter until the row is truly too
    short. No sibling's width goes into a sum (only the two floors are sizes), so a hidden Back and lead (beside My Agents)
@@ -11867,7 +11868,7 @@ body.has-myagents #panel-detail[data-to-all] #d-talk-box :is(.d-crumb-back, .d-c
    short sideways touch screen up to 56rem), so a sideways touch screen wider than 56rem, which shows this title, gets
    the order too. */
 @media (min-width: 40.01rem) and (hover: hover), (min-width: 40.01rem) and (orientation: portrait), (min-width: 40.01rem) and (min-height: 30.01rem), (min-width: 56.01rem) {
-  :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
+  #d-talk-box .d-talk-caprow #d-talk-search-wrap { flex-shrink: 100000000; min-width: 5.5rem; }
   :root[data-look="new"] body:not(.consolidated) #d-talk-box .d-crumb-rootwrap { flex-shrink: 1000000; min-width: 3rem; }
 }
 :root[data-look="new"] body:not(.consolidated) #pj-one-view .pj-crumb-rootwrap { display: inline-flex; align-items: baseline; flex: none; font-size: 1.625rem; line-height: 1.2; }

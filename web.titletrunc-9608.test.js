@@ -22,7 +22,7 @@ test('#9608: the #d-talk-label rule keeps the title on one line and cuts it with
 
 /* The innermost rules only (`[^{}]*` inside the braces), so the first rule in an @media block is read as itself, not
    swallowed with the block's opening line. */
-const UNDO = /white-space:\s*(normal|pre-wrap|pre-line|break-spaces|unset|initial|revert)|overflow(-x)?:\s*(visible|unset|initial|revert)|text-overflow:\s*(clip|unset|initial|revert)/;
+const UNDO = /white-space:\s*(normal|pre-wrap|pre-line|break-spaces|unset|initial|revert)|text-wrap(-mode)?:\s*wrap|overflow(-x)?:\s*(visible|unset|initial|revert)|text-overflow:\s*(clip|unset|initial|revert)/;
 const undoers = (css) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => /#d-talk-label/.test(m[1]) && UNDO.test(m[2])).map((m) => m[1].trim());
 test('#9608: no other rule naming #d-talk-label undoes the one-line cut (wrap, overflow shown, or clip)', () => {
   assert.deepEqual(undoers(HTML.slice(0, HTML.indexOf('</style>'))), []);
@@ -31,6 +31,7 @@ test('#9608: no other rule naming #d-talk-label undoes the one-line cut (wrap, o
 test('#9608 control: that scan sees an undoing rule first in an @media block, across lines', () => {
   assert.equal(undoers('@media (max-width: 9rem) {\n  .x,\n  #d-talk-label {\n  white-space: normal; }\n}').length, 1);
   assert.equal(undoers('#d-talk-label { text-overflow: unset; }').length, 1);
+  assert.equal(undoers('#d-talk-label { text-wrap-mode: wrap; }').length, 1);
   assert.equal(undoers('#d-talk-label { white-space: nowrap; overflow: hidden; }').length, 0, 'CONTROL: the rule itself is flagged');
 });
 
@@ -50,4 +51,5 @@ test('#9608: in the new look, above the phone width, the search then the crumb l
   assert.match(inside, /#d-talk-box \.d-talk-caprow #d-talk-search-wrap \{[^}]*flex-shrink: 100000000;[^}]*min-width: 5\.5rem;/);
   assert.match(inside, /#d-talk-box \.d-crumb-rootwrap \{[^}]*flex-shrink: 1000000;[^}]*min-width: 3rem;/);
   assert.doesNotMatch(inside, /#d-talk-label \{[^}]*max-width:/, 'no size is written into a cap for the title');
+  assert.match(inside, /\n  #d-talk-box \.d-talk-caprow #d-talk-search-wrap \{/, 'the search rule is not look-scoped, so the classic look gives way the same (review 7)');
 });

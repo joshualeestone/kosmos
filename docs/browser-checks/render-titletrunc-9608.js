@@ -1,4 +1,4 @@
-// Browser-check-surface: d-talk-label d-talk-box
+// Browser-check-surface: d-talk-label d-talk-box d-talk-caprow d-talk-search-wrap d-crumb-rootwrap
 'use strict';
 
 /**
@@ -33,6 +33,8 @@ const FX = {
 };
 // Long enough to be cut at every width checked, in both looks (about 90 characters).
 const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Launch and Everything After It';
+// A real fleet name, longer than 'Ada': at 730 px and wider it fits whole in both looks once the search gives way first.
+const MEDIUM = 'Ice Cream Kitty';
 
 (async () => {
   const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
@@ -80,6 +82,10 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
         chk(m.cut, at + ': the long title is actually cut (its text is wider than its box)', m.text.length + ' characters');
         const s = await measure('Ada');
         chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut', JSON.stringify(s.why));
+        if (width >= 730) {
+          const md = await measure(MEDIUM);
+          chk(!md.cut && md.h < md.lh * 1.5, at + ': a medium name fits whole (the search gives way first)', JSON.stringify(md.why));
+        }
         // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
         // the search): pin the row there and a short title must still fit whole, the long one still be cut.
         if (look === 'new' && width === 790) {

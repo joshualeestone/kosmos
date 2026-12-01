@@ -62,3 +62,8 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   title shows there: a fourth arm `(min-width: 56.01rem)` makes the query the exact complement of the phone block's.
   Mutants: the old query back, rc=1; the search's factor at 100, rc=1. Not covered by the browser check: it runs a
   hover-capable Chromium, so the touch arm is checked only by the unit test's pinned query.
+- Review 7: in the classic look the title and the search shrank alike, so a medium name (Ice Cream Kitty, at 730 px)
+  would be cut while the search kept about 230 px (the reviewer's estimate). The search rule in the shrink block is no
+  longer look-scoped, so both looks give way search first. The check gains a medium-name arm at 730 px and wider in both
+  looks, its surface names the row's other selectors, and the undo scan also flags text-wrap(-mode): wrap. Unit mutant:
+  the search rule scoped back to the new look, rc=1. Not measured: WebKit (the check runs Chromium only).
