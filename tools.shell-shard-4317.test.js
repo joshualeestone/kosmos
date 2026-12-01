@@ -257,8 +257,8 @@ test('#9526: every test file is in exactly one node shard, in order, and a file\
   for (const [i, n] of [['0', '3'], ['4', '3'], ['x', '3'], ['1', '']]) assert.equal(run(i, n, files).status, 2, i + '/' + n);
 });
 
-/* The real run-tests.sh in a throwaway tree, with a node that records the files it is given. */
-test('#9526: run-tests.sh gives node exactly its shard, says so, and refuses an empty one', () => {
+/* run-tests.sh's own shard step, cut from its text and run on a made-up list; where it sits is pinned below. */
+test('#9526: run-tests.sh\'s shard step keeps exactly its shard, says so, and refuses an empty one', () => {
   const src = fs.readFileSync(path.join(ROOT, 'tools', 'run-tests.sh'), 'utf8');
   const from = src.indexOf('# kosmos#9526: this job\'s share of the files');
   const block = src.slice(from, src.indexOf('\nfi\n', from) + 4);
@@ -272,6 +272,12 @@ test('#9526: run-tests.sh gives node exactly its shard, says so, and refuses an 
   const empty = [1, 2, 3].map((i) => go(i + '/3', ['only.test.js']));
   assert.deepEqual(empty.map((r) => r.status).sort(), [0, 2, 2], 'an empty shard refuses');
   assert.equal(go('9/3', files).status, 2);
+  // Between the coverage count and the one node --test line, with no assignment to the list after it: the kept files
+  // are the ones node gets.
+  const nodeAt = src.indexOf('\nnode --test --require');
+  assert.ok(src.indexOf('COVERAGE MISMATCH') < from && from < nodeAt, 'the shard step moved');
+  assert.doesNotMatch(src.slice(from + block.length, nodeAt), /KOSMOS_TEST_FILES(?:\+)?=/, 'the list is set again after the shard step');
+  assert.match(src.slice(nodeAt).split('\n')[1], /"\$\{KOSMOS_TEST_FILES\[@\]\}" "\$@"$/);
   assert.match(src, /_RT_NODE_SHARD="\$\{KOSMOS_NODE_SHARD:-\}"; unset KOSMOS_NODE_SHARD/, 'a test that starts run-tests.sh must not inherit the shard');
 });
 
@@ -281,7 +287,7 @@ test('a bad shard is refused, not read as a subset', () => {
   assert.throws(() => sh.commands({ scripts: {} }), /no test:shell commands/);
 });
 
-test('test.yml runs the node part once and every shell shard once, and `test` needs them all', NEEDS_RUBY, () => {
+test('test.yml runs every node shard and every shell shard once, and `test` needs them all', NEEDS_RUBY, () => {
   const wf = workflow();
   const suite = wf.jobs.suite;
   assert.ok(suite, 'test.yml has no suite job');
