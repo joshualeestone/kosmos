@@ -1,0 +1,18 @@
+# keyinject-9574: provider-key-inject's fake-tmux launches skip the 2 s gone recheck (kosmos#9574)
+
+Stacked on gonerecheck-9574 (PR #9590), which adds AGENT_WORKFORCE_GONE_RECHECK_SECS to bin/agent-supervisor.sh.
+This branch opens as a PR only after #9590 merges, rebased onto that main.
+
+**Measured (alone on the mini).** supervisor.provider-key-inject-3296.test.js: 90 s for 22 tests. A `sleep` shim on
+PATH logged 37 calls of `sleep 2`, 74 s, every one the supervisor's pause between two "session gone" answers. After:
+22/22 in 10.0 s.
+
+**The change, test file only.** The three harnesses that run the supervisor against a FAKE tmux (the key-inject
+launcher, the door-key launcher, the grok subscription launcher) set AGENT_WORKFORCE_GONE_RECHECK_SECS=0. Each fake
+answers has-session with a fixed code, so the second answer cannot differ from the first and the pause tests nothing.
+The test that runs a REAL tmux (the tmux-env claims, on its own -L socket) keeps the shipped 2 s.
+
+**Rejected.** Setting it in process.env for the whole file (it would reach the real-tmux test too).
+
+**Weakest premise.** That no test here reads what happens during the pause. All 22 pass, and the supervisor still
+reaches its token retirement (the fake's second answer is the same).
