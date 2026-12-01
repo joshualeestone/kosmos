@@ -151,7 +151,7 @@ function notesBy(names, date, dateKey, o) {
 function addNote(who, args, o) {
   const opts = o || {};
   if (!who || !who.name) return { error: "Kosmos cannot tell which agent is asking, so it keeps no note. Run this from your own agent session." };
-  const text = (Array.isArray(args) ? args : []).join(' ').replace(/\s+/g, ' ').trim();
+  const text = (Array.isArray(args) ? args : []).join(' ').replace(/[\s\x00-\x1f\x7f]+/g, ' ').trim();   // one line, no control characters (an ESC would draw on the reader's terminal)
   if (!text) return { error: NOTE_USAGE };
   if (text.length > NOTE_MAX) return { error: 'A note is one line of at most ' + NOTE_MAX + ' characters (this one is ' + text.length + '). Say it shorter.' };
   const fb = require('./feedback');

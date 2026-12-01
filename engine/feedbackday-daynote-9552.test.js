@@ -69,6 +69,11 @@ test('kosmos#9552: a note is one line: newlines and runs of spaces become one sp
   clear();
   day.addNote({ name: 'kitty', also: [] }, ['built\nthe\t\tthing'], { now: NOON });
   assert.ok(digest('kitty').includes('  12:00 built the thing'));
+  clear();
+  day.addNote({ name: 'kitty', also: [] }, ['red \x1b[31mtext\x07 done'], { now: NOON });
+  const t = digest('kitty');
+  assert.ok(!/[\x00-\x08\x0b-\x1f\x7f]/.test(t), 'no control character reaches the day');
+  assert.ok(t.includes('  12:00 red [31mtext done'), t);
 });
 
 test('kosmos#9552: notes it cannot read are said so, and count as a day (fails open)', () => {
