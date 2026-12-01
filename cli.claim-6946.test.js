@@ -82,9 +82,9 @@ async function claim(port, seen, args, extraEnv) {
   const out = await runCli(['claim', ...args], env);
   // #5727: load-aware poll, was a count-based for-tick loop (positive wait); .catch keeps the old no-throw behaviour so the caller's assertion stays the failure check.
   // kosmos#9574: the stub records a request BEFORE it answers, and the CLI waits for that answer before it exits, so by
-  // now anything sent is already in `seen` and a positive wait returns at once. Only the cases that send NOTHING waited
-  // here, the full 5 s each (three tests, 15 s of this file). A short margin is kept for a send the CLI might ever make
-  // without waiting for its answer.
+  // now anything sent is already in `seen` and a positive wait returns at once. Only the cases that RECORD nothing waited
+  // here, the full 5 s each (two usage errors, and the hang-up test, whose throwaway `seen` cannot change). A short margin
+  // is kept for a send the CLI might ever make without waiting for its answer.
   await eventually(() => seen.length !== before, (v) => v, { timeoutMs: 300, stepMs: 50 }).catch(() => {});
   return out;
 }
