@@ -1,0 +1,27 @@
+name: m9470p-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  all:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision
+        run: bash tools/provision-pw.sh
+      - name: tmux
+        run: brew install tmux
+      - name: run
+        shell: bash
+        run: |
+          set +e +o pipefail
+          node --test web.*.test.js browser-checks*.test.js server.test.js server.pdf-pages-8637.test.js engine/*preview*.test.js engine/*pdfpages*.test.js > /tmp/o.log 2>&1 </dev/null; echo "ENDRC $?"
+          grep -E '^ℹ (tests|pass|fail|cancelled) ' /tmp/o.log | sed 's/^/ROW /'
+          grep -nE '✖ ' /tmp/o.log | sort -u | cut -c1-220 | sed 's/^/ROW /'
+          KOSMOS_BC_CI_ALLOWLIST="render-preview-zoom-9470 render-file-preview-4930 render-files-preview-4997" HEADED=0 bash tools/browser-checks.sh
