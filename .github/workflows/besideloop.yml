@@ -1,0 +1,17 @@
+# NEVER MERGE: kosmos#9362, the twenty-writer arm in a loop, in three kinds of load.
+name: besideloop-9362
+on: { push: { branches: ["besideloop-9362-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy: { fail-fast: false, matrix: { load: [none, cpu, io] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          case "${{ matrix.load }}" in
+            cpu) for i in 1 2 3 4 5 6 7 8; do (while :; do :; done) & done ;;
+            io) for i in 1 2 3; do (while :; do dd if=/dev/zero of=/tmp/io$i bs=1M count=200 conv=fsync 2>/dev/null; done) & done ;;
+          esac
+          timeout 2000 bash loop9362.sh 250 || echo "loop ended rc=$?"
