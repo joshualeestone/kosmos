@@ -34,6 +34,8 @@ const DEFAULT_ICACLS_TIMEOUT_MS = 10 * 60 * 1000;
 /* Written in the folder before its contents are reset, 'done' after. 'started' alone means a reset did not finish
    (the box stopped, or icacls was killed), so the next start finishes it even though the folder reads private. */
 const MARKER = '.kosmos-private-8439';
+/* Review 8: the folder names Kosmos gives its own data folders (engine/store.js APP and LEGACY_APP). */
+const KOSMOS_LEAVES = ['kosmos', 'agentworkforce'];
 
 function list(v) { return v == null ? [] : Array.isArray(v) ? v : [v]; }   // ConvertTo-Json's one-item shapes
 
@@ -234,6 +236,11 @@ async function ensurePrivateRoot(root, opts = {}) {
       : `${root} does not give you your own access (an entry for another account, or one that denies you something), so Kosmos changes nothing there` };
   }
   if (first.verdict === 'private' && !resumed) return { outcome: 'private', detail: null };
+  // Review 8: only a folder named as Kosmos names its own (store.APP, or the old store.LEGACY_APP). dataRootFor always
+  // adds that name to AGENT_WORKFORCE_DATA, so a person pointing it at D:\ or Documents gets D:\Kosmos; this pins that,
+  // so no future caller can hand this a drive root or a person's own folder and have its contents rewritten.
+  const leaf = path.win32.basename(path.win32.resolve(root)).toLowerCase();
+  if (!KOSMOS_LEAVES.includes(leaf)) return { outcome: 'failed', detail: `${root} is not a Kosmos data folder (its name is not Kosmos's), so Kosmos does not change its permissions` };
   // Review 4: never through a link. A data folder that is (or sits under) a junction or symlink would have the list of
   // the folder it points at changed, which may not be Kosmos's; it is reported and left as it is.
   const real = (opts.realpath || ((p) => fs.realpathSync.native(p)));

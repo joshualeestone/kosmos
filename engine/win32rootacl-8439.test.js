@@ -223,6 +223,23 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
   assert.match(x.r.detail, /could not write in it, so nothing was changed/);
 
+  // Review 8: only a folder Kosmos names as its own is changed, never a drive root or a person's own folder.
+  for (const notOurs of ['D:\\', 'C:\\Users\\me\\Documents', 'C:\\tmp']) {
+    const calls = [];
+    const y = await rootacl.ensurePrivateRoot(notOurs, { platform: 'win32', fs: fakeFs(), read: seq(loose), icacls: async (a) => { calls.push(a); }, resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, realpath: (q) => q });
+    assert.deepEqual([y.outcome, calls.length], ['failed', 0], notOurs);
+    assert.match(y.detail, /is not a Kosmos data folder/);
+  }
+  // Control: the names match the store's, read from its source (this file never loads the store, so it never resolves a
+  // real data folder).
+  const storeSrc = fs.readFileSync(path.join(__dirname, 'store.js'), 'utf8');
+  assert.match(storeSrc, /^const APP = 'Kosmos';$/m);
+  assert.match(storeSrc, /^const LEGACY_APP = 'AgentWorkforce';$/m);
+  x = await run({ fs: fakeFs(), read: seq(loose, priv) });
+  assert.equal(x.r.outcome, 'protected', 'control: a folder named Kosmos is protected');
+  const legacy = await rootacl.ensurePrivateRoot('D:\\data\\AgentWorkforce', { platform: 'win32', fs: fakeFs(), read: seq(loose, priv), icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q });
+  assert.equal(legacy.outcome, 'protected', 'the old leaf is Kosmos\'s too');
+
   // A data folder that is, or sits under, a link is never changed, and a private one is not even looked at for links.
   x = await run({ fs: fakeFs(), read: seq(loose), realpath: () => 'E:\\elsewhere' });
   assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);

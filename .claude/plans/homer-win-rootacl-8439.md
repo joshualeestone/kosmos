@@ -108,3 +108,12 @@ Mutants, each red: the Deny check in `decide`; the probe cleanup. Not testable o
 - NIT, fixed: an unreadable folder list in the walk is said as unreadable, not as "does not pass your access down".
 - Caught in my own read before commit: `$me.Groups` on the SID would always be empty; it reads the identity's Groups.
 Mutants, each red (six): steps reversed; inheritance:r in the grant call; an undo after a failed grant; the elevated-board return removed; the wording switch inverted; `empty` always false.
+
+## Review 8 (sonnet, whole branch, final round of the cap of 8, 12-01 12:24 CST): 1 WARNING, 3 NIT
+The reviewer traced asks 1 and 2 through every call, including a kill mid-call, and found no lockout and no silent half-change; grant-first holds (the person never has less than before at any point).
+- WARNING (ask 3): "nothing checks the folder is Kosmos's; AGENT_WORKFORCE_DATA pointed at D:\ or Documents would have that folder's contents rewritten". **Premise measured false:** `store.dataRootFor` (store.js:96) always joins the app name, so the root is `<AGENT_WORKFORCE_DATA>\Kosmos`; `worlds.baseRoot` goes through the same function. **Hardened anyway** (it would take one future caller): `ensurePrivateRoot` refuses any folder whose own name is not Kosmos's (`Kosmos`, or the old `AgentWorkforce`), before any change. Stand-ins: a drive root, Documents and C:\tmp are refused with no call; controls for both names; the names checked against store.js's source (this test file still never loads the store). Two mutants, both red.
+- NIT declined: `/C` on the strip call. It acts on the folder alone (no /T), so there are no children for /C to continue past; a failure is reported every start.
+- NIT declined: a board running as SYSTEM would name S-1-5-18 twice in the grant. Kosmos does not run as SYSTEM; if icacls refused it, the result is `failed`, reported, nothing taken.
+- NIT already covered: an 8.3 short spelling of the root reads as a link and is refused (the safe direction; plan, review 4).
+
+**Loop ends at the cap (8 rounds, Homer's 3 counted).** No BLOCKER is open. Round 8's one WARNING had a false premise and is hardened with a test. Rounds 4 to 8 each found and fixed something real in the area Splinter named (lockout, half-change, outside the folder), so the next check is the live one, not another reader: Homer's run of the Windows arms at this head, in throwaway folders only, then the live board proof.
