@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: unmanagedsay-8048
-diff_hash: 4d0f3974d4bb3d087c4b0b4d5fbdf771e94966d26974ab57e30e695a1b974237
+diff_hash: 6a9313ad8308cc5aa672f4325e9bbe2724c35d86ba77a80d8d9f761a5c59c82a
 validation: targeted (Splinter's #9486 call, no full validation): on 586143d4ed, 4106/4106 across every web.*.test.js, the browser-checks and static guards, server.usagepoll-plan-8846, engine/outsideagents-8048 and engine/status.paneaccount-8048; then on 5aeb93d7d3 (slice A's Windows arm merged in) the three touched files 18/18 plus 1 Windows-only skip; browser-check surface gate passes; design shots taken and looked at (~/work/design-shots/kosmos-8048/); the full suite runs on the PR's CI
 subdir_audit: not run (no CLAUDE.md in the diff)
 timestamp: 2026-12-01T02:39:43Z
