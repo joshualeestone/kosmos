@@ -6287,8 +6287,8 @@ $_extra_env_kv  </dict>
   <!-- kosmos#9604: the board is what the person's screen and phone wait on, so it
        runs as Interactive: launchd's own text, "the same resource limitations as
        apps, that is to say, none". With no ProcessType (Standard, as each agent's
-       job is) it got the light CPU and disk limits, and a heavy build stalled it
-       for up to a minute. A child keeps this class however far it detaches, which
+       job is) it got the light CPU and disk limits, and a report on the card says a
+       heavy build stalled it. A child keeps this class however far it detaches, which
        is why the Claude sign-in runs its own tmux server (engine/connect.js). -->
   <key>ProcessType</key><string>Interactive</string>
   <!-- #2956: launchd SUPERVISES the board. ProgramArguments runs "board-run",

@@ -1452,8 +1452,13 @@ function tailOf(text) {
    double-forked child of an Interactive job ran at priority 31, its Standard twin at 20. So a tmux server the
    board starts must never be the one the agents' sessions join, or their builds would run Interactive too.
    TMUX_TMPDIR moves the server and leaves every argument as it was; TMUX is emptied because tmux prefers the
-   socket it names (a board started by hand from inside a tmux pane has one). */
-function signinTmuxDir() { return path.join(store.ROOT, 'signin-tmux'); }
+   socket it names (a board started by hand from inside a tmux pane has one).
+   Under /tmp, as tmux's own default is, with a short name: a socket path has a hard length limit (104 bytes on a
+   Mac), which a folder under the app's data could pass for a long user name. Named after the home, as
+   tmuxsignin.homeSocket names the other sign-ins' sockets; a test can name its own. */
+function signinTmuxDir() {
+  return path.join('/tmp', require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_TMUX_TMPDIR'));
+}
 
 /* tmux, through the seam, on the sign-in's own server */
 async function tmux(args, opts) {
