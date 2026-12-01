@@ -1,11 +1,10 @@
 'use strict';
 
 /**
- * kosmos#9603: an answer of POST /api/agent/<name>/thread that can NEVER succeed if the same request is sent again
- * unchanged carries `retry: false` with a reason, so a listener that retries (homer-listener) can skip it instead of
- * holding its queue forever. Two reasons, so a skip never reads as a loss:
+ * kosmos#9603: `retry: false` on POST /api/agent/<name>/thread means do not send this request again, so a listener
+ * that retries (homer-listener) can skip it instead of holding its queue forever. Two reasons:
  *   because: 'invalid'  a body the route will never accept (4xx)
- *   because: 'kept'     200 could_not with duplicateOf: the same words are already kept and still go
+ *   because: 'kept'     200 could_not with duplicateOf: these words are already queued (not a loss)
  * Anything that can clear carries `retry: true` or no flag, and never `false`. The table of answers is on the card.
  *
  *   node --test server.dm-retryflag-9603.test.js
@@ -84,8 +83,8 @@ function neverClears(r, what) {
 const NEVER = [
   ['a name that does not decode', /not a name we can read/, () => post('%E0%A4%A', JSON.stringify({ text: 'hi' }))],
   ['a body that does not parse', /could not read that request/, () => post('raph', '{not json')],
-  ['text that fails messageProblem', null, () => send({ text: '' })],
-  ['text that fails messageProblem (a control character)', null, () => send({ text: 'hi\u001b[31m' })],
+  ['text that fails messageProblem', /write something to send/, () => send({ text: '' })],
+  ['text that fails messageProblem (a control character)', /characters we will not type/, () => send({ text: 'hi\u001b[31m' })],
   ['automatic that is not true', /automatic is true or left out/, () => send({ text: 'hi', automatic: 'yes' })],
   ['asked that is not text', /a question identity is text/, () => send({ text: 'hi', asked: 7 })],
   ['an automatic message with extras', /an automatic message is plain text/, () => send({ text: 'hi', automatic: true, chose: 'Yes' })],
@@ -100,8 +99,7 @@ for (const [what, says, call] of NEVER) {
   test('#9603 never clears: ' + what + ' answers retry: false, because invalid', async () => {
     const r = await call();
     neverClears(r, what);
-    // Refused by the line this row is named for, not an earlier one that is also marked (the text rows: any text problem).
-    if (says) assert.match(r.json.error, says, what);
+    assert.match(r.json.error, says, what);   // refused by the line this row is named for
   });
 }
 

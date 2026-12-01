@@ -21,8 +21,10 @@ with `retry: false` and a reason, so a retrying listener (homer-listener) can sk
 - 'kept' means already queued, do not resend; it does not mean the words can never go. Once the kept copy has
   gone, or anything is said in the thread since, the same words are a new message (keptForTheBox). A listener counts
   'kept' as delivered and must not report it as a loss (review round 3; Splinter asked for the separate reason).
-- Too many attachments never clears; an unknown attachment may still be uploading, so it carries no flag
+- Too many attachments never clears; an unknown attachment carries no flag, because the route cannot tell it from one still uploading
   (`tooMany: true` on resolveForMessage's refusal).
+- Known gaps, left unflagged (the safe direction): the reply_to BAD_THREAD 409 and the retry_of 409s for a message
+  sent since or one that is not failed; a plain-text listener sends neither (review round 4).
 - Rejected: flagging could_not 200s other than duplicateOf (busy, quiet hours, usage cap can all clear); flagging
   BAD_THREAD (unsure until traced).
 

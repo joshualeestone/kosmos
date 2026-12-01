@@ -23108,7 +23108,7 @@ const server = http.createServer(async (req, res) => {
         /* An attached file (#358): the record rides the row, and the pane is
            told the file's path in the bracketed line so the agent can open it. */
         const files = attachments.resolveForMessage(body, 'agent', name, 'that attachment is not one this conversation can send');
-        // kosmos#9603: only too many files never clears; an unknown one may still be uploading, so it carries no flag.
+        // kosmos#9603: only too many files is flagged; an unknown one cannot be told from one still uploading.
         if (!files.ok) throw (files.tooMany === true ? neverClears(files.because) : new Error(files.because));
         /* #1668: carry the operator's local time in the prefix when a timezone
            has been set in Settings, so the agent is told the time on every direct
