@@ -2823,6 +2823,9 @@ function allTasks(everyProject) {
            given to them). The screen names them "(not on this project)". Absent when there are none, or the task is
            finished (closing leaves parts open, and a finished task is history). */
         ...(() => { const off = progressOf(t).closed ? [] : openHolders(t).filter((w) => !members.has(w)); return off.length ? { offProject: off } : {}; })(),
+        /* kosmos#9515: who is named on this OPEN task but switched off in this project (projects.setSwarmOn): a task message
+           does not go to them. Absent when there are none. */
+        ...(() => { const out = progressOf(t).closed || !Array.isArray(p.swarmOff) ? [] : whoOf(t).filter((w) => p.swarmOff.map(String).includes(w)); return out.length ? { switchedOff: out } : {}; })(),
         ...(() => { const w = whoIsLeft(t, members); return w ? { whoIsLeft: w } : {}; })(),   // kosmos#8137
       }));
     }

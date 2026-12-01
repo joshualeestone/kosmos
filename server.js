@@ -7561,12 +7561,15 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
 /* kosmos#9515: a reviewer that accepts a task in its conversation has accepted it in words only: the task reads
    "waiting on a review" until another agent marks it (kosmos#8934). So the answer to a message from an agent other than
    the one that marked it says how to record an acceptance. Never inferred from the words, as above. Never for the
-   screen, an agent whose own file is among the delivered ones (a mark of its own without --file takes that file off),
+   screen, the latest marker, an agent whose own file is among the delivered ones (a mark of its own without --file takes
+   that file off), one holding a part of it that it has not reported finished (its mark would report that too: review 1),
    or a task on hold, closed or repeating. Same plain characters as above. */
 function taskReviewHint(t, senderName, projectId, byKey) {
   if (!t || !senderName || t.repeat || t.builtWaitingOn !== 'review' || t.builtByPerson === true) return '';
   if (tasks.taskState(t) !== 'built') return '';
   if (!t.builtBy || sameAgentName(t.builtBy, senderName, byKey)) return '';
+  const reported = Array.isArray(t.builtWho) ? t.builtWho : [];
+  if (tasks.partsOf(t).some((p) => p && !p.closedAt && sameAgentName(p.who, senderName, byKey)) && !reported.some((w) => sameAgentName(w, senderName, byKey))) return '';
   if (require('./engine/builtfiles').filesOf(t).some((e) => e.fingerprint && sameAgentName(e.by, senderName, byKey))) return '';
   const pid = String(projectId).replace(/["\\\s\u0000-\u001f\u007f-\u009f\u2028\u2029']/g, '');
   if (!pid || !/^\d+$/.test(String(t.number))) return '';

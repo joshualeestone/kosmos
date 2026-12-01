@@ -175,6 +175,15 @@ test('#9515: the review line is for a task waiting on a review, and never for an
   assert.equal(taskReviewHint({ ...t, repeat: { every: 'daily' } }, 'rev', 'p-1'), '');
   assert.equal(taskReviewHint(t, 'lead', 'p-1'), '');
   assert.equal(taskReviewHint(t, '', 'p-1'), '');
+  // Review 1: another holder whose own part is open and unreported would report that part finished with its mark.
+  const shared = { ...t, builtWho: ['lead'], parts: [{ id: 1, who: 'lead' }, { id: 2, who: 'rev' }] };
+  assert.equal(taskReviewHint(shared, 'rev', 'p-1'), '');
+  assert.match(taskReviewHint(shared, 'third', 'p-1'), REVIEW, 'CONTROL: someone holding no part of it');
+  assert.match(taskReviewHint({ ...shared, builtWho: ['lead', 'rev'] }, 'rev', 'p-1'), REVIEW, 'CONTROL: its part is reported');
+  assert.match(taskReviewHint({ ...shared, parts: [{ id: 1, who: 'lead' }, { id: 2, who: 'rev', closedAt: t.builtAt }] }, 'rev', 'p-1'), REVIEW, 'CONTROL: its part is finished');
+  // A paneless sender is stored by its key: the marker by another spelling is still the marker.
+  assert.equal(taskReviewHint({ ...t, builtBy: 'Rev' }, 'rev', 'p-1', true), '');
+  assert.match(taskReviewHint({ ...t, builtBy: 'Rev' }, 'rev', 'p-1', false), REVIEW, 'CONTROL: by exact name they differ');
   const print = { fingerprint: 'sha256:' + 'ab'.repeat(32), checkedBy: [] };
   const files = (by) => ({ ...t, builtFilesAt: t.builtAt, builtFiles: [{ name: 'a.md', by: 'lead', ...print }, { name: 'b.md', by, ...print }] });
   assert.match(taskReviewHint(files('lead'), 'rev', 'p-1'), REVIEW, 'CONTROL: the files are others\'');
