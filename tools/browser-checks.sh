@@ -1796,7 +1796,8 @@ if boot_board_rich "$sbr" "$P11"; then
   # the relay's wording, an outage that clears it, focus moves, and the link to the steps. Stubs its own routes.
   run_one "render-detail-signedout-8662" env HEADED=0 node docs/browser-checks/render-detail-signedout-8662.js "http://127.0.0.1:$P11"
   run_one "render-update-abort-2055" env HEADED=0 node docs/browser-checks/render-update-abort-2055.js "http://127.0.0.1:$P11"
-  # kosmos#9217: the heavy-job line in the top notes, injected into the real /api/status; control: none running shows nothing.
+  # kosmos#9217/#9543: a heavy job injected into the real /api/status draws nothing over any view, and one hidden-when-empty
+  # line in Settings, Computer names who and since when; control: none running hides the line.
   run_one "render-heavy-9217" env HEADED=0 node docs/browser-checks/render-heavy-9217.js "http://127.0.0.1:$P11"
   seed_survival_rich "$sbr"   # #6714: last on this board, so nothing above sees these agents
   run_one "render-survival"    env KOSMOS_URL="http://127.0.0.1:$P11" node docs/browser-checks/render-survival.js "$sbr/shots-survival"

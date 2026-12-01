@@ -6,10 +6,11 @@
  * `heavyJobs: [{agent,label,since}]`, already cleared by engine/heavyjobs.js of a record whose process or agent is gone.
  *
  * 🔑 WHAT CAN RETURN THE DANGEROUS ANSWER: with a job running, at desktop and phone widths, light and dark, on every
- * view, two scans: no visible element outside the Settings line holds the job's words (its label, "heavy job", "long
- * job") in its own text, and no visible fixed, absolute or sticky element holds them anywhere inside it (its innerText,
- * so a box built from nested elements is seen too). A build that puts the box back fails here; text drawn by CSS
- * `content` is seen by neither scan. CONTROL: with no job the Settings line is hidden, so a build that
+ * view, two scans for the job's words (its label, its agent's display name, a name used nowhere else, and "heavy
+ * job"): no visible element outside the Settings line holds them in its own text, and no visible fixed, absolute or
+ * sticky element holds them in its innerText (so a positioned box built from nested elements is seen). The agent's
+ * name catches a box however it is worded; "long job" is left out because unrelated copy uses it. Not seen: an
+ * in-flow element whose words are split across its children, and text drawn by CSS `content`. CONTROL: with no job the Settings line is hidden, so a build that
  * always showed it fails too.
  *
  * INJECTED, NOT MOCKED WHOLE: the field rides the board's REAL /api/status 200, so tick() runs its real success path,
@@ -31,11 +32,11 @@ function check(name, pass, detail) {
 }
 
 const LABEL = 'zq7420 rebuild-land sim';   // an agent's shorthand: it must never reach a page
+const NAME = 'Zqangel';   // the running agent's display name: a word no other copy on the page uses
 const SIZES = [['desktop', { width: 1280, height: 1000 }], ['phone', { width: 390, height: 844 }]];
 const SCHEMES = ['light', 'dark'];
 // Settings opens on its first section; the line lives in its Computer section (?sec=mac), so both are looked at.
-// Every view the page knows (web/index.html KNOWN_TABS). The board under test has no agents, so detail opens empty, but
-// the old box sat above every view, so a box drawn there still shows.
+// Every view the page knows (web/index.html KNOWN_TABS). detail is opened with no agent named.
 const TABS = ['agents', 'projects', 'tasks', 'settings', 'settings&sec=mac', 'detail', 'create'];
 const LINE_AT = 'settings&sec=mac';
 
@@ -61,8 +62,8 @@ const LINE_AT = 'settings&sec=mac';
     await page.goto(BASE + '/?tab=' + tab, { waitUntil: 'load' });
     await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500); // the poll that painted the line has also painted everything else
-    const got = await page.evaluate((label) => {
-      const words = [label, 'heavy job', 'long job'];
+    const got = await page.evaluate(({ label, name }) => {
+      const words = [label, name, 'heavy job'];
       const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
       // Every visible leaf-most element whose own text carries the job's words, other than the Settings line itself.
       const strays = [];
@@ -79,7 +80,7 @@ const LINE_AT = 'settings&sec=mac';
       }
       const line = document.getElementById('set-heavy');
       return { strays, line: line ? { text: line.textContent || '', shown: shown(line), hidden: line.hidden } : null };
-    }, LABEL);
+    }, { label: LABEL, name: NAME });
     await ctx.close();
     return got;
   }
@@ -87,7 +88,7 @@ const LINE_AT = 'settings&sec=mac';
   // Today at 09:05 in this machine's zone (the browser's too), so the line prints no day whenever the check runs.
   const today = new Date();
   const since = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 9, 5).getTime();
-  const job = [{ agent: 'angel', name: 'Angel', label: LABEL, since }];
+  const job = [{ agent: 'zqangel', name: NAME, label: LABEL, since }];
 
   for (const [size, viewport] of SIZES) {
     for (const scheme of SCHEMES) {
@@ -96,7 +97,7 @@ const LINE_AT = 'settings&sec=mac';
         check(`${size} ${scheme} ${tab}: a running job draws nothing over the page`, g.strays.length === 0, JSON.stringify(g.strays));
         if (tab === LINE_AT) {
           check(`${size} ${scheme} settings, Computer: the quiet line says who and since when, and shows`,
-            !!g.line && g.line.text === 'Angel is running a long job on this computer, since 09:05.' && g.line.shown, JSON.stringify(g.line));
+            !!g.line && g.line.text === NAME + ' is running a long job on this computer, since 09:05.' && g.line.shown, JSON.stringify(g.line));
         }
       }
     }
