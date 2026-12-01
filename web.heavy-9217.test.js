@@ -86,16 +86,19 @@ test('a name with markup in it stays text', () => {
   assert.equal(b.line.children.length, 0, 'the line grew elements, so the name became markup');
 });
 
-test('a record missing its agent, label or time is skipped, and the rest still show', () => {
+test('a record missing its agent or time is skipped, and the rest still show; a missing label does not hide a job', () => {
   const b = board();
   b.paint([
     { agent: 'angel', label: 'cargo test' },
     { label: 'no agent', since: at(9, 5) },
-    { agent: 'kitty', label: 7, since: at(9, 5) },
+    { agent: '', label: 'empty agent', since: at(9, 5) },
     null,
     { agent: 'mona', name: 'Mona Lisa', label: 'full suite', since: at(14, 30) },
   ]);
   assert.equal(b.line.textContent, 'Mona Lisa is running a long job on this computer, since 14:30.');
+  const d = board();
+  d.paint([{ agent: 'kitty', name: 'Kitty', label: 7, since: at(9, 5) }, { agent: 'pete', since: at(9, 6) }]);
+  assert.equal(d.line.textContent, 'Long jobs are running on this computer: Kitty since 09:05, pete since 09:06.', 'a job with no usable label was hidden');
   const c = board();
   c.paint([{ agent: 'angel', label: 'x', since: NaN }]);
   assert.equal(c.line.textContent, '', 'a NaN time painted a line');
