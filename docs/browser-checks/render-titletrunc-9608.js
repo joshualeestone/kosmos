@@ -8,7 +8,8 @@
  * two more above the phone width (700, 660: at 40rem and below the page hides this title, so a narrower width
  * could not test it), in the classic and the new look, light and dark, with a long agent name. The title must be shown
  * at every one of these widths. CONTROL: a short name fits uncut. Red with the three declarations removed (recorded in
- * the plan).
+ * the plan). Run in Chromium and in WebKit, the Mac and iOS apps' engine (WKWebView), since the shrink order rests on
+ * flex-shrink factors of 1e8 and 1e6 and each engine does that arithmetic itself (review 8).
  *
  * Harness as render-agentdm-3414.js: load over file://, answer the thread poll from a fixture, set CURRENT, call
  * paintTalk.
@@ -16,7 +17,7 @@
  *   NODE_PATH="$HOME/work/pw-runtime/node_modules" HEADED=0 node docs/browser-checks/render-titletrunc-9608.js
  */
 const path = require('node:path');
-const { chromium } = require('playwright');
+const { chromium, webkit } = require('playwright');
 
 const PAGE = 'file://' + path.join(path.resolve(__dirname, '..', '..'), 'web', 'index.html');
 
@@ -37,7 +38,8 @@ const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Laun
 const MEDIUM = 'Ice Cream Kitty';
 
 (async () => {
-  const browser = await chromium.launch({ headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] });
+  for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
+  const browser = await engine.launch(engineName === 'chromium' ? { headless: process.env.HEADED === '0', ignoreDefaultArgs: ['--hide-scrollbars'] } : { headless: process.env.HEADED === '0' });
   try {
     for (const look of ['classic', 'new']) for (const theme of ['light', 'dark']) {
       for (const width of [1300, 790, 730, 700, 660]) {
@@ -72,7 +74,7 @@ const MEDIUM = 'Ice Cream Kitty';
           return { why, conv: why.conv, back: why.back, lead: why.lead, search: why.search, shown: el.getClientRects().length > 0 && el.clientWidth > 1, h: el.getBoundingClientRect().height, lh,
             cut: el.scrollWidth > el.clientWidth, text: el.textContent, title: el.title, ws: cs.whiteSpace, to: cs.textOverflow };
         }, { f: FX, n: name, lk: look });
-        const at = look + ' look ' + theme + ' ' + width + 'px';
+        const at = engineName + ' ' + look + ' look ' + theme + ' ' + width + 'px';
         const m = await measure(LONG);
         chk(m.shown, at + ': the title is shown (above the phone width it always is)');
         if (!m.shown) { await page.close(); continue; }
@@ -119,6 +121,7 @@ const MEDIUM = 'Ice Cream Kitty';
     }
   } finally {
     await browser.close();
+  }
   }
   if (fail.length) { console.log('\nFAILED: ' + fail.length + '\n - ' + fail.join('\n - ')); process.exit(1); }
   console.log('\nALL PASS');

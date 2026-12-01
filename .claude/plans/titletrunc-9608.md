@@ -67,3 +67,7 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   longer look-scoped, so both looks give way search first. The check gains a medium-name arm at 730 px and wider in both
   looks, its surface names the row's other selectors, and the undo scan also flags text-wrap(-mode): wrap. Unit mutant:
   the search rule scoped back to the new look, rc=1. Not measured: WebKit (the check runs Chromium only).
+- Review 8 (the last under the cap; no blocker): the check now runs in WebKit as well as Chromium, since the Mac and
+  iOS apps render in WKWebView and the shrink order rests on factors of 1e8 and 1e6. Left as is: the 640 to 640.16 px
+  sliver neither query matches under fractional zoom (old even shrink there, negligible), and the unit undo scan
+  sees only rules naming #d-talk-label (the browser check is the guard for the rest).
