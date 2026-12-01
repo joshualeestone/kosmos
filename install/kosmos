@@ -1965,8 +1965,13 @@ _await_recorded_board() { # $1: its pid
 # the start reports it running and slow, instead of "did not come up" (and the installer's "would not
 # start") on a board that is serving.
 _await_board_up() {
-  local _i _pid="${1:-}" _unreach_seen=0
-  for _i in $(seq 1 30); do
+  local _i _pid="${1:-}" _unreach_seen=0 _tries=30
+  # kosmos#9574: KOSMOS_BOARD_UP_TRIES (digits) is a test seam, so a test that asks only whether a start LAUNCHED
+  # does not sit through the whole wait. Clamped to 3..30: it can shorten the wait, never lengthen it, and never
+  # below the two unreachable readings in a row that the sandbox stop below needs.
+  case "${KOSMOS_BOARD_UP_TRIES:-}" in ''|*[!0-9]*) ;; *) _tries=$((10#${KOSMOS_BOARD_UP_TRIES:0:2}))
+    [ "$_tries" -ge 3 ] || _tries=3; [ "$_tries" -le 30 ] || _tries=30 ;; esac
+  for _i in $(seq 1 "$_tries"); do
     if healthy --once; then say "Kosmos is running at $URL"; return 0; fi
     if [ "$HEALTH_STATE" = busy ]; then
       if [ -z "$_pid" ] || kill -0 "$_pid" 2>/dev/null; then
