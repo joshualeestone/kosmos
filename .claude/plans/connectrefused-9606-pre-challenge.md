@@ -2,10 +2,10 @@
 pre_challenge: true
 method: challenge-loop
 branch: connectrefused-9606
-diff_hash: c9f6bee7d38d8ba9ca638bd32f4ed9c9fad678352b8e7e32faef26582f2e9b22
-validation: focused (Splinter #9486): QUEUED_HEAVY_ANNOUNCE=0 yarn test:pre-pr PASSED at d83cd0dd2e on main 076bfdf40b (rc 0, 498 tests, 0 fail, 10:34 CST); cli.refused-retry-6968, cli.connections-4451, cli.connfound-8519 26/26; the new arm's mutant (7 not routed) red; CI runs the rest
+diff_hash: f19dab026f0ac7fbcdc52d264e80be31d17c0c0657589310503ebd16328675ba
+validation: focused (Splinter #9486): QUEUED_HEAVY_ANNOUNCE=0 yarn test:pre-pr PASSED at 69566460a9 rebased on main 585d4ef7e8 (after #9613; rc 0, 1047 tests, 0 fail, 11:46 CST); earlier at d83cd0dd2e on 076bfdf40b (498 tests, 0 fail); cli.refused-retry-6968, cli.connections-4451, cli.connfound-8519 26/26; the new arm's mutant (7 not routed) red; CI runs the rest
 subdir_audit: not run (no subdir CLAUDE.md in the diff)
-timestamp: 2026-12-01T16:35:04Z
+timestamp: 2026-12-01T17:56:00Z
 iterations: 1
 converged: true
 ---
@@ -45,3 +45,9 @@ converged: true
 ### Strengths (across all iterations)
 - Routing 7 is correct in every path that reaches the case: interrupts exit through _connect_stop first, 130 is unreachable there, and a 7 always means nothing was sent (iteration 1)
 - The arm goes red on the old code (measured by the reviewer), and no other test expects the old sentence for a refused connect (iteration 1)
+
+#### Post-convergence change (12-01 11:3x CST, Renet Tilley)
+
+- Rebased onto main 585d4ef7e8 after #9613 (kosmos#6970) merged first. One comment-only commit, 69566460a9: the Windows
+  connect branch's comment in tools/windows/kosmos-cli.js no longer says install/kosmos's connect still has its plain
+  refusal sentence "that is #9606" (this PR is that fix); it now says the two agree. No code changed; pre-pr rerun above.
