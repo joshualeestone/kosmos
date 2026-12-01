@@ -12,9 +12,10 @@
  *
  * Three answers for an agent: an account folder (null: the default account), NONE (its session was looked at and is on
  * no login, such as an agent on an API key), or unread, which a caller treats as "cannot tell". A look that FAILED is
- * never NONE at once: the last answer is kept for MAX_AGE_MS, then it is unread, and only after FAILS_MAX failed looks in
- * a row with no answer is it NONE, because an agent that can never be read would otherwise have every account asked on
- * every poll, and the usage endpoint refuses for hours when asked too often.
+ * never NONE at once: the last answer is kept for MAX_AGE_MS, then it is unread, and after FAILS_MAX failed looks in a
+ * row it is counted on the last account it was read on, or NONE if it was never read, because an agent that can never
+ * be read would otherwise have every account asked on every poll, and the usage endpoint refuses for hours when asked
+ * too often.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +24,7 @@ const NONE = Symbol('no account read');
 const UNREAD = Symbol('not read');
 const MAX_AGE_MS = 3 * 60 * 60 * 1000;   // six usage polls
 const FAILS_MAX = 3;
-let readings = new Map();   // sessionName -> { target, at, home, fails }
+let readings = new Map();   // sessionName -> { target, at, home, fails, last: the last answer a look gave (undefined: none yet) }
 let running = null;
 
 /** The running Claude agents of ours with no Kosmos startup job, from a board roster: [{ name, target }]. A job that
@@ -56,14 +57,17 @@ function refresh(roster, deps = {}) {
       try { got = await login(target); } catch { got = null; }
       const before = readings.get(name);
       const same = before && before.target === target ? before : null;
-      if (got && got.none === true) next.set(name, { target, at: now(), home: NONE, fails: 0 });
-      else if (got) next.set(name, { target, at: now(), home: homeOf(got.ccd), fails: 0 });
+      if (got && got.none === true) next.set(name, { target, at: now(), home: NONE, fails: 0, last: NONE });
+      else if (got) { const home = homeOf(got.ccd); next.set(name, { target, at: now(), home, fails: 0, last: home }); }
+      else if (same && same.home !== UNREAD && now() - same.at < MAX_AGE_MS) next.set(name, same);   // still fresh
       else {
-        /* failed looks in a row with no answer. Review 2: NONE reached this way keeps its count, so a session that can
-           never be read stays NONE rather than going unread again every MAX_AGE_MS and having every account asked. */
-        const fails = same && (same.home === UNREAD || (same.home === NONE && same.fails > 0)) ? same.fails + 1 : 1;
-        if (same && same.home !== UNREAD && now() - same.at < MAX_AGE_MS) next.set(name, same);
-        else next.set(name, { target, at: now(), home: fails >= FAILS_MAX ? NONE : UNREAD, fails });
+        /* Failed looks in a row since the last answer (a good look sets 0). After FAILS_MAX of them the agent is counted
+           where it was last read (review 3: falling to NONE would stop asking that account, this card's own bug), and on
+           NONE only when it was never read at all. Either way it stays there, rather than going unread again every
+           MAX_AGE_MS and having every account asked (review 2). */
+        const fails = same ? same.fails + 1 : 1;
+        const last = same ? same.last : undefined;
+        next.set(name, { target, at: now(), home: fails >= FAILS_MAX ? (last === undefined ? NONE : last) : UNREAD, fails, last });
       }
     }
     readings = next;

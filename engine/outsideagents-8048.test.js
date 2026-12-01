@@ -46,7 +46,7 @@ test('a session on no login is on none and is not unread', async () => {
   assert.deepEqual([k.unread, k.on(F, false), k.on('/x/.claude', true)], [[], [], []]);
 });
 
-test('a failed look keeps the last answer for a while, then is unread, and is none only after three in a row with no answer', async () => {
+test('a failed look keeps the last answer for a while, then is unread, then is counted where it was last read', async () => {
   const jm = missing('ada');
   let t = 1000;
   const now = () => t;
@@ -64,9 +64,9 @@ test('a failed look keeps the last answer for a while, then is unread, and is no
   assert.equal(said(), 'unread', 'too old to say');
   for (let i = 1; i < o.FAILS_MAX; i += 1) { await look(null); assert.equal(said(), 'unread', 'failed look ' + i + ' after the answer went stale'); }
   await look(null);
-  assert.equal(said(), 'none', 'one that can never be read does not have every account asked for ever');
+  assert.equal(said(), 'f', 'review 3: counted on the account it was last read on, so that account is still asked');
   t += 2 * o.MAX_AGE_MS; await look(null);
-  assert.equal(said(), 'none', 'review 2: it stays none, rather than going unread again once its none is old');
+  assert.equal(said(), 'f', 'review 2: it stays there, rather than going unread again once that is old');
   await look({ ccd: undefined });
   assert.equal(said(), 'default', 'CONTROL: a good look is believed at once');
 });
@@ -144,4 +144,17 @@ test('review 2: the timed step always reaches next: a hung read, a throwing tick
   assert.equal(read, 0, 'read while not allowed');
   assert.equal(await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => {}, tick: () => true, next: () => { throw new Error('x'); } }), true, 'a throw in next rejected the step');
   assert.equal(await o.pollAfter({ allowed: () => true, roster: () => ROSTER, refresh: async () => {}, tick: () => true }), true, 'no next (the first read)');
+});
+
+test('one never read is none only after three failed looks in a row, and stays none', async () => {
+  const jm = missing('ada');
+  let t = 1000;
+  const now = () => t;
+  const look = () => o.refresh(ROSTER, { jobMissing: jm, now, login: login({ ada: null }) });
+  const said = () => { const k = o.known(ROSTER, { jobMissing: jm, now }); return k.unread.length ? 'unread' : k.on(F, false).length || k.on('/x/.claude', true).length ? 'on one' : 'none'; };
+  for (let i = 1; i < o.FAILS_MAX; i += 1) { await look(); assert.equal(said(), 'unread', 'failed look ' + i); }
+  await look();
+  assert.equal(said(), 'none', 'one that can never be read does not have every account asked for ever');
+  t += 2 * o.MAX_AGE_MS; await look();
+  assert.equal(said(), 'none', 'it stays none, rather than going unread again once its none is old');
 });

@@ -73,3 +73,12 @@ test('a failed look is null, never "none": no agent under the pane yet, a pane g
   asPane(null);
   assert.equal(await status.paneAccountRead('ada:0.0'), null, 'tmux could not answer');
 });
+
+test('review 3: none only when another credential outranks the login; a login it cannot settle is null', { skip }, async () => {
+  const k = await launcher('/fake/bin/claude', { ...PATH_ONLY, ANTHROPIC_API_KEY: 'sk-test-not-a-key' });
+  asPane(k.pane);
+  assert.deepEqual(await status.paneAccountRead('ada:0.0'), { none: true }, 'an agent on an API key');
+  const e = await launcher('/fake/bin/claude', { ...PATH_ONLY, CLAUDE_CONFIG_DIR: '' });
+  asPane(e.pane);
+  assert.equal(await status.paneAccountRead('ada:0.0'), null, 'an empty CLAUDE_CONFIG_DIR settles nothing');
+});

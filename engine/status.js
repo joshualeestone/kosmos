@@ -9811,7 +9811,7 @@ async function paneAccountRead(target) {
   const d = await shDetailAsync(tmuxBin(), ['display-message', '-p', '-t', target, '#{pane_pid}']);
   const panePid = ok(d) ? String(d.out).trim() : '';
   if (!/^\d+$/.test(panePid)) return null;
-  const table = await shDetailAsync('ps', ['-axo', 'pid=,ppid=,command=']);
+  const table = await shDetailAsync('ps', ['-eo', 'pid=,ppid=,command=']);   // runningas.js's own read
   if (!ok(table)) return null;
   const procs = new Map();
   for (const line of String(table.out).split('\n')) {
@@ -9826,9 +9826,15 @@ async function paneAccountRead(target) {
   const args = await shDetailAsync('ps', ['ww', '-o', 'command=', '-p', pid]);
   const all = await shDetailAsync('ps', ['eww', '-o', 'command=', '-p', pid]);
   if (!ok(args) || !ok(all)) return null;
-  const login = require('./oldsigninline').loginOfPs(args.out, all.out);
+  const { loginOfPs, OTHER_CREDENTIAL } = require('./oldsigninline');
+  const login = loginOfPs(args.out, all.out);
   if (login) return { pid, ccd: login.ccd };
-  return /\sPATH=\S/.test(String(all.out)) ? { none: true } : null;   // its environment was read and names no login, or was not shown
+  /* Review 3: "none" only when its environment was read whole and another credential outranks the login. Anything else
+     loginOfPs refused (two CLAUDE_CONFIG_DIR, an empty one, the process changing between the two reads, no environment
+     shown) is a look that settled nothing: null, which the caller counts toward its three failed looks. */
+  const a = String(args.out).trim(), e = String(all.out).trim();
+  const env = a && e.startsWith(a) ? e.slice(a.length) : '';
+  return /\sPATH=\S/.test(env) && OTHER_CREDENTIAL.test(env) ? { none: true } : null;
 }
 
 /* Resolve the CCD an agent's claude process actually reads. pane_pid IS the claude process (tmux

@@ -11,7 +11,7 @@
 - The read runs before each timed poll and the first one, settles always and within 60 s (outsideagents.settled), and only where the poll itself may run with auto-balance on.
 - The triggered read of empty accounts does not count an unread agent: there "cannot tell" leaves an account out, so one would cancel the whole read.
 
-**Live, read only, on this Mac's real roster:** 18 found, 18 read in 90 ms, the thread never held over 1 ms; the same accounts which-account.sh names.
+**Live, read only, on this Mac's real roster (re-measured at review 3, 2026-11-30):** 21 cards, 18 with no Kosmos job, 18 read in 668 ms, the thread never held over 2 ms; 4 on the main account, 7 on c, 7 on f, exactly as which-account.sh names them. (An earlier line here said 90 ms; review 3 showed that could not be four process reads per agent, and the re-measure replaces it.)
 
 **Not in this slice:** saying it. Settings and the record still show no names for these agents (slice B): "N agents here were not started by Kosmos, so it cannot move them". The mover's own list, the Move button and the account guards (disconnect, remove) are unchanged on purpose.
 
@@ -31,3 +31,10 @@ Failed look read as none (this card's own bug again); an unread agent cancelled 
 - Named, not changed: a hung refresh is joined by the next one, so readings can be old while it runs; each look has a hard limit and entries expire, so it is staleness, never a wedge. The poll and the read use different rosters a few seconds apart; a retargeted pane reads unread, which is ask, which is safe.
 - status.paneAccountRead now has a test on real processes (a launcher with the agent under it), as the handoff asked.
 - Mutants: 8 of 8 red on outsideagents and the plan wiring, 4 of 4 red on paneAccountRead, each checked to have applied.
+
+## Review round 3 (opus, whole branch): 2 important, 4 minor; 5 taken, 1 named
+- Taken (important): the timers in start() had no test; a source test now pins that both the timed and the first poll go through outsideStep, with its gate's three parts, and that the tick is reached only from it. Mutants putting either timer back to a bare tick go red.
+- Taken (important): an agent read once and then failing every look fell to none after about 3.5 hours, so its account stopped being asked, this card's own bug. It is now counted on the account it was last read on; none only if it was never read.
+- Taken: paneAccountRead says none only when the environment was read whole and another credential outranks the login. A doubled or empty CLAUDE_CONFIG_DIR, or the process changing between the two reads, is a failed look (null). ps -eo, as runningas.js reads the same table. The live numbers re-measured (above).
+- Named: the full process table is read once per agent (18 a poll, 668 ms, off the thread); one read per refresh would be cheaper, not needed for correctness. With emptyOnly, an account whose only agents are outside ones can still be picked as a move target: that is the room question, slice B.
+- Mutants: 7 of 7 red.

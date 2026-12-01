@@ -99,3 +99,21 @@ test('kosmos#8048: an account with only an agent Kosmos did not start is asked, 
     assert.deepEqual(seen.asked.map((a) => a.label), ['b'], 'CONTROL: the same walk with the roster read');
   } finally { board.restore(); outside.resetForTests(); }
 });
+
+/* kosmos#8048 review 3: the timers in start() cannot be booted here, so their wiring is read from the source: both the
+   timed poll and the first one go through the read (outsideStep), and the tick is reached only from it. */
+test('kosmos#8048: both usage-poll timers read the agents Kosmos did not start before they tick', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  const at = src.indexOf('const outsideStep = (next) => outsideAgents.pollAfter({');
+  assert.ok(at > 0, 'outsideStep is gone or renamed');
+  const end = src.indexOf('usagePollFirst.unref();', at);
+  assert.ok(end > at, 'the first poll is not after outsideStep');
+  const block = src.slice(at, end);
+  const step = block.slice(0, block.indexOf('});') + 3);
+  for (const part of ['live: () => liveExecution.liveExecutionAllowed()', 'poll: () => usagePoll.liveAllowed()', 'autobalanceOn: () => autobalanceSetting.read().on === true', 'roster: () => sweepRoster()', 'tick: () => usagePollTick()', 'next,']) {
+    assert.ok(step.includes(part), 'outsideStep lost: ' + part);
+  }
+  assert.equal((block.match(/usagePollTick\(\)/g) || []).length, 1, 'a timer ticks without the read first');
+  assert.match(block, /setTimeout\(\(\) => \{\s*(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/\s*)?outsideStep\(\(started\) => usagePollNext\(usagePoll\.timedNext\(started, !started && !!usagePollBusy\)\)\);\s*\}, ms\)/, 'the timed poll does not go through the read');
+  assert.match(block, /setTimeout\(\(\) => \{ outsideStep\(null\); \}, 30 \* 1000\)/, 'the first poll does not go through the read');
+});
