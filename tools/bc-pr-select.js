@@ -64,7 +64,8 @@
  * Only checks the driver can run are named: `docs/browser-checks/gated.txt` plus the labels
  * tools/browser-checks.sh runs by name. Naming anything else would make the driver's never-ran
  * guard fail the job. Exit 0 with an empty list is a real answer (nothing touched); a git error
- * exits 2.
+ * exits 2, and so does a check whose Browser-check-functions line holds a word that is not a function
+ * name (kosmos#9607), naming the check.
  */
 const fs = require('fs');
 const path = require('path');
@@ -89,13 +90,13 @@ const IN_SELECTOR = /(?:^|[\s,>+~(\[])[#.]([A-Za-z][\w-]*)/g;
 const PAGE_SCOPE = /^\s*\/\/\s*browser-check-scope:\s*page(\s|$)/im;
 const isPageScoped = (src) => PAGE_SCOPE.test(src.split('\n').slice(0, 5).join('\n'));
 // The page functions a check depends on without naming them (#4119, `function` above), from its first lines only.
-const FUNCTIONS = /^\s*\/\/\s*browser-check-functions:\s*(.*)$/im;
+const FUNCTIONS = /^\s*\/\/\s*browser-check-functions:[ \t]*(.*)$/im;   // [ \t]*: an empty line must not read the next one
 /* kosmos#9607: a word that is not a function name is an ERROR, never dropped. Dropping it silently was how seven checks
    written `a, b, c` registered only their last name, so an edit to the others never selected them. */
 function declaredFunctions(src) {
   const m = FUNCTIONS.exec(src.split('\n').slice(0, 5).join('\n'));
   if (!m) return [];
-  const words = m[1].trim().split(/\s+/).filter(Boolean);
+  const words = m[1].trim().split(/\s+/).filter(Boolean);   // filter: an empty line splits to ['']
   const bad = words.filter((n) => !/^[A-Za-z_$][\w$]*$/.test(n));
   if (bad.length) {
     throw new Error(`its Browser-check-functions line has ${bad.map((b) => JSON.stringify(b)).join(', ')}, which `

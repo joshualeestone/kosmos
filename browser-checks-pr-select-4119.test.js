@@ -283,6 +283,35 @@ test('declaredFunctions is read from a check\'s first lines only', () => {
   assert.deepEqual(sel.declaredFunctions('1\n2\n3\n4\n5\n// Browser-check-functions: late\n'), []);
 });
 
+test('kosmos#9607: a header word that is not a function name is an error, never dropped', () => {
+  // Seven checks once wrote `a, b, c`; every name but the last was dropped in silence, so edits to them selected nothing.
+  assert.throws(() => sel.declaredFunctions('// Browser-check-functions: stateReason, card, pillSay\n'),
+    /"stateReason,", "card,", which are not function names: write function names separated by spaces/);
+  assert.throws(() => sel.declaredFunctions('// Browser-check-functions: a-b\n'), /"a-b", which is not a function name/);
+  assert.deepEqual(sel.declaredFunctions('// Browser-check-functions:   stateReason  card\tpillSay \r\n'), ['stateReason', 'card', 'pillSay'],
+    'CONTROL: names separated by any whitespace read in full, a CRLF line too');
+  // An empty header line names nothing; it must not read the line after it.
+  assert.deepEqual(sel.declaredFunctions("// Browser-check-functions:\n'use strict';\n"), []);
+  assert.deepEqual(sel.declaredFunctions('// Browser-check-functions:   \n/**\n'), []);
+});
+
+test('kosmos#9607: through select(), a bad header stops the selection and names the check', () => {
+  const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
+  const [start] = sel.functionRange(page, 'asbAvatar');
+  const hunk = ['diff --git a/web/index.html b/web/index.html', '--- a/web/index.html', '+++ b/web/index.html',
+    `@@ -${start + 2},1 +${start + 2},1 @@`, '-  const probeOld = 1;', '+  const probeNew = 2;'].join('\n');
+  const real = fs.readFileSync;
+  const target = path.join(CHECKS, 'render-restarted-8979.js');
+  fs.readFileSync = function (p, ...rest) {
+    const text = real.call(this, p, ...rest);
+    return path.resolve(String(p)) === target ? String(text).replace(/(Browser-check-functions:.*)$/m, '$1, card,') : text;
+  };
+  try {
+    assert.throws(() => sel.select(hunk, [], page), /render-restarted-8979\.js: its Browser-check-functions line has "card,"/);
+  } finally { fs.readFileSync = real; }
+  assert.doesNotThrow(() => sel.select(hunk, [], page), 'CONTROL: the real headers select without error');
+});
+
 test('through select(): a line inside the declared body selects, a line outside does not, and a vanished function selects', () => {
   const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const [start, end] = sel.functionRange(page, 'asbAvatar');
