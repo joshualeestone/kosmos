@@ -71,6 +71,9 @@ test('jobs are grouped by the agent\'s id: two agents sharing a display name sta
   const c = board();
   c.paint([{ agent: 'a1', name: 'Sam', label: 'x', since: at(9, 5) }, { agent: 'a1', label: 'y', since: at(9, 6) }]);
   assert.equal(c.line.textContent, 'Sam is running long jobs on this computer, since 09:05.');
+  const e = board();
+  e.paint([{ agent: 'a1', label: 'x', since: at(9, 5) }, { agent: 'a1', name: 'Sam', label: 'y', since: at(9, 6) }]);
+  assert.equal(e.line.textContent, 'Sam is running long jobs on this computer, since 09:05.', 'the id showed though a later record named the agent');
 });
 
 test('the agent is named by the display name the server adds, and by its session name when there is none', () => {

@@ -25669,7 +25669,8 @@ function paintHeavyJobs(jobs, now = Date.now()) {
   const byAgent = new Map();   // keyed by the agent's id; the value carries the name to show
   for (const j of Array.isArray(jobs) ? jobs.filter(ok) : []) {
     const had = byAgent.get(j.agent);
-    byAgent.set(j.agent, had ? { name: had.name, since: Math.min(had.since, j.since), n: had.n + 1 } : { name: who(j), since: j.since, n: 1 });
+    const name = had && had.name !== j.agent ? had.name : who(j);   // a display name from any of its records wins over the id
+    byAgent.set(j.agent, had ? { name, since: Math.min(had.since, j.since), n: had.n + 1 } : { name, since: j.since, n: 1 });
   }
   const today = new Date(now).toDateString();
   const key = JSON.stringify([[...byAgent.values()].map((v) => [v.name, v.since, v.n]), today]);
