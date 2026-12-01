@@ -140,6 +140,10 @@ test('a /clear after a startup that reminded is reminded again (the clear wiped 
         { state: 'started', by: 'auto', because: '', at: t - 30 * M },
         { state: 'working', by: 'auto', because: 'answering a prompt', at: t - 29 * M },
       ]);
+      /* kosmos#9602: this is also the shape a crash leaves (no `stopped` after the newest `started`), so the first ask is
+         now `pending` and the hook asks once more; the second ask then gives #9239's line if anything waits on the agent
+         (nothing here). What this test pins is unchanged: the WAIT is not reminded again, at either ask. */
+      assert.equal((await ask(tok, 'as=waithook')).text, '{"pending":true}', 'a crash-shaped resume is asked about once more (#9602)');
       assert.equal((await ask(tok, 'as=waithook')).text, '', 'the newest session event is the startup, which reminded already');
       // The same history at a /clear: its own SessionEnd's `stopped` has not landed yet, so it is pending, not "reminded".
       assert.equal((await ask(tok, 'as=waithook&src=clear')).text, '{"pending":true}');

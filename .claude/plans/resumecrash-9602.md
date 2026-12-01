@@ -1,0 +1,28 @@
+# resumecrash-9602: a resume after a crash is told what is waiting on the agent (kosmos#9602)
+
+**Measured first (on the card).** On this Mac, a `kill -9` of `claude` within about 0.25 s of the Enter loses that
+message from the transcript a resume loads: lost in 3 of 3 runs at 0 s, kept at 0.25 s (2 of 2) and later. A
+whole-machine crash (power, panic) may lose more (unflushed writes); not measured.
+
+**The change, server.js only.** At GET /api/away?as=waithook (the hooks' ask at a SessionStart with source `resume`),
+when the newest session event is a `started` with no `stopped` after it (what a crash leaves) and it is not a /clear:
+the first ask answers `{"pending":true}`. Both hooks already ask once more about 0.8 s after a `pending`
+(install/kosmos-report-hook.sh, engine/kosmos-report-hook.js WAIT_RETRY_MS), so no hook changes. A second ask about the
+SAME `started` row within 6 s that still finds no `stopped` answers #9239's line (open tasks for the caller's own token,
+the person's unanswered messages), through a new helper openWorkNow with the same rules as the startup path. A resume
+after a clean quit, a /clear, and a late `stopped` that lands between the asks are unchanged.
+
+**Seam with April (#9601, m8014/m8015):** I do not change unansweredOf, openWorkText, contextText or the startup block;
+openWorkNow duplicates that block's few lines on purpose so the two paths can change apart. No hook file is touched.
+
+**Tests.** server.resumecrash-9602.test.js (6): the crash pair, the clean-quit and /clear controls, a late `stopped`, a
+different `started` (a new crash) restarting the pair, and nothing-waiting saying nothing. server.away-9049's "a crash
+after the startup is not reminded" now expects `pending` then '' (its subject, no second wait reminder, holds). All 21
+away and report-hook test files: 179/179; tools/test-report-hook-source.sh passes. Mutants: no clear check, name-only
+key, always pending each turn the new file red.
+
+**Rejected.** Replaying the messages (repeats done work; #9601 chose a count and a command). A hook flag for the second
+ask (touches install/kosmos, a hot file, and both hooks, when the server can tell from its own record).
+
+**Weakest premise.** That an in-session /resume's background `stopped` lands within the hooks' 0.8 s pause. If not, that
+resume gets the line once: harmless, the numbers are right either way.
