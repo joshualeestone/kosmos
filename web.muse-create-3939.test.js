@@ -32,10 +32,13 @@ function menu(id) {
 const load = new Function('document', 'fetch', 'CURRENT', 'providerOf', 'createPickGone', `
   let CREATE_ACCOUNTS_KNOWN = true;
   let MUSE_CREATE = null; let MUSE_CREATE_ASKING = null;
+  ${grabLine('const MUSE_INSTALL_INTRO =')}
+  ${grabLine('let MUSE_INSTALL_HINT =')}
+  ${grab('function museInstallHintFrom(')}   // kosmos#5953: both readers keep the install step's size and "being installed"
   ${grabLine('const MUSE_OFF_RECHECK_MS')}
   ${grab('function paintMuseOption(')}
   ${grab('function museCreateAsk(')}
-  return { paintMuseOption, museCreateAsk, state: () => MUSE_CREATE, set: (v) => { MUSE_CREATE = v; }, recheckMs: MUSE_OFF_RECHECK_MS };
+  return { paintMuseOption, museCreateAsk, hint: () => MUSE_INSTALL_HINT, state: () => MUSE_CREATE, set: (v) => { MUSE_CREATE = v; }, recheckMs: MUSE_OFF_RECHECK_MS };
 `);
 
 function page(answers) {
@@ -211,8 +214,11 @@ const loadAsk = new Function('document', 'fetch', `
   ${grabLine('function museMetaOption(')}
   let MUSE_ASK_GEN = 0;
   let MUSE_CODE_HERE = null;   // #6004: declared at the page's top level
+  ${grabLine('const MUSE_INSTALL_INTRO =')}
+  ${grabLine('let MUSE_INSTALL_HINT =')}
+  ${grab('function museInstallHintFrom(')}   // kosmos#5953: both readers keep the install step's size and "being installed"
   ${grab('async function museAsk(')}
-  return { museAsk };
+  return { museAsk, hint: () => MUSE_INSTALL_HINT };
 `);
 test('#5316: Add a provider\'s Meta option says what its state is (live, not installed, off, a failed read)', async () => {
   const cases = [
@@ -226,8 +232,21 @@ test('#5316: Add a provider\'s Meta option says what its state is (live, not ins
     const opt = { value: 'meta', disabled: true, dataset: {}, textContent: 'Meta Muse \u00b7 coming soon', parentElement: { dataset: {} } };
     const doc = { querySelector: (q) => (q === '#acct-provider-pick option[value="meta"]' ? opt : null), getElementById: () => null };
     const fetch = async () => { if (answer === 'throw') throw new Error('offline'); return { ok: true, json: async () => answer }; };
-    await loadAsk(doc, fetch).museAsk();
+    const api = loadAsk(doc, fetch);
+    await api.museAsk();
     assert.equal(opt.disabled, disabled, JSON.stringify(answer));
+    // kosmos#5953: the read also keeps the install step's hint (a throw here once read as "coming soon").
+    if (answer !== 'throw' && answer.installed === false) assert.deepEqual(api.hint(), { about: '', installing: false });
     assert.equal(opt.textContent, text, 'Add a provider\'s words do not match its state: ' + JSON.stringify(answer));
   }
+});
+
+/* kosmos#5953 slice 4: the first-run reader keeps the install step's hint too (its .catch would hide a throw). */
+test('kosmos#5953: the create form\'s read keeps the install step\'s size and "being installed"', async () => {
+  const p = page([{ enabled: true, installed: false, signedIn: false, installing: true, downloadAbout: 'about 400 MB' }]);
+  await p.api.museCreateAsk();
+  assert.deepEqual(p.api.hint(), { about: 'about 400 MB', installing: true });
+  const q = page([{ enabled: true, installed: true, signedIn: true }]);
+  await q.api.museCreateAsk();
+  assert.deepEqual(q.api.hint(), { about: '', installing: false }, 'installed, the hint was kept');
 });

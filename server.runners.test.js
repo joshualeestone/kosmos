@@ -445,6 +445,35 @@ test('kosmos#5953 slice 4: /api/muse/signin uses the Windows driver on Windows a
   }
 });
 
+/* kosmos#5953 slice 4: not installed, /api/muse says whether an install is under way (the page then says "being
+   installed") and, on Windows only, the download's size (said before the press). Installed, neither is said. */
+test('kosmos#5953 slice 4: /api/muse says an install is under way, and the Windows download size, only while not installed', { skip: !['darwin', 'win32'].includes(process.platform) && 'a Mac or Windows host' }, async () => {
+  const musestatus = require('./engine/musestatus');
+  const museinstall = require('./engine/museinstall');
+  const real = { enabled: musestatus.enabled, installed: musestatus.installed };
+  let here = false;
+  musestatus.enabled = () => true;
+  musestatus.installed = () => (here ? { installed: true, bin: 'x', because: null } : { installed: false, bin: null, because: musestatus.NOT_INSTALLED_BECAUSE });
+  let finish;
+  museinstall.setPlatformForTests('darwin');
+  museinstall.allowSandboxInstallForTests(true);
+  museinstall.setInstallerForTests((done) => { finish = () => { here = true; done(null); }; });
+  const about = process.platform === 'win32' ? { downloadAbout: museinstall.WIN32_DOWNLOAD_ABOUT } : {};
+  try {
+    const base = { enabled: true, installed: false, because: musestatus.NOT_INSTALLED_BECAUSE, signedIn: false };
+    assert.deepEqual(json(await req('/api/muse')), { ...base, ...about }, 'CONTROL: no install under way');
+    const run = museinstall.install();
+    assert.deepEqual(json(await req('/api/muse')), { ...base, installing: true, ...about }, 'an install under way was not said');
+    finish();
+    await run;
+    assert.deepEqual(json(await req('/api/muse')), { enabled: true, installed: true, because: null, signedIn: false }, 'installed, it still spoke of installing');
+  } finally {
+    if (finish) finish();   // a failed assertion must not leave the run pending (it held the file open until killed)
+    musestatus.enabled = real.enabled; musestatus.installed = real.installed;
+    museinstall.resetForTests();
+  }
+});
+
 test('#3939 3c-2 / #4569: /api/accounts lists Meta Muse only when it is on and installed: green once seen working, red Not connected after a refusal', { skip: process.platform !== 'darwin' && 'the Muse flag is Mac only' }, async () => {
   const musestatus = require('./engine/musestatus');
   const dir = path.join(SANDBOX, 'museacct'); fs.mkdirSync(dir, { recursive: true });

@@ -50,6 +50,30 @@ test('#6004: two presses at once share one run', async () => {
   assert.equal(calls.n, 1, 'the installer ran twice for two presses at once');
 });
 
+/* kosmos#5953 slice 4: /api/muse says "being installed" from this, so it must be true exactly while a run is under way. */
+test('kosmos#5953 slice 4: installing() is true while a run is under way, for every press sharing it, and false after', async () => {
+  const calls = setup();
+  let finish;
+  museinstall.setInstallerForTests((done) => { calls.n += 1; finish = () => { writeLauncher(); done(null); }; });
+  assert.equal(museinstall.installing(), false, 'CONTROL: nothing under way before a press');
+  const a = museinstall.install();
+  const b = museinstall.install();
+  assert.equal(museinstall.installing(), true, 'a run under way was not reported');
+  finish();
+  await Promise.all([a, b]);
+  await new Promise((r) => setImmediate(r));
+  assert.equal(museinstall.installing(), false, 'a finished run was still reported as under way');
+  assert.equal(calls.n, 1);
+  // A failed run ends it too.
+  setup();
+  museinstall.setInstallerForTests((done) => { setImmediate(() => done(new Error('exit 1'))); });
+  const c = museinstall.install();
+  assert.equal(museinstall.installing(), true);
+  await c;
+  await new Promise((r) => setImmediate(r));
+  assert.equal(museinstall.installing(), false, 'a failed run was still reported as under way');
+});
+
 test('#6004: already installed runs nothing', async () => {
   const calls = setup();
   writeLauncher();
