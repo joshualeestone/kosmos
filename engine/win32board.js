@@ -96,7 +96,8 @@ function setRunner(fn) { runFn = typeof fn === 'function' ? fn : null; }
    `Kosmos\board-watchdog` are fixed, machine-wide names, so a board started with its own AGENT_WORKFORCE_DATA (a test's
    or a check's) could switch off, end, delete or OVERWRITE the person's real board's startup. The rule is #9549's, through
    win32job.foreignTaskRefusal: the task is this board's only if its line runs this sandbox's own anchored file
-   (board-boot.js, board-watchdog.js); absent is fine (nothing of anyone's to reach); anything else is refused with a
+   (board-boot.js, board-watchdog.js); absent is fine for an act on an existing task (nothing of anyone's to reach), but
+   the two registrations refuse it (review 1: they are the person's singletons); anything else is refused with a
    sentence. The product, in any world, never reads anything here. Skipped where nothing could reach Task Scheduler (a
    stand-in runner, or a test run), unless a test turns it on with setSandboxGuard(true). */
 let sandboxGuardForced = false;
