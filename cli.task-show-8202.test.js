@@ -85,6 +85,7 @@ const WANT = () => {
     'Task ' + num + ' in ' + projectId + ': Write the notes',
     'State: built',
     'Held by: mara',
+    'A message here tells: mara; never its sender, and others only with --to',
     'Under: task ' + parentNum + ': Ship the notes',
     'Detail:',
     '    Two pages.',
@@ -234,6 +235,8 @@ test('#8202 Windows (review 3): parts follow the board on who reported finished;
   assert.match(rp.out, /^Task \d+ in .*: Daily check \u{1F469}\u200D\u{1F4BB}$/mu, 'the emoji lost its joiner: ' + JSON.stringify(rp.out.split('\n')[0]));
   assert.match(rp.out, new RegExp('^Last run: ' + local(BUILT_AT) + ', by mara, late\nLast run note:\n {4}all clear\n {4}State: open$', 'm'), rp.out);
   assert.match(rp.out, /^Held by: mara \(not on this project: mara\)$/m, rp.out);
+  // kosmos#9515: an agent that has left is not said to be told (the message route does not tell it).
+  assert.match(rp.out, /^A message here tells: nobody, unless it names an agent with --to$/m, rp.out);
   // A paused project: an open task reads as on hold, a built one as built.
   const paused = projects.create({ name: 'Paused' }).id;
   projects.mutate(paused, (p) => ({ ...p, paused: true }));

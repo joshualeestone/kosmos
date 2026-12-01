@@ -7558,6 +7558,21 @@ function taskFinalWordHint(t, senderName, projectId, byKey) {
   return `If that is your final word on it, kosmos task built ${pid} ${t.number} 'what you decided' marks it done, so nothing waits on it.`;
 }
 
+/* kosmos#9515: a reviewer that accepts a task in its conversation has accepted it in words only: the task reads
+   "waiting on a review" until another agent marks it (kosmos#8934). So the answer to a message from an agent other than
+   the one that marked it says how to record an acceptance. Never inferred from the words, as above. Never for the
+   screen, an agent whose own file is among the delivered ones (a mark of its own without --file takes that file off),
+   or a task on hold, closed or repeating. Same plain characters as above. */
+function taskReviewHint(t, senderName, projectId, byKey) {
+  if (!t || !senderName || t.repeat || t.builtWaitingOn !== 'review' || t.builtByPerson === true) return '';
+  if (tasks.taskState(t) !== 'built') return '';
+  if (!t.builtBy || sameAgentName(t.builtBy, senderName, byKey)) return '';
+  if (require('./engine/builtfiles').filesOf(t).some((e) => e.fingerprint && sameAgentName(e.by, senderName, byKey))) return '';
+  const pid = String(projectId).replace(/["\\\s\u0000-\u001f\u007f-\u009f\u2028\u2029']/g, '');
+  if (!pid || !/^\d+$/.test(String(t.number))) return '';
+  return `It is waiting on a review. If this was the review and you accept it, kosmos task built ${pid} ${t.number} 'what you checked' records that; a message alone leaves it waiting.`;
+}
+
 /* One line of plain text from a name or a typed value: quotes, backslashes, control characters and line separators
    become spaces, runs of space collapse. One definition for every caller (taskMessageSummary, #7430's names, the
    restart line), so a change to the character set reaches all of them. */
@@ -29506,7 +29521,8 @@ const server = http.createServer(async (req, res) => {
         /* kosmos#8259: the person's words are in the task's record whoever was reached, so the hold reads answered; the
            clause rides only lines typed now, never one kept to be typed later (by then the hold may be gone). */
         holdtold.markAnswered(answered, answeredAt);
-        const finalWord = !viaScreen && senderCard ? taskFinalWordHint(t, senderCard.sessionName, id, byKey) : '';   // #6066
+        const finalWord = !viaScreen && senderCard
+          ? taskFinalWordHint(t, senderCard.sessionName, id, byKey) || taskReviewHint(t, senderCard.sessionName, id, byKey) : '';   // #6066, kosmos#9515
         sendJson(res, 200, { ok: true, delivered, ...(body.to !== undefined ? { to: toNames } : {}),
           // #7408 review 1: a sender that named only itself on a task nobody holds hears "Nobody is assigned", not "Nobody else".
           summary: taskMessageSummary(delivered, assignees.length || others.length ? named.length : 0) + (finalWord ? ' ' + finalWord : '') });
@@ -33197,6 +33213,7 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   orgEnrollmentEnded, // #6232 review 10
   knowWorld, // #5247: a world this board made counts at its gate, for its test
   taskMessageSummary, // #4540: the sentence the CLIs print after a task message, for its test
+  taskReviewHint, // kosmos#9515: for its test
   taskFinalWordHint, // #6066: the line a task's holder is told after posting in it, for its test
   ASSIGNER_VIEW, // #6072: the Assigner memory the project list reads, for its test
   calibrateSwarmAllowances, // #3946: the sweep's calibration step, for its test
