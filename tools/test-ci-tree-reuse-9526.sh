@@ -14,7 +14,7 @@ mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'STUB_END'
 #!/usr/bin/env bash
 prog() { while [ $# -gt 1 ]; do [ "$1" = --jq ] && { printf '%s' "$2"; return; }; shift; done; }   # the script's own filter, run for real
-[ -n "${STUB_FAIL:-}" ] && case " $* " in *"$STUB_FAIL"*) exit 1 ;; esac
+[ -n "${STUB_FAIL:-}" ] && case " $* " in *"$STUB_FAIL"*) echo "gh: HTTP 403: stub refused" >&2; exit 1 ;; esac
 case "$1 ${2:-}" in
   "api repos/o/r/commits/$STUB_SHA/pulls")
     # The real filter, on the real answer's shape: the --jq program runs here through jq.
@@ -79,7 +79,8 @@ runs_suite "a base that is not in this main" "not in this main's history" "$MAIN
 runs_suite "a log naming two bases" "does not say one base" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1
 Merge $HEADSHA into $B2"
 runs_suite "a log naming another head" "does not say one base" "$MAIN" "STUB_LOG=Merge $B1 into $B2"
-runs_suite "the log cannot be read" "does not say one base" "$MAIN" "STUB_FAIL=jobs/5/logs"
+runs_suite "the log cannot be read, and gh says why" "could not read run 77's scope log (job 5): gh: HTTP 403: stub refused" "$MAIN" "STUB_FAIL=jobs/5/logs"
+runs_suite "the log comes back empty" "came back empty" "$MAIN" "STUB_LOG="
 runs_suite "a commit inside a pull request, not its last" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$B2")"
 runs_suite "a pull request into another branch" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" dev)"
 runs_suite "a fork's pull request" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" main someone/r)"
