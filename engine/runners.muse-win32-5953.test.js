@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * #5953: Kosmos installs Meta's Muse Code on Windows (engine/runners.js installMuseWin32), because Meta ships no
  * Windows installer. The network, the signature check and the version run are seams; the files are real, in a
