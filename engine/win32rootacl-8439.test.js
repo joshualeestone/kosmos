@@ -211,6 +211,11 @@ test('#8439: a real board makes its data folders private beside the Mac\'s owner
 
 const WINDOWS_ONLY = process.platform !== 'win32' && 'Windows only: it reads and sets real access lists with PowerShell and icacls';
 const ICACLS = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe');
+/* Review 5 (Homer, on the Windows box): every tool by its full System32 path. A bare name resolves through PATH, where
+   Git for Windows puts its own GNU whoami ahead of Windows'. */
+const SYS32 = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32');
+const WHOAMI = path.win32.join(SYS32, 'whoami.exe');
+const CMD = path.win32.join(SYS32, 'cmd.exe');
 const icacls = (...args) => { const r = spawnSync(ICACLS, args, { encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, 'icacls ' + args.join(' ') + ': ' + r.stdout + r.stderr); };
 const fileVerdict = async (f) => verdict(await recordacl.readAcls([f]));
 
@@ -268,7 +273,7 @@ test('#8439: a junction inside the data folder is never followed out of it', { s
     const theirs = path.join(outside, 'theirs.txt');
     fs.writeFileSync(theirs, 'not Kosmos\'s');
     icacls(theirs, '/grant', '*S-1-5-11:(R)');   // its own entry, made on purpose by someone else
-    const link = spawnSync('cmd.exe', ['/c', 'mklink', '/J', path.join(root, 'in', 'link'), outside], { encoding: 'utf8', windowsHide: true });
+    const link = spawnSync(CMD, ['/c', 'mklink', '/J', path.join(root, 'in', 'link'), outside], { encoding: 'utf8', windowsHide: true });
     assert.equal(link.status, 0, 'could not make the junction: ' + link.stdout + link.stderr);
     assert.equal(fs.readFileSync(path.join(root, 'in', 'link', 'theirs.txt'), 'utf8'), 'not Kosmos\'s', 'control: the junction leads out');
     const r = await rootacl.ensurePrivateRoot(root);
@@ -288,7 +293,7 @@ test('#8439 review 4: a data folder that does not pass the person\'s own access 
   try {
     const root = path.join(base, 'Kosmos');
     fs.mkdirSync(root);
-    const me = spawnSync('whoami', ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split(',').pop().replace(/"/g, '');
+    const me = spawnSync(WHOAMI, ['/user', '/fo', 'csv', '/nh'], { encoding: 'utf8', windowsHide: true }).stdout.trim().split(',').pop().replace(/"/g, '');
     assert.match(me, /^S-1-5-/, 'control: could read the person\'s SID');
     const child = path.join(root, 'board.token');
     fs.writeFileSync(child, 'secret');
@@ -315,7 +320,7 @@ test('#8439 review 4: a data folder that is a junction is reported, and the fold
     fs.mkdirSync(target);
     fs.writeFileSync(path.join(target, 'k'), 'k');
     const root = path.join(base, 'Kosmos');
-    const link = spawnSync('cmd.exe', ['/c', 'mklink', '/J', root, target], { encoding: 'utf8', windowsHide: true });
+    const link = spawnSync(CMD, ['/c', 'mklink', '/J', root, target], { encoding: 'utf8', windowsHide: true });
     assert.equal(link.status, 0, 'could not make the junction: ' + link.stdout + link.stderr);
     assert.equal(await fileVerdict(target), 'protect', 'control: the folder it leads to is loose');
     const r = await rootacl.ensurePrivateRoot(root);
