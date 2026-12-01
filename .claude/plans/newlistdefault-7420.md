@@ -41,3 +41,12 @@ ten in a row" on the new list (Josh 13:44).
 Weakest premise: that the simulator's clean record carries to Josh's phone (tall replies, pictures). His 78 phone with
 the switch on is that measurement; chat-opens' uikit block counts it, and this branch's capture makes any blank there
 visible. If the uikit block shows blanks, 79 ships with the default off.
+And the instrument leans toward silence (review 1): the new list's blank check and its count read onScreen, which counts
+hosted cells' onAppear, and a collection view can keep a prefetched or reused cell "appeared" while off screen. So "0
+blank" on the new list is a floor, not a proof. The capture's scroll line now reads the real collection view, and Josh's
+own eyes are the second signal; a blank he sees with no capture is itself a finding against this instrument.
+
+Review 1 also added: the new list's report measures its own size and keyboard (it read 0x0 and keyboard 0 before), a
+return to the same chat keeps drawn-once, the check no longer depends on endSeen, and a never-touched arm in
+NewChatListSwitchUITests (KOSMOS_SAMPLE_UIKITLIST_UNSET=1, Debug only) checks the default itself on a simulator.
+Not merged before the compile, the room logic suite, NewChatListSwitchUITests and the UIKit shards have passed.
