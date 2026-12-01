@@ -1066,7 +1066,12 @@ function publisher(name, opts) {
          not reach the model, so it does not count; then even a result without is_error cannot clear the limit. */
       const apiError = e && (e.is_api_error_message === true || e.isApiErrorMessage === true
         || (e.message && typeof e.message === 'object' && (e.message.is_api_error_message === true || e.message.isApiErrorMessage === true)));
-      if (e && e.type === 'assistant' && !apiError) current.reachedModel = true;
+      if (e && e.type === 'assistant' && !apiError) {
+        current.reachedModel = true;
+        /* kosmos#9649 review 5: the told turn's own reach, which a message written during it (wrote() resets reachedModel)
+           does not undo: the session read the told line either way. */
+        if (current.inToldTurn === true) current.toldReached = true;
+      }
       /* #7369 review 4: the shape the installed Claude Code sends when signed out (captured): the refused assistant
          message carries `error: "authentication_failed"`, and the result `api_error_status` (401, or null for "Not
          logged in"). The flag is this turn's, reset when the next message is written. */
@@ -1113,7 +1118,8 @@ function publisher(name, opts) {
          stays until a real later message, as decided (review 2 S3). */
       if (current.inToldTurn === true && e && e.type === 'result') {
         current.inToldTurn = false;
-        if (e.is_error !== true && !e.api_error && current.reachedModel === true && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) current.lostKeys = [];
+        if (e.is_error !== true && !e.api_error && current.toldReached === true && !(typeof e.subtype === 'string' && /^error/.test(e.subtype))) current.lostKeys = [];
+        current.toldReached = false;
       }
       let restartCleared = false;
       if (current.restarted && e && e.type === 'result' && e.is_error !== true && !e.api_error && current.reachedModel === true

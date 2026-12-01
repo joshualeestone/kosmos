@@ -81,3 +81,24 @@ unfiltered keys, the old header pattern, the clause for any operator header.
   carried key is never evicted), and N5's two harmless survivors.
 Mutants, each red: no told-turn clear, the died window always true, the header pattern without `]` excluded, oldest kept,
 a head-only cut, the crash wording forced.
+
+## Review 5 (opus, whole branch): no blocker, 1 should-fix, nits.
+- S1, and a CORRECTION to the mutant lists above: review 4's clear (a told turn that ended well) masked three guards, so
+  "no stale clear", "no guard" and "no endReport clear" SURVIVED at review 4's head although the lists say red. Each round's
+  list was true at that round's head only. New tests end the told turn in an error, so each guard is the only one standing;
+  the told-turn clear's three error arms (is_error, api_error, an error subtype) and the carried (not fresh) second tell are
+  tested too.
+- N1 (a message written during the told turn reset reachedModel, so a read told line was told again): the told turn keeps
+  its own reach (toldReached). Tested.
+- Accepted: the guard in wroteUntracked and child === target on the told branch (unreachable with a synchronous flush; kept
+  as defence), the eviction bounds, the dedupe filter (dead: keys are unique per publisher; kept as defence), the
+  "all N / one" no-header wording, and the premise that Claude Code answers a told line with a turn or a result (first
+  weakest premise above; unmeasured on the box).
+
+**Mutants at THIS head (610b1e7fa3 + review 5), all 29 from every round re-run together, every one red:** the endReport
+clear, the review-17 clear, the `a &&` guard, the told clear ignoring is_error / api_error / the error subtype, the told
+clear on reachedModel, no told clear, keys only for a fresh loss, the died window off and always on, oldest kept, no key
+cap, no told flag, no result clear of the flag, wroteUntracked a no-op, the told line counted, matching by position, no
+tell cap, a cap of 1, the header pattern leaking words, the old header pattern, the clause for any operator header, the
+clause always, retell on some, the log counting unfiltered keys, a head-only cut, the crash wording forced, no tell at all.
+The runner: scratch muts.py (each mutant applied to one file, the test file run, the file restored and compared).
