@@ -25,3 +25,9 @@
 
 ## Review round 1 (opus): 4 important, 5 minor, all taken
 Failed look read as none (this card's own bug again); an unread agent cancelled the triggered target read; a shell-led pane read as the default account; the timer chain untested (it is one tested function now); a second full roster per poll (sweepRoster); read with auto-balance off; links; this plan's text; planPoll's doc.
+
+## Review round 2 (sonnet): 1 important, 5 minor; 4 taken, 2 named
+- Taken: the timer step (read, then tick, then next) is outsideagents.pollAfter, and its gate readAllowed, both tested, so a regression in the wiring fails a test (the important one). A roster that could not be read is "cannot tell", never "no outside agents". A session that can never be read stays none, rather than going unread again every three hours. The step can no longer reject unhandled (next and tick are caught inside it).
+- Named, not changed: a hung refresh is joined by the next one, so readings can be old while it runs; each look has a hard limit and entries expire, so it is staleness, never a wedge. The poll and the read use different rosters a few seconds apart; a retargeted pane reads unread, which is ask, which is safe.
+- status.paneAccountRead now has a test on real processes (a launcher with the agent under it), as the handoff asked.
+- Mutants: 8 of 8 red on outsideagents and the plan wiring, 4 of 4 red on paneAccountRead, each checked to have applied.
