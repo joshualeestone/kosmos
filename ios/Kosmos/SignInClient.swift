@@ -209,6 +209,24 @@ final class SignInClient {
         return SignIn.answer(status: status, json: json)
     }
 
+    // kosmos#9615 (b): making an account here (SignUpLogic.swift). start answers as sign-in's does, a company's own
+    // sign-in included; verify answers as sign-in's verify does, but for a terms refusal.
+    func signUpStart(email: String) async throws -> Started {
+        let key = try deviceKey()
+        let (status, json) = try await post(SignUp.startPath, SignUp.startBody(email: email, deviceID: key.id))
+        guard (200..<300).contains(status) else {
+            throw SignInRefusal(message: SignIn.refusal((json as? [String: Any])?["error"]) ?? "Kosmos+ could not send a code just now. Try again in a minute.")
+        }
+        let company = canUseCompanySheet ? SignIn.companySignInURL(json: json, coordinator: coordinator) : nil
+        return Started(codeComing: !SignIn.companySignInRequired(json: json), company: company)
+    }
+
+    func signUpVerify(email: String, code: String) async throws -> SignUp.Verified {
+        let key = try deviceKey()
+        let (status, json) = try await post(SignUp.verifyPath, try SignUp.verifyBody(email: email, code: code, deviceName: deviceName, key: key))
+        return SignUp.verified(status: status, json: json)
+    }
+
     // kosmos#7357: whether the review door is open (a GET: 405 open, 404 closed), and the password sign-in through it.
     func reviewDoorOpen() async -> Bool? {
         let request = URLRequest(url: coordinator.appendingPathComponent(SignIn.reviewPath))

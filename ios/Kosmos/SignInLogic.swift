@@ -490,6 +490,9 @@ enum SignIn {
         /// Over to the web sign-in page, with why (one line the screen shows first).
         case web(reason: String)
         case done
+        /// kosmos#9615 (b): making an account here (SignUpLogic.swift): the email and the terms, then the emailed code.
+        case signUp
+        case signUpCode(email: String)
     }
 
     /// The step a verify or second answer leads to, and the session to hand over when there is one.

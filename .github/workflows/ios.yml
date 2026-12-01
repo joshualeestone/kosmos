@@ -283,6 +283,14 @@ jobs:
           ios/LogicTests/run-aipolicies.sh | tee "$RUNNER_TEMP/aipolicies.log"
           grep -q '^VERDICT: PASS' "$RUNNER_TEMP/aipolicies.log"
 
+      # kosmos#9615 (b): making an account on the iPhone (its requests, answers and steps). The terms version is compared
+      # with kosmos-relay's signin.rs only where kosmos-relay is checked out beside it (not on CI).
+      - name: Sign-up logic tests
+        run: |
+          set -o pipefail
+          KOSMOS_RELAY= ios/LogicTests/run-signup.sh | tee "$RUNNER_TEMP/signup.log"
+          grep -q '^VERDICT: PASS' "$RUNNER_TEMP/signup.log"
+
       # kosmos#8959 slice D1c1: the computer's Updates (the card's arms, the install's wait and its verdicts, the
       # automatic-updates switch), words compared with web/index.html.
       - name: Updates logic tests
