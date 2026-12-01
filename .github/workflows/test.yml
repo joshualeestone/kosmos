@@ -387,8 +387,8 @@ jobs:
           # kosmos#9636: every node shard runs in a cut's home (AGENT_WORKFORCE_HOME set to one empty folder, as a cut's
           # step 3 does), on pull requests and on main alike, so main can still reuse its pull request's verdict (#9526):
           # both ran the same arm. The 0.8.41 cut was lost to three node tests red only with it set. The plain arm
-          # (unset, as every install has it) runs in developers' own runs and in nightly-plain.yml on main's tip (branch
-          # nightlyplain-9636, which lands with this). Each shard makes its own home where a cut has one for the
+          # (unset, as every install has it) runs in developers' own runs and in nightly-plain.yml on main's tip.
+          # Each shard makes its own home where a cut has one for the
           # whole suite, so state one test leaves for a later one in another shard is not reproduced.
           KOSMOS_TEST_CUT_HOME: ${{ matrix.part == 'node' && '1' || '0' }}
         run: |
