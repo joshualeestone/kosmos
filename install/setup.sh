@@ -6284,6 +6284,13 @@ $_extra_env_kv  </dict>
   <key>AssociatedBundleIdentifiers</key>
   <array><string>com.chaoskosmos.kosmos</string></array>
   <key>RunAtLoad</key><true/>
+  <!-- kosmos#9604: the board is what the person's screen and phone wait on, so it
+       runs as Interactive: launchd's own text, "the same resource limitations as
+       apps, that is to say, none". With no ProcessType (Standard, as each agent's
+       job is) it got the light CPU and disk limits, level with the agents' builds,
+       and a heavy build stalled it for up to a minute. Measured: launchctl print
+       reads spawn type interactive (4) for this key, daemon (3) without it. -->
+  <key>ProcessType</key><string>Interactive</string>
   <!-- #2956: launchd SUPERVISES the board. ProgramArguments runs "board-run",
        which execs node in the foreground, so this job IS the board process and a
        crash is launchd's to relaunch. KeepAlive is keyed (PathState) on the
@@ -6344,9 +6351,10 @@ if [ "$_board_ok" = yes ]; then
     #
     # 🔑 AND NOTHING IS LOST BY SKIPPING IT. The plist on disk is already
     # rewritten above; a loaded job keeps its old definition only until the next
-    # login, and this file's content does not change between versions. Reloading
-    # it buys a definition refresh nobody needs, at the cost of killing the
-    # board that is running the update.
+    # login. This file's content rarely changes between versions, and when it
+    # does (kosmos#9604 added ProcessType Interactive) the change waits for that
+    # login: a slower board until then is far cheaper than killing the board
+    # that is running the update.
     #
     # ⚠️ `print` IS THE PROBE, not `list`: it is the one `engine/create.js`
     # already uses to ask whether a label is loaded, and it fails for every free
