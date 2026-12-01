@@ -1,0 +1,943 @@
+'use strict';
+/**
+ * #5948 (Windows half, steps 2-4): a Gemini or Grok agent whose turn failed on its sign-in KEEPS
+ * the batch, tells the board once, stops running turns, retries the kept batch on a timer, clears
+ * the board's line with a NON-auto report when a turn gets through, sends the kept batch first,
+ * and hands kept messages to the next start of the agent. Every seam is faked (turn, board, kept
+ * store), so this runs on any platform and never reaches a real board.
+ *
+ *   node --test engine/win32codexsup.signedout-5948.test.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const { superviseCodexStreaming, keptStoreAt, SIGNED_OUT_ON, RATE_LIMIT_ON } = require('./win32codexsup');
+
+const SENTENCE = 'Not signed in. To authenticate without a browser, run: grok login --device-code';
+const OUT = { ok: false, signedOut: true, because: SENTENCE, error: 'exit 1; Not signed in.', sessionId: null, resetSession: true };
+const OK = { ok: true, response: 'done', sessionId: 'conv-1' };
+
+const NO_STREAM = { started() {}, event() {}, wrote() {}, stopped() {}, rekey() {} };
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r)); };
+/* Time is the test's, not the machine's: setTimeout is mocked for this whole file, so the retry timer
+   fires exactly when a test moves the clock past it, however loaded the box or the CI runner is.
+   `wait(ms)` moves the clock in 5 ms steps and lets the promise chains each step starts run to the end
+   (setImmediate stays real), so "a retry runs, fails, re-arms" happens in order inside one wait. */
+test.mock.timers.enable({ apis: ['setTimeout'] });
+const wait = async (ms) => {
+  for (let at = 0; at < ms; at += 5) { test.mock.timers.tick(5); await settle(); }
+};
+
+/* An in-memory kept store with the keptStoreAt surface. */
+function memKept(initial) {
+  const files = new Map(initial ? Object.entries(initial) : []);
+  const meta = new Map();   // kind and owed, as keptStoreAt keeps them
+  return {
+    files,
+    meta,
+    load(name) {
+      const m = meta.get(name) || { kind: null, owed: false };
+      return { ok: true, parts: files.has(name) ? files.get(name).slice() : [], kind: m.kind, owed: m.owed };
+    },
+    save(name, parts, kind, owed) { files.set(name, parts.slice()); meta.set(name, { kind: kind || null, owed: owed === true }); return { ok: true }; },
+    clear(name) { files.delete(name); meta.delete(name); return { ok: true }; },
+  };
+}
+
+/* A fake board: records every report, answers recorded, and keeps a "standing" line the way
+   selfreport.record does: an AUTO idle/working/needs_you over a standing blocked is refused, so a
+   clear that went out as auto would leave the line standing and the recovery tests would fail. */
+function fakeBoard(over) {
+  const o = over || {};
+  const reports = [];
+  let standing = null;
+  return {
+    reports,
+    setStanding(s) { standing = s; },
+    async report(entry) {
+      reports.push(entry);
+      if (o.refuse && o.refuse(entry, reports.length)) return { ok: false, recorded: false, because: 'board down' };
+      if (entry.auto === true && ['idle', 'working', 'needs_you'].includes(entry.state) && standing && standing.state === 'blocked') {
+        return { ok: false, recorded: false, because: 'it is waiting on a person (blocked), so an automatic ' + entry.state + ' did not overwrite that' };
+      }
+      standing = { found: true, state: entry.state, on: entry.on || null };
+      return { ok: true, recorded: true };
+    },
+    async standing() { return standing; },
+  };
+}
+
+/* A turn runner whose answer is decided by a switch the test flips (the "flag file"). */
+function switchTurns() {
+  const seen = [];
+  const sw = { signedIn: false };
+  const runTurn = async (o) => { seen.push(o.message); return sw.signedIn ? OK : OUT; };
+  return { seen, sw, runTurn };
+}
+
+function start(runTurn, over) {
+  return superviseCodexStreaming({ name: 'grokker', cwd: 'C:/w', runner: 'grok' }, Object.assign({
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 'sess-1', token: 'abc123', instance: 'i1' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    env: { XAI_API_KEY: 'k' },
+    runTurn,
+    retryMs: 40,
+  }, over || {}));
+}
+
+test('#5948 a signed-out turn KEEPS its batch at the front, and messages after it wait behind it in order', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard();
+  const kept = memKept();
+  const h = start(g.runTurn, { board, keptStore: kept });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  assert.deepEqual(g.seen, ['m1']);
+  h.send('m2', () => {});
+  h.send('m3', () => {});
+  await settle();
+  assert.deepEqual(kept.files.get('grokker'), ['m1', 'm2', 'm3'], 'the kept batch first, then what came after, saved for a restart');
+  assert.deepEqual(kept.meta.get('grokker'), { kind: 'signedOut', owed: true }, 'with its reason, and the board line it owes a clear');
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  const turn = g.seen[1];
+  assert.ok(turn.startsWith('These 3 messages'), 'the retry carries the kept batch and the two that waited, as one turn');
+  const at = ['m1', 'm2', 'm3'].map((m) => turn.indexOf('\n' + m));
+  assert.ok(at.every((i) => i > 0));
+  assert.deepEqual(at, at.slice().sort((a, b) => a - b), 'the kept message first, then the rest in order');
+  assert.ok(!/These \d+ messages[\s\S]*These \d+ messages/.test(turn), 'a kept batch is never wrapped twice');
+  assert.equal(kept.files.has('grokker'), false, 'delivered, so the kept file is cleared');
+});
+
+test('#5948 the board is told ONCE per signed-out spell, on the StopFailure seam', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard();
+  const h = start(g.runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(200);   // several retries, all still signed out
+  await settle();
+  assert.ok(g.seen.length >= 3, 'it did retry (' + g.seen.length + ' turns)');
+  const blocked = board.reports.filter((r) => r.state === 'blocked');
+  assert.equal(blocked.length, 1, 'one blocked line, not one per retry');
+  assert.deepEqual(blocked[0], { state: 'blocked', auto: true, owner: 'provider', on: SIGNED_OUT_ON, text: SENTENCE });
+  assert.equal(SIGNED_OUT_ON, 'provider api (authentication_failed)', 'the exact word the board reads (kosmos-report-hook StopFailure)');
+});
+
+test('#5948 a seam the board did not record is written again on the next retry', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard({ refuse: (e, n) => n === 1 });
+  const h = start(g.runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(200);
+  await settle();
+  const blocked = board.reports.filter((r) => r.state === 'blocked');
+  assert.equal(blocked.length, 2, 'refused once, recorded on the retry, then not again');
+});
+
+test('#5948 signed out, a new message does NOT run a turn; only the retry timer does', async (t) => {
+  const g = switchTurns();
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: memKept(), retryMs: 60 * 60 * 1000 });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  for (const m of ['m2', 'm3', 'm4']) { const v = await new Promise((res) => h.send(m, res)); assert.equal(v.ok, true, 'still accepted'); }
+  await settle();
+  assert.deepEqual(g.seen, ['m1'], 'no turn ran for the three that arrived while signed out');
+});
+
+test('#5948 recovery writes a NON-auto idle over the standing blocked line', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard();
+  const h = start(g.runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  const last = board.reports[board.reports.length - 1];
+  assert.equal(last.state, 'idle');
+  assert.equal(last.auto, false, 'an auto idle would be refused over the standing blocked (selfreport.js)');
+  assert.equal(board.reports.filter((r) => r.state === 'idle').length, 1, 'cleared once');
+});
+
+test('#5948 recovery leaves the agent\'s OWN newer report alone (it asked a question during the turn)', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard();
+  const runTurn = async (o) => {
+    const r = await g.runTurn(o);
+    if (r.ok) board.setStanding({ found: true, state: 'needs_you', on: null });   // the agent's own report, mid-turn
+    return r;
+  };
+  const h = start(runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  assert.deepEqual(g.seen, ['m1', 'm1'], 'the kept batch was retried and delivered');
+  assert.equal(board.reports.filter((r) => r.state === 'blocked').length, 1, 'it had said it was signed out');
+  assert.equal(board.reports.filter((r) => r.state === 'idle').length, 0, 'its question is not overwritten');
+});
+
+test('#5948 after recovery the kept batch went first and later messages run normally, no retry timer left', async (t) => {
+  const g = switchTurns();
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('kept', () => {});
+  await settle();
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  h.send('after', () => {});
+  await settle();
+  assert.deepEqual(g.seen, ['kept', 'kept', 'after'], 'the kept batch failed, was retried and delivered, then the next message on its own');
+  const n = g.seen.length;
+  await wait(150);
+  assert.equal(g.seen.length, n, 'no stray retries once signed in');
+});
+
+test('#5948 RESTART: kept messages are handed to the next start of the agent and run at once', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    const g = switchTurns();
+    const board = fakeBoard();
+    const h1 = start(g.runTurn, { board, keptStore: store, retryMs: 60 * 60 * 1000 });
+    h1.send('one', () => {});
+    await settle();
+    h1.send('two', () => {});
+    await settle();
+    h1.stop();
+    assert.deepEqual(store.load('grokker').parts, ['one', 'two'], 'on disk across the stop');
+
+    g.sw.signedIn = true;   // signed back in, then the agent is restarted as a new session
+    const seen2 = [];
+    const h2 = start(async (o) => { seen2.push(o.message); return OK; }, { board, keptStore: keptStoreAt(dir) });
+    await settle();
+    await settle();
+    assert.equal(seen2.length, 1, 'the new session ran the kept messages at once, without waiting for a message');
+    assert.ok(seen2[0].includes('\none') && seen2[0].indexOf('\none') < seen2[0].indexOf('\ntwo'), 'both, in order');
+    assert.deepEqual(store.load('grokker').parts, [], 'delivered, so cleared');
+    assert.equal(board.reports[board.reports.length - 1].state, 'idle', 'and the blocked line the last run left is cleared');
+    h2.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 RESTART still signed out: the spell carries on in the new session, nothing dropped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    store.save('grokker', ['old']);
+    const g = switchTurns();
+    const board = fakeBoard();
+    const h = start(g.runTurn, { board, keptStore: store, retryMs: 60 * 60 * 1000 });
+    await settle();
+    assert.deepEqual(g.seen, ['old']);
+    h.send('new', () => {});
+    await settle();
+    assert.deepEqual(g.seen, ['old'], 'held');
+    assert.deepEqual(store.load('grokker').parts, ['old', 'new']);
+    assert.equal(board.reports.filter((r) => r.state === 'blocked').length, 1, 'this run says it is signed out, once');
+    h.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 an unreadable kept file is set aside and said, not silently dropped', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'grokker.json'), '\0\0\0\0');   // what a BSOD leaves (#5431)
+    const events = [];
+    const h = start(async () => OK, { board: fakeBoard(), keptStore: keptStoreAt(dir), onEvent: (e) => events.push(e) });
+    const said = events.find((e) => e.action === 'kept-unreadable');
+    assert.ok(said, 'it is said on the log');
+    assert.ok(fs.readdirSync(dir).some((f) => f.startsWith('grokker.json.unreadable-')), 'the bytes are kept aside');
+    h.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 a retry that fails for ANOTHER reason ends the spell (it got past the sign-in)', async (t) => {
+  let n = 0;
+  const seen = [];
+  const runTurn = async (o) => { seen.push(o.message); n++; return n === 1 ? OUT : { ok: false, error: 'exit 1; Model grok-9 not found', sessionId: null }; };
+  const board = fakeBoard();
+  const kept = memKept();
+  const h = start(runTurn, { board, keptStore: kept });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(120);
+  await settle();
+  assert.deepEqual(seen, ['m1', 'm1', 'm1'], 'the recovering retry failed for another reason, was put back ONCE, then dropped like any failed turn');
+  assert.equal(board.reports[board.reports.length - 1].state, 'idle', 'the signed-out line is cleared');
+  assert.equal(kept.files.has('grokker'), false);
+});
+
+test('#5948 codex is unchanged: a codex turn is never kept', async (t) => {
+  const seen = [];
+  const h = superviseCodexStreaming({ name: 'coder', cwd: 'C:/w', runner: 'codex' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 's', token: 't', instance: 'i' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    env: {},
+    runTurn: async (o) => { seen.push(o.message); return OUT; },
+    retryMs: 20,
+  });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await settle();
+  h.send('b', () => {});
+  await wait(80);
+  assert.deepEqual(seen, ['a', 'b'], 'each message ran its own turn, as before');
+});
+
+test('#5948 a message that arrives DURING a retry does not drop the retried batch from the kept file', async (t) => {
+  const kept = memKept();
+  let release;
+  let n = 0;
+  const seen = [];
+  const runTurn = (o) => { seen.push(o.message); n++; if (n === 1) return Promise.resolve(OUT); return new Promise((r) => { release = r; }); };
+  const h = start(runTurn, { board: fakeBoard(), keptStore: kept });
+  t.after(() => h.stop());
+  h.send('kept', () => {});
+  await wait(80);   // the retry is now running and held open
+  assert.equal(seen.length, 2, 'the retry started');
+  h.send('late', () => {});
+  await settle();
+  assert.deepEqual(kept.files.get('grokker'), ['kept', 'late'], 'the batch in flight is still kept, ahead of the late one');
+  release(OUT);
+  await settle();
+  assert.deepEqual(kept.files.get('grokker'), ['kept', 'late'], 'still signed out: both kept, in order');
+});
+
+test('#5948 a retry that THROWS keeps its batch for the next retry', async (t) => {
+  let n = 0;
+  const seen = [];
+  const runTurn = async (o) => { seen.push(o.message); n++; if (n === 1) return OUT; if (n === 2) throw Object.assign(new Error('boom'), { code: 'EBOOM' }); return OK; };
+  const kept = memKept();
+  const h = start(runTurn, { board: fakeBoard(), keptStore: kept });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(200);
+  await settle();
+  assert.deepEqual(seen, ['m1', 'm1', 'm1'], 'failed signed out, threw on the retry, delivered on the next');
+  assert.equal(kept.files.has('grokker'), false);
+});
+
+test('#5948 a clear the board refused is tried again on the timer', async (t) => {
+  const g = switchTurns();
+  const board = fakeBoard({ refuse: (e) => e.state === 'idle' && board.reports.filter((r) => r.state === 'idle').length === 1 });
+  const h = start(g.runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  g.sw.signedIn = true;
+  await wait(200);
+  await settle();
+  const idles = board.reports.filter((r) => r.state === 'idle');
+  assert.equal(idles.length, 2, 'refused once, then written on the timer, with no message needed');
+  assert.equal(g.seen.length, 2, 'no extra turn was run to get it there');
+});
+
+test('#5948 a new spell that starts while the previous clear is on its way keeps its own clear owed', async (t) => {
+  const seen = [];
+  const outcomes = [OUT, OK, OUT, OK];
+  const runTurn = async (o) => { seen.push(o.message); return outcomes.shift() || OK; };
+  let releaseIdle = null;
+  const reports = [];
+  let standing = null;
+  const board = {
+    async report(e) {
+      reports.push(e);
+      if (e.state === 'idle' && !releaseIdle) await new Promise((r) => { releaseIdle = r; });   // the first clear is slow
+      standing = { found: true, state: e.state, on: e.on || null };
+      return { ok: true, recorded: true };
+    },
+    async standing() { return standing; },
+  };
+  const h = start(runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await wait(80);            // spell 1, then the retry answers: a clear starts and hangs
+  h.send('b', () => {});     // this turn fails signed out again: spell 2
+  await settle();
+  releaseIdle();             // the slow clear for spell 1 lands only now
+  await wait(150);
+  await settle();
+  const states = reports.map((r) => r.state);
+  assert.equal(states[states.length - 1], 'idle', 'spell 2 was cleared too: ' + states.join(','));
+  assert.equal(standing.state, 'idle');
+});
+
+test('#5948 a kept file that cannot be saved is said on the log', async (t) => {
+  const g = switchTurns();
+  const events = [];
+  const kept = Object.assign(memKept(), { save: () => ({ ok: false, because: 'its kept messages could not be saved (EACCES)' }) });
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: kept, onEvent: (e) => events.push(e), retryMs: 60 * 60 * 1000 });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  assert.ok(events.some((e) => e.action === 'kept-not-saved' && /EACCES/.test(e.because)));
+});
+
+/* ---- usage limits (the Gemini quota case, folded into #5948) ---- */
+
+const QUOTA_OUT = { ok: false, quota: true, because: 'You have exhausted your daily quota on this model.', error: 'exit 1; quota', sessionId: null, resetSession: true };
+
+test('#5948 a turn out of usage keeps its batch and tells the board ONCE, on the rate_limit word', async (t) => {
+  let limited = true;
+  const seen = [];
+  const runTurn = async (o) => { seen.push(o.message); return limited ? QUOTA_OUT : OK; };
+  const board = fakeBoard();
+  const kept = memKept();
+  const h = start(runTurn, { board, keptStore: kept });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  h.send('m2', () => {});
+  await wait(150);
+  await settle();
+  const blocked = board.reports.filter((r) => r.state === 'blocked');
+  assert.equal(blocked.length, 1);
+  assert.deepEqual(blocked[0], { state: 'blocked', auto: true, owner: 'provider', on: RATE_LIMIT_ON, text: QUOTA_OUT.because });
+  assert.equal(RATE_LIMIT_ON, 'provider api (rate_limit)', 'the word the StopFailure hook writes for a usage limit (#5805)');
+  assert.deepEqual(kept.files.get('grokker'), ['m1', 'm2']);
+  assert.equal(kept.meta.get('grokker').kind, 'quota');
+  assert.ok(seen.slice(1).every((m) => m.startsWith('These 2 messages')), 'only retries ran, each with both');
+  limited = false;
+  await wait(120);
+  await settle();
+  assert.equal(board.reports[board.reports.length - 1].state, 'idle', 'cleared when it answers again');
+  assert.equal(board.reports[board.reports.length - 1].auto, false);
+  assert.equal(kept.files.has('grokker'), false);
+});
+
+test('#5948 signed back in but now out of usage: a new spell with its own line', async (t) => {
+  const outcomes = [OUT, QUOTA_OUT];
+  const runTurn = async () => outcomes.shift() || QUOTA_OUT;
+  const board = fakeBoard();
+  const h = start(runTurn, { board, keptStore: memKept() });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(150);
+  await settle();
+  const ons = board.reports.filter((r) => r.state === 'blocked').map((r) => r.on);
+  assert.deepEqual(ons, [SIGNED_OUT_ON, RATE_LIMIT_ON], 'the board is told the reason changed, once each');
+});
+
+test('#5948 a restart keeps the reason the messages were kept for', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    store.save('grokker', ['q1'], 'quota');
+    const events = [];
+    const h = start(async () => QUOTA_OUT, { board: fakeBoard(), keptStore: store, onEvent: (e) => events.push(e), retryMs: 60 * 60 * 1000 });
+    await settle();
+    const restored = events.find((e) => e.action === 'kept-restored');
+    assert.match(restored.because, /out of usage/);
+    assert.ok(events.some((e) => e.action === 'out-of-usage'), 'the reason is on the log in this run too');
+    h.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 a retry ANSWERED just before a stop is not sent a second time by the next start', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    let release;
+    let n = 0;
+    const runTurn = () => { n++; if (n === 1) return Promise.resolve(OUT); return new Promise((r) => { release = r; }); };
+    const h = start(runTurn, { board: fakeBoard(), keptStore: store });
+    h.send('once', () => {});
+    await wait(80);
+    assert.equal(n, 2, 'the retry is running');
+    h.stop();          // the stop lands...
+    release(OK);       // ...as the retry finishes having answered
+    await settle();
+    assert.deepEqual(store.load('grokker').parts, [], 'delivered, so nothing is handed to the next start');
+    assert.equal(store.load('grokker').owed, true, 'but the blocked line it wrote is still owed a clear');
+    const board2 = fakeBoard();
+    board2.setStanding({ found: true, state: 'blocked', on: SIGNED_OUT_ON });
+    const seen2 = [];
+    const h2 = start(async (o) => { seen2.push(o.message); return OK; }, { board: board2, keptStore: store });
+    await settle(); await settle();
+    assert.deepEqual(seen2, [], 'nothing is sent a second time');
+    assert.deepEqual(board2.reports.map((r) => r.state + ':' + r.auto), ['idle:false'], 'the next start clears the line at once');
+    assert.equal(store.load('grokker').owed, false, 'and the record of it');
+    h2.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 a new spell whose line was held up behind a slow earlier write is written without waiting for a retry', async (t) => {
+  const outcomes = [OUT, OK, OUT];
+  const runTurn = async () => outcomes.shift() || OUT;
+  let releaseFirst = null;
+  const reports = [];
+  let standing = null;
+  const board = {
+    async report(e) {
+      reports.push(e);
+      if (reports.length === 1) await new Promise((r) => { releaseFirst = r; });   // spell 1's blocked hangs
+      standing = { found: true, state: e.state, on: e.on || null };
+      return { ok: true, recorded: true };
+    },
+    async standing() { return standing; },
+  };
+  const h = start(runTurn, { board, keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('a', () => {});       // fails: spell 1, its blocked line hangs on the board
+  await wait(60);              // the retry answered: spell 1 over, its clear queued behind the hung line
+  h.send('b', () => {});       // fails at once: spell 2, whose line cannot start while spell 1's is pending
+  await settle();
+  releaseFirst();
+  for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r));   // no clock movement: well inside the next 40ms retry
+  const states = reports.map((r) => r.state + (r.on ? ' ' + r.on : ''));
+  assert.deepEqual(states.slice(0, 3), ['blocked ' + SIGNED_OUT_ON, 'idle', 'blocked ' + SIGNED_OUT_ON],
+    'spell 1 is cleared once its late line lands, and spell 2 says it is signed out at once, not a retry later: ' + states.join(' | '));
+});
+
+test('#5948 the real board reporter: POST and GET /api/report as the agent, token only, on KOSMOS_PORT', async (t) => {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  let standing = { found: false };
+  globalThis.fetch = async (url, init) => {
+    const method = (init && init.method) || 'GET';
+    const headers = Object.assign({}, init && init.headers);
+    const body = init && init.body ? JSON.parse(init.body) : null;
+    calls.push({ url, method, headers, body });
+    if (method === 'POST') {
+      standing = { found: true, state: body.state, on: body.on };
+      return { ok: true, status: 200, text: async () => JSON.stringify({ recorded: true }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, report: standing }) };
+  };
+  const g = switchTurns();
+  const h = superviseCodexStreaming({ name: 'grokker', cwd: 'C:/w', runner: 'grok' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 's', token: 'abc123', instance: 'i' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    env: { KOSMOS_PORT: '45999', KOSMOS_AGENT_TOKEN: 'abc123', KOSMOS_AGENT_TOKEN_ONLY: '1' },
+    keptStore: memKept(),
+    runTurn: g.runTurn,
+    retryMs: 40,
+  });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(30);
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  const posts = calls.filter((c) => c.method === 'POST');
+  assert.equal(posts[0].url, 'http://127.0.0.1:45999/api/report');
+  assert.equal(posts[0].headers['x-kosmos-agent-token'], 'abc123', 'as the agent itself');
+  assert.equal(posts[0].headers['x-kosmos-board-token'], undefined, 'token-only: the board token is not sent');
+  assert.equal(posts[0].body.state, 'blocked');
+  assert.equal(posts[0].body.auto, true);
+  assert.equal(posts[0].body.on, SIGNED_OUT_ON);
+  assert.equal(posts[0].body.text, SENTENCE, 'the vendor sentence travels as the report text');
+  const get = calls.find((c) => c.method === 'GET');
+  assert.ok(get, 'the standing line was read before clearing');
+  assert.equal(get.url, 'http://127.0.0.1:45999/api/report');
+  assert.equal(get.headers['x-kosmos-agent-token'], 'abc123');
+  assert.equal(posts[1].body.state, 'idle');
+  assert.equal(posts[1].body.auto, false, 'the clear is not automatic');
+});
+
+test('#5948 a blocked line that lands AFTER its spell ended is cleared at once, not left standing', async (t) => {
+  const outcomes = [OUT, OK];
+  const runTurn = async () => outcomes.shift() || OK;
+  let releaseFirst = null;
+  const reports = [];
+  let standing = null;
+  const board = {
+    async report(e) {
+      reports.push(e);
+      if (reports.length === 1) await new Promise((r) => { releaseFirst = r; });   // the blocked line is slow
+      standing = { found: true, state: e.state, on: e.on || null };
+      return { ok: true, recorded: true };
+    },
+    async standing() { return standing; },
+  };
+  const h = start(runTurn, { board, keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await wait(70);            // the retry answered while the blocked line was still on its way
+  releaseFirst();
+  await settle(); await settle();
+  assert.deepEqual(reports.map((r) => r.state), ['blocked', 'idle'], 'the late line is followed by the clear');
+  assert.equal(standing.state, 'idle');
+});
+
+test('#5948 an agent with no reporting token says so ONCE and does not post for ever', async (t) => {
+  const realFetch = globalThis.fetch;
+  let posts = 0;
+  globalThis.fetch = async () => { posts++; return { ok: true, status: 200, text: async () => '{"recorded":false}' }; };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const events = [];
+  const g = switchTurns();
+  const h = superviseCodexStreaming({ name: 'grokker', cwd: 'C:/w', runner: 'grok' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 's', token: null, instance: 'i', tokenBecause: 'mint failed' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    env: { KOSMOS_PORT: '45999' },
+    keptStore: memKept(),
+    runTurn: g.runTurn,
+    retryMs: 30,
+    onEvent: (e) => events.push(e),
+  });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(150);
+  g.sw.signedIn = true;
+  await wait(100);
+  await settle();
+  assert.equal(posts, 0, 'nothing was sent that the board could only refuse');
+  assert.equal(events.filter((e) => e.action === 'report-failed').length, 1, 'said once');
+  assert.equal(g.seen.filter((m) => m === 'm1').length >= 2, true, 'the batch was still kept and delivered');
+});
+
+test('#5948 a stop that cancels a clear waiting on the timer: the next start clears the line', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    const g = switchTurns();
+    const board = fakeBoard({ refuse: (e) => e.state === 'idle' });   // the board will not take the clear this run
+    const h = start(g.runTurn, { board, keptStore: store, retryMs: 40 });
+    h.send('m1', () => {});
+    await settle();
+    g.sw.signedIn = true;
+    await wait(70);
+    await settle();
+    h.stop();
+    assert.equal(store.load('grokker').owed, true, 'the clear is still owed across the stop');
+    const board2 = fakeBoard();
+    board2.setStanding({ found: true, state: 'blocked', on: SIGNED_OUT_ON });
+    const h2 = start(async () => OK, { board: board2, keptStore: store });
+    await settle(); await settle();
+    assert.equal(board2.reports.filter((r) => r.state === 'idle').length, 1);
+    h2.stop();
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 a kept file that could not be READ is never overwritten or deleted this run', async (t) => {
+  const calls = [];
+  const kept = {
+    load: () => ({ ok: false, because: 'its kept messages could not be read (EBUSY)' }),
+    save: (...a) => { calls.push(['save', ...a]); return { ok: true }; },
+    clear: (...a) => { calls.push(['clear', ...a]); return { ok: true }; },
+  };
+  const events = [];
+  const g = switchTurns();
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: kept, onEvent: (e) => events.push(e) });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  assert.deepEqual(calls, [], 'the earlier run\'s file is left exactly as it was');
+  assert.equal(g.seen.length, 2, 'the batch is still kept in memory and delivered');
+  assert.match(events.find((e) => e.action === 'kept-unreadable').because, /will not keep messages across a restart/);
+});
+
+test('#5948 a kept file that cannot be set aside says so truthfully', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  const realRename = fs.renameSync;
+  try {
+    fs.writeFileSync(path.join(dir, 'grokker.json'), 'not json');
+    fs.renameSync = () => { throw Object.assign(new Error('busy'), { code: 'EBUSY' }); };
+    const r = keptStoreAt(dir).load('grokker');
+    assert.equal(r.ok, false);
+    assert.equal(r.aside, undefined);
+    assert.match(r.because, /could not be set aside \(EBUSY\)/);
+  } finally { fs.renameSync = realRename; fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 an out-of-usage hold is retried less often than a signed-out one', () => {
+  const { HOLDS, RETRY_MS, QUOTA_RETRY_MS } = require('./win32codexsup');
+  assert.equal(HOLDS.signedOut.retryMs, RETRY_MS);
+  assert.equal(HOLDS.quota.retryMs, QUOTA_RETRY_MS);
+  assert.ok(QUOTA_RETRY_MS >= 5 * RETRY_MS, 'each quota retry is a refused request to the provider');
+});
+
+test('#5948 (harness) the retry clock is the test\'s: real time passing runs no retry', async (t) => {
+  const g = switchTurns();
+  const h = start(g.runTurn, { board: fakeBoard(), keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  const until = Date.now() + 150;
+  while (Date.now() < until) await new Promise((r) => setImmediate(r));   // 150 ms of real time
+  assert.equal(g.seen.length, 1, 'no retry without the clock moving');
+  await wait(45);
+  assert.equal(g.seen.length, 2, 'and exactly one once it has moved past the interval');
+});
+
+test('#5948 a quota spell does not inherit a shorter timer armed for a refused clear', async (t) => {
+  const { QUOTA_RETRY_MS, RETRY_MS } = require('./win32codexsup');
+  const outcomes = [OUT, OK, QUOTA_OUT];
+  const seen = [];
+  const runTurn = async (o) => { seen.push(o.message); return outcomes.shift() || QUOTA_OUT; };
+  const board = fakeBoard({ refuse: (e) => e.state === 'idle' });   // the clear is refused: a timer is armed
+  const h = start(runTurn, { board, keptStore: memKept(), retryMs: 0 });   // 0: each reason's real interval
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await wait(RETRY_MS + 10);          // signed-out retry answers; the clear is refused and re-armed at 2 min
+  h.send('b', () => {});              // fails on quota: a new spell
+  await settle();
+  const n = seen.length;
+  await wait(RETRY_MS + 10);          // the old 2-minute timer would have fired by now
+  assert.equal(seen.length, n, 'no quota retry after only 2 minutes');
+  await wait(QUOTA_RETRY_MS - RETRY_MS);
+  assert.equal(seen.length, n + 1, 'it retries at its own 10 minutes');
+});
+
+test('#5948 (harness) the fake board refuses an AUTO clear over a standing blocked line, as selfreport does', async () => {
+  const board = fakeBoard();
+  await board.report({ state: 'blocked', auto: true, owner: 'provider', on: SIGNED_OUT_ON, text: 'x' });
+  const v = await board.report({ state: 'idle', auto: true, text: 'finished' });
+  assert.equal(v.ok, false);
+  assert.equal((await board.standing()).state, 'blocked');
+});
+
+test('#5948 a board write queued behind a slow one does not start after stop(), and a late write cannot delete the next run\'s kept file', async () => {
+  const kept = memKept();
+  let release = null;
+  const reports = [];
+  const board = {
+    async report(e) { reports.push(e); if (reports.length === 1) await new Promise((r) => { release = r; }); return { ok: true, recorded: true }; },
+    async standing() { return null; },
+  };
+  const outcomes = [OUT, OK];
+  const h = start(async () => outcomes.shift() || OK, { board, keptStore: kept, retryMs: 40 });
+  h.send('a', () => {});
+  await wait(45);            // retry answered; the clear is queued behind the slow blocked line
+  h.stop();
+  kept.save('grokker', ['next run'], 'signedOut', true);   // the next run of this agent has written its own file
+  release();
+  await settle(); await settle();
+  assert.deepEqual(reports.map((r) => r.state), ['blocked'], 'the queued clear did not start after stop()');
+  assert.deepEqual(kept.files.get('grokker'), ['next run'], 'and the next run\'s kept file is untouched');
+});
+
+test('#5948 stop() does not claim a hand-over the kept file cannot make', async (t) => {
+  const events = [];
+  const kept = Object.assign(memKept(), { save: () => ({ ok: false, because: 'its kept messages could not be saved (EACCES)' }) });
+  const h = start(async () => OUT, { board: fakeBoard(), keptStore: kept, onEvent: (e) => events.push(e), retryMs: 60 * 60 * 1000 });
+  h.send('m1', () => {});
+  await settle();
+  h.stop();
+  assert.ok(!events.some((e) => e.action === 'kept-for-next-start'));
+  assert.match(events.find((e) => e.action === 'kept-lost').because, /held in memory only \(the kept file could not be saved\)/);
+});
+
+test('#5948 the turn after recovery waits for the clear, so the agent\'s own report in it cannot be overwritten', async (t) => {
+  let releaseGet = null;
+  const reports = [];
+  let standing = { found: true, state: 'blocked', on: SIGNED_OUT_ON };
+  const board = {
+    async report(e) { reports.push(e); standing = { found: true, state: e.state, on: e.on || null }; return { ok: true, recorded: true }; },
+    async standing() { await new Promise((r) => { releaseGet = r; }); return standing; },   // the read is slow
+  };
+  const turns = [];
+  const outcomes = [OUT, OK, OK];
+  const runTurn = async (o) => {
+    turns.push(o.message);
+    const r = outcomes.shift() || OK;
+    if (o.message === 'next') board.report({ state: 'needs_you', auto: false, text: 'Which file?' });   // the agent asks a question
+    return r;
+  };
+  const h = start(runTurn, { board, keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('kept', () => {});
+  await wait(45);            // the retry delivers 'kept'; the clear starts and its read hangs
+  h.send('next', () => {});
+  await settle();
+  assert.deepEqual(turns, ['kept', 'kept'], 'the next message waits while the clear is on its way');
+  releaseGet();
+  await settle(); await settle();
+  assert.deepEqual(turns, ['kept', 'kept', 'next'], 'then it runs');
+  assert.equal(standing.state, 'needs_you', 'and the question it asked is what the board shows');
+});
+
+test('#5948 a backlog bigger than one turn stays on record until it has all had its turn', async (t) => {
+  const kept = memKept();
+  const big = ['A', 'B'].map((c) => c + c.repeat(14999));   // 15000 chars each: one turn holds only one
+  const seen = [];
+  let hold = null;
+  let n = 0;
+  const runTurn = (o) => {
+    seen.push(o.message[0]);
+    n++;
+    if (n <= 2) return Promise.resolve(OUT);   // the first turn and the first retry: signed out
+    if (n === 3) return Promise.resolve(OK);   // the next retry: answered, but it carried only A
+    return new Promise((r) => { hold = r; });   // B's own turn, held open to look
+  };
+  const h = start(runTurn, { board: fakeBoard(), keptStore: kept, retryMs: 40 });
+  t.after(() => h.stop());
+  h.send(big[0], () => {});
+  await settle();
+  h.send(big[1], () => {});
+  await wait(90);
+  assert.deepEqual(seen, ['A', 'A', 'A', 'B'], 'A went alone each time; B has its own turn after the spell');
+  assert.deepEqual(kept.files.get('grokker'), [big[1]], 'while B runs it is still on record');
+  hold(OK);
+  await settle(); await settle();
+  assert.equal(kept.files.has('grokker'), false, 'cleared once everything had its turn');
+});
+
+test('#5948 a blocked line on its way when the agent stops is still on record as owed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-5948-kept-'));
+  try {
+    const store = keptStoreAt(dir);
+    let release = null;
+    const board = { async report() { await new Promise((r) => { release = r; }); return { ok: true, recorded: true }; }, async standing() { return null; } };
+    const h = start(async () => OUT, { board, keptStore: store, retryMs: 60 * 60 * 1000 });
+    h.send('m1', () => {});
+    await settle();
+    h.stop();
+    release();
+    await settle();
+    assert.equal(store.load('grokker').owed, true, 'the next start will check the board and clear it');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('#5948 a backlog turn answered just before a stop is not sent again by the next start', async () => {
+  const kept = memKept();
+  const big = ['A', 'B'].map((c) => c + c.repeat(14999));
+  let hold = null;
+  let n = 0;
+  const runTurn = (o) => {
+    n++;
+    if (n === 1) return Promise.resolve(OUT);
+    if (n === 2) return Promise.resolve(OK);           // the retry answered A; B still waits (draining)
+    return new Promise((r) => { hold = r; });           // B's turn, held open
+  };
+  const h = start(runTurn, { board: fakeBoard(), keptStore: kept, retryMs: 40 });
+  h.send(big[0], () => {});
+  await settle();
+  h.send(big[1], () => {});
+  await wait(45);
+  assert.deepEqual(kept.files.get('grokker'), [big[1]], 'B is on record while it runs');
+  assert.equal(kept.meta.get('grokker').kind, 'draining', 'as a backlog, not as a hold');
+  h.stop();
+  hold(OK);                    // B was answered just before the stop
+  await settle();
+  assert.equal(kept.files.has('grokker') && kept.files.get('grokker').length > 0, false, 'B is not handed to the next start');
+});
+
+test('#5948 a restart with a backlog still waiting runs it as ordinary turns, not as a sign-in hold', async () => {
+  const kept = memKept();
+  kept.save('grokker', ['left over'], 'draining', false);
+  const events = [];
+  const board = fakeBoard();
+  const seen = [];
+  const h = start(async (o) => { seen.push(o.message); return OK; }, { board, keptStore: kept, onEvent: (e) => events.push(e), retryMs: 60 * 60 * 1000 });
+  await settle(); await settle();
+  assert.deepEqual(seen, ['left over']);
+  assert.ok(!events.some((e) => /signed out/.test(e.because || '')), 'nothing says it was signed out');
+  assert.deepEqual(board.reports, [], 'and the board is not told anything about a hold');
+  assert.equal(kept.files.has('grokker'), false);
+  h.stop();
+});
+
+test('#5948 every spell gets its own extra retry after a failure for another reason', async (t) => {
+  const OTHER = { ok: false, error: 'exit 1; network', sessionId: null };
+  /* spell 1: OUT, OTHER (strike), OUT (spell 1 continues) ... then a new reason starts spell 2 */
+  const outcomes = [OUT, OTHER, QUOTA_OUT, OTHER, OK];
+  const seen = [];
+  const runTurn = async (o) => { seen.push(o.message); return outcomes.shift() || OK; };
+  const kept = memKept();
+  const h = start(runTurn, { board: fakeBoard(), keptStore: kept, retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(200);
+  assert.deepEqual(seen, ['m1', 'm1', 'm1', 'm1', 'm1'], 'spell 2 (quota) also got its extra retry, and m1 was delivered');
+  assert.equal(kept.files.has('grokker'), false);
+});
+
+test('#5948 a clear made on restart also holds turns until it settles', async (t) => {
+  const kept = memKept();
+  kept.save('grokker', [], null, true);   // an earlier run owed a clear
+  let releaseGet = null;
+  let standing = { found: true, state: 'blocked', on: SIGNED_OUT_ON };
+  const reports = [];
+  const board = {
+    async report(e) { reports.push(e); standing = { found: true, state: e.state, on: e.on || null }; return { ok: true, recorded: true }; },
+    async standing() { await new Promise((r) => { releaseGet = r; }); return standing; },
+  };
+  const seen = [];
+  const h = start(async (o) => { seen.push(o.message); board.report({ state: 'needs_you', auto: false, text: 'Which?' }); return OK; }, { board, keptStore: kept, retryMs: 60 * 60 * 1000 });
+  t.after(() => h.stop());
+  await settle();
+  h.send('hello', () => {});
+  await settle();
+  assert.deepEqual(seen, [], 'the message waits for the clear');
+  releaseGet();
+  await settle(); await settle();
+  assert.deepEqual(seen, ['hello']);
+  assert.equal(standing.state, 'needs_you', 'its question was not overwritten by the clear');
+});
+
+test('#5948 a spell that ends on a second failed retry says so on the board, not "answering again"', async (t) => {
+  const OTHER = { ok: false, error: 'exit 1; network', sessionId: null };
+  const outcomes = [OUT, OTHER, OTHER];
+  const board = fakeBoard();
+  const h = start(async () => outcomes.shift() || OK, { board, keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(100);
+  const idle = board.reports.filter((r) => r.state === 'idle');
+  assert.equal(idle.length, 1);
+  assert.match(idle[0].text, /last turn failed for another reason/);
+});
+
+test('#5948 a retry that comes due while a clear is on its way is not lost', async (t) => {
+  let idles = 0;
+  let reads = 0;
+  let releaseRead = null;
+  let standing = null;
+  const board = {
+    async report(e) {
+      if (e.state === 'idle' && ++idles === 1) return { ok: false, recorded: false, because: 'busy' };   // the first clear is refused
+      standing = { found: true, state: e.state, on: e.on || null };
+      return { ok: true, recorded: true };
+    },
+    async standing() { if (++reads === 2) await new Promise((r) => { releaseRead = r; }); return standing; },   // the timer's clear hangs
+  };
+  let releaseB = null;
+  const seen = [];
+  const outcomes = { a: [OUT, OK], b: [] };
+  const runTurn = (o) => {
+    seen.push(o.message);
+    if (o.message === 'b' && !releaseB) return new Promise((r) => { releaseB = r; });
+    if (o.message === 'b') return Promise.resolve(OK);
+    return Promise.resolve(outcomes.a.shift() || OK);
+  };
+  const h = start(runTurn, { board, keptStore: memKept(), retryMs: 40 });
+  t.after(() => h.stop());
+  h.send('a', () => {});
+  await wait(45);              // spell 1 answered; its clear was refused, so a timer is armed
+  h.send('b', () => {});       // an ordinary turn, held open
+  await settle();
+  await wait(45);              // the timer fires a clear; its read hangs
+  releaseB(OUT);               // b comes back signed out: a new spell, with a retry armed
+  await settle();
+  await wait(45);              // that retry comes due while the clear is still on its way
+  releaseRead();
+  await wait(100);
+  assert.deepEqual(seen, ['a', 'a', 'b', 'b'], 'b was retried once the clear settled');
+});
