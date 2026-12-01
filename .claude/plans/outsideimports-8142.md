@@ -20,7 +20,7 @@ Detect and tell; Kosmos never allows imports for the person (#6063).
   target, present or absent) changes. `leftOutField` decides when the card says it and reads the account's answer only
   when something is left out.
 - trust.importsAnswerOf: read-only Yes/No/none for the folder on the agent's account.
-- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (measured on a Mac; Windows pending, see below).
+- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (measured on both platforms).
   Mac (terminal): only after a No (#8039 shows the question itself).
 - web/index.html importsLeftOutLine: one sentence on the pill hover, hidden text and the agent page (#6716). The pill
   reaches it after every stateReason sentence and the rules-behind note; the agent page after every stateReason
@@ -35,9 +35,8 @@ Detect and tell; Kosmos never allows imports for the person (#6063).
 - The same line in `kosmos agent list`: follow-up if wanted; the card is where the person looks.
 
 ## Weakest premise
-That a recorded Yes makes a headless WINDOWS agent load the import. Measured on a Mac (12-01, 2.1.333, headless,
-tools off, throwaway HOME): Yes loads it, No leaves it out. Windows runs the same Claude Code, but its own run is
-Homer's (no answer, Yes, No; tools off), asked by Splinter. If Yes does not load there, drop the Yes arm for Windows.
+Settled 12-01: a recorded Yes makes a headless agent load the import, No or no answer leaves it out. Measured on a Mac
+(2.1.333, throwaway HOME) and by Homer on Windows (2.1.332), tools off, on the card. What remains is below.
 
 Mac only: a root CLAUDE.md that is a link elsewhere was measured to load with its imports resolved from its real
 folder (outside ones left out).
@@ -47,6 +46,8 @@ folder. Only the three measured roots are read; an outside import made from anot
 
 Not measured, so no claim: an agent folder inside a git checkout (Claude Code may draw "outside" at the checkout's
 root, where it keeps the answer); the card shows nothing there. Kosmos makes agent folders outside any checkout.
+Not measured: an IMPORTED file reached through a link, in either direction (a link inside pointing out, or an outside
+spelling that leads back in). Both are judged by real path.
 Not handled: `@../CLAUDE.md` naming a parent folder's CLAUDE.md, which Claude Code may load anyway by its parent walk;
 the card would call it left out. Accepted: a scan stopped at the file cap says nothing of the rest.
 

@@ -11,6 +11,8 @@
  * folder's CLAUDE.md, CLAUDE.local.md and .claude/CLAUDE.md load, and so do imports inside the folder; an import outside
  * it (relative, `~/`, absolute, or made by an inside file) is left out. A root file that is a link to a file elsewhere
  * loads, and its imports are read from the folder it really is in, so the same inside/outside rule applies to them.
+ * NOT measured: an IMPORTED file reached through a link, in either direction (a link inside pointing out, or an outside
+ * spelling that leads back in). Both are judged here by real path.
  *
  * The grammar, the depth rule, the text-file filter and the size limit are engine/startimports.js's (#5774, read from
  * Claude Code's bundle and reviewed there). This file adds only which targets lie outside the folder, compared by real
@@ -92,7 +94,9 @@ function outsideImports(dir, opts) {
       // which is right for its deny list and would report a false outside here.
       for (const t of si.importsIn(text, real, home)) {
         watched.add(t);
-        if (!si.isText(t) || !isFile(t)) continue;   // a non-text file is skipped wherever it is; nothing names nothing
+        // A non-text or over-size file is skipped by Claude Code wherever it is (a copy would not load either); a path
+        // naming nothing loads nothing.
+        if (!si.isText(t) || !isFile(t) || si.readText(t) === null) continue;
         const tr = realOf(t);
         if (!tr) continue;
         if (inside(root, tr, platform)) { next.push([t, depth + 1]); continue; }
@@ -154,18 +158,14 @@ function outsideImportsCached(dir, opts) {
  * The card's `importsLeftOut` for an agent's folder, or null. A headless agent (every Windows agent) is never asked,
  * so it is shown unless the account records a Yes; an agent in a terminal (a Mac pane) asks there, so it is shown only
  * once the person has said No (#8039 shows the question itself). The answer is read only when something is left out.
- * Measured on a Mac (12-01, 2.1.333, headless, tools off, a throwaway HOME): with a Yes recorded the import loads, with
- * a No it is left out. The Windows runtime is the same Claude Code; its own run is Homer's (on the card).
- * ⚠️ For a folder inside a git checkout the answer cannot be read (trust.importsAnswerOf answers null there, since
- * Claude Code keeps it under the checkout's root): a headless agent's card then shows the line even after a Yes, and a
- * terminal agent's never shows it, even after a No.
- *
- * @param {string} dir the agent's folder.
+ * Measured headless with tools off (on the card): a Mac on 2.1.333 and Windows on 2.1.332 (Homer) both load the
+ * import with a Yes recorded and leave it out with a No or no answer.
  * ⚠️ A scan stopped at the file cap (`cut`) reports what it found and says nothing of the rest: an accepted gap for a
  * folder whose instruction files import more than startimports.MAX_FILES files.
  * ⚠️ A watched file changed in the last 2 s is not cached, so an agent whose instructions import a file it keeps
  * writing is scanned again on each card build while it writes (bounded by MAX_FILES and MAX_BYTES).
  *
+ * @param {string} dir the agent's folder.
  * @param {{headless: boolean, answerOf: () => (boolean|null|undefined), home?: string, platform?: string}} o
  *   `answerOf` returns the account's recorded answer for the folder: true Yes, false No, null none; undefined when the
  *   card can make no claim (then nothing is shown).

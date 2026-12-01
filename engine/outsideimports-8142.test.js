@@ -154,6 +154,14 @@ test('a file reached through a linked folder inside resolves its imports from wh
   assert.deepEqual(found(s.agent), [], 'from a/b, ../../x.md is the inside x.md, not the one beside the folder');
 });
 
+test('an outside file over Claude Code\'s size limit is not reported: a copy would be skipped too', () => {
+  const s = scene();
+  write(path.join(s.outside, 'big.md'), 'x'.repeat(si.MAX_BYTES + 1));
+  write(path.join(s.outside, 'small.md'), 'x\n');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/big.md\n@../outside/small.md\n');
+  assert.deepEqual(found(s.agent), [['CLAUDE.md', rel(s, 'small.md')]], 'CONTROL: the small one beside it is reported');
+});
+
 test('a name inside the folder that starts with two dots is inside', () => {
   const s = scene();
   write(path.join(s.agent, '..data.md'), 'x\n');
