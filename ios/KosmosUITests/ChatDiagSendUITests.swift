@@ -37,7 +37,7 @@ final class ChatDiagSendUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["chat-diag-sent"].waitForExistence(timeout: 10), "no Sent after the computer kept it")
         XCTAssertFalse(app.buttons["chat-diag-send"].exists, "Send is still offered after it was sent")
         shot(app, "sent")
-        app.buttons["Dismiss"].firstMatch.tap()
+        app.buttons["chat-diag-dismiss"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat-diag-sent"].waitForNonExistence(timeout: 5), "the X did not close the banner")
     }
 
