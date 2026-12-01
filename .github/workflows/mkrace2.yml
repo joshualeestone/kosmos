@@ -1,0 +1,12 @@
+# NEVER MERGE: kosmos#9553, the bulletin's script on three images.
+name: mkrace2-9553
+on: { push: { branches: ["mkdirrace2-9553-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  race:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, ubuntu-24.04, ubuntu-22.04] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash mkdir-race.sh 600 2>&1 | sed 's/^/RACE /'
