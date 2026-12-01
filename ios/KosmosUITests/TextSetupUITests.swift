@@ -18,6 +18,24 @@ final class TextSetupUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)
     }
 
+    // kosmos#9615: no code ever comes to an address without an account, so the email and code steps both offer the web
+    // sign-up. The same line for every address. Tapping it leaves the app for the page (Safari), nothing is submitted.
+    func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
+        let label = "New to Kosmos+? Make your account"
+        var app = launch("email")
+        XCTAssertTrue(app.buttons[label].waitForExistence(timeout: 10), "the email step offers no way to make an account")
+        keep(app, "email-new-here")
+        app.terminate()
+        app = launch("code")
+        XCTAssertTrue(app.staticTexts["A code is sent only to an address that has a Kosmos+ account."].waitForExistence(timeout: 10),
+                      "the code step does not say why a new address gets no code")
+        let out = app.buttons[label]
+        XCTAssertTrue(out.exists, "the code step offers no way to make an account")
+        keep(app, "code-new-here")
+        out.tap()
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "tapping it did not open the sign-up page")
+    }
+
     func testTextsOpenTheNumberScreen() {
         let app = launch("setup")
         let texts = app.buttons["Use text messages instead"]

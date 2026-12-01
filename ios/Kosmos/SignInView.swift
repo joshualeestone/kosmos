@@ -581,7 +581,7 @@ struct SignInView: View {
                 link("Sign in with your company's account", action: useWeb).disabled(model.busy)
                 if let useWebNote { OpensOnBoardNote(words: useWebNote) }
             }
-            footnote("New to Kosmos+? Make your account on your computer.")
+            newHere   // kosmos#9615
         case .code(let email):
             title("Check your email")
             VStack(alignment: .leading, spacing: 2) {
@@ -598,6 +598,11 @@ struct SignInView: View {
                 if model.companyURL != nil && !model.fixedEmail { link("Sign in with your company's account instead", action: model.companySignIn).disabled(model.busy) }
                 link("Send the code again", action: model.sendCode).disabled(model.busy)
                 if !model.fixedEmail { link("Use a different email", action: model.differentEmail) }
+            }
+            // kosmos#9615: the same for every address, so it says nothing about whether this one has an account.
+            if !model.fixedEmail {
+                footnote(SignIn.noCodeWithoutAccount)
+                newHere
             }
         case .password:
             title("Sign in with a password")
@@ -749,6 +754,13 @@ struct SignInView: View {
         }
     }
     /// A tappable line: the link colour, no underline, leading-aligned, a 44pt row (Mona Lisa's review).
+    // kosmos#9615: the way out for a person with no account: the web sign-up, then back here.
+    @ViewBuilder private var newHere: some View {
+        link(SignIn.newHere) { openURL(SignIn.signupPage(coordinator: KosmosConfig.coordinatorOrigin)) }
+            .accessibilityHint(SignIn.newHereNote)
+        footnote(SignIn.newHereNote)
+    }
+
     private func link(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label).font(.subheadline).foregroundColor(Palette.link).multilineTextAlignment(.leading)
