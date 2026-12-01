@@ -3502,6 +3502,9 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   /* #4588 PR B review 2 (W2): when each quota-held member's post will be told (ISO), beside its HELD outcome, so a
      reader can say "held until <time>" rather than read HELD as delivered. Present only when something was held. */
   const heldUntil = {};   // #4588 ask 3: for a Gemini cap hold this is the next look (a minute ahead), not a release time
+  /* kosmos#9656: the members whose own input box held the post (unsent text in it), so the sender learns at once that
+     one copy waits on that box, not "everyone has it waiting". Present only when one was held so. */
+  const heldFor = {};
   let reached = 0;
   let loopPausedHere = false;
   const typingStarted = new Set();   // #4926 review 2: members whose typing path was entered (a throw there may have pasted)
@@ -3687,7 +3690,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
           if (typeof sent.heldUntil === 'string') heldUntil[name] = sent.heldUntil;
           // #5805: for withoutStale's day rule, every ask this arrival put back, not only the new post.
           if (sent.heldBy === 'limit') roomhold.noteLimit(name, projectId, [...(asksIt ? [id] : []), ...heldIds.filter(roomhold.isAddressed)], sent.limitReset);
-          if (sent.heldBy === 'input') roomhold.noteInput(name, projectId, id);   // #6256 item 1: told once its box reads empty
+          if (sent.heldBy === 'input') { roomhold.noteInput(name, projectId, id); heldFor[name] = 'input'; }   // #6256 item 1: told once its box reads empty; kosmos#9656
           // kosmos#7406: told once the per-account cap frees. Review 4: the older held posts restored above are noted too, so
           // a retry that read the file while they were taken out cannot have dropped their notes for good.
           if (sent.heldBy === 'cap' && !roomhold.agyCard(name, roster)) for (const x of [id, ...heldIds]) roomhold.noteCap(name, projectId, x);
@@ -3838,7 +3841,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     else if (holdAnswered.length) require('./holdtold').markAnswered(holdAnswered, at, (h) => outcomes[h] === chat.DELIVERY.PLACED || outcomes[h] === chat.DELIVERY.UNCONFIRMED);
   } catch (err) {
     try { process.stderr.write('room post ' + id + ': delivered but not recorded (' + String((err && err.message) || err).split('\n')[0].slice(0, 80) + ')\n'); } catch { /* never breaks the post */ }
-    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), from, text: stored };
+    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(Object.keys(heldFor).length ? { heldFor } : {}), from, text: stored };
     // kosmos#8165 review 6: still citable (its members hold the id), but the room never shows it, so it is no longer a
     // source for a later post's quote tag or claim line.
     if (PENDING_POSTS.has(id)) PENDING_POSTS.get(id).unrecorded = true;
@@ -3857,7 +3860,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const state = aggregateState(outcomes);
   // `text` is the form the room stored, so a federated room can send out
   // exactly what this room shows (#3311).
-    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), from, text: stored,
+    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(Object.keys(heldFor).length ? { heldFor } : {}), from, text: stored,
       ...(closing ? { closing: true } : {}),   // #6920: landed as this member's one post through a held room
       /* #6254: whether this post answers one the PERSON wrote (operator), the one signal the phone-notify
          `posted` seam needs from here (the route has no other way

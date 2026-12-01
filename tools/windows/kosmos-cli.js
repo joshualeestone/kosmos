@@ -634,6 +634,13 @@ function keepPipedCopy(ctx, text, maybe) {   // maybe (#4934): a first try may h
 }
 
 /* kosmos#8961, as install/kosmos _say_msg_id: after a send, its id and the command that says later what happened to it. */
+/* kosmos#9656, parity with install/kosmos _say_held_input: name each member whose own input box held the post (unsent
+   text in it), at once. `out` defaults to ctx.out; the unconfirmed branch passes ctx.err, as its other lines go. */
+function sayHeldInput(ctx, d, out) {
+  const held = d && d.heldFor && typeof d.heldFor === 'object' && !Array.isArray(d.heldFor)
+    ? Object.keys(d.heldFor).filter((n) => d.heldFor[n] === 'input') : [];
+  if (held.length) (out || ctx.out)('Held for ' + held.join(', ') + ': the input box holds text not yet sent. Kosmos types the post once the box is clear; it is in the room meanwhile. Do not re-post.');
+}
 function sayMsgId(ctx, d) {
   // kosmos#9243, as install/kosmos: a duplicate prints its id too (the usual one is this CLI's own retry after a timeout).
   if (d && typeof d.id === 'string' && /^m[1-9][0-9]{0,15}$/.test(d.id)) ctx.out('Its id is ' + d.id + ': kosmos msg --status ' + d.id + ' says later whether they answered or read it.');
@@ -1097,6 +1104,7 @@ async function verbPost(ctx, args) {
         : quiet ? 'Posted to ' + project + '. It reached only the members it addresses; the others can read it in the room.' + hint
           : 'Posted to ' + project + '. Everyone on it has it waiting' + (d.duplicate === true ? ' (it had arrived the first time; it was not posted twice).' : '.'));
     if (why) ctx.out('Note: ' + why + '.');
+    sayHeldInput(ctx, d);   // kosmos#9656
     // #6925 parity with install/kosmos: it went through a held room as this member's one summary.
     if (d.closing === true) ctx.out('This went through as your one summary while the room is held; anything more is not posted until the hold lifts.');
     if (ambig) ctx.out(ambig);
@@ -1122,6 +1130,7 @@ async function verbPost(ctx, args) {
       } else ctx.err('Every member it was typed to has it. Do not re-post: a repeat sent soon after is usually skipped, and a later one would reach them twice.');
     } else {
       code = maybe(ctx.err, 'Posted, but not everyone is confirmed' + (d.because ? ': ' + clause(d.because) : '') + '.');
+      sayHeldInput(ctx, d, ctx.err);   // kosmos#9656
       if (whose('unconfirmed').length) ctx.err('Kosmos may have typed it in, but could not confirm it, for: ' + whose('unconfirmed').join(', ') + '. It may well have arrived.');
       if (whose('could_not').length) {
         ctx.err('Not reached: ' + whose('could_not').join(', ') + '. Kosmos could not deliver it to them, so they will see it only when they read the room (kosmos room ' + project + ').');

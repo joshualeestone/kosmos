@@ -3820,6 +3820,14 @@ cmd_post() {
       exit 1
       ;;
   esac
+  # kosmos#9656: name each member whose own input box held the post (unsent text in it), at once. Read from the
+  # heldFor object alone, one "name":"input" pair per comma (agent names never hold a comma or a quote, create.js);
+  # words in the post arrive JSON-escaped, so they cannot spell "heldFor":{.
+  _say_held_input() {
+    local _hi
+    _hi=$(printf '%s' "$body" | sed -n 's/.*"heldFor":{\([^}]*\)}.*/\1/p' | tr ',' '\n' | sed -n 's/^"\([^"]*\)":"input"$/\1/p' | paste -sd ',' - | sed 's/,/, /g') || true
+    if [ -n "$_hi" ]; then say "Held for $_hi: the input box holds text not yet sent. Kosmos types the post once the box is clear; it is in the room meanwhile. Do not re-post."; fi
+  }
   # Three states, the same contract as msg -- but a post's placed means
   # EVERY member got it; unconfirmed means the room is partly reached
   # (the outcomes live in the record for the screens to draw).
@@ -3867,6 +3875,7 @@ cmd_post() {
       esac
       fi
       if [ -n "$_placedWhy" ]; then say "Note: $_placedWhy."; fi
+      _say_held_input   # kosmos#9656
       # #6925: it went through a held room as this member's one summary; say so, so the agent does not try another.
       case "$body" in   # a case on the captured body, not printf | grep -q (the SIGPIPE/pipefail rule above)
         *'"closing":true'*|*'"closing": true'*)
@@ -3904,6 +3913,7 @@ cmd_post() {
         fi
       else
         say "Posted, but not everyone is confirmed${because:+: $because}."
+        _say_held_input   # kosmos#9656
         if [ -n "$_unsure" ]; then say "Kosmos may have typed it in, but could not confirm it, for: $_unsure. It may well have arrived."; fi
         if [ -n "$_missed" ]; then
           say "Not reached: $_missed. Kosmos could not deliver it to them, so they will see it only when they read the room (kosmos room $project)."
