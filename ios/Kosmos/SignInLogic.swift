@@ -515,6 +515,13 @@ enum SignIn {
         }
     }
 
+    /// kosmos#9615: this app only signs in, and Kosmos+ sends no code to an address without an account (so nobody can
+    /// learn which addresses have one). The email and code steps therefore offer the web sign-up to every address alike.
+    static let newHere = "New to Kosmos+? Make your account"
+    static let newHereNote = "It opens the sign-up page. Then come back here and sign in."
+    static let noCodeWithoutAccount = "A code is sent only to an address that has a Kosmos+ account."
+    static func signupPage(coordinator: URL) -> URL { URL(string: "/signup", relativeTo: coordinator)!.absoluteURL }
+
     static let webForCompany = "This continues on the Kosmos+ sign-in page, where your company's own sign-in opens."
     static let webForSetup = "Your account needs its second sign-in step set up first. That continues on the sign-in page."
     static let webForKey = "This iPhone could not prove its key to Kosmos+, so this continues on the sign-in page."
