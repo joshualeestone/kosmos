@@ -784,9 +784,12 @@ case "$EVENT" in
     LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
     _missed=""
     if [ -f "$LOST" ]; then
-      _lost_s=$(stat -f %m "$LOST" 2>/dev/null || stat -c %Y "$LOST" 2>/dev/null)
+      # BSD stat first, then GNU, and only a number counts (GNU stat -f prints file-system text first, as install/kosmos says).
+      _lost_s=$(stat -f %m "$LOST" 2>/dev/null || true)
+      case "$_lost_s" in ''|*[!0-9]*) _lost_s=$(stat -c %Y "$LOST" 2>/dev/null || true) ;; esac
       case "$_lost_s" in ''|*[!0-9]*) ;; *) _missed=$(date -u -r "$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) ;; esac
     fi
+    # The hook and the CLI install together; an older CLI would read --missed and its time as words of the report.
     if [ -n "$_missed" ]; then report working --auto --missed "$_missed" answering a prompt; else report working --auto answering a prompt; fi
     # kosmos#9422: a turn-end report this pane lost (report_turn_end marks it) is told to the agent once, as this turn's
     # context, labelled as the start-of-session sentence is. The hook prints one JSON object, so on that turn the
