@@ -78,6 +78,7 @@ function hasContent(name) {
     case 'reports':    return safe(() => String(require(path.join(REPO, 'engine', 'reports.js')).blockBody({}) || '').length > 0);
     case 'colleagues': return safe(() => String(require(path.join(REPO, 'engine', 'messages.js')).blockBody([]) || '').length > 0);
     case 'connections': return true;
+    case 'commands':    return true;   /* kosmos#9551: constant words, never empty */
     /* Per agent (its own Files path), never empty. */
     case 'dmfiles':     return true;
     /* #4420: the pointer to the Files folder, per agent, never empty. */
