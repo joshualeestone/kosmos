@@ -3,6 +3,11 @@
   "highlights": [
     {
       "icon": "spark",
+      "title": "No long-job box over your page",
+      "line": "The box about a long job no longer covers what you are reading: Settings, Computer says it in one quiet line."
+    },
+    {
+      "icon": "spark",
       "title": "Click to zoom a file preview",
       "line": "Click a picture or a PDF page in a file preview to zoom in, up to 8 times, then drag to look around."
     },

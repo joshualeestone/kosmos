@@ -3290,6 +3290,14 @@
       "since": "0.8.40",
       "status": "pending",
       "notesOnly": true
+    },
+    {
+      "title": "No long-job box over your page",
+      "line": "The box about a long job no longer covers what you are reading: Settings, Computer says it in one quiet line.",
+      "icon": "spark",
+      "rank": 10.1,
+      "since": "0.8.40",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.39"
