@@ -1,0 +1,29 @@
+# NEVER MERGE: kosmos#5877, first run walked on a stock Ubuntu with what the site serves on prod.
+name: linwalk-5877
+on: { push: { branches: ["linwalk-5877-never-merge"] } }
+permissions: { contents: read }
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+  KOSMOS_PORT: '16180'
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: |
+          sudo loginctl enable-linger "$USER" || true; sudo systemctl start user@"$(id -u)".service || true
+          mkdir -p "/run/user/$(id -u)"; echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: curl -fsSL https://installkosmos.com/setup | sh
+      - run: |
+          for i in $(seq 1 30); do curl -fsS -m 5 http://127.0.0.1:16180/ >/dev/null && break; sleep 2; done
+          grep '"version"' "$HOME/.local/share/kosmos/app/package.json"; systemctl --user is-active kosmos-board.service
+          mkdir -p /tmp/w && cd /tmp/w && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1; cp "$GITHUB_WORKSPACE/walk-5877.js" . && node walk-5877.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: /tmp/w/shots, retention-days: 5 }
