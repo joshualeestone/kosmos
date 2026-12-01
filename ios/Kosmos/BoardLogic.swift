@@ -3919,17 +3919,17 @@ extension Board {
     // evaluation, because every cell went through messageText (0.26 ms each). The results depend only on the text, so
     // they are kept by text: a message's table pieces, its spoken label, and the drawn text of its cells and of every
     // bubble (messageLinks reads it for each chat row's link actions). An entry's cost is its text's length in UTF-16
-    // units times 20 plus 256 for the entry itself, a rough proxy for what the kept value holds, so neither one
-    // 10,000-character message nor thousands of short cells grow past it by much; NSCache treats the limit as a hint and
-    // drops entries under memory pressure.
+    // units times 20 plus 256 for the entry itself, a rough proxy for what the kept value and its key hold, so neither one
+    // 10,000-character message nor thousands of short cells take much more memory than the limit says; NSCache treats the
+    // limit as a hint and drops entries under memory pressure.
     private final class Kept<T>: NSObject { let value: T; init(_ value: T) { self.value = value } }
     private static func keptCache<V: AnyObject>(costLimit: Int) -> NSCache<NSString, V> {
         let c = NSCache<NSString, V>()
         c.totalCostLimit = costLimit
         return c
     }
-    // How many real readings the kept readings have done: a table parse (readBlocks), a spoken label, a cell's messageText.
-    // Counted inside the work, so a reading the cache skips is never counted and one it no longer skips always is. The
+    // How many real readings the kept readings have done: a table parse (readBlocks), a spoken label (readSpoken), and each
+    // miss of messageTextKept (cells, prose, links). A reading the cache skips is never counted, one it does not is. The
     // logic suite checks that reading the same text again adds none. Under a lock: callers need not be on one thread.
     private static let keptLock = NSLock()
     private static var keptCount = 0
