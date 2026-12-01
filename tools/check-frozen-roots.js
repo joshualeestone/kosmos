@@ -64,16 +64,20 @@ const KNOWN = new Map([
    resolves per call. This is the distinction the whole check turns on. */
 const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*function\b/.test(init);
 
-/* kosmos#9592: one line's effect on a declaration's capture. Adds the brackets it opens minus those it closes
-   to st.depth, skipping quoted strings (', ", `, with backslash escapes) and a `//` comment, so an ANSI escape
-   such as '\x1b[38;5;244m' does not hold the declaration open. A quote still open at the line's end sets
-   st.broken: a template literal that continues onto the next line, or a quote that was something else (a regex
-   literal such as /['"]/, an apostrophe in a block comment), and so does a `//` right after a backslash (a regex
-   ending in an escaped slash). The count is then untrustworthy, and declarations() falls back to the old rule for
-   that declaration. Brackets inside a block comment are counted: a stray one leaves the depth above 0 to the cap,
-   and that also falls back to the old rule. */
-function scanLine(line, st) {
+/* kosmos#9592: where a declaration's FIRST line ends its statement before a trailing comment, or -1.
+   `const FOLDER_MEMO = { at: null };   // note` ends at its `;`, but the old rule (a line ending in `;`) did
+   not see that, ran on into the next function, and flagged a plain literal. This reads the line once,
+   skipping quoted strings (', ", `, with backslash escapes), and answers only when all of these hold:
+     - a `//` or `/*` starts outside any quote;
+     - a `/*` there either never closes on the line, or only whitespace follows its close;
+     - the code before it, trimmed, ends in `;`;
+     - the brackets in that code balance and never go below zero (a stray closer in a regex such as /[)]/ is
+       then caught rather than balancing a real opener).
+   Anything else answers -1 and the old rule decides, so this can only end a declaration earlier than the
+   old rule on a line whose code is one whole statement. */
+function firstLineEnd(line) {
   let quote = null;
+  let depth = 0;
   for (let k = 0; k < line.length; k += 1) {
     const ch = line[k];
     if (quote) {
@@ -81,33 +85,22 @@ function scanLine(line, st) {
       else if (ch === quote) quote = null;
       continue;
     }
-    if (ch === '\'' || ch === '"' || ch === '`') quote = ch;
-    else if (ch === '/' && line[k + 1] === '/') {
-      if (line[k - 1] === '\\') st.broken = true;   // `\//`: the end of a regex such as /^a:\/\//, not a comment
-      break;
+    if (ch === '\'' || ch === '"' || ch === '`') { quote = ch; continue; }
+    if (ch === '(' || ch === '[' || ch === '{') depth += 1;
+    else if (ch === ')' || ch === ']' || ch === '}') { depth -= 1; if (depth < 0) return -1; }
+    else if (ch === '/' && (line[k + 1] === '/' || line[k + 1] === '*')) {
+      const rest = line.slice(k);
+      if (rest.startsWith('/*') && /\*\/\s*\S/.test(rest)) return -1;
+      const code = line.slice(0, k).trimEnd();
+      if (depth !== 0 || !code.endsWith(';')) return -1;
+      return code.length - 1;
     }
-    else if (ch === '(' || ch === '[' || ch === '{') st.depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') st.depth -= 1;
-  }
-  if (quote) st.broken = true;
-}
-
-/* kosmos#9592: the index of the `;` that ends a statement on this line, or -1: the RIGHTMOST `;` whose rest of
-   the line is only whitespace, a `//` comment, or a `/*` comment (one that never closes on the line, or after
-   whose close only whitespace follows). Rightmost, so a `;` or `//` inside a string earlier on the line
-   (`'x; //' + os.homedir();`) never ends the statement before the code after it. declarations() asks only
-   where the brackets have closed and no quote was left open.
-   Residual: a single-quoted string that continues onto the next line with a trailing backslash, holding
-   `; //`, reads as an end. */
-function statementEnd(line) {
-  for (let k = line.lastIndexOf(';'); k >= 0; k = line.lastIndexOf(';', k - 1)) {
-    if (/^;\s*(?:\/\/.*|\/\*(?:(?!\*\/).)*(?:\*\/\s*)?)?$/.test(line.slice(k))) return k;
-    if (k === 0) break;
   }
   return -1;
 }
 
-/* The pre-#9592 rule, kept as the fallback: continue until a line ends in `;`, at most 12 more lines. */
+/* The rule before kosmos#9592, used for every declaration firstLineEnd does not answer: continue until a line
+   ends in `;`, at most 12 more lines. */
 function initToLineEndSemicolon(lines, i, first) {
   let init = first;
   let j = i;
@@ -130,30 +123,10 @@ function declarations(src) {
   for (let i = 0; i < lines.length; i += 1) {
     const m = /^const ([A-Za-z_][A-Za-z0-9_]*) =(.*)$/.exec(lines[i]);
     if (!m) continue;
-    let init = m[2];
-    let j = i;
-    /* Continue while the declaration has not been terminated. A cap keeps a
-       missing semicolon from swallowing the rest of the file.
-       kosmos#9592: a statement also ends at a `;` followed only by a trailing
-       comment. Keyed on `;` at the very end of the line, the reader ran past
-       `const FOLDER_MEMO = { ... };   // note` into the next function and
-       flagged a plain literal. The comment is cut off the initializer too. */
-    /* It ends only where the brackets the initializer opened have closed, so an inner `;` of a function body
-       (`(function () { const b = x;  // note`) is not the end. Where that count cannot be trusted (st.broken),
-       or no end is found within the cap, the old rule decides that declaration instead. */
-    const st = { depth: 0, broken: false };
-    let piece = init;   // the text appended last: the first line's initializer, then each whole next line
-    scanLine(piece, st);
-    let end = st.depth <= 0 ? statementEnd(piece) : -1;
-    while (end < 0 && j - i < 12 && j + 1 < lines.length) {
-      j += 1;
-      piece = lines[j];
-      scanLine(piece, st);
-      end = st.depth <= 0 ? statementEnd(piece) : -1;
-      init += '\n' + piece;
-    }
-    if (end >= 0 && !st.broken) init = init.slice(0, init.length - (piece.length - end - 1));   // keep the `;`, drop what trails it
-    else init = initToLineEndSemicolon(lines, i, m[2]);
+    const cut = firstLineEnd(lines[i]);
+    const init = cut >= 0
+      ? m[2].slice(0, cut + 1 - (lines[i].length - m[2].length))   // to the `;`, without the trailing comment
+      : initToLineEndSemicolon(lines, i, m[2]);
     out.push({ name: m[1], init, line: i + 1 });
   }
   return out;

@@ -3,20 +3,28 @@
 Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
 
 ## Finished looks like
-- `tools/check-frozen-roots.js` `declarations()` ends an initializer at the `;` that closes the statement, even when a trailing `//` or `/* */` comment follows it, and drops that comment from the captured initializer. Before, the stop test was `;` at the very end of the line, so `const FOLDER_MEMO = { ... };   // kosmos#8417: ...` ran on into `function folderRows() {` and was flagged "via a resolver helper".
-- `tools/test-frozen-roots.sh` arms (run by `yarn test:shell`):
-  - the FOLDER_MEMO shape is not flagged;
-  - CONTROL: a const whose own initializer calls the resolver, with the same trailing comment, still is;
-  - a root named only in a trailing comment is not flagged;
-  - a `;` inside a string with code after it does not end the statement.
-- Both `FOLDER_MEMO` entries leave `KNOWN`. They live on #9564's branch, so that commit comes after #9564 merges. The PR follows #9564 in Baron's order.
+- `tools/check-frozen-roots.js`: a declaration whose FIRST line is one whole statement followed by a trailing comment ends at its `;`, and the comment is not part of the initializer (`firstLineEnd`). That is the card's shape: `const FOLDER_MEMO = { at: null, ... };   // kosmos#8417: ...` ran on into `function folderRows() {` and was flagged "via a resolver helper".
+- Every other declaration uses the old rule unchanged (`initToLineEndSemicolon`, main's loop moved into a function).
+- `tools/test-frozen-roots.sh` arms cover the card's shape, the control (a frozen const with a trailing comment is still flagged), and every shape the review rounds found. The banner prints the pass count.
+- Both `FOLDER_MEMO` entries leave `KNOWN`. They live on #9564's branch, so that commit comes after #9564 merges, and the PR follows #9564 in Baron's order.
 
-## Decided
-- The RIGHTMOST `;` whose rest of the line is only whitespace, a `//` comment or a `/*` comment (closed on that line or not), read per line: still linear (arm 6), no tokenizer. Review 1 found that the leftmost version stopped at a string's `;` in `'x; //' + os.homedir();` and missed the root, a false negative that main did not have.
-- Rejected: stopping at the first `;` anywhere on the line. It would end `'a;b' + os.homedir()` early and hide the root (a false negative, the direction this gate must not err in).
+## Decided (at review round 5)
+- Change the old rule in ONE place: the first line, and only when all of these hold:
+  - a `//` or `/*` starts outside quotes;
+  - a `/*` either never closes on the line or only whitespace follows its close;
+  - the code before it ends in `;`;
+  - that code's brackets balance and never go below zero.
+- Anything else, and every continuation line, uses the old rule. So this can only end a declaration earlier than the old rule on a line whose code is one whole statement.
+- Rejected after rounds 1 to 5: a reader that tracks bracket depth across lines and ends at any trailing-comment `;`. Each round found a new way it ended early and hid a root that main catches:
+  - a string holding `; //`;
+  - an IIFE's inner `; // note`;
+  - a regex ending in `\//`;
+  - a regex holding a quote;
+  - stray closers in a comment or regex.
+  A line-based reader cannot know enough to do that safely, and the card only needs the first-line case. Catching an eager IIFE that main misses would be its own card.
 
 ## Weakest premise
-A single-quoted string continued onto the next line with a trailing backslash, holding `; //`, reads as an end. That is the only shape found where this branch can stop before the old rule. It is absent from engine/. Every other uncertain case falls back to the old rule.
+On the first line, quotes are tracked but regex literals and block comments are not. A regex that holds a `//` or `/*` outside a class, with code before it that ends in `;` and balanced brackets, would read as an end. No such line exists in engine/, and the arms cover the shapes the reviewers built.
 
 ## Measured
 - test-frozen-roots.sh all pass. Mutants:
@@ -58,3 +66,15 @@ A single-quoted string continued onto the next line with a trailing backslash, h
 - Arm added: the first line's own `; // note`, inside open brackets, is not the end. That covers the first-line depth gate, which had no arm. Both mutants red.
 - Comments state the rule without review-round labels. Brackets inside a block comment are counted, which leads to a fallback; the comment now says so.
 - Re-measured over 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main; `engine` stays rc 0.
+
+## Review round 5: design simplified
+- Replaced the multi-line reader with `firstLineEnd`. All arms still pass (31).
+- Seven mutants:
+  - new rule off: 4 arms red
+  - quotes not skipped: 3
+  - unbalanced brackets allowed: 1
+  - negative depth allowed: 1 (stray-closer arm)
+  - code after a closed block comment: 1
+  - comment not cut: 1
+  - the escaped-slash check could never fire (the code before `//` must end in `;`), so it is removed.
+- Over 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.
