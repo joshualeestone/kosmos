@@ -2563,5 +2563,22 @@ do {
     check(!heading.isEmpty && builder.contains("return [\"" + heading) && chatSource.contains("diagReport = \"" + heading),
           "kosmos#9634: the report the chat builds starts with the heading the board requires")
 }
+// kosmos#9644 slice 1: a project room's showing is counted on its own path, as a chat's (Board.ChatOpenCount), and every
+// place a chat feeds the count, the room feeds it too.
+do {
+    let req = Board.roomOpenRequest(mac: URL(string: "https://studio.kosmosplus.com")!, body: ["app": "1.4 (80)", "rebuilds": 1, "closedBlank": false])
+    check(req?.httpMethod == "POST" && req?.url?.absoluteString == "https://studio.kosmosplus.com/api/phone/room-open", "kosmos#9644: POST /api/phone/room-open")
+    let room = roomTraceSource
+    check(room.contains("@State private var openCount = Board.ChatOpenCount()"), "kosmos#9644: the room keeps a showing's count")
+    check(room.contains("            openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts"), "kosmos#9644: a showing starts when the room appears")
+    let sendAt = room.range(of: "            sendOpenCount()   // kosmos#9644"), hideAt = room.range(of: "visible = false; roomScrolling = false")
+    check(sendAt != nil && hideAt != nil && sendAt!.upperBound < hideAt!.lowerBound, "kosmos#9644: sent as the room leaves, before what excuses a blank is put away")
+    check(room.contains("if phase == .background, visible { sendOpenCount() }"), "kosmos#9644: sent when the app goes to the background")
+    check(room.contains("roomRebuilds += 1\n            openCount.rebuilt()"), "kosmos#9644: a room's rebuild is counted")
+    check(room.contains("roomDrawn.insert(item.id); openCount.rows(empty: false)") && room.contains("if roomDrawn.isEmpty { openCount.rows(empty: true) }"),
+          "kosmos#9644: posts drawn and the last one leaving reach the count")
+    check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }"), "kosmos#9644: another computer's room is never counted on this one's board")
+    check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)

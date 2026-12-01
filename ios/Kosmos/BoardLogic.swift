@@ -1079,6 +1079,17 @@ enum Board {
         guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
         return uikit ? chatOpenUIKitRequest(mac: mac, data: data) : chatOpenLazyRequest(mac: mac, data: data)
     }
+    // kosmos#9644 slice 1: a project room's showing, counted in its build's room block. Its own path, as the UIKit list's:
+    // a board older than the route answers 404, so the showing is lost there rather than counted as a chat's.
+    static func roomOpenRequest(mac: URL, body: [String: Any]) -> URLRequest? {
+        guard let data = try? JSONSerialization.data(withJSONObject: body) else { return nil }
+        var r = URLRequest(url: URL(string: "/api/phone/room-open", relativeTo: mac)!.absoluteURL)
+        r.httpMethod = "POST"
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue("application/json", forHTTPHeaderField: "Accept")
+        r.httpBody = data
+        return r
+    }
     private static func chatOpenLazyRequest(mac: URL, data: Data) -> URLRequest {
         var r = URLRequest(url: URL(string: "/api/phone/chat-open", relativeTo: mac)!.absoluteURL)
         r.httpMethod = "POST"
