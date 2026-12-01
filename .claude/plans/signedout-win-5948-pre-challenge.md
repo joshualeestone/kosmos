@@ -24,3 +24,47 @@ converged: false
 - **Comparison against main:** every test file mentioning win32codexsup, win32keyed, delete-leftover or forgetKept, plus the six policy tests (64 files). Each ran on this branch AND on a clean worktree of main, compared by fail count and failing names. No file differs except the two new test files, which main does not have. One file fails on BOTH sides with the same 19 tests (tools.plus-signin-2036.test.js), so it is already broken on main and unrelated.
 - **Frozen roots:** `tools/check-frozen-roots.js engine` passes (only the known FOLDER_MEMO entry).
 - **8.3 TEMP:** the two new suites also pass under an 8.3 TEMP (59 + 26 tests).
+
+### Per-Iteration Breakdown (after the 11-30 rebase; full detail in .claude/plans/signedout-win-5948-20261012T145521Z.md)
+
+#### Iteration 1
+- [WARNING] a usage limit can land mid-turn, after the agent acted --> FIXED (a retry out of a usage hold carries a note: check before repeating)
+- [WARNING] a kept batch failing for another reason got one extra try --> FIXED (RETRY_STRIKES = 3, then the batch goes the way of a failed turn)
+- [WARNING] while held, a message that could not be kept on disk was accepted into memory --> FIXED (refused with a definite no, so the board keeps it)
+- [NIT] a late persist after stop could race a new process --> left (noted)
+
+#### Iteration 2
+- [WARNING] "could not be delivered" said about delivered messages --> FIXED (only when the failed turn was the retry)
+- [WARNING] a clear writing after an unanswered board read --> FIXED (writes nothing; retried on the timer)
+- [WARNING] grok's result-error line treated as a hold --> FIXED (only the CLI's own `{type:'error'}` holds)
+- [WARNING] no cap on a hold --> FIXED (MAX_KEPT 100)
+- [WARNING] a failed kept-file write left delivered messages listed --> FIXED (retried on the timer)
+
+#### Iteration 3
+- [WARNING] an unreadable kept file at start hid a standing held line --> FIXED (a clear is owed and made)
+- [WARNING] a deleted name's kept messages reached a new agent of that name --> FIXED (forgetKept from delete-leftover)
+- [WARNING] the hold lives in the supervisor's closure --> DEFERRED: kosmos#9561 (a refactor; landing the message-loss fix first)
+
+#### Iteration 4
+- [WARNING] the plain-text quota fallback held an answered gemini turn --> FIXED (only with no answer and no parsed error)
+- [WARNING] delete-leftover's forgetKept call not pinned --> FIXED (source test)
+- [WARNING] stop() dropped a pending kept-file rewrite --> FIXED (one last write)
+
+#### Iteration 5
+- [WARNING] a timer-fired clear could run during a turn --> FIXED (deferred to the next pump)
+- [WARNING] a grok sign-in hold undone by a closing result line --> FIXED
+
+#### Iteration 6
+- [BLOCKER] the board reporter could send a token to an unproven listener --> FIXED (#1765 proof before any token, write and read; never on main)
+- [WARNING] a 421/403 read retried for the whole run --> FIXED (refusedForGood)
+- [WARNING] a batch dropped after the last strike with only a log --> FIXED (set aside beside the kept file)
+- [WARNING] an unreadable kept file refused held messages for the whole run --> FIXED (re-read on the timer)
+
+#### Iteration 7
+- [WARNING] a kept file read late came back as a drain (no note, a blip lost it) --> FIXED (restored as the hold it was; reproduced; test pair)
+- [NIT] set-aside copies outlived a deleted name --> FIXED (forget sweeps them)
+- [NIT] "never just dropped" overstated --> FIXED (wording)
+
+#### Iteration 8 (last: fleet 8-round rule)
+- [WARNING] a late restore applied while a turn ran was ended by that turn --> FIXED (applied after the turn ends; reproduced; three-arm test). Not re-reviewed: the rule stopped the loop.
+- [NIT] three small items --> kosmos#9561
