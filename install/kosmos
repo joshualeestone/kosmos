@@ -7017,6 +7017,19 @@ cmd_feedback() {
       exit $?
       ;;
     day)
+      # kosmos#9552: `feedback day note <text>` keeps one line of the agent's own work done outside Kosmos (code, builds,
+      # reviews) for its day; on this computer only. The checks and the limits are in feedbackday.addNote.
+      if [ "${1:-}" = note ]; then
+        shift
+        "$NODE" -e '
+          const day = require(process.argv[1] + "/engine/feedbackday");
+          if (typeof day.addNote !== "function") { console.error("This Kosmos cannot keep day notes yet."); process.exit(2); }
+          const r = day.addNote(day.recordWho(process.env), process.argv.slice(2));
+          if (r.error) { console.error(r.error); process.exit(r.error === day.NOTE_USAGE ? 2 : 1); }
+          console.log("Noted for your day on this computer (" + r.count + " today). It shows in kosmos feedback day; nothing is sent.");
+        ' "$KOSMOS_HOME/app" "$@"
+        exit $?
+      fi
       # kosmos#7875: the asking agent's own day on this computer (its conversation with the person and the tasks it
       # changed today), so a report written from a fresh session is not thin. Printed here only; nothing is sent.
       # The agent is the one asking (its token's key, or its window); none identified prints nobody's day.
@@ -7132,6 +7145,7 @@ cmd_feedback() {
       say "       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)"
       say "       kosmos feedback list [--mine]      (--mine: only the days holding your own report)"
       say "       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)"
+      say "       kosmos feedback day note \"<what you did>\"  (one line of your own work outside Kosmos, for that day; on this computer only)"
       say "       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)"
       say "       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]"
       say "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)"

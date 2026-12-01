@@ -212,6 +212,7 @@ const USAGE = {
     '       kosmos feedback show [YYYY-MM-DD]  (defaults to today; with no report yet, a sentence saying so on stdout, exit 0)',
     '       kosmos feedback list [--mine]      (--mine: only the days holding your own report)',
     '       kosmos feedback day [--date YYYY-MM-DD]   (your own day on this computer, for writing the report; --date an earlier one)',
+    '       kosmos feedback day note "<what you did>"  (one line of your own work outside Kosmos, for that day; on this computer only)',
     '       kosmos feedback pull [--dir PATH] [--all]  (bring collected reports down for triage; --all fetches ones already there too)',
     '       kosmos feedback triage [--since YYYY-MM-DD] [--dir PATH] [--cards FILE|-]',
     "       (triage with no --dir reads the pulled reports if any, else this computer's own; it says which)",
@@ -3836,6 +3837,14 @@ async function feedbackShow(ctx, args) {
 async function feedbackDay(ctx, args) {
   let day;
   try { day = ctx.engine('feedbackday'); } catch { ctx.err('Kosmos cannot find its own runtime, so it cannot read your day.'); return 2; }
+  // kosmos#9552, as install/kosmos: `feedback day note <text>` keeps one line of the agent's own work outside Kosmos.
+  if (args && args[0] === 'note') {
+    if (typeof day.addNote !== 'function') { ctx.err('This Kosmos cannot keep day notes yet.'); return 2; }
+    const r = day.addNote(day.recordWho(ctx.env), args.slice(1));
+    if (r.error) { ctx.err(r.error); return r.error === day.NOTE_USAGE ? 2 : 1; }
+    ctx.out('Noted for your day on this computer (' + r.count + ' today). It shows in kosmos feedback day; nothing is sent.');
+    return 0;
+  }
   // kosmos#8948, as install/kosmos: --date YYYY-MM-DD reads an earlier day, checked in feedbackday.dayArg.
   const arg = typeof day.dayArg === 'function' ? day.dayArg(args || [])
     : ((args && args.length) ? { error: 'Usage: kosmos feedback day' } : { date: null });   // an older engine: as before
