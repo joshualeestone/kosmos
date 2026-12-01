@@ -676,6 +676,16 @@ struct ContentView: View {
        accounts, read together, for at most 5 s; nil when not connected is false, and a read that fails or is late is
        false (the board path). */
     private func firstAgentDecision() async -> Bool {
+        #if DEBUG
+        // KOSMOS_SAMPLE_FIRSTAGENT (NewAgentPicker.sampleFirstAgent): the sample computer's answers, through the same rule,
+        // after a second, so the button's working dots can be shot too.
+        if let which = NewAgentPicker.sampleFirstAgent {
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let said = NewAgentPicker.sampleFirstAgentAnswers(which)
+            return NewAgentPicker.emptyStateGoesNative(connected: true, firstRunDone: NewAgentPicker.parseFirstRunDone(said.firstRun),
+                                                       accounts: NewAgentPicker.parseAccounts(said.accounts))
+        }
+        #endif
         guard board.macURL != nil else { return false }
         return await withTaskGroup(of: Bool?.self) { g in
             g.addTask { @MainActor in
@@ -692,9 +702,17 @@ struct ContentView: View {
             return first ?? false
         }
     }
+    /* The phone can post to a computer: board.macURL, or, in a Debug build's KOSMOS_SAMPLE_FIRSTAGENT shots, the sample
+       computer (kosmos#8954). */
+    private var firstAgentConnected: Bool {
+        #if DEBUG
+        if NewAgentPicker.sampleFirstAgent != nil { return true }
+        #endif
+        return board.macURL != nil
+    }
     private func makeFirstAgent() {
         guard !firstAgentBusy else { return }
-        guard board.macURL != nil else { openCreate(.agent); return }
+        guard firstAgentConnected else { openCreate(.agent); return }
         firstAgentBusy = true
         let epoch = board.chatEpoch
         Task { @MainActor in
@@ -703,7 +721,7 @@ struct ContentView: View {
             guard NewAgentPicker.tapAnswerStands(epochAtTap: epoch, epochNow: board.chatEpoch, unlocked: isUnlocked) else { return }
             firstAgentGen += 1; firstAgentNative = native   // the newest answer; an older check still reading cannot replace it
             // Review 5: a session that ended during the read leaves nothing to post to, so the native form needs it still there.
-            if native && board.macURL != nil { newAgentOpen = true } else { openCreate(.agent) }
+            if native && firstAgentConnected { newAgentOpen = true } else { openCreate(.agent) }
         }
     }
     /* kosmos#8954: when the empty state appears, which way the button goes, for its note; kept only for the computer and
