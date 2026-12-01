@@ -2378,5 +2378,18 @@ do {
     check(Board.tableCells("|\u{FEFF} a \u{000C}| b |") == ["a", "b"], "#9619: cells trim as the board's trim() does")
 }
 
+// kosmos#9634: the check mark only on the computer's answer. Sending is set before the request, sent only from
+// Board.chatDiagResult after the answer, and nothing writes sent directly (a mutant that shows it early goes red).
+do {
+    let sendAt = chatSource.range(of: "diagSendState = .sending")
+    let askAt = chatSource.range(of: "var answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) }")
+    let resultAt = chatSource.range(of: "let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)")
+    let setAt = chatSource.range(of: "diagSendState = result")
+    check(sendAt != nil && askAt != nil && resultAt != nil && setAt != nil
+          && sendAt!.upperBound < askAt!.lowerBound && askAt!.upperBound < resultAt!.lowerBound && resultAt!.upperBound < setAt!.lowerBound,
+          "kosmos#9634: Sending before the request; the state is set from the computer's answer, after it")
+    check(!chatSource.contains("diagSendState = .sent"), "kosmos#9634: nothing marks it sent without the computer's answer")
+    check(chatSource.contains("guard diagSendKey?.id == key.id else { return }"), "kosmos#9634: an answer for an older report does not mark a newer one")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
