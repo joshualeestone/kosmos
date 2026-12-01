@@ -58,6 +58,9 @@ struct RoomView: View {
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
     // kosmos#9644 slice 1: this showing of the room, for the board's count of blanks per build (its room block), as a chat's.
     @State private var openCount = Board.ChatOpenCount()
+    #if DEBUG
+    static var expStarted = false   // EXPERIMENT kosmos#9644: the sampler and sends run once a launch
+    #endif
     // kosmos#9644 slice 1: a room's blank, offered to the person as the chat's (#9634): the report, once per showing; and
     // its send, belonging to the report it was sent for (a retry is the same id).
     @State private var roomDiagReport: String?
@@ -278,6 +281,26 @@ struct RoomView: View {
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
             openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
             roomDiagDone = false   // kosmos#9644: a new showing may report its own blank
+            #if DEBUG
+            // EXPERIMENT kosmos#9644, never to merge: KOSMOS_SAMPLE_ROOM_SAMPLE=1 traces posts drawn every 0.2 s from 5 s to 38 s
+            // (#8221 batch 1's metric); KOSMOS_SAMPLE_ROOM_SENDS=<n> taps the box at 5 s and posts n times, 1.5 s apart.
+            if RoomStore.sample, ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_SAMPLE"] == "1", !Self.expStarted {
+                Self.expStarted = true
+                for k in 0...165 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5 + Double(k) * 0.2) {
+                        ChatView.trace("exp room drawn \(roomDrawn.count) posts \(items.count) rebuilds \(roomRebuilds) epoch \(roomListEpoch)")
+                    }
+                }
+                if let n = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_SENDS"].flatMap(Int.init), n > 0 {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 5) { typing = true; ChatView.trace("exp room box tapped") }
+                    for k in 1...n {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 5 + 1.5 * Double(k)) {
+                            draft = "Sent \(k) of \(n)."; send(); ChatView.trace("exp room sent \(k)")
+                        }
+                    }
+                }
+            }
+            #endif
             #if DEBUG
             // kosmos#9644: KOSMOS_SAMPLE_ROOM_DIAG=1 shows the banner with a sample report (RoomDiagSendUITests).
             if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_DIAG"] == "1" { roomDiagReport = "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)\nwhat: sample" }

@@ -412,7 +412,20 @@ final class RoomStore: ObservableObject {
         notes[project] = nil   // the last post's line goes at the next press, as on the board
         pending[project, default: []].append(item)
         #if DEBUG
-        if Self.sample { pending[project]?.removeAll { $0.id == item.id }; return }
+        if Self.sample {
+            pending[project]?.removeAll { $0.id == item.id }
+            // EXPERIMENT kosmos#9644, never to merge: with KOSMOS_SAMPLE_ROOM_SENDS the sample room keeps a post as a row,
+            // as a real room does once the board has it, so ten sends grow the list as on a phone.
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_SENDS"] != nil {
+                let at = ISO8601DateFormatter().string(from: Date())
+                let one: [String: Any] = ["ok": true, "olderCount": 0, "olderCursor": NSNull(),
+                                          "rows": [["kind": "post", "id": "s-\(item.id)", "from": "operator", "operator": true, "text": item.text, "mentioned": [String](), "at": at]]]
+                if let data = try? JSONSerialization.data(withJSONObject: one), let row = Board.parseRoom(data, names: names)?.rows.first {
+                    rows[project, default: []].append(row)
+                }
+            }
+            return
+        }
         #endif
         let epoch = client.chatEpoch
         let result: Board.RoomPostResult
