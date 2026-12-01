@@ -81,7 +81,8 @@ test('#9601: a one-digit hour reads as its two-digit form', async () => {
 });
 
 test('#9601: a clock time still ahead today is refused with a sentence, not read as yesterday', async (t) => {
-  if (clockOf(now) === '23:59') { t.skip('no later minute today'); return; }
+  const d = new Date(Date.now());
+  if (d.getHours() * 60 + d.getMinutes() >= 23 * 60 + 57) { t.skip('within three minutes of 23:59'); return; }
   const r = await get('/api/inbox?as=text&since=23:59');
   assert.equal(r.code, 400, r.text);
   assert.match(r.text, /--since 23:59 is still ahead today on this computer's clock; for an earlier day give the date too/);

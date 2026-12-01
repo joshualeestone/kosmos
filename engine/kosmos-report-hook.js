@@ -960,7 +960,7 @@ async function main(io) {
         catch { ctxText = ''; }
         if (ctxText) {
           stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
-            'Kosmos could not finish this at the start of this session, so it says it now.\n\n' + ctxText } }) + '\n');
+            'The startup summary Kosmos could not give at the start of this session, counted as of now:\n\n' + ctxText } }) + '\n');
           return 0;
         }
       }

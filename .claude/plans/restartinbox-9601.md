@@ -18,11 +18,13 @@ before the crash was not mentioned in the next session; the agent found it in `k
 1. server.js: `inboxSince` reads a bare clock time (H:MM, HH:MM, HH:MM:SS) as today on this computer's clock
    (`inboxClockToday`); the route refuses one still ahead today, with a sentence naming the dated form. The Mac and
    Windows CLIs' usage and error lines name the new form. The #7155 test no longer lists 10:00 as refused.
-2. engine/kosmos-report-hook.js (Windows): a startup away read the board never answered (`answered.ok` unset, a new
-   optional field of takeAway) leaves `<key>.awaymissed` in the throttle folder; the next UserPromptSubmit, after a
-   lost-report notice and before file notices, asks /api/away?as=hook once more with its own 3000 ms budget and prints
-   it as that prompt's additionalContext, prefixed "Kosmos could not finish this at the start of this session, so it
-   says it now." Once only; a newer startup clears an older mark.
+2. engine/kosmos-report-hook.js (Windows): a startup away read that got no 200 (no answer, a failed proof, any other
+   status; `answered.ok`, a new optional field of takeAway, is set only on a 200) leaves `<key>.awaymissed` in the
+   throttle folder. The first later UserPromptSubmit whose own report the board took, after any lost-report notice and
+   before file notices, asks /api/away?as=hook once more with its own 3000 ms budget and prints it as that prompt's
+   additionalContext, prefixed "The startup summary Kosmos could not give at the start of this session, counted as of
+   now:" (counted at the prompt, so a person's message that the prompt itself carries counts as unanswered there).
+   Once only; SessionEnd, a newer startup and a /clear drop the mark, a turn end does not.
 
 ## Not changed
 - The resume path (as=waithook, the SessionStart resume block): Ice Cream Kitty's #9602, split agreed on both cards.
@@ -34,8 +36,10 @@ before the crash was not mentioned in the next session; the agent found it in `k
 ## Tests
 - server.inbox-clocktime-9601.test.js: bare clock time read as today (control: the same moment dated); ahead refused
   (control: 00:00 accepted); out-of-range refused. Fails with the ahead check removed.
-- engine/kosmos-report-hook.awayretry-9601.test.js: miss then retry at the next prompt, once; CONTROL an answered empty
-  read is not retried; a printed greeting is not repeated; a failed retry is not tried a third time; a newer startup
-  forgets an older miss. Mutants (no mark; no `answered`) each fail 2 of 5.
+- engine/kosmos-report-hook.awayretry-9601.test.js: a miss, then the retry at the next prompt, once; CONTROL an
+  answered empty read is not retried; a printed greeting is not repeated; a failed retry is not tried again; a prompt
+  whose report failed keeps the mark; a 403 and a 503 are retried; SessionEnd and /clear drop the mark, a Stop does not;
+  a failed proof before the read is a miss; a lost-report notice puts the retry off one prompt; a newer startup forgets
+  an older miss. Each guard was removed once and a test failed.
 - Existing: the 7155 server and CLI tests, every engine/kosmos-report-hook*.test.js, report-hook-away-8548,
-  server.away-9049, tools.windows-kosmos-cli-away-8548, the tmpscope guard: 138 + 21 pass.
+  server.away-9049, tools.windows-kosmos-cli-away-8548, the tmpscope guard pass.

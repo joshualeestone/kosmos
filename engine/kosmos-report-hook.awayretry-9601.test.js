@@ -50,7 +50,8 @@ function agent() {
     };
     const input = event === 'SessionStart' ? { hook_event_name: 'SessionStart', source: (extra && extra.source) || 'startup' } : { hook_event_name: event, prompt: 'hi' };
     await hook.main({ input: JSON.stringify(input), url: 'http://127.0.0.1:1', boardToken: null, throttleDir: dir,
-      now: () => Date.now(), ppid, env: (extra && extra.env) || TOKEN, fetchImpl, stdout: (s) => printed.push(s), waitRetryMs: 0 });
+      now: () => Date.now(), ppid, env: (extra && extra.env) || TOKEN, fetchImpl, stdout: (s) => printed.push(s), waitRetryMs: 0,
+      ...(extra && extra.proveBoard ? { proveBoard: extra.proveBoard } : {}) });
     return { seen, printed, aways: seen.filter((u) => /\/api\/away\?/.test(u)) };
   };
   return { run, dir };
@@ -67,7 +68,7 @@ test('#9601: a startup read never answered is said at the next prompt, once, as 
   assert.equal(p.printed.length, 1, p.printed.join(''));
   const out = JSON.parse(p.printed[0]);
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  assert.match(out.hookSpecificOutput.additionalContext, /^Kosmos could not finish this at the start of this session, so it says it now\.\n\n/);
+  assert.match(out.hookSpecificOutput.additionalContext, /^The startup summary Kosmos could not give at the start of this session, counted as of now:\n\n/);
   assert.ok(out.hookSpecificOutput.additionalContext.endsWith(GREETING));
   const again = await a.run('UserPromptSubmit', [JSONLINE]);
   assert.equal(again.aways.length, 0, 'asked once only');
@@ -139,6 +140,28 @@ test('#9601: a newer startup whose own report fails still forgets an older miss'
   await a.run('SessionStart', ['THROW']);
   await a.run('SessionStart', [], { reportDown: true });
   assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0);
+});
+
+test('#9601: a startup whose proof of the board fails before the away read is a miss too', async () => {
+  const a = agent();
+  let proofs = 0;
+  // The first proof is the started report's; the second, the away read's, fails (a board still coming up).
+  const s = await a.run('SessionStart', [JSONLINE], { proveBoard: async () => { proofs += 1; return proofs === 1; } });
+  assert.equal(proofs, 2, 'the away read was proved separately');
+  assert.equal(s.aways.length, 0, 'no away read went to an unproved board');
+  const p = await a.run('UserPromptSubmit', [JSONLINE]);
+  assert.equal(p.aways.length, 1, 'the next prompt asks once more');
+});
+
+test('#9601: a prompt that carries a lost-report notice keeps the miss for the next prompt', async () => {
+  const a = agent();
+  await a.run('SessionStart', ['THROW']);
+  fs.writeFileSync(path.join(a.dir, hook.throttleKey(TOKEN, 0) + '.reportlost'), 'working not delivered: test');
+  const lost = await a.run('UserPromptSubmit', [JSONLINE]);
+  assert.equal(lost.aways.length, 0, 'the notice prompt does not also retry');
+  assert.match(lost.printed.join(''), /did not reach it/, 'the lost-report notice is what that prompt said');
+  const next = await a.run('UserPromptSubmit', [JSONLINE]);
+  assert.equal(next.aways.length, 1, 'the retry comes at the next prompt');
 });
 
 test('#9601: a newer startup forgets an older miss', async () => {
