@@ -60,3 +60,10 @@ search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
 - Tidy: dead tmpdir checks removed; grokSocketPath moved above startGrokLogin's doc comment; the older socket comment
   corrected.
 - Accepted: the shell check runs mkdir and chmod on every hook event.
+
+## Review iteration 4 (converged)
+- Accepted cost, in full: with the report hook's folder refused, a Stop's first failed report is not retried and no
+  failure note is written (both live in that folder), as well as working reports not being throttled.
+- The browser's refusal line is tested to be said exactly once.
+- Grok sockets an older version left directly in the temp folder are not looked for (the system clears its temp
+  folder); said beside the new path.

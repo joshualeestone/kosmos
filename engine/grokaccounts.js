@@ -887,7 +887,8 @@ function startGrokLogin({ label, grokBin, reauthDir } = {}) {
   /* Read BEFORE the spawn, so nothing grok writes can be mistaken for what was already there. */
   const preexisting = spot.madeDir ? [] : GROK_WRITES.filter((n) => fs.existsSync(path.join(spot.dir, n)));
   const sessionId = crypto.randomBytes(16).toString('hex');
-  // In a folder of ours (engine/privatedir.js), kept short for the socket-path limit (grokSocketPath).
+  // In a folder of ours (engine/privatedir.js), kept short for the socket-path limit (grokSocketPath). Sockets an older
+  // version left directly in the temp folder (kgrok-*.sock) are not looked for here; the system clears its temp folder.
   const sockDir = require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-grok'));
   const sock = sockDir ? grokSocketPath(sockDir, sessionId) : null;
   const args = ['login', '--device-auth', '--leader-socket', sock];
