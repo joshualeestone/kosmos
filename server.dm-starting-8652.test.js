@@ -183,7 +183,7 @@ test('#8719 an agent on the board whose window Kosmos did not start is refused w
 
 /* The Windows path end to end, on any platform: the board's roster is win32roster.make() over a cached
    `claude agents --json` reader (stubbed), filtered by the sandboxed ownership record, exactly as the Windows board
-   wires it. The session is registered with the stub 300 ms after the send; until then the cache holds the list
+   wires it. The session is registered with the stub only after the cache has been filled without it, so the cache holds the list
    from before. Only the wait's fresh read (refreshAsync) can show it inside the wait, because the cache
    serves its first answer unchanged for a minute here. */
 const win32roster = require('./engine/win32roster');
