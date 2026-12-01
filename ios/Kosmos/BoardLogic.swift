@@ -3850,9 +3850,8 @@ extension Board {
 // pjRich's loop, #2701): a line is a table's header only when the next line is a separator, body rows run to a blank
 // line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
 // chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
-// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. One difference is
-// kept: Swift reads a `|`, a backtick, a `-` or a `:` followed by an extending code point (a combining mark, a joiner, a
-// variation selector) as one character, not that mark. Lines are split by code point, a \r dropped before each \n as
+// close is read with no fences at all, so its tables are found everywhere; `room` picks the second. Every delimiter
+// is found by code point, as JavaScript finds it (kosmos#9639: a mark followed by a combining one is one Swift Character). Lines are split by code point, a \r dropped before each \n as
 // /\r?\n/ does, while a room post's fences are read on lines split at \n alone, as pjBody reads them. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
@@ -3871,24 +3870,27 @@ extension Board {
         .subtracting(CharacterSet(charactersIn: "\u{0085}"))
 
     // A row's cells: split on `|`, a leading and a trailing `|` being framing, not empty cells (pjTableCells).
+    // Delimiters are found by code point, as JavaScript finds them, never by Character: Swift makes a `|` followed by a
+    // combining mark one Character, which is not equal to "|" (kosmos#9639).
     static func tableCells(_ line: String) -> [String] {
-        var inner = Substring(line.trimmingCharacters(in: jsTrim))
-        if inner.first == "|" { inner = inner.dropFirst() }
-        if inner.last == "|" { inner = inner.dropLast() }
-        return inner.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: jsTrim) }
+        var inner = Array(line.trimmingCharacters(in: jsTrim).unicodeScalars)
+        if inner.first == "|" { inner.removeFirst() }
+        if inner.last == "|" { inner.removeLast() }
+        return inner.split(separator: "|", omittingEmptySubsequences: false)
+            .map { String(String.UnicodeScalarView($0)).trimmingCharacters(in: jsTrim) }
     }
 
     // A separator row's alignments, or nil when the line is not one: it carries a `|` and a `-`, and every cell is
     // dashes with an optional colon at either end (pjTableAligns).
     static func tableAligns(_ line: String) -> [TableAlign]? {
-        guard line.contains("-"), line.contains("|") else { return nil }
+        guard line.unicodeScalars.contains("-"), line.unicodeScalars.contains("|") else { return nil }
         var out: [TableAlign] = []
         for c in tableCells(line) {
-            var body = Substring(c)
+            var body = Array(c.unicodeScalars)
             let left = body.first == ":"
-            if left { body = body.dropFirst() }
+            if left { body.removeFirst() }
             let right = body.last == ":"
-            if right { body = body.dropLast() }
+            if right { body.removeLast() }
             guard !body.isEmpty, body.allSatisfy({ $0 == "-" }) else { return nil }
             out.append(left && right ? .center : right ? .right : left ? .left : .unset)
         }
@@ -3897,7 +3899,7 @@ extension Board {
 
     // A fence's opening run of backticks, or nil: three or more, and no backtick after them (pjRich, #3679).
     private static func fenceOpen(_ line: String) -> Int? {
-        let t = line.drop { $0 == " " || $0 == "\t" }
+        let t = line.unicodeScalars.drop { $0 == " " || $0 == "\t" }
         let run = t.prefix { $0 == "`" }.count
         return run >= 3 && !t.dropFirst(run).contains("`") ? run : nil
     }
@@ -3907,14 +3909,14 @@ extension Board {
     private static func fenceCloses(_ line: String, open: Int, room: Bool = false) -> Bool {
         var u = line.unicodeScalars
         if room, u.last == "\r" { u.removeLast() }
-        let t = String(u).trimmingCharacters(in: CharacterSet(charactersIn: " \t"))
+        let t = String(u).trimmingCharacters(in: CharacterSet(charactersIn: " \t")).unicodeScalars
         return t.count >= open && t.allSatisfy { $0 == "`" }
     }
 
     // The message as pieces in order. A message with no table is one .text holding the message exactly as given, so it
     // draws as it always has.
     static func messageBlocks(_ s: String, room: Bool = false) -> [MessageBlock] {
-        guard s.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
+        guard s.unicodeScalars.contains("|") else { return [.text(s)] }   // review 1: most messages have no pipe, so no table
         // Split by code point (review 2: "\r\n" is one Character); a line that ended at a \n loses one \r before it, as
         // /\r?\n/ splits, and the last line keeps its own (review 7).
         let parts = s.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
@@ -3954,12 +3956,12 @@ extension Board {
                 if i < lines.count { text.append(lines[i]); i += 1 }
                 continue
             }
-            if line.contains("|"), i + 1 < lines.count, let aligns = tableAligns(lines[i + 1]) {
+            if line.unicodeScalars.contains("|"), i + 1 < lines.count, let aligns = tableAligns(lines[i + 1]) {
                 let header = tableCells(line)
                 var rows: [[String]] = []
                 var j = i + 2
                 // A room post's prose ends where its fence starts (pjBody cuts it there), so a fence line ends a room's rows.
-                while j < lines.count, lines[j].contains("|"), !(room && fences && fenceOpen(lines[j]) != nil) {
+                while j < lines.count, lines[j].unicodeScalars.contains("|"), !(room && fences && fenceOpen(lines[j]) != nil) {
                     let c = tableCells(lines[j])
                     rows.append(header.indices.map { $0 < c.count ? c[$0] : "" })
                     j += 1
