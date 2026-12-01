@@ -40,3 +40,7 @@ The full list of differences between a cut's suite run and CI's (14 rows) is on 
   the caller exported it (measured: it went red with KOSMOS_TEST_CUT_HOME=1 before, green after).
 - nit, accepted: the exit trap's second leak_process_stop_root costs one more ps pass at teardown. Correct either way;
   revisit only if the #4317 timing warning fires.
+
+## Review round 4 (opus, 2026-12-01 15:04): converged, nits only
+- fixed: test.yml's comment no longer names the branch nightlyplain-9636 (gone after merge); it names nightly-plain.yml.
+- accepted: the `*)` arm in run-tests.sh's cut-home block is unreachable after the early value check; harmless.
