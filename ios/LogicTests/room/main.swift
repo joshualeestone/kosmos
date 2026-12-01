@@ -2580,5 +2580,26 @@ do {
     check(room.contains("openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }"), "kosmos#9644: another computer's room is never counted on this one's board")
     check(room.contains("Board.roomOpenRequest(mac: $0, body: body)") && !room.contains("Board.chatOpenRequest("), "kosmos#9644: a room's showing goes to the room path, never a chat's")
 }
+// kosmos#9644 slice 1: the room's banner keeps the chat's rule: the check mark only on the computer's answer.
+do {
+    let room = roomTraceSource
+    let sendAt = room.range(of: "roomDiagSendState = .sending")
+    let askAt = room.range(of: "if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }")
+    let resultAt = room.range(of: "let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)")
+    let setAt = room.range(of: "roomDiagSendState = result")
+    check(sendAt != nil && askAt != nil && resultAt != nil && setAt != nil
+          && sendAt!.upperBound < askAt!.lowerBound && askAt!.upperBound < resultAt!.lowerBound && resultAt!.upperBound < setAt!.lowerBound,
+          "kosmos#9644: the room's Sending comes before the request, and its state from the answer, after it")
+    check(!room.contains("roomDiagSendState = .sent"), "kosmos#9644: nothing marks the room's report sent without the computer's answer")
+    check(room.contains("guard roomDiagSendKey?.id == key.id else { return }"), "kosmos#9644: an answer for an older room report changes nothing")
+    check(room.contains("list: \"room\""), "kosmos#9644: the room's report is sent as list room")
+    // The board keeps only a report starting with its HEADING (engine/chatdiags.js): the room's report, and its sample, start with it.
+    let diags = (try? String(contentsOf: repo.appendingPathComponent("engine/chatdiags.js"), encoding: .utf8)) ?? ""
+    let heading = diags.components(separatedBy: "\n").first { $0.hasPrefix("const HEADING = '") }
+        .map { String($0.dropFirst("const HEADING = '".count).prefix { $0 != "'" }) } ?? ""
+    check(!heading.isEmpty && room.contains("return ([\"" + heading) && room.contains("roomDiagReport = \"" + heading),
+          "kosmos#9644: the room's report starts with the heading the board requires")
+    check(room.contains("if !roomDiagDone {\n                roomDiagDone = true\n                roomDiagReport = roomDiagText()"), "kosmos#9644: a room's rebuild is offered as a report, once per showing")
+}
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
 exit(failed == 0 ? 0 : 1)
