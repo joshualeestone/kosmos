@@ -227,6 +227,26 @@ test('#6968 CONTROL: a board still listening that refuses every try (too busy): 
   } finally { await new Promise((r) => board.close(r)); }
 });
 
+test('#9606: connect, refused on both tries, says the passing-problem words like every other verb, never the plain sentence', { skip: SKIP_POSIX_SHELL }, async () => {
+  const seen = [];
+  const board = http.createServer((req, res) => {
+    if (!req.url.startsWith('/api/health')) seen.push(req.url);
+    res.writeHead(200, { 'content-type': 'application/json', connection: 'close' });
+    res.end('{"app":"kosmos","ok":true}');
+  });
+  const port = await new Promise((r) => board.listen(0, '127.0.0.1', () => r(board.address().port)));
+  try {
+    const env = baseEnv(port, { KOSMOS_TEST_CURL_REFUSE: '1' });
+    const out = await runCli(['connect', 'brave-search'], env, 'svc-key-9606\n');
+    assert.equal(out.code, 1, out.stdout + out.stderr);
+    assert.match(out.stdout, /Kosmos did not take the connection, so we did not connect that and nothing was sent\. This is usually a passing connection problem/, out.stdout);
+    assert.doesNotMatch(out.stdout, /We could not reach Kosmos, so nothing was connected|Is it running|kosmos start/, out.stdout);
+    assert.deepEqual(seen, [], 'nothing reached the board');
+    assert.equal(tries(env, /\/api\/svc\//), 2, 'asked once more before the words');
+    assertNoLeftovers(env);
+  } finally { await new Promise((r) => board.close(r)); }
+});
+
 test('#6968: a refused write whose body is on stdin (`msg`) sends the whole body on the retry', { skip: SKIP_POSIX_SHELL }, () => withRefusingBoard('refused', async (port, seen) => {
   const env = baseEnv(port, { TMUX_PANE: '%42' });
   const out = await runCli(['msg', 'mara', 'the', 'whole', 'body'], env);
