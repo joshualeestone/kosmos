@@ -70,3 +70,12 @@ after the change.
 ## After main moved (2026-11-30 15:3x)
 PR CI went red on this branch's own guard: #8728's step-up dialog, new on main, had a phone field fixed at 16px. It is
 max(16px, 1rem) now, and the dialog's 22px heading is 1.375rem, the same size at the default.
+
+## CI's wide browser run (2026-11-30, head 42f8f2606a, 335 checks before its 2 h limit)
+render-stepuphere-8728 passed. Two failed, neither among the 48 the surface gate names, both this branch's own:
+- render-mobilenav-4823 lists the Settings sections by name; Text Size is in the list now.
+- render-snav-head-4979: the twelfth pill makes the Settings nav 40px taller. Its fixed window heights were stale, and it
+  showed a real edge: the fit test assumed 16px below the nav where the page leaves 64px, so at the page's end the first
+  pill was pushed under the header (15px at 900x600; a click still reached it). The fit test counts that space now, so in such a window
+  the nav scrolls with the page. The check reads the height it needs off the page and looks at the end too.
+Cost: between 573px and 605px tall at 1200 wide the nav scrolls where it used to stick.

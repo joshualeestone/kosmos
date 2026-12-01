@@ -18,22 +18,22 @@
  * scrolled halfway and to the end, either the nav is not sticky (it scrolls with the page) or every
  * pill is between the header and the window's bottom (control: the page scrolled).
  *
- * Either side of where it stops fitting (header + nav + 32px: 517px at 1200 wide, 543px at 900, where
- * the header wraps): 6px taller (1200x523, 900x549) the nav stays sticky with every pill between the
- * header and the bottom; 6px shorter (1200x511, 900x537) it scrolls with the page.
+ * Either side of where it stops fitting (kosmos#9468: the header, the nav, 16px above it and the space the page leaves
+ * below its column, read off the page): 6px taller the nav stays sticky with every pill between the header and the
+ * bottom, halfway and at the page's end; 6px shorter it scrolls with the page.
  *
- * A window narrowed after load: Mac at 1200x600, scrolled to the end, then 900px wide (the header
+ * A window narrowed after load: Mac at 1200x660, scrolled to the end, then 900px wide (the header
  * wraps to two lines): every pill moves below the taller header. (A window resize; the observer on
  * the header is what the taller-header arms below exercise.)
  *
  * #5018: notices no longer grow the header; they float below it in #topnotes. The floating-notice arm adds a 460x90
- * stand-in notice in its own slot in #topnotes (not the login slot, which every status poll empties), at 900x700 in
+ * stand-in notice in its own slot in #topnotes (not the login slot, which every status poll empties), at 900x740 in
  * the tab view scrolled halfway, and asserts every pill is below the stack, the first pill takes a hit-test click, and
  * the Allow card (#askcard) is below the stack too. Both engines. The check shows the Allow card itself and stubs
  * paintAsk so the page's polls cannot hide it again, then forces one real pollAsk (#7648). The Allow card's own paint
  * logic is out of scope here: this arm measures where a shown card sits, not when the page shows it.
  * A taller header (a Kosmos+ bar, stood in for by a block added inside .apphead) at
- * 1200x600: grown by 100px the whole nav no longer fits, so it must scroll with the page or show every
+ * 1200x660: grown by 100px the whole nav no longer fits, so it must scroll with the page or show every
  * pill; grown by 40px it still fits, so it stays sticky with every pill below the taller header.
  *
  * Then the consolidated view itself (Settings opened from the user menu while body.consolidated is
@@ -64,6 +64,8 @@ const fleet = require('../../test-support/fleet');
 const srv = require('../../server.js');
 
 const fail = [];
+/* kosmos#9468: a window the whole nav fits in, even below a header 40px taller. The 12 pills need 605px at 1200 wide. */
+const TALL = 660;
 function chk(ok, label, extra) {
   console.log((ok ? 'PASS  ' : 'FAIL  ') + label + (extra ? '  ' + extra : ''));
   if (!ok) fail.push(label);
@@ -89,7 +91,7 @@ function chk(ok, label, extra) {
         for (const layout of ['tabs', 'consolidated']) {
           await fetch(URL + '/api/style', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ layout }) });
           for (const width of [900, 1200]) {
-            const page = await browser.newPage({ viewport: { width, height: 600 } });
+            const page = await browser.newPage({ viewport: { width, height: TALL } });
             const errs = [];
             /* #6714: each section is a fresh page.goto, which cuts off the previous section's reads still in flight, and
                WebKit reports each as "Fetch API cannot load ... due to access control checks". On a slow CI runner more
@@ -150,38 +152,56 @@ function chk(ok, label, extra) {
           }
           await page.close();
         }
-        /* Either side of where the nav stops fitting: 6px taller it is sticky and fits, 6px shorter it is not sticky. */
-        for (const [width, height, fits] of [[1200, 523, true], [900, 549, true], [1200, 511, false], [900, 537, false]]) {
-          const page = await browser.newPage({ viewport: { width, height } });
+        /* Either side of where the nav stops fitting: 6px taller it is sticky and fits, 6px shorter it is not sticky.
+           kosmos#9468: what it needs is read off the page first, so a new section does not leave a fixed height behind;
+           the space below the nav's column is measured at the page's end, not computed as the page computes it. */
+        for (const [width, fits] of [[1200, true], [900, true], [1200, false], [900, false]]) {
+          const page = await browser.newPage({ viewport: { width, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
           await page.waitForTimeout(300);
+          await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+          await page.waitForTimeout(150);
+          const need = await page.evaluate(() => {
+            const gap = document.documentElement.scrollHeight - (document.getElementById('s-nav').parentElement.getBoundingClientRect().bottom + scrollY);
+            return Math.round(document.querySelector('.apphead').getBoundingClientRect().height + document.getElementById('s-nav').getBoundingClientRect().height + 16 + Math.max(16, gap));
+          });
+          const height = need + (fits ? 6 : -6);
+          await page.setViewportSize({ width, height });
+          await page.waitForTimeout(400);
           await page.evaluate(() => window.scrollTo(0, Math.round((document.documentElement.scrollHeight - innerHeight) / 2)));
           await page.waitForTimeout(150);
-          const r = await page.evaluate(() => {
+          const look = () => page.evaluate(() => {
             const hb = document.querySelector('.apphead').getBoundingClientRect();
             const nb = document.getElementById('s-nav').getBoundingClientRect();
             const pills = [...document.querySelectorAll('#s-nav button[data-go]')].filter((x) => !x.hidden && x.getClientRects().length).map((x) => x.getBoundingClientRect());
-            return { y: Math.round(scrollY), need: Math.round(hb.height + nb.height + 32), vh: innerHeight, navPos: getComputedStyle(document.getElementById('s-nav')).position,
+            return { y: Math.round(scrollY), navH: Math.round(nb.height), vh: innerHeight, navPos: getComputedStyle(document.getElementById('s-nav')).position,
               underHeader: pills.filter((p) => p.top < hb.bottom - 0.5).length, offBottom: pills.filter((p) => p.bottom > innerHeight + 0.5).length };
           });
+          const r = await look();
           const tag = `${engineName} ${fits ? '6px taller than' : '6px shorter than'} the nav needs, ${width}x${height} mac, scrolled halfway`;
-          chk(r.y > 0 && Math.abs(r.vh - r.need) <= 8, `${tag}: control: the page scrolled and the window is within 8px of what the nav needs`, JSON.stringify(r));
+          chk(r.y > 0 && r.navH > 0 && need > 400 && Math.abs(r.vh - need) <= 8, `${tag}: control: the page scrolled and the window is within 8px of what the nav needs`, JSON.stringify({ need, ...r }));
           if (fits) chk(r.navPos === 'sticky' && r.underHeader === 0 && r.offBottom === 0, `${tag}: sticky, and every pill is between the header and the bottom`, JSON.stringify(r));
           else chk(r.navPos === 'static', `${tag}: the nav scrolls with the page`, JSON.stringify(r));
+          if (fits) {
+            await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+            await page.waitForTimeout(150);
+            const e = await look();
+            chk(e.y > r.y && e.underHeader === 0 && e.offBottom === 0, `${tag}, then the end: no pill is pushed under the header`, JSON.stringify(e));
+          }
           aboveRan += 1;
           await page.close();
         }
         /* A header that changes height after load: narrow the window until it wraps. */
         {
-          const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
+          const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
           await page.waitForTimeout(300);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
           const before = await page.evaluate(() => Math.round(document.querySelector('.apphead').getBoundingClientRect().height));
-          await page.setViewportSize({ width: 900, height: 600 });
+          await page.setViewportSize({ width: 900, height: TALL });
           await page.waitForTimeout(400);
           await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
           await page.waitForTimeout(150);
@@ -197,13 +217,13 @@ function chk(ok, label, extra) {
         }
         /* A taller header: grown by 100px the nav no longer fits; grown by 40px it still does. */
         for (const extra of [100, 40]) {
-          const page = await browser.newPage({ viewport: { width: 1200, height: 600 } });
+          const page = await browser.newPage({ viewport: { width: 1200, height: TALL } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
           await page.evaluate((px) => { const d = document.createElement('div'); d.style.height = px + 'px'; d.dataset.check4979 = '1'; document.querySelector('.apphead').appendChild(d); }, extra);
           await page.waitForTimeout(300);
           for (const where of ['halfway', 'the end']) {
-            const tag = `${engineName} header +${extra}px, 1200x600 mac, scrolled ${where}`;
+            const tag = `${engineName} header +${extra}px, 1200x${TALL} mac, scrolled ${where}`;
             await page.evaluate((wh) => { const m = document.documentElement.scrollHeight - innerHeight; window.scrollTo(0, wh === 'the end' ? m : Math.round(m / 2)); }, where);
             await page.waitForTimeout(150);
             const r = await page.evaluate(() => {
@@ -222,7 +242,7 @@ function chk(ok, label, extra) {
         /* #5018: a notice that floats below the header (a wide one, in the login notice's slot) must not cover the nav:
            the nav sticks below the stack, and its first pill takes the click. */
         {
-          const page = await browser.newPage({ viewport: { width: 900, height: 700 } });
+          const page = await browser.newPage({ viewport: { width: 900, height: 740 } });
           await page.goto(URL + '/?tab=settings&sec=mac');
           await page.waitForSelector('#s-nav button[data-go]', { state: 'visible', timeout: 20000 });
           await page.evaluate(() => {
@@ -258,7 +278,7 @@ function chk(ok, label, extra) {
               askShown: Boolean(ab0), askBelowNotes: Boolean(ab0 && ab0.top >= nb0.bottom - 0.5), askTop: ab0 ? Math.round(ab0.top) : null, notesBottomTop: Math.round(nb0.bottom),
               hitWas: hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + (typeof hit.className === 'string' && hit.className ? '.' + hit.className.trim().split(/\s+/).join('.') : '') : null };
           });
-          const tag = `${engineName} a floating notice, 900x700 mac, scrolled halfway`;
+          const tag = `${engineName} a floating notice, 900x740 mac, scrolled halfway`;
           chk(r.y > 0 && !r.consolidated && r.notesH >= 90 && r.navPos === 'sticky' && r.askShown, `${tag}: control: the tab view, the notice and the Allow card show, the page scrolled and the nav is sticky`, JSON.stringify(r));
           chk(pollAskPaints >= 1, `${tag}: control: pollAsk reached the stubbed repaint`, JSON.stringify({ pollAskPaints }));
           chk(r.underNotes === 0 && r.firstTakesClick, `${tag}: every pill is below the floating notice, and the first one takes the click`, JSON.stringify(r));

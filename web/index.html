@@ -3857,7 +3857,7 @@ body:not(.consolidated) #s-nav { top: calc(var(--apphead-h, 0px) + var(--topnote
    it scrolls with the page instead, as the agent page's does. Whether it fits is measured, not a
    fixed height: the header grows with the Kosmos+ bar or a wrap, and (#5018) a floating notice stack below it adds
    its own height, so the script beside the #s-nav handler sets snav-loose on the root when the header, the stack,
-   the nav and 16px above and below it are taller than the window. */
+   the nav, 16px above it and what the page leaves below it (kosmos#9468; at least 16px) are taller than the window. */
 html.snav-loose body:not(.consolidated) #s-nav { position: static; }
 /* #3045 (Josh, 6.63 review) kept the old "Model and Memory" pill on one line with nowrap + extra
    side padding, because that centered full-width pill was the longest label and word-wrapped.
@@ -50700,7 +50700,17 @@ function settingsOpen(sec, opts) {
       let t = 0;
       try { t = notes && typeof notes.getBoundingClientRect === 'function' ? notes.getBoundingClientRect().height : 0; } catch { t = 0; }
       if (typeof t !== 'number' || !Number.isFinite(t)) t = 0;
-      root.classList.toggle('snav-loose', n > 0 && h + t + n + 32 > window.innerHeight);   // 16px above the nav and 16px below it
+      /* kosmos#9468: the space the page leaves below the nav's column (its ancestors' bottom padding) pushes a stuck nav
+         up at the page's end, under the header, so it counts when it is more than 16px. Read from the styles, not from
+         the page's height, which changes with the section shown while this does not run again. */
+      let below = 0;
+      try {
+        for (let el = nav.parentElement; el; el = el.parentElement) {
+          const cs = getComputedStyle(el);
+          below += (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0) + (parseFloat(cs.marginBottom) || 0);
+        }
+      } catch { below = 0; }
+      root.classList.toggle('snav-loose', n > 0 && h + t + n + 16 + Math.max(16, below) > window.innerHeight);
     } catch { /* unmeasured: the nav keeps the old 16px and stays sticky */ }
   };
   write();
