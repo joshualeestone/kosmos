@@ -25,3 +25,13 @@ would slow every agent). Out of scope: Linux, Windows, ask 2 (busy message, remo
 - Existing installs get ProcessType Interactive at their next login, not at the update (the installer never reloads
   a running board). Said on the card; the release note must say it too.
 - The board WATCHDOG's job stays Standard on purpose: it is a short check on an interval, not what a person waits on.
+
+## Review iteration 2
+- The sign-in's private server sits under /tmp/kosmos-signin-<home hash> (tmuxsignin.homeSocket's naming), not under
+  the app's data: a socket path has a hard limit (104 bytes on a Mac) a long user name could pass, and store.ROOT can
+  throw. The test asserts the path fits.
+- The test now drives a code and a cancel, and requires a new-session, capture-pane, send-keys and kill-session each.
+- Linux: the same tmux() runs there, so the Linux sign-in moves off the shared socket too. Harmless (the agents never
+  used it) and outside this card's Mac scope; stated so nobody is surprised.
+- An older version's leftover kosmos-connect session on the shared socket keeps running (a stale sign-in process)
+  after the upgrade; the new sign-in neither sees nor ends it. Release note: say so with the next-login note.

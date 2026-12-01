@@ -146,7 +146,7 @@ test('the job carries what launchd does not set', () => {
   assert.match(block, /board\.stopped/, 'the PathState key must be the board.stopped marker');
   assert.match(block, /<false\/>/, 'kept up while the marker is absent');
   assert.match(block, /<key>ThrottleInterval<\/key>/, 'a crash loop must be throttled');
-  /* kosmos#9604: Interactive. This reads the installer text, so a key inside an XML comment would pass here;
-     tools/test-install.sh reads the written plist with plutil, which is the real guard. */
-  assert.match(block, /<key>ProcessType<\/key><string>Interactive<\/string>/, 'the board must run as Interactive');
+  /* kosmos#9604: Interactive, read with the plist's XML comments taken out, so a key left in a comment does not pass.
+     tools/test-install.sh also reads the written plist with plutil. */
+  assert.match(block.replace(/<!--[\s\S]*?-->/g, ''), /<key>ProcessType<\/key><string>Interactive<\/string>/, 'the board must run as Interactive');
 });

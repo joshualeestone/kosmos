@@ -3433,20 +3433,24 @@ test('#5419: the real (unseamed) no-tmux check: true on a Linux host with no tmu
 });
 
 /* kosmos#9604: the board runs as launchd Interactive, and a detached child keeps that class. The sign-in's tmux
-   server must therefore be its own, never the shared one the agents' sessions join. Every tmux call the sign-in
-   makes (start, read, type, end) carries the private TMUX_TMPDIR and an emptied TMUX. */
+   server must therefore be its own, never the shared one the agents' sessions join. Each of the four kinds of call
+   (start, read, type, end) must be seen, and each carries the private TMUX_TMPDIR and an emptied TMUX. */
 driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, not the shared one', async () => {
   const term = fakeTerminal();
   const seen = [];
   connect.setRunner((file, args, opts) => { seen.push({ cmd: args[0], env: (opts && opts.env) || {} }); return term.runner(file, args, opts); });
   connect.setDryRun(false);
   await connect.start({});
-  await until(() => term.all.some((a) => a[0] === 'new-session'), 5000);
-  await until(() => term.all.some((a) => a[0] === 'capture-pane'), 5000);
-  const tmuxCalls = seen.filter((c) => ['new-session', 'capture-pane', 'send-keys', 'kill-session'].includes(c.cmd));
-  assert.ok(tmuxCalls.some((c) => c.cmd === 'new-session') && tmuxCalls.some((c) => c.cmd === 'capture-pane'),
-    'the sign-in made no session or never read it, so this test asserts nothing');
-  const want = nodePath.join(store.ROOT, 'signin-tmux');
+  await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 5000);
+  assert.equal(connect.submitCode('abCD1234#efGH5678').ok, true);
+  await until(() => term.all.some((a) => a[0] === 'send-keys' && a.includes('-l')), 5000);
+  await connect.cancel().catch(() => {});
+  await until(() => term.all.some((a) => a[0] === 'kill-session'), 5000);
+  const kinds = ['new-session', 'capture-pane', 'send-keys', 'kill-session'];
+  const tmuxCalls = seen.filter((c) => kinds.includes(c.cmd));
+  for (const k of kinds) assert.ok(tmuxCalls.some((c) => c.cmd === k), `no ${k} was made, so that path went unchecked`);
+  const want = nodePath.join('/tmp', require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_TMUX_TMPDIR'));
+  assert.ok((want + '/tmux-' + process.getuid() + '/default').length <= 104, `the socket path is too long for a Mac: ${want}`);
   for (const c of tmuxCalls) {
     assert.equal(c.env.TMUX_TMPDIR, want, `${c.cmd} ran on another tmux server (TMUX_TMPDIR ${c.env.TMUX_TMPDIR})`);
     assert.equal(c.env.TMUX, '', `${c.cmd} kept TMUX, which tmux prefers over TMUX_TMPDIR`);
