@@ -254,7 +254,10 @@ async function enrolled(t, opts) {
   await oe.enroll('ACME-JOIN-1234', true, { root: s.root, remote: c });
   /* kosmos#9574: a test on the fake clock (ticks with `now` in the past instead of sleeping) moves the stored enrollment
      back too (enroll stamps it with the real clock), so no event is left out for being before the enrollment instead of
-     by the rule under test. As in manipcheck-5683.test.js. */
+     by the rule under test. As in manipcheck-5683.test.js.
+     ⚠️ Only for a transcript EMPTY at the backdated turn-on tick: one created before that tick is born after the moved
+     turn-on, so it is read from 0 where on main it would start at its end (plan, review 3). Write a file's lines after
+     the first tick, or keep that test on real time. */
   if (opts && Number.isFinite(opts.backMs)) {
     const file = path.join(s.root, oe.ENROLLMENT_FILE);
     const rec = JSON.parse(fs.readFileSync(file, 'utf8'));

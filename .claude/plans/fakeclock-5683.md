@@ -13,7 +13,8 @@ stop if it needed more than one injected now).
   clock), so an event placed in the past is never left out for being before the enrollment instead of by the rule
   under test.
 
-**Converted:** 23 tests (one by hand, 24 mechanically; two of those failed and were restored to real time).
+**Converted:** 24 `enrolled(..., { backMs })` uses (one by hand, 24 mechanically; two of those failed and were restored
+to real time): 23 fully, and 'unguard' partly (its first tick backdated, its second turn-on on real time, review 1).
 **Kept on real time, by name:** 9 tests with 13 real waits, so the real wait itself stays covered: review 1 (a
 token-only transcript first seen after turn-on; turned off and on again), review 3 (the board's own path), review 8,
 review 11 (a shed flag), review 16 (a flag purged at a turn-off), review 30, review 31, review 44.
@@ -32,6 +33,18 @@ review 11 (a shed flag), review 16 (a flag purged at a turn-off), review 30, rev
 **Weakest premise.** That a test's other ticks after the turn-on do not compare against the backdated turn-on in a
 way the sleep never exercised. The equal red sets under four timing mutants say the detection is unchanged, and the
 two tests where it was not true (several turn-ons) went back to real time.
+
+**A second axis the backdate changes (review 3), named so this premise is not read as discharged.** Inside the turn-on
+tick itself, a transcript created BEFORE that tick is now born AFTER `manipSince` (the turn-on is in the past, the file's
+birth is real), so engine/agentevents.js takes "born after the turn-on: read from 0" instead of "existed at the turn-on:
+start at its end" (`turnedOnNow && !(born > st.manipSince)`). In every converted test that file is EMPTY at the turn-on,
+so offset 0 equals size 0 and nothing read differs. It would differ the moment a test writes into such a file before
+its first tick: that test would read the line on the fake clock and skip it on main. The skip-to-end branch stays
+covered: with it disabled (`turnedOnNow && !(born > st.manipSince)` made false), manipcheck "review 30: a check-only
+file idle past the window" (kept on real time) went red 8 of 8 run alone and 4 of 4 in the full file, on main AND on
+this branch alike. One earlier full-file run of this branch went green under the same mutant; resampled, that was a
+single bad sample, not lost coverage. Kept as a rule in both `enrolled()` comments, rather than moving file creation in
+eleven tests whose outcome is identical today.
 
 **Next:** engine/agentevents-5683.test.js the same way.
 
