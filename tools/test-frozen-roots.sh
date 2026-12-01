@@ -199,6 +199,31 @@ function r() { return os.homedir(); }"
 if [ "$(run ansi_string)" = "0" ]; then ok "a [ inside a string does not hold the declaration open (#9592 review 2)"
 else bad "an ANSI escape's [ kept the declaration open into the next function (#9592 review 2)"; fi
 
+# Review 3: a quote inside a regex literal or a block comment makes the bracket count untrustworthy; the old
+# rule decides that declaration, so it never runs on into the next function.
+fixture regex_quote "const os = require('os');
+const QUOTES = /['\"]/g;
+function r() { return os.homedir(); }"
+if [ "$(run regex_quote)" = "0" ]; then ok "a regex holding a quote does not hold the declaration open (#9592 review 3)"
+else bad "a quote inside a regex kept the declaration open into the next function (#9592 review 3)"; fi
+fixture comment_apostrophe "const os = require('os');
+const OPTS = { a: 1, /* don't */ b: 2 };
+function r() { return os.homedir(); }"
+if [ "$(run comment_apostrophe)" = "0" ]; then ok "an apostrophe in a block comment does not hold the declaration open (#9592 review 3)"
+else bad "an apostrophe in a block comment kept the declaration open (#9592 review 3)"; fi
+# Review 3: a template literal that continues onto the next line is not ended by a ; // inside it.
+fixture template_span "const os = require('os');
+const HELP = \`usage: run; // see docs
+home is \${os.homedir()}\`;"
+if [ "$(run template_span)" = "1" ]; then ok "a ; // inside a multi-line template does not end it (#9592 review 3)"
+else bad "a ; // inside a multi-line template ended the declaration and hid the root (#9592 review 3)"; fi
+# Review 3: a bracket inside a trailing line comment does not count.
+fixture bracket_in_comment "const os = require('os');
+const V = { a: 1 };  // (see below
+function r() { return os.homedir(); }"
+if [ "$(run bracket_in_comment)" = "0" ]; then ok "a bracket inside a trailing comment does not count (#9592 review 3)"
+else bad "a bracket inside a trailing comment held the declaration open (#9592 review 3)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks
