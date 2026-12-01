@@ -5340,7 +5340,7 @@ const outbox = require('./engine/outbox');
    sends the header on EVERY call, including person-side ones such as `kosmos
    open`'s board-nonce run from a terminal with no KOSMOS_WORLD, and those must
    never be refused for it. */
-const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found']);   // connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
+const WORLD_CHECKED_AGENT_ROUTES = new Set(['POST /api/report', 'POST /api/reply', 'POST /api/msg', 'POST /api/post', 'POST /api/react', 'POST /api/toolfail', 'POST /api/connections/found', 'GET /api/find']);   // find: kosmos#9488, names from another Kosmos must never answer; connections/found: kosmos#8519, as toolfail; toolfail: #6071, a digest meant for another Kosmos is refused like a report
 
 /* #6071: when POST /api/toolfail last said each kind of line (a refusal reason, an agent's first failure of a run). */
 const TOOLFAIL_SAID = new Map();
@@ -7465,7 +7465,7 @@ const LOOPBACK_AGENT_ROUTES = new Set(['POST /api/team', 'GET /api/report', 'GET
    service at most once (no cache, no valve, an 8 second limit): a looping token-only caller can do that as fast
    as any agent holding the board token already can. */
 const AGENT_TOKEN_ROUTES = new Set(['POST /api/msg', 'POST /api/msg/status', 'POST /api/post', 'POST /api/whoami', 'POST /api/react',
-  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
+  'GET /api/projects/overview', 'GET /api/roles', 'GET /api/agents/list', 'GET /api/find', 'GET /api/tasks', 'GET /api/tasks/mine', 'GET /api/community/read',
   'POST /api/undo/keep', 'POST /api/agent/reply-channel', 'POST /api/toolfail', 'GET /api/project-file/who',
   'POST /api/heavy', 'GET /api/heavy',   // kosmos#9217: an agent records its heavy job (the handler names the caller), and lists them
   'GET /api/connections/found', 'POST /api/connections/found']);   // kosmos#8519: the read is the disk only; the write names the caller (resolveAgentSender)   // overview: #4581, `kosmos project list`; undo/keep: #5153 (Baron's review), owner-checked in its handler; toolfail: #6071, its handler resolves the caller token-first (resolveAgentSender)
@@ -20500,6 +20500,39 @@ const server = http.createServer(async (req, res) => {
       }
       sendJson(res, 200, { ok: true, window: win, counts: digest.counts, lines: digest.lines, clamped: digest.clamped, wait, openWork, ...(unread ? { unread: true } : {}) });
     } catch { fail(500, 'we could not put together what arrived while you were away just now'); }
+    return;
+  }
+  if (pathname === '/api/find' && req.method === 'GET') {
+    /* kosmos#9488: `kosmos find "<words>"`. Names and places of files, never contents (engine/find.js). WHO SEES WHAT is
+       decided here, from how the caller is known and not from anything it asks: a caller that may already read this
+       board's projects (the board token) has every project and every agent's Files; an agent held to its own token has
+       only its own Files and the projects it is on, as its other reads of people's work are narrowed. Nobody else. */
+    const refusedRead = crossSiteRead(req) || (isSiblingRead(req) ? 'only an agent or the person on this computer can search it' : null)
+      || (isRemoteRequest(req) ? 'searching this computer is done at the computer itself, not from a remote session' : null);
+    if (refusedRead) { sendJson(res, 403, { error: refusedRead }); return; }
+    let asText = false; let words = '';
+    try { const q = new URL(req.url, ROUTING_BASE).searchParams; asText = q.get('as') === 'text'; words = String(q.get('q') || '').slice(0, 400); } catch { words = ''; }
+    const fail = (status, msg) => { if (asText) sendText(res, status, msg + '\n'); else sendJson(res, status, { ok: false, because: msg }); };
+    const tokenOnly = agentTokenOnlyCaller(req);
+    if (tokenOnly === '') { fail(403, 'Kosmos cannot tell which agent is asking, so it did not look.'); return; }
+    let all;
+    try { all = projects.readAll(); } catch { fail(503, 'Kosmos could not read its list of projects just now, so it did not look. Try again in a moment.'); return; }
+    /* Every agent known here, for both callers: what Kosmos keeps for a connected agent can be inside a project. A list
+       not read in full could leave one out, so a narrow caller is then answered nothing. */
+    const known = knownAgentNames();
+    let mine = all; let agents = [];
+    if (tokenOnly) {
+      if (!known.complete) { fail(503, 'Kosmos could not read its list of agents just now, so it did not look. Try again in a moment.'); return; }
+      mine = all.filter((p) => tokenOnlyOnProject(p, tokenOnly));
+      agents = tokenOnly.twins ? [] : [tokenOnly.name];   // two names on one key share a Files folder: whose it is cannot be told
+    } else agents = [...known.names].filter((n) => !isSetupGuide(n));
+    const finder = require('./engine/find');
+    let r;
+    try { r = await finder.find(words, { projects: mine, allProjects: all, agents, known: [...known.names] }); } catch { fail(500, 'Kosmos could not finish looking.'); return; }
+    if (!r.ok) { fail(400, r.because); return; }
+    if (!known.complete) r.partial.push('the list of agents could not be read in full.');
+    if (asText) sendText(res, 200, finder.textOf(words, r, { narrow: !!tokenOnly }));
+    else sendJson(res, 200, { ok: true, matches: r.matches, total: r.total, partial: r.partial, narrow: !!tokenOnly });
     return;
   }
   if (pathname === '/api/inbox' && req.method === 'GET') {

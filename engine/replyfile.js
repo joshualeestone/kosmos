@@ -274,6 +274,7 @@ function keptRoots(sessionName, roster, { win = false, real = '' } = {}) {
     mobileDocsId: idOf(path.join(lib, 'Mobile Documents')),
     cloudStorageId: idOf(path.join(lib, 'CloudStorage')),
     kept: new Set(named.map(idOf).filter(Boolean)),
+    keptPaths: named,
   };
 }
 
@@ -977,5 +978,59 @@ function discard(rec) {
 
 /* winSpellingRefusal is exported for engine/replyfile.win32-7221.test.js only; nothing else should call it (review 4
    NIT). The pure path rules it builds on are engine/winpath.js. */
-module.exports = { attach, discard, typeOf, readOwn, sentToday, seed, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
+/* Whether `root` holds `target` by identity, however either is spelled (allowedRoot's rootHolds; the firmlink case). */
+function holds(root, target, targetId) {
+  if (!target || !targetId) return false;
+  for (let a = target; ; a = path.dirname(a)) {
+    if (idOf(path.join(root, path.relative(a, target))) === targetId) return true;
+    if (path.dirname(a) === a) return false;
+  }
+}
+/* kosmos#9488: which project folders may be SEARCHED by name. `names`: every agent known here (created keys alone miss
+   connected agents, and on Windows are empty). Returns { at, keep }:
+   at(folder) -> { why, id, real, chain }: `why` null when it may be searched, `chain` its folder and all above it, by
+     identity. The roots are an attach's (keptRoots), read once per search: refused is one that is, holds or is inside
+     Kosmos's own data, the agents' folders, .config or .ssh; the home folder or wider; a hidden folder of home; the
+     Library outside a person's clouds. 'away': on another computer, decided by spelling and links before anything is
+     resolved.
+   keep: the chains of what Kosmos keeps (a connected agent's Files, Inbox and the like, which can be inside a project). */
+function searchFolders(names) {
+  const win = process.platform === 'win32';
+  const k = keptRoots('', (names || []).map((n) => ({ sessionName: n })), { win });
+  const held = [k.home, k.data, k.workers, path.join(k.home, '.config'), path.join(k.home, '.ssh')].map((p) => ({ p, id: idOf(p), above: aboveIds(p) })).filter((h) => h.id);
+  const keep = k.keptPaths.map(realOrNull).filter(Boolean).map(chainOf);
+  const at = (folder) => {
+    if (win) {
+      if (isNetworkSpelling(folder)) return { why: 'away' };
+      const away = elsewhereOf(folder);
+      if ((away && away.share) || awayByLinks(folder)) return { why: 'away' };
+    }
+    let real = null;
+    try { real = projects.folderState(folder).real; } catch { real = null; }
+    const id = real ? idOf(real) : null;
+    if (!id) return { why: 'unread' };
+    const chain = chainOf(real);
+    const why = () => {
+      if (chain.some((c) => c.id && k.kept.has(c.id))) return 'kept';
+      if (held.some((h) => h.above.has(id) || holds(real, h.p, h.id))) return 'wide';
+      const h = k.homeId ? chain.findIndex((c) => c.id === k.homeId) : -1;
+      if (h > 0 && chain.slice(0, h).some((c) => c.name.startsWith('.'))) return 'hidden';
+      if (k.libraryId && chain.some((c) => c.id === k.libraryId) && !libraryOpen(chain, k, 0)) return 'library';
+      return null;
+    };
+    return { why: why(), id, real, chain };
+  };
+  return { at, keep };
+}
+/* kosmos#9488: an agent's Files to search: filesRoot's, and nothing touched for an agent recorded on another computer. */
+function searchFiles(name) {
+  if (process.platform === 'win32') {
+    let spelled = null;
+    try { spelled = require('./create').recordedDirSpelling(store.safeKey(name)); } catch { spelled = null; }
+    if (spelled && (isNetworkSpelling(spelled) || awayByLinks(spelled))) return null;
+  }
+  try { return filesRoot(name); } catch { return null; }
+}
+
+module.exports = { attach, discard, searchFolders, searchFiles, typeOf, readOwn, sentToday, seed, setRealpathForTests, OPEN_FLAGS, DAILY_BYTES, NOT_YOURS, HARD_LINK, KEPT_FOR_KOSMOS, WIDE_PROJECT, HIDDEN_IN_HOME, IN_LIBRARY, ON_NETWORK, DEVICE_NAME, UNREADABLE_LINK, STREAM, LONG_FORM, TOO_MANY_LINKS, DEAD_LINK, OTHER_FOLDER_UNPLACED,
   winSpellingRefusalForTests: winSpellingRefusal };
