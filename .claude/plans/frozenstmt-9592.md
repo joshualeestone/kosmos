@@ -10,10 +10,10 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
 
 ## Decided (at review round 5)
 - Change the old rule in ONE place: the first line, and only when all of these hold:
-  - a `//` or `/*` starts outside quotes;
+  - a `//` or `/*` starts outside quotes, and no other `/` comes before it (round 6: a regex can hold a quote, a bracket or a `;`, so a first line with one is left to the old rule);
   - a `/*` either never closes on the line or only whitespace follows its close;
   - the code before it ends in `;`;
-  - that code's brackets balance and never go below zero.
+  - that code's brackets balance.
 - Anything else, and every continuation line, uses the old rule. So this can only end a declaration earlier than the old rule on a line whose code is one whole statement.
 - Rejected after rounds 1 to 5: a reader that tracks bracket depth across lines and ends at any trailing-comment `;`. Each round found a new way it ended early and hid a root that main catches:
   - a string holding `; //`;
@@ -24,7 +24,7 @@ Card: kosmos#9592 (Splinter assigned it to me, 06:24 CST 12-01).
   A line-based reader cannot know enough to do that safely, and the card only needs the first-line case. Catching an eager IIFE that main misses would be its own card.
 
 ## Weakest premise
-On the first line, quotes are tracked but regex literals and block comments are not. A regex that holds a `//` or `/*` outside a class, with code before it that ends in `;` and balanced brackets, would read as an end. No such line exists in engine/, and the arms cover the shapes the reviewers built.
+The new rule reads quotes and brackets on one line and refuses any line with a regex or a division. It can still be fooled only by code it does not model on that line, such as a string containing an unescaped quote of another kind across an escape it misreads. No such first line exists in engine/, and every shape the reviewers built is an arm.
 
 ## Measured
 - test-frozen-roots.sh all pass. Mutants:
@@ -78,3 +78,15 @@ On the first line, quotes are tracked but regex literals and block comments are 
   - comment not cut: 1
   - the escaped-slash check could never fire (the code before `//` must end in `;`), so it is removed.
 - Over 1568 engine/ files plus server.js: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.
+
+## Review round 6
+- A first line holding a `/` that does not start a comment (a regex, or division) is left to the old rule. Round 6 showed that a regex holding a quote flips the quote tracking, and one holding stray closers balances a real opener. Arm added (two shapes).
+- The negative-depth check became unreachable on valid code once regexes are refused (strings and comments are skipped, so a closer can only be real). Its mutant passed, so it is removed.
+- Six mutants, each red:
+  - new rule off: 4 arms
+  - quotes not skipped: 3
+  - unbalanced brackets allowed: 1
+  - code after a closed block comment: 1
+  - comment not cut: 1
+  - regex not refused: 2
+- Re-measured: nothing is flagged only on this branch; 16 are flagged only on main; `engine` rc 0; #9564's win32job.js rc 0.

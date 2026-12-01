@@ -269,7 +269,16 @@ run regex_class_slashes >/dev/null
 if grep -q 'const RE ' "$T/out"; then bad "a // inside a regex class ran the declaration on into the next statement (#9592)"
 else ok "a // inside a regex class does not run the declaration on (#9592)"; fi
 
-# Stray closers in regexes that would balance a real opener to zero on the first line do not end it there.
+# A regex on the first line leaves it to the old rule: its quote or stray closers cannot fool the reader.
+fixture regex_quote_first "const os = require('os');
+const A = /'/.test(s) ? 'a' : 'b; // c' + os.homedir();
+const C = (function () { const r = /[)}]/; const b = z;  // seam
+  return os.homedir();
+})();"
+run regex_quote_first >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const C ' "$T/out"; then ok "a regex on the first line is left to the old rule (#9592)"
+else bad "a regex's quote or stray closers made the first line read as a whole statement and hid a root (#9592)"; fi
+# Stray closers in regexes on the first line do not balance a real opener and end the line early.
 fixture balanced_by_strays "const os = require('os');
 const A = /[)]/.test(x) || /[)]/.test(y) || (function () { const b = z;  // seam
   return os.homedir();

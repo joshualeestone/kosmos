@@ -68,11 +68,11 @@ const isLazy = (init) => /^\s*(\(\s*\)|\([^)]*\))\s*=>/.test(init) || /^\s*funct
    `const FOLDER_MEMO = { at: null };   // note` ends at its `;`, but the old rule (a line ending in `;`) did
    not see that, ran on into the next function, and flagged a plain literal. This reads the line once,
    skipping quoted strings (', ", `, with backslash escapes), and answers only when all of these hold:
-     - a `//` or `/*` starts outside any quote;
+     - a `//` or `/*` starts outside any quote, and no other `/` comes before it (a regex literal can hold a
+       quote, a bracket or a `;`, which this does not read, so a line with one is left to the old rule);
      - a `/*` there either never closes on the line, or only whitespace follows its close;
      - the code before it, trimmed, ends in `;`;
-     - the brackets in that code balance and never go below zero (a stray closer in a regex such as /[)]/ is
-       then caught rather than balancing a real opener).
+     - the brackets in that code balance.
    Anything else answers -1 and the old rule decides, so this can only end a declaration earlier than the
    old rule on a line whose code is one whole statement. */
 function firstLineEnd(line) {
@@ -87,8 +87,9 @@ function firstLineEnd(line) {
     }
     if (ch === '\'' || ch === '"' || ch === '`') { quote = ch; continue; }
     if (ch === '(' || ch === '[' || ch === '{') depth += 1;
-    else if (ch === ')' || ch === ']' || ch === '}') { depth -= 1; if (depth < 0) return -1; }
-    else if (ch === '/' && (line[k + 1] === '/' || line[k + 1] === '*')) {
+    else if (ch === ')' || ch === ']' || ch === '}') depth -= 1;
+    else if (ch === '/' && line[k + 1] !== '/' && line[k + 1] !== '*') return -1;   // a regex (or division): unread
+    else if (ch === '/') {
       const rest = line.slice(k);
       if (rest.startsWith('/*') && /\*\/\s*\S/.test(rest)) return -1;
       const code = line.slice(0, k).trimEnd();
