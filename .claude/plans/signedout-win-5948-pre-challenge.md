@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: signedout-win-5948
-diff_hash: 15b5fc7ffebee0de00aadd0d8ad58fc6a249d88056fa409efe137244c9cf534d
+diff_hash: d00d4f8fbb8737d732eaa86edbd83136764534b9b9385708d1da5965cdee1d1e
 validation: passed (box-safe equivalent; the generic helper was not run, see below)
 subdir_audit: passed
 timestamp: 2026-12-01T16:09:59Z
@@ -68,3 +68,5 @@ converged: false
 #### Iteration 8 (last: fleet 8-round rule)
 - [WARNING] a late restore applied while a turn ran was ended by that turn --> FIXED (applied after the turn ends; reproduced; three-arm test). Not re-reviewed: the rule stopped the loop.
 - [NIT] three small items --> kosmos#9561
+
+**Amended after the loop (12-01):** a narrow read of round 8's unreviewed fix (Ice Cream Kitty, at Splinter's ask, on PR #9626) found one WARNING, a lost-message window while a late-read hold waited for the running turn. Fixed with a stop-inside-the-window test (two arms) and mutants that fail. Detail in the plan. Kitty reads only that fix next. diff_hash recomputed.
