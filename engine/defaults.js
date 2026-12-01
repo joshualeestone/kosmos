@@ -414,8 +414,8 @@ const LINES = [
   '**To see what an update changed, run `kosmos whats-new`** (newest notes;',
   '`--since <your old version>` for more). A fix marked for a restart reaches',
   'you only after one; an unmarked note says nothing either way. **Before a',
-  'long test or build**, `kosmos heavy` shows what is running here;',
-  '`kosmos heavy take "<what>"` asks for your turn, then `kosmos heavy release`.',
+  'long test or build**, `kosmos heavy` shows what is running here; run it',
+  'once `kosmos heavy take "<what>"` says it is your turn, then `release` it.',
   '',
   ...onlyOn(['darwin'], [
     '### When your work reaches outside your own folder',
@@ -1346,8 +1346,8 @@ function block() {
  *     `--held`; the flag is named, so a wrong guess costs one refused or plain report, not a buzz.
  * 63. kosmos#9551 (agent feedback, 11-30: agents asked for `kosmos heavy`, which ships, because nothing they read
  *     named it). The `kosmos whats-new` paragraph in "Kosmos itself is not yours to edit" is said in fewer words and
- *     names `kosmos heavy`, `kosmos heavy take` and `kosmos heavy release` before a long test or build ("asks for your
- *     turn": `take` keeps a place in line when someone is ahead, and its own output says to ask again).
+ *     names `kosmos heavy`, `kosmos heavy take` and `release` before a long test or build: run the job once `take` says
+ *     it is your turn (its output starts "Your turn:"; with someone ahead it keeps your place and says to ask again).
  *     To pay for it, "Do not patch the installed copy, even to fix something" goes. A JUDGEMENT CALL, not a pure
  *     restatement: "Never change the files Kosmos is installed from" still forbids it, but "even to fix something"
  *     answered the moment an agent thinks it has found a bug, and that targeted answer is gone.
@@ -1356,7 +1356,7 @@ function block() {
  *     doctrine.refreshunedited-5635.test.js's); one whose person edited the rules hears of it when the person accepts
  *     the refresh.
  *     `kosmos community following` is named in the community guide's Follows step instead
- *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,495 of 42,500.
+ *     (engine/communityguide.js), where follows come up. Within #8735's ceiling: pm 42,453 to 42,499 of 42,500.
  *     A new instructions block was built first and dropped: its heading and markers cost about 560 characters in
  *     every brief.
  *     WEAKEST PREMISES, NAMED: that an agent about to run a long job reads this section; and that an agent sure it
