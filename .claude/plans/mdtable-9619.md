@@ -68,3 +68,23 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
   stop body rows at a pipe-less line no more. Each must turn a corpus case red on BOTH sides.
 - iOS 27 (CI): sample board with a 2, 3 and 6 column table in a long chat opens at the newest message; shots light
   and dark, default and largest text size, beside the board's drawing.
+
+## Decided after Angel (m8085, 12-01 10:51) and April (m8084, 10:50)
+- **Layout: always scroll sideways, columns capped.** Angel: ViewThatFits picks by the width the cell is OFFERED, and a
+  self-sizing cell is not guaranteed its final width on the first pass, so wrap-vs-scroll can flip and the row's height
+  jumps after rows below it are placed: #7420's fault exactly. With every column capped (start at 200 pt, cells wrap
+  inside the cap) inside ScrollView(.horizontal), the row's height depends only on the text at a fixed width: the same
+  on every pass, width and rotation. Grid gets .fixedSize(horizontal: false, vertical: true). No ViewThatFits. This
+  replaces item 2's "wraps if it fits" (rejected now, for that reason). Cost: a narrow 2-column table is left-aligned at
+  its natural width (under the caps) rather than stretched; a 2 or 3 short-column table still fits without scrolling.
+- **Lists:** the lazy SwiftUI list is what every phone draws unless Settings' "New chat list" is on, so test the table
+  there FIRST, then ChatList. Angel has not measured Grid in either list's cells: CI checks are the evidence.
+- **CI checks (Angel):** a sample chat with a tall table as the NEWEST message, with the existing chat-opens-at-newest and
+  box-grow checks run against it; a diag capture read for #9583's newest-heights line (a row whose height moved after
+  first draw).
+- **Text path (April):** inlineMarkdown's three guards are computed over its own input only, so a cell read alone gives
+  the same result, stricter if anything (a tilde pair cannot pair across two cells). Pass each piece through
+  messageText, not inlineMarkdown, so the link filtering happens per cell too. No change on #9509.
+- **Board side measured:** web.mdtable-cases-9619.test.js runs the 17 shared cases against pjRich and pjProse. Mutants
+  on the board (separator's pipe, separator's cell rule, leading-pipe framing, the fence close length) each red. The
+  blank-line condition in the body loop is an equivalent mutant: a line with a pipe is never blank.
