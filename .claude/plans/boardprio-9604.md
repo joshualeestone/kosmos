@@ -61,7 +61,8 @@ Claude sign-in left open across the update keeps its old window until the comput
 - docs/browser-checks/live-connect.js (a real Claude sign-in in a sandbox) cleaned up only the `default` socket in its
   private TMUX_TMPDIR; it now ends the sign-in's named socket there too, and its keep-for-a-look hint names it.
 - Taking the exec seam away (setExecForTests(null)) re-arms dry-run, as setRunner(null) does, and resetForTests restores
-  the real program call and re-arms dry-run when no runner is set: the interlock holds in any teardown order (tested).
+  the real program call: the interlock holds in any teardown order (tested). resetForTests leaves dry-run as it was
+  (see the final validation below).
 - The driver test counts kills after the cancel, so it is cancel's own kill that is checked.
 
 ## Review iteration 7
@@ -74,3 +75,9 @@ Claude sign-in left open across the update keeps its old window until the comput
   (engine/update.js) and `kosmos restart --force` (engine/boardrestart.js). Neither starts the agents' tmux server:
   agents come up through `launchctl bootstrap` into their own Standard jobs (engine/create.js), and the installer runs
   no `tmux new-session`. Swept in review; nothing else hosts the agents.
+
+## Final validation (6j), first run: red, fixed
+- test:pre-pr at 8396d38ffd failed engine/connect.willinstall-1556.test.js (2 tests), green alone on main and red alone
+  here: iteration 6 had made resetForTests turn dry-run on when no runner was set, and that suite runs its own stand-in
+  claude binaries after a reset. resetForTests now restores only the program call; the seam's own removal still re-arms
+  dry-run. Both files green alone (12/12, 115 + 1 skipped); validation re-run.
