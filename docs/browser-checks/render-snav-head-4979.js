@@ -20,7 +20,8 @@
  *
  * Either side of where it stops fitting (kosmos#9468: the header, the nav, 16px above it and the space the page leaves
  * below its column, read off the page): 6px taller the nav stays sticky with every pill between the header and the
- * bottom, halfway and at the page's end; 6px shorter it scrolls with the page.
+ * bottom, halfway and at the page's end; 6px shorter it scrolls with the page, and so it does 30px shorter at the end,
+ * where the old fit test (header + nav + 32px) kept it stuck and the first pill went under the header.
  *
  * A window narrowed after load: Mac at 1200x660, scrolled to the end, then 900px wide (the header
  * wraps to two lines): every pill moves below the taller header. (A window resize; the observer on
@@ -166,6 +167,7 @@ function chk(ok, label, extra) {
             const gap = document.documentElement.scrollHeight - (document.getElementById('s-nav').parentElement.getBoundingClientRect().bottom + scrollY);
             return Math.round(document.querySelector('.apphead').getBoundingClientRect().height + document.getElementById('s-nav').getBoundingClientRect().height + 16 + Math.max(16, gap));
           });
+          const needHead = await page.evaluate(() => Math.round(document.querySelector('.apphead').getBoundingClientRect().height));
           const height = need + (fits ? 6 : -6);
           await page.setViewportSize({ width, height });
           await page.waitForTimeout(400);
@@ -175,19 +177,23 @@ function chk(ok, label, extra) {
             const hb = document.querySelector('.apphead').getBoundingClientRect();
             const nb = document.getElementById('s-nav').getBoundingClientRect();
             const pills = [...document.querySelectorAll('#s-nav button[data-go]')].filter((x) => !x.hidden && x.getClientRects().length).map((x) => x.getBoundingClientRect());
-            return { y: Math.round(scrollY), navH: Math.round(nb.height), vh: innerHeight, navPos: getComputedStyle(document.getElementById('s-nav')).position,
+            return { y: Math.round(scrollY), navH: Math.round(nb.height), headH: Math.round(hb.height), vh: innerHeight, navPos: getComputedStyle(document.getElementById('s-nav')).position,
               underHeader: pills.filter((p) => p.top < hb.bottom - 0.5).length, offBottom: pills.filter((p) => p.bottom > innerHeight + 0.5).length };
           });
           const r = await look();
           const tag = `${engineName} ${fits ? '6px taller than' : '6px shorter than'} the nav needs, ${width}x${height} mac, scrolled halfway`;
-          chk(r.y > 0 && r.navH > 0 && need > 400 && Math.abs(r.vh - need) <= 8, `${tag}: control: the page scrolled and the window is within 8px of what the nav needs`, JSON.stringify({ need, ...r }));
+          chk(r.y > 0 && r.navH > 0 && r.headH === needHead && Math.abs(r.vh - need) <= 8, `${tag}: control: the page scrolled and the window is within 8px of what the nav needs`, JSON.stringify({ need, ...r }));
           if (fits) chk(r.navPos === 'sticky' && r.underHeader === 0 && r.offBottom === 0, `${tag}: sticky, and every pill is between the header and the bottom`, JSON.stringify(r));
           else chk(r.navPos === 'static', `${tag}: the nav scrolls with the page`, JSON.stringify(r));
-          if (fits) {
+          {
+            /* kosmos#9468: at the page's end. Short of the fit, 30px short of it: a height the old fit test (header + nav +
+               32px) called tall enough, where the space below the column pushed the first pill under the header. */
+            if (!fits) { await page.setViewportSize({ width, height: need - 30 }); await page.waitForTimeout(400); }
             await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
             await page.waitForTimeout(150);
             const e = await look();
-            chk(e.y > r.y && e.underHeader === 0 && e.offBottom === 0, `${tag}, then the end: no pill is pushed under the header`, JSON.stringify(e));
+            if (fits) chk(e.y > r.y && e.navPos === 'sticky' && e.underHeader === 0 && e.offBottom === 0, `${tag}, then the end: no pill is pushed under the header`, JSON.stringify(e));
+            else chk(e.vh > e.headH + e.navH + 32 && e.navPos === 'static', `${engineName} 30px short of the fit, ${width}px mac, the end: the old test would have kept it stuck, and it scrolls with the page`, JSON.stringify(e));
           }
           aboveRan += 1;
           await page.close();
