@@ -87,6 +87,7 @@ function start(runTurn, over) {
     env: { XAI_API_KEY: 'k' },
     runTurn,
     retryMs: 40,
+    lastReport: () => null,   // review 1: never read the real store (fixture discipline), as the idle-5949 suite does
   }, over || {}));
 }
 
@@ -266,7 +267,7 @@ test('#5948 an unreadable kept file is set aside and said, not silently dropped'
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('#5948 a retry that fails for ANOTHER reason ends the spell (it got past the sign-in)', async (t) => {
+test('#5948 a retry that keeps failing for ANOTHER reason ends the spell after RETRY_STRIKES tries (review 1, 11-30)', async (t) => {
   let n = 0;
   const seen = [];
   const runTurn = async (o) => { seen.push(o.message); n++; return n === 1 ? OUT : { ok: false, error: 'exit 1; Model grok-9 not found', sessionId: null }; };
@@ -275,9 +276,9 @@ test('#5948 a retry that fails for ANOTHER reason ends the spell (it got past th
   const h = start(runTurn, { board, keptStore: kept });
   t.after(() => h.stop());
   h.send('m1', () => {});
-  await wait(120);
+  await wait(240);
   await settle();
-  assert.deepEqual(seen, ['m1', 'm1', 'm1'], 'the recovering retry failed for another reason, was put back ONCE, then dropped like any failed turn');
+  assert.deepEqual(seen, ['m1', 'm1', 'm1', 'm1'], 'the first try was held; each of RETRY_STRIKES (3) retries failed for another reason; only then was it dropped like any failed turn');
   assert.equal(board.reports[board.reports.length - 1].state, 'idle', 'the signed-out line is cleared');
   assert.equal(kept.files.has('grokker'), false);
 });
@@ -413,7 +414,8 @@ test('#5948 a turn out of usage keeps its batch and tells the board ONCE, on the
   assert.equal(RATE_LIMIT_ON, 'provider api (rate_limit)', 'the word the StopFailure hook writes for a usage limit (#5805)');
   assert.deepEqual(kept.files.get('grokker'), ['m1', 'm2']);
   assert.equal(kept.meta.get('grokker').kind, 'quota');
-  assert.ok(seen.slice(1).every((m) => m.startsWith('These 2 messages')), 'only retries ran, each with both');
+  assert.ok(seen.slice(1).every((m) => m.startsWith('Note from Kosmos: an earlier attempt') && m.includes('These 2 messages')),
+    'only retries ran, each with both, under the note that an earlier attempt may have partly acted (review 1)');
   limited = false;
   await wait(120);
   await settle();
@@ -865,7 +867,10 @@ test('#5948 every spell gets its own extra retry after a failure for another rea
   t.after(() => h.stop());
   h.send('m1', () => {});
   await wait(200);
-  assert.deepEqual(seen, ['m1', 'm1', 'm1', 'm1', 'm1'], 'spell 2 (quota) also got its extra retry, and m1 was delivered');
+  const bare = seen.map((m) => m.replace(/^Note from Kosmos:[^\n]*\n\n/, ''));
+  assert.deepEqual(bare, ['m1', 'm1', 'm1', 'm1', 'm1'], 'spell 2 (quota) also got its extra retry, and m1 was delivered');
+  assert.ok(seen.slice(3).every((m) => m.startsWith('Note from Kosmos')), 'the retries out of the quota spell carry the note');
+  assert.ok(seen.slice(0, 3).every((m) => !m.startsWith('Note')), 'a sign-in spell\'s retries do not (it cannot have acted)');
   assert.equal(kept.files.has('grokker'), false);
 });
 
@@ -892,17 +897,18 @@ test('#5948 a clear made on restart also holds turns until it settles', async (t
   assert.equal(standing.state, 'needs_you', 'its question was not overwritten by the clear');
 });
 
-test('#5948 a spell that ends on a second failed retry says so on the board, not "answering again"', async (t) => {
+test('#5948 a spell that ends on its last failed retry says so on the board, not "answering again" (review 1)', async (t) => {
   const OTHER = { ok: false, error: 'exit 1; network', sessionId: null };
-  const outcomes = [OUT, OTHER, OTHER];
+  const outcomes = [OUT, OTHER, OTHER, OTHER];
   const board = fakeBoard();
   const h = start(async () => outcomes.shift() || OK, { board, keptStore: memKept(), retryMs: 40 });
   t.after(() => h.stop());
   h.send('m1', () => {});
-  await wait(100);
+  await wait(200);
   const idle = board.reports.filter((r) => r.state === 'idle');
   assert.equal(idle.length, 1);
-  assert.match(idle[0].text, /last turn failed for another reason/);
+  assert.match(idle[0].text, /could not be delivered/);
+  assert.doesNotMatch(idle[0].text, /no longer signed out/, 'a network failure is no evidence it is signed in again');
 });
 
 test('#5948 a retry that comes due while a clear is on its way is not lost', async (t) => {
@@ -940,4 +946,24 @@ test('#5948 a retry that comes due while a clear is on its way is not lost', asy
   releaseRead();
   await wait(100);
   assert.deepEqual(seen, ['a', 'a', 'b', 'b'], 'b was retried once the clear settled');
+});
+
+/* Review 1 (11-30): held, with the kept file not writable, a new message is REFUSED (a definite no the board acts on),
+   never accepted into memory where a stop would lose it while the board counts it delivered. */
+test('#5948 held, a message that cannot be kept on disk is refused, not accepted into memory', async (t) => {
+  const kept = memKept();
+  let failSaves = false;
+  const realSave = kept.save;
+  kept.save = (...a) => (failSaves ? { ok: false, because: 'the disk said no' } : realSave(...a));
+  const h = start(async () => OUT, { board: fakeBoard(), keptStore: kept });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await settle();
+  failSaves = true;
+  const r = h.send('m2', () => {});
+  assert.equal(r.ok, false, 'a message it could not keep was accepted');
+  assert.match(r.because, /could not keep the message/);
+  failSaves = false;
+  assert.equal(h.send('m3', () => {}).ok, true, 'control: once it can keep messages again, it takes them');
+  assert.deepEqual(kept.files.get('grokker'), ['m1', 'm3'], 'the refused message is not in the kept batch');
 });

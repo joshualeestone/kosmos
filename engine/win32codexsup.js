@@ -111,8 +111,10 @@ function takeBatch(queue) {
      2. The board is told ONCE per spell, on the line Claude Code's StopFailure hook writes
         (kosmos-report-hook.js): blocked, auto, owner provider, on 'provider api
         (authentication_failed)' or 'provider api (rate_limit)', with the vendor's own sentence.
-        The board reads that as signed out or out of usage and holds new messages (the board
-        half of #5948).
+        The board reads the sign-in line as signed out and holds new messages (the board half
+        of #5948). The usage-limit line it reads as blocked, waiting on the provider (status.js
+        reconcileReport); it does not hold, so new messages keep arriving here, where they wait
+        with the kept batch (checked on main, 11-30).
      3. No more turns run off the queue while held. Instead the kept batch is RETRIED on a
         timer (RETRY_MS). 🔑 WHY A TIMER AND NOT "THE NEXT MESSAGE": the board holds messages
         for a card in that state and types them only once the card leaves it, so waiting for a
@@ -141,6 +143,10 @@ const RATE_LIMIT_ON = 'provider api (rate_limit)';
    two-minute retries would be some 720 refused requests a day for one agent. */
 const RETRY_MS = 2 * 60 * 1000;
 const QUOTA_RETRY_MS = 10 * 60 * 1000;
+/* Review 1 (11-30): how many failed RETRIES of a kept batch, for a reason other than the sign-in or the limit (a network
+   blip, a timeout), it survives before it goes the way of any failed turn. One was too few: two short failures in a row
+   lost hours of kept messages. Each retry waits its spell's interval, so this is minutes, not a spin. */
+const RETRY_STRIKES = 3;
 
 /* The two reasons a turn is held rather than dropped, keyed by the field win32keyed sets.
    `words` and `event` are for the supervisor log; `fallback` is said when the CLI gave no sentence. */
@@ -470,6 +476,9 @@ function superviseCodexStreaming(spec, opts) {
     const because = heldBecause || hold.fallback(runner);
     inOrder(async () => {
       if (!running) { seamPending = false; return; }   // nothing starts after stop()
+      /* Review 1 (11-30): its spell ended (or a newer one began) while it waited its turn: posting it now would only show
+         a blocked line that is cleared at once. Nothing was written, so nothing is owed. */
+      if (mine !== spell || !held) { seamPending = false; return; }
       /* Owed BEFORE it goes out: a stop while it is on its way must still leave a record that a
          line may stand (a clear that finds nothing blocked writes nothing). */
       clearOwed = true;
@@ -513,7 +522,7 @@ function superviseCodexStreaming(spec, opts) {
         }
         /* True either way: a spell that ended on a failed turn did get past the sign-in and the limit. */
         const v = await board.report({ state: 'idle', auto: false,
-          text: failedTurn ? 'no longer signed out or out of usage; its last turn failed for another reason' : 'answering again' });
+          text: failedTurn ? 'its kept messages could not be delivered: its last tries failed for a reason other than the sign-in or the usage limit' : 'answering again' });
         if (v && v.ok) { if (mine === spell) { clearOwed = false; persist(); } say('released', 'it answered again, so the board no longer shows it held'); }
         else if (!refusedForGood(v)) { say('report-failed', 'the board did not record that it is answering again (' + verdictWhy(v) + ')'); armRetry(); }
       } finally {
@@ -753,7 +762,13 @@ function superviseCodexStreaming(spec, opts) {
     turning = true;
     const before = front ? queue.slice() : null;
     const batch = takeBatch(queue);   // everything pending, not just the oldest
-    const msg = batch.text;
+    /* Review 1 (11-30): a usage limit can land MID-turn, after the agent already acted (a post, a reply, a file edit),
+       and the retry may run in a fresh session that does not remember it. A sign-in failure cannot (the CLI fails
+       before any model call), so only a retry out of an out-of-usage hold carries this note. */
+    const msg = keeps && held === 'quota'
+      ? 'Note from Kosmos: an earlier attempt at the message(s) below stopped when the usage limit ran out, and it may have '
+        + 'done part of the work before it stopped. Check what was already done (posts, replies, files) before repeating anything.\n\n' + batch.text
+      : batch.text;
     let putBack = true;   // #5948: until the turn's outcome is handled, a retry's batch is still owed
     inFlight = keeps && (held || draining) ? batch.parts : null;
     const wasRetry = keeps && Boolean(held);
@@ -836,13 +851,13 @@ function superviseCodexStreaming(spec, opts) {
          a network blip say, stays in the spell and is retried once more on the timer before it
          goes the way of any failed turn: one transient failure does not lose what the spell kept,
          and the board is not told it answers again when it did not. */
-      if (wasRetry && !(r && r.ok) && strikes === 0) {
-        strikes = 1;
+      if (wasRetry && !(r && r.ok) && strikes < RETRY_STRIKES - 1) {
+        strikes += 1;
         putBack = false;
         queue.unshift(...batch.parts);
         persist();
         armRetry();
-        say('turn-failed', ((r && r.error) || 'the ' + runner + ' turn produced no answer') + '; its kept messages are tried once more at the next retry');
+        say('turn-failed', ((r && r.error) || 'the ' + runner + ' turn produced no answer') + '; its kept messages are tried again at the next retry (' + strikes + ' of ' + (RETRY_STRIKES - 1) + ')');
         turning = false;
         return;
       }
@@ -929,7 +944,16 @@ function superviseCodexStreaming(spec, opts) {
       const l = dmArrived.get(String(text)) || []; l.push(new Date().toISOString()); dmArrived.set(String(text), l);
     }
     /* #5948: held, it waits with the kept batch (and is saved with it); it does not run. */
-    if (keeps && (held || draining)) persist();
+    if (keeps && (held || draining)) {
+      persist();
+      /* Review 1: kept only in memory, a stop would lose it while the board counts it delivered. A definite no instead,
+         so the board keeps it (its own hold, or its queue). */
+      if (keptOff || !keptSaved) {
+        queue.pop();
+        persist();
+        return answer({ ok: false, because: 'it is waiting to answer again and we could not keep the message on this computer, so we did not hand it over' });
+      }
+    }
     pump();
     return answer({ ok: true });
   };
@@ -969,4 +993,4 @@ function superviseCodexStreaming(spec, opts) {
   return handle;
 }
 
-module.exports = { superviseCodexStreaming, installCodexHookFor, codexVersionOf, NO_STREAM, keptStoreAt, HOLDS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS };
+module.exports = { superviseCodexStreaming, installCodexHookFor, codexVersionOf, NO_STREAM, keptStoreAt, HOLDS, SIGNED_OUT_ON, RATE_LIMIT_ON, RETRY_MS, QUOTA_RETRY_MS, RETRY_STRIKES };
