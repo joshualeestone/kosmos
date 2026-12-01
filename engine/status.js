@@ -8847,6 +8847,22 @@ function reportsMissingOf(pane, status) {
   if (taken !== false) return false;
   return observed.lastOk(observed.PROVIDER.ANTHROPIC, pane.name) !== null;
 }
+/* kosmos#9539: reports this agent's hook lost to the board in the last day (engine/selfreport.js lostReportsOf), for a line
+   on its card. Read from its record at most once a minute per name, since the status sweep runs every few seconds and
+   the answer moves only when a report lands. Any card of ours with a pane; a failed read is null (nothing said). */
+const LOST_CACHE_MS = 60 * 1000;
+const lostCache = new Map();
+function lostReportsCard(pane, nowMs) {
+  if (!pane || !isNamedOurs(pane)) return null;
+  const now = Number.isFinite(nowMs) ? nowMs : Date.now();
+  const hit = lostCache.get(pane.name);
+  if (hit && now - hit.at < LOST_CACHE_MS && now >= hit.at) return hit.value;
+  let value = null;
+  try { value = selfreport.lostReportsOf(pane.name, now); } catch { value = null; }
+  lostCache.set(pane.name, { at: now, value });
+  return value;
+}
+function lostCacheClearForTests() { lostCache.clear(); }
 /* #5948: the automatic report of a turn its provider refused for the sign-in (see the blocked rule in reconcileReport). */
 function providerAuthReport(reported) {
   return !!reported && reported.state === 'blocked' && reported.by === 'auto'
@@ -9567,6 +9583,7 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     oneStep: null,   // kosmos#8286: no pane, so no Claude Code transcript is tied to it here
     neverTurned: false,   // #7786: a paneless card has no runner whose hook vouches for its record (see neverTurnedOf)
     reportsMissing: false,   // kosmos#9422: nor a pane this board can see working (see reportsMissingOf)
+    lostReports: null,   // kosmos#9539: no pane, no report hook (see lostReportsCard)
     deliveryStall: null,   // #7212 slice 2: carried only while a pane card reads idle or working
     restarted: null,   // kosmos#8979: no pane, no supervised process to have restarted
     waitCleared: waitClearedOf(reportNow, nowMs),   // kosmos#9011: what ended its own wait, recently
@@ -10578,6 +10595,8 @@ function snapshot() {
       neverTurned: neverTurnedOf(pane, status),
       /* kosmos#9422: it has been seen working and its record holds no turn, so its reports are not arriving. */
       reportsMissing: reportsMissingOf(pane, status),
+      /* kosmos#9539: 2 or more of its reports were lost in the last day ({ count, last }), else null (see lostReportsCard). */
+      lostReports: lostReportsCard(pane, now),
       because: status.because,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a
@@ -11037,7 +11056,7 @@ function channelCardFor(name, runner) {
   };
 }
 
-module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
+module.exports = { setPaneLoginReaderForTests, channelCardFor /* kosmos#9087 */, readPaneLogin /* kosmos#9038 */, panesWithCommands /* kosmos#8719 */, boardTmux /* kosmos#8719 */, isClaudeCommand /* kosmos#8719 */, paneLook /* kosmos#8640 */, paneFolders /* kosmos#8640 */, paneFoldersAsync /* kosmos#8644 */, setPaneFolderSource /* kosmos#8640, tests */, setWin32FolderSource /* kosmos#8640 Windows */, readWin32ProcessFolders, win32PathsIn, win32ReadText, win32LongForm, win32Powershell, twinSessions /* #8321 */, tailBytes /* #8293 */, oneStepOf /* kosmos#8286 */, neverTurnedOf /* #7786 */, reportsMissingOf /* kosmos#9422 */, lostReportsCard /* kosmos#9539 */, lostCacheClearForTests, cmdFromPsComm, logLoginAdvReads, modelInEarlierSession, splitModelReading,
   backgroundShellsIn, backgroundShellsOf /* kosmos#8846 */, composerText, unsentInputOf, deliveryStallOf, restartedOf /* kosmos#8979 */, unsentSweep, setAnsiCapture, resetUnsentForTests, UNSENT_SHOW_MS,   // #6249
   limitFor,   // kosmos#6051: the product shots read a Claude model's memory limit from here, not a typed copy
   waitingSinceFrom,   // kosmos#5942: the card's waitingSince, from the self-report's askedAt (#5943)

@@ -779,11 +779,18 @@ case "$EVENT" in
     fi ;;
   UserPromptSubmit)
     date +%s > "$MARK" 2>/dev/null || true
-    report working --auto answering a prompt
+    # kosmos#9539: when this pane lost a turn-end report, this working report carries the time it was lost (the mark's
+    # own time), so the board can count lost reports and the card can say so (engine/selfreport.js lostReportsOf).
+    LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
+    _missed=""
+    if [ -f "$LOST" ]; then
+      _lost_s=$(stat -f %m "$LOST" 2>/dev/null || stat -c %Y "$LOST" 2>/dev/null)
+      case "$_lost_s" in ''|*[!0-9]*) ;; *) _missed=$(date -u -r "$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d "@$_lost_s" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) ;; esac
+    fi
+    if [ -n "$_missed" ]; then report working --auto --missed "$_missed" answering a prompt; else report working --auto answering a prompt; fi
     # kosmos#9422: a turn-end report this pane lost (report_turn_end marks it) is told to the agent once, as this turn's
     # context, labelled as the start-of-session sentence is. The hook prints one JSON object, so on that turn the
     # file-owner notices wait for the next prompt (their throttle is not spent).
-    LOST="$THROTTLE_DIR/$PANE_KEY.reportlost"
     if [ -f "$LOST" ]; then
       _lost=$(head -c 300 "$LOST" 2>/dev/null); rm -f "$LOST"
       # The sentence on its own line, in one pair of quotes: report-hook-auto-1453.test.js masks quoted text before it

@@ -4668,7 +4668,7 @@ cmd_report() {
     # are back at it. `clear` is that, by a name a person or an agent would guess.
     clear) _clear=1; shift 2>/dev/null || true; set -- working "$@" ;;
   esac
-  local state text body because note on="" owner="" until="" project="" auto=0 held=0 again=0
+  local state text body because note on="" owner="" until="" project="" auto=0 held=0 again=0 missed=""
   state="${1:-}"
   shift 2>/dev/null || true
   # Bash 3.2 flag loop: the three optional fields blocked carries, and the
@@ -4682,6 +4682,7 @@ cmd_report() {
       --auto)  auto=1;          shift 1 2>/dev/null || break ;;
       --held)  held=1;          shift 1 2>/dev/null || break ;;   # #7915: a question held until the person is back
       --again) again=1;         shift 1 2>/dev/null || break ;;   # kosmos#9219: bring back your own wait from before a restart
+      --missed) missed="${2:-}"; shift 2 2>/dev/null || break ;;   # kosmos#9539: the report hook's lost-report time (with --auto only)
       *) break ;;
     esac
   done
@@ -4721,6 +4722,13 @@ cmd_report() {
       exit 2
     fi
   fi
+  # kosmos#9539: --missed is the report hook's (a turn-end report it lost, carried by the next automatic working report).
+  # Anything else is refused before the network; the board checks the time itself.
+  if [ -n "$missed" ] && { [ "$auto" != 1 ] || [ "$state" != working ]; }; then
+    say "--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."
+    exit 2
+  fi
+  case "$missed" in *[!0-9TZ:.-]*) say "--missed takes a time such as 2026-11-30T18:05:00Z."; exit 2 ;; esac
   # #7915: --held means something only on a needs_you. Refused here before the network (the board refuses it too).
   if [ "$held" = 1 ] && [ "$state" != needs_you ]; then
     say "--held goes only with needs_you: kosmos report needs_you --held '<your question>' holds a question until the person is back."
@@ -4803,7 +4811,7 @@ cmd_report() {
   fi
   body=$(kosmos_curl "$_bt" "$_tok" -sS -m "$_post_m" -X POST "$URL/api/report" \
     -H 'content-type: application/json' \
-    --data "{\"state\":\"$esc_state\",\"text\":\"$esc_text\",\"on\":\"$esc_on\",\"owner\":\"$esc_owner\",\"until\":\"$esc_until\",\"project\":\"$esc_project\",\"auto\":$([ "$auto" = 1 ] && printf 'true' || printf 'false'),\"held\":$([ "$held" = 1 ] && printf 'true' || printf 'false'),\"again\":$([ "$again" = 1 ] && printf 'true' || printf 'false'),\"clear\":$([ "$_clear" = 1 ] && printf 'true' || printf 'false'),\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || {
+    --data "{\"state\":\"$esc_state\",\"text\":\"$esc_text\",\"on\":\"$esc_on\",\"owner\":\"$esc_owner\",\"until\":\"$esc_until\",\"project\":\"$esc_project\",\"auto\":$([ "$auto" = 1 ] && printf 'true' || printf 'false'),\"held\":$([ "$held" = 1 ] && printf 'true' || printf 'false'),\"again\":$([ "$again" = 1 ] && printf 'true' || printf 'false'),\"clear\":$([ "$_clear" = 1 ] && printf 'true' || printf 'false'),${missed:+\"missed\":\"$missed\",}\"from_pane\":\"$esc_pane\"}" 2>/dev/null) || {
     say_unreached "record that" "$?" write
     exit 1
   }

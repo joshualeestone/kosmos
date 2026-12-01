@@ -187,6 +187,7 @@ function buildBody(report, fromPane) {
     until: report.until || '',
     project: report.project || '',
     auto: report.auto === true,
+    ...(typeof report.missed === 'string' && report.missed ? { missed: report.missed } : {}),   // kosmos#9539, as the CLI's --missed
     from_pane: fromPane || '',
   };
 }
@@ -762,6 +763,12 @@ async function main(io) {
   }
 
   const report = reportFor(evt, { heartbeatDue: due, kosmosAllows: allows });
+  /* kosmos#9539: a prompt after a lost turn-end report carries the time it was lost (the mark's own time), as
+     install/kosmos-report-hook.sh does, so the board can count lost reports (engine/selfreport.js lostReportsOf). */
+  if (report && event === 'UserPromptSubmit') {
+    try { report.missed = new Date(fs.statSync(lostMarkFile(ctx, throttleKey(env, ppid))).mtimeMs).toISOString().replace(/\.\d{3}Z$/, 'Z'); }
+    catch { /* no mark */ }
+  }
   /* kosmos#9049: a /clear, or a resume after a quit, continues the conversation after a SessionEnd that recorded
      `stopped` over the agent's own wait; reportFor sends nothing for it (#1058), so #8634's reminder below never ran.
      Ask for that reminder alone (no digest: this conversation saw what arrived). Only with an agent token, as below.

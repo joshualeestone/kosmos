@@ -21043,6 +21043,7 @@ const server = http.createServer(async (req, res) => {
           until: said(body.until),
           held: body.held === true,   // #7915
           clear: body.clear === true,   // kosmos#9011: `kosmos report clear`, kept on the line as `cleared`
+          missed: body.missed,   // kosmos#9539: a lost report's time; selfreport keeps it only on a sane automatic working
           /* #570: which RUN said it, when the sender came from a launch token.
              The pane arm resolves no instance and leaves this undefined. */
           instance: sender.instance,
