@@ -21,7 +21,7 @@ case "$1 ${2:-}" in
     printf '%s' "$STUB_PULLS" | jq -r "$(prog "$@")" ;;
   "api repos/o/r/actions/jobs/5/logs") printf '%s\n' "${STUB_LOG:-}" ;;
   "run list")
-    for want in " --json databaseId,headSha,createdAt,attempt " " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request " " --status success "; do
+    for want in " --json databaseId,headSha,createdAt,attempt,conclusion " " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request "; do
       case " $* " in *"$want"*) ;; *) echo "gh stub: missing '$want' in: $*" >&2; exit 3 ;; esac
     done
     printf '%s' "$STUB_RUNS" | jq -r "$(prog "$@")" ;;
@@ -54,8 +54,9 @@ LOG="2026-11-30T00:00:00Z HEAD is now at 1234567 Merge $HEADSHA into $B2"
 pulls() { # <merge sha> [base ref] [head repo] [merged_at] -> the API's answer
   printf '[{"merged_at":%s,"merge_commit_sha":"%s","base":{"ref":"%s","repo":{"full_name":"o/r"}},"head":{"sha":"%s","repo":{"full_name":"%s"}}}]' "${4:-\"t\"}" "$1" "${2:-main}" "$HEADSHA" "${3:-o/r}"
 }
-runs() { # <age s> [attempt] [head] -> gh run list's answer
-  jq -nc --argjson age "$1" --argjson at "${2:-1}" --arg h "${3:-$HEADSHA}" '[{databaseId: 77, headSha: $h, createdAt: ((now - $age) | floor | todate), attempt: $at}]'
+runs() { # <age s> [attempt] [head] [another run's conclusion] -> gh run list's answer
+  jq -nc --argjson age "$1" --argjson at "${2:-1}" --arg h "${3:-$HEADSHA}" --arg more "${4:-}" '[{databaseId: 77, headSha: $h, createdAt: ((now - $age) | floor | todate), attempt: $at, conclusion: "success"}]
+    + (if $more == "" then [] else [{databaseId: 70, headSha: $h, createdAt: ((now - $age - 500) | floor | todate), attempt: 1, conclusion: $more}] end)'
 }
 decide() { # <sha> [VAR=value ...] -> stdout of the subject, under the stub's defaults and the overrides
   local sha="$1"; shift
@@ -85,9 +86,12 @@ runs_suite "a fork's pull request" "not the head of exactly one" "$MAIN" "STUB_P
 runs_suite "a pull request that is not merged" "not the head of exactly one" "$MAIN" "STUB_PULLS=$(pulls "$MAIN" main o/r null)"
 runs_suite "a direct push, no pull request" "not the head of exactly one" "$MAIN" "STUB_PULLS=[]"
 runs_suite "the pull request cannot be read" "could not ask" "$MAIN" "STUB_FAIL=/pulls"
-runs_suite "no green run at the head" "no pull request run green" "$MAIN" "STUB_RUNS=[]"
-runs_suite "the run is green only after a rerun" "no pull request run green" "$MAIN" "STUB_RUNS=$(runs 60 2)"
-runs_suite "a listed run at another head" "no pull request run green" "$MAIN" "STUB_RUNS=$(runs 60 1 "$B1")"
+runs_suite "no green run at the head" "no pull request run" "$MAIN" "STUB_RUNS=[]"
+runs_suite "the run is green only after a rerun" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 2)"
+runs_suite "an earlier run at the same head was red" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "" failure)"
+rm -f "$T/x"; out="$(decide "$MAIN" "STUB_RUNS=$(runs 60 1 "$HEADSHA" cancelled)")"; [ "$out" = 77 ] && pass "an earlier run that was only cancelled (a newer push) does not count: reuse 77" || fail "cancelled: got '$out' $(cat "$T/err")"
+runs_suite "a run at this head still going" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "$HEADSHA" "in progress")"
+runs_suite "a listed run at another head" "no pull request run" "$MAIN" "STUB_RUNS=$(runs 60 1 "$B1")"
 runs_suite "the green run is over six hours old" "over 21600s" "$MAIN" "STUB_RUNS=$(runs 21700)"
 runs_suite "a run dated in the future" "unexpected age" "$MAIN" "STUB_RUNS=$(runs -600)"
 runs_suite "the run itself reused a verdict (its suite skipped)" "is skipped" "$MAIN" "STUB_JOBS=5 success scope
@@ -106,6 +110,19 @@ runs_suite "no repo named" "GH_REPO is not set" "$MAIN" "GH_REPO="
 runs_suite "the age cap is not a number" "not a number" "$MAIN" "KOSMOS_REUSE_MAX_AGE_S=x"
 : > "$T/rc"; out="$(cd "$R" && PATH="$T/bin:$PATH" GH_REPO=o/r bash "$SUBJECT" "" 2>"$T/err")"
 [ -z "$out" ] && grep -q "no main sha" "$T/err" && pass "no sha given: the suite runs" || fail "no sha: got '$out'"
+
+# The change names a commit: one only the branch had runs the suite; one main has, or a word that is no commit, does not.
+named() { # <text put in a file on the branch> [file] -> sets N_HEAD and N_MAIN (the branch's head, and its rebase onto B2)
+  g checkout -q -B nm pr; mkdir -p "$R/.claude/plans"; printf '%s\n' "$1" > "$R/${2:-names}"; g add -A; g commit -qm names; N_HEAD="$(git -C "$R" rev-parse HEAD)"
+  g checkout -q -B nmain "$B2"; g cherry-pick "$HEADSHA" "$N_HEAD"; N_MAIN="$(git -C "$R" rev-parse HEAD)"
+}
+ndecide() { decide "$N_MAIN" "STUB_HEAD=$N_HEAD" "STUB_LOG=Merge $N_HEAD into $B2" "STUB_PULLS=$(HEADSHA="$N_HEAD"; pulls "$N_MAIN")" "STUB_RUNS=$(runs 60 1 "$N_HEAD")"; }
+SAVED_HEAD="$HEADSHA"
+named "replay ${HEADSHA}"; out="$(ndecide)"; [ -z "$out" ] && grep -q "only the pull request's branch had" "$T/err" && pass "the change names a commit of its own branch: the suite runs" || fail "own commit: got '$out' $(cat "$T/err")"
+named "replay ${HEADSHA:0:9} short"; out="$(ndecide)"; [ -z "$out" ] && grep -q "only the pull request's branch had" "$T/err" && pass "a short id of its own branch's commit: the suite runs" || fail "short id: got '$out' $(cat "$T/err")"
+named "replay $B1 and deadbeefdeadbeef"; out="$(ndecide)"; [ "$out" = 77 ] && pass "CONTROL: a commit main has, and a word that is no commit: reuse 77" || fail "main's commit: got '$out' $(cat "$T/err")"
+named "FIXED commit $HEADSHA" .claude/plans/x-pre-challenge.md; out="$(ndecide)"; [ "$out" = 77 ] && pass "a proof file naming the branch's commit: reuse 77" || fail "proof file: got '$out' $(cat "$T/err")"
+HEADSHA="$SAVED_HEAD"; g checkout -q main
 
 # The head is not in the clone: it is fetched by sha; when that fails the suite runs.
 git -C "$T/o.git" config uploadpack.allowFilter true
