@@ -228,3 +228,13 @@ test('a Windows host: a stop ends the turn\'s whole tree (Muse and what it start
   assert.equal(alive(own), false, 'Muse outlived the stop');
   assert.equal(alive(helper), false, 'what Muse started outlived the stop (a plain kill, not the tree)');
 }));
+
+/* kosmos#5953 slice 2 (rebuild, 12-01): the supervisor's real start cannot run in a test process (it is the production
+   launch), so its two Muse lines are pinned in its source: muse is a per-turn runner there, and live execution is
+   allowed at a Muse agent's real start, never in a test process. */
+test('kosmos#5953: the Windows supervisor treats muse as per-turn and opens live execution only at a real start', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'win32supervisor.js'), 'utf8');
+  assert.match(src, /const perTurn = [^;]*\|\| spec\.runner === 'muse';/, 'muse is not a per-turn runner in the supervisor');
+  assert.match(src, /if \(spec\.runner === 'muse'\) \{\s*const gate = require\('\.\/live-execution'\);\s*if \(!gate\.inTestProcess\(\)\) gate\.allowLiveExecution\(\);\s*\}/,
+    'live execution is not opened at a Muse agent\'s real start, or is opened in a test process');
+});
