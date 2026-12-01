@@ -282,3 +282,12 @@ Three commits: b5038bdc79 (4a), 4bfb84fc89 (swap), 0eec42bb05 (4c).
   right; a cross-reader generation would couple two readers that are otherwise independent.
 - NIT noted: after a failed launch the Windows driver keeps the failed sign-in as current (GET says failed); the Mac
   leaves idle. The page reads the start's own error, so nothing differs on screen.
+
+### Slice 4, review 2 (sonnet): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT, none taken)
+- NIT recorded: a board that exits mid sign-in leaves `muse login` running until Muse's own expiry (the Mac's tmux
+  session has the same exposure).
+- NIT recorded: two boards installing at once can overwrite each other's lock; the survivor's is kept (rare; the
+  same-process job already collapses).
+- NIT recorded: a refused "not installed" start ends a running sign-in as stopped; the Mac's start does the same
+  (end before the installed check), so the two stay alike.
+**Slice 4 converged after 2 rounds.** Still owed: a real Windows run of engine/win32musesignin.test.js.
