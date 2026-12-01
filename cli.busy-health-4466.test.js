@@ -845,6 +845,50 @@ wait`, baseEnv(port, { KOSMOS_HOME: home, KOSMOS_AGENT_SESSION: 'grok-agent' }))
   } finally { fs.rmSync(home, { recursive: true, force: true }); }
 });
 
+test('#9553: the stale claim has one winner under a mkdir that says success for a folder already there (Ubuntu 26.04 says it to a loser of the race)', { skip: SKIP_POSIX_BASH }, async () => {
+  const port = await closedPort();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-9553-home-'));
+  const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-9553-bin-'));
+  try {
+    // The stand-in mkdir, and a slow mv, so that everyone holding the lock has read the old stamp before one replaces it.
+    // Eight processes, as agents are: subshells share $$, so their temp stamps collide and hide a second winner.
+    fs.writeFileSync(path.join(bin, 'mkdir'), '#!/bin/sh\nfor a in "$@"; do :; done\n[ -d "$a" ] && exit 0\nexec /bin/mkdir "$@"\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'mv'), '#!/bin/sh\nsleep 1\nexec /bin/mv "$@"\n', { mode: 0o755 });
+    const old = String(Math.floor(Date.now() / 1000) - 3600) + '\n';
+    fs.writeFileSync(path.join(home, 'board.agent-claim'), old);
+    fs.writeFileSync(path.join(home, 'board.started-at'), old);
+    const out = await bash(`source "${CLI}"
+PATH="${bin}:$PATH"; mkdir "${home}" && echo stand-in
+export PATH
+for i in 1 2 3 4 5 6 7 8; do bash -c 'source "$1"; PATH="$2:$PATH"; ( agent_board_guard restart ) >/dev/null 2>&1 && echo went' _ "${CLI}" "${bin}" & done
+wait`, baseEnv(port, { KOSMOS_HOME: home, KOSMOS_AGENT_SESSION: 'grok-agent' }));
+    assert.match(out.stdout, /^stand-in$/m, 'CONTROL: the stand-in mkdir is the one that runs');
+    assert.equal((out.stdout.match(/^went$/gm) || []).length, 1, out.stdout + out.stderr);
+    assert.equal(fs.existsSync(path.join(home, 'board.agent-claim.lock')), false, 'the lock is released');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
+test('#9553: an old claim lock that is a file (this CLI\'s own) is cleared too; a fresh one is left', { skip: SKIP_POSIX_BASH }, async () => {
+  const port = await closedPort();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-9553-home-'));
+  try {
+    const old = String(Math.floor(Date.now() / 1000) - 3600) + '\n';
+    fs.writeFileSync(path.join(home, 'board.agent-claim'), old);
+    fs.writeFileSync(path.join(home, 'board.started-at'), old);
+    const lock = path.join(home, 'board.agent-claim.lock');
+    fs.writeFileSync(lock, '');
+    const env = baseEnv(port, { KOSMOS_HOME: home, KOSMOS_AGENT_SESSION: 'grok-agent' });
+    const go = `source "${CLI}"; ( agent_board_guard restart ) && echo went`;
+    assert.doesNotMatch((await bash(go, env)).stdout, /went/);
+    assert.ok(fs.existsSync(lock), 'a fresh lock is not taken from its owner');
+    const past = new Date(Date.now() - 5 * 60 * 1000);
+    fs.utimesSync(lock, past, past);
+    assert.doesNotMatch((await bash(go, env)).stdout, /went/, 'the attempt that clears an old lock still refuses');
+    assert.equal(fs.existsSync(lock), false, 'an old lock is cleared');
+    assert.match((await bash(go, env)).stdout, /went/, 'the next attempt takes the stale claim');
+  } finally { fs.rmSync(home, { recursive: true, force: true }); }
+});
+
 test('#4466 part 6: a claim lock left by a killed agent is cleared once it is old, and does not wedge restarts', { skip: SKIP_POSIX_BASH }, async () => {
   const port = await closedPort();
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-4466-home-'));
