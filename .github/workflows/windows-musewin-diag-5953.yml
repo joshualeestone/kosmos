@@ -1,0 +1,41 @@
+# kosmos#5953, THROWAWAY BRANCH ONLY (musewin-5953-wdiag; never merged). Runs the Muse-on-Windows test files of
+# branch musewin-5953 on a hosted Windows runner, so the Windows-only arms (the real `muse login` against
+# test-support/fake-muse.js, the swap lock, the route choice) run before the PR exists. One job, none of a PR's CI.
+
+name: windows-musewin-diag-5953
+
+on:
+  push:
+    branches: ['musewin-5953-wdiag']
+
+permissions:
+  contents: read
+
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+
+jobs:
+  diag:
+    name: Muse on Windows, the slice-4 files
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - name: keep LF line endings
+        shell: bash
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: hosted, and which node
+        shell: bash
+        run: |
+          echo "runner: $RUNNER_NAME ($RUNNER_ENVIRONMENT) node $(node --version) arch $(node -p process.arch)"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+      - name: the files
+        shell: bash
+        run: >-
+          node --require ./tools/no-schtasks-preload.cjs --test --test-timeout=120000
+          engine/win32musesignin.test.js engine/win32muse.test.js engine/runners.muse-win32-5953.test.js
+          engine/win32codexsup.swapwait-8593.test.js engine/museinstall.test.js engine/musestatus.test.js
+          server.runners.test.js
