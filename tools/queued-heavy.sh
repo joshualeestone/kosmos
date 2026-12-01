@@ -1050,8 +1050,9 @@ _qh_board_text() {
   done
   printf '%s' "${t//[[:cntrl:]]/ }"
 }
-# kosmos#9217, only when QUEUED_HEAVY_ANNOUNCE=1 (kosmos#9543, below): say on the board that a heavy job runs on this computer (`kosmos heavy start`), tied to this script's own
-# process, so the board's line clears itself when this script's process is gone (no end call in _qh_end): a zombie
+# kosmos#9217. Everything in this paragraph happens only when QUEUED_HEAVY_ANNOUNCE=1 (kosmos#9543, below): say on the
+# board that a heavy job runs on this computer (`kosmos heavy start`), tied to this script's own process, so the
+# board's line clears itself when this script's process is gone (no end call in _qh_end): a zombie
 # wrapper counts as alive until reaped, and a call that lands after the script exited is refused unless the number was
 # already reused (then the 12 h ceiling bounds it). A heavy run only: a --light run is not announced, whichever lane it
 # gets, unless it was made an ordinary turn because it runs a suite, a page layer, an install harness or a cut

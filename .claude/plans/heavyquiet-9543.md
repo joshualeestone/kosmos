@@ -13,6 +13,7 @@ Card: kosmos#9543, step 1 ("first, tonight, on this fleet"). The page half is br
 
 ## Weakest premise
 That nobody takes board turns. The measurement is one point in time on one computer; an agent that starts using `kosmos heavy take` later would no longer see queued-heavy runs as holding the turn. It would still wait on queued-heavy's own queue if it runs its job through queued-heavy, which every full suite must.
+And the reverse: setting QUEUED_HEAVY_ANNOUNCE=1 fleet-wide to give board turns their holder back would also bring back the box over the page that #9543 removes (until the page half, heavysettings-9543, ships).
 
 ## Measured
 - tools/test-queued-heavy-4977.sh, run through queued-heavy --light at 76b4dca904: 224 OK, 0 BAD, expected 224.
