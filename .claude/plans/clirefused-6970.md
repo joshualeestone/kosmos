@@ -142,3 +142,8 @@ live proof on the Windows box when asked.
 - Recorded: no arm pins the 1 s floor's exact value (0 would pass too). A deterministic arm needs a pause within half a second of the 15 s bound, so a 15 s test. Left out; the stale claim in Tests is corrected. The budget-first order is pinned (its mutant is red).
 - Retitled the hook arm to what it checks (one try, a short wait). The `call()` comment and the skip-sites list name the hooks as a third `once` caller.
 - The test file has 17 tests; off Windows one skips (nothing-listening) and one branches on ON_WINDOWS.
+
+## Review round 4
+- listeningOn's fixture now also has rows for a board bound to 127.0.0.1 and to [::1], an IPv6 zone id, TIME_WAIT, the port as a foreign port only, and a url with no port (port 80). The mutant "only 0.0.0.0 counts" is red.
+- A nothing-listening arm runs on every OS through the `listening` seam, with a CONTROL for the busy words. The mutant that drops that branch is red.
+- Comments: netstat names no process, so "something listening" may be another program; both sentences say only to try again. The refused classification is reasoned, not measured.

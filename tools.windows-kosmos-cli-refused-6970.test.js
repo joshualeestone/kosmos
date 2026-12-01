@@ -113,6 +113,7 @@ async function run(url, argv, opts = {}) {
     out: (s) => out.push(s),
     err: (s) => err.push(s),
     readStdin: async () => ({ text: '', ended: true }),
+    ...(opts.listening ? { listening: opts.listening } : {}),
     proveBoard: async (u, token, ms) => {
       tries.prove += 1;
       let why = '';
@@ -348,6 +349,16 @@ test('#6970: connect, refused twice, says the passing-problem words, never "Is i
   assert.doesNotMatch(all, /Is it running/, all);
 });
 
+test('#6970: refused twice with nothing seen listening says so (the netstat reading through the listening seam, on any OS)', async () => {
+  const port = await freePort();
+  const r = await run('http://127.0.0.1:' + port, ['room', 'proj'], { listening: () => false });
+  assert.equal(r.code, 1, r.all);
+  assert.match(r.err, new RegExp('^Kosmos did not take the connection and we could not see anything listening at http://127\\.0\\.0\\.1:' + port + ', so we did not read that room and nothing was sent\\. If Kosmos is restarting, try again in a moment\\.$', 'm'), r.all);
+  // CONTROL: something seen listening gives the busy words.
+  const busy = await run('http://127.0.0.1:' + port, ['room', 'proj'], { listening: () => true });
+  assert.match(busy.err, /^Kosmos did not take the connection, so we did not read that room and nothing was sent\. This is usually a passing/m, busy.all);
+});
+
 test('#6970: listeningOn reads netstat\'s listening rows by their zero foreign address, in any language', () => {
   const table = [
     '',
@@ -359,6 +370,11 @@ test('#6970: listeningOn reads netstat\'s listening rows by their zero foreign a
     '  TCP    127.0.0.1:50123        127.0.0.1:16180        HERGESTELLT',
     '  TCP    [::]:445               [::]:0                 ABH\u00d6REN',
     '  UDP    0.0.0.0:16181          *:*',
+    '  TCP    127.0.0.1:16182        0.0.0.0:0              ABH\u00d6REN',
+    '  TCP    [::1]:16183            [::]:0                 ABH\u00d6REN',
+    '  TCP    [fe80::1%12]:16184     [::]:0                 ABH\u00d6REN',
+    '  TCP    127.0.0.1:16185        127.0.0.1:50999        WARTEND',
+    '  TCP    127.0.0.1:50998        127.0.0.1:16186        WARTEND',
   ].join('\r\n');
   const ask = (port, extra) => cli.listeningOn('http://127.0.0.1:' + port, { platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, run: () => table, ...(extra || {}) });
   assert.equal(ask(135), true, 'an IPv4 listener, its state word translated');
@@ -366,6 +382,12 @@ test('#6970: listeningOn reads netstat\'s listening rows by their zero foreign a
   assert.equal(ask(16180), false, 'connections on the port are not a listener');
   assert.equal(ask(16181), false, 'a UDP socket is not a listener');
   assert.equal(ask(13), false, 'a port that only ends the same way (135) is not this one');
+  assert.equal(ask(16182), true, 'a board bound to 127.0.0.1 only');
+  assert.equal(ask(16183), true, 'a board bound to [::1]');
+  assert.equal(ask(16184), true, 'an IPv6 listener with a zone id');
+  assert.equal(ask(16185), false, 'a TIME_WAIT row on the port is not a listener');
+  assert.equal(ask(16186), false, 'the port only as a FOREIGN port is not a listener here');
+  assert.equal(cli.listeningOn('http://127.0.0.1', { platform: 'win32', env: { SystemRoot: 'C:\\Windows' }, run: () => '  TCP    0.0.0.0:80   0.0.0.0:0   LISTENING' }), true, 'a url with no port reads port 80');
   assert.equal(ask(135, { run: () => { throw new Error('ENOENT'); } }), null, 'no netstat: cannot tell');
   assert.equal(ask(135, { platform: 'darwin' }), null, 'not Windows: cannot tell');
   let called = null;

@@ -84,8 +84,9 @@ function retryPauseMs(env) { const v = (env && env.KOSMOS_RETRY_PAUSE_MS) || '';
 const REFUSED_RETRY_MIN_LEFT_MS = 1000;
 
 /* kosmos#6970: after a refused connection, whether anything is LISTENING on the board's port, as install/kosmos asks
-   lsof (#6968). Something listening that refused is a busy or restarting board; nothing seen listening is one that
-   stopped or is restarting. Windows' own netstat.exe lists listening sockets without connecting to them: a connect
+   lsof (#6968). Something listening that refused is read as a busy or restarting board; nothing seen listening, as one
+   that stopped or is restarting. netstat -a -n names no process, so "something" may be another program on the port;
+   both sentences say only to try again, so neither is wrong about what to do. Windows' own netstat.exe lists listening sockets without connecting to them: a connect
    probe would be refused by the same full queue that refused the request, and read a busy board as gone. A listening
    row is the one whose foreign address is the zero address with port 0 (0.0.0.0:0 or [::]:0), which every Windows
    language prints the same; the state word (LISTENING) is translated, so it is not read. true, false, or null when it
@@ -5278,6 +5279,8 @@ async function main(argv, io) {
       // #4580: a refused connection means nothing arrived; a reset or a timeout may come after the board kept it.
       // Every shape a refused connection comes in: fetch's cause.code, an AggregateError of both address families
       // (cause.errors[].code), or the code in the message.
+      // kosmos#6970 retries what this calls refused. Reasoned, not measured: fetch reports ECONNREFUSED only when the
+      // connection never opened, so nothing reached the board; a reset (ECONNRESET), a timeout or a cut reply never matches.
       const isRefused = (x) => Boolean(x && (x.code === 'ECONNREFUSED' || /ECONNREFUSED/.test(String(x.message || ''))));
       const refused = Boolean(e && (isRefused(e) || isRefused(e.cause)
         || (e.cause && Array.isArray(e.cause.errors) && e.cause.errors.some(isRefused))));
