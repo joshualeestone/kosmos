@@ -513,3 +513,33 @@ test('#9403: an async win32 restart that does not come back asks for the task (s
     reset(name);
   }
 });
+
+/* kosmos#9549: a sandboxed board (this file sets its own AGENT_WORKFORCE_DATA) whose roster offers a REAL agent's
+   task: the restart is refused up front, with the guard's sentence, and no /End or /Run reaches schtasks. */
+test('#9549: a sandboxed board refuses to restart a task it did not create, says why, and ends and runs nothing', () => {
+  const name = 'winreal';
+  const calls = recordRemote();
+  boardShowsLive(name);
+  killReads(name);
+  const boot = 'C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\supervisor-boot.js';   // the REAL install's shim
+  const xml = '<Task><Actions><Exec><Command>conhost.exe</Command><Arguments>--headless &quot;' + boot
+    + '&quot; &quot;' + name + '&quot;</Arguments></Exec></Actions></Task>';
+  job.setRunner((args) => {
+    if (args.includes('/XML')) return { ok: true, out: xml };
+    return args.includes('/Query') ? { ok: true, out: 'TaskName: Kosmos' + String.fromCharCode(92) + 'agent-' + name + '\nStatus: Ready' } : { ok: true, out: '' };
+  });
+  job.setSandboxGuard(true);
+  remove.setDryRun(false);
+  try {
+    const out = remove.restart(name, 'restart', { platform: 'win32', startIfDead: true });
+    assert.equal(out.outcome, remove.OUTCOME.REFUSED, out.because);
+    assert.equal(out.refusedBy, 'sandbox');
+    assert.match(out.because, /sandbox/);
+    assert.match(out.because, /Nothing has changed/);
+    const acted = calls.filter((c) => /schtasks.*\/(End|Run)\b/.test(c) || /taskkill/.test(c));
+    assert.deepEqual(acted, [], 'a refused restart still ended or ran something');
+  } finally {
+    job.setSandboxGuard(false);
+    reset(name);
+  }
+});

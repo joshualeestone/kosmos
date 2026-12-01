@@ -1871,6 +1871,10 @@ function removeInner(name, { tmuxBin, platform, force } = {}) {
      * removed list, had no Restore button, and the only way back was the
      * manual launchctl recipe this product exists to spare people.
      */
+    /* kosmos#9549: a sandboxed board removes nothing it did not create, and says why (win32job would refuse the
+       disable too, but a refused act would read as "we could not"). Not sandboxed: null, no read. */
+    const sbx = ops.win32 ? win32job.sandboxRefusal(clean, job.worldId) : null;
+    if (sbx) return { outcome: OUTCOME.REFUSED, because: `${sbx.because}. Nothing has changed.`, steps, refusedBy: 'sandbox' };
     const disabled = step('stopped it starting again', () => ops.disable(clean, job));
     if (!disabled) {
       // Nothing was changed here, so this sentence is true.
@@ -2506,6 +2510,9 @@ function* restartSteps(name, cause, platform, startIfDead) {
       noJob: true,         // kosmos#8724: the reason is the missing job, so a window linked by hand can be offered one
     };
   }
+  /* kosmos#9549: a sandboxed board restarts nothing it did not create, and says why, before anything is ended. */
+  const sbx = ops.win32 ? win32job.sandboxRefusal(clean, job.worldId) : null;
+  if (sbx) return { outcome: OUTCOME.REFUSED, steps: [], because: `${sbx.because}. Nothing has changed.`, refusedBy: 'sandbox' };
 
   const found = yield* sessionForSteps(clean);
   /* #3410: a FULLY-DEAD agent (no live session) is no longer REFUSED -- it is STARTED. This is

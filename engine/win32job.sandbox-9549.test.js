@@ -207,6 +207,44 @@ test('#9549: verboseCsvFields reads a real verbose row whole, raw quotes and all
   assert.equal(f[3], 'Running');
   assert.equal(f[8], run, 'the command line came back cut or changed');
   assert.ok(job.csvFields(row).length < 28, 'control: the plain parser stops at the command line, as its own comment says');
-  assert.deepEqual(job.verboseCsvFields('"a","b"'), [], 'a row that is not 28 verbose fields is not read');
+  assert.deepEqual(job.verboseCsvFields('"a","b"'), [], 'a row too short to reach Task To Run is not read');
   assert.deepEqual(job.verboseCsvFields('INFO: There are no scheduled tasks presently available.'), []);
+  const wider = row + ',"extra1","extra2"';
+  assert.equal(job.verboseCsvFields(wider)[8], run, 'a Windows with more columns after Task To Run still reads');
+});
+
+test("#9549 review 1: install (/Create /F) over a REAL agent's task is refused before it writes anything; a new task still installs", () => {
+  sandboxed();
+  job.setSandboxGuard(true);
+  job.setAnchorer(() => ({ ok: true, node: 'C:\\sbx\\runtime\\node.exe', boot: job.sandboxBootPath() }));
+  try {
+    const calls = standIn({ homer: xmlFor(REAL_NODE, REAL_BOOT, 'homer') });
+    const spec = (name) => ({ name, cwd: 'C:\\work\\workers\\' + name, env: { USERNAME: 'person', USERDOMAIN: 'BOX' } });
+    const r = job.install(spec('homer'));
+    assert.equal(r.ok, false, 'a model or account change would have overwritten the real task');
+    assert.equal(r.refused, 'sandbox');
+    assert.match(r.because, /Kosmos\\agent-homer/);
+    assert.equal(calls.filter((a) => a[0] === '/Create').length, 0, 'a /Create reached schtasks for a task this board did not create');
+    const it = job.installSteps(spec('homer'));
+    const first = it.next();
+    assert.equal(first.done, true, 'installSteps yielded a /Create for a task it did not create');
+    assert.equal(first.value.refused, 'sandbox');
+    // Control: a task that does not exist yet is this board's to create.
+    const made = job.install(spec('zznew'));
+    assert.equal(made.ok, true, JSON.stringify(made));
+    assert.equal(calls.filter((a) => a[0] === '/Create').length, 1, 'the new task was not registered');
+  } finally {
+    job.setAnchorer(null);
+  }
+});
+
+test('#9549 review 1: the shim is matched as the quoted argument, so a longer path that starts with it is not this board\'s', () => {
+  sandboxed();
+  job.setSandboxGuard(true);
+  const mine = job.sandboxBootPath();
+  const longer = mine + '.old';
+  const calls = standIn({ zzlike: xmlFor('x\\node.exe', longer, 'zzlike') });
+  const r = job.disable('zzlike');
+  assert.equal(r.refused, 'sandbox', 'a path that merely starts with this board\'s shim was taken as its own');
+  assert.deepEqual(mutated(calls), []);
 });

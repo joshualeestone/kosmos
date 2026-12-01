@@ -454,6 +454,13 @@ function installPlan(spec) {
      LINE must agree, or the supervisor would serve one world's pipe under
      another world's task and nothing could find it again (review round 1). */
   const world = s.world !== undefined ? s.world : launchidentity.currentWorldId();
+  /* 🛑 kosmos#9549: `/Create /F` OVERWRITES, so it is the most destructive act of all on a task this sandboxed
+     board did not create: a model or account change on a sandbox agent that shares a real agent's name would
+     rewrite the real task to run the SANDBOX's shim (and from then on the task would read as "created here").
+     A new task (absent) and the board's own task go ahead; any other registered one is refused. Shared by
+     install and installSteps. */
+  const refused = sandboxRefusal(s.name, world);
+  if (refused) return refused;
   /* 🛑 #2717: FORGET THE REMEMBERED DEFINITION AT THE TOP, before anything can
      fail partway. `/Create /F` REWRITES the definition, so a re-registered agent
      can carry a different account or model, and a cache kept across that would
@@ -540,16 +547,6 @@ function* installSteps(spec) {
   return installResult(r, plan.task);
 }
 
-/**
- * Stop this agent ACROSS LOGINS. Disabling rather than deleting mirrors
- * `launchctl disable`: the job stays on disk so a later `enable` restores it,
- * and `remove.js` on the Mac records prior state for exactly that reason.
- *
- * `worldId` (like `taskName`'s) targets a SPECIFIC world's task; omit it for the
- * board's current world. It is load-bearing for #2935's hide, which stops the
- * agents of a NON-current (hidden) world -- without it every act would resolve
- * against `currentWorldId()` and hit the booted world's same-named task instead.
- */
 /*
  * 🛑 kosmos#9549: A SANDBOXED BOARD ACTS ONLY ON THE TASKS IT CREATED. Task Scheduler is the
  * computer's, not the store's: a board started with its own AGENT_WORKFORCE_DATA (a test's or a
@@ -568,6 +565,12 @@ function* installSteps(spec) {
  *
  * ⚠️ FAIL CLOSED. A task whose line could not be read is refused too, with its own sentence. A
  * task that does not exist is left to the act itself (there is nothing of anyone's to reach).
+ *
+ * 📌 THE PER-NAME READS ARE NOT FILTERED, ON PURPOSE: presence, status, taskSpec, cachedTaskSpec and
+ * configDirFor still see a real task of that name. create's duplicate-name refusal reads presence, and it is what
+ * keeps a sandbox from registering a fresh task over a real one; and nothing a read returns can change a task.
+ * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js, restart and
+ * delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
  */
 function sandboxBootPath(env) {
   const e = env || process.env;
@@ -581,14 +584,19 @@ function sandboxBootPath(env) {
    setSandboxGuard(true). A test process cannot run the real schtasks at all (REFUSED_IN_TEST), so this only
    changes what a test sees, never what reaches Task Scheduler. */
 let sandboxGuardForced = false;
-function setSandboxGuard(on) { sandboxGuardForced = on === true; }
+function setSandboxGuard(on) { sandboxGuardForced = on === true; forgetReads(); }   // a roster read under the old setting does not outlive it
 function guardBoot() {
-  if (runFn && !sandboxGuardForced) return null;
+  if (sandboxGuardForced) return sandboxBootPath();
+  /* Only where a command could reach Task Scheduler: a board (server.js turns live execution on at startup) with no
+     stand-in. A test process is not live, so a test that drives these acts through remove.js's own runner (no
+     setRunner) keeps the commands it pins too. */
+  if (runFn || !liveExec.liveExecutionAllowed()) return null;
   return sandboxBootPath();
 }
-/* Does a task's command line run THIS anchor's supervisor shim? Case-blind, as Windows paths are. */
+/* Does a task's command line run THIS anchor's supervisor shim? Matched as the QUOTED argument taskExec writes, so the
+   path cannot match as a prefix of a longer one; case-blind, as Windows paths are. */
 function lineRunsBoot(line, boot) {
-  return Boolean(boot) && typeof line === 'string' && line.toLowerCase().includes(boot.toLowerCase());
+  return Boolean(boot) && typeof line === 'string' && line.toLowerCase().includes(('"' + boot + '"').toLowerCase());
 }
 /* A task's whole command line from its XML: the program and its arguments, unescaped. */
 function taskLineFromXml(xml) {
@@ -619,6 +627,16 @@ function sandboxRefusal(name, worldId) {
   };
 }
 
+/**
+ * Stop this agent ACROSS LOGINS. Disabling rather than deleting mirrors
+ * `launchctl disable`: the job stays on disk so a later `enable` restores it,
+ * and `remove.js` on the Mac records prior state for exactly that reason.
+ *
+ * `worldId` (like `taskName`'s) targets a SPECIFIC world's task; omit it for the
+ * board's current world. It is load-bearing for #2935's hide, which stops the
+ * agents of a NON-current (hidden) world -- without it every act would resolve
+ * against `currentWorldId()` and hit the booted world's same-named task instead.
+ */
 /* `worldId` (win32-installer-native): the uninstall reaches ANOTHER Kosmos's agent task by
    that world's key, parsed from the task path, never by guessing. Absent means this
    process's own world, which is every other caller. */
@@ -946,15 +964,14 @@ function csvFields(line) {
    one, and the "Task To Run" command line is full of them (measured on the Windows box, 2026-11-30: raw `"` inside
    the field; csvFields above, which stops there by design, returned 9 of 28 fields and a line cut at its first
    quote). What schtasks does write between fields is exactly `","`, and an agent task's line separates its quoted
-   arguments with `" "`, never `","`, so the row is split on that delimiter. A row that does not split into the 28
-   verbose fields is not one we can read and has no fields. Only the verbose listing reads this; csvFields' callers
-   are unchanged. */
-const VERBOSE_FIELD_COUNT = 28;
+   arguments with `" "`, never `","`, so the row is split on that delimiter (28 fields on the box). A row too short to
+   reach Task To Run is not one we can judge and has no fields; a Windows with more columns after it still reads.
+   Only the verbose listing reads this; csvFields' callers are unchanged. */
 function verboseCsvFields(line) {
   const s = String(line || '').trim();
   if (s.length < 2 || s[0] !== '"' || s[s.length - 1] !== '"') return [];
   const fields = s.slice(1, -1).split('","');
-  return fields.length === VERBOSE_FIELD_COUNT ? fields : [];
+  return fields.length > VERBOSE_TASK_TO_RUN_FIELD ? fields : [];
 }
 
 /* The Task Scheduler folder every Kosmos task lives in, as a query names it. */
@@ -1045,8 +1062,7 @@ function folderRowsNow() {
     let fields = verbose ? verboseCsvFields(line) : csvFields(line);
     if (!fields.length) continue;
     if (verbose) {
-      // Too short to be a verbose row is not a row we can judge, so it is not this board's.
-      if (fields.length <= VERBOSE_TASK_TO_RUN_FIELD || !lineRunsBoot(fields[VERBOSE_TASK_TO_RUN_FIELD], boot)) continue;
+      if (!lineRunsBoot(fields[VERBOSE_TASK_TO_RUN_FIELD], boot)) continue;   // not this board's (verboseCsvFields read it whole)
       fields = [fields[VERBOSE_NAME_FIELD], '', fields[VERBOSE_STATUS_FIELD]];   // the plain listing's shape, below
     }
     // Task paths come back rooted ("\Kosmos\agent-ava"); our prefix is not.

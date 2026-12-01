@@ -1365,6 +1365,12 @@ function* delSteps(name, opts) {
     ? { ...(opts.platform ? { platform: opts.platform } : {}), ...(opts.pinned ? { pinned: opts.pinned } : {}),
       ...(handedFolders ? { folders: opts.folders } : {}) } : undefined);
   if (!p.ok) return { outcome: OUTCOME.REFUSED, because: p.because };
+  /* kosmos#9549: a sandboxed board deletes nothing of an agent whose startup job it did not create, and says so, before
+     anything is touched (the folder move, the record read from the task, the job itself). Not sandboxed: null, no read. */
+  if (((opts && opts.platform) || process.platform) === 'win32' && p.job) {
+    const sbx = require('./win32job').sandboxRefusal(p.name);
+    if (sbx) return { outcome: OUTCOME.REFUSED, because: `${sbx.because}. Nothing was deleted.`, refusedBy: 'sandbox' };
+  }
   /* kosmos#8477: the person confirmed the plan the dialog showed, and this one is made again now. Between the two a
      folder can come back (a task-only removal would become the full delete, folder to the Recycle Bin with nothing to
      type), a drive can stop taking the Recycle Bin, settings can appear. So the delete runs only when this plan promises
