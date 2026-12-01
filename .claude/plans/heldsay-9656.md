@@ -18,3 +18,13 @@
 ## Next
 Read (c) and (d) and item 2's route, then decide; write the call, rejected options and weakest premise on the card.
 Windows CLI (tools/windows/kosmos-cli.js) prints the same receipts: change both, per the verbs-parity tests.
+
+## Decided (12-01 17:55, card comment 7329789774)
+- Item 2: done by #9515 (#9528, #9578, both in the 0.8.41 pin). Not built.
+- The 10-minute line exists for `kosmos msg` (#7936 tellHeldStill). Not built again.
+- BUILD 1: heldReceipt input case: clock times (found full at, drops at, second line at), roomClock in the stored zone.
+  Mac CLI install/kosmos ~3228 and tools/windows/kosmos-cli.js print the engine's words or their own: change both.
+- BUILD 2: tellHeldStill prints dropAt as HH:MM (today a raw ISO string).
+- BUILD 3: `kosmos post` names a member whose input box held the post (engine: per-member heldFor in the answer;
+  messages.js ~3662 already keeps heldUntil[name]). Mac + Windows CLI.
+- Rejected: 10-minute lines for room posts and task lines; implicit notice on task replies.
