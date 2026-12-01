@@ -58,6 +58,12 @@ struct RoomView: View {
     @State private var roomRebuilds = 0   // kosmos#7957: since posts were last drawn
     // kosmos#9644 slice 1: this showing of the room, for the board's count of blanks per build (its room block), as a chat's.
     @State private var openCount = Board.ChatOpenCount()
+    // kosmos#9644 slice 1: a room's blank, offered to the person as the chat's (#9634): the report, once per showing; and
+    // its send, belonging to the report it was sent for (a retry is the same id).
+    @State private var roomDiagReport: String?
+    @State private var roomDiagDone = false
+    @State private var roomDiagSendKey: (report: String, id: String)?
+    @State private var roomDiagSendState: Board.ChatDiagSend = .ready
     @State private var roomDrawn: Set<String> = []   // kosmos#7957: the posts on screen, of this list only
     // On screen (not covered by a member's chat or another tab): the re-read loop runs only then, so a hidden room is
     // never marked seen.
@@ -158,6 +164,7 @@ struct RoomView: View {
                     .padding(.horizontal, 16).padding(.vertical, 8)
             }
             if let arch = archiveShown { archiveHead(arch) }
+            if let report = roomDiagReport { roomDiagLine(report) }   // kosmos#9644
             thread
                 .messagesVisibleArea()   // kosmos#7419 review 4: the lit message's hole stays in the posts' own area
                 .background(GeometryReader { g in Color.clear.onAppear { threadHeight = g.size.height }
@@ -270,6 +277,11 @@ struct RoomView: View {
             visible = true
             store.enterOwnCompare(project.id)   // kosmos#7137: this visit's own-compare read draws the line, never the last one's
             openCount.shown(rowsDrawn: !roomDrawn.isEmpty)   // kosmos#9644: a showing starts
+            roomDiagDone = false   // kosmos#9644: a new showing may report its own blank
+            #if DEBUG
+            // kosmos#9644: KOSMOS_SAMPLE_ROOM_DIAG=1 shows the banner with a sample report (RoomDiagSendUITests).
+            if ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_ROOM_DIAG"] == "1" { roomDiagReport = "Kosmos iPhone chat diagnostic (kosmos#9644, a project room)\nwhat: sample" }
+            #endif
             // kosmos#7072: coming back to a room that is held says so, as the board does when it shows a held room.
             if store.held[project.id] != nil { Self.say(Board.heldAnnouncement) }
             // The box as the person left it (RoomStore.drafts), then anything handed back while they were away, and a
@@ -336,6 +348,7 @@ struct RoomView: View {
         .onChange(of: client.chatEpoch) { _ in
             // kosmos#9644: what one computer's room showed is never counted on another's board.
             openCount.reset(); if visible { openCount.shown(rowsDrawn: false) }
+            roomDiagReport = nil; roomDiagDone = false; roomDiagSendKey = nil; roomDiagSendState = .ready   // kosmos#9644
             dictation.reset(); emojiOpen = false; trayOpen = false   // kosmos#7268: another account's room starts clean
             clears += 1   // a clear's delayed steps belong to the account before
             if filteredInMode { settledAtBottom = false }   // the next room settles as on opening, as onDisappear does
@@ -384,6 +397,113 @@ struct RoomView: View {
             }
             _ = await client.throughMac { Board.roomOpenRequest(mac: $0, body: body) }
             if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+        }
+    }
+
+    // kosmos#9644 slice 1: the room's report, in the chat's shape (its heading is the one the board requires): what happened,
+    // versions, the list, the room's numbers, then the shared ring of recent events (numbers and event names only).
+    private func roomDiagText() -> String {
+        let info = Bundle.main.infoDictionary
+        return (["Kosmos iPhone chat diagnostic (kosmos#9644, a project room)",
+                 "what: no post drawn, list rebuilt",
+                 "app \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
+                 "list room",
+                 "posts \(items.count), drawn \(roomDrawn.count), rebuilds \(roomRebuilds), searching \(searchMode), archive \(archiveShown != nil)",
+                 "recent events:"] + ChatView.diagRing).joined(separator: "\n")
+    }
+
+    // kosmos#9644 slice 1: the room's banner, as the chat's (ChatView.diagLine, #9634): one tap sends the report to the
+    // person's own computer; Sending, then a check mark and Sent only on the computer's answer (Board.chatDiagResult).
+    private func roomDiagLine(_ report: String) -> some View {
+        let close = Button { roomDiagReport = nil } label: {
+            Image(systemName: "xmark").font(.footnote).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).foregroundColor(Palette.secondary).accessibilityLabel("Dismiss").accessibilityIdentifier("room-diag-dismiss")
+        let state = roomDiagSendKey?.report == report ? roomDiagSendState : .ready
+        let failed = state == .failed || state == .refused
+        let words = Text(failed ? Board.roomDiagWords + " " + Board.chatDiagFailedWord : Board.roomDiagWords).font(.footnote).foregroundColor(Palette.primary)
+        let action = roomDiagAction(report, state: state)
+        return Group {
+            if needsTypeSize.isAccessibilitySize || failed {
+                VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; action }
+            } else {
+                HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); action; close }
+            }
+        }
+        .padding(.leading, 12).padding(.vertical, 2)
+        .background(Palette.banner)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 16).padding(.top, 8)
+    }
+
+    @ViewBuilder private func roomDiagAction(_ report: String, state: Board.ChatDiagSend) -> some View {
+        switch state {
+        case .ready:
+            Button { sendRoomDiag(report) } label: { Text(Board.chatDiagSendWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("room-diag-send")
+        case .sending:
+            HStack(spacing: 6) { SweepDots(scales: false); Text(Board.chatDiagSendingWord).font(.footnote).foregroundColor(Palette.secondary) }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("room-diag-sending")
+        case .sent:
+            Label(Board.chatDiagSentWord, systemImage: "checkmark").font(.footnote.weight(.semibold)).foregroundColor(Palette.primary)
+                .accessibilityIdentifier("room-diag-sent")
+        case .failed:
+            HStack(spacing: 10) {
+                Button { sendRoomDiag(report) } label: { Text(Board.chatDiagRetryWord).font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("room-diag-retry")
+                ShareLink(item: report, subject: Text("Kosmos room diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                    .accessibilityIdentifier("room-diag-share")
+            }
+        case .refused:
+            ShareLink(item: report, subject: Text("Kosmos room diagnostic")) { Text(Board.chatDiagShareWord).font(.footnote.weight(.semibold)) }
+                .accessibilityIdentifier("room-diag-share")
+        }
+    }
+
+    // kosmos#9644 slice 1: as ChatView.sendDiag: one try per tap, only to the computer this room was read from, a little
+    // background time; the state moves to sent only on the computer's answer, and an answer for an older report changes nothing.
+    private func sendRoomDiag(_ report: String) {
+        if roomDiagSendKey?.report != report { roomDiagSendKey = (report, UUID().uuidString); roomDiagSendState = .ready }
+        guard let key = roomDiagSendKey, roomDiagSendState != .sending, roomDiagSendState != .sent, roomDiagSendState != .refused else { return }
+        roomDiagSendState = .sending
+        let info = Bundle.main.infoDictionary
+        let app = "\(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?"))"
+        let body = Board.chatDiagBody(id: key.id, report: report, rebuilt: true, list: "room", app: app,
+                                      ios: UIDevice.current.systemVersion, model: Board.deviceModel())
+        let client = self.client, sentAt = client.chatEpoch
+        ChatView.trace("room diag: sending the report")
+        Task { @MainActor in
+            guard sentAt == client.chatEpoch else {
+                ChatView.trace("room diag: report not sent, the room changed")
+                if roomDiagSendKey?.id == key.id { roomDiagSendState = .failed }
+                return
+            }
+            var task = UIBackgroundTaskIdentifier.invalid
+            task = UIApplication.shared.beginBackgroundTask(withName: "room-diag") {
+                if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            }
+            var answer: (Data, HTTPURLResponse)?
+            var sampled = false
+            #if DEBUG
+            // As the chat's: the sample board has no computer, so KOSMOS_SAMPLE_DIAG_ANSWER=kept or refused answers as a board would.
+            if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_DIAG_ANSWER"], sample == "kept" || sample == "refused" {
+                try? await Task.sleep(nanoseconds: 2_500_000_000)
+                let kept = sample == "kept"
+                let url = URL(string: "https://sample.invalid/api/phone/chat-diag")!
+                answer = HTTPURLResponse(url: url, statusCode: kept ? 200 : 500, httpVersion: nil, headerFields: nil)
+                    .map { (Data((kept ? #"{"ok":true}"# : #"{"error":"we could not keep that report"}"#).utf8), $0) }
+                sampled = true
+            }
+            #endif
+            if !sampled { answer = await client.throughMac { Board.chatDiagRequest(mac: $0, body: body) } }
+            if task != .invalid { UIApplication.shared.endBackgroundTask(task); task = .invalid }
+            guard roomDiagSendKey?.id == key.id else { return }
+            let result = Board.chatDiagResult(status: answer?.1.statusCode, data: answer?.0)
+            roomDiagSendState = result
+            ChatView.trace(result == .sent ? "room diag: report sent" : "room diag: report not sent")
+            if visible, roomDiagReport == report {
+                UIAccessibility.post(notification: .announcement, argument: result == .sent ? Board.chatDiagSentWord : Board.chatDiagFailedWord)
+            }
         }
     }
 
@@ -771,6 +891,12 @@ struct RoomView: View {
             guard Board.roomBlankRebuilds(visible: visible, searching: searchMode, scrolling: roomScrolling, drawn: roomDrawn.count, posts: items.count, rebuilds: roomRebuilds) else { return }
             roomRebuilds += 1
             openCount.rebuilt()   // kosmos#9644
+            // kosmos#9644: the first rebuild of a showing is offered as a report (numbers and event names, never a post's words).
+            if !roomDiagDone {
+                roomDiagDone = true
+                roomDiagReport = roomDiagText()
+                UIAccessibility.post(notification: .announcement, argument: Board.roomDiagWords + " A Send button above the posts sends the details to your computer, if you choose.")
+            }
             ChatView.trace("room: no post drawn after the keyboard hold, list rebuilt")
             endJumps &+= 1; appMoves &+= 1
             rowTops.reset(); roomDrawn = []; settledAtBottom = false; endShown = false; holdAtEnd = true; atBottom = true
