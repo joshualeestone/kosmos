@@ -13,9 +13,14 @@
 #   - merging the head into that main gives EXACTLY this commit's tree. So the same files, the workflow and its tests
 #     included, have already passed. A push whose main moved between the run and the merge has another tree: it runs.
 #
-# Why the same tree is enough: a pull_request run is the stricter of the two (the branch's browser-check gates compare
-# with main, and are empty on main). What is lost is a second sample of the same files, which is how a flaky test shows.
+# Why the same tree is enough: the branch's browser-check gates compare with main, so they ask more of the pull_request
+# run; no test reads the GitHub event; and one test reads this repo's own history (tools.win-launcher-signin-6512, the
+# order of two files' last commits), which a rebase merge keeps (searched 2026-11-30). What is lost is a second sample of
+# the same files, which is how a flaky test shows.
 # Measured 2026-11-30: main pushes were 27% of the day's node minutes, and 14 of 45 merges had a tree already tested.
+#
+# The tested tree is worked out again here, not read. GitHub's own merge of a pull request and git merge-tree gave the
+# same tree for all 10 recent ones compared (2026-11-30).
 #
 # Weakest premise: the base is read from the run's own log (the line actions/checkout prints). A pull request of this
 # repo could print a false one; it could as easily edit the workflow. This is not a security boundary, as #5488 is not.

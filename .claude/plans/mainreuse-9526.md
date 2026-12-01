@@ -11,7 +11,9 @@ equals a tree a PR run already passed; build it if safe.
 plans-only PR push already does (#5488), and `test` stays the one check. Any doubt runs the suite. One new read
 permission for the scope job (pull-requests: read). Off switch: repo variable KOSMOS_CI_MAIN_REUSE=off.
 
-**Why it is safe.** Equal trees include the workflow and every test. A pull_request run is the stricter of the two. The
+**Why it is safe.** Equal trees include the workflow and every test. No test reads the GitHub event; one reads this repo's
+own history, in an order a rebase keeps; the branch gates ask more of the PR run. GitHub's merge and git merge-tree gave
+the same tree for 10 of 10 open and recent PRs. A rerun of main always runs, and only a first-attempt green counts. The
 source run must be at the PR's final head with its own suite jobs green, under six hours old. Windows, browser checks and
 the release cut's own suite are separate and unchanged.
 
