@@ -23916,7 +23916,8 @@ function taskLine(a, opts) {
    * not this.
    */
   if (a && a.state === 'needs_you') return '';
-  return stateReason(a, opts);
+  /* kosmos#8142: last, see importsLeftOutLine. Guarded like ThisMachine, since tests lift this function on its own. */
+  return stateReason(a, opts) || (opts && opts.card === true ? '' : (typeof importsLeftOutLine === 'function' ? importsLeftOutLine(a) : ''));
 }
 
 /**
@@ -24094,19 +24095,6 @@ function stateReason(a, opts) {
       const when = at.toDateString() === now.toDateString() ? clock
         : at.toLocaleDateString([], far ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'short' }) + ' ' + clock;
       return 'Restarted at ' + when + ': ' + a.restarted.why;
-    }
-  }
-  /* kosmos#8142: part of its instructions is an import from outside its folder, which Claude Code leaves out without a
-     word when nobody is asked (engine/status.js importsLeftOutOf). Last of the idle and working sentences: it is true for
-     as long as the file stays outside, so anything more urgent goes first. Names the import as the person wrote it. */
-  if (a && (a.state === 'idle' || a.state === 'working') && a.importsLeftOut && Array.isArray(a.importsLeftOut.files) && a.importsLeftOut.files.length) {
-    const f = a.importsLeftOut.files[0];
-    if (f && typeof f.as === 'string' && f.as && typeof f.from === 'string' && f.from) {
-      const others = a.importsLeftOut.files.length - 1 + (Number.isFinite(a.importsLeftOut.more) ? a.importsLeftOut.more : 0);
-      const what = others > 0 ? f.as + ' and ' + others + ' more ' + (others === 1 ? 'file' : 'files') : f.as;
-      const them = others > 0 ? 'them' : 'it';
-      return 'Its instructions use ' + what + ' from outside its folder (in ' + f.from + '), and it is not reading '
-        + them + '. To include ' + them + ', put a copy in its folder.';
     }
   }
   /* #2019: a disruption we started names itself calmly. This mirrors boardfail's
@@ -24981,9 +24969,25 @@ function twinNote(a) {
 function needsTrustSay(a) {
   return (a && a.because) || 'It started but has not registered, most likely waiting at a workspace-trust prompt no one can see.';
 }
+/* kosmos#8142: part of its instructions is an import from outside its folder, which Claude Code leaves out without a word
+   when nobody is asked (engine/status.js importsLeftOutOf). Idle or working only. It stays true for as long as the file
+   stays outside, so it is said only when nothing else is: pillSay and taskLine reach it after every stateReason sentence
+   and the rules-behind note. Names each instruction file that holds such an import. */
+function importsLeftOutLine(a) {
+  if (!a || (a.state !== 'idle' && a.state !== 'working') || !a.importsLeftOut || !Array.isArray(a.importsLeftOut.files)) return '';
+  const files = a.importsLeftOut.files.filter((f) => f && typeof f.as === 'string' && f.as && typeof f.from === 'string' && f.from);
+  if (!files.length) return '';
+  const others = files.length - 1 + (Number.isFinite(a.importsLeftOut.more) && a.importsLeftOut.more > 0 ? a.importsLeftOut.more : 0);
+  const what = others > 0 ? files[0].as + ' and ' + others + ' more ' + (others === 1 ? 'file' : 'files') : files[0].as;
+  const froms = [...new Set(files.map((f) => f.from))].join(', ');
+  return others > 0
+    ? 'Its instructions use ' + what + ' from outside its folder (in ' + froms + '), and those files are not loaded with them. To include them, copy them into its folder and change the imports to point at the copies.'
+    : 'Its instructions use ' + what + ' from outside its folder (in ' + froms + '), and that file is not loaded with them. To include it, copy it into its folder and change the import to point at the copy.';
+}
 function pillSay(a) {
   if (!a) return '';
-  return stateReason(a) || ((a.state === 'idle' || a.state === 'stopped') ? rulesBehindLine(a) : '');
+  return stateReason(a) || ((a.state === 'idle' || a.state === 'stopped') ? rulesBehindLine(a) : '')
+    || (typeof importsLeftOutLine === 'function' ? importsLeftOutLine(a) : '');   // kosmos#8142, guarded like taskLine's
 }
 function pillVh(why) {
   return why ? `<span class="vh">. ${esc(why)}</span>` : '';

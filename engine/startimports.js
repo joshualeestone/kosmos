@@ -235,4 +235,4 @@ function importTargets(roots, { home, maxFiles = MAX_FILES } = {}) {
   return { files: [...files].filter((f) => !rootKeys.has(key(f))), unsafe };
 }
 
-module.exports = { importTargets, importsIn, proseOf, listText, MAX_DEPTH, TEXT_EXTS };
+module.exports = { importTargets, importsIn, proseOf, listText, readText, isText /* kosmos#8142 */, MAX_DEPTH, MAX_BYTES, TEXT_EXTS };

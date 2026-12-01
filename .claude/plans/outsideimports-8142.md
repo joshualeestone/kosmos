@@ -14,13 +14,18 @@ without part of its brief and nobody knows.
 
 ## Decision
 Detect and tell; Kosmos never allows imports for the person (#6063).
-- engine/outsideimports.js: scan the three root files, follow inside imports up to five hops, skip code spans and
-  fenced blocks, report imports whose REAL path is outside the folder and names an existing file. Cached by the
-  read files' size and mtime. `leftOutField` decides when the card says it.
+- engine/outsideimports.js: builds on engine/startimports.js (#5774: Claude Code's import grammar, depth rule, text-file
+  filter and size limit, read from its bundle). Scans the three root files, follows inside imports, reports existing
+  text-file targets whose REAL path is outside the folder. Cached until any watched path (root files and every resolved
+  target, present or absent) changes. `leftOutField` decides when the card says it and reads the account's answer only
+  when something is left out.
 - trust.importsAnswerOf: read-only Yes/No/none for the folder on the agent's account.
-- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded. Mac (terminal):
-  only after a No (#8039 shows the question itself).
-- web/index.html stateReason: one sentence, pill hover and hidden text only (#6716), last of the idle/working ones.
+- status.js importsLeftOutOf -> card.importsLeftOut. Windows (headless): unless a Yes is recorded (UNPROVEN, see below).
+  Mac (terminal): only after a No (#8039 shows the question itself).
+- web/index.html importsLeftOutLine: one sentence on the pill hover, hidden text and the agent page (#6716), reached
+  only after every stateReason sentence and the rules-behind note, since it stays true while the file stays outside.
+  Says what is certain ("not loaded with its instructions"; with tools on the agent can still open the file itself)
+  and the whole fix (copy it in and point the import at the copy).
 
 ## Rejected
 - Reading the skip from the stream: not there.

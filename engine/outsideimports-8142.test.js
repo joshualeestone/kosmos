@@ -25,6 +25,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const store = require('./store');
 const oi = require('./outsideimports');
+const si = require('./startimports');
 const trust = require('./trust');
 const status = require('./status');
 const { WIN32_COMMAND } = require('./win32roster');
@@ -42,6 +43,7 @@ function scene() {
 }
 const real = (p) => fs.realpathSync.native(p);
 const found = (dir) => oi.outsideImports(dir, { home: HOME }).outside.map((f) => [f.from, f.as]);
+const rel = (s, f) => real(path.join(s.outside, f));
 
 test('the card\'s ask: a skipped outside import and a normal inside one, in one CLAUDE.md', () => {
   const s = scene();
@@ -50,8 +52,7 @@ test('the card\'s ask: a skipped outside import and a normal inside one, in one 
   write(path.join(s.agent, 'CLAUDE.md'), 'Brief.\n@../outside/extra.md\n@inside.md\n');
   const r = oi.outsideImports(s.agent, { home: HOME });
   assert.equal(r.ok, true);
-  assert.deepEqual(r.outside, [{ file: real(path.join(s.outside, 'extra.md')), from: 'CLAUDE.md', as: '@../outside/extra.md' }]);
-  assert.ok(r.read.includes(real(path.join(s.agent, 'inside.md'))), 'the inside import was followed');
+  assert.deepEqual(r.outside, [{ file: rel(s, 'extra.md'), from: 'CLAUDE.md', as: rel(s, 'extra.md') }]);
   assert.equal(r.more, 0);
 });
 
@@ -71,11 +72,11 @@ test('every shape the measures named: nested, ~/, absolute, CLAUDE.local.md, .cl
   write(path.join(s.agent, 'CLAUDE.local.md'), '@../outside/fromlocal.md\n');
   write(path.join(s.agent, '.claude', 'CLAUDE.md'), '@../../outside/fromdotclaude.md\n');
   assert.deepEqual(found(s.agent), [
-    ['CLAUDE.md', '@~/.claude/personal.md'],
-    ['CLAUDE.md', '@' + path.join(s.outside, 'abs.md')],
-    ['CLAUDE.local.md', '@../outside/fromlocal.md'],
-    ['.claude/CLAUDE.md', '@../../outside/fromdotclaude.md'],
-    ['sub/deep.md', '@../../outside/nested.md'],
+    ['CLAUDE.md', '~/.claude/personal.md'],
+    ['CLAUDE.md', rel(s, 'abs.md')],
+    ['CLAUDE.local.md', rel(s, 'fromlocal.md')],
+    ['.claude/CLAUDE.md', rel(s, 'fromdotclaude.md')],
+    ['sub/deep.md', rel(s, 'nested.md')],
   ]);
 });
 
@@ -92,13 +93,25 @@ test('not an import: code spans, fenced blocks, an email, prose mentions that na
     '@../outside/x.md',
     '~~~',
     'Mail me at someone@../outside/x.md or ask @all and @Splinter.',
+    '<!-- @../outside/x.md -->',
     '@../outside/missing.md',
+    '@../outside/logo.png',
     '',
   ].join('\n'));
-  assert.deepEqual(found(s.agent), []);
+  write(path.join(s.outside, 'logo.png'), 'not text\n');
+  assert.deepEqual(found(s.agent), [], 'a non-text file is skipped by Claude Code wherever it is, so it is not left out by the folder');
   // CONTROL: the same text with the import on a line of its own is found, so the zero above is the rule, not a blind reader.
   fs.appendFileSync(path.join(s.agent, 'CLAUDE.md'), '@../outside/x.md\n');
-  assert.deepEqual(found(s.agent), [['CLAUDE.md', '@../outside/x.md']]);
+  assert.deepEqual(found(s.agent), [['CLAUDE.md', rel(s, 'x.md')]]);
+});
+
+test('the shapes Claude Code reads that a naive reader misses: a #fragment, an escaped space, emphasis edges', () => {
+  const s = scene();
+  write(path.join(s.outside, 'frag.md'), 'x\n');
+  write(path.join(s.outside, 'two words.md'), 'x\n');
+  write(path.join(s.outside, 'bold.md'), 'x\n');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/frag.md#part\n@../outside/two\\ words.md\nSee **@../outside/bold.md** too.\n');
+  assert.deepEqual(found(s.agent).map((x) => x[1]).sort(), [rel(s, 'bold.md'), rel(s, 'frag.md'), rel(s, 'two words.md')].sort());
 });
 
 test('a link inside the folder that points out is outside (real paths are compared)', () => {
@@ -106,17 +119,19 @@ test('a link inside the folder that points out is outside (real paths are compar
   write(path.join(s.outside, 'x.md'), 'x\n');
   fs.symlinkSync(path.join(s.outside, 'x.md'), path.join(s.agent, 'looks-inside.md'));
   write(path.join(s.agent, 'CLAUDE.md'), '@looks-inside.md\n');
-  assert.deepEqual(found(s.agent), [['CLAUDE.md', '@looks-inside.md']]);
+  assert.deepEqual(found(s.agent), [['CLAUDE.md', rel(s, 'x.md')]]);
 });
 
-test('followed five hops deep and no further; a loop ends', () => {
+test('Claude Code\'s depth rule: an import made at depth 3 is read, one made at depth 4 is not; a loop ends', () => {
   const s = scene();
   write(path.join(s.outside, 'x.md'), 'x\n');
-  for (let i = 1; i <= 6; i++) write(path.join(s.agent, `h${i}.md`), i < 6 ? `@h${i + 1}.md\n` : '@../outside/x.md\n');
+  // CLAUDE.md is depth 0, h1 depth 1 ... h4 depth 4.
+  for (let i = 1; i <= 4; i++) write(path.join(s.agent, `h${i}.md`), i < 4 ? `@h${i + 1}.md\n` : '@../outside/x.md\n');
   write(path.join(s.agent, 'CLAUDE.md'), '@h1.md\n');
-  assert.deepEqual(found(s.agent), [], 'six hops is past Claude Code\'s five, so it never reaches the import');
-  write(path.join(s.agent, 'h4.md'), '@../outside/x.md\n@CLAUDE.md\n');
-  assert.deepEqual(found(s.agent), [['h4.md', '@../outside/x.md']], 'CONTROL: four hops is reached, and the loop back ends');
+  assert.deepEqual(found(s.agent), [], 'an import made by a depth-4 file is never followed, wherever it points');
+  write(path.join(s.agent, 'h3.md'), '@../outside/x.md\n@CLAUDE.md\n');
+  assert.deepEqual(found(s.agent), [['h3.md', rel(s, 'x.md')]], 'CONTROL: depth 3 is followed, and the loop back ends');
+  assert.equal(si.MAX_DEPTH, 5, 'the limit is startimports\' measured one');
 });
 
 test('one file imported twice is reported once; past the cap it is counted', () => {
@@ -132,7 +147,8 @@ test('one file imported twice is reported once; past the cap it is counted', () 
 
 test('no instruction file, or no folder: nothing to say', () => {
   const s = scene();
-  assert.deepEqual(oi.outsideImports(s.agent, { home: HOME }), { ok: true, outside: [], more: 0, read: [] });
+  const r = oi.outsideImports(s.agent, { home: HOME });
+  assert.deepEqual([r.ok, r.outside, r.more], [true, [], 0]);
   assert.equal(oi.outsideImports(path.join(s.parent, 'gone'), { home: HOME }).ok, false);
   assert.equal(oi.outsideImports('relative/dir', { home: HOME }).ok, false);
 });
@@ -147,20 +163,31 @@ test('the cache sees an edit to the CLAUDE.md and to an imported inside file', (
   assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 1, 'an edit to the imported file is seen');
   write(path.join(s.agent, 'CLAUDE.md'), 'none now\n');
   assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 0, 'an edit to CLAUDE.md is seen');
+  write(path.join(s.agent, 'CLAUDE.md'), '@../outside/later.md\n');
+  assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 0, 'the target does not exist yet');
+  write(path.join(s.outside, 'later.md'), 'x\n');
+  assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 1, 'a target created later is seen');
+  fs.rmSync(path.join(s.outside, 'later.md'));
+  assert.equal(oi.outsideImportsCached(s.agent, { home: HOME }).outside.length, 0, 'a target removed later is seen');
 });
 
 test('when the card says it: headless unless a Yes is recorded; in a terminal only after a No', () => {
   const s = scene();
   write(path.join(s.outside, 'x.md'), 'x\n');
   write(path.join(s.agent, 'CLAUDE.md'), '@../outside/x.md\n');
-  const field = { files: [{ as: '../outside/x.md', from: 'CLAUDE.md' }], more: 0 };
-  const at = (headless, answer) => oi.leftOutField(s.agent, { headless, answer, home: HOME });
+  const field = { files: [{ as: rel(s, 'x.md'), from: 'CLAUDE.md' }], more: 0 };
+  const at = (headless, answer) => oi.leftOutField(s.agent, { headless, answerOf: () => answer, home: HOME });
   assert.deepEqual(at(true, null), field, 'headless, never asked: left out');
   assert.deepEqual(at(true, false), field, 'headless, answered No: left out');
   assert.equal(at(true, true), null, 'headless, answered Yes: loads (the unmeasured arm, see leftOutField)');
   assert.equal(at(false, null), null, 'terminal, not asked yet: the question itself is on the card (#8039)');
   assert.deepEqual(at(false, false), field, 'terminal, answered No: left out from then on');
   assert.equal(at(false, true), null, 'terminal, answered Yes: loads');
+  let asked = 0;
+  const empty = scene();
+  write(path.join(empty.agent, 'CLAUDE.md'), 'nothing outside\n');
+  assert.equal(oi.leftOutField(empty.agent, { headless: true, answerOf: () => { asked++; return null; }, home: HOME }), null);
+  assert.equal(asked, 0, 'with nothing left out, the account is never read');
 });
 
 test('trust.importsAnswerOf reads the account\'s Yes, No and none for the folder, without writing', () => {
@@ -191,7 +218,7 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   assert.equal(require('./create').workerDir(name), dir, 'the folder this test wrote is the one status reads');
   const win = { name, command: WIN32_COMMAND, runner: 'claude' };
   const got = status.importsLeftOutOf(win);
-  assert.deepEqual(got, { files: [{ as: path.join(outside, 'x.md'), from: 'CLAUDE.md' }], more: 0 });
+  assert.deepEqual(got, { files: [{ as: real(path.join(outside, 'x.md')), from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
   write(path.join(dir, 'CLAUDE.md'), 'nothing outside\n');

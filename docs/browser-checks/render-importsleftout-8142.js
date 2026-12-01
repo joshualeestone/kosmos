@@ -48,7 +48,7 @@ const BASE = require('./fixtures/agent-card.json');
         const host = document.createElement('div');
         host.style.width = '320px';
         document.body.prepend(host);
-        host.innerHTML = card(mk('left', { files: [{ as: '../shared/brief.md', from: 'CLAUDE.md' }], more: 0 })) + card(mk('clear', null));
+        host.innerHTML = card(mk('left', { files: [{ as: '~/shared/brief.md', from: 'CLAUDE.md' }], more: 0 })) + card(mk('clear', null));
         const cards = [...host.querySelectorAll('.acard')];
         if (cards.length !== 2) return { error: 'expected 2 cards, got ' + cards.length };
         /* #6716 (Josh, 2026-10-20): no sentence on a tile. The words are the pill's hover and its visually hidden text. */
@@ -60,7 +60,7 @@ const BASE = require('./fixtures/agent-card.json');
       }, BASE);
       if (r.error) { chk(false, tag + ' ' + r.error); await page.close(); continue; }
       const [left, clear] = r.texts;
-      const want = 'Its instructions use ../shared/brief.md from outside its folder (in CLAUDE.md), and it is not reading it. To include it, put a copy in its folder.';
+      const want = 'Its instructions use ~/shared/brief.md from outside its folder (in CLAUDE.md), and that file is not loaded with them. To include it, copy it into its folder and change the import to point at the copy.';
       chk(r.title.includes(want), tag + ' the pill hover names the file left out and what to do', r.title);
       chk(left.includes(want), tag + ' a screen reader hears it (the pill\'s hidden text)', left);
       chk(r.visibleOnTile === 0, tag + ' #6716: no sentence is drawn on the tile', String(r.visibleOnTile));

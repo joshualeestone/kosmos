@@ -1934,11 +1934,14 @@ function importsLeftOutOf(pane) {
     if (!headless && (!isNamedOurs(pane) || cardRunnerOf(pane) !== 'claude')) return null;
     const create = require('./create');
     const dir = create.workerDir(pane.name);
-    let job = null;
-    try { job = create.readJob(pane.name); } catch { job = null; }
-    const configDir = job && typeof job.configDir === 'string' && job.configDir ? job.configDir : null;
-    const answer = require('./trust').importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
-    return require('./outsideimports').leftOutField(dir, { headless, answer });
+    /* The job and the account's config (which can be megabytes) are read only when something is left out. */
+    const answerOf = () => {
+      let job = null;
+      try { job = create.readJob(pane.name); } catch { job = null; }
+      const configDir = job && typeof job.configDir === 'string' && job.configDir ? job.configDir : null;
+      return require('./trust').importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
+    };
+    return require('./outsideimports').leftOutField(dir, { headless, answerOf });
   } catch { return null; }
 }
 /* kosmos#8286: one tool call running for minutes ({ tool, since }), from the agent's own transcript (engine/onestep.js).
