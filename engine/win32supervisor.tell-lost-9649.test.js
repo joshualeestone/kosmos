@@ -42,8 +42,9 @@ function rig() {
   const events = [];
   const told = [];
   const deadlines = [];
+  const records = [];
   const stream = ss.publisher('homer', {
-    write: () => ({ ok: true }), clear: () => {},
+    write: (rec) => { records.push(rec); return { ok: true }; }, clear: () => {},
     setTimer: (fn) => { deadlines.push(fn); return null; }, now: () => clock.t, onUnstarted: (u) => told.push(u),
   });
   const h = sup.superviseStreaming({ name: 'homer', cwd: 'C:\\w', runner: 'claude' }, {
@@ -53,7 +54,7 @@ function rig() {
     launch: (spec) => { const c = flushingChild(); kids.push(c); return { ok: true, sessionId: 'sid-1', resumed: Boolean(spec.resumeSessionId), child: c }; },
   });
   const turn = () => { stream.event({ type: 'system', subtype: 'init' }); stream.event({ type: 'assistant', message: { content: [] } }); stream.event({ type: 'result', is_error: false }); };
-  return { h, kids, events, told, clock, stream, turn, fireDeadline: () => { for (const f of deadlines.splice(0)) f(); } };
+  return { h, kids, events, told, clock, stream, turn, records, fireDeadline: () => { for (const f of deadlines.splice(0)) f(); } };
 }
 const toldLines = (r) => r.kids.map((k) => k.written.map(textOf).filter((t) => t.startsWith('Kosmos: your last session'))).flat();
 
@@ -116,6 +117,7 @@ test('#9649 review 1 B3: a message answered between two lost ones is not named; 
   assert.ok(line.includes('cy \u00b7 m3'), 'M3, lost with the process, is named');
   assert.ok(!line.includes('bob \u00b7 m2'), 'M2, which ran, is not');
   assert.match(line, /after 2 messages/);
+  assert.ok(!line.includes('also in your unanswered count'), 'no clause about the person when no message is theirs');
   r.h.stop();
 });
 
@@ -176,5 +178,82 @@ test('#9649: CONTROL: a death with nothing written tells nothing', () => {
   r.kids[0].die(3);
   assert.equal(r.kids.length, 2);
   assert.deepEqual(r.kids[1].written, []);
+  r.h.stop();
+});
+
+test('#9649 review 2 B1: a message written while the told session starts is not credited with the told turn', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);                       // M0 lost; the resumed session gets the told line first
+  const RESEND = '[message from your colleague dee \u00b7 m9 \u00b7 to answer] again';
+  r.h.send(RESEND);                       // arrives before the told turn opens
+  r.turn();                               // the told line's turn
+  r.clock.t += 1000;
+  r.stream.event({ type: 'system', subtype: 'init' });   // the resend's own turn opens
+  r.clock.t += 1000;
+  r.kids[1].die(3);                       // and the process dies in it
+  assert.equal(r.told.length, 2, 'the resend is reported lost, as on main: ' + JSON.stringify(r.told));
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('dee \u00b7 m9'), 'and the next session is told of it');
+  r.h.stop();
+});
+
+test('#9649 review 2 S2: a message already told and run is not told again when a later one is lost', () => {
+  const r = rig();
+  const M1 = '[message from your colleague ann \u00b7 m1 \u00b7 to answer] one';
+  const M2 = '[message from your colleague bob \u00b7 m2 \u00b7 to answer] two';
+  const M3 = '[message from your colleague cy \u00b7 m3 \u00b7 to answer] three';
+  r.h.send(M1);
+  r.clock.t += 1000;
+  r.kids[0].die(3);                       // M1 lost, told once
+  r.turn();                               // the told turn
+  r.h.send(M2);
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();                       // M2 reported by the deadline
+  r.h.send(M3);
+  r.turn();                               // M3 runs: the carried part is over, the report is M2's alone
+  r.clock.t += 60 * 1000;
+  r.kids[1].die(3);
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('bob \u00b7 m2'), 'M2 is told');
+  assert.ok(!last.includes('ann \u00b7 m1'), 'M1, told and handled, is not told again');
+  assert.match(last, /1 message/);
+  r.h.stop();
+});
+
+test('#9649 review 2 S4: a carried report whose messages ran is not told again; a turn-first death is told', () => {
+  const r = rig();
+  const M1 = '[message from your colleague ann \u00b7 m1 \u00b7 to answer] one';
+  const M3 = '[message from your colleague cy \u00b7 m3 \u00b7 to answer] three';
+  r.h.send(M1);
+  r.clock.t += 1000;
+  r.kids[0].die(3);                       // M1 lost, told once
+  r.turn();                               // the told turn
+  const M2 = '[message from your colleague bob \u00b7 m2 \u00b7 to answer] two';
+  r.h.send(M2);
+  r.turn();                               // a later write ran: the carried report ran
+  r.clock.t += 30 * 1000;                 // inside the report's hold: it ran, and has not ended yet
+  r.h.send(M3);
+  r.stream.event({ type: 'system', subtype: 'init' });   // M3's turn opens first ...
+  r.clock.t += 2000;
+  r.kids[1].die(3);                       // ... and the process dies 2 s into it (the turn-first 11-23 variant)
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('cy \u00b7 m3'), 'M3, which died in its own turn, is told');
+  assert.ok(!last.includes('ann \u00b7 m1'), 'M1, whose report ran, is not');
+  assert.ok(!last.includes('bob \u00b7 m2'), 'M2, which ran long before, is not');
+  r.h.stop();
+});
+
+test('#9649 review 2 S3 (decided): the told turn ending well clears the restart mark; the lost message stays reported', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  assert.ok(r.records.some((x) => x.restarted), 'premise: the new process was marked restarted');
+  r.turn();                               // the told turn ends well: the restarted agent works
+  const rec = r.records[r.records.length - 1];
+  assert.equal(rec.restarted, undefined, 'a turn that ended well, on the told line, is the restart working');
+  assert.ok(rec.unstarted && rec.unstarted.count === 1, 'the lost message stays on the card until a real later message');
   r.h.stop();
 });

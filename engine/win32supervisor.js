@@ -405,7 +405,7 @@ if (require.main === module) main(process.argv.slice(2));
 /* ── the streaming supervisor (7c-1) ───────────────────────────────────────── */
 
 /* A stream sink that records nothing: the default, so only `main()` publishes. */
-const NO_STREAM = { started() {}, event() {}, wrote() {}, stopped() {}, rekey() {}, restarting() {} };
+const NO_STREAM = { started() {}, event() {}, wrote() {}, wroteUntracked() {}, stopped() {}, rekey() {}, restarting() {} };
 
 /* kosmos#9649 half 1: the board-written header a delivered message opens with ("[message from your operator ... to
    answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
@@ -432,9 +432,13 @@ function headerOf(text) {
 function lostLine(lost, heads, n) {
   const them = n === 1 ? 'it' : 'them';
   const what = n === 1 ? '1 message' : n + ' messages';
-  const head = lost.lost
-    ? 'Kosmos: your last session ended right after ' + what + ' reached it, before running ' + them + ', and Kosmos started you again.'
-    : 'Kosmos: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
+  /* A second tell (review 2): the session that just ended was told and may not have read it, so the words describe the
+     messages, not that session's end. */
+  const head = lost.retell
+    ? 'Kosmos: your last session ended before it ran ' + what + ' an earlier session of yours took in, and Kosmos started you again.'
+    : lost.lost
+      ? 'Kosmos: your last session ended right after ' + what + ' reached it, before running ' + them + ', and Kosmos started you again.'
+      : 'Kosmos: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
   const lines = [head + ' ' + (n === 1 ? 'It is' : 'They are') + ' not in this conversation, so nothing has answered ' + them + ':'];
   for (const h of heads) lines.push('- ' + h.head + ' (reached you ' + h.atIso + ')');
   const unnamed = n - heads.length;
@@ -1092,10 +1096,10 @@ function superviseStreaming(spec, opts) {
         const h = heads.find((x) => x.key === k);
         if (h && h.head !== null) named.push({ head: h.head, atIso: new Date(h.at).toISOString() });
       }
-      line = lostLine(lost, named, keys.length);
+      line = lostLine(Object.assign({}, lost, { retell: keys.some((k) => (tells.get(k) || 0) > 0) }), named, keys.length);
     } catch { return; }
     for (const k of keys) tells.set(k, (tells.get(k) || 0) + 1);
-    if (tells.size > HEADS_KEPT * 4) tells.delete(tells.keys().next().value);
+    while (tells.size > HEADS_KEPT * 4) tells.delete(tells.keys().next().value);
     const what = keys.length === 1 ? '1 message' : keys.length + ' messages';
     send(line, (res) => onEvent({ action: 'told-lost', count: keys.length, because: res && res.ok
       ? 'the new session was told of ' + what + ' the last one took in and did not run'
@@ -1138,7 +1142,9 @@ function superviseStreaming(spec, opts) {
         else {
           /* kosmos#9649 half 1: a told line is not a message, so the stream never counts it. Every other one is, with who
              it was from kept under the stream's key, for a session told after this process loses it. Never the words. */
-          if (child === target && !(how && how.told === true)) {
+          if (child === target && how && how.told === true) {
+            if (typeof stream.wroteUntracked === 'function') stream.wroteUntracked();   // its turn credits no message (review 2)
+          } else if (child === target) {
             const key = stream.wrote();
             if (Number.isInteger(key)) {
               heads.push({ key, at: now(), head: headerOf(text) });
