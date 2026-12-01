@@ -20,6 +20,10 @@
  * (POST /api/phone/chat-open-uikit), never by a field: a board older than this one answers that path 404, so a showing is
  * lost there rather than counted into the lazy numbers, which an unknown field would have been (an older clean() ignores it).
  *
+ * #9644 slice 1: a project room's showings are counted apart too, under its build's `room` block with the same four
+ * numbers (POST /api/phone/room-open). Rooms draw with the lazy list today; the block lets a room's blanks be counted
+ * before rooms move to the new list, and compared after.
+ *
  * Read with GET /api/phone/chat-opens (the board's token, as its sibling chat-shifts) or from the file itself on this Mac.
  *
  * Kept on the board (store.ROOT/phone-chat-opens.json). Never throws to a caller. A file that cannot be read reads as
@@ -31,14 +35,14 @@ const store = require('./store');
 
 const MAX_BUILDS = 30;
 // Sent with the numbers, for whoever reads them without this file.
-const NOTE = 'Compare builds with enough showings; do not quote a rate. blankOpens is a floor on blanks, and lost showings can move blankOpens/opens either way. ok false means the file is unreadable and counting has stopped until it is removed. Definitions: engine/chatopens.js. The numbers of a build itself are the lazy list; a chat drawn by the New chat list on the iPhone (#8221) is counted apart, in the uikit block of its build. No uikit block means none was counted; a build can have a uikit block and opens 0.';
+const NOTE = 'Compare builds with enough showings; do not quote a rate. blankOpens is a floor on blanks, and lost showings can move blankOpens/opens either way. ok false means the file is unreadable and counting has stopped until it is removed. Definitions: engine/chatopens.js. The numbers of a build itself are the lazy list; a chat drawn by the New chat list on the iPhone (#8221) is counted apart, in the uikit block of its build. No uikit block means none was counted; a build can have a uikit block and opens 0. A project room (#9644) is counted in the room block of its build, the same way.';
 const MAX_REBUILDS = 100;   // the app's own budget is far lower; a bad record cannot move a rate by much
 const FIELDS = ['opens', 'blankOpens', 'rebuilds', 'closedBlank'];
 // Digits and dots, with the build in brackets: no room for a word.
 const VERSION_RE = /^[0-9]{1,4}(\.[0-9]{1,4}){0,3} \([0-9]{1,8}\)$/;
 // #8221 slice 6: the lists a showing can be counted under, named by the route (server.js), never by the phone's body.
 // None is the lazy list (every build before the switch).
-const LISTS = ['uikit'];
+const LISTS = ['uikit', 'room'];
 
 const file = () => path.join(store.ROOT, 'phone-chat-opens.json');
 
@@ -67,13 +71,15 @@ function cleanBuild(b) {
   if (!out) return null;
   if (typeof b.lastAt !== 'string' || Number.isNaN(Date.parse(b.lastAt))) return null;
   out.lastAt = b.lastAt;
-  // A malformed uikit block is dropped, not the build: the lazy counts beside it are still good.
-  const uikit = cleanCounts(b.uikit);
-  if (uikit) out.uikit = uikit;
+  // A malformed list block is dropped, not the build: the lazy counts beside it are still good.
+  for (const list of LISTS) {
+    const counts = cleanCounts(b[list]);
+    if (counts) out[list] = counts;
+  }
   return out;
 }
 
-/** { builds: { '<app>': { opens, blankOpens, rebuilds, closedBlank, lastAt, uikit? } }, ok }. No file is no builds. */
+/** { builds: { '<app>': { opens, blankOpens, rebuilds, closedBlank, lastAt, uikit?, room? } }, ok }. No file is no builds. */
 function read() {
   let raw;
   try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return { builds: {}, ok: err.code === 'ENOENT' }; }
@@ -89,7 +95,7 @@ function read() {
   } catch { return { builds: {}, ok: false }; }
 }
 
-/** Counts one showing under its build (and list: undefined for the lazy list, 'uikit'), with the board's own time.
+/** Counts one showing under its build (and list: undefined for the lazy list, 'uikit', or 'room' for a project room), with the board's own time.
  *  { ok } or { refused }. */
 function add(body, now = new Date(), list = undefined) {
   if (list !== undefined && !LISTS.includes(list)) return { refused: 'no such list' };
@@ -99,8 +105,8 @@ function add(body, now = new Date(), list = undefined) {
   if (!was.ok) return { ok: false };
   const zero = () => ({ opens: 0, blankOpens: 0, rebuilds: 0, closedBlank: 0 });
   const b = Object.prototype.hasOwnProperty.call(was.builds, c.record.app) ? was.builds[c.record.app] : zero();
-  // The UIKit list's showings count in their own block; the build's own numbers stay the lazy list's.
-  const n = list === 'uikit' ? (b.uikit = b.uikit || zero()) : b;
+  // The UIKit list's and a room's showings count in their own blocks; the build's own numbers stay the lazy chat list's.
+  const n = list === undefined ? b : (b[list] = b[list] || zero());
   n.opens += 1;
   if (c.record.rebuilds > 0 || c.record.closedBlank) n.blankOpens += 1;
   n.rebuilds += c.record.rebuilds;
@@ -115,4 +121,4 @@ function add(body, now = new Date(), list = undefined) {
   return { ok: true };
 }
 
-module.exports = { read, add, clean, file, MAX_BUILDS, MAX_REBUILDS, NOTE };
+module.exports = { read, add, clean, file, MAX_BUILDS, MAX_REBUILDS, NOTE, LISTS };

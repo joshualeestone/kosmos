@@ -153,3 +153,29 @@ test('#7420: only the newest builds are kept, and an unreadable file is never ov
   assert.equal((await post({ app: APP, rebuilds: 0, closedBlank: false })).status, 500);
   assert.equal(fs.readFileSync(chatopens.file(), 'utf8'), '{broken');
 });
+
+test('#9644 slice 1: a project room counts apart, in the room block of its build; chats unchanged', async () => {
+  const B = '0.2.0 (80)';
+  fs.rmSync(chatopens.file(), { force: true });   // an earlier test leaves an unreadable file, which the board never overwrites
+  const postRoom = (body, headers = {}) => post(body, headers, '/api/phone/room-open');
+  assert.equal((await post({ app: B, rebuilds: 0, closedBlank: false })).status, 200);
+  assert.equal((await postRoom({ app: B, rebuilds: 2, closedBlank: false })).status, 200);
+  assert.equal((await postRoom({ app: B, rebuilds: 0, closedBlank: true })).status, 200);
+  assert.equal((await postRoom({ app: B, rebuilds: 0, closedBlank: false })).status, 200);
+  const { lastAt, room, uikit, ...lazy } = (await get()).body.builds[B];
+  assert.deepEqual(lazy, { opens: 1, blankOpens: 0, rebuilds: 0, closedBlank: 0 }, 'a room showing moved the chat numbers');
+  assert.deepEqual(room, { opens: 3, blankOpens: 2, rebuilds: 2, closedBlank: 1 });
+  assert.equal(uikit, undefined, 'a room showing reached the uikit block');
+  // Refused as on the chat paths: a malformed showing, bad JSON, an agent's token.
+  assert.equal((await postRoom({ app: B, rebuilds: -1, closedBlank: false })).status, 400);
+  assert.equal((await postRoom('{not json')).status, 400);
+  assert.equal((await postRoom({ app: B, rebuilds: 0, closedBlank: false }, { 'x-kosmos-agent-token': 'any' })).status, 403);
+  assert.deepEqual((await get()).body.builds[B].room, room, 'a refused room showing was counted');
+  // And a file with a malformed room block keeps the build, without the block.
+  const at = new Date(Date.UTC(2029, 0, 2)).toISOString();
+  const good = { opens: 1, blankOpens: 0, rebuilds: 0, closedBlank: 0, lastAt: at };
+  fs.writeFileSync(chatopens.file(), JSON.stringify({ builds: { '1.1 (1)': { ...good, room: { opens: 'x' } }, '1.1 (2)': { ...good, room: { opens: 2, blankOpens: 1, rebuilds: 1, closedBlank: 0 } } } }));
+  const r = chatopens.read();
+  assert.deepEqual(r.builds['1.1 (1)'], good);
+  assert.deepEqual(r.builds['1.1 (2)'].room, { opens: 2, blankOpens: 1, rebuilds: 1, closedBlank: 0 });
+});

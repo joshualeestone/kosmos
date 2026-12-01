@@ -69,6 +69,15 @@ after build 79's own checks.
 3. RoomView's live part on ChatList behind `kosmos.room.uikitlist`, OFF; unique ids across pages; end room = the fade.
 4. The archive; then default on after one named person tries it on a phone, asked once.
 
+## Slice 1, being built: STACKED on sendwhat-9634 (Splinter 15:21)
+Branch roomblank-9644, made from origin/sendwhat-9634 (21bd6eae85, PR #9642, not merged yet). Its PR waits for #9642 to
+merge and is then rebased onto main; until then this branch's diff includes #9642's commits.
+- 1a, the count: engine/chatopens.js gains a `room` block per build (LISTS ['uikit', 'room']), POST /api/phone/room-open,
+  Board.roomOpenRequest, and RoomView feeds Board.ChatOpenCount where ChatView does (shown, rows drawn, the last post
+  leaving, a rebuild, messages arriving, finished as the room leaves or the app goes to the background; excused by a
+  search, the archive, or sends filling the screen).
+- 1b, the report: a room blank's banner sends a report on #9634's road, list "room".
+
 ## Simulator (after 18:00, after 79's checks)
 KOSMOS_SAMPLE room with 200 posts, two tall ones; tap the box; send ten; count frames with no post drawn, as #8221 batch 1
 counted the chat (15 of 15 box-flip runs). Both lists once slice 3 exists. A count of zero on the old list makes this card the

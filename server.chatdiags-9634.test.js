@@ -77,7 +77,7 @@ test('#9634: each refusal says why, and nothing is kept', async () => {
     [{ ...good(), report: 'Hello from my chat' }, 'report must be the app\'s chat diagnostic'],
     [{ ...good(), report: report + '\u0007' }, 'report holds a character it never carries'],
     [{ ...good(), report: report + 'x'.repeat(chatdiags.MAX_TEXT) }, 'report is too long'],
-    [{ ...good(), list: 'other' }, 'list must be lazy or uikit'],
+    [{ ...good(), list: 'other' }, 'list must be lazy, uikit or room'],
     [{ ...good(), app: 'one point four' }, 'app must be a version'],
     [{ ...good(), ios: '' }, 'ios must be a version'],
     [{ ...good(), id: 'x' }, 'id must be the phone\'s id for this report'],
@@ -120,4 +120,12 @@ test('#9634: an agent token cannot post one (it comes from the person\'s phone);
   assert.deepEqual(await get(), { status: 200, body: { reports: [], ok: false, note: chatdiags.NOTE } });
   assert.deepEqual(await post(good()), { status: 500, body: { error: 'we could not keep that report' } });
   assert.equal(fs.readFileSync(chatdiags.file(), 'utf8'), '{broken');
+});
+
+test('#9644 slice 1: a project room\'s report is kept with list room', async () => {
+  fs.rmSync(chatdiags.file(), { force: true });   // the test before leaves an unreadable file, which the board never overwrites
+  const sent = { ...good(), list: 'room' };
+  assert.deepEqual(await post(sent), { status: 200, body: { ok: true } });
+  const kept = (await get()).body.reports.find((r) => r.id === sent.id);
+  assert.equal(kept && kept.list, 'room');
 });
