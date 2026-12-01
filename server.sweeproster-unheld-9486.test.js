@@ -46,7 +46,8 @@ function fresh() {
   assert.equal(sr.round(), null, 'a test left a round in flight');
   sr.reset(); sr.setRead(null);
 }
-const ROWS = [{ sessionName: 'one', name: 'One', state: 'idle' }];
+/* An opaque reading: these tests pass rows through and compare them, and never read a field (fixture-discipline). */
+const ROWS = [{ reading: 'one' }];
 
 test('#9486: sweepRoster() never waits: with no reading it answers null at once and starts one round', async () => {
   fresh();
@@ -296,7 +297,11 @@ test('#9486: the usage poll decides whom to ask from the shared reading; the mov
 
 test('#9486: the stuck-input sweep takes a roster that is a promise, and decides from it exactly as from a plain one', async () => {
   const stuck = require('./engine/stuckinput');
-  const card = { sessionName: 's1', name: 'S1', state: 'idle', unsentInput: { since: new Date(Date.now() - 20 * 60000).toISOString() } };
+  const fleet = require('./test-support/fleet');
+  const board = fleet.install([fleet.agent('s1', { state: 'idle' })]);
+  /* A real idle card (fixture-discipline), with only the field under test added: text in its box twenty minutes. */
+  const card = { ...board.card('s1'), unsentInput: { since: new Date(Date.now() - 20 * 60000).toISOString() } };
+  board.restore();
   for (const shape of ['plain', 'promise']) {
     const tried = [];
     const tick = stuck.makeTick({
@@ -306,7 +311,7 @@ test('#9486: the stuck-input sweep takes a roster that is a promise, and decides
       stuckMs: 10 * 60000, log: () => {},
     });
     await tick();
-    assert.deepEqual(tried, ['s1'], `a ${shape} roster was not read`);
+    assert.deepEqual(tried, [card.sessionName], `a ${shape} roster was not read`);
   }
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
   assert.match(src, /const stuckInputTick = require\('\.\/engine\/stuckinput'\)\.makeTick\(\{[\s\S]{0,400}?roster: \(\) => safeRosterUnheld\(\),/);
