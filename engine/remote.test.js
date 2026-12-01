@@ -2522,13 +2522,16 @@ test('#3827: a register that hangs cannot hang Forget: both are bounded', async 
 
 test('#3827: a register killed after writing the key and id (mid-certificate) is still retired by Forget', async () => {
   process.env.AGENT_WORKFORCE_TUNNEL_RELAY = '127.0.0.1:9444';
-  process.env.FAKE_TUNNEL_MODE = 'partial-register-now';
+  // kosmos#9574 (Mona Lisa): the one test that still lets the bound kill a HUNG register (plain partial-register, which
+  // hangs after its write); the others make the half identity with partial-register-now and skip the wait.
+  process.env.FAKE_TUNNEL_MODE = 'partial-register';
   process.env.AGENT_WORKFORCE_REGISTER_TIMEOUT_MS = KILL_BOUND_MS;
   try {
     await remote.signinStart('her@example.com');
     await remote.signinVerify('her@example.com', '111111');
     const killed = await remote.signinRegister('hers');
     assert.equal(killed.ok, false, 'fixture: the register was killed by its bound');
+    assert.equal(killed.timedOut, true, 'the bound did not end the hung register: ' + JSON.stringify(killed));
     assert.ok(halfHere(), HALF_MSG);
     // Only the kill needs the short bound; a register expected to succeed gets room
     // on a loaded machine, and so does a retire that must answer (#6140: at 1.5 s it
