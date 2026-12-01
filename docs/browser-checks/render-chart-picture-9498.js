@@ -23,6 +23,7 @@ const os = require('node:os');
 const path = require('node:path');
 const zlib = require('node:zlib');
 const { chromium, webkit, firefox } = require('playwright');
+const { pastFirstRun } = require('./lib-past-firstrun.js'); // kosmos#9519
 
 /* A 16x16 PNG of one colour, as render-avatar-steady-8990.js builds it. */
 function solidPng(r, g, bl) {
@@ -116,7 +117,7 @@ async function run(engine, name, control, BASE) {
     });
     await p.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
     await p.waitForTimeout(1500);
-    if (await p.isVisible('#firstrun')) await p.keyboard.press('Escape');
+    await pastFirstRun(p);   // kosmos#9519: not one look, which a late first-run answer beats
     await p.click('[data-scope="agents"] .vt[data-layout="org"]');
     if (control) say(label + 'the retry was narrowed in the served page', served > 0 && missing === 0, served + ' pages served, ' + missing + ' spellings not found');
     let broken = null;
