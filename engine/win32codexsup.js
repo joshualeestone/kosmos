@@ -222,7 +222,7 @@ function forgetKept(name) {
    agent runs token-only -- exactly what the report bridges send (kosmos-report-hook.main). The
    per-turn supervisor only runs on Windows, where there is no uid to derive a port from, so the
    port is KOSMOS_PORT or the primary one, as for every Windows agent's hooks. */
-function boardReporter(envOf) {
+function boardReporter(envOf, seams) {
   const hook = require('./kosmos-report-hook');
   const io = () => {
     const env = envOf() || {};
@@ -235,12 +235,24 @@ function boardReporter(envOf) {
       world: require('./launchidentity').worldHeaderValue(env),
     };
   };
+  /* 🛑 #1765: EVERY account on a Windows computer uses the same port, so whatever answers there is not always this
+     account's board. Before a token goes anywhere, the board proves itself (the same check kosmos-report-hook's main
+     runs, through its proverFor, on the token main would send); if it cannot, nothing is sent. `prove` is the seam. */
+  const prove = (seams && seams.proveBoard) || hook.proverFor({});
+  const proved = async (o) => {
+    const token = o.boardToken || o.agentToken;
+    if (!token) return { ok: true };
+    try { return await prove(o.url, token, Math.max(1, Math.floor(hook.DEFAULT_TIMEOUT_MS / 2))); }
+    catch (e) { return { ok: false, why: 'the check failed: ' + ((e && e.message) || e) }; }
+  };
   return {
-    report(entry) {
+    async report(entry) {
       const o = io();
       /* Without its own token the board cannot tell who this is (a Windows agent has no pane), so
          every report would be refused: say so once instead of trying for ever. */
-      if (!o.agentToken) return Promise.resolve({ ok: false, terminal: true, because: 'it has no reporting token' });
+      if (!o.agentToken) return { ok: false, terminal: true, because: 'it has no reporting token' };
+      const p = await proved(o);
+      if (!p.ok) return { ok: false, recorded: false, because: hook.proofRefusalReason(p) };
       return hook.deliver(entry, Object.assign({ timeoutMs: hook.DEFAULT_TIMEOUT_MS }, o));
     },
     /* This agent's own standing report (GET /api/report), or null when it cannot be read. It
@@ -252,10 +264,17 @@ function boardReporter(envOf) {
       const headers = { [WORLD_HEADER]: worldIdForHeader(o.world) };
       if (o.agentToken) headers['x-kosmos-agent-token'] = o.agentToken;
       if (o.boardToken) headers['x-kosmos-board-token'] = o.boardToken;
+      const p = await proved(o);
+      if (!p.ok) return null;   // not shown to be this Kosmos: no token is sent, and no answer is read
       const ctl = new AbortController();
       const timer = setTimeout(() => ctl.abort(), hook.DEFAULT_TIMEOUT_MS);
       try {
-        const res = await fetch(o.url + '/api/report', { headers, signal: ctl.signal });
+        /* redirect 'manual': a redirect would carry both tokens to wherever it points (#6464, as deliver keeps it). */
+        const res = await fetch(o.url + '/api/report', { headers, signal: ctl.signal, redirect: 'manual' });
+        /* A refusal that will not change this run (another Kosmos on the port, or this agent refused): said as one, so
+           the clear stops asking (refusedForGood), as a refused write already does. Anything else: no answer. */
+        if (res.status === 421) return { refused: true, wrongWorld: true, terminal: true, because: 'the board is serving another Kosmos' };
+        if (res.status === 403) return { refused: true, terminal: true, because: 'the board would not say what this agent\'s card shows (403)' };
         if (!res.ok) return null;
         const body = await res.json();
         return body && body.ok && body.report ? body.report : null;
@@ -397,7 +416,7 @@ function superviseCodexStreaming(spec, opts) {
   /* #5948: the held spell (see the block above takeBatch). Gemini and grok only. */
   const keeps = win32keyed.isKeyedRunner(runner);
   const kept = keeps ? (o.keptStore || defaultKeptStore()) : null;
-  const board = keeps ? (o.board || boardReporter(() => turnEnv)) : null;
+  const board = keeps ? (o.board || boardReporter(() => turnEnv, { proveBoard: o.proveBoard })) : null;
   /* A test seam overrides both intervals; otherwise each reason has its own (HOLDS). */
   const retryMsFor = (kind) => (Number.isFinite(o.retryMs) && o.retryMs > 0 ? o.retryMs
     : (kind && HOLDS[kind] ? HOLDS[kind].retryMs : RETRY_MS));
@@ -540,6 +559,7 @@ function superviseCodexStreaming(spec, opts) {
         /* No answer to the read (timeout, 5xx), no write: the turn before this clear may have reported
            needs_you or blocked of its own, and a non-auto idle would overwrite it with nothing to refuse it. Still
            owed: tried again on the timer (the finally below arms it). */
+        if (standing && standing.refused) { refusedForGood(standing); return; }
         if (!standing) { say('report-failed', 'the board did not say what its card shows, so it was not told yet that it answers again'); return; }
         if (standing && standing.found === true && !(standing.state === 'blocked' && HOLD_ONS.includes(standing.on))) {
           if (mine === spell) { clearOwed = false; persist(); }
