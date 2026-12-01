@@ -339,10 +339,13 @@ async function enrolled(t, tag, opts) {
      the past too, or an event it places before a later boundary would also fall before the enrollment and be left out
      for that reason instead. enroll stamps enrolledAt with the real clock, so the stored record is moved back here. */
   if (opts && Number.isFinite(opts.backMs)) {
-    const file = path.join(root, 'org-enrollment.json');
+    const file = path.join(root, oe.ENROLLMENT_FILE);
     const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
     rec.enrolledAt = new Date(Date.now() - opts.backMs).toISOString();
     fs.writeFileSync(file, JSON.stringify(rec));
+    /* The product's own reader sees the moved time, so the helper did move it (review 2): a record it refused, or a
+       field it does not read, would leave every test here measuring the real enrollment. */
+    assert.equal((oe.readEnrollment({ root: root }) || {}).enrolledAt, rec.enrolledAt, 'the enrollment was not moved back');
   }
   accept(root);
   return { root, tdir, c, flagged: () => c.sent.filter((x) => x.route === ae.ROUTE).flatMap((x) => x.body.events.filter((e) => e.rule === 'manipulation-check').map((e) => e.toolUseRef)) };
