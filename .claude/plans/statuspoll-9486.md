@@ -14,16 +14,25 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
 ## What
 1. `sweepRoster()` (the sweeps' 20 s reading) is filled by an async round (`safeRosterUnheld`, built
    on `status.snapshotUnheld`), one at a time, never waited on. Under 20 s old it answers; otherwise
-   null ("could not read", which every reader skips). A poll every 10 s keeps it fresh while a sweep
-   asked in the last 90 s. The idle-retire view awaits a round (`sweepRosterWait`).
+   null ("could not read", which every reader skips). The poll starts a round when the reading nears
+   its TTL (margin: twice the last round, 4 to 10 s), about one per 16 s, while a sweep asked in the
+   last 90 s. The outside-agents read before each timed usage poll awaits a round. The start-up plan
+   keeps its own fresh walk. The idle-retire view awaits a round (`sweepRosterWait`).
 2. The usage poll's plan walks agents from that shared reading (`readRoster`); no reading makes the
    walk incomplete, so the account is asked. The auto-balance mover keeps its own fresh walk.
-3. POST /api/report reads with its own non-blocking gather (`snapshotUnheld({ own: true })`).
+3. POST /api/report reads from a non-blocking gather that starts after it arrived (`snapshotUnheld({ after: true })`):
+   one such gather at a time, shared by every report arriving before it starts, so reports keep their order
+   and a burst costs at most two gathers.
 4. The stuck-input sweep decides from a non-blocking read; it still re-reads before typing.
 5. Gemini quota sweep skips on null (null as [] emptied its answer book).
 6. Refusals are said in the board log after 2 min, and the recovery is said.
 
 ## Not in this branch (next)
+- A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
+  `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose
+  text changed (same budget), and `list-sessions` for a working tied Claude card's step. On a 1 s-per-call
+  tmux that is up to about 3 s held per round in the worst case, against about 15 s per stall before.
+  The slow-tmux proof covers the common case (one pane, a capture that answers), not this budget path.
 - `list-sessions` read inside the gathered snapshot (status.js session start, 2 of roughly 30 slow calls).
 - The other direct `safeRoster()` sweeps (first-reply nudge, connection-lost heal, feedback nudge) and routes.
 - Sends and starts stay synchronous by design.

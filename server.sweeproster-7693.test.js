@@ -8,8 +8,9 @@ require('./test-support/tmpscope'); // this file's temp dirs, removed when it ex
    kosmos#8048 adds a ninth, the outside-agents read before each timed usage poll (outsideAgents.pollAfter): it sends
    nothing, it only counts the agents Kosmos did not start, so the plan knows where they run.
    kosmos#9486: the reading is filled off the board's thread, so the idle-retire view (a route, which can wait) awaits it
-   through sweepRosterWait() and is no longer a sweepRoster() call site, and the usage poll's plan (which accounts to ask,
-   asking nothing of any agent) became one: nine, with both pinned below and in server.sweeproster-unheld-9486.test.js.
+   through sweepRosterWait() and is no longer a sweepRoster() call site; the outside-agents read before each timed usage
+   poll awaits a round the same way, so the plan just after it has a reading; and that plan (which accounts to ask, asking
+   nothing of any agent) became a call site. Eight, each pinned below or in server.sweeproster-unheld-9486.test.js.
    Source-level, since these sweeps are wired inside server.js's start(). */
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -19,10 +20,10 @@ const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8').replace(/
 
 test('the shared reading is used by exactly those seven sweeps, the outside-agents read and the usage poll\'s plan, and awaited by the idle-retire view', () => {
   const uses = [...src.matchAll(/sweepRoster\(\)/g)].length;
-  assert.equal(uses, 9, 'sweepRoster() call sites: ' + uses);
+  assert.equal(uses, 8, 'sweepRoster() call sites: ' + uses);
   assert.match(src, /if \(!walk\) walk = autobalanceSweepDeps\(\{ readRoster: \(\) => sweepRoster\(\) \}\);/, 'the ninth is not the usage poll plan');
   // kosmos#8048: the ninth is the outside-agents read, which only reads; it must stay inside pollAfter, never a send.
-  assert.match(src, /const outsideStep = \(next\) => outsideAgents\.pollAfter\(\{[\s\S]{0,400}?roster: \(\) => sweepRoster\(\),/, 'the outside-agents read lost its shared roster');
+  assert.match(src, /const outsideStep = \(next\) => outsideAgents\.pollAfter\(\{[\s\S]{0,400}?roster: \(\) => sweepRosterWait\(\),/, 'the outside-agents read lost its shared roster');
   assert.match(src, /const rows = fresh \? safeRoster\(\) : kept;/, 'the idle-retire rows lost their fresh/shared split');
   assert.equal([...src.matchAll(/idleRetireRows\(\{ fresh: false, kept: await sweepRosterWait\(\) \}\)/g)].length, 2, 'the idle-retire view (GET and PUT) does not read the shared reading');
   assert.match(src, /roster: \(\) => idleRetireRows\(\{ fresh: true \}\)/, 'the idle-retire sweep, which removes agents, does not read a fresh roster');

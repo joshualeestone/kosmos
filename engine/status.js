@@ -1787,18 +1787,29 @@ function timedSnapshot() {
     if (took >= 1000) slowSnapshotLine('[slow-snapshot] ' + took + ' ms');
   }
 }
-/* kosmos#9486: `own` gathers for this caller alone rather than joining one under way, for a caller that must see panes
-   that appeared after that one listed them (an agent reporting the moment it starts). */
-async function snapshotUnheld({ own = false } = {}) {
+function failedGather(e) {
+  console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
+  return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
+}
+/* kosmos#9486: `after` answers from a gather that STARTS after this call, for a caller that must see a pane that appeared
+   after a gather under way listed them (an agent reporting the moment it starts). Those gathers run one at a time: a
+   caller arriving while one runs waits for the next, which every caller arriving meanwhile shares. So a burst of callers
+   costs at most two gathers, not one each, and callers resume in the order they called. */
+let afterTail = Promise.resolve();
+let afterNext = null;   // the gather queued to start next, shared by everyone who calls before it starts
+function gatherStartingAfterNow() {
+  if (afterNext) return afterNext;
+  const next = afterTail.then(() => { afterNext = null; return gatherCaptures().catch(failedGather); });
+  afterNext = next;
+  afterTail = next;
+  return next;
+}
+async function snapshotUnheld({ after = false } = {}) {
   if (paneCapture) return timedSnapshot();   // a test seam, or a Windows board's own capture
-  const failed = (e) => {
-    console.error('FAIL snapshotUnheld gather: ' + (e && e.message));   // not only "could not see": a bug here must say so
-    return { out: null, texts: new Map(), at: Date.now(), budget: { left: 0 } };
-  };
   let got;
-  if (own) got = await gatherCaptures().catch(failed);
+  if (after) got = await gatherStartingAfterNow();
   else {
-    if (!gathering) gathering = gatherCaptures().catch(failed).finally(() => { gathering = null; });
+    if (!gathering) gathering = gatherCaptures().catch(failedGather).finally(() => { gathering = null; });
     got = await gathering;
   }
   await new Promise((resolve) => { setImmediate(resolve); });   // requests sharing a gather each take their own turn of the loop
