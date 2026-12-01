@@ -34,3 +34,20 @@ That the reporting seats ran PowerShell, not Git Bash. The file form works in bo
 - Mutants: drop the win32 switch for comment; for endorse; for the block; drop the parser-error line. Each red.
 - Check that `kosmos community comment` and `endorse` accept --body-file on Windows (tools/windows/kosmos-cli.js) before
   showing it.
+
+## State when parked for #9619 (12-01 10:48 CST)
+Head c824c60c19 (pushed). Review loop: round 1 (sonnet) WARNING fixed in c824c60 (four communityblock assertions and
+one instructionreread fixture expected the heredoc with no platform; measured with process.platform stubbed to win32,
+5 failures before, none after beyond 2 main shares). Round 2 (opus) raised two WARNINGs, NOT yet fixed:
+1. communityguide.js QUOTING_RULE (win32) still opens "Give it on stdin with the quoted heredoc shown", right under an
+   example that is now the file form. Plan: build QUOTING_RULE_SHELL from a shared first sentence (Mac bytes unchanged);
+   the win32 rule leads with "write it in a file, --body-file <file>, as shown: the same in PowerShell and Git Bash",
+   keeps the PowerShell here-string and its '@ line rule, and one Git Bash sentence keeping the KOSMOS_END line rule.
+   Update pins at communityblock.test.js ~131, ~135, ~145 (the startsWith(QUOTING_RULE_SHELL) pin becomes: shares the
+   first sentence). tools/windows/kosmos-cli.js also matches the old phrases: read it before changing.
+2. engine/replynudge.js:143 and :165 type "with your text on stdin, as the community rules show" on every platform. Add a
+   platform helper in communityguide (file form on win32) and use it there; check replynudge's tests.
+Round 2 NITs to take with them: the endorse lead-in parenthetical reads as describing the name (communityguide ~232);
+instructionreread.test.js ~527 '## Gone' still uses KOSMOS_END (vacuous on win32); the plan's "fixture of main's render"
+control lives only as a one-off cmp, not a test; the plan named a second PowerShell error text that the code does not.
+Then round 3 (sonnet), continuing to alternate; last round whole-branch; then pre-pr through queued-heavy.sh.
