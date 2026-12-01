@@ -108,6 +108,8 @@ async function runOn(engine) {
       say(s.sizes.length === 6 && s.sizes.every((h) => h >= 40) && s.scrolls && s.y === 'auto', engine + ' R5 a short window scrolls the rail and squashes nothing', JSON.stringify(s)); await ctx.close(); }
     for (const nl of [false, true]) { const { ctx, page } = await open(browser, { viewport: { width: 760, height: 720 }, colorScheme: 'dark' }, nl); const t2 = engine + (nl ? ' new look' : ' dark');
       const m = await look(page); const pad = await page.evaluate(() => { const l = document.querySelector('#panel-detail .dleft'); const c = getComputedStyle(l); return { pl: c.paddingLeft, rad: c.borderTopLeftRadius, over: l.scrollWidth - l.clientWidth }; });
+      const backs = await page.evaluate(() => ['d-rail-back', 'd-crumb-back'].filter((id) => { const q = document.getElementById(id).getBoundingClientRect(); return q.width > 0 && q.height > 0; }).join());
+      say(backs === (nl ? 'd-crumb-back' : 'd-rail-back'), t2 + ' R7 one way back, not two', backs);
       say(!!m.left && m.left.w <= 64 && m.talk.l >= m.left.r && pad.pl === '0px' && pad.rad === '0px' && pad.over <= 0, t2 + ' R7 the rail is a rail', JSON.stringify({ m: m.left, pad }));
       if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '.png') });
       if (m.fold) { await page.click('#d-rail-fold'); await settle(page); const bg = await page.evaluate(() => getComputedStyle(document.querySelector('#panel-detail .dleft')).backgroundColor); say(!/rgba\(.*, 0\)|transparent/.test(bg), t2 + ' R7 the open panel is opaque', bg); if (process.env.SHOTS) await page.screenshot({ path: path.join(process.env.SHOTS, t2.replace(/ /g, '-') + '-open.png') }); }
