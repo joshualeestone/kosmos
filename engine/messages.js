@@ -1874,6 +1874,13 @@ function sendWithDelivery({ fromPane, sender: resolvedSender, to, text, inReplyT
     return { state: sameId.state, because: sameId.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null,
       id: sameId.id, at: sameId.at, duplicate: true, ...(sameId.queued === true ? { queued: true } : {}) };
   }
+  /* kosmos#9637 review 1: a kept copy already TYPED (held-delivered) is that delivery, at any age: the kept-copy folds
+     below find it only while it is still queued or within the five-minute fold, and the same id can come back a day
+     later. Still kept: left to those folds. Dropped: nothing reached them, so it goes as new, as below. */
+  if (sameId && sameId.state === HELD_STATE) {
+    const typed = log.find((r) => r && r.kind === 'held-delivered' && r.of === sameId.id);
+    if (typed) return { state: typed.state, because: typed.state === chat.DELIVERY.UNCONFIRMED ? FOLDED_UNCONFIRMED : null, id: sameId.id, at: sameId.at, duplicate: true };
+  }
   /* #4580: the same send again (sender, recipient, text and the message it answers) is folded into the first,
      BEFORE the pair valve: a retry must never be refused at the cap its own first copy reached. Only agents reach
      this function (the sender is always an agent's card: /api/msg and the outbox drain), so no person guard is

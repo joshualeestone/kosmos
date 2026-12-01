@@ -4165,6 +4165,30 @@ test('#9637: rows appended after the first look are found too (the index grows w
   });
 });
 
+/* kosmos#9637 review 1: a kept copy (an agent out of usage) typed later is that delivery: the same send id a day on is
+   answered with it, though the queue entry is gone and #4580's window has passed. */
+test('#9637: the same send id again after its kept copy was typed is that copy: nothing typed again', () => {
+  withFleet([fleet.agent('leo', { state: 'idle' }), fleet.agent('mara', { state: 'idle' })], (board) => {
+    armSender('leo-discord');
+    arm([ok(), ok(), ok(), ok()]);
+    messages.send({ fromPane: '%7', to: 'mara', text: 'warm up' }, board.agents);   // a log to append to
+    const old = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const row = (id, sid) => JSON.stringify({ kind: 'message', id, from: 'leo', to: 'mara', text: 'kept ' + id, in_reply_to: null, send_id: sid, at: old, state: 'held', heldUntil: null }) + '\n';
+    fs.appendFileSync(messages.LOG, row('m901', 'f'.repeat(32)) + JSON.stringify({ kind: 'held-delivered', of: 'm901', from: 'leo', to: 'mara', state: 'placed', at: old }) + '\n'
+      + row('m902', '9'.repeat(32)));   // m902: kept, never typed, no longer queued
+    const tmux = arm([ok(), ok(), ok(), ok()]);
+    const again = messages.send({ fromPane: '%7', to: 'mara', text: 'kept m901', sendId: 'f'.repeat(32) }, board.agents);
+    assert.equal(again.id, 'm901', JSON.stringify(again));
+    assert.equal(again.duplicate, true);
+    assert.equal(again.state, chat.DELIVERY.PLACED);
+    assert.equal(tmux.pastedMessages().length, 0, 'the repeat typed nothing');
+    // CONTROL: a kept copy never typed (and gone from the queue) did not reach them, so the same id goes as new.
+    const fresh = messages.send({ fromPane: '%7', to: 'mara', text: 'kept m902', sendId: '9'.repeat(32) }, board.agents);
+    assert.notEqual(fresh.id, 'm902', JSON.stringify(fresh));
+    assert.equal(fresh.duplicate, undefined);
+  });
+});
+
 test('#4580: the SAME room post sent again is posted once; a person\'s identical posts are never folded', () => {
   withFleet(room3(), (board) => {
     armSender('mara-discord');

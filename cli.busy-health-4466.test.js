@@ -317,6 +317,11 @@ test('#9637 `kosmos msg` cut twice in an installed Kosmos: says its send id and 
   assert.equal(all.length, 6);
   assert.notEqual(all[4], said, 'other words reused the id');
   assert.match(all[4], /^[0-9a-f]{32}$/);
+  // kosmos#9637 review 1: the same words from another pane (another agent, with no agent token) are its own message.
+  await runCli(['msg', 'mara', 'the', 'lease', 'is', 'signed'], baseEnv(port, { TMUX_PANE: '%43' }));
+  const fromOther = sidsOf(firstFile)[6];
+  assert.match(fromOther || '', /^[0-9a-f]{32}$/);
+  assert.notEqual(fromOther, said, 'another pane reused this pane\'s id');
 }));
 
 test('#9637 `kosmos msg` cut once, then answered: placed, and the kept id is let go (the same words later are a new message)', { skip: SKIP_POSIX_SHELL }, () => withBoard('cutonce', async (port, firstFile) => {

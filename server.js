@@ -6205,6 +6205,9 @@ function drainOutboxNow(pass) {
       return outboxOutcomeOf(messages.send({
         sender: senderFor(entry.from), to, text: entry.body.text, inReplyTo: entry.body.in_reply_to,
         replyExpected: entry.body.reply_expected,   // #7893: a kept msg --no-reply stays one on drain
+        // kosmos#9637 review 1: the kept request's send id goes with it (sendIdOk drops a malformed one), so a repeat
+        // of the same command after the drain is folded into it, and --status by that id finds it.
+        sendId: entry.body.send_id,
       }, now));
     },
     deliverPost: (entry) => {
