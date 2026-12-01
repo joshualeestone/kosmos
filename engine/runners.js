@@ -1190,7 +1190,12 @@ function installMuseWin32(opts) {
       phase('swap');
       fs.mkdirSync(dir, { recursive: true });
       const lockText = JSON.stringify({ pid: process.pid, at: Date.now(), job: Math.random().toString(36).slice(2) }) + '\n';
-      fs.writeFileSync(path.join(dir, SWAP_LOCK), lockText);
+      /* Review 1 of slice 4: a write that fails part way (a full disk) leaves a torn lock that would hold every Muse turn
+         to the wait's cap until it went stale, so it is removed at once. */
+      try { fs.writeFileSync(path.join(dir, SWAP_LOCK), lockText); } catch (e) {
+        try { fs.rmSync(path.join(dir, SWAP_LOCK), { force: true }); } catch { /* it goes stale */ }
+        throw e;
+      }
       museLockText = lockText;
       const bin = museWin32Bin();
       /* Review 4: a name of its own per install (pid AND time): a retry in the same board must never rename onto an

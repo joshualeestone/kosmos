@@ -126,7 +126,9 @@ let running = null;
 /** Install Muse Code once; concurrent presses share one run. Promise of { ok, installed, because? }; never rejects. */
 function install() {
   const p = sharedInstall();
-  if (p !== running) { running = p; p.then(() => { if (running === p) running = null; }); }
+  /* Cleared on either outcome (review 1 of slice 4): a rejection left `running` set for good and, with no handler on this
+     chain, was an unhandled rejection, which ends the board (inflight.collapse clears on both for the same reason). */
+  if (p !== running) { running = p; const clear = () => { if (running === p) running = null; }; p.then(clear, clear); }
   return p;
 }
 /** Whether an install is under way in this board right now. */

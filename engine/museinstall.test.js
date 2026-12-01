@@ -74,6 +74,30 @@ test('kosmos#5953 slice 4: installing() is true while a run is under way, for ev
   assert.equal(museinstall.installing(), false, 'a failed run was still reported as under way');
 });
 
+/* Review 1 of slice 4: a run that REJECTS (a throw inside installOnce's executor) still ends "installing", and is not an
+   unhandled rejection (which ends the board). */
+test('kosmos#5953 slice 4: a run that rejects is not reported as under way after, and leaves no unhandled rejection', async () => {
+  setup();
+  const musestatus = require('./musestatus');
+  const realEnabled = musestatus.enabled; const realInstalled = musestatus.installed;
+  const unhandled = [];
+  const onUnhandled = (e) => { unhandled.push(e); };
+  process.on('unhandledRejection', onUnhandled);
+  musestatus.enabled = () => true;
+  musestatus.installed = () => { throw new Error('planted'); };
+  try {
+    const p = museinstall.install();
+    assert.equal(museinstall.installing(), true);
+    await assert.rejects(p, /planted/, 'CONTROL: the planted throw did not reject the run');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(museinstall.installing(), false, 'a rejected run was still reported as under way');
+    assert.deepEqual(unhandled, [], 'the tracker left an unhandled rejection');
+  } finally {
+    musestatus.enabled = realEnabled; musestatus.installed = realInstalled;
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
 test('#6004: already installed runs nothing', async () => {
   const calls = setup();
   writeLauncher();

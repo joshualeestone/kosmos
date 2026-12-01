@@ -458,7 +458,8 @@ test('kosmos#5953 slice 4: /api/muse says an install is under way, and the Windo
   museinstall.setPlatformForTests('darwin');
   museinstall.allowSandboxInstallForTests(true);
   museinstall.setInstallerForTests((done) => { finish = () => { here = true; done(null); }; });
-  const about = process.platform === 'win32' ? { downloadAbout: museinstall.WIN32_DOWNLOAD_ABOUT } : {};
+  const about = process.platform === 'win32' && process.arch === 'x64' ? { downloadAbout: museinstall.WIN32_DOWNLOAD_ABOUT } : {};
+  const pinned = process.env.AGENT_WORKFORCE_MUSE_BIN; delete process.env.AGENT_WORKFORCE_MUSE_BIN;
   try {
     const base = { enabled: true, installed: false, because: musestatus.NOT_INSTALLED_BECAUSE, signedIn: false };
     assert.deepEqual(json(await req('/api/muse')), { ...base, ...about }, 'CONTROL: no install under way');
@@ -466,8 +467,15 @@ test('kosmos#5953 slice 4: /api/muse says an install is under way, and the Windo
     assert.deepEqual(json(await req('/api/muse')), { ...base, installing: true, ...about }, 'an install under way was not said');
     finish();
     await run;
+    // Review 1: a pinned copy (the press refuses) is told no size.
+    here = false;
+    process.env.AGENT_WORKFORCE_MUSE_BIN = 'C:\\elsewhere\\muse.exe';
+    assert.deepEqual(json(await req('/api/muse')), base, 'a pinned copy was told a download size');
+    delete process.env.AGENT_WORKFORCE_MUSE_BIN;
+    here = true;
     assert.deepEqual(json(await req('/api/muse')), { enabled: true, installed: true, because: null, signedIn: false }, 'installed, it still spoke of installing');
   } finally {
+    if (pinned === undefined) delete process.env.AGENT_WORKFORCE_MUSE_BIN; else process.env.AGENT_WORKFORCE_MUSE_BIN = pinned;
     if (finish) finish();   // a failed assertion must not leave the run pending (it held the file open until killed)
     musestatus.enabled = real.enabled; musestatus.installed = real.installed;
     museinstall.resetForTests();
