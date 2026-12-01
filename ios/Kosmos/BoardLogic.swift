@@ -3851,7 +3851,7 @@ extension Board {
 // line or a line with no `|`, and nothing inside a code fence is a table. The board reads fences two ways (review 2): a
 // chat message (pjRich) keeps an unclosed fence as code to the end, while a room post (pjBody) whose fences do not all
 // close is read with no fences at all, so its tables are found everywhere; `room` picks the second. One difference is
-// kept: Swift reads a `|` followed by a combining mark as one character, not a pipe. test-support/mdtable-cases.json holds the cases
+// kept: Swift reads a `|`, a backtick or a `-` followed by a combining mark as one character, not that mark. test-support/mdtable-cases.json holds the cases
 // both sides are tested against, so a message is never a table in one place and pipes in the other.
 extension Board {
     enum TableAlign: String, Equatable { case none = "", left, right, center }
@@ -3947,7 +3947,8 @@ extension Board {
                 let header = tableCells(line)
                 var rows: [[String]] = []
                 var j = i + 2
-                while j < lines.count, lines[j].contains("|") {
+                // A room post's prose ends where its fence starts (pjBody cuts it there), so a fence line ends a room's rows.
+                while j < lines.count, lines[j].contains("|"), !(room && fences && fenceOpen(lines[j]) != nil) {
                     let c = tableCells(lines[j])
                     rows.append(header.indices.map { $0 < c.count ? c[$0] : "" })
                     j += 1

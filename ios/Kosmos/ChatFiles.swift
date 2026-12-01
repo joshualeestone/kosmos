@@ -35,7 +35,7 @@ struct FilesBubble: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if !text.isEmpty {
-                Text(BubbleText.formatted(text)).font(.body).foregroundColor(Palette.primary).tint(Palette.link)
+                MessageBody(text: text).font(.body).foregroundColor(Palette.primary).tint(Palette.link)   // kosmos#9619
                     .padding(.bottom, 4)
                     // The bubble's own label already says the words (kosmos#7071), so they are not heard twice.
                     .accessibilityHidden(spoken != nil)

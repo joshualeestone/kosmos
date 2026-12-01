@@ -3402,9 +3402,10 @@ struct BubbleText: View {
     let tail: Bool
     let widthShare: CGFloat
     var faded = false
+    var room = false   // kosmos#9619: a room post on its way reads its fences as the room's row will
 
     var body: some View {
-        MessageBody(text: text)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
+        MessageBody(text: text, room: room)   // kosmos#9619: a table draws as a table; any other message is the one Text it was
             .font(.body)
             .foregroundColor(Palette.primary.opacity(faded ? 0.6 : 1))
             .tint(Palette.link)
@@ -3525,7 +3526,12 @@ struct TableCellsLayout: Layout {
     let columns: Int
     let cap: CGFloat
 
-    private func measure(_ subviews: Subviews) -> (widths: [CGFloat], heights: [CGFloat]) {
+    // Each cell is measured once per change of the cells (review 3), not once for the size and again for the placing.
+    struct Cache { var widths: [CGFloat] = []; var heights: [CGFloat] = [] }
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    private func measure(_ subviews: Subviews) -> Cache {
         var widths = [CGFloat](repeating: 0, count: columns)
         for (i, v) in subviews.enumerated() {
             widths[i % columns] = max(widths[i % columns], min(cap, v.sizeThatFits(.unspecified).width.rounded(.up)))
@@ -3536,27 +3542,25 @@ struct TableCellsLayout: Layout {
             let h = v.sizeThatFits(ProposedViewSize(width: widths[i % columns], height: nil)).height.rounded(.up)
             heights[i / columns] = max(heights[i / columns], h)
         }
-        return (widths, heights)
+        return Cache(widths: widths, heights: heights)
     }
 
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let m = measure(subviews)
-        return CGSize(width: m.widths.reduce(0, +), height: m.heights.reduce(0, +))
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        CGSize(width: cache.widths.reduce(0, +), height: cache.heights.reduce(0, +))
     }
 
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let m = measure(subviews)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
         var y = bounds.minY
-        for r in m.heights.indices {
+        for r in cache.heights.indices {
             var x = bounds.minX
             for k in 0..<columns {
                 let i = r * columns + k
                 guard i < subviews.count else { break }
                 subviews[i].place(at: CGPoint(x: x, y: y), anchor: .topLeading,
-                                  proposal: ProposedViewSize(width: m.widths[k], height: m.heights[r]))
-                x += m.widths[k]
+                                  proposal: ProposedViewSize(width: cache.widths[k], height: cache.heights[r]))
+                x += cache.widths[k]
             }
-            y += m.heights[r]
+            y += cache.heights[r]
         }
     }
 }

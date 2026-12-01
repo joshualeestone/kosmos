@@ -132,6 +132,14 @@
       "text_kept": []
     },
     {
+      "name": "a fence opener with a pipe in its info string right under a table's rows",
+      "fence": true,
+      "text": "| a |\n|---|\n| 1 |\n```x|y\n| 2 |\n```\nend",
+      "tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"], ["```x"], ["2"]] }],
+      "room_tables": [{ "header": ["a"], "aligns": [""], "rows": [["1"]] }],
+      "text_kept": []
+    },
+    {
       "name": "an unclosed fence runs to the end",
       "fence": true,
       "text": "```\n| a | b |\n|---|---|",

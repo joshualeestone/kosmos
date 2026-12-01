@@ -29,7 +29,7 @@ the desktop app?" The screenshot is a Markdown table drawn as raw pipes. Splinte
    and unframed, alignment colons, stray pipes in prose, a pipe line above `---` (text plus rule, not a table), blank
    line ends a table, a row with fewer and more cells, CRLF, a table inside a fence, bold/code/links in cells, a table
    at the very start and very end, two tables in one message.
-2. **Drawing.** The bubble's body becomes a VStack of the blocks: prose as today's `Text(messageText(...))`, a table as
+2. **Drawing.** (SUPERSEDED by "Decided after Angel" below: always scroll sideways, no ViewThatFits.) The bubble's body becomes a VStack of the blocks: prose as today's `Text(messageText(...))`, a table as
    a SwiftUI `Grid` (shaded header row, hairline borders, each cell `Text(messageText(cell))`, aligned per column).
    A table that fits the bubble width wraps its cells; a wider one scrolls sideways inside the bubble
    (`ScrollView(.horizontal)`) and never widens the bubble. Choice between the two by `ViewThatFits(in: .horizontal)`.
@@ -106,3 +106,16 @@ long-chat run go to CI. Branch only until Baron pins 0.8.41.
 - Angel (m8087): the box-grow check already fails on main and build 77 (#7817, newest message 372 to 413 against box
   top 394, 4 of 4 on iOS 27), and ui-sample.sh leaves it out of CI. Judge the table by whether those numbers move
   against a no-table control, never by pass or fail; it needs its own job or a by-hand run after 18:00.
+
+## Review rounds (blind, alternating models)
+- Round 1 (sonnet): VoiceOver read a chat table pipe by pipe; edge blank lines; no-pipe fast path; trim parity. Fixed 995a795bf3.
+- Round 2 (opus): room posts follow pjBody (an unclosed fence reads the whole post with no fences): messageBlocks(room:),
+  room_tables in the shared cases, run against pjBody too; pending bubble's spoken label; link actions on a room table;
+  FitWidth so a table does not stretch its bubble. Fixed e650a3da00.
+- Round 3 (sonnet): a room table's rows stop at a fence opener; file and choice bubbles draw through MessageBody; a
+  pending room post parses as a room; TableCellsLayout caches its measurements.
+- Deferred NITs, with reasons: a pipe, backtick or dash followed by a combining mark (documented at the parser; JS
+  splits by code unit); inner cell lines 1 pt against a 0.5 pt edge (cosmetic, judge on the CI shots); text_kept is a
+  substring check (the tables' equality is the strong check); VoiceOver cannot scroll the table (its label reads it all).
+- Still only reasoned, for CI: that ScrollView(.horizontal).sizeThatFits(.unspecified) gives the table's own width, so
+  FitWidth narrows the bubble. If it does not, every table bubble is full width (height unaffected).

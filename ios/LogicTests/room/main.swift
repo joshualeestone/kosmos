@@ -2308,7 +2308,14 @@ do {
     check(Board.messageSpoken("plain | words") == "plain | words", "#9619: a message with no table is read as written")
     let chatSource = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/ChatView.swift"), encoding: .utf8)) ?? ""
     check(chatSource.contains("\": \" + Board.messageSpoken(text)"), "#9619: every chat bubble's spoken label (a pending one too) goes through messageSpoken")
-    check(chatSource.contains("MessageBody(text: text)"), "#9619 review 2: the chat bubble draws through MessageBody")
+    check(chatSource.contains("MessageBody(text: text, room: room)"), "#9619 review 2: the chat bubble draws through MessageBody")
+    // Review 3: a file bubble's words and a choices bubble's question draw tables too.
+    for f in ["ChatFiles.swift", "ChatChoices.swift"] {
+        let src = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/" + f), encoding: .utf8)) ?? ""
+        check(src.contains("MessageBody(text: text)") && !src.contains("Text(BubbleText.formatted(text))"), "#9619 review 3: \(f) draws through MessageBody")
+    }
+    let roomSrc = (try? String(contentsOf: here.appendingPathComponent("../../Kosmos/RoomView.swift"), encoding: .utf8)) ?? ""
+    check(roomSrc.contains("faded: true, room: true)"), "#9619 review 3: a room post on its way parses as a room post")
     check(bubbleSource.contains("names: mentionNames) }, room: true)"), "#9619 review 2: a room post reads its fences as a room does")
     check(Board.tableSpoken(Board.MessageTable(header: ["Agent", "", "Red"], aligns: [.none, .none, .none], rows: []))
           == "Table: Agent, Red", "#9619 review 2: an empty header is not read as an empty item")

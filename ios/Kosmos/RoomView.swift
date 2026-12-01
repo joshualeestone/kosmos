@@ -1283,7 +1283,7 @@ struct RoomView: View {
 
     private func pendingView(_ p: RoomStore.Pending) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true)
+            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true, room: true)
             Text(p.line ?? "Sending…").font(.caption2).foregroundColor(p.line == nil ? Palette.tertiary : Palette.dangerWord)
             if p.line != nil {
                 Button("Delete") { store.discard(p.id, in: project.id) }.font(.caption2).frame(minHeight: 44)
