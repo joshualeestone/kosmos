@@ -16535,7 +16535,9 @@ const server = http.createServer(async (req, res) => {
       if (!inst.installed) {
         const museinstall = require('./engine/museinstall');
         if (museinstall.installing()) out.installing = true;
-        if (process.platform === 'win32') out.downloadAbout = museinstall.WIN32_DOWNLOAD_ABOUT;
+        /* Only where the press can install it (review 1 of slice 4): not for a pinned copy (the press refuses), and only
+           the x64 size was measured, so arm64 is said no size rather than a guess. */
+        if (process.platform === 'win32' && process.arch === 'x64' && !process.env.AGENT_WORKFORCE_MUSE_BIN) out.downloadAbout = museinstall.WIN32_DOWNLOAD_ABOUT;
       }
       sendJson(res, 200, out);
     } catch { sendJson(res, 500, { error: 'we could not check Muse Code just now' }); }

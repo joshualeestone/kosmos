@@ -378,6 +378,23 @@ test('kosmos#5953 slice 4: the swap lock is up through the prove and gone after,
   assert.equal(fs.existsSync(lock()), false);
 });
 
+test('kosmos#5953 slice 4 review 1: a lock write that fails part way leaves no torn lock, and the install says it failed', async () => {
+  clean();
+  const s = seams();
+  const lock = path.join(SANDBOX, 'runners', 'muse', runners.SWAP_LOCK);
+  const realWrite = fs.writeFileSync;
+  fs.writeFileSync = function (file, ...rest) {
+    if (String(file) === lock) { realWrite.call(fs, file, '{"pid":'); throw Object.assign(new Error('no space'), { code: 'ENOSPC' }); }
+    return realWrite.call(fs, file, ...rest);
+  };
+  try {
+    const r = await runners.installMuseWin32(s.opts);
+    assert.equal(r.ok, false, JSON.stringify(r));
+  } finally { fs.writeFileSync = realWrite; }
+  assert.equal(fs.existsSync(lock), false, 'a torn lock was left to hold every Muse turn');
+  assert.equal(fs.existsSync(runners.museWin32Bin()), false, 'nothing was meant to be swapped in');
+});
+
 test('kosmos#5953 slice 4: a lock another job wrote since is kept', async () => {
   clean();
   const s = seams();
