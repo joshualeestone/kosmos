@@ -1,7 +1,7 @@
 'use strict';
 require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#4273: CI fails a run that leaves them)
 /* kosmos#9655 (feedback: a daily task's next run kept moving while days passed with no run): taskrepeat.missedLine, one
- * sentence said from the last run, the same on the page (repeatMissedLine) and in `kosmos task show` (tasklist "Missed").
+ * sentence said from the last run, sent as repeatMissedLine and printed by `kosmos task show` (tasklist "Missed").
  *   node --test engine/taskrepeat-missedline-9655.test.js */
 const os = require('node:os');
 const fs = require('node:fs');
@@ -70,14 +70,18 @@ test('#9655: a closed task says nothing; the words carry no em dash', () => {
   }
 });
 
-test('#9655: fieldsOf hands the sentence to the page and the CLI; tasklist prints it as Missed', () => {
+test('#9655: fieldsOf sends the sentence; kosmos task show prints it as Missed, beside the last run', () => {
   const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
   const f = taskrepeat.fieldsOf(t, NOW);
   assert.equal(f.repeatMissedLine, taskrepeat.missedLine(t, NOW));
   assert.equal(f.repeatMissed, 3, 'CONTROL: the count the page already had is unchanged');
   assert.equal(taskrepeat.fieldsOf(daily({ lastRunAt: iso(at(2026, 11, 1, 9, 5)) }), NOW).repeatMissedLine, undefined, 'no line when nothing is missed');
-  const src = fs.readFileSync(path.join(__dirname, 'tasklist.js'), 'utf8');
-  assert.ok(src.includes("field('Missed', one(x.repeatMissedLine))"), 'kosmos task show prints the sentence');
+  // The formatter both CLIs print `task show` through (engine/tasklist.js showLines), with the task as the board sends it.
+  const row = { number: 4, sentence: 'Post the daily summary', state: 'assigned', ...t, ...f };
+  const shown = require('./tasklist').showLines({ tasks: [row] }, 4, 'p1');
+  assert.ok(shown.lines.includes('Missed: ' + f.repeatMissedLine), 'task show prints the sentence: ' + JSON.stringify(shown.lines));
+  const none = require('./tasklist').showLines({ tasks: [{ ...row, repeatMissedLine: undefined }] }, 4, 'p1');
+  assert.ok(!none.lines.some((l) => l.startsWith('Missed:')), 'CONTROL: no Missed line when the board sends none');
 });
 
 test('#9655: a run recorded as unchanged counts as a run (it moves lastRunAt, so the misses before it are gone)', () => {

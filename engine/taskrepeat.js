@@ -403,7 +403,7 @@ function recordBy(rule, at, now = Date.now()) {
    own time), one derivation for every route that hands tasks to the page (/api/tasks and the projects list). A closed
    task has no next run. */
 /* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
-   task said so): one sentence for the missed runs, said from the last run, the same on the page and in `kosmos task show`.
+   task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
    "The last run was Nov 28 at 9am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
    due today at 9am did not happen." With no run under this rule yet (none, or one made before the rule was set): "No run
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
@@ -438,7 +438,7 @@ function fieldsOf(t, now = Date.now()) {
   /* slice 2: the missed runs, in the board's own time like the next run. */
   const missed = missedRuns(t, now);
   if (missed) Object.assign(out, { repeatMissed: missed.count, repeatMissedMore: missed.more, repeatMissedAt: missed.lastAt, repeatMissedWords: whenWords(missed.lastAt, now) });
-  /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for the page and `kosmos task show`. */
+  /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for `kosmos task show`. */
   const line = missedLine(t, now);
   if (line) out.repeatMissedLine = line;
   return out;
