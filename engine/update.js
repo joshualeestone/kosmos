@@ -279,12 +279,14 @@ function windowsLocationRefusal() {
 function installOffer() {
   if (!installedRoot()) return null;
   if (windowsLocationRefusal()) return null;
-  if (!installIsThisBoards()) return null;   // kosmos#9560: the press would be refused, so no button
   // kosmos#7935: a platform that cannot replace itself in place never gets an [Update] button, which only led to a
   // refusal; it gets manualOffer()'s command instead. kosmos#8786: a Linux board whose unit survives the press can.
   // available() first, so a board with nothing on offer never asks systemd.
   const newer = available();
   if (!newer) return null;
+  // kosmos#9560: another board's install keeps the button, so the card never says "Up to date" with a newer build out;
+  // the press answers with OTHER_BOARD_NO_UPDATE, which names where to update it.
+  if (!installIsThisBoards()) return newer;
   if (!canPressUpdate()) return null;
   return newer;
 }
@@ -878,7 +880,8 @@ function setupUrl() {
 /* kosmos#9560: an update runs setup.sh against the install beside the running code (installedHomeAsInstalled), and
    setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
    a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
-   board.pid names THIS process: the same question #9559 asks before `kosmos restart`. A person's own board updating
+   board.pid names THIS process. #9559 asks that before `kosmos restart` of KOSMOS_HOME; here it is asked of the install
+   beside the code, the one setup.sh changes. A person's own board updating
    itself is that case by design. Windows (win32 bundle, schtasks) is #9557's and is not read here. Only the real
    lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
    turns the check on (setInstallOwnerCheckForTests). */
