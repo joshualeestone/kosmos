@@ -648,12 +648,25 @@ check(listGeometrySource.contains("Set(before[..<was]) != Set(now[..<at])"),
 check(chatSource.contains("else if !uikitList, case .page(let rows, _, _) = read, !rows.isEmpty { keepAnchor = anchor }"),
       "kosmos#8221 slice 7: keepAnchor stays the lazy list's")
 check(listGeometrySource.contains("\"y \\(Int(sv.contentOffset.y)), end \\(Int(maxY(sv))), size \\(Int(sv.contentSize.height)), height \\(Int(sv.bounds.height)), inset \\(Int(sv.adjustedContentInset.bottom))\""), "kosmos#8221: the UIKit list's geometry in the record is five point values and nothing else")
-// kosmos#8221 slice 5: Settings' "New chat list" switch. Default off (a phone that never touches it keeps the lazy list), one
+// kosmos#8221 slice 5: Settings' "New chat list" switch. Default ON since build 79 (kosmos#7420: a phone that never touches it gets
+// the UIKit list; one that turned it off keeps the lazy list), one
 // key read and written, the choice read once per chat open (an @State, so the switch never swaps an open chat's list), and
 // each open's record says which list drew it, in two fixed words.
 let settingsViewSource = (try? String(contentsOf: repo.appendingPathComponent("ios/Kosmos/SettingsView.swift"), encoding: .utf8)) ?? ""
-check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = false"), "kosmos#8221 slice 5: the Settings switch is off by default and writes the key ChatView reads")
-check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#8221 slice 5: ChatView reads the switch's key, false when never set")
+check(settingsViewSource.contains("@AppStorage(ChatView.uikitListKey) private var newChatList = true"), "kosmos#7420: the Settings switch is on by default and writes the key ChatView reads")
+check(chatSource.contains("static let uikitListKey = \"kosmos.chat.uikitlist\"") && chatSource.contains("return (UserDefaults.standard.object(forKey: uikitListKey) as? Bool) ?? true"), "kosmos#7420: ChatView reads the switch's key, true when never set")
+check(!chatSource.contains("return UserDefaults.standard.bool(forKey: uikitListKey)"), "kosmos#7420: no read of the switch that turns a never-set key into off")
+// The two defaults must agree, or the switch would show off while the chat draws the new list.
+check(settingsViewSource.contains("newChatList = true") == chatSource.contains("?? true   // never set: on"), "kosmos#7420: Settings' default and ChatView's default agree")
+// An explicit off still chooses the lazy list: the same expression, evaluated on a stored false, a stored true and no value.
+do {
+    let suite = "kosmos.logic.uikitdefault"; let d = UserDefaults(suiteName: suite)!; d.removePersistentDomain(forName: suite)
+    let read = { (d.object(forKey: "kosmos.chat.uikitlist") as? Bool) ?? true }
+    check(read() == true, "kosmos#7420: never set reads on")
+    d.set(false, forKey: "kosmos.chat.uikitlist"); check(read() == false, "kosmos#7420: a person's off stays off")
+    d.set(true, forKey: "kosmos.chat.uikitlist"); check(read() == true, "kosmos#7420: on reads on")
+    d.removePersistentDomain(forName: suite)
+}
 check(chatSource.contains("@State private var uikitList = ChatView.uikitListChosen()") && !chatSource.contains("static let uikitList ="), "kosmos#8221 slice 5: the list is chosen once per chat open, not per draw")
 let listTraceAt = chatSource.range(of: "if uikitList { Self.trace(\"list chosen: uikit\") } else { Self.trace(\"list chosen: lazy\") }")
 let shownTraceAt = chatSource.range(of: "Self.trace(\"chat shown\")")

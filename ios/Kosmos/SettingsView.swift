@@ -32,7 +32,7 @@ struct SettingsView: View {
         case failed(String)
     }
 
-    @AppStorage(ChatView.uikitListKey) private var newChatList = false   // kosmos#8221 slice 5
+    @AppStorage(ChatView.uikitListKey) private var newChatList = true   // kosmos#8221 slice 5; on by default since build 79 (kosmos#7420)
     @State private var load: Load = .reading
     // The switch being saved and the value the person chose for it, shown until the computer answers.
     @State private var saving: (key: String, on: Bool)?
@@ -286,7 +286,7 @@ struct SettingsView: View {
 
     // MARK: The board's own Settings
 
-    // kosmos#8221 slice 5: the UIKit chat list, chosen here. Off by default; ChatView reads it when a chat opens.
+    // kosmos#8221 slice 5: the UIKit chat list, chosen here. On by default since build 79 (kosmos#7420); ChatView reads it when a chat opens.
     private var chat: some View {
         Section {
             Toggle("New chat list", isOn: $newChatList).foregroundColor(Palette.primary)
@@ -294,7 +294,7 @@ struct SettingsView: View {
         } header: {
             Text("Chat").id("chat")
         } footer: {
-            Text("A test of a new way to draw your chats. Some of the scrolling is not in it yet. Applies to the next chat you open.")
+            Text("Turn off to go back to the earlier chat list. Applies to the next chat you open.")
                 .font(.footnote).foregroundColor(Palette.secondary)
         }
     }

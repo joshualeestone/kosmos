@@ -2,13 +2,13 @@ import XCTest
 
 // kosmos#8221 slice 5: Settings' "New chat list" switch. Off, a chat opens on the lazy list; on, the next chat opened is drawn
 // by the UIKit list (ChatList's collection view, "chat-list-uikit"). This check deliberately does NOT call UIKitListArm.set:
-// KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch, so the switch is only what decides here. It turns the switch
-// back off in its teardown, which runs whether or not the check passed. A sample run reads the switch only with
+// KOSMOS_SAMPLE_UIKITLIST, when set, wins over the switch, so the switch is only what decides here. It puts the switch back
+// to its default, ON since build 79 (kosmos#7420), in its teardown, which runs whether or not the check passed. A sample run reads the switch only with
 // KOSMOS_SAMPLE_UIKITLIST_SWITCH=1, which only this class sets.
 final class NewChatListSwitchUITests: XCTestCase {
     override func setUp() { super.setUp(); continueAfterFailure = false }
 
-    // A fresh launch straight onto the Chat section (KOSMOS_SAMPLE_SCROLL=chat), and the switch put back off if it is on.
+    // A fresh launch straight onto the Chat section (KOSMOS_SAMPLE_SCROLL=chat), and the switch put back on (the default) if it is off.
     override func tearDown() {
         // A test that failed midway left continueAfterFailure false; the reset must still run to the end.
         continueAfterFailure = true
@@ -19,11 +19,11 @@ final class NewChatListSwitchUITests: XCTestCase {
         let sw = app.switches["settings-new-chat-list"]
         _ = sw.waitForExistence(timeout: 20)
         for _ in 0..<6 where !(sw.exists && sw.isHittable) { app.swipeUp() }
-        if sw.exists, sw.isHittable, sw.value as? String == "1" {
+        if sw.exists, sw.isHittable, sw.value as? String == "0" {
             sw.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
         }
-        let off = expectation(for: NSPredicate(format: "value == %@", "0"), evaluatedWith: sw)
-        XCTAssertTrue(sw.exists && XCTWaiter().wait(for: [off], timeout: 5) == .completed, "teardown could not put the New chat list switch back off")
+        let on = expectation(for: NSPredicate(format: "value == %@", "1"), evaluatedWith: sw)
+        XCTAssertTrue(sw.exists && XCTWaiter().wait(for: [on], timeout: 5) == .completed, "teardown could not put the New chat list switch back on")
     }
 
     private func openDana(_ app: XCUIApplication, _ when: String) {
@@ -79,7 +79,7 @@ final class NewChatListSwitchUITests: XCTestCase {
         app.launch()
         let uikit = app.collectionViews["chat-list-uikit"]
 
-        // Off (a fresh install's default, or put back to it): the lazy list.
+        // Off (a person's choice since build 79 made on the default): the lazy list.
         set(toggle(app), on: false)
         openDana(app, "switch off")
         assertLazyDrew(app, "switch off")
@@ -92,9 +92,13 @@ final class NewChatListSwitchUITests: XCTestCase {
         XCTAssertTrue(uikit.waitForExistence(timeout: 10), "the switch is on and the chat was not drawn by the UIKit list")
         closeChat(app)
 
-        // Back to the default for whatever runs next on this simulator.
+        // Off once more, then back to the default (on) for whatever runs next on this simulator: each choice holds for the next chat.
         set(toggle(app), on: false)
         openDana(app, "switch off again")
         assertLazyDrew(app, "switch off again")
+        closeChat(app)
+        set(toggle(app), on: true)
+        openDana(app, "switch back on")
+        XCTAssertTrue(uikit.waitForExistence(timeout: 10), "back on (the default) and the chat was not drawn by the UIKit list")
     }
 }
