@@ -537,21 +537,21 @@ function git_sandbox(version, { diverge = 'none', whatsNewFor = null, whatsNewPo
      sandbox carries the real test and the real checks; the arms past step 1 then exercise step 1e in
      place (green: no check is quarantined on main) rather than refusing on a missing file. */
   fs.copyFileSync(path.join(__dirname, 'browser-checks-quarantine-guard.test.js'), path.join(dir, 'browser-checks-quarantine-guard.test.js'));
-  /* #9104: every suite test file requires ./test-support/tmpscope first, so the copy needs it, and what it loads, beside
-     it; without them step 1e's node --test fails to load the copy. Before #9120 the inherited NODE_TEST_CONTEXT made
-     that load failure exit 0, so the arms passed without step 1e checking anything; since #9120 release.sh clears it
-     for step 1e's node --test child (env -u on that one invocation),
-     so a missing copy now makes step 1e REFUSE loudly (the breakGuardLoad arm below pins exactly that). The copy stays
-     required so the ordinary arms still load the guard and reach step 2. */
+  /* #9104: every suite test file requires ./test-support/tmpscope first, so the copy needs it, and what it loads,
+     beside it; without them step 1e's node --test fails to load the copy. Before #9120 the inherited NODE_TEST_CONTEXT
+     made that load failure exit 0, so the arms passed without step 1e checking anything; since #9120 release.sh clears
+     it for step 1e's node --test child (env -u on that one invocation), a missing copy now makes step 1e REFUSE loudly
+     (the breakGuardLoad arm below pins exactly that). The copy stays required so the ordinary arms still load the guard
+     and reach step 2. */
   fs.mkdirSync(path.join(dir, 'test-support'), { recursive: true });
   for (const f of ['tmpscope.js', 'remove-at-end.js', 'remove-tree.js']) {
     fs.copyFileSync(path.join(__dirname, 'test-support', f), path.join(dir, 'test-support', f));
   }
-  /* #9120: the guard's first require (line 2, after `'use strict'`) is `require('./test-support/tmpscope')`. Removing it reproduces the
-     measured pre-#9104 load failure on purpose: `node --test` throws at LOAD. release.sh now clears
-     NODE_TEST_CONTEXT for step 1e's node --test child (env -u on that invocation), so that is rc 1 and
-     step 1e refuses; before the fix the inherited context made
-     it exit 0 and step 1e passed a guard that never loaded. The arm below pins this. */
+  /* #9120: the guard's first require (line 2, after `'use strict'`) is `require('./test-support/tmpscope')`. Removing
+     it reproduces the measured pre-#9104 load failure on purpose: `node --test` throws at LOAD. release.sh now clears
+     NODE_TEST_CONTEXT for step 1e's node --test child (env -u on that invocation), so that is rc 1 and step 1e refuses;
+     before the fix the inherited context made it exit 0 and step 1e passed a guard that never loaded. The arm below
+     pins this. */
   if (breakGuardLoad) fs.rmSync(path.join(dir, 'test-support', 'tmpscope.js'), { force: true });
   fs.cpSync(path.join(__dirname, 'docs', 'browser-checks'), path.join(dir, 'docs', 'browser-checks'), { recursive: true });
   /* #6149: step 1a-floor checks the cut's own install/setup.sh knows the read-only app, so the sandbox carries the
@@ -968,10 +968,13 @@ test('#9120: step 1e refuses when the quarantine guard throws at load (NODE_TEST
   fs.rmSync(dir, { recursive: true, force: true });
   fs.rmSync(site, { recursive: true, force: true });
 
-  /* CONTROL: same sandbox with the guard LOADING reaches step 2, so the refusal above is step 1e
-     reacting to the load failure, not something that refuses regardless of the guard. */
+  /* CONTROL: same sandbox, same injected NODE_TEST_CONTEXT=child, guard LOADING -- the ONLY
+     difference from the arm above is guard-loadability. It reaches step 2, so the refusal above is
+     step 1e reacting to the load failure specifically, not to the env var (held constant across the
+     pair) and not to anything in this sandbox that refuses regardless of the guard. The single-variable
+     contrast is what isolates the load failure as the cause of the refusal. */
   const ok = git_sandbox('0.6.02');
-  const ro = run_git(ok.dir, '0.6.03', ok.home, ok.site);
+  const ro = run_git(ok.dir, '0.6.03', ok.home, ok.site, { env: { NODE_TEST_CONTEXT: 'child' } });
   assert.match(ro.said, /== 2\. the version, in one place ==/,
     `CONTROL: a loadable guard did not reach step 2, so the arm above proves nothing:\n${ro.said.slice(0, 600)}`);
   fs.rmSync(ok.dir, { recursive: true, force: true });

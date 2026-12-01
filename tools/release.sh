@@ -994,15 +994,14 @@ step "== 1e. no browser-check quarantine expires at $V (#4160) =="
 # expiring quarantine refuses before the bump rather than aborting the cut after it.
 # Captured once, and the assignment carries its status through `&& ||`, so `set -e` cannot end
 # the script before the message below prints (review round 4).
-# #9120: strip NODE_TEST_CONTEXT for THIS node --test child only. node --test sets it in each
-# per-file child, so when release.sh is itself run under node --test (the release-gate arms spawn it,
-# and step 3's yarn test reaches those arms) release.sh inherits it and step 1e's own node --test child
-# would inherit it in turn -- and a node --test whose file throws at LOAD prints nothing and EXITS 0,
-# so step 1e read green while checking nothing (the masking #9104's review measured). `env -u` clears
-# it for this one invocation, so a load failure is rc 1 and step 1e refuses. Scoped here rather than
-# unset script-wide so every other node child release.sh starts keeps the test-process marker
-# engine/store.js reads; step 1e is the only node --test release.sh runs. A real cut runs from an
-# ordinary shell and never has the var set, so this is a no-op there.
+# #9120: strip NODE_TEST_CONTEXT for this node --test child. node --test sets it in each per-file
+# child, so when release.sh runs under node --test (its release-gate arms spawn it, and step 3's yarn
+# test reaches those arms) step 1e's own node --test child would inherit it -- and a node --test whose
+# file throws at LOAD prints nothing and EXITS 0, so step 1e read green while checking nothing (the
+# masking #9104's review measured). `env -u` clears it for this invocation, so a load failure is rc 1
+# and step 1e refuses. Scoped to this invocation, not unset script-wide, so every other node child
+# keeps the test-process marker engine/store.js reads. A real cut runs from an ordinary shell and
+# never has the var set, so this is a no-op there.
 _q_out="$( cd "$REPO" && KOSMOS_QUARANTINE_AT_VERSION="$V" env -u NODE_TEST_CONTEXT node --test "$REPO/browser-checks-quarantine-guard.test.js" 2>&1 )" && _q_rc=0 || _q_rc=$?
 if [ "$_q_rc" -ne 0 ]; then
   echo "a browser-check quarantine expires at $V, or a check says PASS and exits before its browser starts:"
