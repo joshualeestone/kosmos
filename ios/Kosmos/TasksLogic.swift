@@ -486,7 +486,7 @@ enum Tasks {
         if t.state == "decision" {
             let d = decisionLine(t, now: now, name: name)
             if !d.isEmpty { lines.append(d) }
-            if t.holdForYou { lines.append(forYouLine(t)) }
+            if lineShownWhole(t) { lines.append(forYouLine(t)) }
         }
         if t.repeating && t.state != "closed" { lines.append(repeatSentence(t, now: now, name: name)) }
         let b = builtLine(t, now: now, name: name)
@@ -505,7 +505,7 @@ enum Tasks {
             + (t.holdForYou ? holdSuggestWords(t.holdSuggest) : "")
             + " Open it and take it off hold once you have."
     }
-    // Where forYouLine is in the row's line (rowLine's own condition), the row must not cut it: the suggestion comes last.
+    // Where forYouLine is in the row's line (rowLine asks this too), the row must not cut it: the suggestion comes last.
     static func lineShownWhole(_ t: Board.TaskRow) -> Bool { t.state == "decision" && t.holdForYou }
     static func holdSuggestWords(_ s: String?) -> String {
         guard let s = s, !s.isEmpty else { return "" }

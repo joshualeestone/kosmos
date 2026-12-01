@@ -408,7 +408,7 @@ struct TasksView: View {
                 .lineLimit(large ? nil : 2).multilineTextAlignment(.leading)
             if !line.isEmpty {
                 // kosmos#8405: a hold for you is shown whole. Its first line is the wait, so two lines cut off the suggested
-                // answer after any ordinary question (seen on a simulator).
+                // answer after any ordinary question (seen on a simulator, 2026-11-30).
                 Text(line).font(.footnote).foregroundColor(Palette.secondary)
                     .lineLimit(large || whole ? nil : 2).fixedSize(horizontal: false, vertical: whole)
                     .multilineTextAlignment(.leading)
