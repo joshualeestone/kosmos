@@ -91,4 +91,4 @@ function loginOfPs(command, withEnv) {
   return ccd === '' ? null : { ccd };
 }
 
-module.exports = { refusedAt, refusalAtEnd, loginOfPs, TAIL_BYTES };
+module.exports = { refusedAt, refusalAtEnd, loginOfPs, TAIL_BYTES, OTHER_CREDENTIAL /* kosmos#8048 */ };
