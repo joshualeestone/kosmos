@@ -106,7 +106,7 @@ test('#9024 pwshState tells missing from broken, and broken says so', { skip: pr
 });
 
 test('#9494: pwsh is skipped on the old mini\'s own runners only, with the reason, and never on Windows', () => {
-  for (const r of ['kosmos-ci-agent1s-1', 'kosmos-ci-agent1s-2', 'kosmos-ci-agent1s-12']) {
+  for (const r of ['kosmos-ci-agent1s', 'kosmos-ci-agent1s-2']) {
     const said = pwshTooSlowHere('darwin', r);
     assert.match(String(said), /too slow/);
     assert.ok(said.includes(r) && said.includes('#9494'), said);
@@ -118,7 +118,24 @@ test('#9494: pwsh is skipped on the old mini\'s own runners only, with the reaso
 });
 
 test('#9494: the Windows job still runs the cases the mini skips', () => {
-  const { selectTree } = require('./tools/windows-tests');
+  const { selectTree, ALL_SKIP_OK, KNOWN_RED, FLAKY } = require('./tools/windows-tests');
   const picked = selectTree(__dirname);
   assert.ok(picked.includes('tools.win-publish-node-sigwhy-8316.test.js'), 'nothing else runs the pwsh cases: pwshTooSlowHere must go, or the Windows job must take them back');
+  const F = 'tools.win-publish-node-sigwhy-8316.test.js';
+  for (const [name, table] of Object.entries({ ALL_SKIP_OK, KNOWN_RED, FLAKY })) {
+    assert.ok(table, 'tools/windows-tests.js no longer exports ' + name);
+    assert.ok(!JSON.stringify(table).includes(F), 'the Windows job no longer counts ' + F + ' (' + name + ')');
+  }
+});
+
+test('#9494: the file itself skips there without starting pwsh, and says why', () => {
+  const cp = require('node:child_process');
+  const clean = { ...process.env, RUNNER_NAME: 'kosmos-ci-agent1s' };
+  for (const k of Object.keys(clean)) if (/^NODE_TEST/.test(k)) delete clean[k];
+  const out = cp.spawnSync(process.execPath, ['--test', '--test-reporter=spec', path.join(__dirname, 'tools.win-publish-node-sigwhy-8316.test.js')], { encoding: 'utf8', timeout: 60000, env: clean });
+  const said = out.stdout + out.stderr;
+  assert.equal(out.status, 0, said.slice(0, 800));
+  if (process.platform === 'win32') { assert.match(said, /#8316 pwsh|#8316 powershell/); return; }
+  assert.match(said, /too slow on this runner \(kosmos-ci-agent1s, kosmos#9494\)/);
+  assert.ok(!/#8316 pwsh/.test(said), 'a pwsh case was registered on the mini');
 });
