@@ -93,7 +93,7 @@ test('#6774: two messages refused by a stuck box are kept, then typed in order, 
     assert.equal(a.foundClock, clock(at));
     assert.equal(a.dropClock, clock(at + limitqueue.INPUT_DROP_AFTER_MS));
     assert.equal(a.stillClock, clock(at + limitqueue.STILL_HELD_TELL_MS));
-    assert.ok(a.because.includes('(not before ' + a.dropClock + '). If it is still held at ' + a.stillClock + ', you are told again'), a.because);
+    assert.ok(a.because.includes('(not before ' + a.dropClock + '). If it is still held, you are told again, not before ' + a.stillClock), a.because);
     const b = await send(board, 'second, and then the release');
     assert.equal(b.held, true, JSON.stringify(b));
     assert.equal(b.behind, true);
@@ -251,4 +251,15 @@ test('#6774: a kosmos msg re-sent AFTER the recipient answered is a new message,
     assert.equal(after.held, true);
     assert.equal(limitqueue.list('casey').length, 2);
   });
+});
+
+test('kosmos#9656: the "told again" time is given only while it is still ahead; an unreadable time gives no clocks', () => {
+  const now = Date.now();
+  const fresh = messages.heldClocks(new Date(now).toISOString());
+  assert.match(String(fresh && fresh.still), /^\d\d:\d\d$/, JSON.stringify(fresh));
+  // A repeat folded onto a copy kept 11 minutes ago: its 10-minute line is already due, so no time is promised for it.
+  const late = messages.heldClocks(new Date(now - limitqueue.STILL_HELD_TELL_MS - 60 * 1000).toISOString());
+  assert.equal(late.still, null, JSON.stringify(late));
+  assert.match(late.drop, /^\d\d:\d\d$/, 'the drop time is still given');
+  assert.equal(messages.heldClocks('not a time'), null);
 });

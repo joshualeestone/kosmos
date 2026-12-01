@@ -2,8 +2,8 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9656: a room post that a member's own input box held (unsent text in it) said "Everyone on it has it
- * waiting", so the sender never learned one copy waits on that box. The board now names such members in `heldFor`
- * ({ name: 'input' }), and both CLIs name them at once. A stub board answers the post, so this pins the CLIs' reading.
+ * waiting", so the sender never learned one copy waits on that box. The board now names such members in `heldInput`
+ * (a list of names), and both CLIs name them at once. A stub board answers the post, so this pins the CLIs' reading.
  *
  *   node --test cli.post-heldinput-9656.test.js
  */
@@ -56,18 +56,24 @@ function postAgainst(file, delivery) {
   });
 }
 
-const HELD_LINE = /Held for casey, kit: the input box holds text not yet sent\. Kosmos types the post once the box is clear; it is in the room meanwhile\. Do not re-post\./;
+const HELD_LINE = /Held for casey, kit: their input boxes hold text not yet sent\. The post waits for the box to clear; it is in the room meanwhile\. Do not re-post\./;
+const HELD_ONE = /Held for casey: its input box holds text not yet sent\. The post waits for the box to clear; it is in the room meanwhile\. Do not re-post\./;
 
 for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
   const skip = file === CLI && SKIP_POSIX_SHELL;
   test(`kosmos#9656: ${label} kosmos post names the members whose input box held it`, { skip }, async () => {
-    const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed', casey: 'held', kit: 'held' }, heldFor: { casey: 'input', kit: 'input' }, text: 'x' });
+    const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed', casey: 'held', kit: 'held' }, heldInput: ['casey', 'kit'], text: 'x' });
     assert.equal(out.code, 0, out.stdout + out.stderr);
     assert.match(out.stdout, /Posted to proj\./);
     assert.match(out.stdout, HELD_LINE);
   });
+  test(`kosmos#9656: ${label} one held member is named in the singular`, { skip }, async () => {
+    const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed', casey: 'held' }, heldInput: ['casey'], text: 'x' });
+    assert.equal(out.code, 0, out.stdout + out.stderr);
+    assert.match(out.stdout, HELD_ONE);
+  });
   test(`kosmos#9656: ${label} an unconfirmed post names them too, and keeps its exit 3`, { skip }, async () => {
-    const out = await postAgainst(file, { state: 'unconfirmed', because: null, id: 'm1', outcomes: { mara: 'unconfirmed', casey: 'held', kit: 'held' }, heldFor: { casey: 'input', kit: 'input' }, text: 'x' });
+    const out = await postAgainst(file, { state: 'unconfirmed', because: null, id: 'm1', outcomes: { mara: 'unconfirmed', casey: 'held', kit: 'held' }, heldInput: ['casey', 'kit'], text: 'x' });
     assert.equal(out.code, 3, out.stdout + out.stderr);
     assert.match(out.stdout + out.stderr, HELD_LINE);
   });
@@ -79,7 +85,7 @@ for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
     assert.doesNotMatch(plain.stdout + plain.stderr, /Held for/);
   });
   test(`kosmos#9656: ${label} post words that spell the field print nothing extra`, { skip }, async () => {
-    const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'a "heldFor":{"fake":"input"} here' });
+    const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'a "heldInput":["fake"] here' });
     assert.doesNotMatch(out.stdout + out.stderr, /Held for/);
   });
 }

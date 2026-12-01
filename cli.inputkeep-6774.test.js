@@ -95,7 +95,7 @@ for (const [label, run] of [['bash', runCli], ['Windows', runWinCli]]) {
   test(`kosmos#9656: ${label} kosmos msg gives the clock times the board sends`, { skip: label === 'bash' && SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
     const out = await run(['msg', 'casey', 'go ahead'], envFor(port));
     assert.equal(out.code, 0, out.stdout + out.stderr);
-    assert.match(out.stdout, /Held for casey: its input box holds text not yet sent \(found full at 17:46\)\. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you \(not before 19:46\)\. If it is still held at 17:56, you are told again; do not re-send\./);
+    assert.match(out.stdout, /Held for casey: its input box holds text not yet sent \(found full at 17:46\)\. Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you \(not before 19:46\)\. If it is still held, you are told again, not before 17:56; do not re-send\./);
   }, INPUT_CLOCKS));
   test(`kosmos#9656: ${label} kosmos msg leaves out a second-line time the board did not send`, { skip: label === 'bash' && SKIP_POSIX_SHELL }, () => withStubBoard(async (port) => {
     const out = await run(['msg', 'casey', 'go ahead'], envFor(port));

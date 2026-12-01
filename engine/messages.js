@@ -2067,16 +2067,17 @@ function send(input, roster) {
 /* #5805 slice 2a: a `kosmos msg` message kept for an agent out of usage. Its row's state, and the sender's answer:
    nothing was typed (could_not), it is held (the chat held shape, heldBy 'limit'), and when it will be typed. */
 const HELD_STATE = 'held';
-/* kosmos#9656: a message held on its recipient's input box says at once, in clock times, when Kosmos found the box full,
-   the earliest it can be dropped, and when its sender hears again if it is still held. Earliest, not exact: the sweep
-   counts the 2 hours from the later of the message's arrival and its own first sight of the box (limitqueue), so a
-   restart moves the drop later, never earlier. In the stored zone, else the machine's, as `kosmos room` shows times.
-   null when the time cannot be read (the words then read as before). Never throws. */
+/* kosmos#9656: the stored zone, else null (the machine's), as `kosmos room` shows times. */
+function storedZone() {
+  try { return (store.readSettings() || {}).timezone || null; } catch { return null; }
+}
+/* kosmos#9656: a message held on its recipient's input box gives, at once, clock times from the message's own time:
+   when Kosmos found the box full, and the earliest times of the drop and of the "still held" line (limitqueue's sweep
+   decides the real ones, which can be later). null when the time cannot be read (the words then read as before). */
 function heldClocks(at) {
   const t = Date.parse(at);
   if (!Number.isFinite(t)) return null;
-  let zone = null;
-  try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
+  const zone = storedZone();
   const lq = require('./limitqueue');
   const clock = (ms) => roomClock(new Date(ms).toISOString(), zone);
   // A repeat of a message kept earlier (its own time) whose 10-minute line is already due or past: no "told again at".
@@ -2097,7 +2098,7 @@ function heldReceipt(toName, id, at, heldUntil, duplicate, behind, signin, more)
         + (more.behindInput === true && more.task !== true ? ', or, after 2 hours with the box still full, drops it and tells you' : '')   // kosmos#7936 review 1
       : input ? 'held: ' + toName + "'s input box holds text not yet sent" + (clocks ? ' (found full at ' + clocks.found + ')' : '')
         + '; Kosmos types it once the box is clear, or, after 2 hours with the box still full, drops it and tells you'
-        + (clocks ? ' (not before ' + clocks.drop + ')' + (clocks.still ? '. If it is still held at ' + clocks.still + ', you are told again' : '') : '')   // #6774, #7936, kosmos#9656
+        + (clocks ? ' (not before ' + clocks.drop + ')' + (clocks.still ? '. If it is still held, you are told again, not before ' + clocks.still : '') : '')   // #6774, #7936, kosmos#9656
       : signin ? 'held: ' + toName + ' is signed out; Kosmos types it once it is signed in again'   // #5948
       : 'held: ' + toName + ' is out of usage' + (heldUntil ? ' until ' + heldUntil : '') + '; Kosmos types it after the reset',
     ...(!behind && signin ? { heldFor: 'signin' } : {}),
@@ -2135,9 +2136,7 @@ async function tellHeldDropped(entry, roster, short) {
    pane, that it has not arrived, why, and when it is dropped, while the round it belongs to is still open. */
 async function tellHeldStill(entry, roster, dropAt) {
   // kosmos#9656: the drop time as a clock time in the stored zone, as the at-once line says it; a raw value when unreadable.
-  let zone = null;
-  try { zone = (store.readSettings() || {}).timezone || null; } catch { zone = null; }
-  const shown = roomClock(dropAt, zone);
+  const shown = roomClock(dropAt, storedZone());
   if (shown !== '--:--') dropAt = shown;
   const line = '[from Kosmos] Your message ' + entry.id + ' to ' + entry.to + ' is still held: ' + entry.to + "'s input box"
     + ' holds text not yet sent. Kosmos types it once the box is clear, or drops it at ' + dropAt + ' if the box is still full then, and tells you.'
@@ -3503,8 +3502,8 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
      reader can say "held until <time>" rather than read HELD as delivered. Present only when something was held. */
   const heldUntil = {};   // #4588 ask 3: for a Gemini cap hold this is the next look (a minute ahead), not a release time
   /* kosmos#9656: the members whose own input box held the post (unsent text in it), so the sender learns at once that
-     one copy waits on that box, not "everyone has it waiting". Present only when one was held so. */
-  const heldFor = {};
+     one copy waits on that box. Present only when one was held so. */
+  const heldInput = [];
   let reached = 0;
   let loopPausedHere = false;
   const typingStarted = new Set();   // #4926 review 2: members whose typing path was entered (a throw there may have pasted)
@@ -3690,7 +3689,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
           if (typeof sent.heldUntil === 'string') heldUntil[name] = sent.heldUntil;
           // #5805: for withoutStale's day rule, every ask this arrival put back, not only the new post.
           if (sent.heldBy === 'limit') roomhold.noteLimit(name, projectId, [...(asksIt ? [id] : []), ...heldIds.filter(roomhold.isAddressed)], sent.limitReset);
-          if (sent.heldBy === 'input') { roomhold.noteInput(name, projectId, id); heldFor[name] = 'input'; }   // #6256 item 1: told once its box reads empty; kosmos#9656
+          if (sent.heldBy === 'input') { roomhold.noteInput(name, projectId, id); heldInput.push(name); }   // #6256 item 1: told once its box reads empty; kosmos#9656
           // kosmos#7406: told once the per-account cap frees. Review 4: the older held posts restored above are noted too, so
           // a retry that read the file while they were taken out cannot have dropped their notes for good.
           if (sent.heldBy === 'cap' && !roomhold.agyCard(name, roster)) for (const x of [id, ...heldIds]) roomhold.noteCap(name, projectId, x);
@@ -3841,7 +3840,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     else if (holdAnswered.length) require('./holdtold').markAnswered(holdAnswered, at, (h) => outcomes[h] === chat.DELIVERY.PLACED || outcomes[h] === chat.DELIVERY.UNCONFIRMED);
   } catch (err) {
     try { process.stderr.write('room post ' + id + ': delivered but not recorded (' + String((err && err.message) || err).split('\n')[0].slice(0, 80) + ')\n'); } catch { /* never breaks the post */ }
-    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(Object.keys(heldFor).length ? { heldFor } : {}), from, text: stored };
+    const unrecorded = { state: chat.DELIVERY.UNCONFIRMED, because: 'it reached the room but could not be recorded', unrecorded: true, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(heldInput.length ? { heldInput } : {}), from, text: stored };
     // kosmos#8165 review 6: still citable (its members hold the id), but the room never shows it, so it is no longer a
     // source for a later post's quote tag or claim line.
     if (PENDING_POSTS.has(id)) PENDING_POSTS.get(id).unrecorded = true;
@@ -3860,7 +3859,7 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
   const state = aggregateState(outcomes);
   // `text` is the form the room stored, so a federated room can send out
   // exactly what this room shows (#3311).
-    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(Object.keys(heldFor).length ? { heldFor } : {}), from, text: stored,
+    return { state, because: loopPausedHere ? require('./roomloop').senderNote(projectId, Date.now(), quietCtx || {}) : null, id, at, outcomes, ...(Object.keys(heldUntil).length ? { heldUntil } : {}), ...(heldInput.length ? { heldInput } : {}), from, text: stored,
       ...(closing ? { closing: true } : {}),   // #6920: landed as this member's one post through a held room
       /* #6254: whether this post answers one the PERSON wrote (operator), the one signal the phone-notify
          `posted` seam needs from here (the route has no other way
@@ -5357,7 +5356,7 @@ module.exports = {
   react, reactionsFor, normalizeReactionEmoji, claimOf, claimMembers, claimAge, isClaimEmoji, freeClaim,
   messageIdOf, // #4631
   answeredIds, // kosmos#9422
-  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay,
+  operatorDirect, automaticWake, dmAnsweredParts, operatorNowLabel, validTimeZone, roomClock, roomDay, heldClocks,
   START, END, blockBody,
   LOG,
   unanswered, sweepUnanswered, setUnansweredAfterForTests,
