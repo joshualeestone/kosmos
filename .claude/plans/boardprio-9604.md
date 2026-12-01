@@ -42,7 +42,7 @@ Claude sign-in left open across the update keeps its old window until the comput
 
 ## Review iteration 4
 - The socket-name override (AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET) is set by nothing today; the comment says so. The
-  tests go through the runner seam and never reach a real tmux.
+  tests never reach a real tmux (since iteration 5 one goes below the runner seam, through a fake program call).
 - The release-note obligation (next-login effect; a sign-in left open across the update) is now on the card too.
 - The private server reads the person's tmux config, as the shared one did; not a change, noted.
 
@@ -54,3 +54,10 @@ Claude sign-in left open across the update keeps its old window until the comput
 - test-support/fake-tmux.sh skips `-f <file>` and `-L <name>` before the command, as it skips `-u`.
 - Accepted, not changed: a harness whose tmux wrapper adds its own -L would be overridden by ours (tmux takes the last);
   no harness drives the Claude sign-in that way today.
+
+## Review iteration 6
+- docs/browser-checks/live-connect.js (a real Claude sign-in in a sandbox) cleaned up only the `default` socket in its
+  private TMUX_TMPDIR; it now ends the sign-in's named socket there too, and its keep-for-a-look hint names it.
+- Taking the exec seam away (setExecForTests(null)) re-arms dry-run, as setRunner(null) does, and resetForTests restores
+  the real program call and re-arms dry-run when no runner is set: the interlock holds in any teardown order (tested).
+- The driver test counts kills after the cancel, so it is cancel's own kill that is checked.

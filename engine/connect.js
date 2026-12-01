@@ -287,7 +287,11 @@ function setRunner(fn) {
 }
 /* kosmos#9604: the program call itself, below the runner seam, so a test can see the argv run() really hands it. */
 let execImpl = execFile;
-function setExecForTests(fn) { execImpl = fn || execFile; }
+// Taking the seam away re-arms dry-run, as setRunner(null) does, so the interlock above holds in any teardown order.
+function setExecForTests(fn) {
+  execImpl = fn || execFile;
+  if (!fn) { DRY_RUN = true; probeGeneration += 1; probeCache = null; probeInFlight = null; }
+}
 function setDryRun(on) {
   if (!on && !runner && execImpl === execFile) {
     throw new Error('refusing to leave dry-run with no injected runner: this would run real programs');
@@ -3697,6 +3701,8 @@ async function cancel() {
 
 /** Tests only: forget everything without touching disk records. */
 function resetForTests() {
+  execImpl = execFile;   // kosmos#9604: a test's fake program call never leaks into the next,
+  if (!runner) DRY_RUN = true;   // and with no runner left, nothing real may run
   linuxTmuxMemo = null;   // #5419: the Linux tmux pick is held 30 s; a reset clears it like every other piece of state
   refreshExpiryReader = null; // #3326: a test's fake keychain reader never leaks into the next
   if (driver && driver.timer) clearInterval(driver.timer);
