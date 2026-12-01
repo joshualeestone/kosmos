@@ -104,6 +104,7 @@ const BASELINE = {
   "engine/win32job.js": 1,
   "engine/win32keyed.js": 1,
   "engine/win32relocate.js": 1,
+  "engine/win32rootacl.js": 2,   // kosmos#8439: the board's probe file (bytes do not matter, removed at once) and the marker, flushed by hand with fsync
   "engine/win32uninstall.js": 1,
   "engine/win32update.js": 3,
   "engine/win32zip.js": 1,

@@ -198,7 +198,18 @@ function resetContents(root, { env = process.env, icaclsTimeoutMs = DEFAULT_ICAC
 }
 
 function readMarker(root, fsImpl) { try { return String(fsImpl.readFileSync(path.join(root, MARKER))).trim(); } catch { return null; } }
-function writeMarker(root, state, fsImpl) { try { fsImpl.writeFileSync(path.join(root, MARKER), state + '\n'); return true; } catch { return false; } }
+/* The marker is flushed to disk before anything is changed (rawwrites-8718: a raw write a crash could lose). If a power
+   cut lost a 'started' written after the folder was changed, the next start would read the folder as private with no
+   marker and never finish the contents: the half-changed tree #8439 must never leave silently. A test's stand-in fs has
+   no fsync, and needs none. */
+function writeMarker(root, state, fsImpl) {
+  const file = path.join(root, MARKER);
+  try {
+    fsImpl.writeFileSync(file, state + '\n');
+    if (fsImpl === fs) { const fd = fs.openSync(file, 'r+'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } }
+    return true;
+  } catch { return false; }
+}
 
 /**
  * Makes `root` (and everything in it) the person's own on Windows, if it is not already. Resolves to { outcome, detail }:
