@@ -40,5 +40,8 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
 - After: a second reading 0.001 ms; cells drawn again 0.2 to 0.3 ms; the first reading of a maximum-size table still up
   to about 300 ms once per message (a 60-cell table 0.5 ms). Rejected: a shared NSDataDetector inside messageText (it
   is #9509's function, and creation was only part of the 0.26 ms).
-- Tests: a kept result equals a fresh reading; kept by text and by room or chat, never handed to another text.
-  Room 1107/1107; app build clean.
+- Tests are key-separation guards only (they fail if a key ignores the text or the room-or-chat reading); whether
+  anything is kept was measured by the probe, not by a test. Room 1107/1107; app build clean.
+- Review 4 (opus): chat bubbles' link actions (messageLinks) still read the whole message uncached each redraw: now kept
+  too. The caches were bounded by count only, while one entry can be 10,000 characters: now by size (cost = UTF-16
+  units; 1M, 2M and 1M units), and NSCache still drops entries under memory pressure.
