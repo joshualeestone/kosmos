@@ -1723,6 +1723,7 @@ async function taskAdd(ctx, args) {
   let who = null;
   let addMember = false;   // kosmos#8501: put the --who agent on the project first
   const done = [];   // #5152: the --done checks, in order
+  let piecing = false;   // kosmos#9521: the pieces are on stdin
   const words = [];
   let past = false;
   for (let i = 0; i < rest.length; i += 1) {
@@ -1749,6 +1750,7 @@ async function taskAdd(ctx, args) {
       who = clean; i += 1; continue;
     }
     if (rest[i] === '--add-member') { addMember = true; continue; }
+    if (rest[i] === '--pieces-stdin') { piecing = true; continue; }
     if (rest[i] !== '--parent' && /^--[A-Za-z]/.test(rest[i])) { refuseOption(ctx, 'task add', 'Usage: kosmos task add <project-id> "<what the task is>" ["more detail"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done "<check>"]', rest[i]); return 2; }
     if (rest[i] === '--parent') {
       const n = rest[i + 1];
