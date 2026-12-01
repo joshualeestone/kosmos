@@ -6,8 +6,10 @@
  * `heavyJobs: [{agent,label,since}]`, already cleared by engine/heavyjobs.js of a record whose process or agent is gone.
  *
  * 🔑 WHAT CAN RETURN THE DANGEROUS ANSWER: with a job running, at desktop and phone widths, light and dark, on every
- * tab, NO visible element other than the Settings line may carry the job's words (its label, the old sentence, or the
- * new one). A build that puts the box back fails here. CONTROL: with no job the Settings line is hidden, so a build that
+ * view, two scans: no visible element outside the Settings line holds the job's words (its label, "heavy job", "long
+ * job") in its own text, and no visible fixed, absolute or sticky element holds them anywhere inside it (its innerText,
+ * so a box built from nested elements is seen too). A build that puts the box back fails here; text drawn by CSS
+ * `content` is seen by neither scan. CONTROL: with no job the Settings line is hidden, so a build that
  * always showed it fails too.
  *
  * INJECTED, NOT MOCKED WHOLE: the field rides the board's REAL /api/status 200, so tick() runs its real success path,
@@ -68,6 +70,12 @@ const LINE_AT = 'settings&sec=mac';
         if (e.closest('#set-heavy') || ['SCRIPT', 'STYLE', 'TEMPLATE'].includes(e.tagName)) continue;
         const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('');
         if (words.some((w) => own.toLowerCase().includes(w.toLowerCase())) && shown(e)) strays.push(e.tagName + '#' + e.id + ' ' + own.trim().slice(0, 60));
+        // A floating box, however its text is nested: any positioned element whose whole text carries the words.
+        const pos = getComputedStyle(e).position;
+        if ((pos === 'fixed' || pos === 'absolute' || pos === 'sticky') && shown(e) && !e.querySelector('#set-heavy')) {
+          const all = (e.innerText || '').toLowerCase();
+          if (words.some((w) => all.includes(w.toLowerCase()))) strays.push('positioned ' + e.tagName + '#' + e.id + ' ' + all.trim().slice(0, 60));
+        }
       }
       const line = document.getElementById('set-heavy');
       return { strays, line: line ? { text: line.textContent || '', shown: shown(line), hidden: line.hidden } : null };
