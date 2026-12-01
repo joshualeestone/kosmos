@@ -218,6 +218,22 @@ function keptStoreAt(dir) {
       try { fs.rmSync(fileOf(name), { force: true }); return { ok: true }; }
       catch (e) { return { ok: false, because: 'its kept messages could not be cleared (' + ((e && e.code) || 'unknown') + ')' }; }
     },
+    /* A name deleted for good: its kept file AND the copies set aside beside it (undelivered, unreadable), so no
+       private message of a deleted agent is left in the folder. Only names that start with this file's own name and a
+       dot are touched; another agent's files cannot match, because store.safeKey keeps no dot in a key. */
+    forget(name) {
+      const r = this.clear(name);
+      if (!r.ok) return r;
+      const base = path.basename(fileOf(name)) + '.';
+      let names = [];
+      try { names = fs.readdirSync(dir); } catch (e) { if (e && e.code === 'ENOENT') return { ok: true }; return { ok: false, because: 'its set-aside messages could not be listed (' + ((e && e.code) || 'unknown') + ')' }; }
+      for (const f of names) {
+        if (!f.startsWith(base)) continue;
+        try { fs.rmSync(path.join(dir, f), { force: true }); }
+        catch (e) { return { ok: false, because: 'a set-aside copy of its messages could not be removed (' + ((e && e.code) || 'unknown') + ')' }; }
+      }
+      return { ok: true };
+    },
   };
 }
 function defaultKeptStore() { return keptStoreAt(path.join(require('./store').ROOT, 'win32-kept')); }
@@ -225,7 +241,7 @@ function defaultKeptStore() { return keptStoreAt(path.join(require('./store').RO
    under the same name never gets them as its first turn. A removal keeps them (a Restore brings the same agent back).
    Never throws. */
 function forgetKept(name) {
-  try { return defaultKeptStore().clear(name); } catch (e) { return { ok: false, because: String((e && e.message) || e) }; }
+  try { return defaultKeptStore().forget(name); } catch (e) { return { ok: false, because: String((e && e.message) || e) }; }
 }
 
 /* The board's /api/report, as this agent: its own launch token, plus the board token unless the
@@ -490,8 +506,10 @@ function superviseCodexStreaming(spec, opts) {
 
   /* A kept file that could not be read at start (an antivirus or the indexer holding it, say) is read again on the
      timer, so one bad moment at start does not refuse every held message for the whole run. Once it reads, its
-     messages are older than anything this run has, so they go first, as waiting their turn (not a new hold: this run
-     has already cleared any line the earlier one left). Set aside instead (unparsable), nothing is left to overwrite. */
+     messages are older than anything this run has, so they go first, and they come back as the start would have
+     brought them back: a file a hold left is a hold again (its retry goes at once, with the hold's note, its strikes
+     and its set-aside), and only a file that was waiting its turn is a drain. If this run is already held, its own
+     hold stands and the old messages join it. Set aside instead (unparsable), nothing is left to overwrite. */
   let reloadTimer = null;
   function reloadKeptLater() {
     if (reloadTimer || !running || !keptOff) return;
@@ -504,8 +522,19 @@ function superviseCodexStreaming(spec, opts) {
       keptOff = false;
       if (k && k.ok && k.parts.length) {
         queue.unshift(...k.parts);
-        if (!held) draining = true;
-        if (k.owed && !clearOwed) { clearOwed = true; if (!held && !turning) clearSeam(); }
+        if (k.kind === DRAINING) {
+          if (!held) draining = true;
+          if (k.owed && !clearOwed) { clearOwed = true; if (!held && !turning) clearSeam(); }
+        } else if (!held) {
+          /* As the start does for a kept hold: a new spell of the file's kind, retried at once. */
+          spell += 1;
+          announced = false;
+          seamWritten = false;
+          strikes = 0;
+          held = Object.hasOwn(HOLDS, k.kind) ? k.kind : 'signedOut';
+          clearOwed = true;
+          retryDue = true;
+        }
         say('kept-restored', k.parts.length + ' message' + (k.parts.length === 1 ? '' : 's') + ' kept by an earlier run could be read now and go first');
       } else if (k && k.aside) say('kept-unreadable', k.because);
       persist();
