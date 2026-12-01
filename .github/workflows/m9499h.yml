@@ -1,0 +1,23 @@
+name: m9499h-measure
+on: push
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      - name: provision
+        run: bash tools/provision-pw.sh
+      - name: tmux
+        run: brew install tmux
+      - name: run
+        shell: bash
+        run: |
+          KOSMOS_BC_CI_ALLOWLIST="render-shell-noscroll-4872 render-dsec-ring-4961 render-agentpage-fullwidth-2012 render-plus-bar-3837 render-files-sort-8627 render-signin-visible-3892 render-agentdm-3414 render-phone-taps-5218" HEADED=0 bash tools/browser-checks.sh
