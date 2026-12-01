@@ -1,0 +1,26 @@
+# updatesandbox-9560: a board updates an install only when that install's board.pid names it
+
+Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 11-30. Stacked on restartsandbox-9559 (#9567) for its `boardPidIn`; rebase onto main once #9567 merges, before the PR.
+
+## Finished looks like
+- `engine/update.js` `installIsThisBoards()`: on Mac and Linux, the install the update would run setup.sh against (`installedHomeAsInstalled()`, passed to the installer as `$9`) must have a board.pid naming this process. Otherwise the press is refused (`selfInstallRefusal` returns `OTHER_BOARD_NO_UPDATE`, which `beginInstall` throws before the spawn) and the automatic path does not start (`autoInstallWouldStart`).
+- A person's own board updating itself passes by design: its install's board.pid names it.
+
+## Decided
+- The same direct question as #9559 (would this act change something that is not this process's own?), through #9559's shared `boardPidIn`, not a copy.
+- The real lookup only: a test that injects an install root through setInstalledRoot is asking for that root (117 existing test calls rely on that). `setInstallOwnerCheckForTests(true)` turns the check on for an injected root; excused as a seam in engine.reachable.test.js.
+- win32 is not read here: its bundle and schtasks are #9557's (Homer's lane).
+- No install beside the code (a source checkout): this gate passes and the existing gates refuse, as before.
+
+## Weakest premise
+The same as #9559's: every way a person's installed board is started writes its own pid to board.pid (both install/kosmos start paths do; measured on this Mac 23:12 CST, after a real restart).
+
+## Measured (before the challenge loop)
+- engine/update-owner-9560.test.js 5/5:
+  - automatic: another board's install, or no board.pid, is never updated; CONTROL: its own board updates it.
+  - The press on darwin and linux is refused with the sentence; CONTROL: its own board may press.
+  - The real wiring stops at this refusal before the spawn gate; CONTROL: its own board reaches LIVE_EXECUTION_REFUSED.
+  - Injected roots are left alone by default.
+- Mutants, red, restored: press gate dropped (3 fail); auto gate dropped (1 fail).
+- The 25 test files that inject an install root, plus this file and #9559's: 671 tests, all pass (engine.reachable after its seam excuse: 8/8).
+- Not yet: challenge loop, yarn test:pre-pr.
