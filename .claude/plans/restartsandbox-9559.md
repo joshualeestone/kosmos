@@ -10,17 +10,19 @@ Card: kosmos#9559 (found reading #9557's Mac and Linux side). Splinter claimed i
 - Ask the question directly ("would this CLI stop THIS board?") instead of guessing "sandboxed" from the environment. My first two versions read sandbox.js's four folders, first from process.env and then from the pre-world environment. Challenge round 1 showed process.env refuses every named world (#2628's mistake). Round 3 showed even the pre-world reading refuses a supported install in a non-default KOSMOS_HOME, whose setup sets the data roots itself and whose restart was safe. The pid file has neither problem.
 - Both ways the CLI starts a board write that board's own pid to board.pid: the direct start (`printf '%s' "$_launched" > "$PIDFILE"`) and the supervised run (`printf '%s' "$$" > "$PIDFILE"` and then exec, which keeps the pid). This Mac's own install read 16974 = the live board's node at 22:5x. A missing or unreadable pid file refuses, which is the safe direction.
 - Guard the default LOOKUP, not canSelfRestart's branching. The existing restart tests inject a stand-in CLI through setInstalledCli to test the fallback on purpose. `setInstallProbeRoot` lets a test point the REAL lookup at a stand-in layout (excused as a seam in engine.reachable.test.js).
-- The board's own-job paths (launchctl on Mac, systemd on Linux) are left as they are. Each acts only on a job or unit whose file is in this board's own folder and whose process is this board (boardrestart.js launchctlKeepAlive; linuxboard.js:388-399), so they cannot reach another board.
+- The board's own-job paths (launchctl on Mac, systemd on Linux) are left as they are. Each stops a job only when that job's process is this board (launchctlKeepAlive's `job.pid === process.pid`; linuxboard.js canRestart's MainPID check), so it cannot stop another board.
 - Windows (`schtasks`) is #9557's, Homer's lane; not touched.
 
 ## Weakest premise
 That nothing else on such a board touches the person's install. `update.installedRoot()` (update.js:833-846) would run setup.sh against it; carded as #9560.
 
 ## Measured
-- engine/boardrestart-sandbox-9559.test.js: 7/7. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
+- engine/boardrestart-sandbox-9559.test.js: 9/9 at the final commit. The real lookup is pointed at a stand-in install (bin/kosmos, app/server.js, board.pid). Spawns are recorded, never run. Nothing real is read: HOME and the unit folder are empty temp folders, and launchctl/systemctl are refusing stubs. The arms:
   - board.pid names this process: offered (CONTROL). Another process, or no file: refused. Whitespace around the pid: still offered.
   - KOSMOS_HOME wins over the folder beside the CLI, both ways.
   - darwin and linux, board.pid names another board: refused with OTHER_BOARD_NO_RESTART, nothing spawned. CONTROL: board.pid names this board, so `<stand-in>/bin/kosmos restart --force` is spawned.
+  - The spawned restart keeps KOSMOS_HOME (the env handed to the spawn is read back).
+  - An injected CLI is not blamed on another board, and setInstalledCli(null) puts the real lookup back.
   - A board run from source keeps its own reason.
-- Mutants, each red, restored after: the lookup ignores board.pid (4 red); KOSMOS_HOME ignored (1 red).
-- Related tests (boardrestart-2238, linux-4918, win32-570, server.engine-restart-4408, server.switch-arms-2238, engine.reachable, windows-coupling-audit-1732, use-strict-first-5663) with the new file: 68/68.
+- Mutants on the final file, each red, restored after: the lookup ignores board.pid (5 of 9 red); KOSMOS_HOME ignored when reading (2); KOSMOS_HOME stripped from the spawn (1); the injected-CLI check dropped (1); setInstalledCli(null) not restoring (1).
+- Related tests (boardrestart-2238, linux-4918, win32-570, server.engine-restart-4408, server.switch-arms-2238, engine.reachable, windows-coupling-audit-1732, use-strict-first-5663) with the new file: see the PR body for the count at the final commit.

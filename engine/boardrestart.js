@@ -65,6 +65,8 @@ function cliStopsThisBoard(cli, env = process.env, pid = process.pid) {
   const home = env.KOSMOS_HOME || path.dirname(path.dirname(cli));
   let named = null;
   try { named = fs.readFileSync(path.join(home, 'board.pid'), 'utf8').trim(); } catch { named = null; }
+  /* A stale pid file that happens to name this process (pids are reused after a reboot) would offer the CLI; it would
+     then stop this board, which asked to restart, and start the install's own board: the person's is never stopped. */
   return named === String(pid);
 }
 function defaultInstalledCli(env = process.env, pid = process.pid) {
@@ -78,7 +80,7 @@ function cliRefusedForAnotherBoard() {
   const cli = installedKosmosCli(installProbeRoot);
   return Boolean(cli) && !cliStopsThisBoard(cli);
 }
-const OTHER_BOARD_NO_RESTART = 'the installed Kosmos beside this board would stop the board named in its board.pid, and that is not this board (or the file is missing), as for a board started from an installed app in a sandbox; restart this board by hand';
+const OTHER_BOARD_NO_RESTART = 'the installed Kosmos would stop a different board than this one, so this board cannot restart itself; restart it by hand';
 /* #2454: THE INSTALLED BOARD IS NOT A LAUNCHD-SUPERVISED PROCESS, so the
    launchctl-stop path below cannot restart it. The login job `com.kosmos.board`
    runs `kosmos start`, which DAEMONISES a detached node board and EXITS
@@ -93,7 +95,7 @@ const OTHER_BOARD_NO_RESTART = 'the installed Kosmos beside this board would sto
 const defaultCliLookup = () => defaultInstalledCli();
 let installedCliFn = defaultCliLookup;
 function setInstalledCli(fn) {
-  installedCliFn = fn;   // #4918 review 14: unchanged seam; the Linux tests pass functions
+  installedCliFn = typeof fn === 'function' ? fn : defaultCliLookup;   // #4918 review 14; kosmos#9559: null puts the real lookup back
 }
 let spawner = (cmd, args, opts) => spawn(cmd, args, opts);
 function setSpawner(fn) { spawner = fn; }
