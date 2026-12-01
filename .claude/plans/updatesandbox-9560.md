@@ -39,3 +39,8 @@ The same as #9559's: every way a person's installed board is started writes its 
 ## Review round 4
 - The no-board.pid sentence names the next step: restarting Kosmos records board.pid (install/kosmos PIDFILE, written by both start paths), then update again. The card keeps the offer in this case, so the person sees the version and gets that sentence on the press, not silence.
 - autoInstallWouldStart stays a pure question (refresh asks it about the pause); the one-time line is written from maybeAutoInstall through autoLog, the board-log writer #8421 already uses.
+
+## Review round 5: the card, settled
+- Rounds 1, 2 and 5 found each of the two simple shapes false: no offer reads "Up to date" with a newer build out; the [Update] offer opens a confirm saying Kosmos closes while it updates, then refuses. So the case is a third shape, a manual offer with no action: { version, held: <selfInstallRefusal's sentence> }. The card says "Version X is out." plus the sentence, the button stands down; the toast shows the existing no-action chip. Rejected: changing the confirm's body for this case (the toast would still say "An update is available [Update]").
+- The no-board.pid sentence now says "Starting Kosmos from this install records that, and that board can then update it", which holds from the person's own board and from a sandbox board alike.
+- Weakest premise: a person's own board that lost its board.pid also loses the Linux command line (it gets the held line instead). Rare (both start paths write board.pid), and the sentence names the way back.
