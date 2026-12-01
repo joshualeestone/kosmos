@@ -33,3 +33,9 @@ search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
   control from a 0755 folder, as an earlier version left it.
 - Accepted cost: a refused folder stays refused (nothing is ever removed or replaced), so that pane's working reports
   are not throttled while it lasts.
+
+## Re-read of the other sites, and provider CLIs' working folders
+- engine/agystatus.js and engine/agyusage.js: when a fresh private folder could not be made they ran agy in the temp
+  folder itself; they now give up instead (the check or the read fails, as any other failure of theirs does).
+- Read by eye, unchanged: museinstall.js and pdfpages.js (fresh private folders, give up on failure), orgchartcodex.js
+  (fresh private folder, 0700), muserun.js (the agent's own folder).

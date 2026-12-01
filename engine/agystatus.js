@@ -70,7 +70,8 @@ let runAgy = (bin, done) => {
     return;
   }
   let dir = null;
-  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-check-')); } catch { dir = os.tmpdir(); }
+  // A fresh folder of ours, or no check: agy never runs in the shared temp folder itself.
+  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-check-')); } catch (e) { done(e, ''); return; }
   execFile(bin, ['-p', PROMPT, '--print-timeout', CAP_SECONDS + 's'], { cwd: dir, timeout: KILL_MS, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 },
     (err, stdout) => {
       if (dir && dir !== os.tmpdir()) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
