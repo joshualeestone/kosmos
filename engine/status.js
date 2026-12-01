@@ -1937,11 +1937,15 @@ function importsLeftOutOf(pane) {
     if (!dir) return null;
     /* Asked only when something is left out; trust.importsAnswerOf keeps the parsed answer until the account file
        changes, so a card that keeps saying it reads the job and stats that file, and parses it only after a change. */
+    const trust = require('./trust');
     const answerOf = () => {
+      /* A folder inside a git checkout: where Claude Code draws "outside" there is not measured (it keeps the answer
+         under the checkout's root), so the card makes no claim. Kosmos makes its agent folders outside any checkout. */
+      if (!trust.importsAnswerKey(dir).ok) return undefined;
       let job = null;
       try { job = create.readJob(pane.name); } catch { job = null; }
       const configDir = job && typeof job.configDir === 'string' && job.configDir ? job.configDir : null;
-      return require('./trust').importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
+      return trust.importsAnswerOf(dir, { configDir, agentDefaultAccount: !configDir });
     };
     return require('./outsideimports').leftOutField(dir, { headless, answerOf });
   } catch { return null; }

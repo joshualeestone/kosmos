@@ -1326,37 +1326,33 @@ function declineExternalImports(dir, opts) {
   return r.ok ? r.value : { ok: false, because: r.because };
 }
 
+const importsAnswerMemo = new Map();
 /**
  * kosmos#8142: the account's recorded answer to "allow external imports?" for an agent's folder, read only. true for
  * Yes, false for No (an entry that records the question as shown without a Yes is a No, as importsAnswered reads it),
  * null when there is no answer or it cannot be read (the folder is gone, a git checkout keeps the answer elsewhere, the
- * config is unreadable). Same key and the same account file as declineExternalImports, and on Windows also Claude
- * Code's own spelling of that key (runnerSpelling), as folderTrusted reads it. The parsed answer is kept until the
+ * config is unreadable). The same account file as declineExternalImports, under the key Claude Code reads: on Windows
+ * its own spelling when that differs from ours (runnerSpelling), exactly as folderTrusted reads it, since that is the
+ * entry that decides. The parsed answer is kept until the
  * account file's size or mtime changes, since a card asks every few seconds and the file can be megabytes.
  *
  * @param {string} dir the agent's folder.
  * @param {{configDir?: string|null, agentDefaultAccount?: boolean}} opts the account, as for declineExternalImports.
  * @returns {boolean|null}
  */
-const importsAnswerMemo = new Map();
 function importsAnswerOf(dir, opts) {
   const where = importsAnswerKey(dir);
   if (!where.ok) return null;
   const target = configTarget(opts || {});
   let stamp;
   try { const st = fs.statSync(target); stamp = st.size + ':' + st.mtimeMs; } catch { return null; }
-  const keys = [where.key];
-  const alt = runnerSpelling(dir, where.key);
-  if (alt) keys.push(alt);
-  const memoKey = target + '\0' + keys.join('\0');
+  const key = runnerSpelling(dir, where.key) || where.key;
+  const memoKey = target + '\0' + key;
   const hit = importsAnswerMemo.get(memoKey);
   if (hit && hit.stamp === stamp) return hit.answer;
-  let answer = null;
-  for (const k of keys) {
-    let entry = null;
-    try { entry = readProjectEntry(target, k); } catch { entry = null; }
-    if (importsAnswered(entry)) { answer = entry[IMPORTS_KEY] === true; break; }
-  }
+  let entry = null;
+  try { entry = readProjectEntry(target, key); } catch { entry = null; }
+  const answer = importsAnswered(entry) ? entry[IMPORTS_KEY] === true : null;
   if (importsAnswerMemo.size >= 500) importsAnswerMemo.delete(importsAnswerMemo.keys().next().value);
   importsAnswerMemo.set(memoKey, { stamp, answer });
   return answer;

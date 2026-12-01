@@ -161,8 +161,14 @@ function outsideImportsCached(dir, opts) {
  * terminal agent's never shows it, even after a No.
  *
  * @param {string} dir the agent's folder.
- * @param {{headless: boolean, answerOf: () => (boolean|null), home?: string, platform?: string}} o `answerOf` returns
- *   the account's recorded answer for the folder: true Yes, false No, null none.
+ * ⚠️ A scan stopped at the file cap (`cut`) reports what it found and says nothing of the rest: an accepted gap for a
+ * folder whose instruction files import more than startimports.MAX_FILES files.
+ * ⚠️ A watched file changed in the last 2 s is not cached, so an agent whose instructions import a file it keeps
+ * writing is scanned again on each card build while it writes (bounded by MAX_FILES and MAX_BYTES).
+ *
+ * @param {{headless: boolean, answerOf: () => (boolean|null|undefined), home?: string, platform?: string}} o
+ *   `answerOf` returns the account's recorded answer for the folder: true Yes, false No, null none; undefined when the
+ *   card can make no claim (then nothing is shown).
  * @returns {{files: Array<{as: string, from: string}>, more: number} | null}
  */
 function leftOutField(dir, o) {
@@ -171,6 +177,7 @@ function leftOutField(dir, o) {
   if (!found.ok || !found.outside.length) return null;
   let answer = null;
   try { answer = opts.answerOf ? opts.answerOf() : null; } catch { answer = null; }
+  if (answer === undefined) return null;
   if (opts.headless ? answer === true : answer !== false) return null;
   return { files: found.outside.map((f) => ({ as: f.as, from: f.from })), more: found.more };
 }

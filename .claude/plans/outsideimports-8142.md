@@ -45,5 +45,10 @@ folder (outside ones left out).
 Not measured, so not scanned: `.claude/rules/*.md` and any other instruction file newer Claude Code may load from the
 folder. Only the three measured roots are read; an outside import made from another such file is not reported.
 
+Not measured, so no claim: an agent folder inside a git checkout (Claude Code may draw "outside" at the checkout's
+root, where it keeps the answer); the card shows nothing there. Kosmos makes agent folders outside any checkout.
+Not handled: `@../CLAUDE.md` naming a parent folder's CLAUDE.md, which Claude Code may load anyway by its parent walk;
+the card would call it left out. Accepted: a scan stopped at the file cap says nothing of the rest.
+
 ## Tests
 engine/outsideimports-8142.test.js, web.importsleftout-8142.test.js, docs/browser-checks/render-importsleftout-8142.js.

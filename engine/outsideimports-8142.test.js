@@ -238,6 +238,8 @@ test('when the card says it: headless unless a Yes is recorded; in a terminal on
   assert.equal(at(false, null), null, 'terminal, not asked yet: the question itself is on the card (#8039)');
   assert.deepEqual(at(false, false), field, 'terminal, answered No: left out from then on');
   assert.equal(at(false, true), null, 'terminal, answered Yes: loads');
+  assert.equal(at(true, undefined), null, 'no claim can be made (a folder in a git checkout): nothing shown');
+  assert.equal(at(false, undefined), null);
   let asked = 0;
   const empty = scene();
   write(path.join(empty.agent, 'CLAUDE.md'), 'nothing outside\n');
@@ -281,6 +283,24 @@ test('status.importsLeftOutOf: a Windows Claude agent\'s card carries it; other 
   assert.deepEqual(got, { files: [{ as: real(path.join(outside, 'x.md')), from: 'CLAUDE.md' }], more: 0 });
   assert.equal(status.importsLeftOutOf({ ...win, runner: 'codex' }), null, 'only Claude Code reads CLAUDE.md imports this way');
   assert.equal(status.importsLeftOutOf({ name, command: 'claude' }), null, 'a Mac pane Kosmos cannot tie to the agent');
+  // The answer is read through readJob and trust for real: a Yes recorded on the default account hides it.
+  const key = real(dir).split(path.sep).join('/');
+  const cfg = process.env.AGENT_WORKFORCE_CLAUDE_CONFIG;
+  fs.writeFileSync(cfg, JSON.stringify({ projects: { [key]: { hasClaudeMdExternalIncludesApproved: true, hasClaudeMdExternalIncludesWarningShown: true } } }));
+  assert.equal(status.importsLeftOutOf(win), null, 'a recorded Yes: it loads, nothing on the card');
+  fs.writeFileSync(cfg, JSON.stringify({ projects: { [key]: { hasClaudeMdExternalIncludesApproved: false, hasClaudeMdExternalIncludesWarningShown: true, pad: 'xx' } } }));
+  assert.ok(status.importsLeftOutOf(win), 'CONTROL: a recorded No: on the card');
+  fs.writeFileSync(cfg, JSON.stringify({ projects: {} }));
+  // A folder below a git checkout's root: no claim. (A folder that IS a checkout's root keeps the claim: there the
+  // checkout and the folder are the same place.)
+  const parentGit = path.join(path.dirname(dir), '.git');
+  fs.mkdirSync(parentGit);
+  assert.equal(status.importsLeftOutOf(win), null, 'below a git checkout\'s root, where "outside" is not measured');
+  fs.rmSync(parentGit, { recursive: true });
+  fs.mkdirSync(path.join(dir, '.git'));
+  assert.ok(status.importsLeftOutOf(win), 'CONTROL: a folder that is itself the checkout\'s root keeps it');
+  fs.rmSync(path.join(dir, '.git'), { recursive: true });
+  assert.ok(status.importsLeftOutOf(win), 'CONTROL: the same folder out of the checkout');
   write(path.join(dir, 'CLAUDE.md'), 'nothing outside\n');
   assert.equal(status.importsLeftOutOf(win), null, 'CONTROL: no outside import, nothing on the card');
 });
