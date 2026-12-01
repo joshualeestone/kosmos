@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9552: `kosmos feedback day note "<what you did>"`, an agent's own line for work done outside Kosmos, so a build
    day does not read as idle in its day. Kept in a sandbox data root here; the unreadable cases use injected readers. */
 const fs = require('node:fs');
