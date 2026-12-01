@@ -24,3 +24,11 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
 - docs/browser-checks/render-newlook-4470.js: re-run, since its long-name arms read #d-talk-label's geometry in the
   new look, where the label now shares the row with the crumb lead instead of wrapping.
 - The browser-check README and SITE_COUNTS list the new check; the 102 tests that read docs/browser-checks pass.
+
+## Measured (2026-12-01, this Mac, Chromium, headless)
+- render-titletrunc-9608.js on 5c54c01601: ALL PASS (classic and new look, light and dark, 790/730/700/660).
+- The same check with the three declarations removed (index.html restored from a copy after): exit 1, red on "a long
+  title is one line" (height 79.2 against a 26.4 line), "cut with an ellipsis" (normal / clip) and "actually cut".
+- Its first new-look run found the short-title cut (row 646 px at 790: Back 40, lead 110, title 221, search 247); fixed
+  by the shrink order above the phone width (search, then lead, then title).
+- render-newlook-4470.js and render-agentdm-3414.js: exit 0 on 5c54c01601.
