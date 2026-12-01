@@ -41,9 +41,10 @@ function rig() {
   const kids = [];
   const events = [];
   const told = [];
+  const deadlines = [];
   const stream = ss.publisher('homer', {
     write: () => ({ ok: true }), clear: () => {},
-    setTimer: () => null, now: () => clock.t, onUnstarted: (u) => told.push(u),
+    setTimer: (fn) => { deadlines.push(fn); return null; }, now: () => clock.t, onUnstarted: (u) => told.push(u),
   });
   const h = sup.superviseStreaming({ name: 'homer', cwd: 'C:\\w', runner: 'claude' }, {
     liveReader: NOBODY_LIVE, throttleMs: 0, now: () => clock.t, setTimer: (fn) => fn(),
@@ -51,8 +52,10 @@ function rig() {
     onEvent: (e) => events.push(e),
     launch: (spec) => { const c = flushingChild(); kids.push(c); return { ok: true, sessionId: 'sid-1', resumed: Boolean(spec.resumeSessionId), child: c }; },
   });
-  return { h, kids, events, told, clock, stream };
+  const turn = () => { stream.event({ type: 'system', subtype: 'init' }); stream.event({ type: 'assistant', message: { content: [] } }); stream.event({ type: 'result', is_error: false }); };
+  return { h, kids, events, told, clock, stream, turn, fireDeadline: () => { for (const f of deadlines.splice(0)) f(); } };
 }
+const toldLines = (r) => r.kids.map((k) => k.written.map(textOf).filter((t) => t.startsWith('Kosmos: your last session'))).flat();
 
 test('#9649: a crash one second after a message was placed tells the resumed session, by header, never the words', () => {
   const r = rig();
@@ -70,11 +73,11 @@ test('#9649: a crash one second after a message was placed tells the resumed ses
   assert.ok(!line.includes('secret plan words'), 'never the words of the message');
   assert.ok(!/\u2014/.test(line), 'no em dash');
   const ev = r.events.find((e) => e.action === 'told-lost');
-  assert.ok(ev && /was told of 1 message/.test(ev.because), 'the task log says it was told');
+  assert.ok(ev && ev.count === 1 && /was told of 1 message /.test(ev.because), 'the task log says it was told, with the same count');
   r.h.stop();
 });
 
-test('#9649: two lost messages of two kinds, and one with no header, are each accounted for', () => {
+test('#9649: lost messages of two kinds, and one with no header, are each accounted for', () => {
   const r = rig();
   r.h.send(COLLEAGUE);
   r.clock.t += 100;
@@ -93,12 +96,71 @@ test('#9649: two lost messages of two kinds, and one with no header, are each ac
   r.h.stop();
 });
 
+test('#9649 review 1 B3: a message answered between two lost ones is not named; the lost ones are', () => {
+  const r = rig();
+  const M1 = '[message from your colleague ann \u00b7 m1 \u00b7 to answer] one';
+  const M2 = '[message from your colleague bob \u00b7 m2 \u00b7 to answer] two';
+  const M3 = '[message from your colleague cy \u00b7 m3 \u00b7 to answer] three';
+  r.h.send(M1);
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();   // M1 shows no turn by the deadline: reported
+  assert.equal(r.told.length, 1, 'premise: M1 reported by the deadline');
+  r.h.send(M2);
+  r.turn();   // review 15: an unreported message comes first, so this turn is M2's
+  r.clock.t += 60 * 1000;
+  r.h.send(M3);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('ann \u00b7 m1'), 'M1, reported and never run, is named');
+  assert.ok(line.includes('cy \u00b7 m3'), 'M3, lost with the process, is named');
+  assert.ok(!line.includes('bob \u00b7 m2'), 'M2, which ran, is not');
+  assert.match(line, /after 2 messages/);
+  r.h.stop();
+});
+
+test('#9649 review 1 S1: a message the deadline reported before the process died is told', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();
+  r.clock.t += 60 * 1000;
+  r.kids[0].die(3);
+  const lines = toldLines(r);
+  assert.equal(lines.length, 1);
+  assert.ok(lines[0].includes('[message from your operator'));
+  r.h.stop();
+});
+
+test('#9649 review 1 B1: an agent that dies on every write is told twice at most, and the report does not grow', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  for (let i = 0; i < 8; i += 1) { r.clock.t += 1000; r.kids[r.kids.length - 1].die(3); }
+  assert.equal(r.kids.length, 9, 'premise: eight deaths, nine processes');
+  assert.equal(toldLines(r).length, 2, 'told twice (a second try for a session that died before reading it), then no more');
+  const counts = r.told.map((u) => u.count);
+  assert.ok(counts.every((c) => c === 1), 'the told line is never counted as a message: ' + counts.join(','));
+  r.h.stop();
+});
+
+test('#9649 review 1 B2: a told session that dies in its turn on the told line leaves the lost message told once more, then on the card', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  r.turn();   // the resumed session opens a turn on the told line
+  r.clock.t += 500;
+  r.kids[1].die(3);
+  const lines = toldLines(r);
+  assert.equal(lines.length, 2, 'told again in the next session');
+  assert.ok(lines[1].includes('[message from your operator'));
+  r.h.stop();
+});
+
 test('#9649: CONTROL: a message whose turn ran and finished long before the death is not told', () => {
   const r = rig();
   r.h.send(PERSON);
-  r.stream.event({ type: 'system', subtype: 'init' });
-  r.stream.event({ type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }] } });
-  r.stream.event({ type: 'result', is_error: false });
+  r.turn();
   r.clock.t += 60 * 1000;   // well past the stream's lost window
   r.kids[0].die(3);
   assert.equal(r.kids.length, 2, 'premise: resumed');
@@ -114,22 +176,5 @@ test('#9649: CONTROL: a death with nothing written tells nothing', () => {
   r.kids[0].die(3);
   assert.equal(r.kids.length, 2);
   assert.deepEqual(r.kids[1].written, []);
-  r.h.stop();
-});
-
-test('#9649: the told line is not itself counted or listed if that session dies too', () => {
-  const r = rig();
-  r.h.send(PERSON);
-  r.clock.t += 1000;
-  r.kids[0].die(3);
-  r.clock.t += 1000;
-  r.kids[1].die(3);   // dies on the told line, before any turn
-  assert.equal(r.kids.length, 3);
-  assert.equal(r.told[r.told.length - 1].count, 2, 'premise: the stream counts the told line too');
-  assert.equal(r.kids[2].written.length, 1, 'told again');
-  const line = textOf(r.kids[2].written[0]);
-  assert.match(line, /after 1 message reached it/, 'the count is the messages, not the told line');
-  assert.equal((line.match(/\[message from your/g) || []).length, 1, "the person's message, named once");
-  assert.ok(!line.includes('no header'), 'the told line is not an unnamed message');
   r.h.stop();
 });
