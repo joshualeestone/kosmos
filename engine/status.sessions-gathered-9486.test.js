@@ -1,0 +1,85 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
+/* kosmos#9486 slice 3: GET /api/status's snapshot (snapshotUnheld) asks tmux nothing for the session list. A working,
+   tied Claude card's one-step line reads its session's start (oneStepOf -> sessionStartedAtFromTmux), which ran a
+   blocking `tmux list-sessions` on the status page's own path (12-01: status.js:10917 frames in the stalls). It is now
+   gathered beside the captures, off the board's thread. */
+process.env.AGENT_WORKFORCE_TMUX_BIN = require('node:path').join(__dirname, '..', 'test-support', 'fake-tmux.sh');   // never this Mac's own tmux
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const SKIP_POSIX_TMUX = require('../test-support/skip-on-win32').skipOnWin32('it fakes a slow tmux with a #!/bin/sh script run by its shebang line; the board reads no tmux on Windows');
+const st = require('./status');
+const { line } = require('../test-support/fleet');
+
+const WORKING = 'Reading the lease\n· Working (esc to interrupt)\n';
+const SESSIONS = 'one-discord\t1700000000\n';
+
+test('#9486 slice 3: a gathered snapshot reads the session list once, in the gather, and the snapshot never asks again', async () => {
+  let reads = 0;
+  st.setPaneSource(() => line({ session: 'one-discord' }));
+  st.setCaptureAsync(() => Promise.resolve(WORKING));
+  st.setSessionSource(() => { reads += 1; return SESSIONS; });
+  try {
+    const board = await st.snapshotUnheld();
+    const one = board.agents.find((a) => a.sessionName === 'one');
+    assert.equal(one && one.state, 'working', 'premise: the card is working, so its one-step line asks for its session start');
+    assert.equal(reads, 1, `the session list was read ${reads} times: the snapshot asked again after the gather`);
+    /* CONTROL: a plain snapshot (every other caller) still reads it itself, so the count above is the gather's doing. */
+    reads = 0;
+    st.setPaneCapture(() => WORKING);   // the plain snapshot's own (synchronous) capture, showing the same working screen
+    const plain = st.snapshot();
+    assert.equal(plain.agents.find((a) => a.sessionName === 'one').state, 'working', 'premise: the plain snapshot sees it working too');
+    assert.ok(reads >= 1, 'CONTROL: a plain snapshot never read the session list, so this test cannot see the gather replace it');
+  } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); st.setSessionSource(null); st.setPaneCapture(null); }
+});
+
+test('#9486 slice 3: a session list the gather could not read is "not known", never a blocking read', async () => {
+  let reads = 0;
+  st.setPaneSource(() => line({ session: 'one-discord' }));
+  st.setCaptureAsync(() => Promise.resolve(WORKING));
+  st.setSessionSource(() => { reads += 1; throw new Error('tmux went away'); });
+  try {
+    const board = await st.snapshotUnheld();
+    assert.ok(board.agents.find((a) => a.sessionName === 'one'), 'the snapshot was lost with the session list');
+    assert.equal(reads, 1, 'a failed gather read was retried inside the snapshot');
+  } finally { st.setPaneSource(null); st.setCaptureAsync(undefined); st.setSessionSource(null); }
+});
+
+test('#9486 slice 3: through a real (fake, slow) tmux, a working card\'s session list does not hold the board\'s thread', { skip: SKIP_POSIX_TMUX }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sessions-9486-'));
+  const bin = path.join(dir, 'tmux');
+  fs.writeFileSync(bin, `#!/bin/sh
+for a in "$@"; do
+  case "$a" in
+    list-panes) printf '%s\\n' '${line({ session: 'one-discord' })}'; exit 0 ;;
+    list-sessions) sleep 1.5; printf 'one-discord\\t1700000000\\n'; exit 0 ;;
+    capture-pane) printf 'Reading the lease\\n\\302\\267 Working (esc to interrupt)\\n'; exit 0 ;;
+  esac
+done
+exit 0
+`, { mode: 0o755 });
+  const saved = process.env.AGENT_WORKFORCE_TMUX_BIN;
+  process.env.AGENT_WORKFORCE_TMUX_BIN = bin;
+  let longest = 0, last = 0, turns = 0, running = true;
+  const spin = () => { const t = Date.now(); turns += 1; if (last) longest = Math.max(longest, t - last); last = t; if (running) setImmediate(spin); };
+  try {
+    setImmediate(spin);
+    while (!last) await new Promise((resolve) => { setImmediate(resolve); });   // the spin has a first reading before anything runs
+    const began = Date.now();
+    const board = await st.snapshotUnheld();
+    const turnsBefore = turns;
+    await new Promise((resolve) => { setImmediate(resolve); });   // one more turn, which records a hold at the very end
+    running = false;
+    assert.ok(turns > turnsBefore, 'CONTROL: the spin did not turn after the snapshot');
+    assert.ok(Date.now() - began >= 1400, 'CONTROL: the slow session list was never read, so the spin measured nothing');
+    assert.equal(board.agents.find((a) => a.sessionName === 'one').state, 'working', 'premise: the card is working');
+    assert.ok(longest < 1000, `the board's thread was held for ${longest} ms by the session list`);
+  } finally {
+    running = false;
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_TMUX_BIN; else process.env.AGENT_WORKFORCE_TMUX_BIN = saved;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
