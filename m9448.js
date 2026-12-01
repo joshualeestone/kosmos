@@ -2,9 +2,9 @@
 const cp = require('child_process'); const fs = require('fs'); const os = require('os'); const path = require('path');
 const src = fs.readFileSync('install/kosmos', 'utf8');
 const a = src.indexOf("const input = process.stdin; const chunks"); const b = src.indexOf("\n  ')", a); let code = src.slice(a, b);
-if (!/input\.destroy\(\)/.test(code)) throw new Error('reader not found');
+if (!/input\.pause\(\)/.test(code)) throw new Error('reader not found');
 const mode = process.argv[2]; const N = Number(process.argv[3]); const P = Number(process.argv[4]);
-if (mode === 'pause') code = code.replace(/ if \(typeof input\.destroy === "function"\) input\.destroy\(\);/, '');
+if (mode === 'destroy') code = code.replace(/input\.pause\(\); if \(typeof input\.unref === "function"\) input\.unref\(\);/, 'input.pause(); if (typeof input.destroy === "function") input.destroy();'); if (mode === 'destroy' && !/input\.destroy\(\)/.test(code)) throw new Error('arm');
 const f = path.join(os.tmpdir(), 'rd-' + process.pid + '.js'); fs.writeFileSync(f, code);
 const inp = path.join(os.tmpdir(), 'in-' + process.pid + '.txt'); fs.writeFileSync(inp, 'a `tick` and $dollar\n');
 let started = 0, done = 0; const tally = {}; const first = [];
