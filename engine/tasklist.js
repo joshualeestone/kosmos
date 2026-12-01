@@ -345,6 +345,17 @@ function showLines(body, num, project) {
   // Review 6: an agent holding an open part who is no longer on the project is named as such, as the page does.
   const off = Array.isArray(x.offProject) ? x.offProject.map((w) => String(w).trim()) : [];
   field('Held by', ownerOf(x) + (off.length ? ' (not on this project: ' + off.map(q).join(', ') + ')' : ''));
+  /* kosmos#9515 (feedback: who a message would tell was said only after it was sent): who `kosmos task message` tells, by
+     its own rule: every agent named on the task (a finished part's too) that is still on the project, less the sender.
+     The board says who has left only for open parts, so an agent with only finished parts is named with an "if". An
+     open task only. An agent switched off or out of usage is said at the send. */
+  if (!x.isClosed && Array.isArray(x.whoNames)) {
+    const parts = Array.isArray(x.parts) ? x.parts : [];
+    const onlyFinished = (w) => { const own = parts.filter((p) => p && typeof p.who === 'string' && p.who.trim() === w); return own.length > 0 && own.every((p) => p.closedAt); };
+    const told = [...new Set(x.whoNames.map((w) => String(w).trim()))].filter((w) => w && !off.includes(w))
+      .map((w) => q(w) + (onlyFinished(w) ? ' (if still on this project)' : ''));
+    field('A message here tells', told.length ? told.join(', ') + '; never its sender, and others only with --to' : 'nobody, unless it names an agent with --to');
+  }
   // Review 1: who holds which part, when there is more than one (the card's "who holds which part").
   if (Array.isArray(x.parts) && x.parts.length > 1) {
     const finishedNames = x.whoIsLeft && Array.isArray(x.whoIsLeft.finished) ? x.whoIsLeft.finished.map((w) => String(w).trim()) : null;
