@@ -1794,7 +1794,8 @@ function failedGather(e) {
 /* kosmos#9486: `after` answers from a gather that STARTS after this call, for a caller that must see a pane that appeared
    after a gather under way listed them (an agent reporting the moment it starts). Those gathers run one at a time: a
    caller arriving while one runs waits for the next, which every caller arriving meanwhile shares. So a burst of callers
-   costs at most two gathers, not one each, and callers resume in the order they called. */
+   costs at most two gathers, not one each, and callers resume in the order they called. That bound is this chain's own:
+   an `after` gather never joins the shared one below (GET /api/status's), so the two can run at once. */
 let afterTail = Promise.resolve();
 let afterNext = null;   // the gather queued to start next, shared by everyone who calls before it starts
 function gatherStartingAfterNow() {

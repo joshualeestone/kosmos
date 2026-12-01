@@ -3473,6 +3473,13 @@ function sweepRosterBackingOff(now) {
   const last = sweepRosterLastRound;
   return !!(last && !last.ok && now - last.endedAt < SWEEP_ROSTER_FAILED_WAIT_MS);
 }
+/* The reading if it is under SWEEP_ROSTER_TTL_MS old, else null: no round, no ask, no refusal counted. For the usage
+   poll's plan, whose outside-agents read has just awaited a round (review 5: asking would keep the poll running for
+   90 s that nobody reads). */
+function sweepRosterPeek(now = Date.now()) {
+  const kept = sweepRosterFresh(now);
+  return kept ? kept.roster : null;
+}
 function sweepRoster(now = Date.now()) {
   sweepRosterAskedAt = now;
   const kept = sweepRosterFresh(now);
@@ -3486,6 +3493,7 @@ function sweepRoster(now = Date.now()) {
 async function sweepRosterWait() {
   const kept = sweepRosterFresh(Date.now());
   if (kept) { sweepRosterAnswered(Date.now()); return kept.roster; }
+  if (sweepRosterBackingOff(Date.now())) { sweepRosterRefused(Date.now()); return null; }   // review 5: awaiting readers too
   await sweepRosterRoundNow();
   const after = sweepRosterFresh(Date.now());
   if (after) { sweepRosterAnswered(Date.now()); return after.roster; }
@@ -3497,7 +3505,6 @@ function sweepRosterPollTick(now = Date.now(), allowed = liveExecution.liveExecu
   if (!allowed || sweepRosterAskedAt === null || now - sweepRosterAskedAt > SWEEP_ROSTER_WANTED_MS) return false;
   if (sweepRosterRound) return false;   // one round at a time
   if (sweepRosterBackingOff(now)) return false;   // not back to back on a failing tmux
-  const last = sweepRosterLastRound;
   const kept = sweepRosterKept;
   const lastMs = sweepRosterLastRound && Number.isFinite(sweepRosterLastRound.ms) ? sweepRosterLastRound.ms : 0;
   const margin = Math.min(SWEEP_ROSTER_MARGIN_MAX_MS, Math.max(SWEEP_ROSTER_MARGIN_MIN_MS, 2 * lastMs));
@@ -3760,7 +3767,7 @@ function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false
        its 20 s TTL old reads as complete even if an agent started since: that agent's account may go unasked for one poll,
        and the next poll has it (Mona Lisa's review). A walk handed in (the sweep's own, which moves agents) is its own
        fresh read, unchanged. */
-    if (!walk) walk = autobalanceSweepDeps({ readRoster: () => sweepRoster() });
+    if (!walk) walk = autobalanceSweepDeps({ readRoster: () => sweepRosterPeek() });
     const on = walk.agentsOn(a.dir, a.isDefault === true);
     if (!on || on.complete !== true) throw new Error('incomplete');
     return on.names.length > 0;
@@ -21222,8 +21229,8 @@ const server = http.createServer(async (req, res) => {
         }
         /* kosmos#9486: the sender is found without holding the board (12-01's 10:48 stall), from a gather that starts
            after this report arrived, so an agent reporting the moment it starts is in the pane list. Reports share those
-           gathers one at a time (status.snapshotUnheld), so they are recorded in the order they arrived; nothing below
-           awaits before selfreport.record. */
+           gathers one at a time (status.snapshotUnheld), so they are recorded in the order their bodies were read;
+           nothing below awaits before selfreport.record. */
         const roster = await safeRosterUnheld({ after: true });
         if (roster === null) {
           noteTurnEndRefusal(body, 'we could not check which agents are running');
@@ -33534,7 +33541,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
