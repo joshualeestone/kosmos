@@ -197,3 +197,6 @@ The reviewer ran 229 guard and neighbour test files against the branch; one was 
   absent), a turn fails "not wired up" and is consumed (Codex waits on the swap lock, #8593). Inert until slice 4 offers the
   install; slice 4 gives Muse the same swap wait, or the install refuses while a Muse turn runs.
 - NIT, for slice 4: "not wired up" also covers "being installed"; slice 4 splits them.
+- **Homer, Windows box, at f7972b1fcc (12-01 ~15:52 CST): engine/win32muse.test.js 12/12, 0 skipped, all three
+  real-Windows arms ran** (a real turn against fake-muse.js, a signed-out turn, the tree kill: verified by the child's own
+  pid lineage, no process left; the real runtime unchanged).
