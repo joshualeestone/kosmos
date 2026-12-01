@@ -10,7 +10,9 @@
  * job"): no visible element outside the Settings line holds them in its own text, and no visible fixed, absolute or
  * sticky element holds them in its innerText (so a positioned box built from nested elements is seen). The agent's
  * name catches a box however it is worded; "long job" is left out because unrelated copy uses it. Not seen: an
- * in-flow element whose words are split across its children, and text drawn by CSS `content`. CONTROL: with no job the Settings line is hidden, so a build that
+ * in-flow element whose words are split across its children, a positioned box inside a positioned ancestor of the
+ * Settings line (skipped so the line itself is not reported) whose words are split, and text drawn by CSS `content`.
+ * The scans have their own control: a planted box of each kind must be reported. CONTROL: with no job the Settings line is hidden, so a build that
  * always showed it fails too.
  *
  * INJECTED, NOT MOCKED WHOLE: the field rides the board's REAL /api/status 200, so tick() runs its real success path,
@@ -44,7 +46,9 @@ const LINE_AT = 'settings&sec=mac';
   const browser = await playwright.chromium.launch({ headless: !HEADED });
 
   // `inject === undefined` leaves the real board's heavyJobs untouched (the board under test runs none).
-  async function look(inject, tab, viewport, colorScheme) {
+  // `plant` (the scans' own control) adds a box carrying the agent's name before the scans run: 'fixed' a positioned box
+  // with the name split across children, 'flow' an in-flow element holding the name in its own text.
+  async function look(inject, tab, viewport, colorScheme, plant) {
     // en-US: the day the page prints and the one this check expects are worded in one locale, whatever LANG says.
     const ctx = await browser.newContext({ viewport, colorScheme, locale: 'en-US' });
     const page = await ctx.newPage();
@@ -62,7 +66,14 @@ const LINE_AT = 'settings&sec=mac';
     await page.goto(BASE + '/?tab=' + tab, { waitUntil: 'load' });
     await page.waitForFunction(() => !!document.getElementById('set-heavy') && document.getElementById('set-heavy').dataset.k !== undefined, null, { timeout: 15000 }).catch(() => {});
     await page.waitForTimeout(500); // the poll that painted the line has also painted everything else
-    const got = await page.evaluate(({ label, name }) => {
+    const got = await page.evaluate(({ label, name, plant }) => {
+      if (plant === 'fixed') {
+        const box = document.createElement('div'); box.style.cssText = 'position:fixed;top:60px;left:20px;z-index:50';
+        const b = document.createElement('b'); b.textContent = name; box.append(b, document.createTextNode(' is busy'));
+        document.body.appendChild(box);
+      } else if (plant === 'flow') {
+        const p = document.createElement('p'); p.textContent = name + ' is busy'; document.body.prepend(p);
+      }
       const words = [label, name, 'heavy job'];
       const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; };
       // Every visible leaf-most element whose own text carries the job's words, other than the Settings line itself.
@@ -80,7 +91,7 @@ const LINE_AT = 'settings&sec=mac';
       }
       const line = document.getElementById('set-heavy');
       return { strays, line: line ? { text: line.textContent || '', shown: shown(line), hidden: line.hidden } : null };
-    }, { label: LABEL, name: NAME });
+    }, { label: LABEL, name: NAME, plant });
     await ctx.close();
     return got;
   }
@@ -104,11 +115,19 @@ const LINE_AT = 'settings&sec=mac';
   }
 
   const two = await look([...job, { agent: 'mona', name: 'Mona Lisa', label: 'full suite', since }], LINE_AT, SIZES[0][1], 'light');
-  check('two agents: one sentence naming both', !!two.line && two.line.text === 'Long jobs are running on this computer: Angel since 09:05, Mona Lisa since 09:05.', JSON.stringify(two.line));
+  check('two agents: one sentence naming both', !!two.line && two.line.text === 'Long jobs are running on this computer: ' + NAME + ' since 09:05, Mona Lisa since 09:05.', JSON.stringify(two.line));
   const older = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 22, 30);
   const day = older.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   const old = await look([{ agent: 'angel', name: 'Angel', label: 'x', since: older.getTime() }], LINE_AT, SIZES[0][1], 'light');
   check('a job not started today shows its day', !!old.line && old.line.text === 'Angel is running a long job on this computer, since ' + day + ' 22:30.', JSON.stringify(old.line) + ' want day ' + day);
+
+  // CONTROL for the scans themselves: a planted box must be reported, or a scan that matches nothing would pass every view.
+  const fixedBox = await look(job, 'agents', SIZES[0][1], 'light', 'fixed');
+  check('CONTROL the positioned scan sees a planted fixed box whose name is split across its children',
+    fixedBox.strays.some((x) => x.startsWith('positioned ')), JSON.stringify(fixedBox.strays));
+  const flowBox = await look(job, 'agents', SIZES[1][1], 'dark', 'flow');
+  check('CONTROL the own-text scan sees a planted in-flow line naming the agent',
+    flowBox.strays.some((x) => x.startsWith('P#')), JSON.stringify(flowBox.strays));
 
   // CONTROL (the dangerous answer the other way): the real board, which runs no heavy job, shows no line in Settings.
   const clean = await look(undefined, LINE_AT, SIZES[0][1], 'light');
