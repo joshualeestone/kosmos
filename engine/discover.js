@@ -2210,6 +2210,14 @@ function connect(dir, opts) {
         text = spliced; changed = true;
       }
     } catch { /* same posture */ }
+    try {
+      /* kosmos#9551: the commands for things that come up, as at creation. */
+      const cmdMod = require('./commandsblock');
+      const spliced = require('./projects').spliceBlock(text, cmdMod.blockBody(), cmdMod.START, cmdMod.END);
+      if (Buffer.byteLength(spliced, 'utf8') <= MAX_BYTES && spliced !== text) {
+        text = spliced; changed = true;
+      }
+    } catch { /* same posture */ }
     if (changed) fs.writeFileSync(file, text, 'utf8');
     /* #4890: the version written, recorded as creation records it (create.js), so doctrine.status() can tell the
        person's own edit inside the span from a change to the rules. Only when this import wrote them. */
