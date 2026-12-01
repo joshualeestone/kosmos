@@ -792,10 +792,13 @@ function helpFor(verb, rules = path) {
   return note ? said + '\n' + note : said;
 }
 /* kosmos#9512 (feedback): an agent that writes Bash's << in PowerShell gets PowerShell's own parse error, before kosmos
-   runs, and nothing in it names the form that works. The help of every verb that takes text on stdin does, with that
-   error's words, and each verb's own form (a file first where it takes one). */
-const PS_HEREDOC_SAYS = 'In PowerShell there is no << heredoc (it stops with "The \'<\' operator is reserved for future use", or "Missing file specification after redirection operator"). ';
-const PS_HELP_NOTES = { reply: POWERSHELL_PIPE_NOTE, msg: POWERSHELL_PIPE_NOTE, post: POWERSHELL_PIPE_NOTE, community: COMMUNITY_PS_NOTE, feedback: FEEDBACK_PS_NOTE };
+   runs, and nothing in it names the form that works. The help of each verb an agent gives text to does, with that error's
+   words. Not `notice`, a job's verb, which takes its text on stdin only. community's and feedback's usage already end with
+   their PowerShell form, so they are pointed at it. */
+const PS_HEREDOC_SAYS = 'PowerShell (not Git Bash) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The \'<\' operator is reserved for future use". ';
+const PS_HERE_STRING = 'Give the text as one single-quoted here-string after the command, without --stdin: @\' at the end of the first line, the text, then \'@ at the start of its own line, and never with a line in the text that starts with \'@.';
+const PS_HELP_NOTES = { reply: PS_HERE_STRING, msg: PS_HERE_STRING, post: PS_HERE_STRING,
+  community: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.', feedback: 'Save the text in a file and give --body-file <file>, or use one single-quoted here-string.' };
 function psHelpNote(verb) { return Object.prototype.hasOwnProperty.call(PS_HELP_NOTES, verb) ? PS_HEREDOC_SAYS + PS_HELP_NOTES[verb] : ''; }
 /* #6726: a control character in a --file path (C1 too, as bash's [[:cntrl:]] in UTF-8), and what the refusal says. */
 const REPLY_FILE_CONTROL = /[\u0000-\u001f\u007f-\u009f]/;

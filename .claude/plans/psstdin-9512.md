@@ -10,5 +10,7 @@ here-string (and --body-file where taken); a PowerShell pipe is refused at once 
 **Cannot be done:** a message at the moment of the mistake. PowerShell stops at its own parser, before kosmos runs.
 **Rejected:** a sentence in the working rules naming the error: it is a doctrine version bump (every agent offered new
 rules) for a form the rules already show.
-**Weakest premise:** that an agent that met the error asks for --help next. Those error words are PowerShell's, from its
-documentation and not seen on a Windows computer in this session.
+**Weakest premise:** that an agent that met the error asks for --help next. The first error's words were seen in pwsh 7.6.5 (review 1);
+the second, for a single `<` there, is what the feedback quoted.
+
+**Review 1 (3 WARNINGs, 4 NITs): converged.** Said of PowerShell only, not Git Bash; nothing said twice; `notice` left out on purpose (a job's verb, stdin only).

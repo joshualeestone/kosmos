@@ -22,7 +22,7 @@ test('reply, msg, post, community and feedback: the here-string, the error, and 
       const r = await run([verb, flag]);
       assert.equal(r.code, 0, verb); assert.equal(r.calls, 0, verb);
       const last = r.out.split('\n').pop();
-      assert.match(last, /^In PowerShell there is no << heredoc \(it stops with "The '<' operator is reserved for future use", or "Missing file specification after redirection operator"\)\. /, verb);
+      assert.match(last, /^PowerShell \(not Git Bash\) has no << heredoc; it stops with an error like "Missing file specification after redirection operator" or "The '<' operator is reserved for future use"\. /, verb);
       assert.match(last, /single-quoted here-string/, verb);
       assert.equal(/--body-file <file>/.test(last), verb === 'community' || verb === 'feedback', verb + ': --body-file only where the verb takes it');
       assert.ok(r.out.startsWith(cli.USAGE[verb].split('\n')[0]), verb + ': the usage comes first');
@@ -31,5 +31,5 @@ test('reply, msg, post, community and feedback: the here-string, the error, and 
 });
 
 test('CONTROL: a verb that takes no text on stdin says nothing about it', async () => {
-  for (const verb of ['room', 'react', 'whoami']) assert.doesNotMatch((await run([verb, '--help'])).out, /PowerShell there is no/, verb);
+  for (const verb of ['room', 'react', 'whoami', 'notice']) assert.doesNotMatch((await run([verb, '--help'])).out, /has no << heredoc/, verb);
 });
