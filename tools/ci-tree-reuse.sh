@@ -46,7 +46,7 @@ HEAD_SHA="$heads"
 
 runs="$(gh run list --workflow test.yml --commit "$HEAD_SHA" --event pull_request \
   --limit 30 --json databaseId,headSha,createdAt,attempt,conclusion \
-  --jq '[.[] | select(.headSha == "'"$HEAD_SHA"'" and .conclusion != "cancelled" and .conclusion != "skipped")]
+  --jq '[.[] | select(.headSha == "'"$HEAD_SHA"'" and .conclusion != "cancelled")]
         | if any(.[]; .conclusion != "success" or .attempt != 1) then empty else .[] end | "\(.databaseId) \((now - (.createdAt | fromdateiso8601)) | floor)"' 2>/dev/null)"
 if [ -z "$runs" ]; then say "no pull request run at $HEAD_SHA, or one that is not green on its first attempt: run the suite"; exit 0; fi
 read -r id age <<EOF
@@ -89,10 +89,12 @@ fi
 added="$(git diff --no-color --unified=0 "$base" "$SHA" -- . ':!.claude/plans' 2>/dev/null)" || { say "could not read the change: run the suite"; exit 0; }
 while IFS= read -r c; do
   [ -n "$c" ] || continue
-  full="$(git rev-parse -q --verify "${c}^{commit}" 2>/dev/null)" || continue
-  if git merge-base --is-ancestor "$full" "$HEAD_SHA" 2>/dev/null && ! git merge-base --is-ancestor "$full" "$SHA" 2>/dev/null; then
-    say "the change names $c, a commit only the pull request's branch had: run the suite"; exit 0
-  fi
+  # Every object the id could mean: a short one can name several, and any of them counts.
+  for full in $(git rev-parse --disambiguate="$c" 2>/dev/null); do
+    if git merge-base --is-ancestor "$full" "$HEAD_SHA" 2>/dev/null && ! git merge-base --is-ancestor "$full" "$SHA" 2>/dev/null; then
+      say "the change names $c, a commit only the pull request's branch had: run the suite"; exit 0
+    fi
+  done
 done <<EOF
 $(printf '%s\n' "$added" | sed -n 's/^+//p' | grep -oE '[0-9a-f]{7,40}' | sort -u)
 EOF
