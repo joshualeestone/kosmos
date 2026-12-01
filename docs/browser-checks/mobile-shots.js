@@ -2709,16 +2709,16 @@ const SCREENS = [
       organization: null, isDefault: false, keyTail: null, memoryShared: true, offerable: true, apiKey: false, bulkTargetable: true,
       connection: { state: 'connected', badge: 'working', checkedLive: true, plan: null }, agentsHere: { names: [], complete: true }, ...extra });
     const accounts = [
-      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7 } }),
-      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4 } }),
+      row('work@example.com', '/home/.claude-work', { weekly: { usedPct: 84, resetsAt: now + 60 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 7, outsideUnread: 7 } }),
+      row('spare@example.com', '/home/.claude-spare', { weekly: { usedPct: 30, resetsAt: now + 90 * H, at: now - H }, agentsHere: { names: [], complete: true, outside: 4, outsideUnread: 7 } }),
     ];
     const autobalance = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], recent: [], recording: true, moving: true, armed: true,
       atRisk: [{ from: '/home/.claude-work', why: 'it has used 84% of its weekly limit and does not reset for 2 days', kind: 'usage' }],
-      outside: { count: 18, on: { '/home/.claude-work': 7, '/home/.claude-spare': 4 } } };
+      outside: { count: 18, on: { '/home/.claude-work': 7, '/home/.claude-spare': 4 }, unread: 7 } };
     await page.route((u) => new URL(u).pathname === '/api/accounts', (route) => route.fulfill({
       status: 200, contentType: 'application/json', body: JSON.stringify({ accounts, autobalance }) }));
     await at(page, '?tab=settings&sec=accounts');
-    await page.waitForFunction(() => { const l = document.getElementById('ab-lines'); return l && /not started by Kosmos/.test(l.textContent); }, null, { timeout: 12000 });
+    await page.waitForFunction(() => { const l = document.getElementById('ab-lines'); const o = document.getElementById('ab-outside'); return l && o && /not started by Kosmos/.test(o.textContent); }, null, { timeout: 12000 });
     await page.evaluate(() => document.getElementById('ab-row').scrollIntoView({ block: 'center' }));
     await page.mouse.move(1, 1);
   } },

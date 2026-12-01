@@ -110,8 +110,14 @@ test('kosmos#8048: both usage-poll timers read the agents Kosmos did not start b
   assert.ok(end > at, 'the first poll is not after outsideStep');
   const block = src.slice(at, end);
   const step = block.slice(0, block.indexOf('});') + 3);
-  for (const part of ['live: () => liveExecution.liveExecutionAllowed()', 'poll: () => usagePoll.liveAllowed()', 'autobalanceOn: () => autobalanceSetting.read().on === true', 'roster: () => sweepRoster()', 'tick: () => usagePollTick()', 'next,']) {
+  for (const part of ['allowed: () => outsideReadRuns()', 'roster: () => sweepRoster()', 'tick: () => usagePollTick()', 'next,']) {
     assert.ok(step.includes(part), 'outsideStep lost: ' + part);
+  }
+  /* slice B review 1: the gate is one function, shared with what Settings says, so its three parts are read there. */
+  const g = src.indexOf('function outsideReadRuns() {');
+  const gate = src.slice(g, src.indexOf('\n}\n', g));
+  for (const part of ['live: () => liveExecution.liveExecutionAllowed()', "poll: () => require('./engine/usagepoll').liveAllowed()", 'autobalanceOn: () => autobalanceSetting.read().on === true']) {
+    assert.ok(g > 0 && gate.includes(part), 'outsideReadRuns lost: ' + part);
   }
   assert.equal((block.match(/usagePollTick\(\)/g) || []).length, 1, 'a timer ticks without the read first');
   assert.match(block, /setTimeout\(\(\) => \{\s*(?:\/\*[^*]*(?:\*(?!\/)[^*]*)*\*\/\s*)?outsideStep\(\(started\) => usagePollNext\(usagePoll\.timedNext\(started, !started && !!usagePollBusy\)\)\);\s*\}, ms\)/, 'the timed poll does not go through the read');
@@ -130,14 +136,17 @@ test('kosmos#8048 slice B: the view counts every such agent and how many are rea
     await outside.refresh(roster, { login: async (t) => (String(t).startsWith('zed') ? { ccd: list[1].dir } : null) });
     const k = outside.known(roster);
     assert.deepEqual([k.on(list[1].dir, false), k.unread], [['zed'], ['yan']], 'premise: zed read on b, yan not read');
-    assert.deepEqual(server._outsideAgentsViewForTest(roster, list), { count: 2, on: { [list[1].dir]: 1 } }, 'an unread agent counts, and is on no row');
+    assert.deepEqual(server._outsideAgentsViewForTest(roster, list), { count: 2, on: { [list[1].dir]: 1 }, unread: 1 }, 'an unread agent counts, and is on no row');
     assert.equal(server._outsideAgentsViewForTest(null, list), null, 'a roster not read was said as a number');
   } finally { board.restore(); outside.resetForTests(); }
 });
 
 test('kosmos#8048 slice B: each Claude row of the accounts read carries the count of agents on it that Kosmos did not start', () => {
   const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
-  assert.match(src, /if \(wantAgents && claudeAgents && Array\.isArray\(claudeAgents\.roster\)\) \{ try \{ outsideKnown = outsideAgents\.known\(claudeAgents\.roster\); \}/);
-  assert.match(src, /\.\.\.\(outsideKnown \? \{ outside: outsideKnown\.on\(a\.dir, !!a\.isDefault\)\.length \} : \{\}\)/);
-  assert.match(src, /autobalance\.outside = outsideAgentsView\(claudeAgents \? claudeAgents\.roster : null, claude\)/);
+  /* Review 1: said only where the read runs (one gate, outsideReadRuns, also the timer's), so nothing stale is shown. */
+  assert.match(src, /if \(wantAgents && claudeAgents && Array\.isArray\(claudeAgents\.roster\) && outsideReadRuns\(\)\) \{ try \{ outsideKnown = outsideAgents\.known\(claudeAgents\.roster\); \}/);
+  assert.match(src, /\.\.\.\(outsideKnown \? \{ outside: outsideKnown\.on\(a\.dir, !!a\.isDefault\)\.length, outsideUnread: outsideKnown\.unread\.length \} : \{\}\)/);
+  assert.match(src, /if \(setting\.on && eligibleCount >= 2 && outsideReadRuns\(\)\) autobalance\.outside = outsideAgentsView\(claudeAgents \? claudeAgents\.roster : null, claude\)/);
+  assert.match(src, /allowed: \(\) => outsideReadRuns\(\),/, 'the timer reads under another gate than the page says under');
+  assert.equal(server._outsideReadRunsForTest(), false, 'CONTROL: in a test process the poll does not run live, so nothing is read or said');
 });

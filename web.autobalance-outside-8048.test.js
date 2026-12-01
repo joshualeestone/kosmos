@@ -25,12 +25,12 @@ const SOURCE = lift('paintAutobalance') + lift('esc');
 
 function lines(ab) {
   const el = () => ({ innerHTML: '', hidden: false });
-  const els = { 'ab-row': el(), 'ab-lines': el(), 'ab-recent': el(), 'ab-dry': el() };
+  const els = { 'ab-row': el(), 'ab-lines': el(), 'ab-recent': el(), 'ab-dry': el(), 'ab-outside': el() };
   const ctx = { document: { getElementById: (id) => els[id] || null }, paintSwitch: () => {}, acctPrimaryName: (a) => a.label,
     abRecentHtml: () => '', LAST: [], AB: ab, LIST: [{ dir: '/a', label: 'Work' }, { dir: '/b', label: 'Home' }] };
   vm.createContext(ctx);
   vm.runInContext(SOURCE + '\npaintAutobalance(AB, LIST);', ctx);
-  return els['ab-lines'].innerHTML;
+  return els['ab-lines'].innerHTML + '|RECORD|' + els['ab-recent'].innerHTML + '|OUTSIDE|' + els['ab-outside'].innerHTML;
 }
 const base = { on: true, ok: true, eligible: 2, moves: [], held: [], short: [], atRisk: [], recent: [], recording: true, moving: false };
 const SAID = 'not started by Kosmos';
@@ -44,7 +44,10 @@ test('CONTROL: with no such agents, or no view, nothing is said about them', () 
 });
 
 test('the count is said, one and many, after what would move', () => {
-  assert.match(lines({ ...base, outside: { count: 1, on: {} } }), /Nothing to move right now\.<\/p>.*One agent here was not started by Kosmos, so Kosmos cannot move it\./);
+  assert.match(lines({ ...base, outside: { count: 1, on: {} } }), /Nothing to move right now\.<\/p>.*\|RECORD\|.*\|OUTSIDE\|.*One agent here was not started by Kosmos, so Kosmos cannot move it\./);
+  const moving = lines({ ...base, moving: true, outside: { count: 3, on: {} } });
+  assert.ok(moving.indexOf('moves them itself') < moving.indexOf('|OUTSIDE|'), 'review 1: the record\'s "moves them itself" came after the agents it cannot move');
+  assert.match(moving, /\|OUTSIDE\|.*3 agents here/);
   assert.match(lines({ ...base, outside: { count: 18, on: { '/a': 7 } } }), /18 agents here were not started by Kosmos, so Kosmos cannot move them\./);
 });
 
@@ -54,8 +57,15 @@ test('an account running out says how many of them are on it; one that is not ru
   assert.ok(!html.includes('Home,'), 'an account that is not running out was named');
   assert.match(lines({ ...base, atRisk: [{ from: '/a', why: 'x' }], outside: { count: 1, on: { '/a': 1 } } }), /Work, which is running out, has one of them on it\./);
   assert.match(lines({ ...base, atRisk: [{ from: '/a', why: 'x', kind: 'login' }], outside: { count: 2, on: { '/a': 2 } } }), /Work, which cannot be used right now, has 2 of them on it\./);
+  assert.match(lines({ ...base, atRisk: [{ from: '/a', why: 'x', model: 'Opus' }], outside: { count: 2, on: { '/a': 2 } } }), /Work, which is running out for Opus, has 2 of them on it\./, 'review 1: a model\'s limit said as the whole account');
   const twice = lines({ ...base, atRisk: [{ from: '/a', why: 'x' }, { from: '/a', why: 'y', model: 'Opus' }], outside: { count: 2, on: { '/a': 2 } } });
   assert.equal(twice.split('has 2 of them').length - 1, 1, 'an account at risk twice (account and model) was said twice');
+});
+
+test('those not read yet are counted, so the numbers per account are not read as the whole', () => {
+  assert.match(lines({ ...base, outside: { count: 18, on: { '/a': 7 }, unread: 7 } }), /Kosmos has not read which account 7 of them are on yet\./);
+  assert.match(lines({ ...base, outside: { count: 2, on: {}, unread: 1 } }), /which account one of them is on yet\./);
+  assert.ok(!lines({ ...base, outside: { count: 2, on: {}, unread: 0 } }).includes('has not read'), 'CONTROL: all read');
 });
 
 test('the switch off, or the setting unread, says nothing about them', () => {
@@ -73,11 +83,16 @@ test('an account\'s own box: agents Kosmos did not start are said apart, and rep
   assert.match(run({ complete: true, outside: 1 }, 0, NONE), /One agent on it on this computer was not started by Kosmos, so Kosmos cannot move it\./);
   assert.equal(run({ complete: true, outside: 2 }, 1, NAMES), NAMES + '<p class="acct-agents-line">2 more agents on it were not started by Kosmos, so Kosmos cannot move them.</p>');
   assert.match(run({ complete: true, outside: 1 }, 1, NAMES), /One more agent on it was/);
-  assert.ok(run({ complete: false, outside: 2 }, 0, UNSURE).startsWith(UNSURE), 'an unchecked list lost its "could not check" line');
+  const unsure = run({ complete: false, outside: 2 }, 0, UNSURE);
+  assert.ok(!unsure.includes(UNSURE), 'review 1: "could not check which agents are on it" beside a count of them');
+  assert.match(unsure, /2 agents on it on this computer were not started by Kosmos.*There may be more on it that Kosmos could not check\./);
+  assert.match(run({ complete: true, outside: 2, outsideUnread: 1 }, 0, NONE), /There may be more on it that Kosmos could not check\./, 'an unread agent may be on it too');
+  assert.ok(!run({ complete: true, outside: 2, outsideUnread: 0 }, 0, NONE).includes('may be more'), 'CONTROL: all read, all checked');
 });
 
-test('the account row draws its agents through acctAgentsLines', () => {
+test('the account row draws its agents through acctAgentsLines, and an unread agent makes its list "may be short"', () => {
   const row = lift('acctUsageHtml');
+  assert.match(row, /const short = here && here\.complete && !\(Number\.isInteger\(here\.outsideUnread\) && here\.outsideUnread > 0\) \? '' : ' \(some could not be checked\)';/);
   assert.match(row, /const agentsLineSaid = acctAgentsLines\(here, names\.length, agentsLine\);/);
   assert.match(row, /usage \+ agentsLineSaid \+ move/);
   assert.ok(!/usage \+ agentsLine \+ move/.test(row), 'the row still draws the old line alone');
