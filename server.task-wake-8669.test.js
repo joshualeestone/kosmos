@@ -56,7 +56,10 @@ test.before(async () => {
 });
 test.after(() => {
   try { server.close(); } catch { /* already down */ }
-  fs.rmSync(SANDBOX, { recursive: true, force: true });
+  /* kosmos#9580: close does not stop the board's timers (the task-wake tick runs every 150 ms here), so one can write into
+     the sandbox while it is removed, and the remove fails ENOTEMPTY (once in CI, on #9524). Retried, as the repo's other
+     board tests remove theirs; tmpscope removes what is left when the file exits. */
+  fs.rmSync(SANDBOX, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
 const newTask = (sentence) => tasks.create(projectId, { sentence, who: 'mona' }).number;
