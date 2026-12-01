@@ -534,6 +534,7 @@ test('#5948 the real board reporter: POST and GET /api/report as the agent, toke
     keptStore: memKept(),
     runTurn: g.runTurn,
     retryMs: 40,
+    proveBoard: async () => ({ ok: true }),   // the #1765 proof, passed: this test is about what is sent after it
   });
   t.after(() => h.stop());
   h.send('m1', () => {});
@@ -1073,4 +1074,35 @@ test('#5948 a timer-retried clear waits for a running turn to end, then writes',
   await wait(60);
   await settle();
   assert.ok(board.reports.filter((r) => r.state === 'idle').length > before, 'the deferred clear never ran after the turn ended');
+});
+
+/* #1765: a board that cannot prove it is this Kosmos gets NO token: neither the blocked line nor the read before a clear
+   is sent (a squatter on the shared port would otherwise collect the agent token, and the board token unless token-only). */
+test('#5948 the real board reporter sends no token to a board that cannot prove it is this Kosmos', async (t) => {
+  const calls = [];
+  const realFetch = globalThis.fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  globalThis.fetch = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, text: async () => '{}', json: async () => ({}) }; };
+  let proofs = 0;
+  const g = switchTurns();
+  const h = superviseCodexStreaming({ name: 'grokker', cwd: 'C:/w', runner: 'grok' }, {
+    stream: NO_STREAM,
+    prepare: () => ({ ok: true, sessionId: 's', token: 'abc123', instance: 'i' }),
+    retireRun: () => ({ ok: true }),
+    sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
+    env: { KOSMOS_PORT: '45999', KOSMOS_AGENT_TOKEN: 'abc123' },
+    keptStore: memKept(),
+    runTurn: g.runTurn,
+    retryMs: 40,
+    proveBoard: async () => { proofs++; return { ok: false, why: 'not ours' }; },
+  });
+  t.after(() => h.stop());
+  h.send('m1', () => {});
+  await wait(30);
+  g.sw.signedIn = true;
+  await wait(120);
+  await settle();
+  assert.ok(proofs > 0, 'control: the proof was asked (so the board did not stay silent for another reason)');
+  const withToken = calls.filter((c) => JSON.stringify((c.init && c.init.headers) || {}).includes('abc123'));
+  assert.deepEqual(withToken, [], 'a token went to a board that could not prove it is this Kosmos');
 });
