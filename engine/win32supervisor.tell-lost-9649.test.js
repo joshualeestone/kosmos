@@ -257,3 +257,83 @@ test('#9649 review 2 S3 (decided): the told turn ending well clears the restart 
   assert.ok(rec.unstarted && rec.unstarted.count === 1, 'the lost message stays on the card until a real later message');
   r.h.stop();
 });
+
+test('#9649 review 3 S1: 250 lost messages and an agent that keeps dying: still told twice at most', () => {
+  const r = rig();
+  for (let i = 0; i < 250; i += 1) { r.h.send('[message from your colleague bulk · m' + i + ' · to answer] x'); r.clock.t += 10; }
+  r.clock.t += 1000;
+  for (let i = 0; i < 10; i += 1) { r.clock.t += 1000; r.kids[r.kids.length - 1].die(3); }
+  assert.equal(r.kids.length, 11, 'premise: ten deaths');
+  assert.equal(toldLines(r).length, 2, 'two tells, then no more');
+  r.h.stop();
+});
+
+test('#9649 review 3 S2: a carried report that ended does not carry its messages into a later loss', () => {
+  const r = rig();
+  const M1 = '[message from your colleague ann · m1 · to answer] one';
+  const M3 = '[message from your colleague cy · m3 · to answer] three';
+  r.h.send(M1);
+  r.clock.t += 1000;
+  r.kids[0].die(3);                       // M1 lost, told once
+  r.turn();                               // the told turn
+  r.clock.t += 3 * 60 * 1000;             // past the report's hold
+  r.h.send('[message from your colleague bob · m2 · to answer] two');
+  r.turn();                               // M2 runs: the carried report ran and, past its hold, ends
+  r.h.send(M3);
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();                       // M3 reported by the deadline
+  r.clock.t += 1000;
+  r.kids[1].die(3);
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('cy · m3'), 'M3 is told');
+  assert.ok(!last.includes('ann · m1'), 'M1, whose report ended, is not');
+  r.h.stop();
+});
+
+test('#9649 review 3 N1: a told line answered without a turn leaves no mark on the next real turn', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  r.stream.event({ type: 'result', is_error: true });   // the told line answered with no turn opening
+  r.h.send('[message from your colleague eve · m7 · to answer] seven');
+  r.turn();                               // that message's own turn
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();
+  assert.equal(r.told.length, 1, 'the message that ran is not reported as unstarted: ' + JSON.stringify(r.told));
+  r.h.stop();
+});
+
+test('#9649 review 3 N2: a batch with a new loss beside a retold one is worded as the new loss, and logged with its count', () => {
+  const r = rig();
+  r.h.send(PERSON);
+  r.clock.t += 1000;
+  r.kids[0].die(3);                       // M1 told once; the resumed session reads nothing
+  r.h.send('[message from your colleague fay · m8 · to answer] eight');
+  r.clock.t += 1000;
+  r.kids[1].die(3);                       // dies with M2 taken in
+  const last = toldLines(r).pop() || '';
+  assert.match(last, /ended right after 2 messages reached it/, 'a fresh loss keeps its own words');
+  const ev = r.events.filter((e) => e.action === 'told-lost').pop();
+  assert.equal(ev.count, 2, 'the task log counts what the line says');
+  for (let i = 0; i < 1; i += 1) { r.clock.t += 1000; r.kids[r.kids.length - 1].die(3); }
+  const again = toldLines(r).pop() || '';
+  assert.match(again, /ended before it ran 1 message an earlier session of yours took in/, 'a retell of what was told before says so');
+  assert.equal(r.events.filter((e) => e.action === 'told-lost').pop().count, 1, 'and its log line counts only what it tells');
+  r.h.stop();
+});
+
+test('#9649 review 3 N3: a whole-room post and a background post are named; a room post from the person gets no inbox clause', () => {
+  const r = rig();
+  r.h.send('[from your operator in project Alpha · m4 · to answer, run: kosmos post --in-reply-to m4 alpha] all of you');
+  r.h.send('[background from your colleague gus · m5 · project Alpha] fyi');
+  r.h.send('[message from your operator · m6 · project Alpha · to answer, run: kosmos post --in-reply-to m6 alpha] you');
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('[from your operator in project Alpha'), 'the whole-room header');
+  assert.ok(line.includes('[background from your colleague gus'), 'the background header');
+  assert.ok(!line.includes('no header'), 'all three named');
+  assert.ok(!line.includes('also in your unanswered count'), "a room post is not the person's direct message");
+  r.h.stop();
+});

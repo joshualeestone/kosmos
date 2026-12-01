@@ -781,6 +781,7 @@ function publisher(name, opts) {
      (on 11-23 each delivery killed the agent and the resume came back without the message). */
   let lostOnStop = null;
   let writeSeq = 0;   // kosmos#9649 half 1: wrote()'s key for each message, unique for this publisher's life
+  const LOST_KEYS_MAX = 50;   // kosmos#9649 review 3: the most lost keys carried to the next process (the supervisor keeps 50 headers)
   /* kosmos#8979: the restart to put on the next process's record ({ why }, and `at` when it is one kept from a
      process that was itself a restart and never had a good turn); and that ended process's own record, which only a
      restarting({ keepEarlier: true }) puts forward, so a deliberate stop carries nothing. */
@@ -1047,6 +1048,7 @@ function publisher(name, opts) {
         current.open.clear(); current.queued = 0;
         /* kosmos#8951 review 10: the messages this turn ran are done; any still waiting are taken at this boundary and must
            open a turn of their own by the deadline (review 1 W1). A result before any turn opened (B1) changes nothing. */
+        current.toldPending = false;   // kosmos#9649 review 3 N1: a told line answered without a turn opening leaves no mark
         if (current.opened === true) {
           current.mainTurnOpen = false;   // review 13
           current.msgs = current.msgs.filter((m) => m.startedAt === null);
@@ -1178,7 +1180,8 @@ function publisher(name, opts) {
              a reported message can be credited late, out of order (review 13), so position cannot say which. */
           keys: (a && Array.isArray(was.lostKeys) ? was.lostKeys : [])
             .concat(was.msgs.filter((m) => Number.isInteger(m.key) && (m.startedAt === null || now - m.startedAt <= LOST_WINDOW_MS)).map((m) => m.key))
-            .filter((k, i, all) => all.indexOf(k) === i) };
+            .filter((k, i, all) => all.indexOf(k) === i)
+            .slice(-LOST_KEYS_MAX) };   // review 3 S1: bounded, newest kept, so the supervisor's tell count is never evicted under it
         }
       }
       generation += 1;
