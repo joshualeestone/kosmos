@@ -15,7 +15,9 @@ function classes(...args) {
 }
 const names = (l) => l.map((c) => c.split(':')[0]);
 
-test('kosmos#9582: the two halves are the whole lazy list, each class once, with its count', () => {
+const OPENER = 'AIPoliciesUITests';   // runs first in both halves (the simulator's cold start), see ui-sample.sh
+
+test('kosmos#9582: the two halves are the whole lazy list, each class once with its count, the opener in both', () => {
   const whole = classes();
   assert.equal(whole.status, 0, whole.err);
   assert.ok(whole.list.length > 10, 'CONTROL: the whole list printed ' + whole.list.length + ' classes');
@@ -24,8 +26,18 @@ test('kosmos#9582: the two halves are the whole lazy list, each class once, with
   assert.equal(a.status, 0, a.err);
   assert.equal(b.status, 0, b.err);
   assert.ok(a.list.length > 0 && b.list.length > 0, 'a half is empty: ' + JSON.stringify([a.list, b.list]));
-  assert.deepEqual([...a.list, ...b.list].sort(), [...whole.list].sort(), 'the halves are not exactly the whole list');
-  assert.equal(new Set(names([...a.list, ...b.list])).size, whole.list.length, 'a class is in both halves');
+  assert.ok(names(a.list).includes(OPENER) && names(b.list).includes(OPENER), 'the opener is not in both halves');
+  const both = [...a.list, ...b.list];
+  both.splice(both.findIndex((c) => names([c])[0] === OPENER), 1);   // the opener once
+  assert.deepEqual(both.sort(), [...whole.list].sort(), 'the halves are not exactly the whole list');
+  assert.equal(new Set(names(both)).size, whole.list.length, 'a class other than the opener is in both halves');
+});
+
+test('kosmos#9582: each half starts with the opener (xcodebuild runs classes by name, so it must sort first)', () => {
+  for (const half of ['1/2', '2/2']) {
+    const sorted = names(classes('--shard', half).list).sort();
+    assert.equal(sorted[0], OPENER, half + ' starts with ' + sorted[0] + ', not the opener');
+  }
 });
 
 test('kosmos#9582: every class named for the lazy first half is a class the lazy arm runs (a misspelt name would move it to 2/2 unseen)', () => {
@@ -35,7 +47,7 @@ test('kosmos#9582: every class named for the lazy first half is a class the lazy
   const named = m[1].trim().split(/\s+/);
   const whole = names(classes().list);
   for (const n of named) assert.ok(whole.includes(n), n + ' is named for 1/2 but is not in the lazy list');
-  assert.deepEqual(names(classes('--shard', '1/2').list).sort(), [...named].sort());
+  assert.deepEqual(names(classes('--shard', '1/2').list).sort(), [...named, OPENER].sort());
 });
 
 test('kosmos#9582: the UIKit halves are still split by their own list, not the lazy one', () => {

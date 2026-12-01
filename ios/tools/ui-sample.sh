@@ -186,12 +186,18 @@ earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests Ea
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582).
 # 1/2 is named here, every other class is 2/2, so together the halves are always the whole list
 # (ios.ui-sample-shard-9582.test.js checks it; -8453 the UIKit arm). Move a class across if a run shows one half near the limit.
+# kosmos#9582 (PR #9591's first run, 12-01): a half's FIRST class meets the fresh simulator's cold start. On main
+# AIPoliciesUITests sorts first and absorbs it (its one test took about 2 min there, and 1.7 min first in 2/2), and
+# AttachMenuUITests runs after it and passes in 24 s; first in 1/2 it failed at 63 s and its retry hung until the job's
+# limit. So the opener runs at the start of BOTH halves (one test, about 2 min more in 1/2), and every other class in one.
+lazyopener="AIPoliciesUITests"
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests NewChatListSwitchUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
   kept=""
   for c in $classes; do
     case "$first" in *" ${c%%:*} "*) half=1/2 ;; *) half=2/2 ;; esac
+    if [ "$uikit" = 0 ] && [ "${c%%:*}" = "$lazyopener" ]; then half="$shard"; fi   # the lazy opener: in both halves
     [ "$half" = "$shard" ] && kept="$kept $c"
   done
   classes="${kept# }"
