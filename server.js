@@ -1807,7 +1807,6 @@ const sendertoken = require('./engine/sendertoken');
 const liveness = require('./engine/liveness');
 const activity = require('./engine/activity');
 const connections = require('./engine/connections');
-const commandsBlock = require('./engine/commandsblock');   // kosmos#9551
 const personlanguage = require('./engine/personlanguage'); // #5050: the person's language block
 const dmfiles = require('./engine/dmfiles');          // #3614: where an agent saves the files it makes in a DM
 const doctrine = require('./engine/doctrine');
@@ -24222,8 +24221,6 @@ const server = http.createServer(async (req, res) => {
                is the one write that gives it to every agent created before the
                block existed. */
             ['how to connect a provider', () => connections.syncEveryone(roster), 'connections'],
-            /* kosmos#9551: the commands for things that come up, constant like the connections block. */
-            ['which commands answer what comes up', () => commandsBlock.syncEveryone(roster), 'commands'],
             /* #3614: where to save a file made for the person in a direct message. Per-agent
                (it names each agent's own folder), and a no-op once an agent has it. #8617: it also makes an
                agent's Files folder when it is missing (dmfiles.ensureFolder); a folder it could not make is said
@@ -32851,19 +32848,6 @@ if (require.main === module) {
     }
   } catch (err) {
     process.stderr.write(`Kosmos could not refresh what agents know about connections: ${String(err && err.message)}\n`);
-  }
-  /* kosmos#9551: the commands block, refreshed at boot as the connections block is. A line added in an update changes
-     every agent's block, so each running agent is owed one re-read (engine/instructionreread.js) and hears of it once. */
-  try {
-    const told = commandsBlock.syncEveryone(safeRoster());
-    instructionRereadOweEach(told, 'commands');
-    const stuck = told.filter((t) => t && t.state !== projects.TOLD.TOLD);
-    if (stuck.length) {
-      const why = (stuck[0] && stuck[0].because) || 'no reason given';
-      process.stderr.write(`Kosmos could not refresh the commands ${stuck.length} of ${told.length} agent(s) are told of; they keep the text they have. First: ${stuck[0] && stuck[0].agent} - ${why}\n`);
-    }
-  } catch (err) {
-    process.stderr.write(`Kosmos could not refresh the commands agents are told of: ${String(err && err.message)}\n`);
   }
   /* #3614: the direct-message files block, refreshed at boot for the reason the two
      above give (#1649/#1676): a sweep that runs only on an unrelated form save reaches

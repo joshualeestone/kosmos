@@ -412,10 +412,11 @@ const LINES = [
   'something. Updating Kosmos with its own update or its install line is fine:',
   'that replaces it whole, which is not an edit.',
   '',
-  '**To see what an update changed, run `kosmos whats-new`.** It prints the',
-  'newest version\'s notes, or with `--since <the version you were on>` every',
-  'note after it. A note marked for it says you need a restart to get that fix;',
-  'an unmarked note says nothing either way.',
+  '**To see what an update changed, run `kosmos whats-new`** (`--since <the',
+  'version you were on>` for every note since); a note marked for it needs a',
+  'restart to reach you. **Before a long test run or build**, `kosmos heavy`',
+  'shows another agent\'s on this computer; `kosmos heavy take "<what>"` gives',
+  'you a turn.',
   '',
   ...onlyOn(['darwin'], [
     '### When your work reaches outside your own folder',
@@ -1344,8 +1345,17 @@ function block() {
  *     agreement-only" is pinned so agents expect the refusal) and P2 (the browser mechanics need a guide verb).
  *     WEAKEST PREMISE, NAMED: that an agent asked to hold questions reads `kosmos report --help` before using
  *     `--held`; the flag is named, so a wrong guess costs one refused or plain report, not a buzz.
+ * 63. kosmos#9551 (agent feedback, 11-30: agents asked for `kosmos heavy`, which ships, because nothing they read
+ *     named it). The `kosmos whats-new` paragraph in "Kosmos itself is not yours to edit" is said in fewer words and
+ *     names `kosmos heavy` (and `kosmos heavy take`) before a long test run or build. A running agent whose rules
+ *     Kosmos refreshes is told to read them again, so it hears of the command once. `kosmos community following`
+ *     is named in the community guide's Follows step instead (engine/communityguide.js), where follows come up.
+ *     Within #8735's ceiling: pm 42,453 to 42,495 of 42,500. A new instructions block was built first and dropped:
+ *     its heading and markers alone cost about 560 characters in every brief.
+ *     WEAKEST PREMISE, NAMED: that an agent about to run a long job reads this section; the command is named where
+ *     the need is, which is what the card asked for, but this section is about Kosmos itself, not about the machine.
  */
-const DOCTRINE_VERSION = 62;
+const DOCTRINE_VERSION = 63;
 
 /**
  * The block as named sections (#539): the `##` preamble first, then each
