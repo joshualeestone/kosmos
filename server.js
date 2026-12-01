@@ -22722,7 +22722,7 @@ const server = http.createServer(async (req, res) => {
         // send does not cost a tmux fan-out.
         // #3679: storedProblem too, because this route keeps the stored form.
         const problem = chat.messageProblem(body.text) || chat.storedProblem(body.text);
-        if (problem) throw neverClears(problem);   // kosmos#9603: both are pure functions of the text
+        if (problem) throw neverClears(problem);   // kosmos#9603
         /**
          * ⚠️ `chose` IS THE OPTION'S OWN WORDS, and it is bounded like any
          * other text off the wire. It rides only on a button send: the bubble
@@ -23121,7 +23121,12 @@ const server = http.createServer(async (req, res) => {
         let answered = null;
         if (!chose && body.reply_to !== undefined && body.reply_to !== null) {   // a menu answer is never a reply, so it is not checked as one
           if (typeof body.reply_to !== 'string' || !body.reply_to) {
-            throw neverClears('That is not a message you can reply to.');   // kosmos#9603
+            /* kosmos#9603: with a chose that passes its own check, whether this line runs depends on the agent asking
+               (chose is dropped when it is not), so the same request can pass later: no flag. */
+            if (typeof body.chose === 'string' && !chat.messageProblem(body.chose)) {
+              const bad = new Error('That is not a message you can reply to.'); bad.status = 400; throw bad;
+            }
+            throw neverClears('That is not a message you can reply to.');
           }
           /* Could not read is not gone (the room draws them apart too): a read that failed says so and
              leaves the reply for a retry, rather than telling the person their original has left. */
@@ -23536,6 +23541,8 @@ const server = http.createServer(async (req, res) => {
           recorded: kept.recorded === true,
           recordedBecause: kept.because || null,
           ...(retryable && kept.recorded === true ? { retryable: true } : {}),   // kosmos#6720: its row offers try again
+          // kosmos#9603: the same words kept meanwhile by a send in flight at once (dupAnswer above), as the first path.
+          ...(delivery && delivery.state === chat.DELIVERY.COULD_NOT && typeof delivery.duplicateOf === 'string' ? { retry: false, because: 'kept' } : {}),
         });
       })
       .catch((err) => sendJson(res, (err && err.status) || ((err && err.code === 'UNREADABLE') ? 500 : 400),

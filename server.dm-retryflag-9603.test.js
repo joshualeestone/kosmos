@@ -82,24 +82,35 @@ function neverClears(r, what) {
 
 // One per never-clears row of the card's table.
 const NEVER = [
-  ['a name that does not decode', () => post('%E0%A4%A', JSON.stringify({ text: 'hi' }))],
-  ['a body that does not parse', () => post('raph', '{not json')],
-  ['text that fails messageProblem', () => send({ text: '' })],
-  ['text that fails messageProblem (a control character)', () => send({ text: 'hi\u001b[31m' })],
-  ['automatic that is not true', () => send({ text: 'hi', automatic: 'yes' })],
-  ['asked that is not text', () => send({ text: 'hi', asked: 7 })],
-  ['an automatic message with extras', () => send({ text: 'hi', automatic: true, chose: 'Yes' })],
-  ['retry_of that is not a non-empty string', () => send({ text: 'hi', retry_of: '' })],
-  ['retry_of with extras', () => send({ text: 'hi', retry_of: '2026-12-01T00:00:00.000Z', reply_to: 'x' })],
-  ['request that is not 64 hex', () => send({ text: '1', request: 'nope' })],
-  ['more attachments than allowed', () => send({ text: 'hi', attachments: Array.from({ length: 11 }, (_, i) => 'a' + i) })],
-  ['reply_to that is not a non-empty string', () => send({ text: 'hi', reply_to: 7 })],
+  ['a name that does not decode', /not a name we can read/, () => post('%E0%A4%A', JSON.stringify({ text: 'hi' }))],
+  ['a body that does not parse', /could not read that request/, () => post('raph', '{not json')],
+  ['text that fails messageProblem', null, () => send({ text: '' })],
+  ['text that fails messageProblem (a control character)', null, () => send({ text: 'hi\u001b[31m' })],
+  ['automatic that is not true', /automatic is true or left out/, () => send({ text: 'hi', automatic: 'yes' })],
+  ['asked that is not text', /a question identity is text/, () => send({ text: 'hi', asked: 7 })],
+  ['an automatic message with extras', /an automatic message is plain text/, () => send({ text: 'hi', automatic: true, chose: 'Yes' })],
+  ['retry_of that is not a non-empty string', /retry_of names a message/, () => send({ text: 'hi', retry_of: '' })],
+  ['retry_of with extras', /its own words only/, () => send({ text: 'hi', retry_of: '2026-12-01T00:00:00.000Z', reply_to: 'x' })],
+  ['request that is not 64 hex', /names a request Kosmos did not make/, () => send({ text: '1', request: 'nope' })],
+  ['more attachments than allowed', /files; send these first/, () => send({ text: 'hi', attachments: Array.from({ length: 11 }, (_, i) => 'a' + i) })],
+  ['reply_to that is not a non-empty string', /not a message you can reply to/, () => send({ text: 'hi', reply_to: 7 })],
 ];
-for (const [what, call] of NEVER) {
+for (const [what, says, call] of NEVER) {
   test('#9603 never clears: ' + what + ' answers retry: false, because invalid', async () => {
-    neverClears(await call(), what);
+    const r = await call();
+    neverClears(r, what);
+    // Refused by the line this row is named for, not an earlier one that is also marked (the text rows: any text problem).
+    if (says) assert.match(r.json.error, says, what);
   });
 }
+
+test('#9603 CONTROL: a bad reply_to beside a chose that passes its own check carries no false (the agent asking can skip it)', async () => {
+  const r = await send({ text: '1', chose: 'Yes', reply_to: 7 });
+  assert.equal(r.status, 400, JSON.stringify(r.json));
+  assert.match(r.json.error, /not a message you can reply to/, 'CONTROL: refused by the reply_to line: ' + JSON.stringify(r.json));
+  assert.notEqual(r.json.retry, false, JSON.stringify(r.json));
+  assert.equal(r.json.because, undefined);
+});
 
 test('#9603 CONTROL: a 409 unreadable roster keeps retry: true and never false', async () => {
   source = () => null;
@@ -148,4 +159,28 @@ test('#9603 could_not with duplicateOf answers retry: false with its own reason,
   } finally {
     try { limitqueue.settle('raph', 'dm-' + at + '-9603'); } catch { /* gone */ }
   }
+});
+
+// Last: fleet.install sets the roster seam itself and its restore clears it.
+test('#9603 the same words sent twice at once: the copy kept meanwhile is answered retry: false, because kept, on that path too', async () => {
+  const chat = require('./engine/chat');
+  const BOX_REFUSED = () => ({ state: chat.DELIVERY.COULD_NOT, because: 'its input box already holds text that was not sent, so this was not typed behind it', inputHeld: true, busy: true, at: new Date().toISOString() });
+  const real = { p: chat.deliverAsync, v: chat.limitHeldVerdict };
+  // Its own agent: raph's queue holds copies from the tests above, which would hold both sends behind them.
+  fs.mkdirSync(create.workerDir('leo'), { recursive: true });
+  assert.equal(limitqueue.list('leo').length, 0, 'CONTROL: nothing kept for leo before the race');
+  const board = fleet.install([fleet.agent('leo', { state: 'idle' })]);
+  try {
+    chat.deliverAsync = async () => { await new Promise((r) => setTimeout(r, 50)); return BOX_REFUSED(); };
+    chat.limitHeldVerdict = () => null;
+    const go = () => send({ text: 'twice at once 9603' }, 'leo');
+    const [a, b] = await Promise.all([go(), go()]);
+    const dup = [a, b].find((x) => x.json && x.json.delivery && x.json.delivery.duplicateOf);
+    assert.ok(dup, 'CONTROL: one answer is the kept copy: ' + JSON.stringify([a.json, b.json]));
+    const other = dup === a ? b : a;
+    assert.equal(other.json.delivery.state, 'held', 'CONTROL: the other was kept, so the race really ran: ' + JSON.stringify(other.json));
+    assert.equal(dup.json.retry, false, JSON.stringify(dup.json));
+    assert.equal(dup.json.because, 'kept');
+    assert.equal(other.json.retry, undefined, 'the kept one carries no flag: ' + JSON.stringify(other.json));
+  } finally { chat.deliverAsync = real.p; chat.limitHeldVerdict = real.v; board.restore(); }
 });
