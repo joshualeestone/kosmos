@@ -1757,7 +1757,8 @@ struct ChatView: View {
         let words = Text(state == .failed ? diagWords + " " + Board.chatDiagFailedWord : diagWords).font(.footnote).foregroundColor(Palette.primary)
         let action = diagAction(report, state: state)
         return Group {
-            if typeSize.isAccessibilitySize {
+            // A failed send has two buttons: below the words, as at the largest text sizes, so none is squeezed on a phone.
+            if typeSize.isAccessibilitySize || state == .failed {
                 VStack(alignment: .leading, spacing: 6) { HStack { words; Spacer(minLength: 0); close }; action }
             } else {
                 HStack(spacing: 10) { words.frame(maxWidth: .infinity, alignment: .leading); action; close }
