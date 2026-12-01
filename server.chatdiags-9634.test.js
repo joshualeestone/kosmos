@@ -89,7 +89,8 @@ test('#9634: each refusal says why, and nothing is kept', async () => {
 test('#9634: a body over the read limit is refused, not half-read', async () => {
   // readBody ends the request past its limit, so the phone sees either the 400 or a closed connection; never ok.
   const before = (await get()).body.reports.length;
-  const r = await post({ ...good(), report: report + 'x'.repeat(40000) }).catch((e) => ({ closed: e }));
+  // Past the read limit itself (server.js: 6 x MAX_TEXT + 4096 bytes), not only past MAX_TEXT (the case above).
+  const r = await post({ ...good(), report: report + 'x'.repeat(6 * chatdiags.MAX_TEXT + 8192) }).catch((e) => ({ closed: e }));
   assert.ok(r.closed || r.status === 400, `answered ${JSON.stringify(r)}`);
   assert.equal((await get()).body.reports.length, before);
 });

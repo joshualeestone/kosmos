@@ -1517,7 +1517,7 @@ struct ChatView: View {
 
     // Once per open chat: the numbers at that moment and the last events, then one try at putting the newest message back,
     // and where the scroll was after it. Later empty lists in the same chat are put right without a report (see below).
-    // Nothing leaves the phone unless the person shares it.
+    // Nothing leaves the phone unless the person sends it to their own computer or shares it (kosmos#9634).
     private func diagCapture(_ proxy: ScrollViewProxy, why: String, count: Int, newest: [String], recover: Bool = true) {
         guard visible, scenePhase == .active else { return }
         // kosmos#7420 (build 22, 10-30): reported once per chat. A later empty list (or the same one at the 1.5 s check) is
