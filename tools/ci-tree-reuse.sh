@@ -79,11 +79,12 @@ logerr="$(mktemp "${TMPDIR:-/tmp}/ci-tree-reuse-err.XXXXXXXXXX" 2>/dev/null)" ||
 # gh has neither the check nor the flag, and would fail on it, so the flag is passed only when gh's own error asks for it.
 readlog() { gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" "$@" 2>"$logerr"; }
 log="$(readlog)"; rc=$?
-if [ "$rc" -ne 0 ] && grep -q -- '--allow-escape-sequences' "$logerr" 2>/dev/null; then log="$(readlog --allow-escape-sequences)"; rc=$?; fi
+if [ "$rc" -ne 0 ] && grep -qF -- '--allow-escape-sequences' "$logerr" 2>/dev/null; then log="$(readlog --allow-escape-sequences)"; rc=$?; fi
 if [ "$rc" -ne 0 ]; then
-  why="$(grep -m1 . "$logerr" 2>/dev/null | cut -c1-200)"
-  [ "$logerr" = /dev/null ] || rm -f "$logerr"
-  [ "$logerr" = /dev/null ] && why="${why:-the error text could not be kept, so the read was not retried with --allow-escape-sequences}"   # review 1
+  # gh's first error line, cut and without control bytes (a colour code in an error must not reach the CI log).
+  why="$(grep -m1 . "$logerr" 2>/dev/null | tr -d '\000-\037\177' | cut -c1-200)"
+  if [ "$logerr" = /dev/null ]; then why="${why:-the error text could not be kept, so the read was not retried with --allow-escape-sequences}"
+  else rm -f "$logerr"; fi
   say "could not read run $id's scope log (job $scope_id): ${why:-no error text}: run the suite"; exit 0
 fi
 [ "$logerr" = /dev/null ] || rm -f "$logerr"

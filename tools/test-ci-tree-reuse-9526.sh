@@ -25,7 +25,8 @@ case "$1 ${2:-}" in
     # the real gh in one way: with STUB_ESC set it refuses ANY log read without the flag, coloured or not (review 1);
     # only the case with a coloured log sets it.
     case " $* " in
-      *" --allow-escape-sequences "*) [ -n "${STUB_ESC:-}" ] || { echo "unknown flag: --allow-escape-sequences" >&2; exit 1; } ;;
+      *" --allow-escape-sequences "*) [ -n "${STUB_ESC:-}" ] || { echo "unknown flag: --allow-escape-sequences" >&2; exit 1; }
+        [ "${STUB_ESC:-}" != retryfails ] || { printf 'gh: HTTP 502: \033[31mbad gateway\033[0m\n' >&2; exit 1; } ;;
       *) [ -z "${STUB_ESC:-}" ] || { echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1; } ;;
     esac
     printf '%s\n' "${STUB_LOG:-}" ;;
@@ -90,6 +91,9 @@ ESCLOG="2026-12-01T18:02:41.9627584Z ${ESC}[36;1mreuse=\"\"${ESC}[0m
 $LOG
 2026-12-01T18:02:41.9627843Z ${ESC}[36;1mif [ \"\$EVENT_NAME\" = pull_request ] &&${ESC}[0m"
 out="$(decide "$MAIN" STUB_ESC=1 "STUB_LOG=$ESCLOG")"; [ "$out" = 77 ] && pass "a gh that asks for --allow-escape-sequences: read with it, parse the coloured log, reuse run 77" || fail "escape-asking gh: must reuse 77, got '$out' $(cat "$T/err")"
+# Review 2: the retry with the flag can fail too; the decline names THAT error, without its colour codes.
+runs_suite "the retry with --allow-escape-sequences fails too" "could not read run 77's scope log (job 5): gh: HTTP 502: \[31mbad gateway\[0m" "$MAIN" STUB_ESC=retryfails
+if grep -q $'\033' "$T/err"; then fail "a control byte from gh's error reached the log line"; else pass "gh's error reaches the log line without control bytes"; fi
 runs_suite "main moved between the run and the merge" "tested another tree" "$MAIN3"
 runs_suite "the run merged an older main than the one merged onto" "tested another tree" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1"
 runs_suite "a base that is not in this main" "not in this main's history" "$MAIN" "STUB_LOG=Merge $HEADSHA into $MAIN3"
