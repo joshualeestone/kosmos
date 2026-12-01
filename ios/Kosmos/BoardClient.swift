@@ -1831,15 +1831,17 @@ final class BoardClient: ObservableObject {
         // the newest message and loads nothing until the person scrolls up.
         // kosmos#7265: KOSMOS_SAMPLE_LONG=varied makes the messages' lengths vary as a real chat's do (one line to a long
         // reply), which is what throws a one-time jump to the newest message short.
-        if let long = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONG"], long == "1" || long == "varied" {
+        // kosmos#7420 (12-01): KOSMOS_SAMPLE_LONG=variedtail is varied with Dana's newest reply 24 paragraphs (well over 2,000 pt
+        // on a phone), the shape build 76's miss points at: a send from higher up lands short by about one tall tail row.
+        if let long = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_LONG"], long == "1" || long == "varied" || long == "variedtail" {
             var rows: [[String: Any]] = []
             let para = "Here is where things stand on the catalogue, with the parts that are done and the parts still waiting on photos and prices."
             for i in 0..<220 {
                 let at: String = String(format: "2026-10-23T%02d:%02d:00Z", 8 + i / 60, i % 60)
                 let from: Any = i % 2 == 0 ? "dana" : NSNull()
                 var text = "Message \(i + 41) of 260."
-                if long == "varied" && i % 2 == 0 {
-                    let paragraphs = [0, 1, 3, 8, 2, 14][i / 2 % 6]
+                if long != "1" && i % 2 == 0 {
+                    let paragraphs = long == "variedtail" && i == 218 ? 24 : [0, 1, 3, 8, 2, 14][i / 2 % 6]
                     if paragraphs > 0 { text += "\n\n" + Array(repeating: para, count: paragraphs).joined(separator: "\n\n") }
                 }
                 rows.append(["at": at, "text": text, "from": from])
