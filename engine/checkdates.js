@@ -6,7 +6,7 @@
  * A check is words (tasks.doneWhen), and says what finished means, not what work is left. So all of these must hold, and
  * anything else counts as open work, as before:
  *   - at least one check is reported met (or unmet with its part moved to another task), by a time after this agent was
- *     last given a part of the task; every other one waits; one reported unmet is work left, whatever its date;
+ *     last given a part of the task; every check not reported waits; one reported unmet is work left, whatever its date;
  *   - a waiting check BEGINS with its day: "2026-12-05: the export still runs", "on 2026-12-05: ...", or "after" / "not
  *     before" / "no earlier than" / "check on" / "check again on" / "recheck on" 2026-12-05 ...; a day with a time is not
  *     read, and words of a deadline (by, before, until, sooner, latest, deadline, due) after it make it one. A day and a

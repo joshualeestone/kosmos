@@ -107,7 +107,11 @@ test('other work given while it waits keeps the stall\'s rule; the waited task s
   const both = new Map();
   assert.equal(pass(NOW, both, [waiting, other]), 1, 'nudged about the other work');
   assert.equal(pass(NOW + 3600000, both, [waiting, other]), 0);
-  assert.equal(pass(at(2026, 12, 4, 9), both, [waiting]), 1, 'the day came, after a nudge about other work');
+  const texts = [];
+  nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: [{ ...other, sentence: 'the other job' }, { ...waiting, number: 1 }] }],
+    book: both, sent: [], now: at(2026, 12, 4, 9), intervalMs: 900000, limit: { on: false }, deliver: (x, text) => { texts.push(text); return { state: 'placed' }; }, DELIVERY: { PLACED: 'placed' } });
+  assert.equal(texts.length, 1, 'the day came, after a nudge about other work');
+  assert.match(texts[0], /watch it/); assert.doesNotMatch(texts[0], /the other job/, 'nudged about the other work again');
   const spent = new Map([['mara', { nudgedAt: null, tries: 3, delivery: 'x' }]]);
   let bounds = 0;
   nudge.sweepOnce({ toAsk: [{ session: 'mara', from: 'idle', to: 'idle' }], next: new Map([['mara', { open: true }]]), roster: [card], projects: [{ id: 'p', name: 'P', agents: ['mara'], tasks: [waiting] }],

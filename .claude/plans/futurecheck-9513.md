@@ -15,3 +15,5 @@ when the earliest date arrives.
 **Weakest premise:** that agents begin a dated check with its date. What would change it: a real check seen worded another way.
 
 **Review 2 (3 WARNINGs, 3 NITs), taken:** re-armed only for a task it waited on; spent tries stay spent; no give-up mark while it waits. Left, on purpose: "2026-12-05: the draft is sent" waits too; a day and a colon is what the card asks to read (and one check must already be reported).
+
+**Review 3 (2 WARNINGs, 4 NITs): converged.** The nudge names the task that came back, not the first in the list; the comment says it comes back for a changed check or part too.

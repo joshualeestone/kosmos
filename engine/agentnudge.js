@@ -265,15 +265,16 @@ function sweepOnce(o) {
       // One agent's failure is recorded and the pass goes on to the next agent.
       try {
         const seen = {};
-        const parts = openParts(session, o.projects, now, seen);
-        /* kosmos#9513: the day a waited-for check arrives, the agent is nudged about it once, though its stall (one nudge
-           each) never ended: it reported in a turn shorter than the Prompter's interval. Only for a task it waited on (other
-           work given meanwhile keeps the stall's rule), and the tries already spent stay spent. */
+        let parts = openParts(session, o.projects, now, seen);
+        /* kosmos#9513: a task the agent was waiting on has something to do again (its day came, or its checks or parts
+           changed): it is nudged about THAT task, once, though its stall (one nudge each) never ended. Other work given
+           meanwhile keeps the stall's rule, and the tries already spent stay spent. */
         let entry = book.get(session);
         if (seen.waiting && !parts.length) { book.set(session, { ...(entry || { nudgedAt: null, tries: 0 }), waited: seen.waiting }); continue; }
         if (entry && entry.waited) {
           const { waited, ...rest } = entry;
-          if (parts.some((x) => waited.includes(x.projectId + '#' + x.n))) { entry = { ...rest, nudgedAt: null }; book.set(session, entry); }
+          const back = parts.filter((x) => waited.includes(x.projectId + '#' + x.n));
+          if (back.length) { entry = { ...rest, nudgedAt: null }; book.set(session, entry); parts = [...back, ...parts.filter((x) => !back.includes(x))]; }
         }
         if (seen.waiting && entry) { entry = { ...entry, waited: seen.waiting }; book.set(session, entry); }
         const p = plan(card, parts, entry, now, intervalMs, ask);
