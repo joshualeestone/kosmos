@@ -1028,6 +1028,154 @@ function installAntigravityWin32(opts) {
   })().finally(() => { agyWin32Job = null; });
   return agyWin32Job;
 }
+
+/* ---- kosmos#5953 (Homer's 10-12 build, rebuilt on main by Renet Tilley): Meta's Muse Code on Windows ---------------------------------------------------------
+ * MEASURED on a Windows 11 box (2026-10-12, Muse Code 1.4.6-R6000.1): Meta's install.sh and its launcher are
+ * Mac/Linux only (the launcher's platform switch dies on anything else), so Windows has no installer at all. The
+ * launcher's own route is what Kosmos follows: the channel document names a version and a release manifest, and
+ * the manifest lists per-platform artifacts { url, checksum (sha256 hex), size }, `x86_windows` and
+ * `aarch64_windows` among them. The Windows artifact is ONE self-contained exe (about 450 MB), Authenticode
+ * Valid and signed by Meta Platforms, Inc. (subject CN="Meta Platforms, Inc.", O="Meta Platforms, Inc.").
+ * So Kosmos does what agy's install does: the manifest, the size, the sha256, the signature, `--version`, then
+ * a verified marker. Nothing outside its own runners folder is written, and nothing is put on PATH.
+ * Not pinned: Meta's channel moves (1.4.0 in September, 1.4.6 now); the pin is Meta's signature on the bytes. */
+const MUSE_CHANNEL_URL = 'https://api.meta.ai/muse-code/channels/muse-stable';
+const MUSE_ARTIFACT = Object.freeze({ x64: 'x86_windows', arm64: 'aarch64_windows' });
+/* The manifest and every artifact must be on Meta's own download host (the launcher's, measured). */
+const MUSE_DOWNLOAD_HOSTS = Object.freeze(['lookaside.facebook.com']);
+/* Quoted in the subject because of the comma in the name (measured). */
+const MUSE_SIGNER = /^CN="Meta Platforms, Inc\."(,|$)/;
+const MUSE_SIGNER_ORG = /(^|,\s*)O="Meta Platforms, Inc\."(,|$)/;
+/* A real artifact is hundreds of MB; a manifest naming one far outside this range is not one Kosmos downloads. */
+const MUSE_MIN_BYTES = 1024 * 1024;
+const MUSE_MAX_BYTES = 4 * 1024 * 1024 * 1024;
+const MUSE_NAME = 'Muse Code';
+const MUSE_UNREADABLE = 'Meta\'s Muse Code release list did not answer in a form Kosmos knows, so nothing was downloaded';
+/* MEASURED (2026-10-12): lookaside.facebook.com answers a request with NO User-Agent with a 302 to
+   www.facebook.com/unsupportedbrowser, and one with any User-Agent at all with the file (Meta's launcher sends curl's).
+   So every Muse request names Kosmos. Found by the live install on the Windows box, which a seamed test cannot see. */
+const MUSE_USER_AGENT = 'Kosmos (Muse Code install)';
+const museGet = (url, cb) => https.get(url, { headers: { 'user-agent': MUSE_USER_AGENT } }, cb);
+function museWin32Dir() { return path.join(managedRoot(), 'muse'); }
+function museWin32Bin() { return path.join(museWin32Dir(), 'muse.exe'); }
+function museWin32Marker() { return path.join(museWin32Dir(), '.verified'); }
+function museWin32Verified(bin) {
+  try { return JSON.parse(fs.readFileSync(museWin32Marker(), 'utf8')).bin === bin; } catch { return false; }
+}
+/* An https URL on one of Meta's download hosts, or null. */
+function museHostedUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '')); } catch { return null; }
+  return u.protocol === 'https:' && MUSE_DOWNLOAD_HOSTS.includes(u.hostname) ? u.toString() : null;
+}
+/** The channel document, checked: { version, manifestUrl } or throws a plain error. Pure. */
+function museCheckChannel(c) {
+  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
+  const version = String((c && c.version) || '');
+  const manifestUrl = museHostedUrl(c && c.manifest_url);
+  if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version) || !manifestUrl) throw plain(MUSE_UNREADABLE);
+  return { version, manifestUrl };
+}
+/** This CPU's artifact from a release manifest, checked: { version, url, sha256, size } or throws. Pure. */
+function museCheckManifest(m, version, arch) {
+  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
+  const key = MUSE_ARTIFACT[arch];
+  if (!key) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
+  if (!m || typeof m !== 'object' || m.version !== version || String(m.checksum_algorithm || '') !== 'sha256') throw plain(MUSE_UNREADABLE);
+  const a = m.artifacts && Object.prototype.hasOwnProperty.call(m.artifacts, key) ? m.artifacts[key] : null;
+  if (!a) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
+  const url = museHostedUrl(a.url);
+  const sha256 = String(a.checksum || '').toLowerCase();
+  const size = Number(a.size);
+  if (!url || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size < MUSE_MIN_BYTES || size > MUSE_MAX_BYTES) throw plain(MUSE_UNREADABLE);
+  return { version, url, sha256, size };
+}
+/** Whether an Authenticode answer is Meta's. Pure. */
+function museSignedByMeta(sig) {
+  return !!sig && sig.status === 'Valid' && MUSE_SIGNER.test(String(sig.subject || '')) && MUSE_SIGNER_ORG.test(String(sig.subject || ''));
+}
+/* The one line `muse --version` prints (musestatus.VERSION_RE's shape, kept here so runners need not require it). */
+const MUSE_VERSION_LINE = /^Muse Code \d+\.\d+\.\d+(?: \([^)\s]+\))?$/;
+function fileSha256Hex(file) {
+  return new Promise((resolve, reject) => {
+    const h = crypto.createHash('sha256');
+    const s = fs.createReadStream(file);
+    s.on('data', (c) => h.update(c));
+    s.on('end', () => resolve(h.digest('hex')));
+    s.on('error', reject);
+  });
+}
+
+/**
+ * Install Muse Code on Windows. Resolves { ok, version?, because? }; never rejects. One install at a time (a
+ * second call joins the first). `opts.onPhase(phase)` hears 'download', 'verify', 'swap', 'prove'. Seams (tests):
+ * { arch, fetchJson(url), download(url, file, job), signature(file), prove(bin, done) }.
+ */
+let museWin32Job = null;
+function installMuseWin32(opts) {
+  if (museWin32Job) return museWin32Job;
+  const o = opts || {};
+  const phase = (p) => { if (typeof o.onPhase === 'function') { try { o.onPhase(p); } catch { /* the caller's trouble */ } } };
+  museWin32Job = (async () => {
+    const arch = o.arch || process.arch;
+    if (!MUSE_ARTIFACT[arch]) return { ok: false, because: `Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded` };
+    const dir = museWin32Dir();
+    const tmpDir = path.join(managedRoot(), '.tmp');
+    const staging = path.join(tmpDir, `muse-${process.pid}-${Date.now()}.exe`);
+    let stage = 'download';
+    try {
+      phase('download');
+      // fetchJson's own unreadable-answer sentence names Google's list; this one is Meta's.
+      const getJson = o.fetchJson || ((u) => fetchJson(u, museGet).catch((e) => {
+        if (e && e.plain) throw Object.assign(new Error(MUSE_UNREADABLE), { plain: true });
+        throw e;
+      }));
+      const ch = museCheckChannel(await getJson(MUSE_CHANNEL_URL));
+      const m = museCheckManifest(await getJson(ch.manifestUrl), ch.version, arch);
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const job = { receivedBytes: 0, totalBytes: m.size };
+      await (o.download || ((u, file, j) => download(u, file, j, undefined, museGet)))(m.url, staging, job);
+      stage = 'verify';
+      phase('verify');
+      let got = -1;
+      try { got = fs.statSync(staging).size; } catch { got = -1; }
+      if (got !== m.size || await fileSha256Hex(staging) !== m.sha256) {
+        return { ok: false, because: 'the Muse Code download did not match the checksum Meta publishes for it, so it was discarded' };
+      }
+      const sig = await (o.signature || authenticodeOf)(staging);
+      // kosmos#9390, as Antigravity's: a check that could not run is said as that; the file is discarded either way.
+      if (sig && sig.unchecked) {
+        return { ok: false, because: `Kosmos could not check the Muse Code download's signature on this computer (${sig.unchecked}), so it was discarded` };
+      }
+      if (!museSignedByMeta(sig)) {
+        return { ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' };
+      }
+      stage = 'swap';
+      phase('swap');
+      fs.mkdirSync(dir, { recursive: true });
+      try { fs.rmSync(museWin32Marker(), { force: true }); } catch { /* none */ }
+      const bin = museWin32Bin();
+      const old = bin + '.old-' + process.pid;
+      let there = false;
+      try { fs.lstatSync(bin); there = true; } catch { there = false; }
+      if (there) await renameRetrying(bin, old, 'win32');
+      await renameRetrying(staging, bin, 'win32');
+      try { fs.rmSync(old, { force: true }); } catch { /* a running muse holds it; the next install sweeps */ }
+      stage = 'prove';
+      phase('prove');
+      const prove = o.prove || ((b, done) => execFile(b, ['--version'], { timeout: 60000, windowsHide: true, env: Object.assign({}, process.env, { MUSE_NO_AUTO_UPDATE: '1' }) }, done));
+      const proved = await new Promise((resolve) => prove(bin, (err, stdout) => resolve(err ? null : String(stdout || '').trim())));
+      if (!proved || !MUSE_VERSION_LINE.test(proved)) return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' };
+      fs.writeFileSync(museWin32Marker(), JSON.stringify({ bin, version: m.version, sha256: m.sha256, proved, at: new Date().toISOString() }));
+      return { ok: true, version: m.version };
+    } catch (err) {
+      return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) };
+    } finally {
+      try { fs.rmSync(staging, { force: true }); } catch { /* best effort */ }
+    }
+  })().finally(() => { museWin32Job = null; });
+  return museWin32Job;
+}
 function resolveBin(provider, opts) {
   if (provider === 'claude') {
     // Same authoritative-override contract as openai, with Claude's own
@@ -1150,6 +1298,17 @@ function resolveBin(provider, opts) {
     const envMuse = process.env.AGENT_WORKFORCE_MUSE_BIN;
     if (envMuse) return { bin: envMuse, present: isRunnable(envMuse), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_MUSE_BIN' };
     const plat = (opts && opts.platform) || process.platform;
+    /* kosmos#5953: on Windows, the copy Kosmos installed (installMuseWin32), counted only with its verified marker, like
+       codex.exe's and agy.exe's: Meta has no Windows installer, so there is no vendor path to look in. Nothing reaches
+       this before musestatus.enabled('win32'), which stays false until the Windows switch (slice 5). */
+    if (plat === 'win32') {
+      const managed = museWin32Bin();
+      const present = isRunnable(managed) && museWin32Verified(managed);
+      /* Until the sign-in slice offers the install, a missing copy keeps the old words: nothing on Windows can install
+         it yet, so "install it in Settings" would send a person to a button that is not there. */
+      return present ? { bin: managed, present, managed: true, overridden: false }
+        : { bin: managed, present, managed: true, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
+    }
     if (plat !== 'darwin') return { bin: null, present: false, managed: false, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'muse');
     return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
@@ -2475,4 +2634,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
 /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
    win32 branch cannot be asserted from the Mac the suite runs on unless the
    platform is injectable from a test. */
-module.exports = { lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+module.exports = { MUSE_USER_AGENT, installMuseWin32, museWin32Bin, museWin32Verified, museCheckChannel, museCheckManifest, museSignedByMeta, MUSE_CHANNEL_URL, lastLookDeadlineMs, MANIFEST, CODEX_WIN32, installedVersion, legacyCodexVersion, CODEX_MODEL_MIN, codexCanRun, verifiedVersion, managedProcessRunning, parseExePaths, exeUnder, waitForSwap, swapLockFor, SWAP_LOCK, upgradeStamp, UPGRADE_STAMP, olderVersion, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, signatureEnv, authenticodeOf, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
