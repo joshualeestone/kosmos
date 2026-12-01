@@ -71,7 +71,8 @@ function isUsageReply(out) {
 /* The seam a test replaces: run agy's /usage once and hand back (err, stdout). */
 const defaultRunAgy = (bin, done) => {
   let dir = null;
-  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-usage-')); } catch { dir = os.tmpdir(); }
+  // A fresh folder of ours, or no read: agy never runs in the shared temp folder itself.
+  try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-usage-')); } catch (e) { done(e, ''); return; }
   execFile(bin, ['-p', '/usage', '--output-format', 'json', '--print-timeout', CAP_SECONDS + 's'], { cwd: dir, timeout: killMs, killSignal: 'SIGKILL', maxBuffer: 256 * 1024 },
     (err, stdout) => {
       if (dir && dir !== os.tmpdir()) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
