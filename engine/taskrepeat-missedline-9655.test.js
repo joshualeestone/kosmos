@@ -47,6 +47,11 @@ test('#9655: a task on hold misses nothing, and the same task off hold says it',
   const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
   assert.equal(taskrepeat.missedLine({ ...t, onHold: true }, NOW), '');
   assert.notEqual(taskrepeat.missedLine(t, NOW), '', 'CONTROL: off hold the same task says its misses');
+  // The page's fields agree: nothing missed on hold, so the row and `kosmos task show` say the same.
+  const held = taskrepeat.fieldsOf({ ...t, onHold: true }, NOW);
+  assert.equal(held.repeatMissed, undefined);
+  assert.equal(held.repeatMissedLine, undefined);
+  assert.equal(taskrepeat.fieldsOf(t, NOW).repeatMissed, 3, 'CONTROL: off hold the page is sent the count');
 });
 
 test('#9655: a task just made misses nothing yet', () => {
@@ -142,4 +147,22 @@ test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not
   assert.equal(boardup.atStart(T + 5 * H), null, 'no last beat to measure from in a record it could not read');
   assert.deepEqual(boardup.read(), { lastBeatAt: iso(T + 5 * H), downs: [] }, 'a start replaces it with a fresh record');
   fs.rmSync(boardup.file(), { force: true });
+});
+
+test('#9655 slice B end to end: a down time boardup kept reaches fieldsOf, and the board starts it', () => {
+  const boardup = require('./boardup');
+  const t = daily({ lastRunAt: iso(at(2026, 10, 28, 9, 5)) });
+  fs.rmSync(boardup.file(), { force: true });
+  boardup.atStart(at(2026, 10, 28, 12));
+  boardup.atStart(at(2026, 10, 30, 12));   // down from Nov 28 noon to Nov 30 noon: the 29th and 30th at 9am
+  assert.equal(taskrepeat.fieldsOf(t, NOW).repeatMissedLine,
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them while Kosmos was not running.');
+  // CONTROL: no down time, no clause.
+  fs.rmSync(boardup.file(), { force: true });
+  boardup.atStart(at(2026, 10, 28, 12));
+  assert.equal(taskrepeat.fieldsOf(t, NOW).repeatMissedLine, 'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen.');
+  fs.rmSync(boardup.file(), { force: true });
+  // The board records its start and beats (server.js); a best-effort try/catch would hide a broken call, so read the source.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  assert.match(src, /const up = require\('\.\/engine\/boardup'\); up\.atStart\(\); up\.startBeating\(\);/);
 });

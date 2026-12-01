@@ -11,8 +11,8 @@
  * stop is still time Kosmos was not running.
  *
  * What a down time means, and does not: the board was not running, so it neither told nor nudged anybody. It does not mean
- * the computer was off, nor that an agent could not have run the task by itself. A crash between beats loses at most one
- * minute at either end.
+ * the computer was off, nor that an agent could not have run the task by itself. A down time can start up to a minute
+ * late (it starts at the last beat).
  *
  * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller. A file it cannot read reads as no down
  * times; a beat leaves it alone, and the next start replaces it with a fresh record (its down times are lost, which only

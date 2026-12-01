@@ -9,8 +9,9 @@ missed day, a missed week, a hold, an unchanged run, and Kosmos not running at t
 Nothing on hold, just made, or closed says it. When the next run is due never changes.
 
 ## Slice A: the sentence
-- `engine/taskrepeat.js` `missedLine` builds it; the board sends it as `repeatMissedLine`
-  (`engine/tasklist.js`, `server.js`); `kosmos task show` prints it.
+- `engine/taskrepeat.js` `missedLine` builds it; `taskrepeat.fieldsOf` sends it as
+  `repeatMissedLine`, `server.js` passes it on, and `kosmos task show` (`engine/tasklist.js`) prints it.
+- A task on hold sends no missed fields at all (review round 2), so the page row and `task show` agree.
 - Rejected: the same sentence on the page. The row already says "Missed 3 runs, the latest due
   today at 9am" and the last run in the same row, so it would repeat. Tried at 4e527a8456, reverted.
 - Left as they are: the once-per-slot due tell (repeatdue.js, #8581) and the reviewer miss tell
@@ -29,5 +30,13 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
 - It says the board was not running, never that the computer was off.
 
 ## Weakest premise
-A down time starts at the last beat, so a crash loses up to a minute at each end; a board never
-started before on this computer has no down times, so its first misses get no clause.
+A down time can start up to a minute late (at the last beat); a forward clock step of more than
+3 minutes reads as a down time; a board never started before on this computer has no down times,
+so its first misses get no clause.
+
+## Known gap, left for a later slice (review round 2)
+Time on hold still counts once the hold comes off: `missedRuns` counts from the last run, and a
+task keeps no hold-ended time of its own (only its activity does). Fixing it changes `missedRuns`,
+which the page count, repeatdue's nudges, missedtell and skippedBefore all share, so it is its own
+reviewed change, not a rider on this one. What would change this: Josh or Splinter saying it
+belongs in #9655.

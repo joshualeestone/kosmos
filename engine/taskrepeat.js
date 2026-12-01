@@ -416,8 +416,8 @@ function missedLine(t, now = Date.now(), downs = []) {
   const grace = missGraceFor(t.repeat);
   const off = [];
   const wasDown = (downs || []).length ? require('./boardup').wasDown : null;
-  for (let slot = firstUnanswered(t, now), k = 0; slot !== null && slot + grace <= now && k < MISSED_CAP; k += 1, slot = nextAfter(t.repeat, slot)) {
-    if (wasDown && wasDown(slot, downs)) off.push(slot);
+  if (wasDown) for (let slot = firstUnanswered(t, now), k = 0; slot !== null && slot + grace <= now && k < MISSED_CAP; k += 1, slot = nextAfter(t.repeat, slot)) {
+    if (wasDown(slot, downs)) off.push(slot);
   }
   const single = missed.count === 1 && !missed.more;
   const offWords = !off.length ? '' : single ? ', when Kosmos was not running'
@@ -447,8 +447,8 @@ function fieldsOf(t, now = Date.now()) {
   const grace = missGraceFor(t.repeat);
   const pending = nextAfter(t.repeat, now - grace);
   if (pending !== null) out.repeatMissAfter = pending + grace;
-  /* slice 2: the missed runs, in the board's own time like the next run. */
-  const missed = missedRuns(t, now);
+  /* slice 2: the missed runs, in the board's own time like the next run. kosmos#9655: none on a task on hold, as missedLine. */
+  const missed = t.onHold === true ? null : missedRuns(t, now);
   if (missed) Object.assign(out, { repeatMissed: missed.count, repeatMissedMore: missed.more, repeatMissedAt: missed.lastAt, repeatMissedWords: whenWords(missed.lastAt, now) });
   /* kosmos#9655: the same runs as one sentence from the last run (missedLine), for `kosmos task show`. */
   let downs = [];
