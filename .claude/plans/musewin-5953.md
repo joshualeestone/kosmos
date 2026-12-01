@@ -94,3 +94,14 @@ gets no PSModulePath, and #9390, a check that could not run says so), win32codex
   arm now assert the message: no put-back claim when nothing moved, no `.old` path when the copy is back.
 - NIT, fixed: an lstat that fails for any reason but ENOENT is taken as "a copy may be there".
 - Four mutants, each red (the asideDone guard; 'unmarked' read as 'aside'; the ENOENT test; the outer catch's check).
+
+### Slice 1, review 4 (opus): 1 WARNING, 3 NIT; all taken
+- WARNING, fixed (the reviewer reproduced it): every install in one board set the old copy aside under the same name
+  (`.old-<pid>`), so a retry after a failed put-back renamed the unproven copy onto the only working one, then called
+  it kept. The aside name is now `.old-<pid>-<ms>` (the sweep matches both forms), and "the copy that was there is kept"
+  is said only when its marker vouched for it; otherwise "nothing was changed".
+- NIT, fixed: the ENOENT-only lstat rule had no arm (a seam `o.lstat` now throws EPERM: the copy is set aside, not lost).
+- NIT, fixed: a full path (it holds the Windows user name) in words a person reads; now the file's own name only.
+- NIT, fixed: the swap's fallback words spoke of unpacking (Muse Code is one exe): `museFailure` keeps plainFailure's
+  log and words except that one; the "unmarked" advice now says the copy is not used until Muse Code installs and starts.
+- Six mutants, each red. The test file: 14 tests, 0 failed.
