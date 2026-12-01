@@ -50,4 +50,12 @@ function pwshState(exe, timeoutMs) {
     + '. Off Windows, move ~/.cache/powershell/StartupProfileData-NonInteractive aside (never delete it); pwsh rebuilds it.';
 }
 
-module.exports = { pwshEnv, pwshState, BROKEN };
+/* kosmos#9494: the old mini's CI runners (kosmos-ci-agent1s-*) answer slowly enough that a pwsh started there went silent
+   for 60 s twice in a row, on three PRs on 2026-11-30 that touch none of it. Named by the runner's own name, off Windows
+   only: the Windows job's shard runs these same cases in pwsh and in Windows PowerShell on every PR. Null: run them. */
+function pwshTooSlowHere(platform = process.platform, runner = process.env.RUNNER_NAME) {
+  if (platform === 'win32' || !/^kosmos-ci-agent1s-\d+$/.test(runner || '')) return null;
+  return 'pwsh is too slow on this runner (' + runner + ', kosmos#9494); the Windows job runs these cases on every PR';
+}
+
+module.exports = { pwshEnv, pwshState, BROKEN, pwshTooSlowHere };
