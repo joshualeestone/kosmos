@@ -349,7 +349,9 @@ test('the state chatter is hidden from the EYE only, and a needs-you row keeps i
      origin/main by matching a comment fragment, which is a real failure for a
      spurious cause and would vanish the moment somebody reworded the note. */
   const CSS = PAGE.replace(/\/\*[\s\S]*?\*\//g, ' ');
-  const hides = CSS.match(new RegExp('[^{}]*\\.lrow > \\.lstate[^{]*\\{[^}]*\\}', 'g')) || [];
+  // kosmos#9574: anchored at a brace (or the start). A leading [^{}]* tried from every position rescanned the 7 MB page
+  // from each one (32.7 s); a match can only start right after a brace anyway, since [^{}]* runs back to it.
+  const hides = CSS.match(new RegExp('(?<=^|[{}])[^{}]*\\.lrow > \\.lstate[^{]*\\{[^}]*\\}', 'g')) || [];
   for (const h of hides) {
     if (/\.lstate >/.test(h)) continue;          // the glyph rule, which SHOULD be display:none
     /* #2146: the coexistence badge's working dots (.alsowork > .act) are a
@@ -513,7 +515,8 @@ const SUB_VIEW_IDS = [...new Set(
    real miss rather than inventing one. */
 const SCROLL_GRANTED = new Set(
   [...PAGE.replace(/\/\*[\s\S]*?\*\//g, ' ')
-      .matchAll(/([^{}]*)\{ min-height: 0; overflow-y: auto;/g)]
+      // kosmos#9574: anchored at a brace (or the start), as the .lstate scan above: unanchored, this rescan took 32 s at load.
+      .matchAll(/(?<=^|[{}])([^{}]*)\{ min-height: 0; overflow-y: auto;/g)]
     .flatMap(m => [...m[1].matchAll(/#(pj-[a-z]+-view)/g)].map(x => x[1]))
 );
 
