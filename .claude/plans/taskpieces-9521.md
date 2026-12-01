@@ -13,10 +13,18 @@ Card: https://github.com/joshualeestone/kosmos/issues/9521 (an agent's feedback,
    The answer gains `pieces: [numbers]`.
 3. Both CLIs (`install/kosmos`, `tools/windows/kosmos-cli.js`): `kosmos task add <project> "<parent>" --pieces-stdin`, one title per
    line on stdin; refused with --parent? No: a piece list under an existing parent is the same thing one level down, allowed.
-   --who goes to the parent AND the pieces' own agent stays unset (weakest premise: said in the answer, so it can be overturned).
+   --who goes to the parent AND its pieces (changed after review 1: unset pieces landed in another status group, so the
+   one collapsed row the card asks for was lost). Weakest premise: that a list made with --who is all for that agent.
 4. The Tasks view: a parent with children in the list starts folded; a person's own unfold is kept for the session as today's fold is.
-   A child that matches a search or is the open task is never hidden by a default fold.
+   A child that matches a search, or a row waiting on the person, is never hidden by a default fold.
 5. Tests: engine (atomic, numbering, refusals, the valve), both CLIs at parity, the page's default fold, one browser check.
 
 ## Not doing
 - The project column (it nests and does not fold); measured later if asked.
+
+## Review 1 (blind): 0 BLOCKER, 3 MAJOR, 6 MINOR, 1 NIT
+Fixed: 1 PowerShell pipe refused; 2 the bounded stdin reader; 3 pieces go to --who's agent; 4 bytes that are not UTF-8 are kept; 5 a cap of 50
+in both CLIs before anything is sent; 6 the 429 says what was asked, blanks not counted; 7 a family opened for a waiting row stays open;
+8 help and usage in both CLIs; 9 an old board exits 1, the count is the board's; 10 the weak assertions.
+Kept as they are: clearing a search refolds parents and drops ticks on rows no longer shown (a tick only covers a row on screen, the page's
+existing rule); pieces later given to different agents move to their own status groups, as any subtask does today.

@@ -75210,6 +75210,8 @@ function tskList(rows, waits = false) {
     if (t.state !== 'decision') continue;
     for (let pk = parentKey(t); pk !== null && byKey.has(pk) && !showing.has(pk); pk = parentKey(byKey.get(pk))) showing.add(pk);
   }
+  /* Once it has been open for a waiting row it stays open: the row being answered never folds the family away under the person. */
+  if (TSK.opened) for (const k of showing) if (!(TSK.fold && TSK.fold.has(k))) TSK.opened.add(k);
   const folds = (k) => tskFolded(k, waits || showing.has(k));
   return '<div class="tsk-list">' + taskNest(rows, tskKey, parentKey, { has: folds }).map((x) => tskRow(x.t, { ...x, folded: folds(tskKey(x.t)) })).join('') + '</div>';
 }

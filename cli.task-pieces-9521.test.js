@@ -104,6 +104,7 @@ test('#9521 install/kosmos: a board too old for it made only the task, and that 
     const r = await sh(port, home, ADD, INPUT);
     assert.match(r.out, /too old for --pieces-stdin: only the task was made/);
     assert.match(r.out, /--parent 7/);
+    assert.equal(r.code, 1, 'half of what was asked exits 0');
   });
 });
 test('#9521 install/kosmos: an empty list is refused before any request', { skip: SKIP_POSIX_SHELL }, async () => {
@@ -119,6 +120,41 @@ test('#9521 the Windows CLI sends the same list and says the same', async () => 
   assert.deepEqual(r.calls[0].pieces, WANT);
   assert.match(r.out, /With 3 pieces under it: tasks 8, 9, 10\./);
   assert.equal('pieces' in (await win(['task', 'add', 'p9521', 'Alone'], '', false)).calls[0], false);
-  const old = await win(ADD, INPUT, true); assert.match(old.out, /too old for --pieces-stdin: only the task was made/); assert.match(old.out, /--parent 7/);
+  const old = await win(ADD, INPUT, true); assert.match(old.out, /too old for --pieces-stdin: only the task was made/); assert.match(old.out, /--parent 7/); assert.equal(old.code, 1);
   const empty = await win(ADD, '\n \n', false); assert.equal(empty.code, 2); assert.equal(empty.calls.length, 0); assert.match(empty.out, /needs at least one piece/);
+});
+test('#9521 both CLIs refuse more than 50 pieces and send nothing', { skip: SKIP_POSIX_SHELL }, async () => {
+  const many = Array.from({ length: 51 }, (_, i) => 'piece ' + i).join('\n');
+  const home = makeHome();
+  await withStub(false, async (port, seen) => {
+    const r = await sh(port, home, ADD, many);
+    assert.equal(r.code, 2, r.out); assert.match(r.out, /more than 50 pieces/); assert.equal(seen.length, 0);
+  });
+  const w = await win(ADD, many, false); assert.equal(w.code, 2); assert.equal(w.calls.length, 0); assert.match(w.out, /more than 50 pieces/);
+});
+test('#9521 a line whose bytes are not UTF-8 is kept as a piece, never dropped', { skip: SKIP_POSIX_SHELL }, async () => {
+  const home = makeHome();
+  await withStub(false, async (port, seen) => {
+    const r = await sh(port, home, ADD, Buffer.concat([Buffer.from('one\n'), Buffer.from([0xe9]), Buffer.from('tage\ntwo\n')]));
+    assert.equal(r.code, 0, r.out); assert.equal(seen[0].pieces.length, 3, JSON.stringify(seen[0].pieces));
+  });
+});
+test('#9521 the Windows CLI refuses a PowerShell pipe, which never reaches it', async () => {
+  const calls = []; const err = [];
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-9521-argv-')), 'argv.json');
+  homes.push(path.dirname(f));
+  fs.writeFileSync(f, JSON.stringify(ADD));
+  const code = await wincli.main([wincli.ARGV_FILE_FLAG, f, '--kosmos-ps-pipeline'], {
+    env: { KOSMOS_AGENT_TOKEN: TOKEN },
+    hook: { resolveUrl: () => 'http://127.0.0.1:1', readBoardToken: () => 'cd'.repeat(32), agentToken: realHook.agentToken },
+    out: () => {}, err: (s) => err.push(s), readStdin: async () => ({ text: 'a', ended: true }),
+    fetch: async () => { calls.push(1); return { status: 200, text: async () => '{}' }; },
+  });
+  assert.equal(code, 2, err.join('\n')); assert.equal(calls.length, 0); assert.match(err.join('\n'), /Nothing was made/);
+});
+test('#9521 install/kosmos: a list that stops without ending is refused, and a stdin nobody writes to never hangs it', { skip: SKIP_POSIX_SHELL }, () => {
+  const src = fs.readFileSync(CLI, 'utf8');
+  const i = src.indexOf('if [ -n "$_piecing" ]; then\n        local _prc=0');
+  assert.ok(i > 0, 'the pieces reader is not where this looks');
+  assert.match(src.slice(i, i + 400), /_read_stdin_quiet "\$KOSMOS_STDIN_CARDS_QUIET_S" strict/, 'the reader no longer uses the bounded helper cli.community-quiet-stdin-8905 proves');
 });
