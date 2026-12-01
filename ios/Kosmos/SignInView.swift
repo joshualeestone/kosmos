@@ -25,6 +25,8 @@ final class SignInModel: ObservableObject {
     @Published var code = ""
     /// kosmos#8959: the mobile number typed for text-message setup.
     @Published var phone = ""
+    /// kosmos#9615 (b): the person ticked the terms box on the sign-up step (SignUpLogic.swift).
+    @Published var agreed = false
     // kosmos#8246: every message written into the error line counts (refusals, an unreachable service, and the person's
     // own input checks), the same words twice included (a value watch would miss the second); the person cancelling the
     // passkey prompt themselves does not.
@@ -60,7 +62,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=signup|signupagreed|signupcode|signuperror|email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -391,6 +393,65 @@ final class SignInModel: ObservableObject {
         drop()
     }
 
+    // MARK: - Making an account here (kosmos#9615 (b), SignUpLogic.swift)
+
+    /// From the sign-in screen to the sign-up step, keeping what was typed (the box starts unticked).
+    func startSignUp() {
+        guard !fixedEmail else { return }
+        client?.cancelPasskey()
+        attempt += 1; busy = false; code = ""; error = nil; agreed = false; step = .signUp
+    }
+
+    /// Back to signing in, keeping the address typed.
+    func backToSignIn() {
+        attempt += 1; busy = false; code = ""; error = nil; step = .email
+    }
+
+    /// The sign-up code. The same for an address that has an account: Kosmos+ sends one either way, and verify then
+    /// signs that person in instead of making a second account. Asked again from the code step, as sign-in's is.
+    func signUpSendCode() {
+        let typed = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy else { return }
+        guard SignIn.looksLikeEmail(typed) else { error = "That does not look like an email address."; return }
+        guard agreed else { error = SignUp.mustAgree; return }
+        guard let client else { return }
+        attempt += 1; let mine = attempt
+        busy = true; error = nil
+        Task {
+            var handedOver = false
+            defer { if mine == attempt && !handedOver { busy = false } }
+            do {
+                let started = try await client.signUpStart(email: typed)
+                guard mine == attempt else { return }
+                companyURL = started.company
+                if started.codeComing { email = typed; code = ""; step = .signUpCode(email: typed); return }
+                // The company makes its people's accounts through its own sign-in: no code is coming, as on sign-in.
+                guard let url = started.company else { step = .web(reason: SignIn.webForCompany); return }
+                email = typed
+                handedOver = true
+                companySignIn(url, mine: mine)
+            } catch { if mine == attempt { fail(error) } }
+        }
+    }
+
+    func signUpVerify() {
+        guard !busy, case .signUpCode(let email) = step else { return }
+        guard let typed = SignIn.code(code) else { error = "The code is six digits."; return }
+        guard let client else { return }
+        attempt += 1; let mine = attempt
+        busy = true; error = nil
+        Task {
+            defer { if mine == attempt { busy = false } }
+            do {
+                let verified = try await client.signUpVerify(email: email, code: typed)
+                guard mine == attempt else { return }
+                if case .answer(let answer) = verified, case .refused(_, true) = answer { client.forgetDeviceKey() }
+                let (next, session, message) = SignUp.next(after: verified, email: email)
+                land(next, session: session, error: message)
+            } catch { if mine == attempt { fail(error) } }
+        }
+    }
+
     private func drop() {
         guard let token = issued else { return }
         issued = nil; lastAbandoned = token; abandoned += 1
@@ -436,6 +497,11 @@ final class SignInModel: ObservableObject {
     private func take(_ answer: SignIn.Answer, email: String) {
         let (next, session, message) = SignIn.next(after: answer, email: email)
         if case .refused(_, true) = answer { client?.forgetDeviceKey() }   // a new key, allowed once, next time
+        land(next, session: session, error: message)
+    }
+
+    /// Where an answer leads, and the session it issued (kosmos#9615: shared by sign-in and sign-up).
+    private func land(_ next: SignIn.Step, session: SignIn.Session?, error message: String?) {
         // The typed code stays when the step does (a wrong code is fixed in place); clearing it would also clear the
         // error just set, since a keystroke clears it.
         if next != step { code = "" }
@@ -520,6 +586,11 @@ final class SignInModel: ObservableObject {
         // kosmos#7045: the code step with the company's own sign-in offered beside it, and a company refusal.
         case "company": step = .code(email: email); companyURL = URL(string: "https://login.kosmosplus.com/v1/sso/begin?email=x")
         case "companyerror": step = .email; error = SignIn.companyWords["not_provisioned"]
+        // kosmos#9615 (b): making an account here.
+        case "signup": step = .signUp
+        case "signupagreed": step = .signUp; agreed = true
+        case "signupcode": step = .signUpCode(email: email)
+        case "signuperror": step = .signUp; error = SignUp.mustAgree
         default: step = .email
         }
     }
@@ -737,6 +808,54 @@ struct SignInView: View {
             }
         case .done:
             HStack(spacing: 8) { SweepDots(scales: false); Text("Signed in").font(.footnote).foregroundColor(Palette.secondary) }
+        // kosmos#9615 (b): making an account here (SignUpLogic.swift). The same screens for any address.
+        case .signUp:
+            title(SignUp.title)
+            line(SignUp.intro)
+            TextField("Email address", text: $model.email)
+                .textContentType(.username).keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .submitLabel(.send).onSubmit(model.signUpSendCode)
+                .focused($focused).field()
+                .onChange(of: model.email) { _ in model.error = nil }
+            termsRow
+            errorLine
+            primary("Send code", action: model.signUpSendCode)
+            link(SignUp.haveAccount, action: model.backToSignIn).disabled(model.busy)
+        case .signUpCode(let email):
+            title("Check your email")
+            VStack(alignment: .leading, spacing: 2) {
+                line("We sent a six-digit code to")
+                Text(SignIn.wrappable(email: email) + ".").font(.body.weight(.semibold)).foregroundColor(Palette.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            codeField(submit: model.signUpVerify)
+            errorLine
+            primary(SignUp.continueWord, action: model.signUpVerify)
+            VStack(spacing: 0) {
+                link("Send the code again", action: model.signUpSendCode).disabled(model.busy)
+                link("Use a different email", action: model.startSignUp).disabled(model.busy)
+            }
+        }
+    }
+
+    /// kosmos#9615 (b): the terms box, a 44pt target, and the sentence with its two pages as links.
+    private var termsRow: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button { model.agreed.toggle(); model.error = nil } label: {
+                Image(systemName: model.agreed ? "checkmark.square.fill" : "square")
+                    .font(.title3).foregroundColor(model.agreed ? Palette.link : Palette.secondary)
+                    .frame(width: 44, height: 44, alignment: .topLeading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(SignUp.agree)
+            .accessibilityAddTraits(model.agreed ? [.isSelected] : [])
+            // Literal links: Markdown is parsed only in a literal (an interpolated URL is not); signup logic tests pin both
+            // against SignUp.termsURL and SignUp.privacyURL.
+            Text("I agree to the [Terms of Service](https://installkosmos.com/terms) and [Privacy Policy](https://installkosmos.com/privacy).")
+                .font(.subheadline).foregroundColor(Palette.secondary).tint(Palette.link)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 10)
         }
     }
 
