@@ -19,7 +19,14 @@ case "$1 ${2:-}" in
   "api repos/o/r/commits/$STUB_SHA/pulls")
     # The real filter, on the real answer's shape: the --jq program runs here through jq.
     printf '%s' "$STUB_PULLS" | jq -r "$(prog "$@")" ;;
-  "api repos/o/r/actions/jobs/5/logs") printf '%s\n' "${STUB_LOG:-}" ;;
+  "api repos/o/r/actions/jobs/5/logs")
+    # STUB_ESC=1 is the runner's gh (12-01, run 46720385258): it refuses a log with colour codes unless told it may. Unset
+    # is an older gh, which has no such flag and refuses it as unknown, so a script passing it there fails.
+    case " $* " in
+      *" --allow-escape-sequences "*) [ -n "${STUB_ESC:-}" ] || { echo "unknown flag: --allow-escape-sequences" >&2; exit 1; } ;;
+      *) [ -z "${STUB_ESC:-}" ] || { echo "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway" >&2; exit 1; } ;;
+    esac
+    printf '%s\n' "${STUB_LOG:-}" ;;
   "run list")
     for want in " --json databaseId,headSha,createdAt,attempt,conclusion " " --workflow test.yml " " --commit $STUB_HEAD " " --event pull_request "; do
       case " $* " in *"$want"*) ;; *) echo "gh stub: missing '$want' in: $*" >&2; exit 3 ;; esac
@@ -73,6 +80,8 @@ runs_suite() { # <label> <reason expected on stderr> <sha> [overrides]
 # CONTROL for every "the suite runs" arm: the same inputs, untouched, reuse. Each arm changes one thing.
 out="$(decide "$MAIN")"; [ "$out" = 77 ] && pass "the exact tree the PR's run tested: reuse run 77" || fail "must reuse 77, got '$out' $(cat "$T/err")"
 out="$(decide "$MAINMC")"; [ "$out" = 77 ] && [ "$(git -C "$R" rev-list --parents -1 "$MAINMC" | wc -w | tr -d " ")" = 3 ] && pass "a merge commit with the tested tree: reuse run 77" || fail "merge commit: got '$out' $(cat "$T/err")"
+# 12-01: the runner's gh asks for --allow-escape-sequences before it prints a log with colour codes; given it, the read works.
+out="$(decide "$MAIN" STUB_ESC=1)"; [ "$out" = 77 ] && pass "a gh that asks for --allow-escape-sequences: read with it, reuse run 77" || fail "escape-asking gh: must reuse 77, got '$out' $(cat "$T/err")"
 runs_suite "main moved between the run and the merge" "tested another tree" "$MAIN3"
 runs_suite "the run merged an older main than the one merged onto" "tested another tree" "$MAIN" "STUB_LOG=Merge $HEADSHA into $B1"
 runs_suite "a base that is not in this main" "not in this main's history" "$MAIN" "STUB_LOG=Merge $HEADSHA into $MAIN3"
