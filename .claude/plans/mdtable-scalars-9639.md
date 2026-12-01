@@ -45,3 +45,7 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
 - Review 4 (opus): chat bubbles' link actions (messageLinks) still read the whole message uncached each redraw: now kept
   too. The caches were bounded by count only, while one entry can be 10,000 characters: now by size (cost = UTF-16
   units; 1M, 2M and 1M units), and NSCache still drops entries under memory pressure.
+- Review 5 (sonnet): the cost comment overstated the bound: cost is now text length x 20, called a proxy, and the
+  comment names every reader of the kept text (messageLinks too). MEASURED that NSCache keys compare code unit by code
+  unit: a precomposed e-acute and e + U+0301 (equal Swift Strings, the control) each get their own reading back. Cases
+  for a fence close and a colon carrying a mark, board-checked. Room 1119/1119, app build clean.
