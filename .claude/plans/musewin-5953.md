@@ -157,3 +157,17 @@ From Homer's 10-12 build, on main's current files:
   are the same, and nothing can stop only the turn there today).
 - NIT recorded for 4b: the #5636 turn log, forgetModel at start, the operator-first ordering and loadSession's note are
   Mac-front behaviours the Windows path lacks; nothing is lost (a backlog arrives as one turn), but slice 4b reads them.
+
+### Slice 2, review 2 (opus): 2 BLOCKER, 1 WARNING, 2 NIT
+Both blockers would only show on Windows CI, which my Mac-only measurement could not reach (the lesson: a Windows-side
+test that skips on a Mac has not been run at all until a Windows host runs it).
+- BLOCKER, fixed: `win32muse.test.js`'s Windows arms load `test-support/fake-muse.js`, which the port had dropped (it is
+  Homer's, from the patch). Added. Still unrun on a Windows host: Homer or Windows CI must run the three arms.
+- BLOCKER, fixed: the new muserun arm had no platform skip and runs a #!/bin/sh stand-in; muserun.test.js runs on Windows
+  CI. It now skips on win32 (on Windows the real-host arms in win32muse.test.js cover the same ground).
+- WARNING, fixed: that arm's `sleep 30` survived the stand-in's kill (no group on the Windows branch) and held the pipe,
+  adding 30 s per run and a stray process; it is now `exec sleep 30` (the arm takes under a second).
+- NIT, fixed: the no-sweep pin now refuses any removal (`rmdir`, `.rm(`, `rmSync`, `unlink`, `promises`).
+- NIT recorded: live execution opens on `inTestProcess()`, as musefront.main() does; `inTestRun()` would be stricter.
+  Kept for one rule on both platforms. NIT recorded: a relative cwd gives the session's refusal, not the folder's (the
+  supervisor always passes an absolute cwd).
