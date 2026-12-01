@@ -30,7 +30,7 @@ cd "$REPO"
 
 # #4317: CI runs the two halves as separate parallel jobs. KOSMOS_TEST_PART picks one:
 #   all   (the default, and what `yarn test` runs): the node suite, then test:shell, as before;
-#   node  the node suite only;
+#   node  the node suite only, or with KOSMOS_NODE_SHARD=i/n just shard i of n (tools/node-shard.js, kosmos#9526);
 #   shell test:shell only, or with KOSMOS_SHELL_SHARD=i/n just shard i of n (tools/shell-shard.js), and with
 #         KOSMOS_SHELL_PLATFORM=linux|mac as well (only with a shard, #6791) just that platform's share of it.
 #         KOSMOS_SHELL_PARALLEL=n (#7100, 1 to 8) runs all of test:shell as n shards at once on this computer;
@@ -147,6 +147,15 @@ fi
 if [ -n "${KOSMOS_SHELL_SHARD:-}" ]; then
   if [ "$KOSMOS_TEST_PART" != shell ] || ! printf '%s' "$KOSMOS_SHELL_SHARD" | grep -Eq '^[0-9]+/[0-9]+$'; then
     echo "run-tests: KOSMOS_SHELL_SHARD must be i/n and only with KOSMOS_TEST_PART=shell (got part '$KOSMOS_TEST_PART', shard '$KOSMOS_SHELL_SHARD')" >&2
+    exit 2
+  fi
+fi
+# kosmos#9526: a node shard, the same way: only with the node part, and only i/n. Read once and unset, so a test that
+# starts run-tests.sh itself does not inherit it.
+_RT_NODE_SHARD="${KOSMOS_NODE_SHARD:-}"; unset KOSMOS_NODE_SHARD
+if [ -n "$_RT_NODE_SHARD" ]; then
+  if [ "$KOSMOS_TEST_PART" != node ] || ! [[ "$_RT_NODE_SHARD" =~ ^[0-9]+/[0-9]+$ ]]; then
+    echo "run-tests: KOSMOS_NODE_SHARD must be i/n and only with KOSMOS_TEST_PART=node (got part '$KOSMOS_TEST_PART', shard '$_RT_NODE_SHARD')" >&2
     exit 2
   fi
 fi
@@ -1080,6 +1089,16 @@ if [ "$_considered" -ne "$_exist" ]; then
   echo "  directory the glob did (e.g. a symlinked engine/); make the two agree. Canonical helper: yarn test." >&2
   exit 1
 fi
+fi
+# kosmos#9526: this job's share of the files just counted. An empty share refuses: with no files a bare node --test runs
+# every test file itself.
+if [ -n "$_RT_NODE_SHARD" ]; then
+  _rt_shard_list="$(printf '%s\n' "${KOSMOS_TEST_FILES[@]}" | node "$REPO/tools/node-shard.js" "${_RT_NODE_SHARD%/*}" "${_RT_NODE_SHARD#*/}")" \
+    || { echo "run-tests: could not work out node shard $_RT_NODE_SHARD" >&2; exit 2; }
+  KOSMOS_TEST_FILES=()
+  while IFS= read -r _rt_f; do [ -n "$_rt_f" ] && KOSMOS_TEST_FILES+=("$_rt_f"); done <<< "$_rt_shard_list"
+  [ "${#KOSMOS_TEST_FILES[@]}" -gt 0 ] || { echo "run-tests: node shard $_RT_NODE_SHARD has no files" >&2; exit 2; }
+  echo "run-tests: node shard $_RT_NODE_SHARD: ${#KOSMOS_TEST_FILES[@]} of $_considered test files (kosmos#9526)" >&2
 fi
 
 # --- #3011: snapshot the real ~/Library/LaunchAgents before the suite runs ----

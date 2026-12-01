@@ -209,13 +209,22 @@ jobs:
     # #5488: !cancelled() so a failed or timed-out scope job still runs the suite (fail toward testing).
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.reuse == '' }}
-    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || '' }})
+    name: suite (${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }})
     strategy:
       fail-fast: false
       matrix:
         include:
+          # kosmos#9526: the node files in NODE_SHARDS jobs (tools/node-shard.js), every file in exactly one; one job was
+          # cut at 45 min on a hosted Mac. node_shard, not shard: shard is the shell shard's.
           - part: node
             shard: ''
+            node_shard: '1/3'
+          - part: node
+            shard: ''
+            node_shard: '2/3'
+          - part: node
+            shard: ''
+            node_shard: '3/3'
           # #6791: the Linux-safe test:shell commands in two shards, and the macOS-only ones (tools/shell-macos-only.txt)
           # in one job of their own. tools.shell-shard-4317.test.js pins this shape.
           - part: shell
@@ -355,7 +364,7 @@ jobs:
       # No install step, but NOT dependency-free: this repo declares zero package
       # dependencies (empty deps/devDeps, no lockfile), so `yarn install` would
       # install nothing and only add a way to fail. #4317: each job runs ONE part of
-      # run-tests.sh. The node job runs `node --test engine/*.test.js *.test.js`; a shell
+      # run-tests.sh. A node job runs its shard of `engine/*.test.js *.test.js`; a shell
       # shard runs its share of test:shell's tools/test-*.sh through tools/shell-shard.js
       # (sh -c each). No CI job calls yarn now (`yarn test` still does, locally, running
       # both parts). So the runner's `node`, `bash` and `sh` are what the suite needs here;
@@ -369,6 +378,7 @@ jobs:
         env:
           KOSMOS_TEST_PART: ${{ matrix.part }}
           KOSMOS_SHELL_SHARD: ${{ matrix.shard }}
+          KOSMOS_NODE_SHARD: ${{ matrix.node_shard }}
           KOSMOS_SHELL_PLATFORM: ${{ matrix.platform }}
           KOSMOS_SHELL_CUT_ENV: ${{ matrix.part == 'shell' && '1' || '0' }}
         run: bash tools/run-tests.sh
@@ -381,12 +391,12 @@ jobs:
           elapsed=$(( $(date +%s) - ${SUITE_T0:?the clock step did not run, so this job cannot say how close it came to its limit} ))
           limit=$(( SUITE_TIMEOUT_MIN * 60 ))
           pct=$(( elapsed * 100 / limit ))
-          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || '' }}"
+          name="${{ matrix.part }}${{ matrix.platform == 'mac' && ' macOS' || matrix.shard && format(' {0}', matrix.shard) || matrix.node_shard && format(' {0}', matrix.node_shard) || '' }}"
           line="suite ($name): $((elapsed / 60))m $((elapsed % 60))s of ${SUITE_TIMEOUT_MIN} min (${pct}%)"
           echo "$line"
           if [ "$pct" -ge 70 ]; then
             if [ "${{ matrix.platform }}" = mac ]; then fix="give the macOS-only commands (tools/shell-macos-only.txt) a second shard, or make some pass on Linux (#6791)"
-            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; else fix="split the node files too (run-tests.sh runs them all in this job)"; fi
+            elif [ "${{ matrix.part }}" = shell ]; then fix="raise SHELL_SHARDS in tools/shell-shard.js and add the shard to this matrix"; else fix="raise NODE_SHARDS in tools/node-shard.js and add the shard to this matrix"; fi
             echo "::warning title=suite near its limit (#4317)::$line. Past 70% of timeout-minutes: $fix before it is cancelled."
             echo "⚠️ $line: past 70% of the limit; $fix (#4317)." >> "$GITHUB_STEP_SUMMARY"
           else
