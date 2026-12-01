@@ -80,6 +80,18 @@ unset KOSMOS_LIGHT_SIDE_COOKIE KOSMOS_SIDE_CAPABLE KOSMOS_WAIT_LANE KOSMOS_SIDE_
 # Every waiter of this script knows about side turns (marker line 6 "aware", or "side" for one that takes them), so a
 # side turn waits only on waiters of an OLDER script, which would not wait for it.
 export KOSMOS_SIDE_AWARE=1
+# kosmos#9553: a bare mkdir is not a lock where the command is uutils' (Ubuntu 26.04, coreutils 0.10.0, CI's ubuntu-latest): it
+# tells a loser of the race that it made the dir. Only there, perl makes it (the system call, one winner); the locks
+# themselves are unchanged, so an older copy still agrees with them. No perl: the plain mkdir, as before.
+_QH_MKDIR_UUTILS=""
+_qh_mkdir_excl() {
+  [ -n "$_QH_MKDIR_UUTILS" ] || case "$(mkdir --version 2>/dev/null)" in *uutils*) _QH_MKDIR_UUTILS=yes ;; *) _QH_MKDIR_UUTILS=no ;; esac
+  if [ "$_QH_MKDIR_UUTILS" = yes ] && command -v perl >/dev/null 2>&1; then
+    perl -e 'exit(mkdir($ARGV[0]) ? 0 : 1)' "$1" 2>/dev/null
+  else
+    mkdir "$1" 2>/dev/null
+  fi
+}
 # The marker dir as the lib names it (_kosmos_marker_dir in cut-guard.sh; keep the two the same), needed before the lib
 # is loaded (and, #9118, by --withdraw below).
 _qh_marker_dir_raw() { printf '%s' "${KOSMOS_RUN_MARKER_DIR:-${HOME:-/tmp}/.cache/kosmos-run-markers}"; }
@@ -416,7 +428,7 @@ else
   # holder between its mkdir and its pid write is never taken over). A holder also records its command line; a live
   # pid running another command is a reused pid, and its lock is taken over too. Past 600 reads (about 5 min) this run
   # gives up the lock and loads the lib unchecked.
-  until mkdir "$QH_LIB_LOCK" 2>/dev/null; do
+  until _qh_mkdir_excl "$QH_LIB_LOCK"; do
     _qh_op="$(cat "$QH_LIB_LOCK/pid" 2>/dev/null)"
     if [ -n "$_qh_op" ]; then _qh_empty=0
       # A reused pid is a live one whose command (read, so not empty) differs from the one recorded.
@@ -620,7 +632,7 @@ fi
 _qh_take_lock() {   # <lock dir>
   local lock="$1" i=0 op
   mkdir -p "$(_kosmos_marker_dir)" 2>/dev/null
-  until mkdir "$lock" 2>/dev/null; do
+  until _qh_mkdir_excl "$lock"; do
     op="$(cat "$lock/pid" 2>/dev/null)"
     # A holder that died does not keep the lock; nor does one that never wrote its pid. That one is judged on
     # CONSECUTIVE empty reads only (about 10 s), so a new holder between its mkdir and its pid write is never taken

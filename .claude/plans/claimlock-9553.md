@@ -10,7 +10,9 @@ and an old one of either kind is cleared.
 
 **Weakest premise:** that noclobber is exclusive in KOSMOS_HOME (measured on local disks only).
 
-**Not here:** tools' own locks (queued-heavy, site-autodeploy, tunnel-handshake-gate): the fleet's Macs, not a person's computer.
+**Also here:** queued-heavy.sh's two locks (its test runs on CI's ubuntu-latest): perl makes the dir where mkdir is uutils'. The locks keep
+their shape, so copies still agree.
+**Not here:** site-autodeploy and tunnel-handshake-gate are macOS only (stat -f), where mkdir is the system call's own.
 
 **Review 1 (sonnet): two WARNINGs, neither new.** The stale clear is look-then-remove, as it was with rmdir (now said in the comment);
 an OLD CLI cannot clear a lock file left by a killed new one (its rmdir), and refuses until a new CLI does: a short mixed window.
