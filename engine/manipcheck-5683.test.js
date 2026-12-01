@@ -329,12 +329,21 @@ test('#5683 slice 3 review 1: a token-only agent\'s transcript first seen after 
 });
 
 /* ---- review 2: turn-off purge, new sessions, a check-only agent made token-only, and the caps ---- */
-async function enrolled(t, tag) {
+async function enrolled(t, tag, opts) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'manipcheck-5683-' + tag + '-'));
   const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'manipcheck-5683-' + tag + 't-'));
   t.after(() => { fs.rmSync(root, { recursive: true, force: true }); fs.rmSync(tdir, { recursive: true, force: true }); });
   const c = coordinator();
   await oe.enroll('ACME-JOIN-1234', true, { root, remote: c });
+  /* kosmos#9574: a test on the fake clock (ticks with `now` in the past instead of sleeping) needs the enrollment in
+     the past too, or an event it places before a later boundary would also fall before the enrollment and be left out
+     for that reason instead. enroll stamps enrolledAt with the real clock, so the stored record is moved back here. */
+  if (opts && Number.isFinite(opts.backMs)) {
+    const file = path.join(root, 'org-enrollment.json');
+    const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+    rec.enrolledAt = new Date(Date.now() - opts.backMs).toISOString();
+    fs.writeFileSync(file, JSON.stringify(rec));
+  }
   accept(root);
   return { root, tdir, c, flagged: () => c.sent.filter((x) => x.route === ae.ROUTE).flatMap((x) => x.body.events.filter((e) => e.rule === 'manipulation-check').map((e) => e.toolUseRef)) };
 }
@@ -656,16 +665,17 @@ test('#5683 slice 3 review 6: the manipulationCheck option is honoured only with
 
 /* ---- rebased onto the board review 2 ---- */
 test('#5683 slice 3: the time an agent was listed bounds its refusals, never its flags', { skip: SKIP_TICK_OFF }, async (t) => {
-  const { root, tdir, c, flagged } = await enrolled(t, 'listed');
+  const { root, tdir, c, flagged } = await enrolled(t, 'listed', { backMs: 10000 });
   const files = [];
   let tokenOnly = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => tokenOnly, allAgents: () => [], dirOf: () => '/w/scout', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // on, before Scout is listed
-  await new Promise((r) => setTimeout(r, 2100));
-  const between = Date.now();   // after the turn-on, before the listing
-  await new Promise((r) => setTimeout(r, 2100));
+  // kosmos#9574: on the fake clock. The turn-on and the moment between are placed 4.2 s and 2.1 s in the past instead of
+  // slept through; the enrollment is 10 s back, so only the listing time can leave the refusal out.
+  const T = Date.now();
+  await ae.tick({ root, remote: c, sources, now: T - 4200, manipulationCheck: true });   // on, before Scout is listed
+  const between = T - 2100;   // after the turn-on, before the listing
   tokenOnly = ['Scout'];
-  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });   // Scout listed now
+  await ae.tick({ root, remote: c, sources, now: T, manipulationCheck: true });   // Scout listed now
   const f = path.join(tdir, 'listed.jsonl');
   fs.writeFileSync(f, [injectLines('lf1').trim(), use('lr1', 'Bash', { command: 'cat z' }, between),
     result('lr1', 'Permission to use Bash with command cat z has been denied.', true, between)].join('\n').replace(/"timestamp":"[^"]*"/g, `"timestamp":"${new Date(between).toISOString()}"`) + '\n');
