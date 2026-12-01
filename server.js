@@ -3421,6 +3421,7 @@ const SWEEP_ROSTER_MARGIN_MIN_MS = 4 * 1000;
 const SWEEP_ROSTER_MARGIN_MAX_MS = 10 * 1000;
 const SWEEP_ROSTER_WANTED_MS = 90 * 1000;
 const SWEEP_ROSTER_FAILED_WAIT_MS = 10 * 1000;
+const SWEEP_ROSTER_CEILING_MS = 15 * 1000;
 let sweepRosterKept = null;     // { at, roster }: the last complete reading, `at` when its round began
 let sweepRosterRound = null;    // the round in flight
 let sweepRosterAskedAt = null;  // when a sweep last asked
@@ -3439,10 +3440,24 @@ function sweepRosterFresh(now) {
 function sweepRosterRoundNow() {
   if (sweepRosterRound) return sweepRosterRound;
   const began = Date.now();
-  sweepRosterRound = Promise.resolve()
-    .then(() => sweepRosterUnheld())
-    .then((roster) => roster, () => null)
+  /* Review 8: a round answers within SWEEP_ROSTER_CEILING_MS whatever happens below it, as a report's gather does, so
+     the minute sweeps awaiting it never pile onto a hung one; past it the round could not read, and a late reading is
+     dropped. A read that threw says why in the board log (the refusal line only says it could not read). */
+  let ceilingTimer;
+  const ceiling = new Promise((resolve) => {
+    const ms = Number(process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS) : SWEEP_ROSTER_CEILING_MS;   // the env is the test seam only
+    ceilingTimer = setTimeout(() => resolve(null), ms);
+    if (ceilingTimer.unref) ceilingTimer.unref();
+  });
+  sweepRosterRound = Promise.race([
+    Promise.resolve().then(() => sweepRosterUnheld()).then((roster) => roster, (err) => {
+      console.error('[sweep-roster] a round failed: ' + String((err && err.message) || err));
+      return null;
+    }),
+    ceiling,
+  ])
     .then((roster) => {
+      clearTimeout(ceilingTimer);
       sweepRosterLastRound = { ms: Date.now() - began, ok: Array.isArray(roster), endedAt: Date.now() };
       if (Array.isArray(roster)) {
         sweepRosterKept = { at: began, roster };
@@ -31963,7 +31978,7 @@ function start(port = PORT) {
       });
       /* kosmos#9486 review 7: this tick ran every minute on every board and asked lazily, which kept the poll running for
          good; it now awaits the shared reading as the other minute sweeps do. */
-      const agyQuotaSweep = setInterval(async () => { try { agyQuotaRoster = await sweepRosterWait(); agyQuotaTick(); } catch { /* best-effort */ } finally { agyQuotaRoster = null; } }, Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) : 60 * 1000); // the env is the test seam only
+      const agyQuotaSweep = setInterval(async () => { if (!agyQuota.resumeEnabled(liveExecution.liveExecutionAllowed() === true, process.env)) return; try { agyQuotaRoster = await sweepRosterWait(); agyQuotaTick(); } catch { /* best-effort */ } finally { agyQuotaRoster = null; } }, Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) > 0 ? Number(process.env.AGENT_WORKFORCE_AGY_QUOTA_RESUME_MS) : 60 * 1000); // the env is the test seam only
       if (agyQuotaSweep && typeof agyQuotaSweep.unref === 'function') agyQuotaSweep.unref();
       /* #4004: a Gemini agent frozen on its usage-limit question (Keep trying / Stop) is answered Stop
          (engine/geminiquota.js -> chat.answerGeminiQuotaStop, which re-reads the pane first). Same gating as
@@ -33550,7 +33565,7 @@ if (require.main === module) {
 // routes reading `req.url` around it were.
 /* kosmos#8340: ages one agent's shown-counts record, so a test can show the block comes back after COUNTS_SHOWN_FOR_MS. */
 function _ageCountsShownForTest(agentKey, ms) { const e = COUNTS_SHOWN.get(String(agentKey)); if (e) e.at -= ms; return Boolean(e); }
-module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
+module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyMissingSinceForTest: heavyMissingSince /* kosmos#9217 slice 2 */, _clearSweepRosterForTest: () => { sweepRosterKept = null; } /* kosmos#8720 */, _sweepRosterForTest: { sweepRoster, sweepRosterWait, sweepRosterPeek, sweepRosterPollTick, round: () => sweepRosterRound, setRead: (fn) => { sweepRosterUnheld = typeof fn === 'function' ? fn : safeRosterUnheld; }, reset: () => { sweepRosterKept = null; sweepRosterAskedAt = null; sweepRosterRefusedSince = null; sweepRosterRefusalSaid = false; sweepRosterLastRound = null; }, setSay: (fn) => { sweepRosterSay = typeof fn === 'function' ? fn : (line) => console.warn(line); }, SAY: SWEEP_ROSTER_SAY_MS, TTL: SWEEP_ROSTER_TTL_MS, POLL: SWEEP_ROSTER_POLL_MS, MARGIN_MIN: SWEEP_ROSTER_MARGIN_MIN_MS, MARGIN_MAX: SWEEP_ROSTER_MARGIN_MAX_MS, FAILED_WAIT: SWEEP_ROSTER_FAILED_WAIT_MS, CEILING: SWEEP_ROSTER_CEILING_MS, WANTED: SWEEP_ROSTER_WANTED_MS } /* kosmos#9486 */, _safeRosterUnheldForTest: safeRosterUnheld, _safeRosterForTest: safeRoster, _idleRetireSweepDepsForTest: idleRetireSweepDeps, _idleRetireActiveForTest: idleRetireActive /* kosmos#9228 */, _setClaudeReadProblemForTest /* kosmos#9085 */, _setOutageChannelForTest /* kosmos#9087 */, _setStartedProofPlatformForTest, _setStartWaitForTest,   // kosmos#8652: the starting wait, for its test
    _resetRoomRunSaidForTest, _ageRoomRunSaidForTest, _ageCountsShownForTest,
   switchRestartWhy, switchNextStep, switchCanStart,   // #7470 review 2/3: their edge arms are unit-tested
   unholdNext,   // #7407 review 6: so a test can see that the roster is read only where a sentence needs it
