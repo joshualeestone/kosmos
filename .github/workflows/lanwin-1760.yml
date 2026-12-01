@@ -1,0 +1,46 @@
+# NEVER MERGE: kosmos#1760, two device gaps on hosted runners, against what prod serves.
+name: lanwin-1760
+on: { push: { branches: ["lanwin-1760-never-merge"] } }
+permissions: { contents: read }
+env:
+  AGENT_WORKFORCE_CREATED_URL: http://127.0.0.1:9/api/created
+  AGENT_WORKFORCE_FEEDBACK_URL: http://127.0.0.1:9/api/feedback
+  AGENT_WORKFORCE_COMMUNITY_URL: http://127.0.0.1:9
+  KOSMOS_NO_OPEN: '1'
+  KOSMOS_PORT: '16180'
+jobs:
+  winsig:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - shell: pwsh
+        run: |
+          $p = Invoke-RestMethod https://installkosmos.com/dist/latest-win.json
+          Invoke-WebRequest "https://installkosmos.com/dist/$($p.versioned)" -OutFile k.zip
+          $h = (Get-FileHash k.zip -Algorithm SHA256).Hash.ToLower(); "SIG version $($p.version) rehash $($h -eq $p.sha256)"
+          Expand-Archive k.zip -DestinationPath k
+          Get-ChildItem k -Recurse -Include *.exe,*.dll,*.ps1,*.node | ForEach-Object { $s = Get-AuthenticodeSignature $_.FullName; "SIG $($_.FullName.Substring($PWD.Path.Length)) $($s.Status) $(if($s.SignerCertificate){$s.SignerCertificate.Subject.Split(',')[0]}) ts=$([bool]$s.TimeStamperCertificate)" }
+          $e = Get-ChildItem k -Recurse -Filter Kosmos.exe | Select-Object -First 1
+          Copy-Item $e.FullName bad.exe; $b = [IO.File]::ReadAllBytes("$PWD/bad.exe"); $b[4096] = $b[4096] -bxor 255; [IO.File]::WriteAllBytes("$PWD/bad.exe", $b)
+          "SIG CONTROL one byte changed: $((Get-AuthenticodeSignature bad.exe).Status)"
+  lanpeer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - run: |
+          sudo loginctl enable-linger "$USER" || true; sudo systemctl start user@"$(id -u)".service || true
+          mkdir -p "/run/user/$(id -u)"; echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+      - run: curl -fsSL https://installkosmos.com/setup | sh
+      - run: |
+          for i in $(seq 1 30); do curl -fsS -m 5 http://127.0.0.1:16180/ >/dev/null && break; sleep 2; done
+          echo "LAN $(grep -o '"version": *"[^"]*"' $HOME/.local/share/kosmos/app/package.json | head -1)"
+          sudo ss -ltnp | awk '{print "LAN listen", $4, $6}' | grep -E '16180|node|kosmos' || true
+          sudo ip netns add peer; sudo ip link add v0 type veth peer name v1; sudo ip link set v1 netns peer
+          sudo ip addr add 10.9.9.1/24 dev v0; sudo ip link set v0 up; sudo ip netns exec peer ip addr add 10.9.9.2/24 dev v1; sudo ip netns exec peer ip link set v1 up
+          (cd /tmp && python3 -m http.server 18999 --bind 0.0.0.0 >/dev/null 2>&1 &) ; sleep 2
+          t() { sudo ip netns exec peer curl -s -m 6 -o /dev/null -w '%{http_code}' "$1"; echo " rc=$?"; }
+          echo "LAN CONTROL a peer reaches an open port on this host: $(t http://10.9.9.1:18999/)"
+          echo "LAN peer to the board: $(t http://10.9.9.1:16180/)"
+          echo "LAN peer to the board, Host 127.0.0.1: $(sudo ip netns exec peer curl -s -m 6 -o /dev/null -w '%{http_code}' -H 'Host: 127.0.0.1:16180' http://10.9.9.1:16180/api/status; echo " rc=$?")"
+          for P in $(sudo ss -ltnH | awk '{print $4}' | grep -vE '^127\.|^\[::1\]' | sed 's/.*://' | sort -un); do echo "LAN non-loopback listener port $P: peer $(t http://10.9.9.1:$P/)"; done
+          echo "LAN loopback works: $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:16180/)"
