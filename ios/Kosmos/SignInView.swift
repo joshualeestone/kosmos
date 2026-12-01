@@ -753,14 +753,14 @@ struct SignInView: View {
                 .onAppear { UIAccessibility.post(notification: .announcement, argument: error) }
         }
     }
-    /// A tappable line: the link colour, no underline, leading-aligned, a 44pt row (Mona Lisa's review).
-    // kosmos#9615: the way out for a person with no account: the web sign-up, then back here.
+    // kosmos#9615: the way out for a person with no account (SignIn.newHere says why it is useWeb). The note is read
+    // once, as the line after the button, so the button carries no hint repeating it.
     @ViewBuilder private var newHere: some View {
-        link(SignIn.newHere) { openURL(SignIn.signupPage(coordinator: KosmosConfig.coordinatorOrigin)) }
-            .accessibilityHint(SignIn.newHereNote)
+        link(SignIn.newHere, action: useWeb).disabled(model.busy)
         footnote(SignIn.newHereNote)
     }
 
+    /// A tappable line: the link colour, no underline, leading-aligned, a 44pt row (Mona Lisa's review).
     private func link(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(label).font(.subheadline).foregroundColor(Palette.link).multilineTextAlignment(.leading)

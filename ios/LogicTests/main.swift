@@ -5552,14 +5552,6 @@ do {
     check(SignIn.answer(status: 400, json: jsonBody(#"{"error":"agree first","code":"terms_required"}"#)) == .needsTerms && SignIn.next(after: .needsTerms, email: "e").step == .web(reason: SignIn.webForTerms), "a first company sign-in needs the terms: the web page")
 }
 
-section("sign-in: a person with no account has a way out (kosmos#9615)")
-do {
-    let page = SignIn.signupPage(coordinator: URL(string: "https://login.kosmosplus.com")!)
-    check(page.absoluteString == "https://login.kosmosplus.com/signup", "the way out is the web sign-up on the same Kosmos+ (\(page.absoluteString))")
-    let staging = SignIn.signupPage(coordinator: URL(string: "https://staging.example.test")!)
-    check(staging.absoluteString == "https://staging.example.test/signup", "it follows the coordinator, never a fixed host (\(staging.absoluteString))")
-}
-
 section("sign-in: passkey sign-in (kosmos#7050 slice C)")
 do {
     let challenge = Data([1, 2, 3, 250, 251, 252])

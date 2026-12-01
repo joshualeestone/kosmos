@@ -18,8 +18,10 @@ final class TextSetupUITests: XCTestCase {
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = name; shot.lifetime = .keepAlways; add(shot)
     }
 
-    // kosmos#9615: no code ever comes to an address without an account, so the email and code steps both offer the web
-    // sign-up. The same line for every address. Tapping it leaves the app for the page (Safari), nothing is submitted.
+    // kosmos#9615: no code ever comes to an address without an account, so the email and code steps both offer a way to
+    // make one. The same line for every address. Tapping it opens the Kosmos+ page in the app's own web view (never
+    // Safari): the sign-in screen goes and the app stays in front. That page loads the Kosmos+ root (a plain GET, nothing
+    // submitted); this does not assert what it shows.
     func testANewPersonHasAWayOutOnTheEmailAndCodeSteps() {
         let label = "New to Kosmos+? Make your account"
         var app = launch("email")
@@ -33,7 +35,9 @@ final class TextSetupUITests: XCTestCase {
         XCTAssertTrue(out.exists, "the code step offers no way to make an account")
         keep(app, "code-new-here")
         out.tap()
-        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "tapping it did not open the sign-up page")
+        let codeTitle = app.staticTexts["Check your email"]
+        XCTAssertTrue(codeTitle.waitForNonExistence(timeout: 10), "tapping it did not leave the sign-in screen for the Kosmos+ page")
+        XCTAssertEqual(app.state, .runningForeground, "it left the app (Safari?), where the page cannot tell it is in the app")
     }
 
     func testTextsOpenTheNumberScreen() {
