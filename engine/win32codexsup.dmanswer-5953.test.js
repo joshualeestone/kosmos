@@ -253,11 +253,11 @@ test('kosmos#5953 4b: the answer is dated by when its DM ARRIVED, not by when it
   await settle();
   const sentAt = Date.now();
   await send(h, DM('one'));
-  await new Promise((r) => setTimeout(r, 120));   // the DM waits behind the room turn
+  await new Promise((r) => setTimeout(r, 400));   // the DM waits behind the room turn (review 2: wide, not a flake on a loaded runner)
   release();
   await settle();
   assert.equal(reports.length, 1);
-  assert.ok(Date.parse(reports[0].startedAt) < sentAt + 60, 'dated by the turn\'s start, not the DM\'s arrival: ' + reports[0].startedAt);
+  assert.ok(Date.parse(reports[0].startedAt) < sentAt + 200, 'dated by the turn\'s start, not the DM\'s arrival: ' + reports[0].startedAt);
 });
 
 /* Review 1 of 4b, WARNING 1: an answer held behind a queued turn still goes out when that turn fails or throws. */
