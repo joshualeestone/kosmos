@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /**
  * kosmos#9448: install/kosmos never destroys its stdin. Measured on a hosted Mac: node 26.12.0 closes descriptor 0 when a stdin
  * that is a file is destroyed, and 8 of 6,000 runs of this reader then aborted ("fd > STDERR_FILENO", uv__close); with pause

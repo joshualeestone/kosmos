@@ -5,7 +5,8 @@ Baron Draxum's inference from the CI trace (PR #9503's run, 2026-11-30 20:43) co
 ## Measured, hosted Mac (macOS 26.7.2), the real reader, stdin a file, stdout a fifo, stderr a socket, 3,000 runs at 8 and at 24 at once
 - node 26.12.0: destroy 8 of 6,000 abort with the CI's assertion; pause only 0 of 6,000. After destroy, descriptor 0 is closed within 3 ticks.
 - node 26.8.1: 0 of 6,000 either way; after destroy descriptor 0 is still open (so the earlier 8,000 runs, all 26.8.1, proved nothing here).
-- Not measured when written: 24.19.0 (the node Kosmos ships) and 26.13.1; the next run covers them.
+- Second run (2026-11-30 22:14): 24.19.0, the shipped node, 0 of 6,000 either way and descriptor 0 stays open, so installed users are not hit; 26.13.1
+  destroy 7 of 6,000, the fixed reader 0; 26.12.0 destroy 6 of 6,000 again, fixed 0. Hosted Macs only, not Linux.
 
 ## Change
 install/kosmos's two readers: pause and unref, no destroy. The first ends in process.exit on every path; the second can end without it,
