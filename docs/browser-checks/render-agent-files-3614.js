@@ -96,7 +96,7 @@ function chk(ok, label, extra) {
     // chevron opens, which is what the cases below read.
     const vw = page.viewportSize().width;
     if (vw > 640 && vw <= 896) {
-      await page.waitForSelector('#d-rail-files', { state: 'visible', timeout: 8000 });
+      await page.waitForSelector('#d-rail-fold', { state: 'visible', timeout: 8000 });
       await page.click('#d-rail-fold');
     }
     // #718: Talk deliberately hides the sidebar Files block on a phone so the conversation
@@ -135,6 +135,7 @@ function chk(ok, label, extra) {
       const page = await browser.newPage({ viewport: { width, height: 950 }, colorScheme: theme });
       await openAgent(page, 'april');
       const a = await page.evaluate(read);
+      if (width === 760) { await page.click('#d-rail-fold'); chk(await page.isVisible('#d-rail-files'), `${tag} #9499: an agent with files has the Files icon in the rail`); await page.click('#d-rail-fold'); }
       chk(a.visible, `${tag} the Files block is on screen`, JSON.stringify(a));
       chk(!a.finder && a.all, `${tag} #3757/#3994: no Open in Finder in the sidebar, and View All although every file is listed`, JSON.stringify(a));
       chk(a.below && a.overlap, `${tag} the Files block sits directly under the four-pack, in its column`, JSON.stringify({ below: a.below, overlap: a.overlap }));
