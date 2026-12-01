@@ -3591,6 +3591,33 @@ function autobalanceSweepOffWhy() {
 /* kosmos#8846 review 2: the board's poll plan (engine/usagepoll.js planPoll) from its real wiring: the account list given,
    the sweep's last decision and what its last tick did, the Settings switch, and the agents walk. A function, so a test
    runs it against the real wiring (server.usagepoll-plan-8846.test.js). An account whose agents cannot be told is asked. */
+/* kosmos#8048: where the agents Kosmos did not start are read at all (the usage poll's timer, engine/outsideagents.js), and
+   (slice B review 1) the only place Settings says anything about them, so a reading is never shown where nothing keeps
+   it current: off, the row is as it was before this card. */
+function outsideReadRuns() {
+  return outsideAgents.readAllowed({
+    live: () => liveExecution.liveExecutionAllowed(),
+    poll: () => require('./engine/usagepoll').liveAllowed(),
+    autobalanceOn: () => autobalanceSetting.read().on === true,
+  });
+}
+/* kosmos#8048 slice B: for Settings, how many running agents of ours have no Kosmos job (so nothing can move them), and
+   how many of them are read on each Claude row, and how many are not read yet: { count, on: { [dir]: n }, unread }, or
+   null when the roster was not read. */
+function outsideAgentsView(roster, rows) {
+  if (!Array.isArray(roster)) return null;
+  try {
+    const count = outsideAgents.outsideOf(roster).length;
+    const k = outsideAgents.known(roster);
+    const on = {};
+    for (const r of Array.isArray(rows) ? rows : []) {
+      if (!r || typeof r.dir !== 'string') continue;
+      const n = k.on(r.dir, r.isDefault === true).length;
+      if (n > 0) on[r.dir] = n;
+    }
+    return { count, on, unread: k.unread.length };
+  } catch { return null; }
+}
 function usagePollPlan(list, sweepRun = autobalanceSweepRun, { emptyOnly = false, walkDeps = null } = {}) {
   const usagePoll = require('./engine/usagepoll');
   let settingOn = false;
@@ -15534,6 +15561,10 @@ const server = http.createServer(async (req, res) => {
         try { wantAgents = new URL(req.url, ROUTING_BASE).searchParams.get('agents') === '1'; } catch { wantAgents = false; }
         let claudeAgents = null;
         if (wantAgents) { try { claudeAgents = claudeAgentsByAccount(); } catch { claudeAgents = null; } }
+        /* kosmos#8048 slice B: the agents read on each account that Kosmos did not start (engine/outsideagents.js, the usage
+           poll's readings), counted apart from names, which are only the agents Kosmos can move. Null when not known. */
+        let outsideKnown = null;
+        if (wantAgents && claudeAgents && Array.isArray(claudeAgents.roster) && outsideReadRuns()) { try { outsideKnown = outsideAgents.known(claudeAgents.roster); } catch { outsideKnown = null; } }
         const claude = claudeRows.map((a) => {
           /* #3136: the badge is the FRESHER of a passively-witnessed agent
              observation (claudeObservationsFor, filled by the ~60s sweep) and a
@@ -15609,7 +15640,7 @@ const server = http.createServer(async (req, res) => {
             weeklyBlocked: require('./engine/accountsweekly').weeklyBlockedOf(a),   // #6178: one helper, shared with /api/status
             /* #6108: the agents on this account on THIS computer, by session name. complete is false when any could not
                be read, so the page can say the list may be short rather than call it whole. */
-            ...(wantAgents ? { agentsHere: claudeAgents ? { names: claudeAgents.on(a.dir, !!a.isDefault), complete: !!claudeAgents.complete, moving: claudeAgents.moving(a.dir, !!a.isDefault) } : { names: [], complete: false, moving: [] } } : {}),
+            ...(wantAgents ? { agentsHere: claudeAgents ? { names: claudeAgents.on(a.dir, !!a.isDefault), complete: !!claudeAgents.complete, moving: claudeAgents.moving(a.dir, !!a.isDefault), ...(outsideKnown ? { outside: outsideKnown.on(a.dir, !!a.isDefault).length, outsideUnread: outsideKnown.unread.length } : {}) } : { names: [], complete: false, moving: [] } } : {}),
           };
         });
         /* 🛑 `offerable` TRAVELS WITH THE ROW, for the same reason `memoryShared` does
@@ -16029,6 +16060,10 @@ const server = http.createServer(async (req, res) => {
               }
             }
             autobalance = { on: setting.on, ok: setting.ok === true, eligible: eligibleCount, ...decision };   // review 5: ok, so a corrupt file is not a confident Off
+            /* kosmos#8048 slice B: the agents here Kosmos did not start, which it cannot move, so the page can say so. From
+               the readings the usage poll keeps (engine/outsideagents.js), nothing new is looked at. A roster that could not
+               be read says nothing (null), never "none". */
+            if (setting.on && eligibleCount >= 2 && outsideReadRuns()) autobalance.outside = outsideAgentsView(claudeAgents ? claudeAgents.roster : null, claude);
           } catch { autobalance = { on: setting.on, ok: setting.ok === true, eligible: eligibleCount, moves: [], held: [], short: [], atRisk: [], unreadable: true }; }
           /* Slice 3: whether the sweep records here at all (its own gate, so the page never says it records where it
              does not), and its newest decisions (no email in them). */
@@ -31735,11 +31770,7 @@ function start(port = PORT) {
       /* kosmos#8048: where the agents Kosmos did not start are, read before each timed poll so the plan counts them. Bounded,
          so a read that hangs delays a poll and never stops it. Only where the poll itself may run, and with auto-balance on. */
       const outsideStep = (next) => outsideAgents.pollAfter({
-        allowed: () => outsideAgents.readAllowed({
-          live: () => liveExecution.liveExecutionAllowed(),
-          poll: () => usagePoll.liveAllowed(),
-          autobalanceOn: () => autobalanceSetting.read().on === true,
-        }),
+        allowed: () => outsideReadRuns(),
         roster: () => sweepRoster(),
         tick: () => usagePollTick(),
         next,
@@ -33243,6 +33274,8 @@ module.exports = { _heavyJobsNowForTest: heavyJobsNow /* kosmos#9217 */, _heavyM
   _agentInCommunityForTest: agentInCommunity,   // kosmos#8156: a test seat is never a community member
   _tellOwnBoundForTest: tellOwnBound, _ownBoundToldForTest: ownBoundTold, _ownboundsPushedForTest: ownboundsPushed, _ownboundsPushKeyForTest: ownboundsPushKey, // kosmos#7633: the stall push's own-bounds question, for its test
   _usagePollPlanForTest: usagePollPlan, // kosmos#8846 review 2
+  _outsideAgentsViewForTest: outsideAgentsView, // kosmos#8048 slice B
+  _outsideReadRunsForTest: outsideReadRuns, // kosmos#8048 slice B review 1
   _automoveDepsForTest: automoveDeps, _accountMoveDepsForTest: accountMoveDeps, _moveHandoffDepsForTest: moveHandoffDeps, // kosmos#7548: the mover's wiring, for its test
   server, start, pathOf, decodeSegment, resetHeardBudgetForTests,
   watchSlowRequest, SLOW_REQUEST_MS, safeLogUrl, // kosmos#6721: the slow-request log, for its test

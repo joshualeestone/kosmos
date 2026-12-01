@@ -19572,6 +19572,7 @@ window.kosmosMeasureScrollbarWidth();
           <p class="dhint" style="margin:2px 0 0;">When a Claude account reaches 80% of its weekly limit and does not reset within 6 hours, Kosmos moves the agents on it that are idle, or stopped at the limit, to the account with the most room (one Kosmos has measured, under 70%, and not near its five-hour limit). The same goes for one model's own weekly limit: when it reaches 80% on an account, the agents there on that model are moved, to an account where that model has room. If an account's login stops working, it says which agents could move.<span id="ab-dry"> For now it only says what it would do. Nothing is moved.</span></p>
           <div id="ab-lines"></div>
           <div id="ab-recent"></div>
+          <div id="ab-outside"></div>
           <p class="dhint" id="ab-msg" role="status" style="margin:8px 0 0;"></p></div>
         <button class="toggle" id="ab-toggle" role="switch" aria-label="Move agents off an account that is running out" hidden><i></i></button>
       </div>
@@ -31688,6 +31689,22 @@ function acctLimitsUsageHtml(a, who, none) {
   }).join('');
   return '<div class="acct-usage">' + html + '</div>';
 }
+/* kosmos#8048 slice B: an account's agents lines. Agents on it that Kosmos did not start (here.outside, a count) are not in
+   its names, since nothing can move them, so they are said apart, and in place of the "cannot see any agents" line when
+   they are all it has. `named` is how many names the row lists; `agentsLine` is the row's own line for those. */
+function acctAgentsLines(here, named, agentsLine) {
+  const n = here && Number.isInteger(here.outside) && here.outside > 0 ? here.outside : 0;
+  if (!n) return agentsLine;
+  const more = named > 0;
+  const line = '<p class="acct-agents-line">' + (n === 1
+    ? (more ? 'One more agent on it was' : 'One agent on it on this computer was') + ' not started by Kosmos, so Kosmos cannot move it.'
+    : (more ? n + ' more agents on it were' : n + ' agents on it on this computer were') + ' not started by Kosmos, so Kosmos cannot move them.') + '</p>';
+  if (more) return agentsLine + line;
+  /* Review 1: with none named, the row's own line ("cannot see any", or "could not check which") would contradict this
+     one, so it is replaced, and a list that may be short says so after it. */
+  const short = here.complete !== true || (Number.isInteger(here.outsideUnread) && here.outsideUnread > 0);
+  return line + (short ? '<p class="acct-agents-line">There may be more on it that Kosmos could not check.</p>' : '');
+}
 function acctUsageHtml(a, list) {
   if (a && a.provider === 'openai') return acctCodexUsageHtml(a);
   if (a && a.provider === 'xai') return acctGrokUsageHtml(a);   // #6176 slice 3: a subscription carries limits; a key does not
@@ -31788,11 +31805,13 @@ function acctUsageHtml(a, list) {
       usage = '<p class="acct-usage-line acct-usage-none">' + esc(blockedSay || 'No usage reading for this account yet. Kosmos reads it while an agent on it is working.') + '</p>' + usageSetup;
     }
   }
-  const short = here && here.complete ? '' : ' (some could not be checked)';
+  /* kosmos#8048 slice B review 1: an agent Kosmos did not start whose account is not read yet may be on this one. */
+  const short = here && here.complete && !(Number.isInteger(here.outsideUnread) && here.outsideUnread > 0) ? '' : ' (some could not be checked)';
   const agentsLine = !here ? '' : !names.length && !here.complete ? '<p class="acct-agents-line">Kosmos could not check which agents are on it.</p>'   // unknown, never "none"
     : names.length
     ? '<p class="acct-agents-line">Its agents on this computer: ' + shownNames.map(esc).join(', ') + esc(short) + '</p>'
     : '<p class="acct-agents-line">Kosmos cannot see any agents on it on this computer' + esc(short) + '.</p>';   // a reading, never a fact about the computer (web.empty-scope)
+  const agentsLineSaid = acctAgentsLines(here, names.length, agentsLine);   // kosmos#8048 slice B
   let st = ACCT_MOVE.get(a.dir) || null;
   if (st && !st.moving && !st.announce && Date.now() - (st.doneAt || 0) > ACCT_MOVE_SHOW_MS) st = null;   // expired: drawn plain (the paint loop deletes it and clears the panel line); never before it is said
   const busy = !!(st && st.moving);
@@ -31841,7 +31860,7 @@ function acctUsageHtml(a, list) {
   /* The row shows the sentence; the panel's own status line (#set-accounts-msg, never replaced by a repaint) speaks
      it, because a live region drawn new by each paint may not be announced at all. */
   const said = st && st.said ? esc(st.said) : '';
-  return '<div class="acct-usage">' + usage + agentsLine + move
+  return '<div class="acct-usage">' + usage + agentsLineSaid + move
     + '<p class="acct-move-msg" data-acct-move-msg="' + esc(a.dir) + '">' + said + '</p></div>';
 }
 /* #6108: what a move does to these agents, before the click. The route restarts a running agent on the new account; a
@@ -32079,6 +32098,8 @@ function paintAutobalance(ab, list) {
   const lines = document.getElementById('ab-lines');
   const recentBox = document.getElementById('ab-recent');   // slice 3: kept apart from the decision's own lines
   if (recentBox) recentBox.innerHTML = '';
+  const outsideBox = document.getElementById('ab-outside');   // kosmos#8048 slice B: after the record, whose "them" is the agents it moves
+  if (outsideBox) outsideBox.innerHTML = '';
   if (!ab || !(ab.eligible >= 2)) {
     row.hidden = true;
     paintSwitch('ab-toggle', null);
@@ -32142,6 +32163,28 @@ function paintAutobalance(ab, list) {
       /* kosmos#8862 review 1: a risk from one model's limit is about the agents on that model, not all of them. */
       .map((x) => line(opening(x) + (typeof x.model === 'string' && x.model ? ', but none of its agents on ' + esc(x.model) + ' is free to move.' : ', but none of its agents is free to move.'))).join('');
     if (!html) html = line('Nothing to move right now.');
+    /* kosmos#8048 slice B: agents started some other way (a person's own launcher) have no Kosmos job to restart them
+       with, so nothing above can move them. Said, with how many sit on each account that is running out, in its own box
+       after the record (review 1: the record's "Kosmos moves them itself" must not follow it). */
+    const out = ab.outside && typeof ab.outside === 'object' && Number.isInteger(ab.outside.count) && ab.outside.count > 0 ? ab.outside : null;
+    let outHtml = '';
+    if (out) {
+      outHtml += line(out.count === 1 ? 'One agent here was not started by Kosmos, so Kosmos cannot move it.'
+        : out.count + ' agents here were not started by Kosmos, so Kosmos cannot move them.');
+      /* Review 1: those whose account is not read yet are counted, so the numbers below are not read as the whole. */
+      const unread = Number.isInteger(out.unread) && out.unread > 0 ? out.unread : 0;
+      if (unread) outHtml += line('Kosmos has not read which account ' + (unread === 1 ? 'one of them is' : unread + ' of them are') + ' on yet.');
+      const on = out.on && typeof out.on === 'object' ? out.on : {};
+      const seen = new Set();
+      for (const x of (Array.isArray(ab.atRisk) ? ab.atRisk : [])) {
+        const n = x && Number.isInteger(on[x.from]) ? on[x.from] : 0;
+        if (n < 1 || seen.has(x.from)) continue;
+        seen.add(x.from);
+        outHtml += line(esc(label(x.from)) + (x.kind === 'login' ? ', which cannot be used right now, has '
+          : typeof x.model === 'string' && x.model ? ', which is running out for ' + esc(x.model) + ', has ' : ', which is running out, has ') + (n === 1 ? 'one of them' : n + ' of them') + ' on it.');
+      }
+      if (outsideBox) outsideBox.innerHTML = outHtml;
+    }
   }
   /* Slice 3: what Kosmos would have moved lately, from the sweep's record. Shown also when the current decision could
      not be worked out, since the history is what a person needs then. Worded from the sweep's own gate (recording), so
