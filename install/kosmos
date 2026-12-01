@@ -7251,7 +7251,7 @@ cmd_task() {
       # (Counted, not tested for emptiness, so an empty word after it is refused as the Windows CLI refuses it.)
       case "${2:-}" in --open|--blocked|--built) [ "$#" -le 2 ] || { say "${2} takes nothing after it: kosmos task list <project-id> ${2}"; exit 2; } ;; esac ;;
     add)
-      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]"; exit 2; }
+      { [ -n "${1:-}" ] && [ -n "${2:-}" ]; } || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
       # #3861: the sentence comes first, so `add <project> --parent 3 "x"` would file a task
       # called "--parent"; refuse it with the right order instead.
       [ "${2:-}" != "--parent" ] || { say "Put what the task is first: kosmos task add <project-id> \"<what the task is>\" --parent <task-number>"; exit 2; }
@@ -7264,7 +7264,7 @@ cmd_task() {
       # kosmos#4889 review 2: `add <p> -- "--title"` escapes a title that starts with dashes; then a title is required.
       # Review 3: it escapes the TITLE only; after it, --parent, --who and the option check work as usual, so
       # `add <p> -- --t --parent 3` files a subtask rather than "--parent 3" as silent detail.
-      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]"; exit 2; }
+      [ "${2:-}" != "--" ] || [ -n "${3:-}" ] || { say "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]"; exit 2; }
       local _a _want=0 _wantwho=0 _wantdone=0 _dones=0 _past=0 _from=2 _addm=0
       [ "${2:-}" != "--" ] || _from=4   # the escaped title ($3) is not checked
       for _a in "${@:_from}"; do
@@ -7288,12 +7288,13 @@ cmd_task() {
         elif [ "$_a" = "--who" ]; then _wantwho=1
         elif [ "$_a" = "--add-member" ]; then _addm=1   # kosmos#8501: put the --who agent on the project first
         elif [ "$_a" = "--done" ]; then _wantdone=1
+        elif [ "$_a" = "--pieces-stdin" ]; then [ ! -t 0 ] || { say "--pieces-stdin reads the pieces, one per line, from standard input. Pipe them in: printf '%s\\n' \"First piece\" \"Second piece\" | kosmos task add <project-id> \"<what the task is>\" --pieces-stdin"; exit 2; }
         else
           case "$_a" in
             --parent=*) say "Write it as --parent <task-number>, with a space."; exit 2 ;;
             --done=*) say "Write it as --done \"<check>\", with a space."; exit 2 ;;
             --who=*) say "Write it as --who <agent>, with a space."; exit 2 ;;
-            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"]" "$_a" ;;   # kosmos#4889
+            --[ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz]*) _refuse_option "task add" "Usage: kosmos task add <project-id> \"<what the task is>\" [\"more detail\"] [--parent <task-number>] [--who <agent>|me [--add-member]] [--done \"<check>\"] [--pieces-stdin]" "$_a" ;;   # kosmos#4889
           esac
         fi
       done
@@ -7742,7 +7743,7 @@ cmd_task() {
       # #3861: take `--parent <n>` out wherever it sits (validated above); everything else is
       # still the detail, folded as before.
       # #4887: and `--who <agent>` the same way.
-      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm=""
+      local parent="" who="" _arg _next=0 _nextwho=0 _nextdone=0 dones="" addm="" pieces="" _piecing="" _pline _pn=0
       detail=""
       # #5152: each --done check, JSON-escaped as it is read (_task_check_json).
       for _arg in "$@"; do
@@ -7753,9 +7754,18 @@ cmd_task() {
         if [ "$_apast" = 0 ] && [ "$_arg" = "--parent" ]; then _next=1; continue; fi
         if [ "$_apast" = 0 ] && [ "$_arg" = "--who" ]; then _nextwho=1; continue; fi
         if [ "$_apast" = 0 ] && [ "$_arg" = "--add-member" ]; then addm=1; continue; fi   # kosmos#8501
+        if [ "$_apast" = 0 ] && [ "$_arg" = "--pieces-stdin" ]; then _piecing=1; continue; fi   # kosmos#9521
         if [ "$_apast" = 0 ] && [ "$_arg" = "--done" ]; then _nextdone=1; continue; fi
         detail="${detail:+$detail }$_arg"
       done
+      # kosmos#9521: the pieces, one title per line on stdin; a blank line is no piece. Escaped as a --done check is.
+      if [ -n "$_piecing" ]; then
+        while IFS= read -r _pline || [ -n "$_pline" ]; do
+          [ -n "$(printf '%s' "$_pline" | tr -d '[:space:]\001-\037\177')" ] || continue
+          pieces="${pieces:+$pieces,}\"$(_task_check_json "$_pline")\""; _pn=$((_pn + 1))
+        done
+        [ "$_pn" -gt 0 ] || { say "--pieces-stdin needs at least one piece, one per line, on standard input."; exit 2; }
+      fi
       # Leading zeros off, so "007" is said back as task 7 (the Windows command does the same).
       if [ -n "$parent" ]; then parent=$(printf '%s' "$parent" | sed 's/^0*//'); parent="${parent:-0}"; fi
       local esc_sentence esc_detail esc_pane esc_who
@@ -7770,7 +7780,7 @@ cmd_task() {
       case "${KOSMOS_AGENT_TOKEN:-}" in ''|*[!0-9a-f]*) ;; *) _atok="$KOSMOS_AGENT_TOKEN" ;; esac
       body=$(kosmos_curl "$_bt" "$_atok" -sS -m 15 -X POST "$URL/api/project/$esc_project/tasks" \
         -H 'content-type: application/json' \
-        --data "{\"sentence\":\"$esc_sentence\",\"detail\":\"$esc_detail\",\"from_pane\":\"$esc_pane\"${parent:+,\"parent\":\"$parent\"}${who:+,\"who\":\"$esc_who\"}${addm:+,\"addMember\":true}${dones:+,\"doneWhen\":[$dones]}}" 2>/dev/null) || rc=$?
+        --data "{\"sentence\":\"$esc_sentence\",\"detail\":\"$esc_detail\",\"from_pane\":\"$esc_pane\"${parent:+,\"parent\":\"$parent\"}${who:+,\"who\":\"$esc_who\"}${addm:+,\"addMember\":true}${dones:+,\"doneWhen\":[$dones]}${pieces:+,\"pieces\":[$pieces]}}" 2>/dev/null) || rc=$?
       [ "$rc" -eq 0 ] || { say_unreached "add that task" "$rc" write; exit 1; }
       # Success is the board's own {"task":...} shape (server.js), not merely the absence of
       # {"error":...}: an unexpected 200 (a proxy page, a future response shape) must NOT read as done.
@@ -7793,6 +7803,12 @@ cmd_task() {
           # kosmos#8501: --add-member put the agent on the project first; the board says so with addedMember.
           case "$body" in *'"addedMember":"'*) say "${_for:-The agent} was not on ${project:-the project}, so Kosmos added it to the project first. See who is on it with: kosmos project show ${project:-<project-id>}" ;; esac
           say "Task${_num:+ $_num} added to ${project:-the project}${parent:+, under task $parent}${_for:+, for $_for}. See it with: kosmos task list ${project:-<project-id>}"
+          # kosmos#9521: the pieces as the board made them; a board too old to know them made only the task, so say that.
+          if [ -n "$_piecing" ]; then
+            local _pl; _pl=$(printf '%s' "$body" | sed -n 's/.*"pieces":\[\([0-9,]*\)\].*/\1/p')
+            if [ -n "$_pl" ]; then say "With ${_pn} pieces under it: tasks $(printf '%s' "$_pl" | sed 's/,/, /g'). Nobody has them yet."
+            else say "This board is too old for --pieces-stdin: only the task was made, and no pieces. Add each with: kosmos task add ${project:-<project-id>} \"<piece>\" --parent ${_num:-<task-number>}"; fi
+          fi
           # #5376: with no --who the task is given to nobody, and the board's Assigner may later hand it to an idle agent
           # on the project, which read as Kosmos guessing. Say so, only when the board's answer says nobody ("who":null
           # as the task's first who), never when a name was there but unreadable (_for empty for that reason too).
