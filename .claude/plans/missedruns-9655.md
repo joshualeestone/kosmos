@@ -21,7 +21,7 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
 - `engine/boardup.js` keeps board-up.json: a beat once a minute; at a start or a beat, a gap of
   more than 3 minutes since the last beat is kept as a down time (90 days, at most 200). So a
   sleep the board process survives counts too (review round 1).
-- An unreadable board-up.json: a beat leaves it, the next start replaces it with a fresh record.
+- An unreadable board-up.json: the next beat or start replaces it with a fresh record.
   Losing its down times only drops the clause (review round 1: it used to stay off for good).
 - Not restartnote's board-alive.json: `kosmos stop` deletes it, and a deliberate stop is still
   time Kosmos was not running.
@@ -31,7 +31,8 @@ Nothing on hold, just made, or closed says it. When the next run is due never ch
 
 ## Weakest premise
 A down time can start up to a minute late (at the last beat); a forward clock step of more than
-3 minutes reads as a down time; a board never started before on this computer has no down times,
+3 minutes reads as a down time, and so does an event loop blocked that long (the board did
+nothing then either, so the words hold); a board never started before on this computer has no down times,
 so its first misses get no clause.
 
 ## Known gap, left for a later slice (review round 2)

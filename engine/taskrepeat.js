@@ -422,7 +422,7 @@ function missedLine(t, now = Date.now(), downs = []) {
   const single = missed.count === 1 && !missed.more;
   const offWords = !off.length ? '' : single ? ', when Kosmos was not running'
     : off.length === missed.count && !missed.more ? ', all while Kosmos was not running'
-      : ', ' + off.length + ' of them while Kosmos was not running';
+      : ', ' + (missed.more ? 'at least ' : '') + off.length + ' of them while Kosmos was not running';   // past the cap, only the counted slots were looked at
   const lastRun = Date.parse(t.lastRunAt || '');
   const ruleFrom = Date.parse(t.repeatSetAt || t.createdAt || '');
   const ranUnderRule = Number.isFinite(lastRun) && !(Number.isFinite(ruleFrom) && lastRun < ruleFrom);

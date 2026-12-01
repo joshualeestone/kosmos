@@ -113,11 +113,15 @@ test('#9655 slice B: Kosmos not running at the due time: said, and only for the 
   const one = daily({ lastRunAt: iso(at(2026, 10, 30, 9, 5)) });
   assert.equal(taskrepeat.missedLine(one, NOW, [dn(at(2026, 11, 1, 8), at(2026, 11, 1, 10))]),
     'The last run was yesterday at 9:05am; the run due today at 9am did not happen, when Kosmos was not running.');
+  // Past the cap only the counted slots are looked at, so the clause says "at least".
+  const long = daily({ createdAt: iso(NOW - 400 * D), repeatSetAt: iso(NOW - 400 * D), lastRunAt: iso(NOW - 300 * D) });
+  assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 350 * D, NOW)]),
+    /; more than \d+ scheduled runs since then did not happen, at least \d+ of them while Kosmos was not running\.$/);
   // CONTROL: a down time that covers no missed slot changes nothing.
   assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 10), at(2026, 10, 29, 11))]), taskrepeat.missedLine(t, NOW, []));
 });
 
-test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not a slow minute, a sleep shows at the next beat, and an unreadable file is left by a beat and replaced at a start', () => {
+test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not a slow minute, a sleep shows at the next beat, and an unreadable file is replaced at a beat or a start', () => {
   const boardup = require('./boardup');
   fs.rmSync(boardup.file(), { force: true });
   const T = Date.now();
@@ -142,10 +146,11 @@ test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not
   boardup.beat(T + 2 * 60 * 1000 + 2 * H);
   assert.deepEqual(boardup.read().downs, [{ from: iso(T + 60 * 1000), to: iso(T + 60 * 1000 + 2 * H) }], 'a sleep is one down time');
   fs.writeFileSync(boardup.file(), '{broken');
-  assert.equal(boardup.beat(T + 5 * H), false);
-  assert.equal(fs.readFileSync(boardup.file(), 'utf8'), '{broken', 'a beat leaves an unreadable record alone');
-  assert.equal(boardup.atStart(T + 5 * H), null, 'no last beat to measure from in a record it could not read');
-  assert.deepEqual(boardup.read(), { lastBeatAt: iso(T + 5 * H), downs: [] }, 'a start replaces it with a fresh record');
+  assert.equal(boardup.beat(T + 5 * H), true);
+  assert.deepEqual(boardup.read(), { lastBeatAt: iso(T + 5 * H), downs: [] }, 'a beat replaces an unreadable record with a fresh one');
+  fs.writeFileSync(boardup.file(), '{broken');
+  assert.equal(boardup.atStart(T + 6 * H), null, 'no last beat to measure from in a record it could not read');
+  assert.deepEqual(boardup.read(), { lastBeatAt: iso(T + 6 * H), downs: [] }, 'so does a start');
   fs.rmSync(boardup.file(), { force: true });
 });
 

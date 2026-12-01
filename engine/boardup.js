@@ -15,8 +15,8 @@
  * late (it starts at the last beat).
  *
  * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller. A file it cannot read reads as no down
- * times; a beat leaves it alone, and the next start replaces it with a fresh record (its down times are lost, which only
- * drops the clause from the sentence).
+ * times, and the next beat or start replaces it with a fresh record (its down times are lost, which only drops the clause
+ * from the sentence).
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -28,6 +28,7 @@ const KEEP_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX = 200;
 
 const file = () => path.join(store.ROOT, 'board-up.json');
+let cache = null;   // downs(), below; cleared when a down time is kept
 
 const iso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
@@ -72,11 +73,9 @@ function atStart(now = Date.now()) {
   return next.added;
 }
 
-/** The once-a-minute beat. */
+/** The once-a-minute beat. Like a start, it replaces a record it cannot read, so a board that runs for weeks keeps beating. */
 function beat(now = Date.now()) {
-  const rec = read();
-  if (!rec) return false;
-  const next = stepped(rec, now);
+  const next = stepped(read() || { lastBeatAt: null, downs: [] }, now);
   if (next.added) cache = null;
   return write(next.rec);
 }
@@ -89,7 +88,6 @@ function startBeating() {
 }
 
 /* The down times, read at most once a minute (the task routes ask once per task). */
-let cache = null;
 function downs(now = Date.now()) {
   if (cache && now - cache.at < BEAT_MS && now >= cache.at) return cache.list;
   const rec = read();
