@@ -54,9 +54,10 @@ test('kosmos#9539: the roster carries lostReports once 2 lost reports landed in 
 test('kosmos#9539: the card sentence, on idle or working only, and not with a bad record', () => {
   const page = require('./test-support/page');
   const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
-  const stateReason = new Function(page.lift(SCRIPT, 'stateReason') + '\nreturn stateReason;')();
+  const stateReason = new Function(page.lift(SCRIPT, 'rulesBehindLine') + '\n' + page.lift(SCRIPT, 'stateReason') + '\nreturn stateReason;')();
   const at = new Date(Date.now() - 60e3);
-  const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const clock = (at.toDateString() === new Date().toDateString() ? '' : at.toLocaleDateString([], { weekday: 'short' }) + ' ')
+    + at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });   // as the page says it, past midnight too
   const lostReports = { count: 3, last: at.toISOString() };
   const want = 'Some of its reports to Kosmos did not arrive (at least 3 in the last day, last at ' + clock + '), so this card may have been behind it.';
   for (const state of ['idle', 'working']) assert.equal(stateReason({ name: 'Ev', state, lostReports }), want, state);
@@ -69,11 +70,14 @@ test('kosmos#9539: the card sentence, on idle or working only, and not with a ba
 test('kosmos#9539: the sentence is the lowest: an ended wait on the same card says itself', () => {
   const page = require('./test-support/page');
   const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
-  const stateReason = new Function(page.lift(SCRIPT, 'stateReason') + '\nreturn stateReason;')();
+  const stateReason = new Function(page.lift(SCRIPT, 'rulesBehindLine') + '\n' + page.lift(SCRIPT, 'stateReason') + '\nreturn stateReason;')();
   const lostReports = { count: 2, last: new Date(Date.now() - 60e3).toISOString() };
   const waitCleared = { at: new Date(Date.now() - 120e3).toISOString(), by: 'person', state: 'needs_you' };
   const cleared = String(stateReason({ name: 'Ev', state: 'idle', waitCleared }));
   assert.match(cleared, /Its question for you/, 'CONTROL: the ended-wait sentence alone');
   assert.equal(stateReason({ name: 'Ev', state: 'idle', waitCleared, lostReports }), cleared, 'the ended wait wins');
   assert.match(String(stateReason({ name: 'Ev', state: 'idle', lostReports })), /did not arrive/, 'CONTROL: alone it shows');
+  // On an idle card it gives way to the rules-far-behind note, which pillSay says when stateReason says nothing.
+  assert.equal(stateReason({ name: 'Ev', state: 'idle', lostReports, rulesBehind: 3 }), '', 'the rules note goes first');
+  assert.match(String(stateReason({ name: 'Ev', state: 'working', lostReports, rulesBehind: 3 })), /did not arrive/, 'CONTROL: not on a working card');
 });

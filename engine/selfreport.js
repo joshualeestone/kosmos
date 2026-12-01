@@ -271,11 +271,12 @@ function lostTimesOf(sessionName) {
   if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.times;
   const rows = history(sessionName, LOST_TAIL_BYTES);
   if (!rows) return null;
-  const times = [];
+  const seen = new Set();   // one lost report sent twice is still one
   for (const row of rows) {
     const t = typeof row.missed === 'string' ? Date.parse(row.missed) : NaN;
-    if (Number.isFinite(t)) times.push(t);
+    if (Number.isFinite(t)) seen.add(t);
   }
+  const times = [...seen];
   LOST_TIMES.set(sessionName, { size: st.size, mtimeMs: st.mtimeMs, times });
   return times;
 }

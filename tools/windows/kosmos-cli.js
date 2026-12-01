@@ -1198,6 +1198,8 @@ async function verbReport(ctx, args, opts) {
   if (f.again && state !== 'needs_you' && state !== 'blocked') { ctx.err('--again goes only with needs_you or blocked: it brings back a wait you reported before a restart.'); return 2; }
   if (f.again && ((f.on + f.owner + f.until + f.project + text) !== '' || f.held || f.auto)) { ctx.err('--again brings back your wait exactly as you reported it, so it takes no words or other options. To say something new, report it without --again.'); return 2; }
   /* kosmos#9539, as install/kosmos: --missed is the report hook's, on an automatic working report only. */
+  if (!f.missed && f.auto && state === 'working' && ctx.env && typeof ctx.env.KOSMOS_REPORT_MISSED === 'string'
+      && ctx.env.KOSMOS_REPORT_MISSED && !/[^0-9TZ:.-]/.test(ctx.env.KOSMOS_REPORT_MISSED)) f.missed = ctx.env.KOSMOS_REPORT_MISSED;
   if (f.missed && (!f.auto || state !== 'working')) { ctx.err("--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."); return 2; }
   if (f.missed && /[^0-9TZ:.-]/.test(f.missed)) { ctx.err('--missed takes a time such as 2026-11-30T18:05:00Z.'); return 2; }
   /* #2001, as install/kosmos: the two states that summon a person need something

@@ -4723,7 +4723,11 @@ cmd_report() {
     fi
   fi
   # kosmos#9539: --missed is the report hook's (a turn-end report it lost, carried by the next automatic working report).
-  # Anything else is refused before the network; the board checks the time itself.
+  # The Mac hook passes it as KOSMOS_REPORT_MISSED, read only on an automatic working report and dropped if malformed.
+  # The flag anywhere else is refused before the network; the board checks the time itself.
+  if [ -z "$missed" ] && [ -n "${KOSMOS_REPORT_MISSED:-}" ] && [ "$auto" = 1 ] && [ "$state" = working ]; then
+    case "$KOSMOS_REPORT_MISSED" in *[!0-9TZ:.-]*) ;; *) missed="$KOSMOS_REPORT_MISSED" ;; esac
+  fi
   if [ -n "$missed" ] && { [ "$auto" != 1 ] || [ "$state" != working ]; }; then
     say "--missed is the report hook's, on an automatic working report only (kosmos report working --auto --missed <time>)."
     exit 2

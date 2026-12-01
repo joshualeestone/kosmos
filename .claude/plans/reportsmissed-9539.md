@@ -5,14 +5,14 @@ Split from #9422 (item 1). Design: #9422 comment 7268848319, corrected on #9539 
 ## Finished looks like
 
 An agent whose hook lost 2 or more turn-end reports in the last day shows, on its card (idle or working), "Some of its
-reports to Kosmos did not arrive (N in the last day, last at T), so this card may have been behind it." One lost report
+reports to Kosmos did not arrive (at least N in the last day, last at T), so this card may have been behind it." One lost report
 shows nothing.
 
 ## Pieces
 
-1. Hooks: the next prompt's automatic working report carries the lost mark's time (Mac: `--missed <ISO>` from the
-   `.reportlost` file's mtime; Windows: `missed` in the POST body).
-2. CLIs (install/kosmos, tools/windows/kosmos-cli.js): `--missed`, only with `--auto` on `working`.
+1. Hooks: the next prompt's automatic working report carries the lost mark's time (Mac: KOSMOS_REPORT_MISSED from the
+   `.reportlost` file's mtime, so an older CLI ignores it; Windows: `missed` in the POST body).
+2. CLIs (install/kosmos, tools/windows/kosmos-cli.js): `--missed` or KOSMOS_REPORT_MISSED, only with `--auto` on `working`.
 3. Report route passes `missed`; engine/selfreport.js keeps it only on a sane automatic working report (missedOf),
    history passes it through, lostReportsOf counts them (2 or more in 24 h).
 4. engine/status.js: `lostReports` card field; selfreport reads a record again only when its size or time changed.
