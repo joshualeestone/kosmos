@@ -139,9 +139,81 @@ test('#5953 review 1: an install sweeps what an earlier one left that is over an
   const oldTmp = path.join(tmp, 'muse-123-1.exe'); fs.writeFileSync(oldTmp, 'x'); fs.utimesSync(oldTmp, two, two);
   const youngTmp = path.join(tmp, 'muse-456-2.exe'); fs.writeFileSync(youngTmp, 'x');
   const other = path.join(tmp, 'agy-123-1.exe'); fs.writeFileSync(other, 'x'); fs.utimesSync(other, two, two);
+  // Review 2: with no verified muse.exe in place, an .old copy is the working copy (a put-back that failed): kept.
   assert.equal((await runners.installMuseWin32(seams().opts)).ok, true);
-  assert.deepEqual([fs.existsSync(oldOld), fs.existsSync(oldTmp), fs.existsSync(youngTmp), fs.existsSync(other)], [false, false, true, true],
-    'old leftovers swept; a young staging file (another board downloading) and another runner\'s file kept');
+  assert.deepEqual([fs.existsSync(oldOld), fs.existsSync(oldTmp), fs.existsSync(youngTmp), fs.existsSync(other)], [true, false, true, true],
+    'stopped downloads swept; an .old copy with no verified copy in place, a young staging file and another runner\'s file kept');
+  // Now a verified muse.exe is in place (the install above), so the next install sweeps the old .old copy.
+  fs.utimesSync(oldOld, two, two);
+  assert.equal((await runners.installMuseWin32(seams().opts)).ok, true);
+  assert.equal(fs.existsSync(oldOld), false, 'an .old copy over an hour old, with a verified copy in place, was not swept');
+});
+
+test('#5953 review 2: a copy set aside is touched on the move, so its hour counts from then, not from its last write', async () => {
+  clean();
+  assert.equal((await runners.installMuseWin32(seams().opts)).ok, true, 'CONTROL: a first install');
+  const bin = runners.museWin32Bin();
+  const two = (Date.now() - 2 * 60 * 60 * 1000) / 1000;
+  fs.utimesSync(bin, two, two);   // the working copy was written two hours ago
+  let aside = null;
+  const r = await runners.installMuseWin32(seams({ proved: null, rename: async (from, to) => {
+    fs.renameSync(from, to);
+    if (/\.old-\d+$/.test(to)) aside = fs.statSync(to).mtimeMs;   // just after the move aside (the install touches it after this returns)
+  } }).opts);
+  assert.equal(r.ok, false);
+  assert.ok(aside !== null, 'CONTROL: the copy was moved aside');
+  assert.ok(fs.statSync(bin).mtimeMs > Date.now() - 60 * 1000, 'the copy set aside, then put back, kept its two-hour age, so a sweep would have taken it while aside');
+});
+
+test('#5953 review 2: the put-back is said as it went, runs for any throw after the move aside, and removes an unproven first copy', async () => {
+  clean();
+  const bin = runners.museWin32Bin();
+  // A first install whose copy does not start leaves nothing at muse.exe.
+  let r = await runners.installMuseWin32(seams({ proved: null }).opts);
+  assert.equal(r.ok, false);
+  assert.equal(fs.existsSync(bin), false, 'an unproven first copy was left where Muse Code is looked for');
+  // A working copy, then a reinstall whose copy does not start AND whose put-back fails: said as not put back.
+  assert.equal((await runners.installMuseWin32(seams().opts)).ok, true);
+  fs.writeFileSync(bin, 'the working copy');
+  r = await runners.installMuseWin32(seams({ proved: null, rename: async (from, to) => { if (/\.old-\d+$/.test(from)) throw new Error('EBUSY'); fs.renameSync(from, to); } }).opts);
+  assert.equal(r.ok, false);
+  assert.match(r.because, /the copy that was there could not be put back \(it is at .*muse\.exe\.old-\d+\)/, r.because);
+  assert.doesNotMatch(r.because, /is kept/);
+  const aside = fs.readdirSync(path.dirname(bin)).find((n) => /^muse\.exe\.old-\d+$/.test(n));
+  assert.equal(fs.readFileSync(path.join(path.dirname(bin), aside), 'utf8'), 'the working copy', 'the working copy is gone');
+  // The next install, with no verified copy in place, keeps that .old copy (it is the working copy).
+  fs.utimesSync(path.join(path.dirname(bin), aside), 1, 1);
+  await runners.installMuseWin32(seams({ sig: { status: 'NotSigned', subject: '' } }).opts);
+  assert.ok(fs.existsSync(path.join(path.dirname(bin), aside)), 'the only working copy was swept');
+});
+
+test('#5953 review 2: a throw after the move aside (the marker write on a full disk) puts the old copy back; a failed move aside changes nothing', async () => {
+  clean();
+  assert.equal((await runners.installMuseWin32(seams().opts)).ok, true);
+  const bin = runners.museWin32Bin();
+  const markerPath = path.join(path.dirname(bin), '.verified');
+  fs.writeFileSync(bin, 'the working copy');
+  const marker = fs.readFileSync(markerPath, 'utf8');
+  // The new marker's write fails: the prove seam makes the marker path a folder, so writeFileSync throws (EISDIR).
+  let r = await runners.installMuseWin32(Object.assign(seams().opts, {
+    prove: (b, done) => { fs.rmSync(markerPath, { force: true }); fs.mkdirSync(markerPath); done(null, 'Muse Code 1.4.25 (1.4.25-R9361.1)'); } }));
+  fs.rmSync(markerPath, { recursive: true, force: true });
+  assert.equal(r.ok, false);
+  assert.equal(fs.readFileSync(bin, 'utf8'), 'the working copy', 'a throw after the move aside lost the working copy');
+  fs.writeFileSync(markerPath, marker);
+  // The move aside itself fails: the copy and its marker stay exactly as they were.
+  r = await runners.installMuseWin32(seams({ rename: async (from, to) => { if (/\.old-\d+$/.test(to)) throw new Error('EBUSY'); fs.renameSync(from, to); } }).opts);
+  assert.equal(r.ok, false);
+  assert.equal(fs.readFileSync(bin, 'utf8'), 'the working copy');
+  assert.equal(fs.readFileSync(markerPath, 'utf8'), marker, 'the marker was removed before the copy moved aside');
+  assert.equal(runners.museWin32Verified(bin), true);
+});
+
+test('#5953 (Homer, 12-01): Muse Code 1.4.25\'s signer subject and version line, as measured, are accepted', async () => {
+  const SUBJECT_1425 = 'CN="Meta Platforms, Inc.", O="Meta Platforms, Inc.", L=Menlo Park, S=California, C=US, SERIALNUMBER=3835815, OID.2.5.4.15=Private Organization, OID.1.3.6.1.4.1.311.60.2.1.2=Delaware, OID.1.3.6.1.4.1.311.60.2.1.3=US';
+  assert.equal(runners.museSignedByMeta({ status: 'Valid', subject: SUBJECT_1425 }), true, 'the three OID fields after SERIALNUMBER broke the signer check');
+  clean();
+  assert.equal((await runners.installMuseWin32(seams({ sig: { status: 'Valid', subject: SUBJECT_1425 }, proved: 'Muse Code 1.4.25 (1.4.25-R9361.1)' }).opts)).ok, true);
 });
 
 test('#5953 review 1: the shared download stops at the size it was told and is never redirected off the named hosts', async () => {
