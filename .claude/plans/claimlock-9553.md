@@ -11,3 +11,7 @@ and an old one of either kind is cleared.
 **Weakest premise:** that noclobber is exclusive in KOSMOS_HOME (measured on local disks only).
 
 **Not here:** tools' own locks (queued-heavy, site-autodeploy, tunnel-handshake-gate): the fleet's Macs, not a person's computer.
+
+**Review 1 (sonnet): two WARNINGs, neither new.** The stale clear is look-then-remove, as it was with rmdir (now said in the comment);
+an OLD CLI cannot clear a lock file left by a killed new one (its rmdir), and refuses until a new CLI does: a short mixed window.
+Its doubt whether the first test fails without the fix: run against origin/main's install/kosmos, it does (3 of 8 went ahead).

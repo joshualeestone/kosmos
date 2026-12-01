@@ -1907,7 +1907,8 @@ agent_board_guard() {   # <start|stop|restart> [args...]; returns to go ahead, e
   # it since this one read it), and swaps in a new stamp by rename, so the file never goes missing and
   # the noclobber create cannot race the swap. A lock left by a killed agent is cleared once it is over
   # about two minutes old (find -mmin +1 counts whole minutes), and that attempt refuses (the next
-  # one can take it). People never claim.
+  # one can take it). People never claim. Known gap, as before: two agents that both read one old lock as stale can clear
+  # a lock a third has just made (the look and the removal are two steps).
   local _claim="$KOSMOS_HOME/board.agent-claim" _c
   if ! ( set -C; printf '%s\n' "$_now" > "$_claim" ) 2>/dev/null; then
     _c="$(cat "$_claim" 2>/dev/null || true)"
