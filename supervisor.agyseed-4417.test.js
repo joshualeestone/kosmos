@@ -72,6 +72,7 @@ async function run(name, { signedIn, adopt = false, extraEnv = {}, gitWork = fal
   const board = await standInBoard(rec, data);
   const session = 'zz-test-4417-' + name;
   const env = {
+    AGENT_WORKFORCE_GONE_RECHECK_SECS: '0',   // kosmos#9574: a fake tmux, so the supervisor's 2 s gone recheck tests nothing
     /* TMPDIR, so the bridge's throttle marker lands in this process's tmpscope dir, not the real /tmp (review 8). */
     PATH: process.env.PATH, TMPDIR: process.env.TMPDIR, HOME: dir, AGENT_WORKFORCE_HOME: dir, AGENT_WORKFORCE_DATA: data,
     AGENT_WORKFORCE_AGY_HOME: nodePath.join(dir, 'agyhome'), KOSMOS_PORT: String(board.port),

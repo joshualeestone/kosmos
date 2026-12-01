@@ -28,7 +28,7 @@ function run({ runner = 'gemini', projects, trust, session = 'gem-agent', world 
   const work = nodePath.join(tree, 'work');
   fs.mkdirSync(work);
   const data = nodePath.join(tree, 'data');
-  const env = { PATH: process.env.PATH, HOME: tree, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_DATA: data, REC: nodePath.join(tree, 'rec.txt') };
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: tree, AGENT_WORKFORCE_HOME: tree, AGENT_WORKFORCE_DATA: data, REC: nodePath.join(tree, 'rec.txt') };
   if (world) env.KOSMOS_WORLD = world;
   /* The store root the supervisor's own node will read: the world's, when it has one. */
   const root = spawnSync(process.execPath, ['-e',

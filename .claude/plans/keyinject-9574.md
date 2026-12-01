@@ -18,3 +18,13 @@ harness that runs a fake tmux says why it needs the setting where it sets it.
 
 **Weakest premise.** That no test here reads what happens during the pause. All 22 pass, and the supervisor still
 reaches its token retirement (the fake's second answer is the same).
+
+## Widened (07:4x): eleven more supervisor test files
+
+A sleep shim that logs only the supervisor's `sleep 2` found eleven more files paying the recheck against a fake tmux,
+about 140 s: agent-token-argv-4497 (10), adopt-grok-3953 (10), grokhook-7976 (8), codexhook-5812 (8),
+gemini-include-dirs-5812 (7), anthropiccompat-7206 (7), agyseed-4417 (6), adopt-runner-linked-8724 (5),
+qwen-endpoint-5977 (3), muse-launch-3939 (3), adopt-linked-8724 (3). None spreads process.env: each builds the
+supervisor's environment as an object, and the setting is added to those objects. Together they went from 189 s to
+41 s, every test passing (65 tests). anthropiccompat-7206's second harness (the `tm` tmux wrapper at its line 135,
+and the env at its line 144) is left alone: I have not shown its tmux is fake, so one recheck remains there.

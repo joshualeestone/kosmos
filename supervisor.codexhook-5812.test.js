@@ -50,7 +50,7 @@ function accountHome() {
 }
 function run(name, codexHome, version = PINNED, bin = null) {
   const rec = nodePath.join(SANDBOX, `rec-${++n}.txt`);
-  const env = { PATH: process.env.PATH, HOME: SANDBOX, REC: rec, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), CODEX_HOME: codexHome };
+  const env = { PATH: process.env.PATH, AGENT_WORKFORCE_GONE_RECHECK_SECS: '0', HOME: SANDBOX, REC: rec, AGENT_WORKFORCE_HOME: SANDBOX, AGENT_WORKFORCE_DATA: nodePath.join(SANDBOX, 'data'), CODEX_HOME: codexHome };
   const r = spawnSync('/bin/bash', [SUP, name, SANDBOX, bin || fakeCodex(version), FAKE_TMUX, '', 'gpt-5.2', 'codex'], { env, encoding: 'utf8', timeout: 30000 });
   const argv = fs.existsSync(rec) ? fs.readFileSync(rec, 'utf8') : '';
   const runtime = (/-e CODEX_HOME=(\S+)/.exec(argv) || [])[1] || '';
