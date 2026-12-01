@@ -260,7 +260,7 @@ jobs:
     # Measured 2026-10-07: the self-hosted Mac runs the node part in 4.3 min (GitHub: 22.2) but is ONE runner,
     # and every Mac job routed to it ran serially (about 1.8 runs an hour, against about 4.2 on GitHub's 5).
     # (kosmos#9526: those figures are for one node job. Routed there, the node shards share its runners, so the split
-    # makes a red shard cheaper to rerun but does not make a run finish sooner.)
+    # makes a red shard cheaper to rerun but does not make a run finish sooner; each job repeats the checkout and guards.)
     # With node alone the self-hosted Mac stayed short of being the queue (numbers on #5488); #4601 lets a shell
     # shard join it by a repo variable, off by default (one Mac cannot carry a shard at peak: numbers on #4601).
     runs-on: ${{ fromJSON(matrix.part == 'node' && needs.scope.outputs.mac_runner || matrix.part == 'node' && '"macos-latest"' || matrix.platform == 'mac' && '"macos-latest"' || matrix.shard == '1/2' && needs.scope.outputs.shell1_runner || matrix.shard == '2/2' && needs.scope.outputs.shell2_runner || '"ubuntu-latest"') }}
