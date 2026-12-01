@@ -1,0 +1,19 @@
+# NEVER MERGE: kosmos#8219, the link preview drawn from the live site.
+name: linkdraw-8219
+on: { push: { branches: ["linkdraw-8219-never-merge"] } }
+permissions: { contents: read }
+jobs:
+  draw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '26' }
+      - run: |
+          sudo apt-get install -y -qq tmux >/dev/null 2>&1 || true
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i playwright@1 >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+          cd "$GITHUB_WORKSPACE" && AGENT_WORKFORCE_CREATED_URL=http://127.0.0.1:9/ AGENT_WORKFORCE_FEEDBACK_URL=http://127.0.0.1:9/ AGENT_WORKFORCE_COMMUNITY_URL=http://127.0.0.1:9 NODE_PATH=/tmp/pw/node_modules node docs/browser-checks/zz-linkdraw-8219.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots, retention-days: 5 }
