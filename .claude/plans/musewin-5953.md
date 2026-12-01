@@ -266,3 +266,19 @@ Three commits: b5038bdc79 (4a), 4bfb84fc89 (swap), 0eec42bb05 (4c).
   the shared Mac for about 16 minutes before I stopped it (16:17 to 16:34). Nothing of mine reddened because of it.
 - Still to do in slice 4: Windows host run of win32musesignin.test.js (Windows CI on the PR, or Homer). Then 4b (the
   DM answer and a failed turn's words reaching the board) and slice 5 (the switch).
+
+### Slice 4, review 1 (opus): 0 BLOCKER, 1 WARNING, 4 NIT
+- WARNING, fixed: museinstall's tracker cleared `running` on success only. A run that rejected (a throw inside
+  installOnce's executor) left "installing" up for good and was an unhandled rejection, which ends the board. Now
+  cleared on both (inflight.collapse's own rule). Test: a planted throw; installing() false after, no unhandled
+  rejection. Mutant (success-only clear): red.
+- NIT, fixed: a lock write that failed part way left a torn lock holding every Muse turn to the wait's cap; now removed
+  at once. Test patches fs.writeFileSync for the lock only. Mutant: red. (Codex's lock has the same shape; not touched
+  here.)
+- NIT, fixed: downloadAbout only where the press can install (no pinned AGENT_WORKFORCE_MUSE_BIN), and only on x64
+  (the arm64 size was never measured). The pinned arm discriminates on Windows CI only.
+- NIT declined: museCreateAsk has no generation check against museAsk, so a late answer from one reader can replace the
+  newer hint from the other. Each reader keeps one read in flight, the window is one request, and the next read puts it
+  right; a cross-reader generation would couple two readers that are otherwise independent.
+- NIT noted: after a failed launch the Windows driver keeps the failed sign-in as current (GET says failed); the Mac
+  leaves idle. The page reads the start's own error, so nothing differs on screen.
