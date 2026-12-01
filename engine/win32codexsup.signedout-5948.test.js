@@ -1006,3 +1006,32 @@ test('#5948 a hold keeps at most MAX_KEPT messages; the next is a definite no', 
   assert.match(over.because, new RegExp(MAX_KEPT + ' messages waiting'));
   assert.equal(kept.files.get('grokker').length, MAX_KEPT, 'the kept file holds exactly the cap');
 });
+
+/* A kept file that cannot be read at start may hide a standing held line; the run clears it (writing only over a hold
+   line), or the board would hold this agent's messages and none would ever reach it. */
+test('#5948 an unreadable kept file at start still clears a held line the earlier run left standing', async (t) => {
+  const kept = memKept();
+  kept.load = () => ({ ok: false, because: 'EBUSY: the file is in use', aside: false });
+  const board = fakeBoard();
+  board.setStanding({ found: true, state: 'blocked', on: SIGNED_OUT_ON });
+  const h = start(async () => OK, { board, keptStore: kept });
+  t.after(() => h.stop());
+  await settle();
+  await wait(60);
+  const idles = board.reports.filter((r) => r.state === 'idle');
+  assert.equal(idles.length, 1, 'the held line was left standing');
+  assert.equal(idles[0].auto, false);
+});
+
+/* A name deleted for good takes its kept messages with it (delete-leftover calls forgetKept), so a new agent under the
+   same name never gets them. forgetKept clears the very file the supervisor reads. */
+test('#5948 forgetKept clears the kept messages of a name, in the file the supervisor reads', () => {
+  const store = require('./store');
+  const path = require('node:path');
+  const { forgetKept } = require('./win32codexsup');
+  const real = keptStoreAt(path.join(store.ROOT, 'win32-kept'));
+  assert.equal(real.save('gonename', ['kept one'], 'signedOut', true).ok, true);
+  assert.deepEqual(real.load('gonename').parts, ['kept one'], 'control: the message was kept');
+  assert.equal(forgetKept('gonename').ok, true);
+  assert.deepEqual(real.load('gonename').parts, [], 'the kept message outlived the name');
+});

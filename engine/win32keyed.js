@@ -150,7 +150,7 @@ function jsonObjects(text) {
    with no key) and a 401 UNAUTHENTICATED.
    USAGE LIMITS, checked FIRST so a limit is never read as signed out (the account is fine, it is out of usage):
      gemini: Google's 429 (the error's own code, or RESOURCE_EXHAUSTED in Google's nested JSON) and gemini's
-       daily-quota wording. Reported on Josh's Windows box (#5948, 2026-10-12, 0.7.38): "You have exhausted your daily
+       daily-quota wording. Reported on a Windows box (#5948, 2026-10-12, 0.7.38): "You have exhausted your daily
        quota on this model", 429, for hours. Not induced here: it needs a real account at its limit.
      grok: NOT MEASURED. xAI's shape for an exhausted team or credits is unknown, so only plain limit words count.
    Only the CLI's own error is read (its error object, or the last lines of its stderr), never the agent's answer, so an agent that writes "not signed in" or "quota" in
@@ -251,7 +251,7 @@ function parseTurn(runner, stdout) {
         if (typeof ev.result === 'string') response = ev.result;
         if (ev.is_error === true) {
           error = typeof ev.result === 'string' && ev.result ? ev.result : 'the Grok turn reported an error';
-          /* Review 2 (11-30): NOT a hold. In this (unmeasured) shape `result` can be the model's own final text, so "gh is
+          /* NOT a hold. In this (unmeasured) shape `result` can be the model's own final text, so "gh is
              not signed in" or "rate limited" written by the model would hold the agent and re-run real model turns on the
              timer. Only the CLI's own `{type:'error'}` (measured: grok exits 1 with it, signed out) holds, below. */
           held = null;
@@ -267,6 +267,9 @@ function parseTurn(runner, stdout) {
     }
   }
   const out = { response: response.trim(), sessionId, error };
+  /* A turn that produced an answer is never held: a hold replays the whole batch as new model turns, and a sign-in
+     failure carries no "may have acted" note. A measured sign-in or limit failure answers nothing, so this costs none. */
+  if (held && out.response) return out;
   return held ? Object.assign(out, { [held]: true, because }) : out;
 }
 
