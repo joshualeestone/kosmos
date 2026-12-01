@@ -71,3 +71,9 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   iOS apps render in WKWebView and the shrink order rests on factors of 1e8 and 1e6. Left as is: the 640 to 640.16 px
   sliver neither query matches under fractional zoom (old even shrink there, negligible), and the unit undo scan
   sees only rules naming #d-talk-label (the browser check is the guard for the rest).
+- On 5569258c56 (queued run 13, 12:14): render-titletrunc-9608.js ALL PASS in Chromium and WebKit (336 checks);
+  the three declarations removed, rc=1; the new look's shrink block removed, rc=1 (in WebKit too); but the search rule
+  scoped back to the new look PASSED: the classic medium arm ('Ice Cream Kitty', 340 px) fit either way, since the
+  search's basis is 40% of the row and the title took the other 60%. Review 7's scenario was an estimate. The arm now
+  uses a title of about 450 px (wider than 60% of the row at 730 and 790, narrower than the row less the search's
+  floor), in the classic look only, and asserts it is wider than 60% of the row.

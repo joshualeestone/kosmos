@@ -34,8 +34,11 @@ const FX = {
 };
 // Long enough to be cut at every width checked, in both looks (about 90 characters).
 const LONG = 'Renet Tilley of the Northern Coordination Team for the Spring Launch and Everything After It';
-// A real fleet name, longer than 'Ada': at 730 px and wider it fits whole in both looks once the search gives way first.
-const MEDIUM = 'Ice Cream Kitty';
+// Classic look: the search's basis is 40% of the row, so without the shrink order a title wider than about 60% of the row
+// is cut while the search keeps 40%. This title (about 450 px) is wider than that at 730 and 790 px and narrower than the
+// row less the search's 5.5rem floor, so it fits only when the search gives way first. ('Ice Cream Kitty' alone, about
+// 340 px, fit either way: measured, so it could not go red.)
+const MEDIUM = 'Ice Cream Kitty, Releases';
 
 (async () => {
   for (const [engineName, engine] of [['chromium', chromium], ['webkit', webkit]]) {
@@ -84,9 +87,9 @@ const MEDIUM = 'Ice Cream Kitty';
         chk(m.cut, at + ': the long title is actually cut (its text is wider than its box)', m.text.length + ' characters');
         const s = await measure('Ada');
         chk(!s.cut && s.h < s.lh * 1.5, at + ': CONTROL a short name fits, uncut', JSON.stringify(s.why));
-        if (width >= 730) {
+        if (look === 'classic' && (width === 790 || width === 730)) {
           const md = await measure(MEDIUM);
-          chk(!md.cut && md.h < md.lh * 1.5, at + ': a medium name fits whole (the search gives way first)', JSON.stringify(md.why));
+          chk(md.why.sw > md.why.row * 0.6 && !md.cut && md.h < md.lh * 1.5, at + ': a medium name, wider than 60% of the row, fits whole (the search gives way first)', JSON.stringify(md.why));
         }
         // A wide window beside the My Agents column leaves the new look's row about 440 px (Back, the crumb lead, the title,
         // the search): pin the row there and a short title must still fit whole, the long one still be cut.
