@@ -316,6 +316,7 @@ test('kosmos#8333 MUTANTS: every other several-lines box stays other', () => {
   assert.equal(h('[Pasted text #13 +4 lines][Pasted text #12 +4 lines]', TWO_CHUNKS, true), 'other', 'numbers going down');
   assert.equal(h('[Pasted text #12][Pasted text #13 +4 lines]', TWO_CHUNKS, true), 'other', 'a one-line chip beside a several-lines one');
   assert.equal(h('[Pasted text #12 +4 lines]', 'x'.repeat(200), true), 'other', 'a one-chunk message: a lone chip is what a person\'s paste looks like');
+  assert.equal(h('[Pasted text #12]', 'x'.repeat(500), true), 'other', 'a one-line chip on a message under 800 characters keeps its old floor');
 });
 
 test('kosmos#8333: a two-chunk message that lands as two several-lines chips is pressed once and placed', () => withAgent((roster) => {
