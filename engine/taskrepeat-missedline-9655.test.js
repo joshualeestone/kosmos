@@ -124,6 +124,9 @@ test('#9655 slice B: Kosmos not running at the due time: said, and only for the 
   // Past the count's cap, a recent down time is still seen: it is sought, not reached by walking from the oldest miss.
   assert.match(taskrepeat.missedLine(long, NOW, [dn(NOW - 10 * D - 12 * H, NOW)]),
     /; more than \d+ scheduled runs since then did not happen, 11 of them due while Kosmos was not running\.$/);
+  // Overlapping down times name a slot once, and use no more of the count.
+  assert.equal(taskrepeat.missedLine(t, NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12)), dn(at(2026, 10, 29, 0), at(2026, 10, 29, 12))]),
+    'The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen, 2 of them due while Kosmos was not running.');
   // No run yet: the clause sits with the count, before "the latest due".
   const set = iso(at(2026, 10, 28, 8, 0));
   assert.equal(taskrepeat.missedLine(daily({ createdAt: set, repeatSetAt: set }), NOW, [dn(at(2026, 10, 29, 0), at(2026, 10, 30, 12))]),

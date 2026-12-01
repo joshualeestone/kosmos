@@ -399,6 +399,11 @@ function recordBy(rule, at, now = Date.now()) {
   return by > now && by > at ? by : null;
 }
 
+/* The card: a task on hold misses nothing, and nor does a task in a paused project (projectPaused, as tasks.allTasks and
+   the projects list set it): Kosmos neither nudges about nor hands out either (#4771), as repeatdue and missedtell skip them. */
+function restingOf(t) {
+  return Boolean(t && (t.onHold === true || t.projectPaused === true));
+}
 /* kosmos#9655 (feedback: a daily task's next run kept moving forward while days passed with no run, and nothing on the
    task said so): one sentence for the missed runs, said from the last run, printed by `kosmos task show`.
    "The last run was last Saturday at 9:05am; 3 scheduled runs since then did not happen." With one miss: "The last run was yesterday at 9am; the run
@@ -406,11 +411,6 @@ function recordBy(rule, at, now = Date.now()) {
    yet; 3 scheduled runs did not happen, the latest due today at 9am." '' when nothing is missed. It says only that the runs
    did not happen. Slice B: `downs` are the times Kosmos was not running (engine/boardup.js, as ms pairs); missed runs due
    in them are said as such ("2 of them due while Kosmos was not running"). Nothing else about why is known here. */
-/* The card: a task on hold misses nothing, and nor does a task in a paused project (projectPaused, as tasks.allTasks and
-   the projects list set it): Kosmos neither nudges about nor hands out either (#4771), as repeatdue and missedtell skip them. */
-function restingOf(t) {
-  return Boolean(t && (t.onHold === true || t.projectPaused === true));
-}
 function missedLine(t, now = Date.now(), downs = []) {
   if (restingOf(t)) return '';
   const missed = missedRuns(t, now);
@@ -419,17 +419,16 @@ function missedLine(t, now = Date.now(), downs = []) {
   const latest = whenWords(missed.lastAt, now);
   /* Slice B: the missed slots inside each down time, newest down time first, from the same first slot and grace that
      missedRuns counts from. Each down time is found by seeking to it (nextAfter), not by walking every missed slot, so a
-     recent one is seen even past the count's cap. At most MISSED_CAP slots are looked at in all; past that, "at least". */
+     recent one is seen even past the count's cap. At most MISSED_CAP different slots are counted; past that, "at least". */
   const grace = missGraceFor(t.repeat);
   const first = firstUnanswered(t, now);
   const offSet = new Set();
   let capped = false;
-  let looked = 0;
   const newestFirst = (downs || []).filter((d) => d && Number.isFinite(d.from) && Number.isFinite(d.to)).sort((a, b) => b.to - a.to);
   for (const d of first === null ? [] : newestFirst) {
     for (let slot = d.from <= first ? first : nextAfter(t.repeat, d.from - 1); slot !== null && slot <= d.to && slot + grace <= now; slot = nextAfter(t.repeat, slot)) {
-      if (looked >= MISSED_CAP) { capped = true; break; }
-      looked += 1;
+      if (offSet.has(slot)) continue;   // down times that overlap name a slot once
+      if (offSet.size >= MISSED_CAP) { capped = true; break; }
       offSet.add(slot);
     }
     if (capped) break;
