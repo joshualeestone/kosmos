@@ -40,7 +40,7 @@ jobs:
         run: |
           K="$HOME/.local/share/kosmos"; D="$HOME/Library/Application Support/Kosmos"
           mkdir -p /tmp/rel/dist && cd /tmp/rel
-          for f in latest.json latest-staging.json latest-linux.json latest-linux-staging.json; do curl -fsS "https://installkosmos.com/dist/$f" | sed -E 's/"version":"[0-9.]+"/"version":"9.9.9"/' > dist/$f; done; cat dist/latest-linux-staging.json
+          for f in latest.json latest-staging.json latest-linux.json latest-linux-staging.json; do curl -fsS "https://installkosmos.com/dist/$f" | sed -E 's/0\.8\.[0-9]+/9.9.9/g' > dist/$f; done; cat dist/latest-linux-staging.json
           (python3 -m http.server 9999 --bind 127.0.0.1 >/tmp/rel/http.log 2>&1 &)
           echo '{"on":false}' > "$D/autoupdate.json"
           mkdir -p "$HOME/.config/systemd/user/kosmos-board.service.d"
