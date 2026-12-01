@@ -68,7 +68,7 @@ test('#9601: a startup read never answered is said at the next prompt, once, as 
   assert.equal(p.printed.length, 1, p.printed.join(''));
   const out = JSON.parse(p.printed[0]);
   assert.equal(out.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
-  assert.match(out.hookSpecificOutput.additionalContext, /^The startup summary Kosmos could not give at the start of this session, counted as of now:\n\n/);
+  assert.match(out.hookSpecificOutput.additionalContext, /^The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from the person in this prompt is among the unanswered it counts:\n\n/);
   assert.ok(out.hookSpecificOutput.additionalContext.endsWith(GREETING));
   const again = await a.run('UserPromptSubmit', [JSONLINE]);
   assert.equal(again.aways.length, 0, 'asked once only');
@@ -172,6 +172,15 @@ test('#9601: a prompt that carries a lost-report notice keeps the miss for the n
   assert.match(lost.printed.join(''), /did not reach it/, 'the lost-report notice is what that prompt said');
   const next = await a.run('UserPromptSubmit', [JSONLINE]);
   assert.equal(next.aways.length, 1, 'the retry comes at the next prompt');
+});
+
+test('#9601: a retry answered with nothing to say prints nothing and is not tried again', async () => {
+  const a = agent();
+  await a.run('SessionStart', ['THROW']);
+  const p = await a.run('UserPromptSubmit', ['']);
+  assert.equal(p.aways.length, 1);
+  assert.deepEqual(p.printed, []);
+  assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0);
 });
 
 test('#9601: a newer startup forgets an older miss', async () => {

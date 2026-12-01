@@ -961,7 +961,8 @@ async function main(io) {
         catch { ctxText = ''; }
         if (ctxText) {
           stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext:
-            'The startup summary Kosmos could not give at the start of this session, counted as of now:\n\n' + ctxText } }) + '\n');
+            'The startup summary Kosmos could not give at the start of this session, counted as of now, so a message from '
+            + 'the person in this prompt is among the unanswered it counts:\n\n' + ctxText } }) + '\n');
           return 0;
         }
       }
