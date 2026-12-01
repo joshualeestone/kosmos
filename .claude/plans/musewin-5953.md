@@ -240,3 +240,29 @@ the same shared run, so the page needs no change.
   folder was made. Fixed: museinstall.test.js sets AGENT_WORKFORCE_RUNNERS_DIR inside its sandbox. Rule kept: a mutant of
   a safety gate runs only with the side effect behind it stubbed or sandboxed.
 **Slice 3 converged at round 1.**
+
+## Slice 4: the sign-in on Windows, the swap wait, and the install step's words (built 12-01, 16:05 to 16:50 CST)
+Three commits: b5038bdc79 (4a), 4bfb84fc89 (swap), 0eec42bb05 (4c).
+- **4a, the sign-in.** engine/win32musesignin.js is Homer's 10-12 driver (`muse login` read off a pipe; no tmux on
+  Windows) ported onto main. **Changed from Homer, on purpose:** his install phase (state 'installing', install inside
+  start) is dropped. Installing is its own press since slice 3, so a start with no Muse Code refuses with musestatus's
+  words and runs nothing, as the Mac's does. Checked against main's tmuxsignin refactor (#4195): NOT_MINE, NOT_ON,
+  COULD_NOT_START, SCREENS and GIVE_UP_MS are still exported with the same meaning; tryOf was not exported and now is.
+  win32signin.openInDefaultBrowser, UNSAFE_ON_COMMAND_LINE, win32agy.killTree, musestatus.signinFolder /
+  markKosmosSignedIn / markSaveFailed and win32muse.museEnv(forLogin) all exist on main. An `enabled` seam stands in
+  for Windows's switch until slice 5. server.js picks the Windows driver on win32.
+  Tests: Homer's seven real-login arms (Windows only; replayed on a Mac through the seams, 10/10: NOT a Windows run), a
+  not-installed arm, and a route arm telling the drivers apart by which spawn seam a start reaches (mutant: red).
+- **The swap wait (slice 2 review 4's warning).** installMuseWin32 writes Codex's kind of swap lock (#8593) beside
+  muse.exe from the swap until the job ends; swapLockFor finds `<...>\muse\muse.exe`'s; win32codexsup waits on it
+  before each Muse turn. rawwrites-8718: runners.js 10 -> 11. Six mutants red.
+- **4c, the page.** /api/muse (not installed) adds `installing: true` while museinstall has a run under way, and on
+  Windows `downloadAbout: "about 400 MB"`. The install step says the size before the press, or "Kosmos is installing
+  Meta's Muse Code on this computer now". install()'s no-retry regex covers "another Muse Code". Browser-check trailer
+  (no browser check asserts these sentences; surface gate rc 0). Seven mutants red.
+- Declined: refusing the install while a Muse turn runs (the swap wait is the sibling's proven shape, and a refusal
+  would need the board to know about turns in supervisor processes).
+- **A mistake of mine:** an unguarded `node --test "$f"` with `$f` empty (a failed git grep) ran the whole suite on
+  the shared Mac for about 16 minutes before I stopped it (16:17 to 16:34). Nothing of mine reddened because of it.
+- Still to do in slice 4: Windows host run of win32musesignin.test.js (Windows CI on the PR, or Homer). Then 4b (the
+  DM answer and a failed turn's words reaching the board) and slice 5 (the switch).
