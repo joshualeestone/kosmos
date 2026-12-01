@@ -185,7 +185,7 @@ earlier=" EarlierDroppedUITests EarlierDeleteShiftUITests EarlierPagesUITests Ea
 # minutes against its 75-minute limit (eight runs, 2026-11-29 to 12-01; one of main's was cancelled at the limit). Split
 # by each class's measured time, not by count: about 30 and 30 minutes of checks at the median (per class on #9582).
 # 1/2 is named here, every other class is 2/2, so together the halves are always the whole list
-# (ios.ui-sample-shard-8453.test.js checks both arms). Move a class across if a run shows one half near the limit.
+# (ios.ui-sample-shard-9582.test.js checks it; -8453 the UIKit arm). Move a class across if a run shows one half near the limit.
 lazyfirst=" AttachMenuUITests BlankRingUITests BoardGroundUITests FailureScreensUITests GlobalSkillsUITests LaunchHandoverUITests NewChatListSwitchUITests RoomAlsoAnswersUITests RoomOpensAtNewestUITests SendMovesOnceUITests TaskPageActionsUITests TextSetupUITests UnsentDraftUITests UpdatesUITests WarmReturnChatUITests "
 if [ -n "$shard" ]; then
   if [ "$uikit" = 1 ]; then first="$earlier"; else first="$lazyfirst"; fi
