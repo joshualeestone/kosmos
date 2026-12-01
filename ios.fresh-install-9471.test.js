@@ -10,9 +10,13 @@ const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, 'ios', 'Kosmos', f), 'utf8');
 
 test('#9471: the app init asks FreshInstall before it writes the mark, and only writes the mark if told to', () => {
-  const init = read('KosmosApp.swift').match(/\n {4}init\(\) \{(.*)\}/);
+  // kosmos#7420: the init may span lines (build 79 adds a DEBUG-only reset after this line); what matters is that this line
+  // is the FIRST statement, so nothing reads the session or writes the mark before it.
+  const src = read('KosmosApp.swift');
+  const init = src.match(/\n {4}init\(\) \{(.*)\}/) || src.match(/\n {4}init\(\) \{\n([\s\S]*?)\n {4}\}\n/);
   assert.ok(init, 'the app has an init');
-  assert.equal(init[1].trim(), 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) }');
+  const first = init[1].split('\n').map((l) => l.replace(/\s\/\/.*$/, '').trim()).filter(Boolean)[0];
+  assert.equal(first, 'if FreshInstall.run() { Board.resetOldAgentSort(UserDefaults.standard) }');
 });
 
 test('#9471: both items a Sign out forgets are checked, and a sign-in marks the install', () => {
