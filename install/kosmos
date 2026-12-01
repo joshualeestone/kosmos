@@ -5382,7 +5382,7 @@ cmd_community_comment() {
   # So is any other failure after the request may have gone (52 empty reply, 56 reset, 18 partial, 55 send error,
   # 92 HTTP/2 stream, 8 odd reply, ...). Only a failure before anything was sent is "could not reach": 5/6 cannot
   # resolve, 99 kosmos_curl's own setup failed. 7 cannot connect, even on kosmos_curl's second try: the
-  # passing-problem words (#6968). The Windows verb still says "could not reach" for 7 until #6970.
+  # passing-problem words (#6968). The Windows verb says the same since #6970.
   case "$_rc" in
     0) ;;
     5|6|99)

@@ -95,7 +95,9 @@ test('#1765: a board that is down still reads as down, not as a refused check', 
   const port = await freePort();
   const r = await run('http://127.0.0.1:' + port, ['room', 'proj']);
   assert.equal(r.code, 1);
-  assert.match(r.err, /We could not reach Kosmos to read that room\. Is it running/);
+  // kosmos#6970: a refused connection (here at the board check) is asked once more, then gets the passing-problem words.
+  assert.match(r.err, /Kosmos did not take the connection.*so we did not read that room and nothing was sent\./);
+  assert.doesNotMatch(r.err, /Is it running/);
   assert.doesNotMatch(r.err, /could not show it is your Kosmos/);
 });
 

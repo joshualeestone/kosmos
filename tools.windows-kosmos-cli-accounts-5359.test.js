@@ -85,7 +85,7 @@ test('#5359: kosmos accounts says when there are none, and when the board is unr
   assert.match(none.all(), /No provider accounts are set up on this board yet/);
   const down = harness({ throws: new Error('ECONNREFUSED') });
   assert.equal(await cli.main(['accounts'], down.io), 1);
-  assert.match(down.all(), /could not reach Kosmos to read which accounts are set up/);
+  assert.match(down.all(), /did not read which accounts are set up and nothing was sent/);   // kosmos#6970
   const refused = harness({ answer: () => [401, { error: 'that needs the board token' }] });
   assert.equal(await cli.main(['accounts'], refused.io), 1);
   assert.match(refused.all(), /Kosmos refused that request/);

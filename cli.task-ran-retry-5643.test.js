@@ -180,7 +180,7 @@ test('#5643 retry review 1 Mac: a cut then a duplicate says it was already recor
 test('#5643 retry review 1 Windows: refused only says not recorded; a reset then refused says it stopped answering; one run id', async () => {
   let r = await win(['task', 'ran', 'proj', '3', 'all clear'], ['refused']);
   assert.deepEqual([r.code, r.calls], [1, 3], r.out);
-  assert.match(r.out, /so it was not recorded/);
+  assert.match(r.out, /did not record that run and nothing was sent/);   // kosmos#6970: the passing-problem words, as the Mac's
   r = await win(['task', 'ran', 'proj', '3', 'all clear'], ['reset', 'refused']);
   assert.deepEqual([r.code, r.calls], [3, 3], r.out);
   assert.match(r.out, /stopped answering/);

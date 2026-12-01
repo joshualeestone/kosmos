@@ -67,7 +67,9 @@ test('#4373 B merged with #4580: a refused connect reported only as an Aggregate
   const h = harness({ throws: agg });
   assert.equal(await cli.main(['community', 'comment', POST, 'x'], h.io), 1, h.all());
   assert.doesNotMatch(h.all(), /may have been taken/);
-  assert.match(h.all(), /^We could not reach Kosmos to send that comment\. Is it running at /m);
+  // kosmos#6970: a refused connection, in any of its shapes, gets the passing-problem words, never "Is it running?".
+  assert.match(h.all(), /^Kosmos did not take the connection.*so we did not send that comment and nothing was sent\./m);
+  assert.doesNotMatch(h.all(), /Is it running/);
 });
 
 test('#4373 B: a comment piped in on stdin arrives, trailing newlines dropped as on the Mac', async () => {

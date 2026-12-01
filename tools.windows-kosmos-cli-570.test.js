@@ -138,7 +138,8 @@ test('#2909: msg --stdin sends the piped text as written; refusals send nothing;
 test('an unreachable board is exit 1 with the url; a TIMEOUT is exit 3, because the board may already have acted', async () => {
   const down = await run(['msg', 'mara', 'hi'], refusedWith(Object.assign(new Error('ECONNREFUSED'), { name: 'TypeError' })));
   assert.equal(down.code, 1);
-  assert.match(down.err, /could not reach Kosmos .*127\.0\.0\.1:1/);
+  assert.match(down.err, /did not send that and nothing was sent/);   // kosmos#6970: a refusal is a passing problem, not "is it running?"
+  assert.doesNotMatch(down.err, /Is it running/);
   const slow = await run(['msg', 'mara', 'hi'], refusedWith(Object.assign(new Error('timeout'), { name: 'TimeoutError' })));
   assert.equal(slow.code, 3);
 });

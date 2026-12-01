@@ -105,3 +105,18 @@ asking again within the budget would do harm.
 Built on 10-28 and never committed or reviewed; base 8650ba3b8f is about five weeks old. Pushed as-is so the work is not
 lost. Splinter is handing #6970 to a Mac builder. Rebase onto main first; no challenge round has run. Homer does the
 live proof on the Windows box when asked.
+
+## Taken over by Renet Tilley (12-01, 09:1x CST)
+- Splinter routed it with Homer's yes. Rebased onto main 16f9ce489d. Two conflicts:
+  - `call()` keeps main's `c.read` read flag (kosmos#8721);
+  - the #7412 test loops over CLIS, and compares the two commands' words only where the Mac command ran (it is skipped on Windows, #8378).
+- Checked: main's `call()` body against the new `attempt()`. Only this card's intended changes differ.
+- **Measured by Homer on the PC (one PC, one build: Windows 11 build 26100, node v24.19.0, two runs of five):** a refused loopback connection takes 0.2 to 2.1 ms (127.0.0.1) and 0.6 to 16.8 ms (localhost). So Windows does not retry the connection itself, and the retry stays as built. A down board costs about 1 s. The 1 s floor keeps a second try inside the caller's budget on a computer where refusals are slower.
+- Eight existing tests asserted the old refusal behaviour, and each is updated to the new rule:
+  - board-proof-1765: a down board gets the passing words, still not "could not show it is your Kosmos".
+  - busy-4466 CONTROL: refused once then taken goes through in 2 calls; refused twice stops at 2, with msg adding no ask of its own.
+  - community-comment-4373: the AggregateError refusal gets the new words, still not "may have been taken".
+  - task-ran-retry-5643: still 3 attempts (ran's loop is ONCE), now with the passing words.
+  - 570, accounts-5359, connections-4451, words-and-piped-9238: their refused-board arms read the new words.
+- install/kosmos's note "the Windows verb still says 'could not reach' for 7 until #6970" now reads "says the same since #6970".
+- Measured: all 154 test files that load the Windows CLI, 1700 tests, 0 fail (pause 0). The 10 changed files with the real 1 s pause: 193 tests, 0 fail.

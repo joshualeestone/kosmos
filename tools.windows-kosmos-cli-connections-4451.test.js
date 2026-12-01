@@ -65,7 +65,7 @@ test('#4451: kosmos connections reads the cheap route with the board token only,
 test('#4451: kosmos connections says so when the board is unreachable, refuses, or answers something unreadable', async () => {
   const down = harness({ throws: new Error('ECONNREFUSED') });
   assert.equal(await cli.main(['connections'], down.io), 1);
-  assert.match(down.all(), /could not reach Kosmos to read what is connected/);
+  assert.match(down.all(), /did not read what is connected and nothing was sent/);   // kosmos#6970
   const refused = harness({ answer: () => [403, { error: 'cross-site read refused' }] });
   assert.equal(await cli.main(['connections'], refused.io), 1);
   assert.match(refused.all(), /refused that request: cross-site read refused\./);
