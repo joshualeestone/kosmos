@@ -51,6 +51,7 @@ async function look(plat, arch, pid, { press = true } = {}) {
 test.beforeEach(() => {
   saved = {}; for (const k of ENV_KEYS) { saved[k] = process.env[k]; delete process.env[k]; }
   update.setInstallOwnerCheckForTests(true);
+  update.setAutoPref(() => ({ on: false }));   // a test that wants the automatic path turns it on
 });
 test.afterEach(() => {
   for (const k of ENV_KEYS) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
@@ -97,14 +98,23 @@ test('an injected install root without the check turned on is left alone, as the
   assert.equal(update.installOffer()?.version, NEWER);
 });
 
-test('linux card: another board’s install gets no command line (it would update that install) but keeps the offer, so the card never says Up to date; CONTROL, its own board gets the command', async () => {
-  await look('linux', 'x64', OTHER_PID, { press: false });
-  assert.equal(update.manualOffer(), null, 'the card offered a command that updates another board’s install');
-  assert.equal(update.installOffer()?.version, NEWER, 'a newer build is out and the card had no offer, so it would read Up to date');
-  assert.equal(update.selfInstallRefusal('linux'), update.OTHER_BOARD_NO_UPDATE, 'the press on that offer did not say where to update');
-  await look('linux', 'x64', String(process.pid), { press: false });
-  assert.match(String(update.manualOffer()?.command), /\/bin\/kosmos' update --if-newer --install$/, 'CONTROL: the install’s own board got no command');
-});
+for (const [plat, arch, press] of [['darwin', 'arm64', true], ['linux', 'x64', false], ['linux', 'x64', true]]) {
+  test(`${plat} card (press ${press}): another board’s install gets the version and the reason, with no button and no command, so the card never reads Up to date; CONTROL, its own board gets its usual offer`, async () => {
+    await look(plat, arch, OTHER_PID, { press });
+    assert.equal(update.installOffer(), null, 'the card offered a button whose press this board refuses');
+    assert.deepEqual(update.manualOffer(), { version: NEWER, held: update.OTHER_BOARD_NO_UPDATE }, 'the card had no version and reason, or carried a command');
+    await look(plat, arch, null, { press });
+    assert.deepEqual(update.manualOffer(), { version: NEWER, held: update.UNKNOWN_BOARD_NO_UPDATE });
+    await look(plat, arch, String(process.pid), { press });
+    if (plat === 'linux' && !press) {
+      assert.equal(update.installOffer(), null);
+      assert.match(String(update.manualOffer()?.command), /\/bin\/kosmos' update --if-newer --install$/, 'CONTROL: the install’s own board got no command');
+    } else {
+      assert.equal(update.installOffer()?.version, NEWER, 'CONTROL: the install’s own board got no button');
+      assert.equal(update.manualOffer(), null);
+    }
+  });
+}
 
 test('a press with no board.pid says it cannot confirm, never that another board owns it; CONTROL, a foreign pid names the other board', async () => {
   await look('darwin', 'arm64', null);

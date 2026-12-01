@@ -26719,7 +26719,7 @@ function renderUpdateToast(u, manual) {
   /* kosmos#7938: a newer version with only a manual offer (Windows in a folder the updater refuses, Linux) used to show
      nothing outside Settings. It gets the same chip, saying where it is installed, and no button: nothing here installs. */
   // paintUpdateCard's two manual arms: Linux carries a command (#7935), Windows a download. Keep them alike.
-  const m = !(u && u.version) && manual && manual.version && (manual.command || manual.download) ? manual : null;
+  const m = !(u && u.version) && manual && manual.version && (manual.command || manual.download || manual.held) ? manual : null;   // kosmos#9560: held
   if (UPDATING_NOW || (!(u && u.version) && !m) || updateLaterSuppresses(m ? m.version : u.version)) {
     slot.innerHTML = ''; delete slot.dataset.v; return;
   }
@@ -26855,6 +26855,12 @@ function paintUpdateCard(running, offer, look, manual, channel, rollback = null)
     if (cmdRow) cmdRow.hidden = false;
     // As the Windows arm: focus resting on Check goes to the field, not to <body>, when Check is hidden.
     if (checkHadFocus && !remote && cmd && typeof cmd.focus === 'function') cmd.focus();   // a hidden field cannot take it
+  } else if (manual && manual.version && manual.held) {
+    /* kosmos#9560: a newer version is out, and this board does not update the install it runs from (another board runs
+       it, or none is recorded). The sentence says why and where; nothing here installs, so the button stands down. */
+    put(v + 'Version ' + manual.version + ' is out. ' + manual.held);
+    btn.hidden = true;
+    btn.dataset.act = 'check';
   } else if (manual && manual.version && manual.download) {   // kosmos#7938: renderUpdateToast follows this arm and the command arm above
     /* 🛑 WINDOWS, BEFORE THE IN-APP UPDATER IS ARMED (win32-update-check). A Windows bundle
        cannot take the install offer above (the install route refuses there), so a newer Windows

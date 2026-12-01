@@ -284,9 +284,7 @@ function installOffer() {
   // available() first, so a board with nothing on offer never asks systemd.
   const newer = available();
   if (!newer) return null;
-  // kosmos#9560: another board's install keeps the button, so the card never says "Up to date" with a newer build out;
-  // the press answers with selfInstallRefusal's sentence instead.
-  if (!installIsThisBoards()) return newer;
+  if (!installIsThisBoards()) return null;   // kosmos#9560: manualOffer carries the version and why, with no button
   if (!canPressUpdate()) return null;
   return newer;
 }
@@ -433,10 +431,17 @@ function manualOffer() {
     // kosmos#7935: an installed Linux board that cannot take a press is told the command, not offered a button.
     // Linux by name, because install/kosmos waives its board guards for Linux only; a source checkout gets nothing.
     // kosmos#8786: one whose unit survives the press gets the button (installOffer) instead.
-    if (updatePlatform() !== 'linux' || !installedRoot()) return null;
+    if (!installedRoot()) return null;
+    /* kosmos#9560: an install this board does not run gets neither the button (its press is refused) nor the Linux
+       command (it would update that install): the version and the reason, with no action, so the card does not read
+       "Up to date" with a newer build out. */
+    if (!installIsThisBoards()) {
+      const out = available();
+      return out ? { version: out.version, held: selfInstallRefusal() } : null;
+    }
+    if (updatePlatform() !== 'linux') return null;
     const newer = available();
     if (!newer || canPressUpdate('linux')) return null;
-    if (!installIsThisBoards()) return null;   // kosmos#9560: that command would update another board's install
     const command = updateCommand();
     return command ? { version: newer.version, command } : null;
   }
@@ -680,7 +685,8 @@ function autoGatesBesidesOwner() {
   return true;
 }
 /* kosmos#9560: one board-log line, once per board life, when the install owner alone holds a ready automatic install
-   back. Written from maybeAutoInstall, not from autoInstallWouldStart, which refresh also asks as a plain question. */
+   back. Written from maybeAutoInstall, not from autoInstallWouldStart, which refresh also asks as a plain question. The
+   first reason is the one written: a later change of reason in the same board life writes nothing. */
 function noteOwnerHold() {
   if (ownerHoldLogged || !autoGatesBesidesOwner() || installIsThisBoards()) return;
   ownerHoldLogged = true;
@@ -896,7 +902,7 @@ let ownerCheckForTests = false;
 let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
-const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone. Restarting Kosmos records which board runs it; then update again.';
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone. Starting Kosmos from this install records that, and that board can then update it.';
 /* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
 function installOwner(platform = updatePlatform()) {
   if (platform === 'win32') return 'this';
