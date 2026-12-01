@@ -77,3 +77,9 @@ part 2 (the navy KOSMOS+ header goes, the icon rail stays at every desktop width
   search's basis is 40% of the row and the title took the other 60%. Review 7's scenario was an estimate. The arm now
   uses a title of about 450 px (wider than 60% of the row at 730 and 790, narrower than the row less the search's
   floor), in the classic look only, and asserts it is wider than 60% of the row.
+- On 873b2236ff (queued run 14, 12:40 to 12:41): render-titletrunc-9608.js ALL PASS in Chromium and WebKit (320
+  checks); all three red controls red: the three declarations removed (129 fails), the new look's shrink block removed
+  (37), and the search rule scoped back to the new look (8: the classic medium arm in both engines, light and dark, at
+  730 and 790 px; e.g. at 730 the 429 px title got 369 px while the search kept 205; with the fix it is whole and the
+  search gives way to 145). index.html restored; render-newlook-4470.js and render-agentdm-3414.js exit 0.
+  Still to do before the PR: rebase onto main after the 0.8.41 pin, test:pre-pr on that final head, the proof.
