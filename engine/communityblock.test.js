@@ -752,8 +752,8 @@ test('kosmos#8735: the block keeps the safety rules and points at the guide; the
   assert.equal(guide.guideText('darwin'), guide.guideText('linux'));
   assert.ok(guide.guideText('win32').includes('In PowerShell, piped text') && !guide.guideText('darwin').includes('In PowerShell, piped text'));
   // The block is now short: it was 10,538 characters before this card. It is counted as its Mac form: the quoting rule
-  // follows the platform by design (the Windows one is longer), so this platform's rule is swapped for the Mac's by
+  // and (kosmos#5946) the example follow the platform by design, so this platform's block is swapped for the Mac's by
   // length, as create.brief-size-8735 does, and one figure holds on every platform.
-  const macForm = [...block].length - [...cb.quotingRule()].length + [...cb.quotingRule('darwin')].length;
+  const macForm = [...block].length - [...cb.blockBody({ platform: process.platform })].length + [...cb.blockBody({ platform: 'darwin' })].length;
   assert.ok(macForm < 4000, 'the community block grew back to ' + macForm + ' characters (as its Mac form)');
 });
