@@ -153,4 +153,43 @@ final class ChatOpensAtNewestUITests: XCTestCase {
         XCTAssertTrue(g.maxY <= box.frame.minY + 2 && g.minY >= app.navigationBars.firstMatch.frame.maxY - 1,
                       "the sent message is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), box top \(Int(box.frame.minY))")
     }
+
+    // kosmos#7420 (Josh 11-30 12:52, build 76): reading well above the newest of a long chat, keyboard up, he sent, and the
+    // screen went blank; the recovery rebuilt the list and it still landed 2244 pt short of its end. The varied long chat
+    // (its estimate is the inflated one), scrolled up, keyboard up, then a send: the sent message must be on screen above the
+    // box. TEST_RUNNER_KOSMOS_NOOPENLAND=1 leaves the open's and the rebuild's re-looks out (ChatView.landOnNewest): the
+    // control. By hand on a Mac, as this class is.
+    func testASendFromHigherUpInAVariedLongChatShowsTheSentMessage() throws {
+        guard ProcessInfo.processInfo.environment["KOSMOS_UI_PLUS"] == "1" else { throw XCTSkip("set TEST_RUNNER_KOSMOS_UI_PLUS=1") }
+        let app = XCUIApplication()
+        app.launchEnvironment = ["KOSMOS_SAMPLE_AGENTS": "1", "KOSMOS_SAMPLE_OPEN": "dana", "KOSMOS_SAMPLE_LONG": "varied",
+                                 "KOSMOS_SAMPLE_FIRSTPAGE": "1", "KOSMOS_SAMPLE_TRACE": "1", "KOSMOS_SAMPLE_HEIGHT": "1"]
+        if ProcessInfo.processInfo.environment["KOSMOS_NOOPENLAND"] == "1" { app.launchEnvironment["KOSMOS_SAMPLE_NOOPENLAND"] = "1" }
+        UIKitListArm.set(app)
+        app.launch()
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Message Dana'")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 30), "no message box")
+        let newest = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Message 260 of 260'")).firstMatch
+        XCTAssertTrue(newest.waitForExistence(timeout: 15), "the long chat did not open at its newest message")
+        KeyboardSlideUITests.settle(newest)
+        Thread.sleep(forTimeInterval: 2)   // the whole window lands a second after the small first page
+        for _ in 0..<8 { app.swipeDown(velocity: .fast) }
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(newest.exists && newest.isHittable, "CONTROL: the swipes did not take the reader above the newest")
+        box.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard did not come up")
+        Thread.sleep(forTimeInterval: 1)
+        box.typeText("sent from higher up, the pages need the new photos before Monday")
+        let send = app.buttons["composer-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), "no send button with words in the box")
+        send.tap()
+        Thread.sleep(forTimeInterval: 6)   // past the blank check, a rebuild and its looks
+        let after = XCTAttachment(screenshot: app.screenshot()); after.name = "varied-sent-from-higher-up"; after.lifetime = .keepAlways; add(after)
+        let sent = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "sent from higher up")).firstMatch
+        let g = sent.exists ? sent.frame : .null
+        print("UI-NOTE kosmos#7420 sent from higher up: drawn \(sent.exists)\(sent.exists ? " \(Int(g.minY))-\(Int(g.maxY))" : ""), box top \(Int(box.frame.minY))")
+        XCTAssertTrue(sent.exists, "the sent message is not drawn after sending from higher up (the blank list)")
+        XCTAssertTrue(g.maxY <= box.frame.minY + 2 && g.minY >= app.navigationBars.firstMatch.frame.maxY - 1,
+                      "the sent message is not on screen above the box: message \(Int(g.minY))-\(Int(g.maxY)), box top \(Int(box.frame.minY))")
+    }
 }
