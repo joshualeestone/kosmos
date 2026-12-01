@@ -875,3 +875,23 @@ test('#8928 slice 2: an agent\'s launch ends its own orphaned server and its bro
   /* The launch itself still gets its config (its sweep does nothing here: a test process with no ender). */
   assert.ok(ab.launchConfig({ platform: 'darwin', arch: process.arch, install: false, env: {}, agent: 't8928-e2e' }), 'the launch still gets its config');
 });
+
+/* The browser's output folder must be a private folder of this account (engine/privatedir.js): where it is a link,
+   a launch gets no config, and the control (the same launch with the temp folder back) gets one. */
+test('a launch gets no browser config while its temporary output folder is not a private one of ours', { skip: process.platform === 'win32' }, async () => {
+  assert.deepEqual(await ab.ensureInstalled(fakeSeams()), { ok: true, already: true });
+  const sb = fs.mkdtempSync(path.join(os.tmpdir(), 'abpriv-'));
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 'abpriv-else-'));
+  fs.symlinkSync(elsewhere, path.join(sb, 'kosmos-agent-browser'));
+  const was = process.env.TMPDIR;
+  const realWarn = console.warn; const said = []; console.warn = (m) => said.push(String(m));
+  try {
+    process.env.TMPDIR = sb;
+    assert.equal(ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} }), null, 'a config was written with a refused output folder');
+    assert.deepEqual(fs.readdirSync(elsewhere), [], 'something went through the link');
+  } finally {
+    if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was;
+    console.warn = realWarn;
+  }
+  assert.equal(ab.launchConfig({ platform: 'win32', node: 'C:\\K\\node.exe', env: {} }), ab.configPath(), 'CONTROL: the same launch gets its config');
+});

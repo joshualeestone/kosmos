@@ -102,3 +102,44 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
   }
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
 });
+
+/* The Node hook (Windows agents) and the Antigravity bridge, with TMPDIR at a sandbox whose folder is a link. */
+async function withTmpdir(dir, fn) {
+  const was = process.env.TMPDIR;
+  process.env.TMPDIR = dir;
+  try { return await fn(); } finally { if (was === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = was; }
+}
+function linkedTmp(name) {
+  const tmp = fs.mkdtempSync(path.join(SB, 'tl-'));
+  const elsewhere = fs.mkdtempSync(path.join(SB, 'te-'));
+  fs.symlinkSync(elsewhere, path.join(tmp, name));
+  return { tmp, elsewhere };
+}
+
+test('the Node report hook keeps no state in a throttle folder that is not ours', { skip: !posix }, async () => {
+  const hook = require('./kosmos-report-hook');
+  const io = () => ({
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 's', cwd: '/w' }),
+    env: { TMUX_PANE: '%pd2' }, uid: -1, boardToken: null, now: () => 1000, url: 'http://127.0.0.1:16180',
+    stdout: () => {}, stderr: () => {},
+    fetchImpl: async () => ({ ok: true, status: 200, text: async () => '{"recorded":true}' }),
+  });
+  const control = fs.mkdtempSync(path.join(SB, 'nctl-'));
+  await withTmpdir(control, () => hook.main(io()));
+  const kept = path.join(control, 'kosmos-report-throttle');
+  assert.ok(fs.existsSync(kept) && fs.readdirSync(kept).length > 0, 'CONTROL: the event left no mark, so the arm below proves nothing');
+  assert.equal(mode(kept), 0o700);
+  const { tmp, elsewhere } = linkedTmp('kosmos-report-throttle');
+  assert.equal(await withTmpdir(tmp, () => hook.main(io())), 0, 'the hook did not exit 0');
+  assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
+});
+
+test('the Antigravity bridge keeps its marker only in a folder of ours', { skip: !posix }, async () => {
+  const control = fs.mkdtempSync(path.join(SB, 'bctl-'));
+  const good = await withTmpdir(control, () => bridge.markerFile({}, 4242));
+  assert.equal(path.dirname(good), path.join(control, 'kosmos-agy-throttle'), 'CONTROL: the marker is not in its folder');
+  const { tmp } = linkedTmp('kosmos-agy-throttle');
+  const bad = await withTmpdir(tmp, () => bridge.markerFile({}, 4242));
+  assert.ok(!bad.startsWith(path.join(tmp, 'kosmos-agy-throttle')), 'the marker is under a folder that is a link: ' + bad);
+  assert.throws(() => fs.writeFileSync(bad, 'x'), 'the marker could be written where it now points');
+});

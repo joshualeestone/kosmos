@@ -628,10 +628,14 @@ function gitSettingsOf(file, shown, budget) {
   try { tmp = fs.realpathSync(os.tmpdir()); } catch { tmp = os.tmpdir(); }
   // '/dev/null', not os.devNull: Git for Windows maps that spelling to NUL itself, and with os.devNull (\\.\nul) every
   // read on the Windows CI runner said "could not be checked". On macOS and Linux the two are the same path.
-  Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: path.dirname(tmp) });
+  // A working folder of ours (engine/privatedir.js), with the ceiling at its parent, so git looks for a repository
+  // nowhere but this empty folder.
+  const cwd = require('./privatedir').ownedDir(path.join(tmp, 'kosmos-git-read'));
+  if (!cwd) return [`${shown} (its git settings could not be checked)`];
+  Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0', GIT_CEILING_DIRECTORIES: tmp });
   // Twice the file's size; long subsections over many short keys can list more than that, and then it is not checked.
   const r = childProcess.spawnSync('git', ['config', '--file', file, '--no-includes', '--null', '--name-only', '--list'],
-    { cwd: tmp, env, encoding: 'utf8', timeout: GIT_READ_MS, maxBuffer: 2 * MAX_GIT_CONFIG_BYTES, windowsHide: true });
+    { cwd, env, encoding: 'utf8', timeout: GIT_READ_MS, maxBuffer: 2 * MAX_GIT_CONFIG_BYTES, windowsHide: true });
   if (r.error || r.status !== 0) return [`${shown} (its git settings could not be checked)`];
   const keys = [...new Set(r.stdout.split('\0').filter(Boolean))].filter((k) => !GIT_PLAIN_KEYS.has(plainKeyOf(k)));
   const runner = (k) => GIT_RUNNER_KEY.test(plainKeyOf(k));
