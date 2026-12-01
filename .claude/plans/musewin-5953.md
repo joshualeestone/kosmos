@@ -330,3 +330,11 @@ win32codexsup.swapwait-8593, museinstall, musestatus and server.runners.
   itself (ok, failed, thrown or mixed), so it could never change what is sent; its mutant stayed green for that reason.
 - NIT 1 declined: a held answer waits for the queued turn to end instead of riding the next turn's working report (the
   Windows supervisor sends no working reports of its own; adding one is a design of its own). A delay, not a loss.
+
+### Slice 4b, review 2 (sonnet): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT)
+- NIT, fixed: the "dated by arrival" arm allowed only 60 ms, a flake risk on a loaded runner; the DM now waits 400 ms
+  and the bound is 200 ms (its mutant, dating by the turn's start, still red).
+- NIT recorded: startedAt is the arrival at the supervisor, not the board's message time (the Mac front's property too).
+- NIT recorded: the answer-bearing idle goes out once (noRetry); a lost send leaves "Nothing back yet" (the Mac bridge
+  also posts once).
+**Slice 4b converged after 2 rounds.** Next: slice 5, the Windows switch.
