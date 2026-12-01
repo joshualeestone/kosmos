@@ -509,8 +509,13 @@ function superviseCodexStreaming(spec, opts) {
      messages are older than anything this run has, so they go first, and they come back as the start would have
      brought them back: a file a hold left is a hold again (its retry goes at once, with the hold's note, its strikes
      and its set-aside), and only a file that was waiting its turn is a drain. If this run is already held, its own
-     hold stands and the old messages join it. Set aside instead (unparsable), nothing is left to overwrite. */
+     hold stands and the old messages join it. Set aside instead (unparsable), nothing is left to overwrite.
+     A file that reads while a turn runs is applied when that turn has ended (pump), never under it: the turn's own
+     ending would otherwise end the restored hold before its retry ran (an ordinary turn's success, or a held run's
+     retry succeeding), and the old batch would go out as a plain drain. Until then the file is still not written
+     (keptOff stays), so nothing this run saves can overwrite the messages it has not taken yet. */
   let reloadTimer = null;
+  let pendingRestore = null;
   function reloadKeptLater() {
     if (reloadTimer || !running || !keptOff) return;
     reloadTimer = setTimeout(() => {
@@ -519,28 +524,33 @@ function superviseCodexStreaming(spec, opts) {
       let k;
       try { k = kept.load(s.name); } catch (e) { k = { ok: false, because: 'it threw (' + ((e && e.code) || 'unknown') + ')' }; }
       if (k && k.ok === false && !k.aside) { reloadKeptLater(); return; }
-      keptOff = false;
-      if (k && k.ok && k.parts.length) {
-        queue.unshift(...k.parts);
-        if (k.kind === DRAINING) {
-          if (!held) draining = true;
-          if (k.owed && !clearOwed) { clearOwed = true; if (!held && !turning) clearSeam(); }
-        } else if (!held) {
-          /* As the start does for a kept hold: a new spell of the file's kind, retried at once. */
-          spell += 1;
-          announced = false;
-          seamWritten = false;
-          strikes = 0;
-          held = Object.hasOwn(HOLDS, k.kind) ? k.kind : 'signedOut';
-          clearOwed = true;
-          retryDue = true;
-        }
-        say('kept-restored', k.parts.length + ' message' + (k.parts.length === 1 ? '' : 's') + ' kept by an earlier run could be read now and go first');
-      } else if (k && k.aside) say('kept-unreadable', k.because);
-      persist();
-      pump();
+      if (turning) { pendingRestore = k; return; }
+      applyKept(k);
     }, retryMsFor(null));
     if (reloadTimer && typeof reloadTimer.unref === 'function') reloadTimer.unref();
+  }
+
+  function applyKept(k) {
+    keptOff = false;
+    if (k && k.ok && k.parts.length) {
+      queue.unshift(...k.parts);
+      if (k.kind === DRAINING) {
+        if (!held) draining = true;
+        if (k.owed && !clearOwed) { clearOwed = true; if (!held && !turning) clearSeam(); }
+      } else if (!held) {
+        /* As the start does for a kept hold: a new spell of the file's kind, retried at once. */
+        spell += 1;
+        announced = false;
+        seamWritten = false;
+        strikes = 0;
+        held = Object.hasOwn(HOLDS, k.kind) ? k.kind : 'signedOut';
+        clearOwed = true;
+        retryDue = true;
+      }
+      say('kept-restored', k.parts.length + ' message' + (k.parts.length === 1 ? '' : 's') + ' kept by an earlier run could be read now and go first');
+    } else if (k && k.aside) say('kept-unreadable', k.because);
+    persist();
+    pump();
   }
 
   function armRetry() {
@@ -872,6 +882,8 @@ function superviseCodexStreaming(spec, opts) {
   }
 
   function pump() {
+    /* A kept file read late, while a turn ran, is taken now that the turn has ended (reloadKeptLater). */
+    if (pendingRestore && !turning && running) { const k = pendingRestore; pendingRestore = null; applyKept(k); return; }
     /* A clear the timer deferred because a turn was running goes first, before any next turn (clearSeam holds turns). */
     if (clearDue && !turning && running) { clearDue = false; if (clearOwed && !held) { clearSeam(); return; } }
     if (turning || hookPending || !running || queue.length === 0) return;
