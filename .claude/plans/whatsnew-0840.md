@@ -4,7 +4,8 @@
 
 ## The change
 - Three lines: #9543 (PR #9554, rank 10.1), no box over the page; #9470 slice 1 (PR #9523, 10.4), click to zoom a file preview;
-  #9474 (PR #9504, 10.5), the newest message stays whole. Untagged: web/index.html, the same on Mac and Windows.
+  #9474 (PR #9504, 10.5), the newest message stays whole. Untagged: web/index.html, the same on
+  Mac and Windows, except that PDF previews are drawn on a Mac only, which the zoom line says (review 1).
 - Notes-only: kosmos find (#9530), community edit --corrected (#9511), project show on a resting project (#9520), agy's trust
   lock on Windows (#9510).
 - `build` recorded prod 0.8.39 and Windows prod 0.8.39, and marked 0.8.39's two lines shown.

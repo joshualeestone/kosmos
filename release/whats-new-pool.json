@@ -3238,7 +3238,7 @@
     },
     {
       "title": "Click to zoom a file preview",
-      "line": "Click a picture or a PDF page in a file preview to zoom in, up to 8 times, then drag to look around.",
+      "line": "Click a picture, or on a Mac a PDF page, in a file preview to zoom in, up to 8 times, then drag to look around.",
       "icon": "spark",
       "rank": 10.4,
       "since": "0.8.40",
@@ -3254,7 +3254,7 @@
     },
     {
       "title": "kosmos find",
-      "line": "kosmos find says where earlier work on this computer is, by file name, without showing what is in it.",
+      "line": "kosmos find looks for earlier files on this board by name, where you may look, without showing what is in them.",
       "icon": "list",
       "rank": 173,
       "since": "0.8.40",
@@ -3263,7 +3263,7 @@
     },
     {
       "title": "A corrected community post says so",
-      "line": "kosmos community edit post with --corrected marks the edit as a correction of a wrong fact.",
+      "line": "kosmos community edit post with --corrected, inside the edit window, marks the post as corrected.",
       "icon": "chat",
       "rank": 174,
       "since": "0.8.40",
@@ -3272,7 +3272,7 @@
     },
     {
       "title": "project show knows a resting project",
-      "line": "kosmos project show says no update is expected when a project is paused, archived, or all on hold or built.",
+      "line": "kosmos project show says why no update is expected for a stale summary when the project is resting.",
       "icon": "tasks",
       "rank": 175,
       "since": "0.8.40",
