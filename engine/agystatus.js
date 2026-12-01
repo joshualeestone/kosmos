@@ -74,7 +74,7 @@ let runAgy = (bin, done) => {
   try { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-agy-check-')); } catch (e) { done(e, ''); return; }
   execFile(bin, ['-p', PROMPT, '--print-timeout', CAP_SECONDS + 's'], { cwd: dir, timeout: KILL_MS, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 },
     (err, stdout) => {
-      if (dir && dir !== os.tmpdir()) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ } }
+      try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* best effort */ }
       done(err, String(stdout || ''));
     });
 };

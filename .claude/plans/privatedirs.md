@@ -2,9 +2,9 @@
 
 Security hardening item (detail private).
 
-Finished means: the three folders Kosmos keeps state in under the temp directory (the agent browser's output, the
-report hook's throttle folder in both its shell and Node forms, and the Antigravity report bridge's markers) are each
-used only after one check: made owner only (0700), a real folder (never a link), owned by this user, tightened to 0700
+Finished means: the folders Kosmos uses under the temp directory (the agent browser's output, the report hook's
+throttle folder in both its shell and Node forms, the Antigravity report bridge's markers, the org chart read's working
+folder, the Grok sign-in's socket folder and the git config read's working folder) are each used only after one check: made owner only (0700), a real folder (never a link), owned by this user, tightened to 0700
 if an earlier version made it looser. A folder that fails is never used, never removed and never replaced: the agent
 browser writes no config that launch; the report hooks and the bridge keep no state that run (each step there already
 does without it when a write fails).
@@ -47,7 +47,16 @@ search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
   to the socket-path limit (the temp folder does not grow with the home folder).
 - engine/restoreworld.js: git's working folder for reading a git config is a folder of ours (kosmos-git-read), with the
   ceiling at its parent, so git looks for a repository nowhere else; a refused folder answers "could not be checked".
-- The agent browser says once, on the console, when it turns the browser off for a refused folder.
+- The agent browser says once, on the console, when it turns the browser off for a refused folder (seen on Windows;
+  the Mac launch runs its config step with its output discarded, and prints nothing on failure by design).
 - Tests now cover the refusal at the agent browser, the Node hook (with a control) and the bridge, each perturbed or
   shown against a link; the shell check re-checks after its chmod. Not separately tested: the org chart read and the
   git config read (their refusal answers through paths already tested for other failures).
+
+## Review iteration 3
+- agyusage: a folder that cannot be made now throws, which its caller answers as no reading without stopping the asking
+  (a local failure is not a sign-out). agystatus keeps reporting it as a failed check (rare; noted).
+- The shell test's Stop arm has a control that waits for the Stop's background mark, and the arm waits as long again.
+- Tidy: dead tmpdir checks removed; grokSocketPath moved above startGrokLogin's doc comment; the older socket comment
+  corrected.
+- Accepted: the shell check runs mkdir and chmod on every hook event.
