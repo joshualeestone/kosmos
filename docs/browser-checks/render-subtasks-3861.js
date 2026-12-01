@@ -92,6 +92,11 @@ function chk(ok, label, extra) {
       await page.evaluate(() => showTab('tasks'));
       await page.waitForFunction(() => document.querySelectorAll('#tsk-groups .tsk-row').length > 0, null, { timeout: 8000 });
       await page.evaluate(() => { const f = document.querySelector('#tsk-groups .tsk-fold'); if (f) f.open = true; });
+      /* kosmos#9521: a parent starts folded: task 1 is one row with its chip, and its family is out of the list. Then opened,
+         parent by parent (3 and 4 are parents too), for everything below. */
+      { const first = await page.evaluate(rowsOf); const chip = await page.evaluate(() => { const c = document.querySelector('#tsk-groups .tsk-chip[data-fold$="#1"]'); return c ? { exp: c.getAttribute('aria-expanded'), say: c.textContent } : null; });
+        chk(first.some((x) => x.n === 1) && ![2, 3, 4, 5].some((n) => first.some((x) => x.n === n)) && chip && chip.exp === 'false' && /\d\/\d/.test(chip.say), '[fold] a parent starts folded: one row, its count, no children', JSON.stringify({ chip, n: first.map((x) => x.n) }));
+        for (const n of [1, 3, 4, 7]) { const c = await page.$('#tsk-groups .tsk-chip[data-fold$="#' + n + '"][aria-expanded="false"]'); if (c) await c.click(); } }
       const rows = await page.evaluate(rowsOf);
       const at = (n) => rows.find((r) => r.n === n) || {};
       const order = rows.filter((r) => !r.folded).map((r) => r.n);
@@ -122,7 +127,7 @@ function chk(ok, label, extra) {
       if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, `subtasks-tasks-${theme}-${width}.png`), fullPage: true }); }
 
       if (theme === 'light' && width === 1400) {
-        /* The fold: the chip hides the family and brings it back. */
+        /* The fold: the chip hides the family and brings it back (they were opened above). */
         await page.click('#tsk-groups .tsk-chip[data-fold$="#1"]');
         const folded = await page.evaluate(rowsOf);
         chk(!folded.some((r) => [2, 3, 4, 5].includes(r.n)) && folded.some((r) => r.n === 1), '[fold] the chip folds the subtasks away', JSON.stringify(folded.map((r) => r.n)));

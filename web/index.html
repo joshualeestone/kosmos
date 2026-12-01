@@ -74999,7 +74999,7 @@ const TSK_DECISION_UNKNOWN_SOME = 'Kosmos could not read your agents just now, s
 function tskDot(g, n) {
   return g.k === 'decision' && (!n || TSK.rosterUnknown) ? 'var(--tsk-nobody)' : g.c;
 }
-const TSK = { data: null, asking: [], error: null, proj: null, projHint: null, q: '', win: 0, by: 'status', sort: 'new', tile: null, sel: new Set(), gen: 0, busy: false, names: '', needs: null, rosterUnknown: false, closedOpen: false, fold: new Set(), oneProjectInView: false };
+const TSK = { data: null, asking: [], error: null, proj: null, projHint: null, q: '', win: 0, by: 'status', sort: 'new', tile: null, sel: new Set(), gen: 0, busy: false, names: '', needs: null, rosterUnknown: false, closedOpen: false, fold: new Set(), opened: new Set(), oneProjectInView: false };
 TSK_READY = true;
 const tskKey = (t) => String(t.projectId) + '#' + Number(t.number);
 /* The name the board prints for an agent (its roster card's `name`; a card has no `displayName`
@@ -75301,7 +75301,7 @@ function tskRow(t, at) {
      that passes nothing gets a plain top-level row. */
   const place = at || { depth: 0, crumb: false, kids: 0 };
   const sub = t.subtasks && t.subtasks.total > 0 ? t.subtasks : null;
-  const folded = TSK.fold && TSK.fold.has(tskKey(t));
+  const folded = place.folded === undefined ? Boolean(TSK.fold && TSK.fold.has(tskKey(t))) : place.folded;
   /* kosmos#8301: built, and closed without running, are said apart from done. */
   const subUnrun = sub && Number(sub.unrun) > 0 ? Number(sub.unrun) : 0;
   const subDone = sub ? sub.done - subUnrun : 0;
@@ -75492,12 +75492,28 @@ function tskAskRow(a, now) {
 function tskAskList(asking, now) {
   return asking.length ? '<div class="tsk-list tsk-asking">' + asking.map((a) => tskAskRow(a, now)).join('') + '</div>' : '';
 }
-function tskList(rows) {
+/* kosmos#9521: whether a parent's children are folded away under it. A person's own choice wins, either way (TSK.fold, TSK.opened).
+   With none, a parent starts folded, so one large job is one row and its "n of m done"; but never while searching (a match must
+   show) and never in the group that waits on the person (a row that needs them must not hide behind another). */
+function tskFolded(key, waits) {
+  if (TSK.opened && TSK.opened.has(key)) return false;
+  if (TSK.fold && TSK.fold.has(key)) return true;
+  return !waits && !String(TSK.q || '').trim();
+}
+function tskList(rows, waits = false) {
   const parentKey = (t) => (t.parent == null ? null : String(t.projectId) + '#' + Number(t.parent));
   /* #3949 (Josh, 09-26 18:16): no "Nothing here." box. Every caller skips an empty group (its tile shows the 0), so
      an empty list draws nothing rather than bringing the duplicate back through a new caller. */
   if (!rows.length) return '';
-  return '<div class="tsk-list">' + taskNest(rows, tskKey, parentKey, TSK.fold).map((x) => tskRow(x.t, x)).join('') + '</div>';
+  /* A parent with a row waiting on the person anywhere under it does not start folded, whatever the grouping. */
+  const byKey = new Map(rows.map((t) => [tskKey(t), t]));
+  const showing = new Set();
+  for (const t of rows) {
+    if (t.state !== 'decision') continue;
+    for (let pk = parentKey(t); pk !== null && byKey.has(pk) && !showing.has(pk); pk = parentKey(byKey.get(pk))) showing.add(pk);
+  }
+  const folds = (k) => tskFolded(k, waits || showing.has(k));
+  return '<div class="tsk-list">' + taskNest(rows, tskKey, parentKey, { has: folds }).map((x) => tskRow(x.t, { ...x, folded: folds(tskKey(x.t)) })).join('') + '</div>';
 }
 /* #3861 part 2: a list of task rows, nested. Pure (the tests lift it), shared by the Tasks view and
    the project column. A row goes under its parent only when the parent is IN THIS LIST; otherwise
@@ -75692,7 +75708,7 @@ function tskPaint() {
         /* #3949: picked from its tile, Completed opens: the person asked to see exactly these. */
         return '<section class="tsk-grp" style="--tsk-c:' + g.c + '"><details class="tsk-fold"' + (TSK.closedOpen || TSK.tile === 'closed' ? ' open' : '') + '><summary>' + esc(g.l) + ' (' + ts.length + ')</summary>' + tskList(ts) + '</details></section>';
       }
-      return '<section class="tsk-grp">' + head + tskAskList(ask, now) + tskList(ts) + '</section>';
+      return '<section class="tsk-grp">' + head + tskAskList(ask, now) + tskList(ts, g.k === 'decision') + '</section>';
     }).join('')
       /* Every group empty: one line, not a column of empty sections. */
       || '<p class="tsk-empty">' + (TSK.tile || TSK.proj || TSK.win || String(TSK.q).trim() ? 'No tasks match.' : 'No tasks yet.') + '</p>';
@@ -75906,7 +75922,7 @@ document.getElementById('panel-tasks').addEventListener('click', (e) => {
   let b;
   if ((b = el('[data-proj]'))) { TSK.proj = b.dataset.proj || null; TSK.tile = null; tskPaintKeepingFocus(b); return; }
   if ((b = el('[data-tile]'))) { TSK.tile = TSK.tile === b.dataset.tile ? null : b.dataset.tile; tskPaintKeepingFocus(b); return; }
-  if ((b = el('[data-fold]'))) { const k = b.dataset.fold; if (TSK.fold.has(k)) TSK.fold.delete(k); else TSK.fold.add(k); tskPaintKeepingFocus(b); return; }
+  if ((b = el('[data-fold]'))) { const k = b.dataset.fold; if (b.getAttribute('aria-expanded') === 'true') { TSK.fold.add(k); TSK.opened.delete(k); } else { TSK.opened.add(k); TSK.fold.delete(k); } tskPaintKeepingFocus(b); return; }
   if ((b = el('[data-close-parent]'))) { tskCloseParent(b.dataset.closeParent); return; }
   if ((b = el('[data-unbuild]'))) { tskUnbuild(b.dataset.unbuild); return; }
   if ((b = el('[data-open-task]'))) { tskOpenTask(b.dataset.openTask); return; }
