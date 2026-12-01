@@ -4768,7 +4768,7 @@ async function verbConnect(ctx, args) {
   const r = await ctx.call('POST', route, { token }, { agent: false, timeoutMs: CONNECT_TIMEOUT_MS, secret: true });
   if (!r.reached) {
     // the check said why, or (kosmos#6970) the connection was refused twice: either way nothing was sent. install/kosmos's
-    // connect still says its plain sentence for a refusal; that is #9606.
+    // connect says the same for a refusal (kosmos#9606).
     if (r.notProven || r.connRefused) return ctx.unreachable('connect ' + shown);
     if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. It may have connected; check with: kosmos connections');
     ctx.err('We could not reach Kosmos, so nothing was connected.');   // as install/kosmos's connect: no "is it running?"

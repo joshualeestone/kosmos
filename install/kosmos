@@ -4532,7 +4532,8 @@ cmd_connect() {
   _cpid=""
   body="$(cat "$_out" 2>/dev/null)"
   rm -f "$tmp" "$_out"; [ -n "$_stopd" ] && rm -rf "$_stopd"; trap - INT TERM HUP
-  case "$rc" in 96|97|98) say_unreached "connect that" "$rc"; exit 1 ;; esac   # #1765: refused before sending
+  # #1765: refused before sending; #9606: 7, refused even on kosmos_curl's second try, says the #6968 passing-problem words
+  case "$rc" in 7|96|97|98) say_unreached "connect $shown" "$rc"; exit 1 ;; esac   # the service named, as the Windows connect does
   if [ "$rc" -ne 0 ] || [ -z "$body" ]; then say "We could not reach Kosmos, so nothing was connected."; exit 1; fi
   printf '%s' "$body" | SVC="$shown" "$_node" -e '
     let s = ""; process.stdin.on("data", (d) => { s += d; }).on("end", () => {
