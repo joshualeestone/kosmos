@@ -74,7 +74,13 @@ case "$scope_id" in ''|*[!0-9]*) say "run $id has no scope job to read the merge
 # one base" for a log that does say it, because the read failed inside the runner and its error went to /dev/null.
 # A failed read now names itself and gh's first error line, so a decline says which of the two it was.
 logerr="$(mktemp "${TMPDIR:-/tmp}/ci-tree-reuse-err.XXXXXXXXXX" 2>/dev/null)" || logerr=/dev/null
-if ! log="$(gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" 2>"$logerr")"; then
+# kosmos#9526 (12-01, main run 46720385258): the runner's gh refuses a log that carries colour codes ("the response contains
+# terminal escape sequences; pass --allow-escape-sequences to output it anyway"), and the scope log always does. An older
+# gh has neither the check nor the flag, and would fail on it, so the flag is passed only when gh's own error asks for it.
+readlog() { gh api "repos/$REPO_NAME/actions/jobs/$scope_id/logs" "$@" 2>"$logerr"; }
+log="$(readlog)"; rc=$?
+if [ "$rc" -ne 0 ] && grep -q -- '--allow-escape-sequences' "$logerr" 2>/dev/null; then log="$(readlog --allow-escape-sequences)"; rc=$?; fi
+if [ "$rc" -ne 0 ]; then
   why="$(grep -m1 . "$logerr" 2>/dev/null | cut -c1-200)"
   [ "$logerr" = /dev/null ] || rm -f "$logerr"
   say "could not read run $id's scope log (job $scope_id): ${why:-no error text}: run the suite"; exit 0
