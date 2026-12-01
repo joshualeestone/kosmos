@@ -95,3 +95,17 @@ test('an injected install root without the check turned on is left alone, as the
   await look('darwin', 'arm64', OTHER_PID);
   assert.equal(update.selfInstallRefusal('darwin'), null);
 });
+
+test('the card: no [Update] button for another board’s install; CONTROL, its own board gets it', async () => {
+  await look('darwin', 'arm64', OTHER_PID);
+  assert.equal(update.installOffer(), null, 'the card offered a button whose press this board refuses');
+  await look('darwin', 'arm64', String(process.pid));
+  assert.equal(update.installOffer()?.version, NEWER, 'CONTROL: the install’s own board got no button');
+});
+
+test('linux card: no command line for another board’s install, since it would update that install; CONTROL, its own board gets it', async () => {
+  await look('linux', 'x64', OTHER_PID, { press: false });
+  assert.equal(update.manualOffer(), null, 'the card offered a command that updates another board’s install');
+  await look('linux', 'x64', String(process.pid), { press: false });
+  assert.match(String(update.manualOffer()?.command), /\/bin\/kosmos' update --if-newer --install$/, 'CONTROL: the install’s own board got no command');
+});

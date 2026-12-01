@@ -279,6 +279,7 @@ function windowsLocationRefusal() {
 function installOffer() {
   if (!installedRoot()) return null;
   if (windowsLocationRefusal()) return null;
+  if (!installIsThisBoards()) return null;   // kosmos#9560: the press would be refused, so no button
   // kosmos#7935: a platform that cannot replace itself in place never gets an [Update] button, which only led to a
   // refusal; it gets manualOffer()'s command instead. kosmos#8786: a Linux board whose unit survives the press can.
   // available() first, so a board with nothing on offer never asks systemd.
@@ -431,6 +432,7 @@ function manualOffer() {
     // Linux by name, because install/kosmos waives its board guards for Linux only; a source checkout gets nothing.
     // kosmos#8786: one whose unit survives the press gets the button (installOffer) instead.
     if (updatePlatform() !== 'linux' || !installedRoot()) return null;
+    if (!installIsThisBoards()) return null;   // kosmos#9560: that command would update another board's install
     const newer = available();
     if (!newer || canPressUpdate('linux')) return null;
     const command = updateCommand();
@@ -873,6 +875,24 @@ function setupUrl() {
   return releaseBase().replace(/\/dist\/?$/, '') + name + (v ? '?v=' + encodeURIComponent(v) : '');
 }
 
+/* kosmos#9560: an update runs setup.sh against the install beside the running code (installedHomeAsInstalled), and
+   setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
+   a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
+   board.pid names THIS process: the same question #9559 asks before `kosmos restart`. A person's own board updating
+   itself is that case by design. Windows (win32 bundle, schtasks) is #9557's and is not read here. Only the real
+   lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
+   turns the check on (setInstallOwnerCheckForTests). */
+let ownerCheckForTests = false;
+function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; }
+const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
+function installIsThisBoards(platform = updatePlatform()) {
+  if (platform === 'win32') return true;
+  if (installedRootFn && !ownerCheckForTests) return true;
+  const home = installedHomeAsInstalled();
+  if (!home) return true;   // nothing installed beside this code: the other gates refuse on their own
+  return require('./boardrestart').boardPidIn(home) === String(process.pid);
+}
+
 /**
  * Start the update and return immediately. The updater is the SAME hardened
  * installer every install runs (staged download, checksum verification,
@@ -907,24 +927,6 @@ function setupUrl() {
  * 📌 `platform` is a parameter defaulting to updatePlatform() (process.platform
  * unless a test overrides it), so both arms are testable from either OS.
  */
-/* kosmos#9560: an update runs setup.sh against the install beside the running code (installedHomeAsInstalled), and
-   setup.sh stops that install's board, replaces it and rewrites its job. A board run from a person's installed app with
-   a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
-   board.pid names THIS process: the same question #9559 asks before `kosmos restart`. A person's own board updating
-   itself is that case by design. Windows (win32 bundle, schtasks) is #9557's and is not read here. Only the real
-   lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
-   turns the check on (setInstallOwnerCheckForTests). */
-let ownerCheckForTests = false;
-function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; }
-const OTHER_BOARD_NO_UPDATE = 'this board runs from an install that belongs to a different board, so it does not update that install; update it from that board, or run the install line by hand';
-function installIsThisBoards(platform = updatePlatform()) {
-  if (platform === 'win32') return true;
-  if (installedRootFn && !ownerCheckForTests) return true;
-  const home = installedHomeAsInstalled();
-  if (!home) return true;   // nothing installed beside this code: the other gates refuse on their own
-  return require('./boardrestart').boardPidIn(home) === String(process.pid);
-}
-
 function selfInstallRefusal(platform = updatePlatform()) {
   if (!installIsThisBoards(platform)) return OTHER_BOARD_NO_UPDATE;   // kosmos#9560
   // kosmos#8786: read fresh, because this is the press (the route and beginInstall), not the card's poll.

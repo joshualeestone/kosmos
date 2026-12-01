@@ -24,3 +24,8 @@ The same as #9559's: every way a person's installed board is started writes its 
 - Mutants, red, restored: press gate dropped (3 fail); auto gate dropped (1 fail).
 - The 25 test files that inject an install root, plus this file and #9559's: 671 tests, all pass (engine.reachable after its seam excuse: 8/8).
 - Not yet: challenge loop, yarn test:pre-pr.
+
+## Review round 1 (2026-11-30 23:3x)
+- The refusal no longer points at "the install line": on this card's scenario that line installs into the person's install, the thing the gate protects. It now says to update from the board that owns the install.
+- The card no longer offers what the press refuses: installOffer (the [Update] button) and manualOffer (the Linux command) return null for another board's install. Each has a test with an own-board control, and each gate's removal reds its test.
+- Not tested, deliberately: the win32 skip (win32 has its own lane, #9557) and the no-home arm (with no install beside the code, installedRoot is null and the other gates refuse first, so no test can tell this arm from them).
