@@ -1,5 +1,7 @@
 # sandbox-tasks-9549: a sandboxed Windows board acts on, and lists, only the scheduled tasks it created (kosmos#9549)
 
+**Posture:** production
+
 **Done means:** on Windows, a board started with its own `AGENT_WORKFORCE_DATA` (a test's or a check's throwaway store) refuses Remove, Restart, stop, start, restore and delete on any `Kosmos\agent-*` task it did not create, and says why; and its roster does not list those tasks. A normal install, in any world, behaves and queries exactly as before.
 
 **Cause (item 1, read in code at 0.8.39, comment 7299276694):** Task Scheduler is the computer's, not the store's. `taskName()` keys only by world, so a default-world sandbox names `Kosmos\agent-<name>` as the real install does. `win32job.list()` filters only by world. So the 82 real agents appeared as strays, and Remove (`/Change /DISABLE` + `/End`) and Restart (`/End` + `/Run`) on their rows reached the real tasks. Nothing was tried on a real agent.
