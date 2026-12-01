@@ -17,11 +17,18 @@ the reading side (--status by send id) is slice 2.
   that send id with that row's receipt, marked duplicate, before anything is delivered. It is read from the log, so it
   holds across a board restart and at any age; the index is built incrementally (one pass over new rows), not a scan
   per send, since #9637 is about scans per send.
-- The words on giving up, when the id is kept: "Kosmos was slow to answer and we stopped waiting, so this computer
-  cannot tell yet whether the message was delivered. Its send id is <id>. Sending the same message again is safe:
-  Kosmos keeps one copy of a send id." With no place to keep the id (no installed Kosmos), the old words stand.
+- The words on giving up, when the id is kept (both CLIs, the same sentence; pinned in cli.msg-noprobe-9243.test.js):
+  "...so this computer cannot tell yet whether the message was delivered. Its send id is <id>. Sending the same message
+  again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one." With no place to keep
+  the id (a checkout's CLI, no app/ folder), no id is sent and the old words stand; those arms now run in such a home.
+
+## Decided, rejected
+- The id lives on the sender's computer, keyed by the message, not printed for the agent to copy back: an agent that
+  repeats the command gets the right id without knowing about it. Rejected: a --send-id flag (one more thing to get
+  wrong), and deriving the id from the text alone (a deliberate repeat a day later would be silently dropped).
+- A board that answers lets the id go, so the same words later are a new message, as before.
+- Slice 2 (not here): `kosmos msg --status` by send id, so "cannot tell yet" can be settled by a command.
 
 ## Weakest premise
-The one copy holds when the first send's row was written. If Kosmos stops while it is typing the first copy and before
-the row is written, a repeat is delivered again. The words say "safe" without that clause; it is a narrow window (the
-row is written right after delivery), and saying it would make every give-up read as doubtful.
+One copy holds when the first send's row was written. If Kosmos stops while typing the first copy, before the row is
+written, a repeat is delivered again; the sentence says so ("unless it restarted while sending this one").

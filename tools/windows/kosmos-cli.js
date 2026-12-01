@@ -715,6 +715,8 @@ async function verbMsg(ctx, args) {
   if (inReplyTo) body.in_reply_to = inReplyTo;   // #7886 item 3
   if (noReply) body.reply_expected = false;   // #7893
   if (Buffer.byteLength(JSON.stringify(body), 'utf8') > POST_BODY_MAX_BYTES) { ctx.err('Nothing was sent: that message is too large to send to the board at all. Send a summary, or split it.'); keepPiped(); return 2; }
+  const sid = msgSendId(ctx, to, text, inReplyTo, noReply);   // kosmos#9637
+  if (sid) body.send_id = sid.id;
   let r = await ctx.call('POST', '/api/msg', body);
   // #4580: a timeout or a cut reply may come AFTER the board delivered; the board keeps one copy of the same
   // send inside five minutes, so asking once more is safe and turns "maybe" into its real receipt.
@@ -737,13 +739,18 @@ async function verbMsg(ctx, args) {
     /* kosmos#9243: a --no-reply send gets no answer to wait for, so it is told plainly. */
     const after = noReply ? 'with no id, kosmos msg --status cannot check it, and you asked for no reply, so do not send it again.'
       : 'with no id, kosmos msg --status cannot check it, so wait for their answer before sending it again.';
-    if (r.timedOut) return maybe(ctx.err, 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
+    // kosmos#9637: with a send id kept on this computer, the same message sent again is kept once, so that is what it says.
+    if (r.timedOut) return maybe(ctx.err, sid ? 'Kosmos was slow to answer and we stopped waiting, ' + SEND_ID_TAIL + sid.id + SEND_ID_SAFE
+      : 'Kosmos was slow to answer and we stopped waiting. The message may have been delivered; ' + after);
     // #4580: the first attempt was not refused, so it may have landed; a retry that also failed proves nothing.
-    if (retried) return maybe(ctx.err, 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
+    if (retried) return maybe(ctx.err, sid ? 'Kosmos did not answer, and did not answer when asked once more, ' + SEND_ID_TAIL + sid.id + SEND_ID_SAFE
+      : 'Kosmos did not answer, and did not answer when asked once more. The message may have been delivered; ' + after);
     const code = ctx.unreachable('send that');
     keepPiped();
     return code;
   }
+  // kosmos#9637: answered, so the id is not needed for a repeat; a board serving another Kosmos keeps the request, id and all.
+  if (sid && !ctx.wrongWorld(r)) { try { fs.rmSync(sid.file, { force: true }); } catch (_) { /* a stale id is not reused after a day */ } }
   if (ctx.wrongWorld(r)) {
     let kept = 1;
     try { kept = ctx.keepForLater('msg', body); } catch (e) { ctx.err('This Kosmos could not keep that for later (' + String((e && e.message) || e) + ').'); }
@@ -1418,6 +1425,33 @@ function roomCopyPaths(ctx, project) {
     const tok = /^[0-9a-f]+$/.test(String(env.KOSMOS_AGENT_TOKEN || '')) ? String(env.KOSMOS_AGENT_TOKEN) : 'board';
     const key = require('crypto').createHash('sha256').update(String(ctx.url || env.KOSMOS_PORT || '') + '|' + String(project) + '|' + tok).digest('hex').slice(0, 24);   // which board too, as the Mac's $URL
     return { dir: base, file: path.join(base, key + '.txt'), since: path.join(base, key + '.busy-since') };
+  } catch (_) { return null; }
+}
+/* kosmos#9637, as install/kosmos _msg_send_id: a send id for one message, kept in a private file named by a hash of (board,
+   sender, to, in-reply-to, fyi, text), so the same message sent again carries the same id and the board keeps one copy.
+   An answered send lets it go; one older than a day is not reused. Only in an installed Kosmos; null elsewhere (no id). */
+const SEND_ID_TAIL = 'so this computer cannot tell yet whether the message was delivered. Its send id is ';
+const SEND_ID_SAFE = '. Sending the same message again is safe: Kosmos keeps one copy of a send id, unless it restarted while sending this one.';
+function msgSendId(ctx, to, text, inReplyTo, noReply) {
+  try {
+    const env = ctx.env || {};
+    const home = env.KOSMOS_HOME || (env.LOCALAPPDATA ? path.join(env.LOCALAPPDATA, 'Kosmos') : '');
+    if (!home || !fs.existsSync(path.join(home, 'app'))) return null;
+    const crypto = require('crypto');
+    const tok = /^[0-9a-f]+$/.test(String(env.KOSMOS_AGENT_TOKEN || '')) ? String(env.KOSMOS_AGENT_TOKEN) : 'board';
+    const key = crypto.createHash('sha256').update([String(ctx.url || env.KOSMOS_PORT || ''), tok, to, inReplyTo || '', noReply ? '1' : '0', text].join('\n')).digest('hex').slice(0, 32);
+    const dir = path.join(home, 'state', 'msg-pending');
+    const file = path.join(dir, key);
+    let id = '';
+    try { const st = fs.statSync(file); if (Date.now() - st.mtimeMs < 24 * 60 * 60 * 1000) id = fs.readFileSync(file, 'utf8').replace(/[^0-9a-f]/g, '').slice(0, 32); } catch (_) { /* none kept */ }
+    if (id.length !== 32) {
+      id = crypto.randomBytes(16).toString('hex');
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      const tmp = file + '.' + process.pid;
+      fs.writeFileSync(tmp, id + '\n', { mode: 0o600 });
+      fs.renameSync(tmp, file);
+    }
+    return { id, file };
   } catch (_) { return null; }
 }
 function roomCopyAge(ms) {
