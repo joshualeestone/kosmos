@@ -31,20 +31,20 @@ function lift(name) {
 function paint(fromProject, projects) {
   const els = {};
   const el = () => ({ textContent: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } });
-  for (const id of ['detail-back', 'd-crumb-root', 'd-crumb-back']) els[id] = el();
+  for (const id of ['detail-back', 'd-crumb-root', 'd-crumb-back', 'd-rail-back']) els[id] = el();
   const ctx = { DETAIL_FROM_PROJECT: fromProject, PROJECTS: projects, document: { getElementById: (id) => els[id] } };
   vm.runInNewContext(lift('detailBackPaint') + '\ndetailBackPaint();', ctx);
-  return { back: els['detail-back'].textContent, root: els['d-crumb-root'].textContent, aria: els['d-crumb-back'].attrs['aria-label'] };
+  return { back: els['detail-back'].textContent, root: els['d-crumb-root'].textContent, aria: els['d-crumb-back'].attrs['aria-label'], rail: els['d-rail-back'].attrs['aria-label'] };
 }
 
 test('#5551: the way back names the project the agent was opened from', () => {
   assert.deepEqual(paint('p1', [{ id: 'p0', name: 'Other' }, { id: 'p1', name: 'Billing' }]),
-    { back: '← Billing', root: 'Billing', aria: 'Back to Billing' });
+    { back: '← Billing', root: 'Billing', aria: 'Back to Billing', rail: 'Billing' });
 });
 
 test('#5551: opened from anywhere else, it says All agents', () => {
   assert.deepEqual(paint(null, [{ id: 'p1', name: 'Billing' }]),
-    { back: '← All agents', root: 'All agents', aria: 'Back to All agents' });
+    { back: '← All agents', root: 'All agents', aria: 'Back to All agents', rail: 'All agents' });
 });
 
 test('#5551: a project not loaded yet never reads "All agents" (the click would go to the project)', () => {
