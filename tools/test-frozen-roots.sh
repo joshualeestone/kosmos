@@ -133,6 +133,36 @@ const N = 3;"
 if [ "$(run inert)" = "0" ]; then ok "an unrelated const is not flagged"
 else bad "flagged a const that resolves no root"; fi
 
+# ---- arm 5b: a statement ends at a `;` with a TRAILING COMMENT (kosmos#9592) ----
+# engine/win32job.js: `const FOLDER_MEMO = { ... };   // note` sat above `function
+# folderRows() {`, which reaches the home folder at CALL time. Keyed on `;` at the very
+# end of the line, the reader ran on into that function and flagged the plain literal.
+fixture trailing_comment "const os = require('os');
+const MEMO = { at: null, world: null };   // kosmos#8417: a note with a ; in it
+function rows() {
+  return os.homedir();
+}"
+if [ "$(run trailing_comment)" = "0" ]; then ok "a plain literal with a trailing comment, above a resolver, is not flagged (#9592)"
+else bad "flagged a plain literal: the reader ran past its statement's end into the next function (#9592)"; fi
+# CONTROL: a const whose OWN initializer calls that resolver, with the same trailing comment, is still flagged.
+fixture trailing_comment_frozen "const os = require('os');
+function rows() {
+  return os.homedir();
+}
+const HOME = rows();   // kosmos#8417: a note"
+if [ "$(run trailing_comment_frozen)" = "1" ]; then ok "CONTROL: a frozen const with a trailing comment is still flagged (#9592)"
+else bad "missed a frozen const with a trailing comment: the fix stopped too early"; fi
+# The trailing comment is not part of the initializer: a comment that NAMES a root does not flag.
+fixture comment_names_root "const os = require('os');
+const N = 3;   // unlike os.homedir(), this resolves nothing"
+if [ "$(run comment_names_root)" = "0" ]; then ok "a root named only in a trailing comment is not flagged (#9592)"
+else bad "a trailing comment was read as the initializer (#9592)"; fi
+# A `;` inside a string, with code after it, does not end the statement.
+fixture semicolon_in_string "const os = require('os');
+const LABEL = 'a;b' + os.homedir();"
+if [ "$(run semicolon_in_string)" = "1" ]; then ok "a ; inside a string does not end the statement early (#9592)"
+else bad "a ; inside a string ended the statement and hid the root after it (#9592)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks
@@ -147,5 +177,5 @@ if [ "$ELAPSED" -lt 10 ]; then ok "terminates on a large file (${ELAPSED}s)"
 else bad "took ${ELAPSED}s on 400 lines -- pathological backtracking is back"; fi
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (6 arms)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (6 arms, plus the #9592 statement-end arms)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"
