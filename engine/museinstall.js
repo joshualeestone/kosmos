@@ -61,8 +61,30 @@ let runInstall = (done) => {
   });
 };
 
+/* kosmos#5953 slice 3: on Windows, Meta ships no installer, so Kosmos installs Muse Code itself (runners.installMuseWin32:
+   Meta's channel and manifest, the size and sha256, Meta's signature, `--version`, a verified marker), into Kosmos's own
+   runners folder. Same press, same shared run, same live-execution gate as the Mac's. A different home does not refuse
+   it (it writes nowhere but that folder, which follows the board); a pinned AGENT_WORKFORCE_MUSE_BIN does, since the copy
+   it installs would never be used. A seam, so a test sees the call without downloading. */
+let installWin32 = (opts) => require('./runners').installMuseWin32(opts);
+REAL.installWin32 = installWin32;
+function installWindows(resolve) {
+  if (!musestatus.enabled('win32')) { resolve({ ok: false, installed: false, because: 'Meta Muse is switched off on this computer' }); return; }
+  if (musestatus.installed().installed) { resolve({ ok: true, installed: true }); return; }
+  if (process.env.AGENT_WORKFORCE_MUSE_BIN) { resolve({ ok: false, installed: false, because: 'this board is set to use another Muse Code (AGENT_WORKFORCE_MUSE_BIN), so Kosmos will not install one' }); return; }
+  if (installWin32 === REAL.installWin32) {
+    const live = require('./live-execution');
+    if (live.inTestProcess()) { resolve({ ok: false, installed: false, because: 'Kosmos will not install Muse Code from a test' }); return; }
+    if (!live.liveExecutionAllowed()) { resolve({ ok: false, installed: false, because: 'Kosmos installs Muse Code only from a running board' }); return; }
+  }
+  Promise.resolve().then(() => installWin32({})).then((r) => {
+    if (r && r.ok && musestatus.installed().installed) resolve({ ok: true, installed: true, version: r.version });
+    else resolve({ ok: false, installed: false, because: (r && r.because) || 'Kosmos could not install Muse Code just now' });
+  }, () => resolve({ ok: false, installed: false, because: 'Kosmos could not install Muse Code just now' }));
+}
 function installOnce() {
   return new Promise((resolve) => {
+    if (platform() === 'win32') { installWindows(resolve); return; }
     if (platform() !== 'darwin') { resolve({ ok: false, installed: false, because: 'Meta Muse is not available on this computer yet' }); return; }
     if (!musestatus.enabled(platform())) { resolve({ ok: false, installed: false, because: 'Meta Muse is switched off on this computer' }); return; }
     if (musestatus.installed().installed) { resolve({ ok: true, installed: true }); return; }
@@ -102,8 +124,9 @@ function install() { return sharedInstall(); }
 REAL.runInstall = runInstall; REAL.execSeam = execSeam;
 function setExecForTests(fn) { execSeam = fn || REAL.execSeam; }
 function setInstallerForTests(fn) { runInstall = fn; }
+function setWin32InstallerForTests(fn) { installWin32 = fn || REAL.installWin32; }
 function setPlatformForTests(p) { platformForTests = p || null; }
 function allowSandboxInstallForTests(v) { sandboxAllowedForTests = !!v; }
-function resetForTests() { runInstall = REAL.runInstall; execSeam = REAL.execSeam; platformForTests = null; sandboxAllowedForTests = false; }
+function resetForTests() { runInstall = REAL.runInstall; execSeam = REAL.execSeam; installWin32 = REAL.installWin32; platformForTests = null; sandboxAllowedForTests = false; }
 
-module.exports = { install, installerEnv, INSTALL_URL, setInstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };
+module.exports = { install, installerEnv, INSTALL_URL, setInstallerForTests, setWin32InstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };

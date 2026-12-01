@@ -52,10 +52,14 @@ test('#3939: not installed until ~/.local/bin/muse is there and runnable (a Mac)
   fs.chmodSync(BIN, 0o755);
 });
 
-test('#3939: not a Mac, not wired up yet (Windows is its own slice)', () => {
-  const r = runners.resolveBin('muse', { platform: 'win32' });
-  assert.equal(r.present, false);
-  assert.match(r.because, /not wired up/);
+test('#3939: off a Mac and Windows, not wired up yet; kosmos#5953: on Windows the managed copy, with the install words', () => {
+  const linux = runners.resolveBin('muse', { platform: 'linux' });
+  assert.equal(linux.present, false);
+  assert.match(linux.because, /not wired up/);
+  // Windows: Kosmos's own copy, counted only with its marker (none here), and no words of its own, so a person is told
+  // what musestatus tells a Mac: install it in Settings, where Kosmos installs it (kosmos#5953 slice 3).
+  const win = runners.resolveBin('muse', { platform: 'win32' });
+  assert.deepEqual([win.present, win.managed, win.because], [false, true, undefined]);
 });
 
 test('#3939: an override names the file, present or not, and says which variable', () => {

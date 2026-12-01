@@ -292,9 +292,9 @@ test('#5953: on Windows, Muse Code is the copy Kosmos installed, counted only wi
     assert.equal(bin, path.join(SANDBOX, 'runners-5953', 'muse', 'muse.exe'), 'not under Kosmos\'s own runners folder');
     let r = runners.resolveBin('muse', { platform: 'win32' });
     assert.deepEqual([r.bin, r.present, r.managed], [bin, false, true], 'CONTROL: nothing there');
-    // Rebuild slice 1: until the sign-in slice offers the install, a missing copy keeps the old words (nothing on
-    // Windows can install it yet, so "install it in Settings" would point at a button that is not there).
-    assert.equal(r.because, 'Muse Code is not wired up on this computer yet');
+    // Slice 3: the install is offered on Windows (museinstall), so the rung gives no words of its own; musestatus says
+    // the Mac's "install it in Settings" (asserted in musestatus.test.js).
+    assert.equal(r.because, undefined);
     fs.mkdirSync(path.dirname(bin), { recursive: true });
     fs.writeFileSync(bin, 'not really an exe');
     r = runners.resolveBin('muse', { platform: 'win32' });
