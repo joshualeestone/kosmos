@@ -63,7 +63,8 @@ done
 # A bad value is refused by run-tests.sh itself before it waits for any turn on the machine (review 1): run for real, it
 # must exit 2 with the reason and never reach the queue. An empty KOSMOS_HOME-free env keeps it off any board.
 _t0=$(date +%s)
-_out="$(KOSMOS_TEST_CUT_HOME=yes bash "$RT" --only "$HERE/../tools.every-test-runs.test.js" 2>&1)"; _rc=$?
+# Review 2: without the caller's own part and shard (a CI shell shard sets them, and they refuse --only first).
+_out="$(env -u KOSMOS_TEST_PART -u KOSMOS_SHELL_SHARD -u KOSMOS_NODE_SHARD -u KOSMOS_SHELL_PLATFORM -u KOSMOS_TEST_PART_LOCAL KOSMOS_TEST_CUT_HOME=yes bash "$RT" --only "$HERE/../tools.every-test-runs.test.js" 2>&1)"; _rc=$?
 _dt=$(( $(date +%s) - _t0 ))
 if [ "$_rc" = 2 ] && printf '%s' "$_out" | grep -q 'KOSMOS_TEST_CUT_HOME must be 0 or 1' && ! printf '%s' "$_out" | grep -qi 'waiting for\|queued\|turn'; then
   pass "run-tests.sh refuses KOSMOS_TEST_CUT_HOME=yes at once (2, in ${_dt}s), before any wait for a turn"
@@ -75,7 +76,7 @@ _wait="$(grep -n 'kosmos_wait_until_clear "this test run"' "$RT" | head -1 | cut
 if [ -n "$_early" ] && [ -n "$_wait" ] && [ "$_early" -lt "$_wait" ]; then pass "the value is checked (line $_early) before the first wait for a turn (line $_wait)"
 else bad "the KOSMOS_TEST_CUT_HOME value check (line ${_early:-none}) is not before the first wait (line ${_wait:-none})"; fi
 # The run's exit trap removes the home it made, and only when it made one.
-trap_line="$(grep -n "rm -rf \"\$KOSMOS_RUN_TMPDIR\"; \[ -n \"\${_rt_cut_home:-}\" \] && rm -rf \"\$_rt_cut_home\"' EXIT" "$RT" | head -1)"
+trap_line="$(grep -n "rm -rf \"\$KOSMOS_RUN_TMPDIR\"; \[ -z \"\${_rt_cut_home:-}\" \] || { type leak_process_stop_root >/dev/null 2>&1 && leak_process_stop_root \"\$_rt_cut_home\" >&2; rm -rf \"\$_rt_cut_home\"; }' EXIT" "$RT" | head -1)"
 [ -n "$trap_line" ] && pass "run-tests.sh's exit trap removes the cut home it made (line ${trap_line%%:*})" || bad "the exit trap no longer removes _rt_cut_home"
 # With no run root, a run asked for the home refuses rather than testing without it.
 grep -q 'KOSMOS_TEST_CUT_HOME=1 needs the per-run temp dir' "$RT" && pass "with no run root, a run asked for the home refuses" || bad "the no-run-root refusal is gone"
