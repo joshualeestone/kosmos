@@ -59,3 +59,18 @@ converted file in every run and green on the original**, because the original's 
 and was left out for that reason, so the listing rule was never what that test checked. Moving the enrollment back
 fixes exactly that. r45 (real time, not converted) went red once in a full mutant run and not in two reruns: a timing
 flake under the mutant, not a lost check.
+
+## Review 1 (blind, 2026-12-01): one tick back on real time
+"an agent whose guard is not in force sends no refusal" has TWO guard transitions. Backdating the second turn-on put it
+2 s BEFORE ugr's line, so "the old one never" was held by the byte offset alone, not by the offset and the listing bound
+as on main. That tick is back on a real 2.1 s sleep, as on main. Mutant: on the guard coming into force, every offset
+set to 0 (a re-read from the start; clearing `offsets` instead is NOT a re-read, since an unknown file starts at its end):
+
+| test version | under the re-read mutant |
+|---|---|
+| main | passes (the listing bound holds it) |
+| this branch before the fix (backdated) | FAILS (only the offset held it) |
+| this branch after the fix | passes, as main |
+
+So the fix restores main's two-rule hold. The weakest premise above ("ticks after the turn-on do not compare against
+the backdated turn-on") is false for any test with a second transition; this was the only converted test with one.

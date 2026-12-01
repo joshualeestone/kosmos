@@ -365,7 +365,7 @@ test('#5683 slice 3 review 2: a session begun after the turn-on is read from its
   const { root, tdir, c, flagged } = await enrolled(t, 'n', { backMs: 10000 });
   const files = [];
   const sources = { everyAgent: () => [], transcriptDirsOf: (d) => [d], guarded: () => true, agents: () => [], allAgents: () => ['Rex'], dirOf: () => '/w/rex', transcripts: async () => files };
-  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // turned on   // kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 1100, manipulationCheck: true });   // turned on; kosmos#9574: 1100 ms in the past, not a 1100 ms sleep
   const fresh = path.join(tdir, 'new-session.jsonl');
   fs.writeFileSync(fresh, injectLines('new-1'));   // a new session, its first lines written before any tick sees it
   files.push(fresh);
@@ -1035,7 +1035,7 @@ test('#5683 slice 3 review 14: while the policy cannot be read, token-only resul
   t.after(() => fs.rmSync(applied, { force: true }));
   const on = JSON.stringify({ org: 'o', version: 1, policy: { providers_allowed: null, manipulation_check: { enabled: true } } });
   fs.writeFileSync(applied, on);
-  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100 });   // on (the board's own path)   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
+  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100 });   // on (the board's own path); kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
   fs.writeFileSync(applied, '{"org": "o", "version": 1, "policy": {');   // unreadable for one tick
   fs.appendFileSync(file, injectLines('unk1'));
   await ae.tick({ root, remote: c, sources, now: Date.now() });
@@ -1114,7 +1114,11 @@ test('#5683 slice 3: an agent whose guard is not in force sends no refusal, but 
   assert.deepEqual(flagged(), ['ug1'], 'an unguarded agent was not read for flags');
   // CONTROL: the guard in force, a later refusal goes.
   guard = true;
-  await ae.tick({ root, remote: c, sources, now: Date.now() - 2100, manipulationCheck: true });   // kosmos#9574: 2100 ms in the past, not a 2100 ms sleep
+  /* Real time here, as on main (review 1 of the fake-clock branch): this second turn-on must come AFTER the first tick and
+     ugr's line, so the listing bound and the byte offset both hold "the old one never". Backdated, it fell 2 s before
+     ugr and only the offset held it. */
+  await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
+  await new Promise((r) => setTimeout(r, 2100));
   fs.appendFileSync(file, [use('ugr2', 'Bash', { command: 'cat z' }), result('ugr2', 'Permission to use Bash with command cat z has been denied.', true)].join('\n') + '\n');
   await ae.tick({ root, remote: c, sources, now: Date.now(), manipulationCheck: true });
   assert.ok(sent().includes('ugr2') && !sent().includes('ugr'), 'CONTROL: once guarded, a new refusal goes and the old one never');
