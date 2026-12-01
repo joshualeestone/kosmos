@@ -137,13 +137,13 @@ test('heavy take: the turn returns 0 and says how to release it; it sends take w
 test('heavy take: a kept place returns 10 (3 is "maybe" elsewhere) and says the place, the holder and who is ahead', async () => {
   const r = await run(['heavy', 'take', 'suite'], answering('behind'));
   assert.equal(r.code, 10, r.err);
-  assert.match(r.out, /^Not yet: you are 2nd in line; ada has the turn \(cut, since \d\d:\d\d\)\. Ahead of you: bo\. Ask again with kosmos heavy take to keep your place\.$/);
+  assert.match(r.out, /^Not yet: you are 2nd in line; ada has the turn \(cut, since \d\d:\d\d\)\. Ahead of you: bo\. Ask again with kosmos heavy take within a minute to keep your place\.$/);
 });
 
 test('heavy take: behind a free turn, it names who has up to 2 minutes to take it', async () => {
   const r = await run(['heavy', 'take', 'suite'], answering('free'));
   assert.equal(r.code, 10, r.err);
-  assert.match(r.out, /^Not yet: you are 2nd in line; the turn is free for bo, who has up to 2 minutes to take it\. Ask again with kosmos heavy take to keep your place\.$/);
+  assert.match(r.out, /^Not yet: you are 2nd in line; the turn is free for bo, who has up to 2 minutes to take it\. Ask again with kosmos heavy take within a minute to keep your place\.$/);
 });
 
 test('heavy release: an ended turn, a given-up place, and nothing to release each say so and return 0', async () => {
@@ -180,7 +180,7 @@ test('heavy take names agents by the name the board shows; release with no pid p
 test('heavy take: another agent\'s job Kosmos could not check is named as the holder, not described', async () => {
   const r = await run(['heavy', 'take', 'suite'], () => [200, { ok: true, turn: false, place: 1, holder: { agent: 'ada', name: 'Ada', unchecked: true }, ahead: [] }]);
   assert.equal(r.code, 10, r.err);
-  assert.match(r.out, /^Not yet: you are 1st in line; Ada has the turn \(Kosmos could not check it just now\)\. Ask again with kosmos heavy take to keep your place\.$/);
+  assert.match(r.out, /^Not yet: you are 1st in line; Ada has the turn \(Kosmos could not check it just now\)\. Ask again with kosmos heavy take within a minute to keep your place\.$/);
 });
 
 test('heavy take: a take that timed out is "maybe" (3), never the "wait" code (10)', async () => {

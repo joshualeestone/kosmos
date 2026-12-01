@@ -36,7 +36,8 @@ test('every command named is a real verb of both CLIs', () => {
   const macVerb = (v) => new RegExp('^\\s*' + v.replace('-', '\\-') + '\\)', 'm');
   const winVerb = (v) => new RegExp("^\\s*'?" + v.replace('-', '\\-') + "'?: verb", 'm');
   for (const verb of ['heavy', 'community', 'whats-new']) {
-    assert.match(mac, macVerb(verb), 'install/kosmos: no ' + verb);
+    // The dispatch line (`verb) shift; cmd_...`), not the --help guards that also name the verb.
+    assert.match(mac, new RegExp('^  ' + verb.replace('-', '\\-') + '\\) shift; ', 'm'), 'install/kosmos: no ' + verb + ' dispatch');
     assert.match(win, winVerb(verb), 'Windows CLI: no ' + verb + ' verb');
   }
   // The sub-commands, at their dispatch entries (a bare word matches hundreds of unrelated places).
