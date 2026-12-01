@@ -473,6 +473,14 @@ if [ -n "${KOSMOS_SOURCE_LOG:-}" ]; then
 fi
 
 THROTTLE_DIR="${TMPDIR:-/tmp}/kosmos-report-throttle"
+# A folder of ours only (engine/privatedir.js is the same rule): made 0700, a real folder, this user's, tightened to
+# 0700 if an earlier version made it looser. Otherwise it is not used: every path below it fails under /dev/null, so
+# each step that keeps state here does without it, as it already does when a write fails.
+kosmos_owned_dir() {
+  mkdir -p -m 700 "$1" 2>/dev/null
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && chmod 700 "$1" 2>/dev/null
+}
+kosmos_owned_dir "$THROTTLE_DIR" || THROTTLE_DIR=/dev/null/kosmos-report-throttle
 PANE_KEY="$(printf '%s' "${TMUX_PANE:-nopane}" | tr -c 'A-Za-z0-9_-' '_')"
 MARK="$THROTTLE_DIR/$PANE_KEY"
 # kosmos#7977: this pane's last Stop, while its turn-end report may still be retried. Any other event of the pane

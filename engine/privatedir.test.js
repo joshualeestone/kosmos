@@ -1,0 +1,80 @@
+'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits
+/* engine/privatedir.js's ownedDir, the copy in bin/agy-report-bridge.js, and the Mac report hook's use of the rule.
+ *   node --test engine/privatedir.test.js */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const { ownedDir } = require('./privatedir');
+const bridge = require('../bin/agy-report-bridge');
+
+const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'privdir-'));
+const posix = process.platform !== 'win32';
+const mode = (p) => fs.lstatSync(p).mode & 0o777;
+
+test('a new folder is made owner only and used', () => {
+  const d = path.join(SB, 'new');
+  assert.equal(ownedDir(d), d);
+  if (posix) assert.equal(mode(d), 0o700);
+});
+
+test('a folder of ours made looser by an earlier version is tightened and used', { skip: !posix }, () => {
+  const d = path.join(SB, 'loose');
+  fs.mkdirSync(d); fs.chmodSync(d, 0o755);
+  assert.equal(ownedDir(d), d);
+  assert.equal(mode(d), 0o700);
+});
+
+test('a link, a file, and nothing at all are refused, and left as they were', () => {
+  const target = path.join(SB, 'target'); fs.mkdirSync(target);
+  const link = path.join(SB, 'link'); fs.symlinkSync(target, link);
+  const file = path.join(SB, 'file'); fs.writeFileSync(file, 'x');
+  assert.equal(ownedDir(link), null);
+  assert.equal(ownedDir(file), null);
+  assert.equal(ownedDir(''), null);
+  assert.equal(ownedDir(undefined), null);
+  assert.ok(fs.lstatSync(link).isSymbolicLink(), 'the link was replaced');
+  assert.equal(fs.readFileSync(file, 'utf8'), 'x', 'the file was changed');
+});
+
+test('another user\'s folder is refused', { skip: !posix || process.getuid() === 0 }, () => {
+  assert.equal(fs.statSync('/usr').uid === process.getuid(), false, 'precondition: /usr is not this user\'s');
+  assert.equal(ownedDir('/usr'), null);
+});
+
+test('the bridge\'s copy gives the same answers', () => {
+  const cases = ['n2', 'link', 'file', ''].map((n) => (n ? path.join(SB, n) : n));
+  if (posix && process.getuid() !== 0) cases.push('/usr');
+  for (const c of cases) assert.equal(bridge.ownedDir(c), ownedDir(c), 'they differ on ' + c);
+});
+
+/* The Mac hook itself, with TMPDIR at a sandbox whose throttle folder is a link to another folder: the hook still
+   exits 0, and nothing reaches the link's target. The control (a sandbox with no link) shows the same event does leave
+   its mark in the throttle folder, so an empty target is not an event that writes nothing. */
+const HOOK = path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh');
+function runHook(tmp) {
+  const cli = path.join(tmp, 'kosmos');
+  fs.writeFileSync(cli, '#!/bin/bash\n[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\nexit 0\n');
+  fs.chmodSync(cli, 0o755);
+  const event = { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 's', cwd: '/w' };
+  const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify(event), encoding: 'utf8', timeout: 20000,
+    env: { ...process.env, KOSMOS_REPORT_CLI: cli, TMPDIR: tmp, KOSMOS_KILL_GUARD: 'off', TMUX_PANE: '%pd1', KOSMOS_AGENT_TOKEN: '', KOSMOS_WAIT_RETRY_S: '0' } });
+  assert.equal(r.status, 0, 'the hook always exits 0: ' + r.stderr);
+}
+
+test('the Mac report hook keeps no state in a throttle folder that is not ours', { skip: !posix }, () => {
+  const control = fs.mkdtempSync(path.join(SB, 'ctl-'));
+  runHook(control);
+  const kept = path.join(control, 'kosmos-report-throttle');
+  assert.ok(fs.existsSync(kept) && fs.readdirSync(kept).length > 0, 'CONTROL: the event left no mark, so the arm below proves nothing');
+  assert.equal(mode(kept), 0o700, 'the hook made its folder open to others');
+
+  const tmp = fs.mkdtempSync(path.join(SB, 'arm-'));
+  const elsewhere = fs.mkdtempSync(path.join(SB, 'elsewhere-'));
+  fs.symlinkSync(elsewhere, path.join(tmp, 'kosmos-report-throttle'));
+  runHook(tmp);
+  assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
+});
