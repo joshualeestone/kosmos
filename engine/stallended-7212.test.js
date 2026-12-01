@@ -112,7 +112,7 @@ test('a second short streak ending before the sweep does not replace the said on
 
 test('the board asks for ends before stallsToSay forgets them, inside the sweep', () => {
   const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  const at = src.indexOf('const sayStalls = () => {');
+  const at = src.search(/const sayStalls = (?:async )?\(\) => \{/)   // kosmos#9486: async since the roster read is awaited;
   assert.ok(at > 0, 'CONTROL: the sweep is found');
   const body = src.slice(at, src.indexOf('} catch { /* said next minute */ }', at));
   const settled = body.indexOf('for (const c of r) ds.settleFor(c);');
