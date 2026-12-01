@@ -1031,7 +1031,7 @@ function multiLineFoldOfOurs(t, wire) {
 /* 'empty', 'ours' (what is there is a piece of what we pasted, and nothing else), or 'other'. `chip` ties a chip to our
    paste: true for a box read right after we pasted into it while it was empty (the delivery holds the pane, so no
    other delivery pastes meanwhile, and the before-paste read found nothing), where one-line chips with runs of ours
-   between them are ours (foldedFromOurs, #6249); or the exact squashed form recorded when our line was left there (a
+   between them are ours (foldedFromOurs, #6249), or whole several-lines chips, one per paste chunk (multiLineFoldOfOurs, kosmos#8333); or the exact squashed form recorded when our line was left there (a
    retry), where only that form, same numbers, is ours. Anything else that is a chip box is 'other'. */
 function composerHolds(text, wire, chip = null) {
   const t = squash(text);
@@ -1278,7 +1278,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
     if (holds === 'other') {
       /* #6249: a chip pinned as ours still in the box means ours did not go, whatever else is there now. A lone chip
          hides its words, as before. Several chips and nothing else may be ours only when nothing was pinned (with a pin,
-         none of whose chips is there, they are not ours) and our line is long enough to fold. Anything else is judged
+         none of whose chips is there, they are not ours) and our line is long enough to fold (or is two paste chunks or more, kosmos#8333). Anything else is judged
          by our end. */
       const shown = squash(box.text);
       const pinned = pin ? pin.match(ANY_CHIP) || [] : [];
@@ -2861,7 +2861,7 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
     emptyBefore = box.ok && !box.text;
   }
   /* kosmos#6717: what may count as our own paste chip (since #6249, chips: several, or chips with runs of ours between
-     them): only when the box was read empty just before our paste and our line is long enough to fold, and only a chip
+     them): only when the box was read empty just before our paste and our line is long enough to fold (or is two paste chunks or more, kosmos#8333), and only a chip
      seen BEFORE our Enter (our fold happens while we paste; the Enter then submits what is there). That chip is pinned
      (ourChip) for the watch after the Enter and its retry. A chip seen for the first time after our Enter is never
      ours: nothing ties it to our paste. */
