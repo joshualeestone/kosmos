@@ -1471,12 +1471,15 @@ struct ChatView: View {
     // the same looks as the lazy list's (diagCheckWaits) and blankConfirm again, so a list empty for an instant (a page of
     // earlier messages landing, the rows reconfigured) is never reported. Needs rows to have drawn in this open, or the
     // messages to have been here over endNeverShownAfter. onScreen counts hosted cells' onAppear, which prefetching can keep
-    // set off screen, so this check can miss a blank; it never reports one that was not there.
+    // set off screen, so this check can miss a blank.
     private func diagCheckUIKit(count: Int, newest: [String]) {
         // Review 1: not endNeverShown, which needs endSeen false; this list's atEnd can set endSeen before any row draws, and a
         // return to the chat keeps it, so a blank would never pass. The messages having been here past the clock is enough.
         let settled = (diagThreadAt.map { Date().timeIntervalSince($0) } ?? 0) > Board.endNeverShownAfter
-        guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, count > 0, thread != nil, diagEverDrew || settled else {
+        // Review 3: a send's bubble is not a row (onScreen counts rows only), so a tall send filling the screen at the end is not a
+        // blank: the same exemption as the lazy list's (Board.listBlank's endShowing and sending).
+        let sendShowing = endVisible && !pending.isEmpty
+        guard visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !sendShowing, count > 0, thread != nil, diagEverDrew || settled else {
             if onScreen.isEmpty, visible, count > 0, !diagDone, Self.diagRing.last?.contains("diag: blank, not yet acting") != true {
                 Self.trace("diag: blank, not yet acting (uikit): drew \(diagEverDrew), end seen \(endSeen), app active \(scenePhase == .active), search \(searchMode)")
             }
@@ -1484,7 +1487,8 @@ struct ChatView: View {
         }
         let chatAt = epoch
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.blankConfirm) {
-            guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(thread?.rows.isEmpty ?? true) else { return }
+            guard epoch == chatAt, visible, scenePhase == .active, !searchMode, !diagDone, onScreen.isEmpty, !(endVisible && !pending.isEmpty),
+                  !(thread?.rows.isEmpty ?? true) else { return }
             diagDone = true
             Self.trace("diag: no message on screen (uikit), reported, not repaired")
             diagRebuilt = false
