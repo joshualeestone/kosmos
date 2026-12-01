@@ -107,5 +107,6 @@ test('#7938 review 1: the chip text stays short enough for the pill (the stack i
 test('#7938 review 2: the toast and the Settings card ask the same rule for a complete manual offer', () => {
   assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.command) {'), 'the card has no command arm');
   assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.download) {'), 'the card has no download arm');
-  assert.ok(SCRIPT.includes('manual && manual.version && (manual.command || manual.download) ? manual : null'), 'the toast does not follow both arms');
+  assert.ok(SCRIPT.includes('} else if (manual && manual.version && manual.held) {'), 'the card has no held arm (kosmos#9560)');
+  assert.ok(SCRIPT.includes('manual && manual.version && (manual.command || manual.download || manual.held) ? manual : null'), 'the toast does not follow all three arms');
 });
