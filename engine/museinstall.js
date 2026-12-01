@@ -68,6 +68,9 @@ let runInstall = (done) => {
    it (it writes nowhere but that folder, which follows the board); a pinned AGENT_WORKFORCE_MUSE_BIN does, since the copy
    it installs would never be used. A seam, so a test sees the call without downloading. */
 let installWin32 = (opts) => require('./runners').installMuseWin32(opts);
+/* What the page says before the press on Windows: Meta's Muse Code 1.4.25 exe was 413,176,056 bytes (Homer, 12-01). The
+   Mac's installer fetches its own size, which Kosmos does not know beforehand, so the Mac's words name none. */
+const WIN32_DOWNLOAD_ABOUT = 'about 400 MB';
 REAL.installWin32 = installWin32;
 function installWindows(resolve) {
   if (!musestatus.enabled('win32')) { resolve({ ok: false, installed: false, because: 'Meta Muse is switched off on this computer' }); return; }
@@ -118,8 +121,16 @@ function installOnce() {
   });
 }
 const sharedInstall = inflight.collapse(installOnce);
+/* kosmos#5953 slice 4: the run under way, so /api/muse can say "being installed" rather than "not on this computer". */
+let running = null;
 /** Install Muse Code once; concurrent presses share one run. Promise of { ok, installed, because? }; never rejects. */
-function install() { return sharedInstall(); }
+function install() {
+  const p = sharedInstall();
+  if (p !== running) { running = p; p.then(() => { if (running === p) running = null; }); }
+  return p;
+}
+/** Whether an install is under way in this board right now. */
+function installing() { return running !== null; }
 
 
 REAL.runInstall = runInstall; REAL.execSeam = execSeam;
@@ -130,4 +141,4 @@ function setPlatformForTests(p) { platformForTests = p || null; }
 function allowSandboxInstallForTests(v) { sandboxAllowedForTests = !!v; }
 function resetForTests() { runInstall = REAL.runInstall; execSeam = REAL.execSeam; installWin32 = REAL.installWin32; platformForTests = null; sandboxAllowedForTests = false; }
 
-module.exports = { install, installerEnv, INSTALL_URL, setInstallerForTests, setWin32InstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };
+module.exports = { install, installing, WIN32_DOWNLOAD_ABOUT, installerEnv, INSTALL_URL, setInstallerForTests, setWin32InstallerForTests, setExecForTests, setPlatformForTests, allowSandboxInstallForTests, resetForTests };

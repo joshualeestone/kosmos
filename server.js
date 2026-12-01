@@ -16529,7 +16529,15 @@ const server = http.createServer(async (req, res) => {
       if (!muse.enabled()) { sendJson(res, 200, { enabled: false }); return; }
       const inst = muse.installed();
       const s = inst.installed ? muse.signedIn() : { signedIn: false };
-      sendJson(res, 200, { enabled: true, installed: inst.installed, because: inst.because, signedIn: s.signedIn });
+      const out = { enabled: true, installed: inst.installed, because: inst.because, signedIn: s.signedIn };
+      /* kosmos#5953 slice 4: not installed, the page also learns whether an install is under way (so it says "being
+         installed", not "not on this computer") and, on Windows, the download's size, said before the press. */
+      if (!inst.installed) {
+        const museinstall = require('./engine/museinstall');
+        if (museinstall.installing()) out.installing = true;
+        if (process.platform === 'win32') out.downloadAbout = museinstall.WIN32_DOWNLOAD_ABOUT;
+      }
+      sendJson(res, 200, out);
     } catch { sendJson(res, 500, { error: 'we could not check Muse Code just now' }); }
     return;
   }
