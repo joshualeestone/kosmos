@@ -29,6 +29,15 @@ sells.
 ## Proven
 - run-signup.sh 115/115. Two broken copies fail: the old screen (3 checks) and a selling word (2 checks).
 
+## Angel's review (m8153, 13:10): approved, no blocker or warning
+- Nit taken: setupWhat trims whitespace AND newlines (a pasted address ending in a newline is still named).
+- Her question, answered from the code (reasoned, not yet run): "moves on by itself" holds only while the app is
+  alive. A fresh launch with a stored session opens the tabs, not this screen (ContentView.startsSignedOut is
+  `SessionKeychain.live.load() == nil`). The no-computer state then shows on the Account page only, in its older
+  words (Account.noComputerHead/How) with no link. The session does not run out meanwhile (365 days, relay
+  config.rs SESSION, per Angel). Follow-up candidate, not this slice: the Account page's no-computer block could
+  carry the same share link. The simulator run after 18:00 should confirm the fresh-launch path.
+
 ## Not yet
 - A UI check (DEBUG sample `nomac`) and the share sheet itself: no simulator on this Mac before 18:00; CI or later.
 - A live run on a throwaway coordinator: a new account sees this, a computer signs in, the screen moves on.
