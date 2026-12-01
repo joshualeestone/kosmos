@@ -400,8 +400,8 @@ const SEAMS_5548 = {
   _setNonceClock: 'engine/boardauth.js',
   _resetSessions: 'engine/boardauth.js',
   setInstalledCli: 'engine/boardrestart.js',
-  setInstallProbeRoot: 'engine/boardrestart.js',
-  setInstallOwnerCheckForTests: 'engine/update.js',   // kosmos#9560: turns the install-owner check on for an injected root   // kosmos#9559: points the real installed-CLI lookup at a stand-in layout
+  setInstallProbeRoot: 'engine/boardrestart.js',   // kosmos#9559: points the real installed-CLI lookup at a stand-in layout
+  setInstallOwnerCheckForTests: 'engine/update.js',   // kosmos#9560: turns the install-owner check on for an injected root
   setBoardOps: 'engine/boardrestart.js',
   setUid: 'engine/boardrestart.js',
   setReaderForTests: 'engine/claudeloginlive.js',
