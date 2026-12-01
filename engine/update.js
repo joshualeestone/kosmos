@@ -407,6 +407,7 @@ function setLinuxPressReaders(r) { linuxPressReaders = r && typeof r.cgroup === 
  */
 function rollbackOffer() {
   if (updatePlatform() !== 'win32') return null;
+  if (installOwner() !== 'this') return null;   // kosmos#9557: a sandboxed board offers no rollback (it swaps the install too)
   const root = installedRoot();
   if (!root) return null;
   if (windowsLocationRefusal()) return null;
@@ -450,6 +451,10 @@ function manualOffer() {
   const avail = available();
   if (!avail) return null;
   if (!windowsBundleRoot()) return null;
+  /* kosmos#9557: a sandboxed Windows board offers nothing, but says why and which version is out, as #9560's held arm
+     does on the Mac and Linux, so its card does not read "Up to date". */
+  const winOwner = installOwner();
+  if (winOwner !== 'this') return { version: avail.version, held: ownerRefusal(winOwner) };
   /* 🔑 S4 FLIP. Before the in-app updater was armed this fired for EVERY win32 bundle, because the
      in-app path did not exist. Now a normal bundle shows [Update] (installOffer), and the manual
      download remains for exactly the one case the in-app path refuses UP FRONT: a bundle under
@@ -897,7 +902,8 @@ function setupUrl() {
    a sandbox data root would do that to the PERSON's install. So the board updates an install only when that install's
    board.pid names THIS process. #9559 asks that before `kosmos restart` of KOSMOS_HOME; here it is asked of the install
    beside the code, the one setup.sh changes. A person's own board updating itself is that case by design. Windows
-   (win32 bundle, schtasks) is #9557's and is not read here. Only the real lookup is checked: a test that injects an
+   (win32 bundle, schtasks) asks whether this board is sandboxed instead (kosmos#9557, below). Only the real lookup is
+   checked: a test that injects an
    install root through setInstalledRoot is asking for that root, unless it turns the check on
    (setInstallOwnerCheckForTests). */
 let ownerCheckForTests = false;
@@ -905,9 +911,19 @@ let ownerHoldLogged = false;
 function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
 const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: no board is recorded as running it, so this board cannot confirm that it is the one, and leaves the install alone.';
-/* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
+const SANDBOX_NO_UPDATE = 'Kosmos does not update from here: this board runs in a sandbox, and an update on Windows changes the Kosmos installed on this computer, so it leaves that alone.';
+/* 'this' (update it), 'other' (its board.pid names another process), 'unknown' (no readable board.pid), or 'sandbox'
+   (Windows: kosmos#9557). An update on Windows (win32update) writes its journal and status into the anchor, stops and
+   restarts the board's task, and swaps the installed folder; a board with a sandbox data root (or HOME alone, whose
+   anchor IS the person's) run from the installed app would do that to the person's install. So a sandboxed Windows board
+   offers no update and starts none. Skipped where nothing could reach the real install (a test run), unless a test turns
+   the check on (setInstallOwnerCheckForTests), as the guard in engine/win32job.js is. */
 function installOwner(platform = updatePlatform()) {
-  if (platform === 'win32') return 'this';
+  if (platform === 'win32') {
+    const job = require('./win32job');
+    if (!ownerCheckForTests && !job.schtasksMayRunInThisProcess()) return 'this';
+    return job.sandboxBootPath() === null ? 'this' : 'sandbox';
+  }
   if (installedRootFn && !ownerCheckForTests) return 'this';
   const home = installedHomeAsInstalled();
   if (!home) return 'this';   // nothing installed beside this code: the other gates refuse on their own
@@ -915,8 +931,18 @@ function installOwner(platform = updatePlatform()) {
   if (pid === null) return 'unknown';
   return pid === String(process.pid) ? 'this' : 'other';
 }
-function ownerRefusal(owner) { return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE; }
+function ownerRefusal(owner) {
+  if (owner === 'sandbox') return SANDBOX_NO_UPDATE;
+  return owner === 'other' ? OTHER_BOARD_NO_UPDATE : UNKNOWN_BOARD_NO_UPDATE;
+}
 function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
+/* kosmos#9557: on Windows, the owner's sentence when this board may not roll back (or update) the install, else null (read
+   once). Null off Windows: rollback is Windows-only, and the Mac and Linux keep #9560's answers where they already ask. */
+function updateOwnerRefusal(platform = updatePlatform()) {
+  if (platform !== 'win32') return null;
+  const owner = installOwner(platform);
+  return owner === 'this' ? null : ownerRefusal(owner);
+}
 
 /**
  * Start the update and return immediately. The updater is the SAME hardened
@@ -1422,6 +1448,14 @@ function beginWindowsInstall(opts) {
  */
 function beginRollback(opts) {
   if (installStarted) return;
+  /* kosmos#9557: asked here too, not only by the offer and the route: a rollback swaps the installed folder and restarts
+     the board's task, so a sandboxed board never starts one, whoever calls. */
+  const who = installOwner();
+  if (who !== 'this') {
+    const at = new Date().toISOString();
+    lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
+    return;
+  }
   installStarted = true;
   inFlightKindVar = 'rollback';
   lastAttempt = { startedAt: new Date().toISOString(), endedAt: null, code: null, because: null, log: null };
@@ -1527,6 +1561,16 @@ function beginInstallOnce(opts) {
   // installer racing the first through the stage-and-swap. One per server
   // lifetime; the flag dies with the process the installer restarts.
   if (installStarted) return;
+  /* kosmos#9557 (review 5): on Windows the install is refused here too, not only by its two callers' gates, as
+     beginRollback is: a sandboxed board never starts the swap, whoever calls. */
+  if (updatePlatform() === 'win32') {
+    const who = installOwner();
+    if (who !== 'this') {
+      const at = new Date().toISOString();
+      lastAttempt = { startedAt: at, endedAt: at, code: null, because: ownerRefusal(who), log: null };
+      return;
+    }
+  }
   // kosmos#8786 review 5: read BEFORE this press takes the single-flight, which externalInstallUnderWay reads as its own.
   if (updatePlatform() === 'linux' && externalInstallUnderWay()) throw new Error(EXTERNAL_INSTALL_SENTENCE);
   installStarted = true;
@@ -1758,7 +1802,7 @@ module.exports = {
   pointerFamily, linuxBuildName, // kosmos#7281: the release family a platform+arch reads, and its tarball name
   pointerFor, pointerUrl, readManifest, updateChannel, releaseBase, manualOffer, windowsBuildName, windowsGenericName, // the per-platform check (win32-update-check)
   installOffer, // S4: the [Update] offer (installedRoot AND not a refused win32 location); one derivation
-  rollbackOffer, beginRollback, inFlightKind, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
+  rollbackOffer, beginRollback, inFlightKind, updateOwnerRefusal /* kosmos#9557 */, // S5 (#3017): the kept-previous-build offer, the user-initiated rollback, and which op holds single-flight
   windowsLocationRefusal, // S4: decision 5 -- the OneDrive/Program Files refusal sentence, or null
   updatePhase, // S4: the win32 update journal phase for the client, or null
   setBoardContext, // S4: server tells update.js its own {port, pid} at listen time

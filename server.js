@@ -19710,6 +19710,9 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/update/rollback' && req.method === 'POST') {
     const say = updatePressAnswer(res, 'rollback');   // #6903: every refusal is logged with its reason
     try {
+      /* kosmos#9557: a sandboxed Windows board rolls back nothing; said first, so it is not told "nothing kept". */
+      const notOurs = updates.updateOwnerRefusal();
+      if (notOurs) { say(409, { error: notOurs }); return; }
       const rollback = updates.rollbackOffer();
       if (!rollback) { say(409, { error: 'there is no earlier Kosmos kept to roll back to right now' }); return; }
       if (moveHoldsBoard()) { say(409, { error: boardHoldBecause(), ...moveStoppableNote() }); return; }   // #6173 review 4: a rollback restarts the board too

@@ -572,15 +572,40 @@ function* installSteps(spec) {
  * Only the roster (folderRowsNow) and the acts (here and installPlan) follow the sandbox. remove.js (remove, restart,
  * put-back) and delete-leftover ask sandboxRefusal up front, so a refusal reaches the person as its own sentence.
  *
- * 📌 A SANDBOX HERE IS AGENT_WORKFORCE_DATA (without a world's marker). NOT COVERED: a board isolated by
- * AGENT_WORKFORCE_HOME alone. Its store moves (store.js), but its anchor does not: anchorDir puts it under the account's
+ * 📌 A SANDBOX HERE IS AGENT_WORKFORCE_DATA (without a world's marker), OR (kosmos#9557) AGENT_WORKFORCE_HOME alone. A
+ * HOME-only board's store moves (store.js), but its anchor does not: anchorDir puts it under the account's
  * own AppData\Local\Kosmos, the install's, so its tasks run the install's shim and nothing on a task tells them from the
- * person's. The half-sandbox guard (engine/sandbox.js) does not count HOME either. Production never sets HOME (it only
- * reads it); a sandbox meant to be safe sets AGENT_WORKFORCE_DATA, which the half-sandbox guard then requires whole.
+ * person's. So it is a sandbox whose own tasks cannot be shown to be its own: it FAILS CLOSED ('', as an anchor that cannot
+ * be named): it acts on no registered task, lists none and registers none (review 2: its anchor is the person's). Production
+ * never sets HOME (it only reads it), and a test run skips the guard, so nothing else changes. (Refusing such a board at
+ * start, in engine/sandbox.js, was the other way; it would throw for every test that requires server.js with HOME set.)
  */
+/* One folder, however it is spelled: resolved, a trailing separator off, case-blind, and through the file system's own
+   name where it exists (an 8.3 short name, a junction), as win32anchor.bundleIsInUpdateWork compares. */
+function sameDir(a, b) {
+  const norm = (p) => {
+    let at = path.win32.resolve(String(p));
+    try { at = fs.realpathSync.native(at); } catch { /* not there, or unreadable: its spelling is all there is */ }
+    return at.replace(/[\\/]+$/, '').toLowerCase();
+  };
+  try { return norm(a) === norm(b); } catch { return false; }
+}
+/* The account's own home, from the account itself: os.homedir() reads USERPROFILE, which a sandbox commonly moves too. */
+function accountHome() {
+  try { return os.userInfo().homedir || null; } catch { return null; }
+}
 function sandboxBootPath(env) {
   const e = env || process.env;
-  if (!require('./worlds').preWorldEnv(e).AGENT_WORKFORCE_DATA) return null;   // the product, in any world
+  const pre = require('./worlds').preWorldEnv(e);
+  /* #9557 review 2: HOME set to the account's own home is the product, as tools/setup.sh and tools/browser-checks.sh
+     already read it; only another HOME is a sandbox. Review 3: "own" is the ACCOUNT's home, and USERPROFILE must still be
+     it too: a sandbox that moved USERPROFILE along with HOME would otherwise read as the product, with the guard off,
+     while the board and watchdog task names are still the person's. Anything unsure is a sandbox (fail closed). */
+  if (!pre.AGENT_WORKFORCE_DATA) {
+    if (!pre.AGENT_WORKFORCE_HOME) return null;
+    const own = accountHome();
+    return own && sameDir(pre.AGENT_WORKFORCE_HOME, own) && sameDir(os.homedir(), own) ? null : '';
+  }
   try { return path.win32.join(win32anchor.anchorDir('win32', os.homedir(), e), win32anchor.BOOT_NAME); }
   catch { return ''; }   // sandboxed, but its own anchor cannot be named: nothing can be shown to be its own
 }
@@ -620,22 +645,57 @@ function taskLineFromXml(xml) {
 function sandboxRefusal(name, worldId) {
   const boot = guardBoot();
   if (boot === null) return null;
-  const tn = taskName(name, worldId);
-  const read = readTaskXml(name, worldId);
-  if (read.known && !read.registered) return null;
+  return foreignTaskRefusal({
+    tn: taskName(name, worldId), expected: boot, kind: 'agent',
+    query: (args) => run(args), ask: run,
+    /* #9557 review 2: a HOME-only sandbox's anchor is the PERSON's, so a new agent task it registered would run the
+       person's shim (their board would take it for theirs), the anchoring before it would rewrite their pointer, and
+       the sandbox could never remove it again (it fails closed on every registered task). So it registers none. */
+    absentRefused: boot === '' ? "its startup files cannot be told from the person's own" : null,
+  });
+}
+
+/* kosmos#9557: the file a task of THIS sandbox runs from its anchor (`board-boot.js`, `board-watchdog.js`, ...), or null
+   for the product (any world), or '' when sandboxed but the anchor cannot be named (so nothing is shown to be its own). */
+function sandboxAnchoredPath(fileName, env) {
+  const boot = sandboxBootPath(env);
+  if (boot === null || boot === '') return boot;
+  return path.win32.join(path.win32.dirname(boot), fileName);
+}
+
+/**
+ * kosmos#9549 / #9557: THE ONE RULE for any Kosmos task with a fixed, machine-wide name (an agent's, the board's, the
+ * watchdog's): a sandboxed board acts on it only if its line runs THIS sandbox's own anchored file (`expected`, quoted,
+ * case-blind). Null when the act may go ahead (absent, or its own); otherwise the refusal, `{ ok:false, refused:'sandbox',
+ * because }`. `query(args)` and `ask` are the CALLER's schtasks runner (win32board has its own seam), so the same read
+ * serves every module; `kind` names what a foreign task is in the sentence ('agent', 'board', 'board check').
+ */
+function foreignTaskRefusal(o) {
+  const tn = o.tn;
+  /* #9557 review 1: `absentRefused` (a sentence) refuses even a task that is not there. The board's and the watchdog's
+     names are the person's singletons: a sandbox that registered one while it was missing would start ITS board at the
+     person's next sign-in, against their data, and their own next boot would then refresh it as theirs. */
+  const absent = () => (o.absentRefused
+    ? { ok: false, refused: 'sandbox', because: 'this board runs in a sandbox, so it does not register the startup job ' + tn + ' (' + o.absentRefused + ')' }
+    : null);
+  const read = taskXmlFromQuery(o.query(['/Query', '/TN', tn, '/XML']));
+  if (read.known && !read.registered) return absent();
   /* Review 4: "no such task" is read from schtasks' ENGLISH sentence (NO_SUCH_TASK), so on another Windows language an
      absent task comes back unreadable, and a sandbox could not register even a new task of its own. The machine's whole
      task list is the locale-free answer (machineTaskPaths): a task it does not list is absent. */
   if (!read.known) {
-    const all = machineTaskPaths();
-    if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return null;
+    const all = machineTaskPaths(o.ask);
+    if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return absent();
   }
   const line = read.known ? taskLineFromXml(read.xml) : null;
-  if (lineRunsBoot(line, boot)) return null;
-  /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read". */
-  const why = !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
-    : line ? "it runs another Kosmos's agent"
-      : "it runs no agent of this board's";
+  if (lineRunsBoot(line, o.expected)) return null;
+  /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read".
+     A sandbox whose own anchor cannot be named (HOME alone) cannot show ANY task is its own, so it says that (#9557 r1). */
+  const what = o.kind || 'agent';
+  const why = o.expected === '' ? 'this sandbox cannot tell its own startup job from the person\'s'
+    : !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
+      : line ? "it runs another Kosmos's " + what
+        : 'it runs no ' + what + " of this board's";
   return {
     ok: false,
     refused: 'sandbox',
@@ -1401,5 +1461,5 @@ module.exports = {
   install, installSteps, disable, enable, end, start, endSteps, startSteps, runningSteps, win32StepResult, remove, status, presence, list, machineTaskPaths, kosmosFolderTasks, configDirFor, taskSpec, taskFilePath,
   cachedTaskSpec, switchedOffNames, taskEnabled, taskEnabledFromQuery, taskEnabledSteps, csvFields, commandsAreReal, REFUSED_IN_TEST,
   schtasksMayRunInThisProcess,
-  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */,
+  sandboxBootPath, sandboxRefusal, setSandboxGuard, verboseCsvFields /* kosmos#9549 */, sandboxAnchoredPath, foreignTaskRefusal /* kosmos#9557 */,
   setRunner, setAnchorer, setLiveness, setRunningClock, setPresenceTtl, PRESENCE_TTL_MS, statusAsync, presenceAsync, runAsync /* kosmos#9403 */ };
