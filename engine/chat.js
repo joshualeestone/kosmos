@@ -982,7 +982,8 @@ function isChipBox(text, wire = '') {
   const w = squash(wire);
   return (t.match(ANY_CHIP) || []).some((c) => !w.includes(c));
 }
-/* #6249: a squashed chip box that our own paste, folded, could be: only one-line chips (ours is one line), at least one,
+/* #6249: a squashed chip box that our own paste, folded, could be: one-line chips (several-lines chips go to
+   multiLineFoldOfOurs, kosmos#8333), at least one,
    with any text in it being runs of our line in order: a piece before the first chip is our start, one after the last
    is our end, and one between two chips is a run of ours after the piece before it. Text a person adds after ours is
    not our end, so it never passes. */
@@ -1282,7 +1283,7 @@ function* submitConfirmSteps(card, target, wire, mayRetry, settleMs = SUBMIT_SET
       const shown = squash(box.text);
       const pinned = pin ? pin.match(ANY_CHIP) || [] : [];
       const shownChips = new Set(shown.match(ANY_CHIP) || []);
-      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && String(wire).length >= CHIP_MIN_CHARS;   // the tie's own test
+      const couldBeOurFold = !pin && !shown.replace(ANY_CHIP, '') && (String(wire).length >= CHIP_MIN_CHARS || chunkUtf8(String(wire), PASTE_CHUNK_BYTES).length >= 2);   // the tie's own test (kosmos#8333: two chunks too)
       if (isLoneChip(box.text) || couldBeOurFold || pinned.some((c) => shownChips.has(c))) return { outcome: 'other', retried };
       if (!stillHoldsOurEnd(box.text, wire)) return { outcome: 'sent', retried };
       return { outcome: 'other', retried, ...(seesOurs(box.text, wire) ? { ours: true } : {}) };   // #6249: `ours` is kept by settle
@@ -3075,7 +3076,8 @@ function deliverWithGap(sessionName, raw, roster, envelope, trailer, asynchronou
       seq = unsentSeq;
       /* kosmos#6717: left there as a chip: its exact text (the number) is what a later look must find to press it. */
       /* #6249: a chip box is 'ours' in submitConfirmSteps only as the exact pinned form, so a chip box here is that form
-         (never a several-lines chip: foldedFromOurs refuses those, so none is ever pinned). */
+         (since kosmos#8333 that can be a several-lines form, pinned only as multiLineFoldOfOurs allows; a later look needs the
+         exact form and the same pane pid, as for one-line chips). */
       const chipSeen = isChipBox(result.text, wire) ? squash(result.text) : '';
       rememberUnsent(target, { wire, at: Date.now(), seq, seen: chipSeen ? '' : endSeen(result.text),
         ...(chipSeen ? { chip: chipSeen, chipPid: panePidOf(target) } : {}) });
