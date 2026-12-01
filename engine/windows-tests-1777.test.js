@@ -97,7 +97,9 @@ test('kosmos#9286: the shards run every selected file exactly once, and a bad sh
 test('kosmos#9562: whatever the time table says, the shards run every selected file exactly once', () => {
   const files = w.selectTree(ROOT);
   const half = Object.fromEntries(files.filter((_, i) => i % 2 === 0).map((f, i) => [f, (i * 7) % 300]));
-  const tables = { real: w.loadTimes(), empty: {}, half, gone: { ...half, 'no/such-file.test.js': 9999 } };
+  const [f0, f1, f2, f3] = files;
+  const bad = { ...half, [f0]: 'slow', [f1]: -50, [f2]: null, [f3]: Number.NaN };
+  const tables = { real: w.loadTimes(), empty: {}, half, gone: { ...half, 'no/such-file.test.js': 9999 }, bad };
   for (const [name, times] of Object.entries(tables)) {
     for (const n of [1, 2, 4, 7]) {
       const seen = [];
@@ -106,6 +108,9 @@ test('kosmos#9562: whatever the time table says, the shards run every selected f
     }
   }
   assert.deepEqual(w.loadTimes(path.join(ROOT, 'no-such-times.json')), {}, 'a missing table must read as empty, not throw');
+  // A name listed twice runs twice in all, once per listing, never once per shard.
+  const twice = [1, 2].flatMap((k) => w.shardFiles(['a.test.js', 'a.test.js', 'b.test.js'], w.parseShard(`${k}/2`), {}));
+  assert.deepEqual(twice.sort(), ['a.test.js', 'a.test.js', 'b.test.js']);
 });
 
 test('kosmos#9562: a file the table does not know runs on the lightest shard and is named', () => {

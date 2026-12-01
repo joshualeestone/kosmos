@@ -400,25 +400,30 @@ function untimed(files, times = TIMES) {
 }
 function shardFiles(files, shard, times = TIMES) {
   if (!shard) return files;
-  const known = files.filter((f) => Object.prototype.hasOwnProperty.call(times, f));
-  const vals = known.map((f) => Number(times[f]) || 0);
+  const has = (f) => Object.prototype.hasOwnProperty.call(times, f);
+  const secs = (f) => Math.max(0, Number(times[f]) || 0);   // a bad or negative entry counts as 0, the same in every job
+  const vals = files.filter(has).map(secs);
   const guess = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  const cost = files.map((f) => (has(f) ? secs(f) : guess));
+  // Positions, not names, so even a repeated name is run once per time it is listed, as the old split did.
+  const byName = (i, j) => (files[i] < files[j] ? -1 : files[i] > files[j] ? 1 : i - j);
+  const idx = files.map((_, i) => i);
   const order = [
-    ...[...known].sort((a, b) => (Number(times[b]) || 0) - (Number(times[a]) || 0) || (a < b ? -1 : a > b ? 1 : 0)),
-    ...untimed(files, times).sort(),
+    ...idx.filter((i) => has(files[i])).sort((i, j) => cost[j] - cost[i] || byName(i, j)),
+    ...idx.filter((i) => !has(files[i])).sort(byName),
   ];
   const load = Array.from({ length: shard.n }, () => ({ s: 0, count: 0 }));
   const mine = new Set();
-  for (const f of order) {
+  for (const i of order) {
     let best = 0;
-    for (let i = 1; i < shard.n; i += 1) {
-      if (load[i].s < load[best].s || (load[i].s === load[best].s && load[i].count < load[best].count)) best = i;
+    for (let b = 1; b < shard.n; b += 1) {
+      if (load[b].s < load[best].s || (load[b].s === load[best].s && load[b].count < load[best].count)) best = b;
     }
-    load[best].s += Object.prototype.hasOwnProperty.call(times, f) ? (Number(times[f]) || 0) : guess;
+    load[best].s += cost[i];
     load[best].count += 1;
-    if (best === shard.k - 1) mine.add(f);
+    if (best === shard.k - 1) mine.add(i);
   }
-  return files.filter((f) => mine.has(f));   // in the selection's own order
+  return files.filter((_, i) => mine.has(i));   // in the selection's own order
 }
 /* The judge's lists, cut to the files this shard runs: a KNOWN_RED entry for a file another shard runs is that
    shard's to judge, and would otherwise read here as "not run", a stale entry. So judge's "not run" arm is not reached
