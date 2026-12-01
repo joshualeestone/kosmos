@@ -19,5 +19,7 @@ Accepting commas as separators: it would keep a second spelling alive and the er
 punctuation; one spelling and a loud error is simpler.
 
 ## Weakest premise
-That exit 2 from bc-pr-select fails the PR job visibly rather than selecting nothing. main() already returns 2 for
-any select() throw, and its own comment says that "fails the job loudly".
+That exit 2 from bc-pr-select fails the PR job visibly rather than selecting nothing. Read in the workflow:
+.github/workflows/browser-checks.yml runs the selector under `set -o pipefail`, a failure sets
+KOSMOS_BC_PR_SELECT_FAILED=1, and the checks step runs the allowlist and then exits 1. Without a page diff the
+selector reads no headers; the unit test reads them on every PR and names the check.

@@ -91,8 +91,10 @@ check to every PR that edits the function. A declared function the page no longe
 end cannot be found, or that is declared twice selects the check on every page diff, and
 `browser-checks-pr-select-4119.test.js` fails until the declaration or the function is fixed. Put every
 name on that one line, within the check's first five lines, separated by spaces: a comma or any other
-word that is not a function name makes `tools/bc-pr-select.js` stop with an error naming the check
-(kosmos#9607; seven checks once wrote `a, b`, and every name but the last was dropped).
+word that is not a function name is an error naming the check (kosmos#9607; seven checks once wrote
+`a, b`, and every name but the last was dropped). `browser-checks-pr-select-4119.test.js` fails on it in
+every PR, and on a PR that changes the page `tools/bc-pr-select.js` also stops, so the browser-checks job
+goes red after its allowlist runs.
 
 A check that is red on
 the CI runner for a reason that is not the PR's (the nightly card, #3973) is listed in the

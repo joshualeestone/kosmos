@@ -308,6 +308,16 @@ test('kosmos#9607: through select(), a bad header stops the selection and names 
   };
   try {
     assert.throws(() => sel.select(hunk, [], page), /render-restarted-8979\.js: its Browser-check-functions line has "card,"/);
+    const second = path.join(CHECKS, 'render-onestep-8286.js');
+    const realPatched = fs.readFileSync;
+    fs.readFileSync = function (p, ...rest) {
+      const text = realPatched.call(this, p, ...rest);
+      return path.resolve(String(p)) === second ? String(text).replace(/(Browser-check-functions:.*)$/m, '$1, x,') : text;
+    };
+    try {
+      assert.throws(() => sel.select(hunk, [], page), (e) => /render-onestep-8286\.js: /.test(e.message) && /render-restarted-8979\.js: /.test(e.message),
+        'every bad header is named in one run');
+    } finally { fs.readFileSync = realPatched; }
   } finally { fs.readFileSync = real; }
   assert.doesNotThrow(() => sel.select(hunk, [], page), 'CONTROL: the real headers select without error');
 });
@@ -328,7 +338,10 @@ test('every function a check declares is defined on the page today, so no declar
   const page = fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8');
   const declared = [];
   for (const f of fs.readdirSync(CHECKS).filter((x) => x.endsWith('.js'))) {
-    for (const fn of sel.declaredFunctions(fs.readFileSync(path.join(CHECKS, f), 'utf8'))) {
+    let names;
+    // kosmos#9607: a bad header fails here on every PR, page or not, so it names the check as the selector does.
+    try { names = sel.declaredFunctions(fs.readFileSync(path.join(CHECKS, f), 'utf8')); } catch (e) { throw new Error(`${f}: ${e.message}`); }
+    for (const fn of names) {
       declared.push(`${f}:${fn}`);
       const r = sel.functionRange(page, fn);
       assert.ok(Array.isArray(r), `${f} declares ${fn}, which web/index.html ${r === 'unclosed' ? 'declares with no closing brace at its own indentation' : r === 'duplicate' ? 'declares more than once' : 'no longer defines'}`);
