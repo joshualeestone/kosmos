@@ -33,7 +33,7 @@ converged: true
 
 #### Iteration 4
 **Reviewer model:** sonnet (whole branch)
-**New findings:** 0 important, 6 minor. Taken (4f, review 4 commit): an unread roster keeps the readings; a test cleans its folder. Named: the period lengthens by the read; Windows says none as before; relative CLAUDE_CONFIG_DIR; plan claims not checkable from the branch.
+**New findings:** 0 important, 6 minor. Taken (8063b2a8e5): an unread roster keeps the readings; a test cleans its folder. Named: the period lengthens by the read; Windows says none as before; relative CLAUDE_CONFIG_DIR; plan claims not checkable from the branch.
 
 ### Mutants
 8 of 8 red (round 2), 4 of 4 red on paneAccountRead, 7 of 7 red (round 3, including both timers put back to a bare tick), 1 of 1 red (round 4). Each was checked to have applied, and the unmutated files pass.
