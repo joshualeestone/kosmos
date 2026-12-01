@@ -73,11 +73,11 @@ test('nothing can be made or written under a file, the place a refused folder po
    exits 0, and nothing reaches the link's target. The control (a sandbox with no link) shows the same event does leave
    its mark in the throttle folder, so an empty target is not an event that writes nothing. */
 const HOOK = path.join(__dirname, '..', 'install', 'kosmos-report-hook.sh');
-function runHook(tmp) {
+function runHook(tmp, name = 'PreToolUse') {
   const cli = path.join(tmp, 'kosmos');
   fs.writeFileSync(cli, '#!/bin/bash\n[ "$1" = report ] && [ -z "${2:-}" ] && { echo "started working idle needs_you blocked stopped"; exit 0; }\nexit 0\n');
   fs.chmodSync(cli, 0o755);
-  const event = { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 's', cwd: '/w' };
+  const event = { hook_event_name: name, tool_name: 'Bash', session_id: 's', cwd: '/w' };
   const r = cp.spawnSync('bash', [HOOK], { input: JSON.stringify(event), encoding: 'utf8', timeout: 20000,
     env: { ...process.env, KOSMOS_REPORT_CLI: cli, TMPDIR: tmp, KOSMOS_KILL_GUARD: 'off', TMUX_PANE: '%pd1', KOSMOS_AGENT_TOKEN: '', KOSMOS_WAIT_RETRY_S: '0' } });
   assert.equal(r.status, 0, 'the hook always exits 0: ' + r.stderr);
@@ -96,7 +96,9 @@ test('the Mac report hook keeps no state in a throttle folder that is not ours',
   const tmp = fs.mkdtempSync(path.join(SB, 'arm-'));
   const elsewhere = fs.mkdtempSync(path.join(SB, 'elsewhere-'));
   fs.symlinkSync(elsewhere, path.join(tmp, 'kosmos-report-throttle'));
-  const r = runHook(tmp);
+  for (const name of ['PreToolUse', 'Stop']) {
+    const r = runHook(tmp, name);
+    assert.doesNotMatch(r.stderr, /Not a directory/, 'the refused folder made the hook print errors on ' + name);
+  }
   assert.deepEqual(fs.readdirSync(elsewhere), [], 'the hook wrote through a throttle folder that was a link');
-  assert.doesNotMatch(r.stderr, /Not a directory/, 'the refused folder made the hook print errors');
 });
