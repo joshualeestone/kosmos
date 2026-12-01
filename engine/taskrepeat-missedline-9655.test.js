@@ -151,6 +151,17 @@ test('#9655 slice B: boardup keeps a gap since the last beat as a down time, not
   fs.writeFileSync(boardup.file(), '{broken');
   assert.equal(boardup.atStart(T + 6 * H), null, 'no last beat to measure from in a record it could not read');
   assert.deepEqual(boardup.read(), { lastBeatAt: iso(T + 6 * H), downs: [] }, 'so does a start');
+  // A file it cannot open is left alone, so a passing permission or disk error never wipes the down times.
+  const kept = { lastBeatAt: iso(T + 6 * H), downs: [{ from: iso(T + H), to: iso(T + 2 * H) }] };
+  fs.writeFileSync(boardup.file(), JSON.stringify(kept));
+  fs.chmodSync(boardup.file(), 0o000);
+  let opens = true;   // root reads a 000 file anyway, so there the arm proves nothing and is not asserted
+  try { fs.readFileSync(boardup.file()); } catch { opens = false; }
+  if (!opens) try {
+    assert.equal(boardup.beat(T + 7 * H), false);
+    assert.equal(boardup.atStart(T + 7 * H), null);
+  } finally { fs.chmodSync(boardup.file(), 0o644); }
+  assert.deepEqual(boardup.read(), kept, 'a record it could not open is left as it was');
   fs.rmSync(boardup.file(), { force: true });
 });
 

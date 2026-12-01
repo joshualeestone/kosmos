@@ -14,9 +14,9 @@
  * the computer was off, nor that an agent could not have run the task by itself. A down time can start up to a minute
  * late (it starts at the last beat).
  *
- * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller given a real time (the default). A file it cannot read reads as no down
- * times, and the next beat or start replaces it with a fresh record (its down times are lost, which only drops the clause
- * from the sentence).
+ * Kept: the last KEEP_MS (90 days), at most MAX entries. Never throws to a caller given a real time (the default). A damaged file reads as no down times,
+ * and the next beat or start replaces it with a fresh record (its down times are lost, which only drops the clause from
+ * the sentence). A file it cannot open (permissions, a disk error) is left alone.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,16 +32,24 @@ let cache = null;   // downs(), below; cleared when a down time is kept
 
 const iso = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 
-/** { lastBeatAt, downs: [{ from, to }] } as kept, or null when the file is there but unreadable. No file is an empty record. */
-function read() {
+/* { rec } as kept; { rec: null } when the file is there but is not a record (damaged); { failed: true } when it could not be
+   read at all (a permission or disk error, which may pass, so a beat or start keeps its hands off it). No file is an empty
+   record. */
+function load() {
   let raw;
-  try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? { lastBeatAt: null, downs: [] } : null; }
+  try { raw = fs.readFileSync(file(), 'utf8'); } catch (err) { return err && err.code === 'ENOENT' ? { rec: { lastBeatAt: null, downs: [] } } : { failed: true }; }
   try {
     const v = JSON.parse(raw);
-    if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return { rec: null };
     const downs = (Array.isArray(v.downs) ? v.downs : []).filter((d) => d && iso(d.from) && iso(d.to) && Date.parse(d.to) > Date.parse(d.from));
-    return { lastBeatAt: iso(v.lastBeatAt) ? v.lastBeatAt : null, downs };
-  } catch { return null; }
+    return { rec: { lastBeatAt: iso(v.lastBeatAt) ? v.lastBeatAt : null, downs } };
+  } catch { return { rec: null }; }
+}
+
+/** { lastBeatAt, downs: [{ from, to }] } as kept, or null when the file is there but unreadable. No file is an empty record. */
+function read() {
+  const l = load();
+  return l.failed ? null : l.rec;
 }
 
 function write(rec) {
@@ -67,15 +75,19 @@ function stepped(rec, now) {
 
 /** At the board's start. Returns the down time it kept, or null. */
 function atStart(now = Date.now()) {
-  const next = stepped(read() || { lastBeatAt: null, downs: [] }, now);
+  const l = load();
+  if (l.failed) return null;
+  const next = stepped(l.rec || { lastBeatAt: null, downs: [] }, now);
   write(next.rec);
   cache = null;
   return next.added;
 }
 
-/** The once-a-minute beat. Like a start, it replaces a record it cannot read, so a board that runs for weeks keeps beating. */
+/** The once-a-minute beat. Like a start, it replaces a damaged record, so a board that runs for weeks keeps beating. */
 function beat(now = Date.now()) {
-  const next = stepped(read() || { lastBeatAt: null, downs: [] }, now);
+  const l = load();
+  if (l.failed) return false;
+  const next = stepped(l.rec || { lastBeatAt: null, downs: [] }, now);
   if (next.added) cache = null;
   return write(next.rec);
 }
