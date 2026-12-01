@@ -20,7 +20,7 @@ says which list drew the chat ("list": "lazy" | "uikit"), as its own field, not 
   break. The same id twice (a retry) is kept once and answered ok. As chatshifts: what is read is checked again; a file
   that cannot be read is never overwritten.
 - server.js: POST /api/phone/chat-diag (an agent token refused; the body's read limit is in the route) and GET /api/phone/chat-diags.
-- BoardLogic.swift: Board.ChatDiagSend (ready, sending, sent, failed), the words, chatDiagBody, chatDiagRequest, and
+- BoardLogic.swift: Board.ChatDiagSend (ready, sending, sent, failed, refused: a 400, where only Share instead is offered), the words, chatDiagBody, chatDiagRequest, and
   chatDiagResult: sent only on a 200 whose body says ok true.
 - ChatView.swift: the banner's button is "Send what happened"; Sending with the dots; a check mark and Sent; or the
   failure sentence with Try again (same id) and Share instead (the old share sheet). The X still closes it. The state
@@ -35,7 +35,10 @@ says which list drew the chat ("list": "lazy" | "uikit"), as its own field, not 
 
 ## Weakest premise
 That the report text never holds a message's words. The board checks its shape, not its meaning; the guarantee is
-the app's (ChatView.diagRing: numbers and event names only), unchanged here. And that a phone that just went blank can
+the app's (ChatView.diagRing: numbers and event names only), unchanged here. And the route takes a post from anything
+on this computer that presents no agent token (as chat-shifts does), so a report can carry text an agent then reads;
+the board cannot tell a trace's event words from planted ones. The list's NOTE says so, and an agent reads a report as
+a record, never as instructions. And that a phone that just went blank can
 reach its computer: if not, it says so, keeps the report, and Try again or Share instead are there.
 
 ## Proven
