@@ -8,7 +8,8 @@
 # instrument this replaces.
 set -u
 FAILS=0
-ok()  { echo "PASS  $1"; }
+PASSES=0
+ok()  { echo "PASS  $1"; PASSES=$((PASSES+1)); }
 bad() { echo "FAIL  $1"; FAILS=$((FAILS+1)); }
 
 TOOL="$(cd "$(dirname "$0")/.." && pwd)/tools/check-frozen-roots.js"
@@ -239,6 +240,43 @@ const A = /^a:\\/\\//.test(process.env.X) || (function () {
 if [ "$(run regex_escaped_slash)" = "1" ]; then ok "a regex ending in an escaped slash does not hide the root after it (#9592)"
 else bad "the end of a regex /...\\//, read as a comment, hid a root main catches (#9592)"; fi
 
+# A `; //` inside a string, continued by concatenation, is not the end.
+fixture string_concat "const os = require('os');
+const HELP = 'usage: run; // see docs ' +
+  os.homedir();
+const L = 'x; // y' + os.homedir()"
+run string_concat >/dev/null
+if grep -q 'const HELP ' "$T/out" && grep -q 'const L ' "$T/out"; then ok "a ; // inside a string does not end the declaration (#9592)"
+else bad "a ; // inside a string ended the declaration and hid a root (#9592)"; fi
+# Stray closers in a block comment or a regex do not let an inner ; end an IIFE early.
+fixture stray_closers "const os = require('os');
+const A = x || (function () { /* see a) and b) */
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();
+const B = /[)\\]]/.test(process.env.X) || (function () {
+  const b = process.env.Y;  // seam
+  return os.homedir();
+})();"
+run stray_closers >/dev/null
+if grep -q 'const A ' "$T/out" && grep -q 'const B ' "$T/out"; then ok "stray closers in a comment or regex do not hide an IIFE's root (#9592)"
+else bad "a stray closer let an inner ; end an IIFE and hid its root (#9592)"; fi
+# A // inside a regex class is not read as a comment that runs the declaration on.
+fixture regex_class_slashes "const os = require('os');
+const RE = /[//]/;
+x = s.replace(/\\]/g, '') + os.homedir();"
+run regex_class_slashes >/dev/null
+if grep -q 'const RE ' "$T/out"; then bad "a // inside a regex class ran the declaration on into the next statement (#9592)"
+else ok "a // inside a regex class does not run the declaration on (#9592)"; fi
+
+# Stray closers in regexes that would balance a real opener to zero on the first line do not end it there.
+fixture balanced_by_strays "const os = require('os');
+const A = /[)]/.test(x) || /[)]/.test(y) || (function () { const b = z;  // seam
+  return os.homedir();
+})();"
+if [ "$(run balanced_by_strays)" = "1" ]; then ok "stray closers balancing a real opener do not end the first line early (#9592)"
+else bad "two stray closers balanced an open IIFE to zero and its inner ; ended the declaration (#9592)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks
@@ -253,5 +291,5 @@ if [ "$ELAPSED" -lt 10 ]; then ok "terminates on a large file (${ELAPSED}s)"
 else bad "took ${ELAPSED}s on 400 lines -- pathological backtracking is back"; fi
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS ($PASSES arms)"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"
