@@ -75155,8 +75155,6 @@ function tkDuePastPaint(t, now) {
 }
 /* slice 2: "Missed the run due today at 9am." or "Missed 3 runs, the latest due today at 9am.", or '' when none is. */
 function tskRepeatMissed(t) {
-  /* kosmos#9655: the board's own sentence, said from the last run, when it sends one; the words below for an older board. */
-  if (t && typeof t.repeatMissedLine === 'string' && t.repeatMissedLine) return t.repeatMissedLine;
   const n = Number(t && t.repeatMissed);
   if (!(n >= 1) || !t.repeatMissedWords) return '';
   if (n === 1 && t.repeatMissedMore !== true) return 'Missed the run due ' + t.repeatMissedWords + '.';
