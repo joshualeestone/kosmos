@@ -1,12 +1,17 @@
 // kosmos#5877 walk (never merge): first run on a served Linux board, screen by screen, and Settings > Computer.
 const { chromium } = require('playwright'); const fs = require('fs');
+const cp = require('child_process');
+// The address a person's browser is handed, through the CLI's own seam (KOSMOS_OPEN_BIN); used, never printed.
+function openUrl() { const out = process.env.RUNNER_TEMP + '/open-url'; fs.rmSync(out, { force: true }); fs.writeFileSync('opener.sh', '#!/bin/sh\numask 077\nprintf %s "$1" > ' + JSON.stringify(out) + '\n', { mode: 0o755 });
+  cp.execFileSync(process.env.HOME + '/.local/share/kosmos/bin/kosmos', ['open'], { env: { ...process.env, KOSMOS_OPEN_BIN: process.cwd() + '/opener.sh', KOSMOS_NO_OPEN: '' }, stdio: 'ignore' });
+  const u = fs.readFileSync(out, 'utf8'); fs.rmSync(out, { force: true }); return u; }
 const MAC = /\b(Mac|macOS|Dock|Applications folder|Finder|System Settings|Lock Screen|menu bar|this Mac|Battery on a laptop|App Background)\b/;
 (async () => {
   fs.mkdirSync('shots', { recursive: true });
   const b = await chromium.launch(); let bad = 0;
   for (const [name, vp] of [['desktop', { width: 1280, height: 860 }], ['phone', { width: 390, height: 844 }]]) {
     const c = await b.newContext({ viewport: vp }); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(String(e)));
-    await p.goto('http://127.0.0.1:16180/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(8000);
+    await p.goto(openUrl(), { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(8000);
     console.log('W ' + name + ' platform=' + await p.evaluate(() => JSON.stringify({ on: typeof onLinux === 'function' ? onLinux() : 'none', seq: typeof frStepSequence === 'function' ? frStepSequence() : 'none', shown: !!document.querySelector('#firstrun:not([hidden])') })));
     const seen = [];
     for (let i = 0; i < 14; i++) {
@@ -30,7 +35,7 @@ const MAC = /\b(Mac|macOS|Dock|Applications folder|Finder|System Settings|Lock S
   }
   // kosmos#8219: a kosmosplus.com link pasted in a room draws its picture (desktop and phone widths).
   for (const [name, vp] of [['desktop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
-    const p = await b.newPage({ viewport: vp }); await p.goto('http://127.0.0.1:16180/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+    const p = await b.newPage({ viewport: vp }); await p.goto(openUrl(), { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
     const made = await p.evaluate(async (nm) => { await fetch('/api/first-run/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
       const h = { 'content-type': 'application/json' }; const r = await fetch('/api/projects', { method: 'POST', headers: h, body: JSON.stringify({ name: 'Links ' + nm }) }); const id = r.ok ? (await r.json()).project.id : null; if (!id) return { error: 'project ' + r.status };
       const out = []; for (const text of ['See https://kosmosplus.com/', 'And https://kosmosplus.com/enterprise']) { const q = await fetch('/api/project/' + id + '/room', { method: 'POST', headers: h, body: JSON.stringify({ text }) }); out.push(q.status + ' ' + (await q.text()).slice(0, 120)); } return { id, out }; }, name);
