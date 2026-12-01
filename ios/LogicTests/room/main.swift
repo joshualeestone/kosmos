@@ -2324,12 +2324,14 @@ do {
     // Review 6: a cell is read as drawn, never as typed.
     let marked = Board.MessageTable(header: ["**Name**", "Note"], aligns: [.unset, .unset], rows: [["`Ana`", "see [the card](https://example.com)"]])
     check(Board.tableSpoken(marked) == "Table: Name, Note. Name: Ana, Note: see the card", "#9619 review 6: cells are spoken as drawn, without their Markdown marks")
-    // kosmos#9639 item 1: what is kept is what would be read again, and a different text is read afresh.
+    // kosmos#9639 item 1: KEY SEPARATION guards. They cannot see whether anything is kept (that was measured with a timing
+    // probe); they fail if a key ignores the text or the room-or-chat reading, which would hand one text's result to another.
     let big = "| a | b |\n|---|---|\n" + (0..<50).map { "| **x\($0)** | [l](https://example.com/\($0)) |" }.joined(separator: "\n")
-    check(Board.messageSpoken(big) == Board.messageSpoken(big) && Board.messageBlocks(big) == Board.messageBlocks(big)
-          && Board.messageTextKept("**x1**") == Board.messageText("**x1**"), "#9639: a kept result equals a fresh reading")
-    check(Board.messageBlocks(big, room: true) == Board.messageBlocks(big) && Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big),
-          "#9639: kept by text (and by room or chat), never handed to another text")
+    check(Board.messageTextKept("**x1**") == Board.messageText("**x1**") && Board.messageTextKept("**x2**") == Board.messageText("**x2**"),
+          "#9639: a kept cell is the fresh reading of its own text")
+    check(Board.messageSpoken("| q |\n|---|\n| 1 |") != Board.messageSpoken(big), "#9639: a spoken label is kept by its own text")
+    check(Board.messageLinks(big).count == 50 && Board.messageLinks("[l](https://example.com/z)").count == 1,
+          "#9639: a message's links come from its own kept reading")
     check(Board.messageBlocks("```\n| a |\n|---|") != Board.messageBlocks("```\n| a |\n|---|", room: true),
           "#9639: a chat reading and a room reading of one text are kept apart")
     // Review 7: cells already drawn are read as they are, not read a second time.
