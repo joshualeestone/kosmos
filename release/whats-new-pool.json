@@ -3306,6 +3306,22 @@
       "rank": 10.2,
       "since": "0.8.40",
       "status": "pending"
+    },
+    {
+      "title": "Text Size in Settings",
+      "line": "Settings has a Text Size section: make the words larger or smaller everywhere in Kosmos, and see a sample before you save.",
+      "icon": "list",
+      "rank": 10.3,
+      "since": "0.8.40",
+      "status": "pending"
+    },
+    {
+      "title": "Pictures come back on their own",
+      "line": "A picture that did not load while Kosmos was starting now loads by itself once it is ready, in the org chart too.",
+      "icon": "swarm",
+      "rank": 10.4,
+      "since": "0.8.40",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.39"
