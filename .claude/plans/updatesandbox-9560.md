@@ -27,5 +27,6 @@ The same as #9559's: every way a person's installed board is started writes its 
 
 ## Review round 1 (2026-11-30 23:3x)
 - The refusal no longer points at "the install line": on this card's scenario that line installs into the person's install, the thing the gate protects. It now says to update from the board that owns the install.
-- The card no longer offers what the press refuses: installOffer (the [Update] button) and manualOffer (the Linux command) return null for another board's install. Each has a test with an own-board control, and each gate's removal reds its test.
+- Round 1 hid the [Update] button and the Linux command for another board's install. Round 2 showed hiding the button makes the card say "Up to date" with a newer build out (a definite false answer), so the button stays and its press gives the sentence; only the Linux command line is hidden, since running it would update the other install. Tests: the Linux command is absent, the offer is present, the press gives the sentence; removing either line reds a test.
+- setInstalledRoot has no production caller (git grep, 11-30), so the owner check is always on outside tests.
 - Not tested, deliberately: the win32 skip (win32 has its own lane, #9557) and the no-home arm (with no install beside the code, installedRoot is null and the other gates refuse first, so no test can tell this arm from them).
