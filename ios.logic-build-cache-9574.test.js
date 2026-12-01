@@ -23,6 +23,7 @@ function rig() {
     '#!/bin/bash',
     'echo "$*" >> "$RIG/calls.log"',
     'if [ "$1" = swiftc ] && [ "$2" = --version ]; then echo "Apple Swift version ${FAKE_VER:-6.0}"; exit 0; fi',
+    'if [ "$1" = --show-sdk-path ]; then echo "${FAKE_SDK:-/sdk/MacOSX15.sdk}"; exit 0; fi',
     'if [ "$1" != swiftc ]; then exit 0; fi',
     '[ -n "${FAKE_FAIL:-}" ] && exit 1',
     'shift; out=""; prev=""; for a in "$@"; do [ "$prev" = -o ] && out="$a"; prev="$a"; done',
@@ -59,17 +60,21 @@ test('kosmos#9574: the same inputs build once; the second gets the kept binary',
   assert.equal(b.ran, 'build 1', 'the second run did not get the kept binary');
 });
 
-test('kosmos#9574: a changed source, flag or compiler rebuilds; a moved checkout does not', { skip: NO_BASH }, () => {
+test('kosmos#9574: a changed source, flag or compiler rebuilds, and so does the same source in another checkout', { skip: NO_BASH }, () => {
   const d = rig();
   build(d);
   fs.appendFileSync(path.join(d, 'src', 'A.swift'), 'let b = 2\n');
   assert.equal(build(d).ran, 'build 2', 'a changed source reused the old binary');
   assert.equal(build(d, { flag: '-Onone -g' }).ran, 'build 3', 'a changed flag reused the old binary');
   assert.equal(build(d, { env: { FAKE_VER: '6.1' } }).ran, 'build 4', 'a new compiler reused the old binary');
+  assert.equal(build(d, { env: { FAKE_VER: '6.1', FAKE_SDK: '/other/MacOSX15.sdk' } }).ran, 'build 5', 'another SDK reused the old binary');
   const moved = path.join(d, 'moved');
   fs.cpSync(path.join(d, 'src'), moved, { recursive: true });
-  assert.equal(build(d, { src: moved }).ran, 'build 2', 'the same sources in another folder were built again');
-  assert.equal(builds(d), 4);
+  // Review 1 (BLOCKER): suites compile their own path in (#filePath) and read web/ from it, so a binary from another
+  // checkout would read THAT checkout. The same sources in another folder must build their own.
+  assert.equal(build(d, { src: moved }).ran, 'build 6', 'a binary built in another checkout was reused (it reads that checkout\'s files)');
+  assert.equal(build(d, { src: moved }).ran, 'build 6', 'CONTROL: the moved checkout reuses its own build');
+  assert.equal(builds(d), 6);
 });
 
 test('kosmos#9574: KOSMOS_SWIFT_CACHE=off builds every time, and a failed build keeps nothing', { skip: NO_BASH }, () => {

@@ -6,7 +6,11 @@
 # The key is everything the binary is made from, so a stale build cannot be reused:
 #   - the compiler's own --version (an Xcode update rebuilds),
 #   - every argument in order, except the -o path (where the binary goes is not what it is),
-#   - and for an argument that is a file, its CONTENTS (a changed source rebuilds; a moved checkout does not).
+#   - the SDK it builds against (two Xcodes can share a compiler version),
+#   - and for an argument that is a file, its absolute PATH and its CONTENTS. The path is in the key because several
+#     suites compile their own path in (#filePath) and read web/ and their fixtures from it when they run, so a binary
+#     built in one checkout reads THAT checkout (review 1: worktree B reusing A's binary would test A's page). So a
+#     changed source rebuilds, and so does the same source in another checkout.
 # A hit copies the kept binary to -o. A miss builds as before and keeps the result, written aside and renamed into place,
 # so two runs building the same key at once never leave half a binary. Entries unused for 14 days are removed.
 #
@@ -20,11 +24,11 @@ xcrun() {
   shift
   local cache="${KOSMOS_SWIFT_CACHE:-$HOME/Library/Caches/kosmos-ios-logic}"
   local out="" prev="" a key key_in kept tmp
-  key_in="$(command xcrun swiftc --version 2>&1)"
+  key_in="$(command xcrun swiftc --version 2>&1)"$'\n'"sdk $(command xcrun --show-sdk-path 2>/dev/null)"
   for a in "$@"; do
     if [ "$prev" = "-o" ]; then out="$a"; prev=""; key_in="$key_in"$'\n'"-o <out>"; continue; fi
     prev="$a"
-    if [ -f "$a" ]; then key_in="$key_in"$'\n'"file $(shasum -a 256 < "$a" | cut -c1-64)"
+    if [ -f "$a" ]; then key_in="$key_in"$'\n'"file $(cd "$(dirname "$a")" && pwd -P)/$(basename "$a") $(shasum -a 256 < "$a" | cut -c1-64)"
     else key_in="$key_in"$'\n'"arg $a"; fi
   done
   if [ -z "$out" ]; then command xcrun swiftc "$@"; return; fi
