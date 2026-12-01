@@ -51,17 +51,6 @@ const launchidentity = require('./launchidentity');
 
 const BOARD_LABEL = 'com.kosmos.board';
 
-/* #2454: THE INSTALLED BOARD IS NOT A LAUNCHD-SUPERVISED PROCESS, so the
-   launchctl-stop path below cannot restart it. The login job `com.kosmos.board`
-   runs `kosmos start`, which DAEMONISES a detached node board and EXITS
-   (RunAtLoad + NO KeepAlive, deliberately -- see install/setup.sh); the running
-   board is a detached grandchild, never the launchd job's pid. So `launchctl
-   stop` targets an already-exited job and never touches the board, and
-   canSelfRestart's launchctl arm correctly reports the installed board as
-   not-self-restartable (no unconditional KeepAlive). The restart that DOES work
-   for it is `kosmos restart` -- the SAME CLI the software-update path drives --
-   spawned detached so it outlives the board it stops. Injectable so tests never
-   spawn a real kosmos or probe a real install. */
 /* kosmos#9559: the installed CLI's `kosmos restart --force` stops the board named in ITS home's board.pid
    (install/kosmos:45, :154; KOSMOS_HOME wins when set, as the spawned restart keeps it). A board run from a person's
    installed app with a sandbox data root would stop the PERSON's board that way (the Mac/Linux shape of #9557). So the
@@ -89,7 +78,18 @@ function cliRefusedForAnotherBoard() {
   const cli = installedKosmosCli(installProbeRoot);
   return Boolean(cli) && !cliStopsThisBoard(cli);
 }
-const OTHER_BOARD_NO_RESTART = 'the installed Kosmos beside this board would stop a different board (its board.pid names another process, as it does for a board started from an installed app in a sandbox), so this board does not restart through it; restart it by hand';
+const OTHER_BOARD_NO_RESTART = 'the installed Kosmos beside this board would stop the board named in its board.pid, and that is not this board (or the file is missing), as for a board started from an installed app in a sandbox; restart this board by hand';
+/* #2454: THE INSTALLED BOARD IS NOT A LAUNCHD-SUPERVISED PROCESS, so the
+   launchctl-stop path below cannot restart it. The login job `com.kosmos.board`
+   runs `kosmos start`, which DAEMONISES a detached node board and EXITS
+   (RunAtLoad + NO KeepAlive, deliberately -- see install/setup.sh); the running
+   board is a detached grandchild, never the launchd job's pid. So `launchctl
+   stop` targets an already-exited job and never touches the board, and
+   canSelfRestart's launchctl arm correctly reports the installed board as
+   not-self-restartable (no unconditional KeepAlive). The restart that DOES work
+   for it is `kosmos restart` -- the SAME CLI the software-update path drives --
+   spawned detached so it outlives the board it stops. Injectable so tests never
+   spawn a real kosmos or probe a real install. */
 const defaultCliLookup = () => defaultInstalledCli();
 let installedCliFn = defaultCliLookup;
 function setInstalledCli(fn) {
@@ -336,6 +336,8 @@ function kosmosRestart(cli) {
   /* The reclaim flag is for the one start that set it (setup.sh, the watchdog); a board that inherited
      it must not pass it on to its own restart. */
   envDelete(env, 'KOSMOS_RECLAIM_BUSY');
+  /* kosmos#9559: KOSMOS_HOME is deliberately KEPT. cliStopsThisBoard decided this CLI may run by reading the board.pid
+     in the same home the CLI will resolve from it; stripping it here would make the CLI stop a different board. */
   let child;
   try {
     child = spawner(cli, ['restart', '--force'], { detached: true, stdio: 'ignore', env });

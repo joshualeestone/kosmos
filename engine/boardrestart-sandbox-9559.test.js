@@ -50,8 +50,9 @@ function fresh() {
   board.setRunner(() => ({ ok: false, because: 'stub: no launchctl in this test' }));
   board.setInstallProbeRoot(ROOT);
   const spawned = [];
-  board.setSpawner((cmd, args) => { spawned.push([cmd, ...args].join(' ')); return { on() {}, unref() {} }; });
-  return { board, spawned };
+  const envs = [];
+  board.setSpawner((cmd, args, opts) => { spawned.push([cmd, ...args].join(' ')); envs.push((opts && opts.env) || {}); return { on() {}, unref() {} }; });
+  return { board, spawned, envs };
 }
 
 test('the lookup offers the installed CLI only when its board.pid names this process', () => {
@@ -101,6 +102,25 @@ for (const platform of ['darwin', 'linux']) {
     assert.deepEqual(spawned, [CLI + ' restart --force'], 'the control never spawned the stand-in, so the refusal above could be vacuous');
   });
 }
+
+test('the spawned restart keeps KOSMOS_HOME, so the CLI resolves the same home whose board.pid was read', () => {
+  const home = tmp('kosmoshome2');
+  fs.writeFileSync(nodePath.join(home, 'board.pid'), String(process.pid));
+  pidFile(OTHER_PID);   // beside the CLI: another board; only KOSMOS_HOME makes this restart safe
+  useEnv({ KOSMOS_HOME: home });
+  const { board, spawned, envs } = fresh();
+  assert.equal(board.selfRestart('darwin', {}).ok, true);
+  assert.deepEqual(spawned, [CLI + ' restart --force']);
+  assert.equal(envs[0].KOSMOS_HOME, home, 'the restart was spawned without the KOSMOS_HOME its safety was decided on');
+});
+
+test('an injected CLI (a test asking for it) is not blamed on another board', () => {
+  useEnv({});
+  pidFile(OTHER_PID);
+  const { board } = fresh();
+  board.setInstalledCli(() => null);
+  for (const platform of ['darwin', 'linux']) assert.notEqual(board.canSelfRestart(platform).because, board.OTHER_BOARD_NO_RESTART, platform);
+});
 
 test('a board run from source (no installed CLI beside it) keeps its own reason', () => {
   useEnv({});
