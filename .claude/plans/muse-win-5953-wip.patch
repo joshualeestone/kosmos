@@ -1,0 +1,2300 @@
+From 3980ee416f9849db45b1e7264b077f3589c16139 Mon Sep 17 00:00:00 2001
+From: tmnt-windows <324609279+tmnt-windows@users.noreply.github.com>
+Date: Mon, 12 Oct 2026 10:51:26 -0500
+Subject: [PATCH 1/2] muse-win-5953 -- plan for Meta Muse on Windows behind a
+ Windows switch
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .claude/plans/muse-win-5953.md | 105 +++++++++++++++++++++++++++++++++
+ 1 file changed, 105 insertions(+)
+ create mode 100644 .claude/plans/muse-win-5953.md
+
+diff --git a/.claude/plans/muse-win-5953.md b/.claude/plans/muse-win-5953.md
+new file mode 100644
+index 0000000000..07cfde014a
+--- /dev/null
++++ b/.claude/plans/muse-win-5953.md
+@@ -0,0 +1,105 @@
++# muse-win-5953: Meta Muse on Windows (runner, install, sign-in), behind a Windows switch
++
++**Posture:** production
++**Issue:** kosmos#5953 (Windows half of #3939). Branch `muse-win-5953`. Builder: Homer (Windows box).
++
++## Outcome (what "finished" means for THIS branch)
++
++On a Windows computer where Muse is switched on, Kosmos can (1) install Muse Code itself (Meta ships no Windows
++installer), (2) sign the computer user in to Meta through the same Settings / first-run sign-in the Mac uses, and
++(3) run a Meta Muse agent one turn per message through the Windows per-turn supervisor, which replies with its own
++`kosmos reply`. A signed-out agent's turn fails at once, in words, and GET /api/muse then says signed out.
++
++Windows stays **switched off by default** (a Windows switch, as Antigravity's was, #3568) until the signed-in half is
++proven with a real Meta sign-in on this box. That proof needs Josh (one device-code approval) and is written up as the
++last step, not done here.
++
++## What was measured (this box, 2026-10-12, Muse Code 1.4.6-R6000.1, throwaway folders, no sign-in)
++
++- Channel `https://api.meta.ai/muse-code/channels/muse-stable` -> manifest on `lookaside.facebook.com` listing
++  `x86_windows` / `aarch64_windows` exes with sha256 and size. Downloaded x86 exe: sha256 matches the manifest,
++  Authenticode **Valid**, signer `O="Meta Platforms, Inc."`. `muse --version` = `Muse Code 1.4.6 (1.4.6-R6000.1)`.
++- `muse exec` flags Kosmos uses are unchanged from 1.4.0 (`--json --workspace --session-id --approval-mode
++  --disable-sandbox --trust-workspace --no-foreign-personal-context --user-input-auto-resolve -- <prompt>`).
++  `muserun.parseEvents` reads 1.4.6's JSONL correctly (echo provider, two turns on one session, a prompt that starts
++  with a dash).
++- Signed out: `exec` exits 1 **at once** with `missing meta credentials: run muse login ... or save credentials at
++  <XDG_CONFIG_HOME>\muse\auth.json`. No hang, no browser.
++- **`muse login` with piped stdio needs no Enter on Windows** (unlike the Sept 1.4.0 console run): it prints
++  `Open this page to sign in:` / `  <url>` / `confirm this code matches:` / `  <code>` / `Waiting for approval…` and
++  polls at once. It does **not** open a browser itself in this mode. Measured against a LOCAL stand-in auth server
++  (`TBH_AUTH_BASE_URL`), never Meta: expiry prints `The login request expired before it was approved.` and exits 1
++  (no `r` retry in pipe mode); denial prints `The login request was denied.` and exits 1; an approval prints
++  `Logged in. Credential saved to <path>.`, then mints an API key, and a failure after that still exits 1. So success
++  is exit 0, never the words alone.
++- `TBH_CREDENTIAL_BACKEND=file` (hidden) writes `XDG_CONFIG_HOME\muse\auth.json`; in Sept 1.4.0's default (DPAPI)
++  backend failed to save a real login ("keychain write failed"). 1.4.6's default saved a dummy API key to the file,
++  but the login path was not re-measured, so Kosmos keeps the file backend: it is the measured-working path and
++  it makes the file the one record `musestatus.signedIn()` reads.
++- Every `muse` run (exec, even with `--disable-sandbox`) leaves one EMPTY `%USERPROFILE%\AppData\LocalLow\
++  muse-shell-sandbox-<uuid>` folder, never removed (resolved through the known-folder API, not env). Still true in 1.4.6.
++- `muse sandbox windows check`: `setup_required, sandbox users are not ready` (needs an elevated setup). With the
++  sandbox on, shell tools fail on Windows (Sept). Kosmos passes `--disable-sandbox` (already does, #4569), which is
++  also the #4569 fix for the agent's `kosmos reply` reaching 127.0.0.1.
++
++## Calls made (reversible)
++
++1. **One Meta sign-in per Windows user (v1, #3939).** Every Muse child gets `XDG_CONFIG_HOME = musestatus.configHome()`
++   (the person's `XDG_CONFIG_HOME`, else `<home>\.config`, the same folder Muse itself uses from a terminal) and
++   `TBH_CREDENTIAL_BACKEND=file`. One derivation: `authFile()` is built from `configHome()`.
++   Rejected: a per-agent config folder (needs a sign-in per agent; a later option with META_API_KEY per agent).
++2. **Kosmos installs Muse Code on Windows** (there is no Meta installer for Windows): `runners.installMuseWin32`,
++   the `installAntigravityWin32` shape: channel -> manifest -> this CPU's exe -> size + sha256 -> Authenticode Valid
++   and signed by Meta Platforms -> swap -> `muse --version` must read as Muse Code -> verified marker. Hosts are
++   allow-listed (api.meta.ai, lookaside.facebook.com). Resolved at `<runners>\muse\muse.exe`, present only with the
++   marker (codex/agy rule: on Windows existing is not installed). The Mac is unchanged (Kosmos does not install there).
++3. **The install happens inside the sign-in start**, on the person's press of "Install Muse Code and sign in", with
++   the size said beside the button first (the confirm-before-download rule). One route, no second button.
++4. **The turn runner is muserun.runTurn, made to run on Windows** (no process group: a tree kill through taskkill;
++   the turn env passed in), so the refusal words, BUSY, markSignedOut and markTurnSignedIn stay ONE derivation.
++   `engine/win32muse.js` adapts it to the per-turn supervisor's surface (`win32codexsup`), keeps the session id in
++   the agent's folder (`musefront.loadSession`, so a restart continues the conversation as on a Mac) and the model
++   (`musefront.keepModel`), and sweeps the empty LocalLow folders a turn leaves (empty and older than an hour only;
++   `rmdir` never removes a folder with anything in it).
++5. **Windows switch, default OFF**: `musestatus.enabled('win32')` needs the Windows switch
++   (`AGENT_WORKFORCE_MUSE_WINDOWS=1`, or a `muse-windows-on` file in the data folder) AND the same preview switch the
++   Mac reads. The tests that pin "Mac only" by default keep pinning it.
++
++## Files
++
++- `engine/runners.js`: win32 `muse` rung (override, managed + marker); `installMuseWin32`, manifest checks.
++- `engine/musestatus.js`: `enabled` win32 arm + Windows switch; `configHome`; `installable`; `museEnv` (the Windows
++  env every Muse child gets); `sweepSandboxLeftovers`.
++- `engine/muserun.js`: win32 spawner + `env` passthrough; platform gate allows win32.
++- `engine/win32muse.js` (new) + test.
++- `engine/win32musesignin.js` (new) + test: same surface as musesignin (start/status/retry/stop), pipe-read.
++- `engine/win32codexsup.js` (additive, 3 lines: runner 'muse', its turn, its env) - #5948 is editing this file.
++- `engine/win32supervisor.js` perTurn, `engine/win32codexlive.js` PER_TURN, `engine/win32launch.js` BARE +
++  PowerShell policy for muse.
++- `server.js`: `/api/muse` adds `installable`; the sign-in routes use the Windows driver on win32.
++- `web/index.html`: Meta offered when installable; the button and sentence say it installs first; `installing` state.
++  Browser-check arm in `docs/browser-checks/render-muse-signin-3939.js`.
++- `tools/windows-tests.js`: new win32 test files if its selection needs them.
++
++## Tests (each proven red without its change)
++
++Unit: resolveBin win32 rung; manifest/size/sha/signer checks and the install swap (seams); enabled() win32 switch;
++win32 spawner tree-kill and env; win32muse adapter (session kept, signed-out words + markSignedOut, model kept, sweep
++only empty/old/named folders); win32musesignin state machine over a fake `muse login` (real child process: code,
++expired + retry, denied, exit 0 done + mark, exit 1 after Logged in, stop, give-up); codexsup picks muse; server
++`/api/muse` installable. Live on this box (throwaway roots, never the live board): resolve + install into a throwaway
++runners dir from Meta's real manifest; a supervisor-driven turn signed out -> the refusal and GET /api/muse signed out;
++the sign-in driver against the local stand-in auth server.
++
++## Not done here (needs a person)
++
++The signed-in check: Josh approves one device code; an agent answers and its `kosmos reply` lands on a throwaway board.
++Then flip the Windows switch default on (one constant) and update the Mac-only pins.
++
++## Weakest parts
++
++- `TBH_CREDENTIAL_BACKEND` and `TBH_AUTH_BASE_URL` are undocumented; a Muse release can drop the first (the sign-in
++  would then fail to save, measured as "saving failed" -> named, not silent).
++- The real Meta sign-in page URL host is not captured; Kosmos opens it only if it is https on a meta.com / meta.ai
++  host, otherwise shows it as a link only.
++- The pipe-mode login wording was measured against a stand-in server, not Meta.
+-- 
+2.55.0.windows.3
+
+
+From 97d825965be38dbe92f97d24a3c0cda44a3c86db Mon Sep 17 00:00:00 2001
+From: tmnt-windows <324609279+tmnt-windows@users.noreply.github.com>
+Date: Mon, 12 Oct 2026 10:51:26 -0500
+Subject: [PATCH 2/2] muse-win-5953 -- run Meta Muse agents on Windows with
+ install and sign-in behind a Windows switch
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ CLAUDE.md                                     |   2 +
+ .../browser-checks/render-muse-signin-3939.js |  28 +-
+ engine/muserun.js                             |  32 +-
+ engine/muserun.test.js                        |   4 +-
+ engine/musesignin.js                          |   2 +-
+ engine/musestatus.js                          |  39 ++-
+ engine/musestatus.test.js                     |  43 ++-
+ engine/runners.js                             | 152 +++++++++-
+ engine/runners.muse-win32-5953.test.js        | 166 +++++++++++
+ engine/win32codexlive.js                      |   2 +-
+ engine/win32codexsup.js                       |   5 +-
+ engine/win32launch.js                         |   5 +-
+ engine/win32muse.js                           | 151 ++++++++++
+ engine/win32muse.test.js                      | 257 ++++++++++++++++
+ engine/win32musesignin.js                     | 276 ++++++++++++++++++
+ engine/win32musesignin.test.js                | 223 ++++++++++++++
+ engine/win32supervisor.js                     |  10 +-
+ server.js                                     |   8 +-
+ server.muse-win32-5953.test.js                |  82 ++++++
+ server.runners.test.js                        |   2 +-
+ test-support/fake-muse.js                     |  91 ++++++
+ web.muse-create-3939.test.js                  |   4 +-
+ web.muse-win32-5953.test.js                   | 101 +++++++
+ web/index.html                                |  34 ++-
+ 24 files changed, 1683 insertions(+), 36 deletions(-)
+ create mode 100644 engine/runners.muse-win32-5953.test.js
+ create mode 100644 engine/win32muse.js
+ create mode 100644 engine/win32muse.test.js
+ create mode 100644 engine/win32musesignin.js
+ create mode 100644 engine/win32musesignin.test.js
+ create mode 100644 server.muse-win32-5953.test.js
+ create mode 100644 test-support/fake-muse.js
+ create mode 100644 web.muse-win32-5953.test.js
+
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 00d3154f0b..e7af9e55f2 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -103,6 +103,7 @@ board-auth model, install/update, multi-world ("Kosmos") switching, and provider
+ | Work on what a work Kosmos reports about its agents' refusals and manipulation flags (#5683) | `engine/agentevents.js`: one transcript pass, `tick()` behind the same `orgenroll.mayReport()` gate as the rollup. Slice 1 (Ice Cream Kitty): `classify()` / `scanText()` find refusals of the company's rules (token-only guard, sandbox) in token-only agents' transcripts; state in `agent-events.json` (`since`, offsets, the queue), sent to `POST /v1/mac/org/agent-events` with the computer print. Slice 3: `manipulationOf()` flags what any Claude Code agent RECEIVED (Codex, Gemini and Grok agents are not read, so not checked; nor is any agent on Windows, where nothing is read) that is addressed to the model ('injected-instruction') or asks for the reader's secret to be sent out ('exfiltration-ask'), patterns only, no text in the event. A tripwire for COMMON phrasings only: no flag never means clean, and the plan lists the phrasings it misses; on only when `manipulationCheckOn()` (the policy in force, signed for THIS org, `manipulation_check.enabled`) AND the accepted words name it. Flags and refusals go in separate sends. Checks: `engine/agentevents-5683.test.js`, `engine/manipcheck-5683.test.js`. |
+ | Work on project webhooks (#1307: a call adds a task that waits for a person) | `engine/webhooks.js` (the store: ids, the secret held only as a sha256 hash, timing-safe `verify`, orphan sweep); the settings routes `/api/project/<id>/webhooks[/<id>[/name]]` and the unauthenticated call route `POST /hooks/<16 hex>/<43 base64url>` in `server.js` (board-token exemption, body deadline, rate limits, archived refusal, gate-log redaction); how the outside text reaches an agent, marked and quoted: `tasks.forAgent` and the two CLIs' task lists (`install/kosmos`, `tools/windows/kosmos-cli.js`); the settings section in `web/index.html` (`pjsHooks*`). The internet link (#4419): `hookPublicLink` in `server.js` adds `https://<name>.kosmosplus.com/hooks/...` to the make answer only when Kosmos Plus is on, signed in and up, the running connector wrote `admits_hooks: true` (`engine/remote.js` `status().admitsHooks`), and the address equals the enrolled name (`remote.address()`); otherwise `publicWhy` says why. The tunnel half is #4394 (relay#195) |
+ | Work on "is the board up": busy vs down, and agents restarting it (#4466) | `GET /api/health` in `server.js` (public, tiny, `"app":"kosmos"`); in `install/kosmos`: `healthy()` / `HEALTH_STATE` (up, down, stranger, busy, unreachable: a refused connect while lsof shows an IPv4 listener, so this shell is blocked, #4636; also, with sandbox evidence, a curl killed by a signal or an lsof refused, "cannot check", `_UNREACH_BLIND`) and `say_not_up` / `say_unreached` (a busy board is never told "start it"), `kosmos status` exit 4 for busy and 5 for unreachable, and `agent_board_guard` (a deterrent, not access control: an agent may not start/stop/restart an answering board; the cooldown file `board.started-at`); `bin/board-watchdog.sh` (the busy grace, counted from `busy_since`, then the `KOSMOS_RECLAIM_BUSY` start; status exit 5 kicks nothing and ends the down streak). A send the board kept but whose reply was cut is not re-sent: `engine/messages.js` folds the same send inside `SEND_DEDUP_WINDOW_MS` (and one still in flight, `IN_FLIGHT_SENDS`), so both CLIs ask once more (#4580). Tests: `cli.busy-health-4466.test.js`, `cli.sandbox-4636.test.js`, `server.health-4466.test.js`, `tools/test-board-watchdog-2955.sh`; the send fold: the `#4580` arms in `engine/messages.test.js`, `server.fedmsg-3311.test.js` and `tools.windows-kosmos-cli-busy-4466.test.js` |
++| Work on Meta Muse (#3939 Mac, #5953 Windows) | Status, the switches and the sign-in record: `engine/musestatus.js` (`enabled(platform)`: the preview switch, and on Windows also its own switch, `AGENT_WORKFORCE_MUSE_WINDOWS` or a `muse-windows-on` file, off by default). One turn: `engine/muserun.js` (both platforms). The Mac pane: `engine/musefront.js`, sign-in `engine/musesignin.js` (hidden tmux). Windows: the per-turn supervisor runs `engine/win32muse.js` (Muse's env, the session in the agent folder, the LocalLow sweep); the sign-in is `engine/win32musesignin.js` (`muse login` read on pipes, installing first); Kosmos installs Muse Code itself (`runners.installMuseWin32`). Routes `/api/muse` and `/api/muse/signin[/retry|/stop]` in `server.js` |
+ | Change the installer | `install/setup.sh`, `install/kosmos` |
+ | Cut a release | `tools/release.sh`, `tools/build-*-bundle.sh` |
+ 
+@@ -252,6 +253,7 @@ from a night in this codebase, kosmos#2616.)
+    `refuseOrWarn(...)` to refuse rather than act (#1598). The flag is a module-level
+    `allowed=false` that only `allowLiveExecution()` flips, called only on a real-start path, never at module load:
+    - `server.js`'s real-start path, and `engine/musefront.js`'s;
++   - `engine/win32supervisor.js`'s `main()` for a Meta Muse agent only (#5953: its turns run through `engine/muserun.js`), never in a test process;
+    - `tools/cleanup-fixture-tokens-5418.js`'s command line, only with `--apply` (its `applyPlan` refuses without it, by throwing rather than through `refuseOrWarn`: a one-time tool;
+      the store primitive it calls, `sendertoken.revokeIfUnchanged`, is ungated like `revoke`).
+ 
+diff --git a/docs/browser-checks/render-muse-signin-3939.js b/docs/browser-checks/render-muse-signin-3939.js
+index 994742fb66..617d2bafee 100644
+--- a/docs/browser-checks/render-muse-signin-3939.js
++++ b/docs/browser-checks/render-muse-signin-3939.js
+@@ -69,7 +69,7 @@ const chk = (ok, label, extra) => {
+       if (/\/api\/muse$/.test(u)) window.__museReads = (window.__museReads || 0) + 1;
+       if (/\/api\/muse$/.test(u)) { const hold = window.__holdMuse; if (hold) { window.__holdMuse = null; const ans = window.__museOn; await hold; return enc(ans ? { enabled: true, installed: true, because: null, signedIn: false } : { enabled: false }); } }
+       if (/\/api\/muse$/.test(u)) { if (window.__museRead === 'throw') throw new Error('offline'); if (window.__museRead === 500) return enc({ error: 'x' }, 500); }
+-      if (/\/api\/muse$/.test(u)) return enc(window.__museOn ? { enabled: true, installed: window.__museInstalled !== false, because: window.__museInstalled === false ? 'Muse Code is not on this computer' : null, signedIn: window.__museSignedIn === true } : { enabled: false });
++      if (/\/api\/muse$/.test(u)) return enc(window.__museOn ? { enabled: true, installed: window.__museInstalled !== false, because: window.__museInstalled === false ? 'Muse Code is not on this computer' : null, signedIn: window.__museSignedIn === true, installable: window.__museInstalled === false && window.__museInstallable === true } : { enabled: false });
+       if (/\/api\/muse\/signin(\/retry|\/stop)?$/.test(u) && method === 'POST') {
+         const body = JSON.parse((opts && opts.body) || '{}');
+         window.__posts.push({ path: u.replace(/^.*\/api\/muse\/signin/, '') || '/', id: body.id || null });
+@@ -850,6 +850,32 @@ const chk = (ok, label, extra) => {
+   chk(boxes.gemini !== 'rgba(0, 0, 0, 0)|0px|0px' && boxes.muse === boxes.gemini, 'first run, signed in: the Meta box is drawn like Gemini\'s (background, padding, corners)', JSON.stringify(boxes));
+   await q(() => { frClose(); MUSE_CREATE = null; window.__museOn = false; window.__museSignedIn = false; });
+ 
++  /* ---- #5953: Windows, Muse Code not installed but Kosmos can install it (installable) ---- */
++  await q(() => { window.__museOn = true; window.__museInstalled = false; window.__museInstallable = true; window.__posts = []; window.__status = { state: 'idle' }; window.__startAnswer = null; closeAcctAdd(); openAcctAdd(); });
++  await settle();
++  chk(await q(() => document.querySelector('#acct-provider-pick option[value="meta"]').disabled === false), '#5953 installable: Meta is offered though Muse Code is not installed yet');
++  await choose('meta');
++  await settle();
++  const inst = await q(() => ({ go: document.getElementById('acct-muse-go').textContent, line: document.getElementById('acct-muse-install').hidden ? '' : document.getElementById('acct-muse-install').textContent }));
++  chk(inst.go === 'Install Muse Code and sign in', '#5953 installable: the button says it installs first', JSON.stringify(inst));
++  chk(/450 MB/.test(inst.line), '#5953 installable: the download size is said before the press', JSON.stringify(inst));
++  await q(() => document.getElementById('acct-muse-go').click());
++  await settle();
++  chk(await q(() => window.__posts.length === 1 && window.__posts[0].path === '/'), '#5953 installable: the press POSTs one start (the engine installs first)');
++  await q(() => { window.__status = { id: 'mine000000000001', state: 'installing' }; });
++  await tick();
++  const ing = await q(() => ({ say: document.getElementById('acct-muse-say').textContent, line: document.getElementById('acct-muse-install').hidden, spin: !document.getElementById('acct-muse-spin').hidden }));
++  chk(/Downloading Muse Code from Meta/.test(ing.say) && ing.line && ing.spin, '#5953 installing: says the download is under way, with the spinner; the before-the-press line is gone', JSON.stringify(ing));
++  await q(() => { window.__status = { id: 'mine000000000001', state: 'code', url: 'https://auth.meta.com/activate?user_code=WXYZ-1000', code: 'WXYZ-1000' }; });
++  await tick();
++  chk(/Confirm the code on Meta's page/.test((await G('acct-muse-say')).text), '#5953: after the install, the same code step as the Mac', (await G('acct-muse-say')).text);
++  await q(() => { document.getElementById('acct-muse-cancel').click(); window.__museInstallable = false; closeAcctAdd(); openAcctAdd(); });
++  await settle();
++  await choose('meta');
++  await settle();
++  chk(await q(() => document.querySelector('#acct-provider-pick option[value="meta"]').disabled === true), '#5953 CONTROL: not installable (a Mac) and not installed: Meta is not offered');
++  await q(() => { window.__museOn = false; window.__museInstalled = true; closeAcctAdd(); });
++
+   chk(errs.length === 0, 'no page errors', errs.join(' | '));
+   await browser.close();
+   if (fail.length) { console.error('\nrender-muse-signin-3939: ' + fail.length + ' check(s) failed'); process.exit(1); }
+diff --git a/engine/muserun.js b/engine/muserun.js
+index 50028d67a5..8ea59bc081 100644
+--- a/engine/muserun.js
++++ b/engine/muserun.js
+@@ -40,6 +40,8 @@ const COULD_NOT_RUN = 'Kosmos could not run Muse Code just now';
+ const TIMED_OUT = 'Muse Code did not finish the turn in time';
+ const NOT_WIRED_UP = 'Muse Code is not wired up on this computer yet';
+ const STOPPED = 'Stopped before Muse Code finished';
++/* A turn Meta refused for want of a sign-in (#5953: engine/win32muse.js reads this exact answer to say so). */
++const NOT_SIGNED_IN = 'Muse Code is not signed in on this computer';
+ /* The session is still held by a turn that is ending (#4569: the front retries a stop note on this). */
+ const BUSY = 'Muse Code is still working on this agent\'s last turn';
+ 
+@@ -137,8 +139,17 @@ let runMuse = (bin, args, opts, done) => {
+   /* Round 1: its own process group (detached), so a timeout stops the launcher AND anything it started
+      (a launcher that does not exec its binary would otherwise leave Muse editing the folder); input
+      closed, as in every research run; output capped. The environment passes through untouched. */
++  /* #5953: Windows has no process groups to signal. There the turn is an ordinary child with its window hidden, run in
++     the environment the Windows supervisor built (opts.env: the agent's token, its `kosmos` on PATH, Muse's config
++     folder and credential store), and a stop ends its whole TREE through taskkill (Muse runs PowerShell children),
++     as an Antigravity turn's does (engine/win32agy.killTree). */
++  const windows = process.platform === 'win32';
+   let child;
+-  try { child = spawn(bin, args, { cwd: opts.cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
++  try {
++    child = windows
++      ? spawn(bin, args, { cwd: opts.cwd, env: opts.env || process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
++      : spawn(bin, args, { cwd: opts.cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
++  }
+   catch (e) { done(e); return () => {}; }
+   const outChunks = []; const errChunks = []; let bytes = 0; let over = false; let killed = false; let finished = false; let exited = false;
+   /* Round 3: once the launcher has exited, its group number is no longer ours to signal. A helper that
+@@ -149,6 +160,7 @@ let runMuse = (bin, args, opts, done) => {
+   const killGroup = () => {
+     killed = true;
+     if (exited) { try { child.stdout.destroy(); child.stderr.destroy(); } catch { /* gone */ } return; }
++    if (windows) { treeKill(child); return; }
+     try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch { /* gone */ } }
+   };
+   const timer = setTimeout(killGroup, turnTimeoutMs);
+@@ -203,7 +215,8 @@ function runTurn(input) {
+     }
+     try {
+       // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform, and the stop above is POSIX.
+-      if (platform !== 'darwin') { fail(NOT_WIRED_UP); return; }
++      // #5953: and Windows, whose stop is a tree kill (runMuse).
++      if (platform !== 'darwin' && platform !== 'win32') { fail(NOT_WIRED_UP); return; }
+       const inst = musestatus.installed();
+       if (!inst.installed) { fail(inst.because); return; }
+       const t = turnArgs(input);
+@@ -211,7 +224,10 @@ function runTurn(input) {
+       // #3939 3c-1: when this turn began, so a refusal does not undo a sign-in made while it ran.
+       const startedAt = Date.now();
+       const atStart = musestatus.fileAtStart();   // the credential this turn begins with (round 5)
+-      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, onOut: modelWatcher(onModel) }, (err, stdout, stderr) => {
++      /* #5953: `env` is the Windows supervisor's turn environment (engine/win32muse.js); the Mac front passes none and
++         the environment passes through untouched, as before. */
++      const env = input && input.env && typeof input.env === 'object' ? input.env : undefined;
++      stop = runMuse(inst.bin, t.args, { cwd: t.workspace, env, onOut: modelWatcher(onModel) }, (err, stdout, stderr) => {
+         const parsed = parseEvents(stdout);
+         const exitCode = err ? (typeof err.code === 'number' ? err.code : null) : 0;
+         let because = null;
+@@ -221,7 +237,7 @@ function runTurn(input) {
+         else if (err && /already in use/.test(String(stderr || ''))) because = BUSY;
+         // Singular and plural both appear in the captures (round 1).
+         else if (err && /missing meta credential/.test(String(stderr || ''))) {
+-          because = 'Muse Code is not signed in on this computer';
++          because = NOT_SIGNED_IN;
+           // #3939 slice 3c-1: from now on GET /api/muse says so too, until a sign-in or a completed
+           // turn after this. It never throws, and the turn's answer does not depend on it.
+           musestatus.markSignedOut(startedAt, atStart, Date.now());
+@@ -243,6 +259,9 @@ let turnTimeoutMs = TURN_TIMEOUT_MS;
+ let hardCapMs = TURN_HARD_CAP_MS;
+ let maxBytes = TURN_MAX_BUFFER;
+ let platform = process.platform;
++/* #5953: how a Windows turn's tree is ended (runMuse); a seam so a test sees the kill without killing anything. */
++const REAL_TREE_KILL = (child) => require('./win32agy').killTree(child);
++let treeKill = REAL_TREE_KILL;
+ const REAL = { runMuse };
+ function setForTests(o) {
+   if (o && o.runMuse) runMuse = o.runMuse;
+@@ -250,7 +269,8 @@ function setForTests(o) {
+   if (o && o.hardCapMs) hardCapMs = o.hardCapMs;
+   if (o && o.maxBytes) maxBytes = o.maxBytes;
+   if (o && o.platform) platform = o.platform;
++  if (o && o.treeKill) treeKill = o.treeKill;
+ }
+-function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; }
++function resetForTests() { runMuse = REAL.runMuse; turnTimeoutMs = TURN_TIMEOUT_MS; hardCapMs = TURN_HARD_CAP_MS; maxBytes = TURN_MAX_BUFFER; platform = process.platform; treeKill = REAL_TREE_KILL; }
+ 
+-module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, STOPPED, BUSY, setForTests, resetForTests };
++module.exports = { turnArgs, parseEvents, modelWatcher, runTurn, APPROVAL_MODES, TURN_TIMEOUT_MS, TURN_HARD_CAP_MS, TIMED_OUT, COULD_NOT_RUN, NOT_WIRED_UP, NOT_SIGNED_IN, STOPPED, BUSY, setForTests, resetForTests };
+diff --git a/engine/muserun.test.js b/engine/muserun.test.js
+index b3642f8fb2..c40f574d04 100644
+--- a/engine/muserun.test.js
++++ b/engine/muserun.test.js
+@@ -271,11 +271,11 @@ test('#3939 round 3: once the launcher has exited, its group is never signalled
+   }
+ });
+ 
+-test('#3939 round 3: on anything but a Mac, runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
++test('#3939 round 3: on anything but a Mac or Windows (#5953), runTurn refuses before running anything (the override bypasses slice 1\'s check)', { timeout: 5000 }, async () => {
+   const marker = path.join(SANDBOX, 'win-ran.txt');
+   fakeMuse('touch "' + marker + '"\nexit 0');
+   process.env.AGENT_WORKFORCE_MUSE_BIN = BIN;
+-  run.setForTests({ platform: 'win32' });
++  run.setForTests({ platform: 'linux' });
+   gate.allowLiveExecution();
+   try {
+     const r = await run.runTurn({ workspace: WORK, sessionId: SID, prompt: 'hi' });
+diff --git a/engine/musesignin.js b/engine/musesignin.js
+index c5c8389849..7903b044e1 100644
+--- a/engine/musesignin.js
++++ b/engine/musesignin.js
+@@ -346,5 +346,5 @@ function resetForTests() {
+   tickMs = TICK_MS;
+ }
+ 
+-module.exports = { start, status, retry, stop, socket, SESSION, SCREENS, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf,
++module.exports = { start, status, retry, stop, socket, SESSION, SCREENS, LOGIN_ENV, NOT_MINE, NOT_ON, COULD_NOT_START, MAX_KEY_FAILURES, STUCK_MS, GIVE_UP_MS, RESEND_MS, EXITED, screenOf, promptOf, tryOf,
+   setForTests, tickForTests, resetForTests };
+diff --git a/engine/musestatus.js b/engine/musestatus.js
+index 32f54f423c..0ad2d18ce0 100644
+--- a/engine/musestatus.js
++++ b/engine/musestatus.js
+@@ -86,10 +86,36 @@ function version() {
+     AGENT_WORKFORCE_MUSE=1 or by the preview marker file in the Kosmos data folder (store.ROOT). Off by default, so
+     every screen is as before until someone turns it on. */
+ function enabled(platform = process.platform) {
+-  if (platform !== 'darwin') return false;
++  // #5953: Windows is built (engine/win32muse.js, win32musesignin.js) but needs its own switch too, below.
++  if (platform === 'win32') { if (!windowsSwitchOn()) return false; }
++  else if (platform !== 'darwin') return false;
+   if (process.env.AGENT_WORKFORCE_MUSE === '1') return true;
+   try { return fs.existsSync(previewMarker()); } catch { return false; }
+ }
++/* #5953: the Windows switch, as Antigravity's was (#3568, engine/win32agy.js): built OFF by default until the
++   signed-in half is proven with a real Meta sign-in on a Windows computer. Turned on for one computer by
++   AGENT_WORKFORCE_MUSE_WINDOWS=1 (or true/on/yes; 0/false/off/no turns it off and wins over the file), or by a file
++   named `muse-windows-on` in the Kosmos data folder (store.ROOT; on Windows %APPDATA%\Kosmos), read on every check.
++   It adds to the preview switch above, never replaces it: Windows needs both. The Mac never reads it. */
++const WINDOWS_SWITCH_ENV = 'AGENT_WORKFORCE_MUSE_WINDOWS';
++const WINDOWS_SWITCH_FILE = 'muse-windows-on';
++const WINDOWS_DEFAULT_ON = false;
++function windowsSwitchOn() {
++  const v = String(process.env[WINDOWS_SWITCH_ENV] || '').trim();
++  if (/^(1|true|on|yes)$/i.test(v)) return true;
++  if (/^(0|false|off|no)$/i.test(v)) return false;
++  try { if (fs.statSync(path.join(require('./store').ROOT, WINDOWS_SWITCH_FILE)).isFile()) return true; } catch { /* no file */ }
++  return WINDOWS_DEFAULT_ON;
++}
++/** #5953: whether Kosmos can install Muse Code itself here. Only on Windows: Meta ships no Windows installer, so
++    Kosmos does what Meta's launcher does (runners.installMuseWin32). On a Mac the person runs Meta's installer. */
++function installable(platform = process.platform) { return platform === 'win32'; }
++/** #5953: install Muse Code (Windows only). Promise of { ok, version?, because? }; never rejects. */
++function install(opts) {
++  const o = opts || {};
++  if (!installable(o.platform || process.platform)) return Promise.resolve({ ok: false, because: 'Kosmos installs Muse Code only on Windows; on a Mac, install it from Meta' });
++  return Promise.resolve(runners.installMuseWin32(o)).catch(() => ({ ok: false, because: 'Kosmos could not install Muse Code just now' }));
++}
+ /* #3939: the preview marker. The board's launchd job is rewritten on every install and update with a
+    fixed list of variables, so an environment variable set there does not last; this file does. Read on
+    every check (one existsSync; store.ROOT's first read per root may run its one-time legacy-store
+@@ -267,10 +293,13 @@ function markSaveFailed(at = Date.now()) {
+   try { fs.rmSync(signedInMarker(), { force: true }); } catch { /* none */ }
+   try { record('note', at, { start: at, metaDigest: null, fileUnread: false, kind: 'save' }); return true; } catch { return false; }
+ }
+-/* Muse's own file store (the file backend, and every non-Mac build): XDG_CONFIG_HOME, else ~/.config. */
++/* Muse's own config folder: XDG_CONFIG_HOME, else ~/.config. #5953: on Windows every Muse child Kosmos starts is
++   GIVEN this folder (engine/win32muse.js museEnv), because Muse there prefers HOME over USERPROFILE (measured) and a
++   board's HOME is whatever started it; one derivation, so the folder Kosmos reads is the folder Muse writes. */
++function configHome() { return process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config'); }
++/* Muse's own file store (the file backend, and every non-Mac build). */
+ function authFile() {
+-  const base = process.env.XDG_CONFIG_HOME || path.join(runners.homeDir(), '.config');
+-  return path.join(base, 'muse', 'auth.json');
++  return path.join(configHome(), 'muse', 'auth.json');
+ }
+ 
+ /** { signedIn, how }: a file check, never a run, never the Keychain, never a value read out.
+@@ -311,4 +340,4 @@ const REAL = { runVersion };
+ function setRunnerForTests(fn, opts) { if (fn) runVersion = fn; if (opts && opts.hardCapMs) hardCapMs = opts.hardCapMs; if (opts && opts.timeoutMs) timeoutMs = opts.timeoutMs; }
+ function resetForTests() { runVersion = REAL.runVersion; hardCapMs = VERSION_HARD_CAP_MS; timeoutMs = VERSION_TIMEOUT_MS; }
+ 
+-module.exports = { installed, version, parseVersion, enabled, previewMarker, PREVIEW_MARKER, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };
++module.exports = { installed, version, parseVersion, enabled, previewMarker, PREVIEW_MARKER, windowsSwitchOn, WINDOWS_SWITCH_ENV, WINDOWS_SWITCH_FILE, installable, install, configHome, NOT_INSTALLED_BECAUSE, signedIn, lastSeenWorking, refused, signinFolder, signedInMarker, eventsFolder, latest, markSignedOut, markTurnSignedIn, markKosmosSignedIn, markSaveFailed, fileAtStart, authFile, VERSION_TIMEOUT_MS, VERSION_HARD_CAP_MS, VERSION_UNKNOWN_BECAUSE, CHECK_FAILED_BECAUSE, setRunnerForTests, resetForTests };
+diff --git a/engine/musestatus.test.js b/engine/musestatus.test.js
+index 5755114161..702959449f 100644
+--- a/engine/musestatus.test.js
++++ b/engine/musestatus.test.js
+@@ -50,8 +50,8 @@ test('#3939: not installed until ~/.local/bin/muse is there and runnable (a Mac)
+   fs.chmodSync(BIN, 0o755);
+ });
+ 
+-test('#3939: not a Mac, not wired up yet (Windows is its own slice)', () => {
+-  const r = runners.resolveBin('muse', { platform: 'win32' });
++test('#3939: not a Mac or Windows, not wired up yet', () => {
++  const r = runners.resolveBin('muse', { platform: 'linux' });
+   assert.equal(r.present, false);
+   assert.match(r.because, /not wired up/);
+ });
+@@ -402,6 +402,45 @@ test('#3939: the preview marker turns Muse on (a Mac), and removing it turns it
+   }
+ });
+ 
++test('#5953: Windows needs its own switch AND the preview switch; off by default; the variable beats the file; never a Mac question', () => {
++  const was = { m: process.env.AGENT_WORKFORCE_MUSE, w: process.env[muse.WINDOWS_SWITCH_ENV] };
++  delete process.env.AGENT_WORKFORCE_MUSE; delete process.env[muse.WINDOWS_SWITCH_ENV];
++  const winFile = path.join(require('./store').ROOT, muse.WINDOWS_SWITCH_FILE);
++  try {
++    assert.equal(muse.WINDOWS_SWITCH_FILE, 'muse-windows-on');
++    fs.rmSync(winFile, { force: true });
++    process.env.AGENT_WORKFORCE_MUSE = '1';
++    assert.equal(muse.enabled('darwin'), true, 'CONTROL: the preview switch is on');
++    assert.equal(muse.enabled('win32'), false, 'Windows is built switched off: the preview switch alone turned it on');
++    process.env[muse.WINDOWS_SWITCH_ENV] = '1';
++    assert.equal(muse.enabled('win32'), true, 'both switches on, and Windows stayed off');
++    assert.equal(muse.enabled('linux'), false, 'a computer with no Muse runner was switched on');
++    delete process.env.AGENT_WORKFORCE_MUSE;
++    assert.equal(muse.enabled('win32'), false, 'the Windows switch alone turned Muse on without the preview switch');
++    process.env.AGENT_WORKFORCE_MUSE = '1';
++    delete process.env[muse.WINDOWS_SWITCH_ENV];
++    fs.mkdirSync(path.dirname(winFile), { recursive: true });
++    fs.writeFileSync(winFile, '');
++    assert.equal(muse.enabled('win32'), true, 'the file did not turn Windows on');
++    process.env[muse.WINDOWS_SWITCH_ENV] = '0';
++    assert.equal(muse.enabled('win32'), false, 'the variable set to 0 did not win over the file');
++    assert.equal(muse.enabled('darwin'), true, 'the Windows switch changed the Mac');
++  } finally {
++    fs.rmSync(winFile, { force: true });
++    if (was.m === undefined) delete process.env.AGENT_WORKFORCE_MUSE; else process.env.AGENT_WORKFORCE_MUSE = was.m;
++    if (was.w === undefined) delete process.env[muse.WINDOWS_SWITCH_ENV]; else process.env[muse.WINDOWS_SWITCH_ENV] = was.w;
++  }
++});
++
++test('#5953: Kosmos installs Muse Code only on Windows; elsewhere install() refuses before anything moves', async () => {
++  assert.equal(muse.installable('win32'), true);
++  assert.equal(muse.installable('darwin'), false, 'a Mac is offered an install Kosmos does not do (Meta\'s installer is the Mac route)');
++  assert.equal(muse.installable('linux'), false);
++  const r = await muse.install({ platform: 'darwin' });
++  assert.equal(r.ok, false);
++  assert.match(r.because, /only on Windows/);
++});
++
+ test('#4569: lastSeenWorking is Kosmos\'s own sign-in or a finished turn, never Muse\'s record alone; refused is a refusal nothing has undone', () => withXdg((xdg) => {
+   clean();
+   writeAuth(xdg, { meta: { token: 'x' } });
+diff --git a/engine/runners.js b/engine/runners.js
+index 5fee04fa62..c0dfce2225 100644
+--- a/engine/runners.js
++++ b/engine/runners.js
+@@ -761,6 +761,150 @@ function installAntigravityWin32(opts) {
+   })().finally(() => { agyWin32Job = null; });
+   return agyWin32Job;
+ }
++
++/* ---- #5953: Meta's Muse Code on Windows ---------------------------------------------------------
++ * MEASURED on a Windows 11 box (2026-10-12, Muse Code 1.4.6-R6000.1): Meta's install.sh and its launcher are
++ * Mac/Linux only (the launcher's platform switch dies on anything else), so Windows has no installer at all. The
++ * launcher's own route is what Kosmos follows: the channel document names a version and a release manifest, and
++ * the manifest lists per-platform artifacts { url, checksum (sha256 hex), size }, `x86_windows` and
++ * `aarch64_windows` among them. The Windows artifact is ONE self-contained exe (about 450 MB), Authenticode
++ * Valid and signed by Meta Platforms, Inc. (subject CN="Meta Platforms, Inc.", O="Meta Platforms, Inc.").
++ * So Kosmos does what agy's install does: the manifest, the size, the sha256, the signature, `--version`, then
++ * a verified marker. Nothing outside its own runners folder is written, and nothing is put on PATH.
++ * Not pinned: Meta's channel moves (1.4.0 in September, 1.4.6 now); the pin is Meta's signature on the bytes. */
++const MUSE_CHANNEL_URL = 'https://api.meta.ai/muse-code/channels/muse-stable';
++const MUSE_ARTIFACT = Object.freeze({ x64: 'x86_windows', arm64: 'aarch64_windows' });
++/* The manifest and every artifact must be on Meta's own download host (the launcher's, measured). */
++const MUSE_DOWNLOAD_HOSTS = Object.freeze(['lookaside.facebook.com']);
++/* Quoted in the subject because of the comma in the name (measured). */
++const MUSE_SIGNER = /^CN="Meta Platforms, Inc\."(,|$)/;
++const MUSE_SIGNER_ORG = /(^|,\s*)O="Meta Platforms, Inc\."(,|$)/;
++/* A real artifact is hundreds of MB; a manifest naming one far outside this range is not one Kosmos downloads. */
++const MUSE_MIN_BYTES = 1024 * 1024;
++const MUSE_MAX_BYTES = 4 * 1024 * 1024 * 1024;
++const MUSE_NAME = 'Muse Code';
++const MUSE_UNREADABLE = 'Meta\'s Muse Code release list did not answer in a form Kosmos knows, so nothing was downloaded';
++/* MEASURED (2026-10-12): lookaside.facebook.com answers a request with NO User-Agent with a 302 to
++   www.facebook.com/unsupportedbrowser, and one with any User-Agent at all with the file (Meta's launcher sends curl's).
++   So every Muse request names Kosmos. Found by the live install on the Windows box, which a seamed test cannot see. */
++const MUSE_USER_AGENT = 'Kosmos (Muse Code install)';
++const museGet = (url, cb) => https.get(url, { headers: { 'user-agent': MUSE_USER_AGENT } }, cb);
++function museWin32Dir() { return path.join(managedRoot(), 'muse'); }
++function museWin32Bin() { return path.join(museWin32Dir(), 'muse.exe'); }
++function museWin32Marker() { return path.join(museWin32Dir(), '.verified'); }
++function museWin32Verified(bin) {
++  try { return JSON.parse(fs.readFileSync(museWin32Marker(), 'utf8')).bin === bin; } catch { return false; }
++}
++/* An https URL on one of Meta's download hosts, or null. */
++function museHostedUrl(raw) {
++  let u;
++  try { u = new URL(String(raw || '')); } catch { return null; }
++  return u.protocol === 'https:' && MUSE_DOWNLOAD_HOSTS.includes(u.hostname) ? u.toString() : null;
++}
++/** The channel document, checked: { version, manifestUrl } or throws a plain error. Pure. */
++function museCheckChannel(c) {
++  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
++  const version = String((c && c.version) || '');
++  const manifestUrl = museHostedUrl(c && c.manifest_url);
++  if (!/^\d+\.\d+\.\d+([.-][0-9A-Za-z.-]+)?$/.test(version) || !manifestUrl) throw plain(MUSE_UNREADABLE);
++  return { version, manifestUrl };
++}
++/** This CPU's artifact from a release manifest, checked: { version, url, sha256, size } or throws. Pure. */
++function museCheckManifest(m, version, arch) {
++  const plain = (msg) => Object.assign(new Error(msg), { plain: true });
++  const key = MUSE_ARTIFACT[arch];
++  if (!key) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
++  if (!m || typeof m !== 'object' || m.version !== version || String(m.checksum_algorithm || '') !== 'sha256') throw plain(MUSE_UNREADABLE);
++  const a = m.artifacts && Object.prototype.hasOwnProperty.call(m.artifacts, key) ? m.artifacts[key] : null;
++  if (!a) throw plain(`Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded`);
++  const url = museHostedUrl(a.url);
++  const sha256 = String(a.checksum || '').toLowerCase();
++  const size = Number(a.size);
++  if (!url || !/^[0-9a-f]{64}$/.test(sha256) || !Number.isSafeInteger(size) || size < MUSE_MIN_BYTES || size > MUSE_MAX_BYTES) throw plain(MUSE_UNREADABLE);
++  return { version, url, sha256, size };
++}
++/** Whether an Authenticode answer is Meta's. Pure. */
++function museSignedByMeta(sig) {
++  return !!sig && sig.status === 'Valid' && MUSE_SIGNER.test(String(sig.subject || '')) && MUSE_SIGNER_ORG.test(String(sig.subject || ''));
++}
++/* The one line `muse --version` prints (musestatus.VERSION_RE's shape, kept here so runners need not require it). */
++const MUSE_VERSION_LINE = /^Muse Code \d+\.\d+\.\d+(?: \([^)\s]+\))?$/;
++function fileSha256Hex(file) {
++  return new Promise((resolve, reject) => {
++    const h = crypto.createHash('sha256');
++    const s = fs.createReadStream(file);
++    s.on('data', (c) => h.update(c));
++    s.on('end', () => resolve(h.digest('hex')));
++    s.on('error', reject);
++  });
++}
++
++/**
++ * Install Muse Code on Windows. Resolves { ok, version?, because? }; never rejects. One install at a time (a
++ * second call joins the first). `opts.onPhase(phase)` hears 'download', 'verify', 'swap', 'prove'. Seams (tests):
++ * { arch, fetchJson(url), download(url, file, job), signature(file), prove(bin, done) }.
++ */
++let museWin32Job = null;
++function installMuseWin32(opts) {
++  if (museWin32Job) return museWin32Job;
++  const o = opts || {};
++  const phase = (p) => { if (typeof o.onPhase === 'function') { try { o.onPhase(p); } catch { /* the caller's trouble */ } } };
++  museWin32Job = (async () => {
++    const arch = o.arch || process.arch;
++    if (!MUSE_ARTIFACT[arch]) return { ok: false, because: `Meta publishes no Windows Muse Code for this kind of processor (${arch}), so nothing was downloaded` };
++    const dir = museWin32Dir();
++    const tmpDir = path.join(managedRoot(), '.tmp');
++    const staging = path.join(tmpDir, `muse-${process.pid}-${Date.now()}.exe`);
++    let stage = 'download';
++    try {
++      phase('download');
++      // fetchJson's own unreadable-answer sentence names Google's list; this one is Meta's.
++      const getJson = o.fetchJson || ((u) => fetchJson(u, museGet).catch((e) => {
++        if (e && e.plain) throw Object.assign(new Error(MUSE_UNREADABLE), { plain: true });
++        throw e;
++      }));
++      const ch = museCheckChannel(await getJson(MUSE_CHANNEL_URL));
++      const m = museCheckManifest(await getJson(ch.manifestUrl), ch.version, arch);
++      fs.mkdirSync(tmpDir, { recursive: true });
++      const job = { receivedBytes: 0, totalBytes: m.size };
++      await (o.download || ((u, file, j) => download(u, file, j, undefined, museGet)))(m.url, staging, job);
++      stage = 'verify';
++      phase('verify');
++      let got = -1;
++      try { got = fs.statSync(staging).size; } catch { got = -1; }
++      if (got !== m.size || await fileSha256Hex(staging) !== m.sha256) {
++        return { ok: false, because: 'the Muse Code download did not match the checksum Meta publishes for it, so it was discarded' };
++      }
++      const sig = await (o.signature || authenticodeOf)(staging);
++      if (!museSignedByMeta(sig)) {
++        return { ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' };
++      }
++      stage = 'swap';
++      phase('swap');
++      fs.mkdirSync(dir, { recursive: true });
++      try { fs.rmSync(museWin32Marker(), { force: true }); } catch { /* none */ }
++      const bin = museWin32Bin();
++      const old = bin + '.old-' + process.pid;
++      let there = false;
++      try { fs.lstatSync(bin); there = true; } catch { there = false; }
++      if (there) await renameRetrying(bin, old, 'win32');
++      await renameRetrying(staging, bin, 'win32');
++      try { fs.rmSync(old, { force: true }); } catch { /* a running muse holds it; the next install sweeps */ }
++      stage = 'prove';
++      phase('prove');
++      const prove = o.prove || ((b, done) => execFile(b, ['--version'], { timeout: 60000, windowsHide: true, env: Object.assign({}, process.env, { MUSE_NO_AUTO_UPDATE: '1' }) }, done));
++      const proved = await new Promise((resolve) => prove(bin, (err, stdout) => resolve(err ? null : String(stdout || '').trim())));
++      if (!proved || !MUSE_VERSION_LINE.test(proved)) return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' };
++      fs.writeFileSync(museWin32Marker(), JSON.stringify({ bin, version: m.version, sha256: m.sha256, proved, at: new Date().toISOString() }));
++      return { ok: true, version: m.version };
++    } catch (err) {
++      return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) };
++    } finally {
++      try { fs.rmSync(staging, { force: true }); } catch { /* best effort */ }
++    }
++  })().finally(() => { museWin32Job = null; });
++  return museWin32Job;
++}
+ function resolveBin(provider, opts) {
+   if (provider === 'claude') {
+     // Same authoritative-override contract as openai, with Claude's own
+@@ -883,6 +1027,12 @@ function resolveBin(provider, opts) {
+     const envMuse = process.env.AGENT_WORKFORCE_MUSE_BIN;
+     if (envMuse) return { bin: envMuse, present: isRunnable(envMuse), managed: false, overridden: true, envName: 'AGENT_WORKFORCE_MUSE_BIN' };
+     const plat = (opts && opts.platform) || process.platform;
++    /* #5953: on Windows, the copy Kosmos installed (installMuseWin32), counted only with its verified marker, like
++       codex.exe's and agy.exe's: Meta has no Windows installer, so there is no vendor path to look in. */
++    if (plat === 'win32') {
++      const managed = museWin32Bin();
++      return { bin: managed, present: isRunnable(managed) && museWin32Verified(managed), managed: true, overridden: false };
++    }
+     if (plat !== 'darwin') return { bin: null, present: false, managed: false, overridden: false, because: 'Muse Code is not wired up on this computer yet' };
+     const canonical = (opts && opts.legacyBin) || path.join(homeDir(), '.local', 'bin', 'muse');
+     return { bin: canonical, present: isRunnable(canonical), managed: false, overridden: false };
+@@ -1981,4 +2131,4 @@ function resetForTests() { for (const k of Object.keys(jobs)) delete jobs[k]; }
+ /* pathextCandidates is exported for the SAME reason create.unusablePath is: its
+    win32 branch cannot be asserted from the Mac the suite runs on unless the
+    platform is injectable from a test. */
+-module.exports = { MANIFEST, CODEX_WIN32, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
++module.exports = { MUSE_USER_AGENT, MANIFEST, CODEX_WIN32, GROK_DARWIN, GROK_WIN32, nodeLauncher, winNodeLauncher, spawnTarget, launcherHasNode, installing, manifestFor, managedBin, verifiedMarker, tarBin, fileIntegrity, plainFailure, managedRoot, resolveBin, agyRealName, isAgyName, installAntigravityWin32, agyWin32Bin, agyWin32Verified, agyCheckManifest, agySignedByGoogle, AGY_MANIFEST_BASE, installMuseWin32, museWin32Bin, museWin32Verified, museCheckChannel, museCheckManifest, museSignedByMeta, MUSE_CHANNEL_URL, homeDir, status, install, download, isRunnable, runnableCandidate, pathextCandidates, runnableExactly, resetForTests };
+diff --git a/engine/runners.muse-win32-5953.test.js b/engine/runners.muse-win32-5953.test.js
+new file mode 100644
+index 0000000000..a99aff01ca
+--- /dev/null
++++ b/engine/runners.muse-win32-5953.test.js
+@@ -0,0 +1,166 @@
++'use strict';
++/**
++ * #5953: Kosmos installs Meta's Muse Code on Windows (engine/runners.js installMuseWin32), because Meta ships no
++ * Windows installer. The network, the signature check and the version run are seams; the files are real, in a
++ * sandboxed runners folder. Every arm runs on any platform.
++ *
++ *   node --require <no-schtasks-preload> --test engine/runners.muse-win32-5953.test.js
++ */
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const crypto = require('node:crypto');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-musewin-')));
++process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
++const runners = require('./runners');
++test.after(() => fs.rmSync(SANDBOX, { recursive: true, force: true }));
++
++const BYTES = Buffer.alloc(2 * 1024 * 1024, 7);   // over the manifest's floor
++const SHA = crypto.createHash('sha256').update(BYTES).digest('hex');
++const VERSION = '1.4.6-R6000.1';
++const MANIFEST_URL = 'https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=' + VERSION + '&file=manifest.json';
++const EXE_URL = 'https://lookaside.facebook.com/lookaside/muse/download/?channel=muse&version=' + VERSION + '&file=muse-x86-windows.exe';
++/* The shapes measured from Meta on 2026-10-12. */
++const CHANNEL = { channel: 'muse-stable', version: VERSION, manifest_url: MANIFEST_URL, urgency: 'none', state: 'public', min_version: null };
++const manifest = (over) => ({ version: VERSION, checksum_algorithm: 'sha256',
++  artifacts: { x86_windows: Object.assign({ url: EXE_URL, checksum: SHA, size: BYTES.length }, over || {}),
++    aarch64_windows: { url: EXE_URL.replace('x86', 'aarch64'), checksum: SHA, size: BYTES.length } } });
++const META_SIG = { status: 'Valid', subject: 'CN="Meta Platforms, Inc.", O="Meta Platforms, Inc.", L=Menlo Park, S=California, C=US, SERIALNUMBER=3835815' };
++
++function seams(over) {
++  const o = Object.assign({ channel: CHANNEL, manifest: manifest(), bytes: BYTES, sig: META_SIG, proved: 'Muse Code 1.4.6 (1.4.6-R6000.1)' }, over || {});
++  const asked = []; const downloads = [];
++  return {
++    asked, downloads,
++    opts: {
++      arch: o.arch || 'x64',
++      fetchJson: async (url) => { asked.push(url); return url === runners.MUSE_CHANNEL_URL ? o.channel : o.manifest; },
++      download: async (url, file) => { downloads.push(url); fs.writeFileSync(file, o.bytes); },
++      signature: async () => o.sig,
++      prove: (bin, done) => done(o.proved === null ? new Error('would not start') : null, o.proved),
++    },
++  };
++}
++function clean() { fs.rmSync(path.join(SANDBOX, 'runners'), { recursive: true, force: true }); }
++
++test('#5953: the channel, then the release manifest, then this CPU\'s exe; size, sha256, Meta\'s signature and --version, then the marker', async () => {
++  clean();
++  const s = seams();
++  const r = await runners.installMuseWin32(s.opts);
++  assert.deepEqual(r, { ok: true, version: VERSION });
++  assert.deepEqual(s.asked, [runners.MUSE_CHANNEL_URL, MANIFEST_URL], 'not the launcher\'s route (channel, then manifest)');
++  assert.deepEqual(s.downloads, [EXE_URL]);
++  const bin = runners.museWin32Bin();
++  assert.ok(fs.readFileSync(bin).equals(BYTES), 'the exe is not the downloaded bytes');
++  assert.equal(runners.museWin32Verified(bin), true, 'no marker vouches for the installed exe');
++  if (process.platform === 'win32') assert.equal(runners.resolveBin('muse', { platform: 'win32' }).present, true, 'the installed exe is not found');
++  assert.deepEqual(fs.readdirSync(path.join(SANDBOX, 'runners', '.tmp')), [], 'the staging file was left behind');
++  // arm64 takes its own artifact.
++  clean();
++  const a = seams({ arch: 'arm64' });
++  assert.equal((await runners.installMuseWin32(a.opts)).ok, true);
++  assert.deepEqual(a.downloads, [EXE_URL.replace('x86', 'aarch64')]);
++});
++
++test('#5953: anything that does not check out is discarded, says why, and leaves no vouched-for exe', async () => {
++  const cases = [
++    ['checksum', { manifest: manifest({ checksum: 'a'.repeat(64) }) }, /did not match the checksum/],
++    ['size', { bytes: Buffer.concat([BYTES, Buffer.from('x')]) }, /did not match the checksum/],
++    ['unsigned', { sig: { status: 'NotSigned', subject: '' } }, /not signed by Meta/],
++    ['another signer', { sig: { status: 'Valid', subject: 'CN=Someone Else, O=Someone Else' } }, /not signed by Meta/],
++    ['a look-alike signer', { sig: { status: 'Valid', subject: 'CN="Meta Platforms, Inc. Fake", O="Meta Platforms, Inc."' } }, /not signed by Meta/],
++    ['an exe off Meta\'s host', { manifest: manifest({ url: 'https://evil.example/muse.exe' }) }, /did not answer in a form Kosmos knows/],
++    ['a manifest off Meta\'s host', { channel: Object.assign({}, CHANNEL, { manifest_url: 'https://evil.example/manifest.json' }) }, /did not answer in a form Kosmos knows/],
++    ['a manifest for another version', { manifest: Object.assign(manifest(), { version: '9.9.9' }) }, /did not answer in a form Kosmos knows/],
++    ['a size far out of range', { manifest: manifest({ size: 10 }) }, /did not answer in a form Kosmos knows/],
++    ['a version line that is not Muse Code', { proved: 'something else 1.0' }, /did not start on this computer/],
++    ['an exe that does not start', { proved: null }, /did not start on this computer/],
++    ['no Windows build for this CPU', { arch: 'ia32' }, /no Windows Muse Code for this kind of processor/],
++  ];
++  for (const [name, over, why] of cases) {
++    clean();
++    const s = seams(over);
++    const r = await runners.installMuseWin32(s.opts);
++    assert.equal(r.ok, false, name + ': installed anyway');
++    assert.match(r.because, why, name + ': ' + r.because);
++    assert.equal(runners.museWin32Verified(runners.museWin32Bin()), false, name + ': a marker vouches for a discarded exe');
++  }
++});
++
++test('#5953: one install at a time: a second call joins the first', async () => {
++  clean();
++  let release;
++  const gateP = new Promise((r) => { release = r; });
++  const s = seams();
++  const slow = Object.assign({}, s.opts, { download: async (url, file) => { await gateP; fs.writeFileSync(file, BYTES); } });
++  const one = runners.installMuseWin32(slow);
++  const two = runners.installMuseWin32(slow);
++  assert.equal(one, two, 'two installs ran at once');
++  release();
++  assert.equal((await one).ok, true);
++});
++
++test('#5953: on Windows, Muse Code is the copy Kosmos installed, counted only with the verified marker naming it', () => {
++  const was = process.env.AGENT_WORKFORCE_RUNNERS_DIR;
++  process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners-5953');
++  try {
++    const bin = runners.museWin32Bin();
++    assert.equal(bin, path.join(SANDBOX, 'runners-5953', 'muse', 'muse.exe'), 'not under Kosmos\'s own runners folder');
++    let r = runners.resolveBin('muse', { platform: 'win32' });
++    assert.deepEqual([r.bin, r.present, r.managed], [bin, false, true], 'CONTROL: nothing there');
++    fs.mkdirSync(path.dirname(bin), { recursive: true });
++    fs.writeFileSync(bin, 'not really an exe');
++    r = runners.resolveBin('muse', { platform: 'win32' });
++    if (process.platform === 'win32') assert.equal(r.present, false, 'an exe with no verified marker counted as installed');
++    fs.writeFileSync(path.join(path.dirname(bin), '.verified'), JSON.stringify({ bin: bin + '.other' }));
++    assert.equal(runners.resolveBin('muse', { platform: 'win32' }).present, false, 'a marker naming another file vouched for this one');
++    fs.writeFileSync(path.join(path.dirname(bin), '.verified'), JSON.stringify({ bin }));
++    // isRunnable reads the extension on a Windows host and the mode bit elsewhere.
++    if (process.platform === 'win32') assert.equal(runners.resolveBin('muse', { platform: 'win32' }).present, true, 'the verified copy was not found');
++    else assert.equal(runners.museWin32Verified(bin), true, 'the marker naming it does not vouch for it');
++  } finally {
++    if (was === undefined) delete process.env.AGENT_WORKFORCE_RUNNERS_DIR; else process.env.AGENT_WORKFORCE_RUNNERS_DIR = was;
++  }
++});
++
++test('#5953: every request to Meta carries a User-Agent (Meta\'s download host answers one without with a 302 to "unsupported browser")', async () => {
++  clean();
++  const https = require('node:https');
++  const { Readable } = require('node:stream');
++  const { EventEmitter } = require('node:events');
++  const realGet = https.get;
++  const seen = [];
++  https.get = (url, opts, cb) => {
++    const headers = (opts && opts.headers) || {};
++    seen.push({ url: String(url), ua: headers['user-agent'] || null });
++    const req = new EventEmitter();
++    req.setTimeout = () => req; req.destroy = () => {};
++    const body = String(url) === runners.MUSE_CHANNEL_URL ? JSON.stringify(CHANNEL) : String(url) === MANIFEST_URL ? JSON.stringify(manifest()) : null;
++    setImmediate(() => {
++      // No User-Agent: what Meta's host does (measured).
++      const res = Readable.from(headers['user-agent'] ? [body === null ? BYTES : Buffer.from(body)] : []);
++      res.statusCode = headers['user-agent'] ? 200 : 302;
++      res.headers = headers['user-agent'] ? {} : { location: 'https://www.facebook.com/unsupportedbrowser' };
++      if (!res.headers.location) res.headers['content-length'] = String(body === null ? BYTES.length : Buffer.byteLength(body));
++      (typeof opts === 'function' ? opts : cb)(res);
++    });
++    return req;
++  };
++  try {
++    const s = seams();
++    const r = await runners.installMuseWin32({ arch: 'x64', signature: s.opts.signature, prove: s.opts.prove });   // the real fetch and download
++    assert.equal(r.ok, true, JSON.stringify(r));
++    assert.deepEqual(seen.map((x) => x.url), [runners.MUSE_CHANNEL_URL, MANIFEST_URL, EXE_URL]);
++    assert.ok(seen.every((x) => x.ua === runners.MUSE_USER_AGENT), 'a request went without the User-Agent: ' + JSON.stringify(seen));
++  } finally { https.get = realGet; }
++});
++
++test('#5953: the pure checks name what they accept', () => {
++  assert.throws(() => runners.museCheckChannel({ version: 'x', manifest_url: MANIFEST_URL }), /form Kosmos knows/);
++  assert.deepEqual(runners.museCheckChannel(CHANNEL), { version: VERSION, manifestUrl: MANIFEST_URL });
++  assert.equal(runners.museSignedByMeta(META_SIG), true);
++  assert.equal(runners.museSignedByMeta({ status: 'HashMismatch', subject: META_SIG.subject }), false);
++});
+diff --git a/engine/win32codexlive.js b/engine/win32codexlive.js
+index ef3ec12bbc..0840734d45 100644
+--- a/engine/win32codexlive.js
++++ b/engine/win32codexlive.js
+@@ -39,7 +39,7 @@ const win32streamstate = require('./win32streamstate');
+ const win32orphan = require('./win32orphan');
+ 
+ /* The runners win32codexsup supervises one turn at a time. */
+-const PER_TURN = new Set(['codex', 'gemini', 'grok', 'antigravity']);   // #3568: agy (engine/win32agy.js)
++const PER_TURN = new Set(['codex', 'gemini', 'grok', 'antigravity', 'muse']);   // #3568: agy (engine/win32agy.js); #5953: muse (engine/win32muse.js)
+ 
+ /**
+  * The live codex agents, as `claude agents --json`-shaped rows.
+diff --git a/engine/win32codexsup.js b/engine/win32codexsup.js
+index 25f8adba56..5aa9cf64c6 100644
+--- a/engine/win32codexsup.js
++++ b/engine/win32codexsup.js
+@@ -99,10 +99,12 @@ function superviseCodexStreaming(spec, opts) {
+   const mayStart = typeof o.mayStart === 'function' ? o.mayStart : () => true;
+   /* Which per-turn runner this is. Anything but gemini/grok is codex, as before. */
+   /* #3568: 'antigravity' (Google's agy) is per-turn too, through engine/win32agy.js. */
+-  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' ? String(s.runner) : 'codex';
++  /* #5953: 'muse' (Meta's Muse Code) is per-turn too, through engine/win32muse.js. */
++  const runner = win32keyed.isKeyedRunner(s.runner) || s.runner === 'antigravity' || s.runner === 'muse' ? String(s.runner) : 'codex';
+   const runTurn = typeof o.runTurn === 'function' ? o.runTurn
+     : runner === 'codex' ? win32codex.runCodexTurn
+       : runner === 'antigravity' ? (t) => require('./win32agy').runAgyTurn(Object.assign({ name: s.name }, t))
++        : runner === 'muse' ? (t) => require('./win32muse').runMuseTurn(t)
+         : (t) => win32keyed.runKeyedTurn(Object.assign({ runner }, t));
+   const prepare = typeof o.prepare === 'function' ? o.prepare : (meta) => win32create.prepareSession(meta);
+   const retireRun = typeof o.retireRun === 'function' ? o.retireRun
+@@ -161,6 +163,7 @@ function superviseCodexStreaming(spec, opts) {
+     turnEnv = o.env || win32launch.childEnv(process.env, p.token, s.configDir, cliDir, runner);
+     /* gemini/grok: the account's key (or none, for a Grok subscription), see win32keyed. */
+     if (!o.env && runner === 'antigravity') turnEnv = require('./win32agy').turnEnv(turnEnv);
++    else if (!o.env && runner === 'muse') turnEnv = require('./win32muse').turnEnv(turnEnv);   // #5953
+     else if (!o.env && runner !== 'codex') turnEnv = win32keyed.turnEnv(runner, turnEnv, s.configDir || null);
+     /* Idle until it is told something -- measured true of a streaming claude agent,
+        and true here: nothing runs until a message arrives. Presence is stamped now
+diff --git a/engine/win32launch.js b/engine/win32launch.js
+index c971e440af..ec33c6b02c 100644
+--- a/engine/win32launch.js
++++ b/engine/win32launch.js
+@@ -162,7 +162,8 @@ function childEnv(baseEnv, token, configDir, cliDir, runner) {
+      (gemini 0.61.0's getShellConfiguration picks powershell.exe; grok 1.0.41 ships a
+      PowerShell shell), so their `kosmos reply` meets the same policy. */
+   /* #3568: Antigravity too; its shell tool on Windows is PowerShell's (UNPROVEN until a real turn). */
+-  if (runner === 'codex' || runner === 'gemini' || runner === 'grok' || runner === 'antigravity') {
++  /* #5953: Muse Code too: its shell on Windows is PowerShell (measured, 1.4.0: the model ran a PowerShell delete). */
++  if (runner === 'codex' || runner === 'gemini' || runner === 'grok' || runner === 'antigravity' || runner === 'muse') {
+     envSet(env, 'PSExecutionPolicyPreference', 'Bypass');   // one key, whatever case it arrived in (#5358)
+   }
+   /* #5385: the PowerShell runners (codex, gemini, grok, antigravity) run Windows PowerShell 5.1 (powershell.exe). Claude
+@@ -285,7 +286,7 @@ function mcpConfigFor(s) {
+  */
+ /* The bare name per runner. gemini/grok are here so a stale hint never falls back to
+    `claude` for them; their per-turn supervisor asks the resolver again before using it. */
+-const BARE = Object.freeze({ codex: 'codex', gemini: 'gemini', grok: 'grok', antigravity: 'agy' });
++const BARE = Object.freeze({ codex: 'codex', gemini: 'gemini', grok: 'grok', antigravity: 'agy', muse: 'muse' });   // #5953: muse
+ function binFor(s) {
+   const bare = String(BARE[(s && s.runner) || ''] || 'claude');
+   const given = s && s.claudeBin;
+diff --git a/engine/win32muse.js b/engine/win32muse.js
+new file mode 100644
+index 0000000000..59b9216d5f
+--- /dev/null
++++ b/engine/win32muse.js
+@@ -0,0 +1,151 @@
++'use strict';
++/**
++ * #5953: a Meta Muse agent on Windows, one turn per message, through the Windows per-turn supervisor
++ * (engine/win32codexsup.js) that already runs Codex, Gemini, Grok and Antigravity agents.
++ *
++ * On a Mac a Muse agent's tmux pane runs engine/musefront.js, which reads what the board types and runs one
++ * `muse exec` turn per message through engine/muserun.runTurn. Windows has no pane: the supervisor holds the agent
++ * and hands each message (a backlog as one) to a turn function. This module is that function for Muse. The turn
++ * itself is muserun.runTurn (the same argv, the same refusal words, the same signed-in / signed-out marks), so the
++ * two platforms cannot drift; what is Windows-only lives here:
++ *
++ *  - museEnv: the environment every Muse child on Windows gets (the sign-in too, engine/win32musesignin.js):
++ *      - XDG_CONFIG_HOME = musestatus.configHome(). Muse on Windows keeps its sign-in at
++ *        <XDG_CONFIG_HOME, else HOME, else USERPROFILE>\.config\muse\auth.json (measured, 1.4.0), and a board's HOME
++ *        is whatever started it. Naming the folder makes it the one Kosmos reads (one Meta sign-in per Windows user,
++ *        the #3939 v1 call).
++ *      - TBH_CREDENTIAL_BACKEND=file. Measured in September (1.4.0): a real `muse login` could not SAVE through the
++ *        default Windows store ("keychain write failed (internal error -2147483648)") and saved with this. It is
++ *        undocumented; if a Muse release drops it, the sign-in says "saving failed" and Kosmos names that.
++ *      - MUSE_NO_AUTO_UPDATE / MUSE_NO_MODIFY_PATH, as on the Mac; and for a turn MUSE_LOGIN=0, so a turn never
++ *        starts a sign-in (measured: a signed-out turn exits 1 at once with "missing meta credentials").
++ *  - the session id lives in the agent's own folder (musefront.loadSession, the Mac front's file), so a supervisor
++ *    restart continues the same Muse conversation, as a Mac pane restart does. Muse pins a session to its workspace,
++ *    and the workspace is always the agent's folder.
++ *  - the model a turn names is kept beside it (musefront.keepModel), so `kosmos whoami` and the board can name it.
++ *  - sweepSandboxLeftovers: every `muse` run, even with --disable-sandbox, leaves one EMPTY folder
++ *    %USERPROFILE%\AppData\LocalLow\muse-shell-sandbox-<uuid> and never removes it (measured, 1.4.0 and 1.4.6; it
++ *    finds LocalLow through Windows itself, so no environment variable moves it). One per turn per agent adds up, so
++ *    after each turn Kosmos removes the ones that are EMPTY and over an hour old. rmdir never removes a folder that
++ *    has anything in it, so a sandbox in use is never touched.
++ *
++ * The #4569 lesson holds here: muserun passes --disable-sandbox. On Windows Muse's sandbox is not even usable without
++ * an elevated one-time setup (`muse sandbox windows check`: setup_required, measured), so with it on every shell
++ * command fails, including the agent's `kosmos reply`.
++ */
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++const { envSet, envDelete } = require('./win32env');   // #5358: one key per name, whatever its case
++
++const RUNNER = 'muse';
++/* A sandbox folder this old and empty belongs to a run that has ended: Kosmos's turns end within muserun's
++   TURN_HARD_CAP_MS (well under an hour), and so does any terminal run that creates its folder at start. */
++const SANDBOX_LEFTOVER_AGE_MS = 60 * 60 * 1000;
++const SANDBOX_LEFTOVER_NAME = /^muse-shell-sandbox-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++const SIGNED_OUT_WORDS = 'Muse Code is not signed in on this computer. Sign in to Meta in Kosmos (Settings, AI Models), then send the message again';
++
++/**
++ * The environment for any Muse child on Windows: a NEW object from `base`. `forLogin` lets the child sign in.
++ */
++function museEnv(base, opts) {
++  const o = opts || {};
++  const env = Object.assign({}, base || process.env);
++  envSet(env, 'XDG_CONFIG_HOME', require('./musestatus').configHome());
++  envSet(env, 'TBH_CREDENTIAL_BACKEND', 'file');
++  envSet(env, 'MUSE_NO_AUTO_UPDATE', '1');
++  envSet(env, 'MUSE_NO_MODIFY_PATH', '1');
++  envSet(env, 'MUSE_LOGIN', o.forLogin ? '1' : '0');
++  return env;
++}
++
++/**
++ * The turn environment, from the one win32launch.childEnv built (token, `kosmos` on PATH, the PowerShell policy the
++ * agent's `kosmos reply` needs, child markers stripped). Muse's own variables on top. KOSMOS_PER_TURN as for the
++ * other per-turn runners (#4012). A Claude account variable a Muse agent has no use for goes.
++ */
++function turnEnv(base) {
++  const env = museEnv(base);
++  envDelete(env, 'CLAUDE_CONFIG_DIR');
++  envSet(env, 'KOSMOS_PER_TURN', '1');
++  return env;
++}
++
++/* %USERPROFILE%\AppData\LocalLow: os.homedir() is USERPROFILE on Windows. */
++function localLow() { return path.join(os.homedir(), 'AppData', 'LocalLow'); }
++
++/**
++ * Remove the empty, old `muse-shell-sandbox-<uuid>` folders a Muse run leaves in LocalLow. Returns how many went.
++ * Never throws. Live-execution gated (CLAUDE.md convention 3): it deletes, so a test process only reaches it through
++ * its seams (`dir`, `now`).
++ */
++function sweepSandboxLeftovers(opts) {
++  const o = opts || {};
++  if (!o.dir) {
++    const gate = require('./live-execution');
++    if (!gate.liveExecutionAllowed()) { gate.refuseOrWarn('win32muse', 'rmdir', [localLow() + '\\muse-shell-sandbox-*']); return 0; }
++  }
++  const dir = o.dir || localLow();
++  const now = typeof o.now === 'number' ? o.now : Date.now();
++  let names;
++  try { names = fs.readdirSync(dir); } catch { return 0; }
++  let removed = 0;
++  for (const n of names) {
++    if (!SANDBOX_LEFTOVER_NAME.test(n)) continue;
++    const full = path.join(dir, n);
++    try {
++      const st = fs.lstatSync(full);
++      if (!st.isDirectory() || now - st.mtimeMs < SANDBOX_LEFTOVER_AGE_MS) continue;
++      fs.rmdirSync(full);   // not recursive: a folder with anything in it stays
++      removed += 1;
++    } catch { /* in use, not empty, or gone: left alone */ }
++  }
++  return removed;
++}
++
++/**
++ * Run one turn for the per-turn supervisor. The surface is win32keyed.runKeyedTurn's:
++ *   opts { bin, message, sessionId?, cwd, env, onSpawn? } -> Promise of
++ *   { ok, response?, sessionId, error?, signedOut? }. Never rejects.
++ * `bin` is not used: muserun resolves Muse Code itself (musestatus.installed), the one resolution both platforms read.
++ * Seams: { runTurn (muserun.runTurn's shape), sweep }.
++ */
++function runMuseTurn(opts) {
++  const o = opts || {};
++  const front = require('./musefront');
++  const runTurn = o.runTurn || require('./muserun').runTurn;
++  const cwd = o.cwd;
++  /* The conversation: the one the supervisor kept from the last turn, else the one kept in the agent's folder (made
++     there on its first turn). Muse takes a caller-chosen id for a new session and continues it on every later turn. */
++  let sessionId = o.sessionId || null;
++  if (!sessionId && typeof cwd === 'string' && path.isAbsolute(cwd)) {
++    try { sessionId = front.loadSession(cwd).id; } catch { sessionId = null; }
++  }
++  return Promise.resolve().then(() => runTurn({
++    workspace: cwd,
++    sessionId,
++    prompt: o.message,
++    approvalMode: 'never',   // an unattended agent: as the Mac front runs it
++    env: o.env,
++    onStop: (stopTurn) => {
++      /* The supervisor stops an in-flight turn by calling kill() on what onSpawn handed it. */
++      if (typeof o.onSpawn === 'function') { try { o.onSpawn({ kill: () => { stopTurn(); return true; } }); } catch { /* the caller's trouble */ } }
++    },
++    onModel: (m) => { if (typeof cwd === 'string') front.keepModel(cwd, m); },
++  })).then((r) => {
++    const signedOut = !!(r && !r.ok && r.because === require('./muserun').NOT_SIGNED_IN);
++    if (r && r.model && typeof cwd === 'string') front.keepModel(cwd, r.model);
++    if (r && r.ok) return { ok: true, response: String(r.text || '').trim(), sessionId };
++    return {
++      ok: false,
++      sessionId,
++      response: r && typeof r.text === 'string' ? r.text.trim() : '',
++      signedOut: signedOut || undefined,
++      error: signedOut ? SIGNED_OUT_WORDS : String((r && r.because) || 'Muse Code did not finish the turn'),
++    };
++  }, () => ({ ok: false, sessionId, error: 'Kosmos could not run Muse Code just now' })).finally(() => {
++    try { (o.sweep || sweepSandboxLeftovers)(); } catch { /* housekeeping only */ }
++  });
++}
++
++module.exports = { RUNNER, museEnv, turnEnv, runMuseTurn, sweepSandboxLeftovers, localLow, SANDBOX_LEFTOVER_AGE_MS, SANDBOX_LEFTOVER_NAME, SIGNED_OUT_WORDS };
+diff --git a/engine/win32muse.test.js b/engine/win32muse.test.js
+new file mode 100644
+index 0000000000..72aaff76ef
+--- /dev/null
++++ b/engine/win32muse.test.js
+@@ -0,0 +1,257 @@
++'use strict';
++/**
++ * #5953: Meta Muse agents on Windows, one `muse exec` turn per message through the per-turn supervisor
++ * (engine/win32muse.js over engine/muserun.js). The pure arms run on any platform. The arms marked "a Windows host"
++ * run muserun's real Windows spawner against test-support/fake-muse.js (node itself, the fake loaded through
++ * NODE_OPTIONS), so the argv, cwd, environment, pipes and the tree kill are what muse.exe would get.
++ *
++ *   node --require <no-schtasks-preload> --test engine/win32muse.test.js
++ */
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-win32muse-')));
++process.env.AGENT_WORKFORCE_HOME = SANDBOX;
++const XDG = path.join(SANDBOX, 'xdg');
++process.env.XDG_CONFIG_HOME = XDG;   // never the real auth.json
++delete process.env.AGENT_WORKFORCE_MUSE_BIN;
++
++const wm = require('./win32muse');
++const muserun = require('./muserun');
++const musestatus = require('./musestatus');
++const musefront = require('./musefront');
++const gate = require('./live-execution');
++const { superviseCodexStreaming } = require('./win32codexsup');
++const win32launch = require('./win32launch');
++const codexlive = require('./win32codexlive');
++
++const FAKE = path.join(__dirname, '..', 'test-support', 'fake-muse.js');
++const WINDOWS = process.platform === 'win32';
++test.after(() => { gate.resetForTests(); muserun.resetForTests(); fs.rmSync(SANDBOX, { recursive: true, force: true }); });
++
++function agentFolder(name) { const d = path.join(SANDBOX, 'agents', name); fs.mkdirSync(d, { recursive: true }); return d; }
++
++/* ---- the environment -------------------------------------------------------------------------- */
++
++test('museEnv: the person\'s own Muse config folder, the file credential store, no auto-update, and a sign-in only when asked', () => {
++  // A base that spells the variable in another case (Windows names are case-insensitive): one key afterwards.
++  const base = { Path: 'C:\\W', xdg_config_home: 'C:\\somewhere-else', MUSE_LOGIN: '1' };
++  const env = wm.museEnv(base);
++  assert.equal(env.XDG_CONFIG_HOME, musestatus.configHome(), 'Muse was not given the folder Kosmos reads');
++  assert.equal(musestatus.configHome(), XDG, 'configHome is XDG_CONFIG_HOME when it is set');
++  assert.equal(path.dirname(path.dirname(musestatus.authFile())), musestatus.configHome(), 'authFile and configHome are one derivation');
++  assert.equal(Object.keys(env).filter((k) => k.toUpperCase() === 'XDG_CONFIG_HOME').length, 1, 'two spellings of one variable');
++  assert.equal(env.TBH_CREDENTIAL_BACKEND, 'file');
++  assert.equal(env.MUSE_NO_AUTO_UPDATE, '1');
++  assert.equal(env.MUSE_NO_MODIFY_PATH, '1');
++  assert.equal(env.MUSE_LOGIN, '0', 'a turn must never start a sign-in');
++  assert.equal(wm.museEnv(base, { forLogin: true }).MUSE_LOGIN, '1');
++  assert.equal(base.MUSE_LOGIN, '1', 'the base was changed');
++  delete process.env.XDG_CONFIG_HOME;
++  try { assert.equal(musestatus.configHome(), path.join(SANDBOX, '.config'), 'unset, it is <home>\\.config'); }
++  finally { process.env.XDG_CONFIG_HOME = XDG; }
++});
++
++test('turnEnv: Muse\'s variables on the supervisor\'s env, no Claude account, KOSMOS_PER_TURN', () => {
++  const env = wm.turnEnv({ Path: 'C:\\W', CLAUDE_CONFIG_DIR: 'C:\\acct', KOSMOS_AGENT_TOKEN: 'tok' });
++  assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
++  assert.equal(env.KOSMOS_PER_TURN, '1');
++  assert.equal(env.KOSMOS_AGENT_TOKEN, 'tok', 'the agent\'s own token was dropped');
++  assert.equal(env.TBH_CREDENTIAL_BACKEND, 'file');
++  assert.equal(env.MUSE_LOGIN, '0');
++});
++
++/* ---- the adapter ------------------------------------------------------------------------------ */
++
++test('runMuseTurn: the session kept in the agent\'s folder, every turn on it, the model kept, and the answer in the supervisor\'s shape', async () => {
++  const cwd = agentFolder('Ada');
++  const seen = [];
++  const runTurn = async (input) => {
++    seen.push(input);
++    input.onModel('muse-spark-x');
++    return { ok: true, text: '  the answer  ', model: 'muse-spark-x', done: true };
++  };
++  let swept = 0;
++  const env = { A: '1' };
++  const r1 = await wm.runMuseTurn({ cwd, message: 'hello', env, runTurn, sweep: () => { swept += 1; } });
++  const kept = fs.readFileSync(musefront.sessionFile(cwd), 'utf8').trim();
++  assert.ok(muserun.turnArgs({ workspace: cwd, sessionId: kept, prompt: 'x' }).args, 'the kept session id is not one Muse takes');
++  assert.deepEqual(r1, { ok: true, response: 'the answer', sessionId: kept });
++  assert.equal(seen[0].sessionId, kept);
++  assert.equal(seen[0].workspace, cwd);
++  assert.equal(seen[0].prompt, 'hello');
++  assert.equal(seen[0].approvalMode, 'never', 'an unattended agent was left on Muse\'s ask-first default');
++  assert.equal(seen[0].env, env, 'the supervisor\'s env did not reach the turn');
++  assert.equal(fs.readFileSync(musefront.modelFile(cwd), 'utf8').trim(), 'muse-spark-x', 'the model was not kept for whoami');
++  assert.equal(swept, 1, 'the LocalLow sweep did not run after the turn');
++  // The next turn: the supervisor hands back the id it was given; a restart (no id) reads the same one from the folder.
++  await wm.runMuseTurn({ cwd, message: 'again', sessionId: r1.sessionId, runTurn, sweep: () => {} });
++  await wm.runMuseTurn({ cwd, message: 'after a restart', runTurn, sweep: () => {} });
++  assert.deepEqual(seen.map((s) => s.sessionId), [kept, kept, kept], 'a turn ran on another conversation');
++});
++
++test('runMuseTurn: signed out is said in words and marked; another failure keeps its own words; the stop reaches the turn', async () => {
++  const cwd = agentFolder('Bea');
++  const out = await wm.runMuseTurn({ cwd, message: 'hi', sweep: () => {}, runTurn: async () => ({ ok: false, text: '', because: muserun.NOT_SIGNED_IN }) });
++  assert.equal(out.ok, false);
++  assert.equal(out.signedOut, true);
++  assert.equal(out.error, wm.SIGNED_OUT_WORDS);
++  assert.match(out.error, /Sign in to Meta in Kosmos/);
++  const busy = await wm.runMuseTurn({ cwd, message: 'hi', sweep: () => {}, runTurn: async () => ({ ok: false, text: 'part', because: muserun.BUSY }) });
++  assert.deepEqual([busy.signedOut, busy.error, busy.response], [undefined, muserun.BUSY, 'part']);
++  const threw = await wm.runMuseTurn({ cwd, message: 'hi', sweep: () => { throw new Error('x'); }, runTurn: async () => { throw new Error('boom'); } });
++  assert.equal(threw.ok, false, 'a throwing turn (or sweep) rejected instead of answering');
++  // Stop: the supervisor calls kill() on what onSpawn gave it, which must end the turn.
++  let stopped = 0; let handed = null;
++  const p = wm.runMuseTurn({ cwd, message: 'long', sweep: () => {}, onSpawn: (c) => { handed = c; },
++    runTurn: (input) => new Promise((resolve) => input.onStop(() => { stopped += 1; resolve({ ok: false, text: '', because: muserun.STOPPED }); })) });
++  await new Promise((r) => setImmediate(r));
++  assert.ok(handed && typeof handed.kill === 'function', 'the supervisor got nothing to stop');
++  handed.kill();
++  const s = await p;
++  assert.equal(stopped, 1);
++  assert.equal(s.error, muserun.STOPPED);
++});
++
++/* ---- the LocalLow sweep ----------------------------------------------------------------------- */
++
++test('sweepSandboxLeftovers removes only EMPTY, OLD folders with Muse\'s exact name', () => {
++  const dir = path.join(SANDBOX, 'LocalLow');
++  fs.mkdirSync(dir, { recursive: true });
++  const id = (n) => 'muse-shell-sandbox-' + n + '0000000-0000-4000-8000-000000000000';   // a uuid: 8-4-4-4-12
++  const now = Date.now();
++  const old = (now - wm.SANDBOX_LEFTOVER_AGE_MS - 60000) / 1000;
++  const mk = (name, opts) => {
++    const p = path.join(dir, name);
++    if (opts && opts.file) fs.writeFileSync(p, ''); else fs.mkdirSync(p);
++    if (opts && opts.inside) fs.writeFileSync(path.join(p, 'x'), 'x');
++    if (!(opts && opts.young)) fs.utimesSync(p, old, old);
++    return p;
++  };
++  const gone = mk(id(1));
++  const full = mk(id(2), { inside: true });
++  const young = mk(id(3), { young: true });
++  const file = mk(id(4), { file: true });
++  const other = mk('muse-shell-sandbox-not-a-uuid');
++  const someone = mk('AMD');
++  assert.equal(wm.sweepSandboxLeftovers({ dir, now }), 1);
++  assert.equal(fs.existsSync(gone), false, 'an empty old leftover stayed');
++  for (const p of [full, young, file, other, someone]) assert.equal(fs.existsSync(p), true, 'removed what it must not: ' + path.basename(p));
++  assert.equal(wm.sweepSandboxLeftovers({ dir: path.join(SANDBOX, 'no-such') , now }), 0, 'a missing folder threw or counted');
++});
++
++test('sweepSandboxLeftovers against the REAL LocalLow is live-execution gated (a test process is refused)', () => {
++  gate.resetForTests();
++  assert.throws(() => wm.sweepSandboxLeftovers(), /real|live|test/i);
++});
++
++/* ---- the Windows pieces that name the runner ---------------------------------------------------- */
++
++test('the per-turn supervisor runs a muse spec through win32muse, with its env, and keeps the conversation it answered', { timeout: 30000 }, async () => {
++  const realRun = wm.runMuseTurn; const realEnv = wm.turnEnv;
++  const calls = [];
++  wm.runMuseTurn = async (t) => { calls.push(t); return { ok: true, response: 'ok', sessionId: '33333333-3333-4333-8333-333333333333' }; };
++  wm.turnEnv = (base) => Object.assign({}, base, { MUSE_MARK: 'yes' });
++  try {
++    const cwd = agentFolder('Cal');
++    const events = [];
++    const h = superviseCodexStreaming({ name: 'Cal', cwd, runner: 'muse', claudeBin: 'C:\\K\\muse.exe' }, {
++      bin: 'C:\\K\\muse.exe',
++      prepare: () => ({ ok: true, sessionId: '11111111-1111-4111-8111-111111111111', token: 'tok', instance: null }),
++      cliDir: null,
++      sessions: { pruneName: () => ({ ok: true, removed: 0 }) },
++      onEvent: (e) => events.push(e.action),
++    });
++    await new Promise((res) => h.send('first', res));
++    while (!events.includes('turn')) await new Promise((res) => setTimeout(res, 10));
++    await new Promise((res) => h.send('second', res));
++    while (events.filter((e) => e === 'turn').length < 2) await new Promise((res) => setTimeout(res, 10));
++    h.stop();
++    assert.equal(calls.length, 2, 'the muse spec did not run through win32muse');
++    assert.equal(calls[0].env.MUSE_MARK, 'yes', 'win32muse.turnEnv was not applied');
++    assert.equal(calls[0].env.KOSMOS_AGENT_TOKEN, 'tok', 'the turn env lost the agent\'s token');
++    assert.equal(calls[0].sessionId, undefined, 'the first turn named a conversation it was never given');
++    assert.equal(calls[1].sessionId, '33333333-3333-4333-8333-333333333333', 'the second turn did not continue the first');
++    assert.equal(calls[0].cwd, cwd);
++  } finally { wm.runMuseTurn = realRun; wm.turnEnv = realEnv; }
++});
++
++test('the Windows launch pieces know muse: the PowerShell policy for kosmos reply, the bare name, a per-turn live row', () => {
++  const env = win32launch.childEnv({ Path: 'C:\\W' }, 'tok', null, null, 'muse');
++  assert.equal(env.PSExecutionPolicyPreference, 'Bypass', 'Muse\'s shell on Windows is PowerShell');
++  assert.equal(win32launch.binFor({ runner: 'muse' }), 'muse');
++  const sid = '22222222-2222-4222-8222-222222222222';
++  const rows = codexlive.liveSessions({
++    record: { read: () => ({ [sid]: { name: 'Dot', runner: 'muse' } }) },
++    identity: () => ({ pid: process.pid, sessionId: sid }),
++    pidAlive: () => true,
++  });
++  assert.deepEqual(rows.map((r) => [r.name, r.runner]), [['Dot', 'muse']], 'a running Muse agent is not seen as live');
++});
++
++/* ---- a real turn on a Windows host ------------------------------------------------------------ */
++
++/* Point muse at node itself, with the fake loaded first in the child (its NODE_OPTIONS). */
++function fakeMuseEnv(extra) {
++  const env = wm.turnEnv(Object.assign({}, process.env, extra || {}));
++  env.NODE_OPTIONS = ((process.env.NODE_OPTIONS || '') + ' --require ' + FAKE).trim();
++  return env;
++}
++function withFakeBin(fn) {
++  return async () => {
++    process.env.AGENT_WORKFORCE_MUSE_BIN = process.execPath;
++    gate.allowLiveExecution();
++    try { await fn(); } finally { delete process.env.AGENT_WORKFORCE_MUSE_BIN; gate.resetForTests(); muserun.resetForTests(); }
++  };
++}
++
++test('a Windows host: a real turn runs in the agent\'s folder with Muse\'s env and answers', { skip: !WINDOWS && 'a Windows host', timeout: 60000 }, withFakeBin(async () => {
++  const cwd = agentFolder('Eve');
++  const rec = path.join(SANDBOX, 'env-eve.jsonl');
++  const r = await wm.runMuseTurn({ cwd, message: '-a message that starts with a dash', env: fakeMuseEnv({ FAKE_MUSE_MODE: 'ok', FAKE_MUSE_ENV_OUT: rec }), sweep: () => {} });
++  assert.equal(r.ok, true, JSON.stringify(r));
++  assert.equal(r.response, 'echo: -a message that starts with a dash');
++  const seen = JSON.parse(fs.readFileSync(rec, 'utf8').trim());
++  assert.equal(seen.command, 'exec');
++  assert.equal(fs.realpathSync(seen.cwd), fs.realpathSync(cwd), 'the turn did not run in the agent\'s folder');
++  assert.equal(seen.env.XDG_CONFIG_HOME, musestatus.configHome());
++  assert.equal(seen.env.TBH_CREDENTIAL_BACKEND, 'file');
++  assert.equal(seen.env.MUSE_LOGIN, '0');
++  assert.ok(seen.args.includes('--disable-sandbox'), '#4569: Muse\'s sandbox blocks the agent\'s kosmos reply');
++  assert.equal(fs.readFileSync(musefront.modelFile(cwd), 'utf8').trim(), 'muse-spark-test');
++}));
++
++test('a Windows host: a signed-out turn fails at once, in words, and GET /api/muse then says signed out', { skip: !WINDOWS && 'a Windows host', timeout: 60000 }, withFakeBin(async () => {
++  const cwd = agentFolder('Fin');
++  fs.rmSync(musestatus.eventsFolder(), { recursive: true, force: true });
++  musestatus.markKosmosSignedIn(Date.now() - 60000);   // an earlier sign-in, so the refusal has something to end
++  assert.equal(musestatus.signedIn().signedIn, true, 'CONTROL: signed in before the turn');
++  const r = await wm.runMuseTurn({ cwd, message: 'hi', env: fakeMuseEnv({ FAKE_MUSE_MODE: 'signedout' }), sweep: () => {} });
++  assert.equal(r.ok, false);
++  assert.equal(r.signedOut, true);
++  assert.equal(r.error, wm.SIGNED_OUT_WORDS);
++  assert.equal(musestatus.signedIn().signedIn, false, 'the refusal did not end the signed-in answer');
++  assert.equal(musestatus.refused(), true);
++}));
++
++test('a Windows host: a stop ends the turn\'s whole tree (Muse and what it started)', { skip: !WINDOWS && 'a Windows host', timeout: 60000 }, withFakeBin(async () => {
++  const cwd = agentFolder('Gus');
++  const pids = path.join(SANDBOX, 'pids-gus.txt');
++  let handed = null;
++  const p = wm.runMuseTurn({ cwd, message: 'long', env: fakeMuseEnv({ FAKE_MUSE_MODE: 'hang', FAKE_MUSE_PIDS: pids }), sweep: () => {}, onSpawn: (c) => { handed = c; } });
++  const until = Date.now() + 20000;
++  while (!fs.existsSync(pids) && Date.now() < until) await new Promise((res) => setTimeout(res, 50));
++  const [own, helper] = fs.readFileSync(pids, 'utf8').trim().split(' ').map(Number);
++  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
++  assert.ok(alive(own) && alive(helper), 'CONTROL: the tree is running');
++  handed.kill();
++  const r = await p;
++  assert.equal(r.error, muserun.STOPPED);
++  const gone = Date.now() + 15000;
++  while ((alive(own) || alive(helper)) && Date.now() < gone) await new Promise((res) => setTimeout(res, 100));
++  assert.equal(alive(own), false, 'Muse outlived the stop');
++  assert.equal(alive(helper), false, 'what Muse started outlived the stop (a plain kill, not the tree)');
++}));
+diff --git a/engine/win32musesignin.js b/engine/win32musesignin.js
+new file mode 100644
+index 0000000000..365bcacdd9
+--- /dev/null
++++ b/engine/win32musesignin.js
+@@ -0,0 +1,276 @@
++'use strict';
++/**
++ * #5953: sign Meta's Muse Code in on WINDOWS, out of sight, with the same surface as the Mac's engine/musesignin.js
++ * (start / status / retry / stop, the same states and fields), so Settings > AI Models and the first-run Meta row
++ * drive either one unchanged. server.js picks this module on Windows.
++ *
++ * WHY NOT THE MAC'S WAY. The Mac runs `muse login` in a hidden tmux pane, reads the screen and presses Enter, because
++ * Muse 1.4.0 only started polling after Enter. Windows has no tmux. MEASURED on Windows 11 with Muse Code
++ * 1.4.6-R6000.1 (2026-10-12), with its output on pipes and a LOCAL stand-in for Meta's auth server
++ * (TBH_AUTH_BASE_URL; Meta was never contacted):
++ *   - with stdout a pipe, `muse login` prints plain lines and polls AT ONCE, no Enter:
++ *         Open this page to sign in:
++ *           https://auth.meta.com/activate?user_code=ABCD-EFGH
++ *         confirm this code matches:
++ *           ABCD-EFGH
++ *
++ *         Waiting for approval…
++ *   - it opens no browser in this mode, so Kosmos opens Meta's page itself (rundll32, outside the board's job, the
++ *     win32signin rule), and the screen shows the same link;
++ *   - an approval prints "Logged in. Credential saved to <file>." and then mints Muse's API key; a failure after that
++ *     line still exits 1. So done is exit 0 AND "Logged in.", never the words alone;
++ *   - expiry prints "The login request expired before it was approved." and exits 1 (no "r then Enter" in this mode),
++ *     so "Get a new code" starts a fresh `muse login` under the same sign-in id;
++ *   - "The login request was denied." exits 1;
++ *   - September's real sign-in (1.4.0) could not save through the default Windows store ("login succeeded but saving
++ *     failed"); win32muse.museEnv sets the file store, and a save failure is still read and named.
++ * Exact wording against META's server was not captured in pipe mode; the screens are matched with the Mac's
++ * patterns (musesignin.SCREENS, tryOf), which were taken from the real 1.4.0 screens.
++ *
++ * Muse Code not installed: on Windows Kosmos installs it (runners.installMuseWin32) as the first phase of the same
++ * start, state 'installing'. The person's press of the button that says it installs first is the confirmation.
++ *
++ * Never logged: the code, the address, the credential. The sign-in lands in Muse's own file
++ * (musestatus.authFile(), one per Windows user, the #3939 v1 call); Kosmos records only that its sign-in finished
++ * (musestatus.markKosmosSignedIn), as on the Mac.
++ */
++const fs = require('node:fs');
++const crypto = require('node:crypto');
++const { spawn } = require('node:child_process');
++const musestatus = require('./musestatus');
++const mac = require('./musesignin');   // the shared words and parsers only; nothing of its tmux runs here
++
++const NOT_MINE = mac.NOT_MINE;
++const NOT_ON = mac.NOT_ON;
++const COULD_NOT_START = mac.COULD_NOT_START;
++const EXPIRED = 'The code expired before it was approved';
++const DENIED = 'Meta said no to that sign-in, so it did not finish';
++const UNSAVED = 'Muse Code signed in but could not save the sign-in on this computer';
++const NOT_RECORDED = 'Muse Code signed in, but Kosmos could not record it on this computer';
++const NOT_FINISHED = 'Muse Code signed in to Meta but could not finish setting itself up, so start the sign-in again';
++const CLOSED = 'Muse Code\'s sign-in closed before it finished';
++const GAVE_UP = 'The sign-in waited too long, so start it again';
++const NO_EXPIRED = 'There is no expired code to replace';
++const NO_FOLDER = 'Kosmos could not make a folder for the sign-in';
++const UNKNOWN = 'Muse Code is showing a step Kosmos does not recognise';
++const COULD_NOT_INSTALL = 'Kosmos could not install Muse Code just now';
++/* Muse's own words on this screen (measured against the stand-in server). */
++const DENIED_WORDS = /login request was denied/;
++/* A cold start of the ~450 MB exe can be slow while it is first scanned; past this with no code it is named. */
++const STUCK_MS = 60000;
++const GIVE_UP_MS = mac.GIVE_UP_MS;   // the same 20 minutes as the Mac
++const OUTPUT_CAP = 64 * 1024;
++/* Meta's sign-in page is opened only on Meta's own hosts, and only a link that rides safely on rundll32's raw
++   command line (win32signin.UNSAFE_ON_COMMAND_LINE). Any other address is still SHOWN, as the Mac shows it. */
++const PAGE_HOSTS = Object.freeze(['meta.com', 'meta.ai', 'facebook.com']);
++
++function pageToOpen(url) {
++  let u;
++  try { u = new URL(String(url || '')); } catch { return null; }
++  const host = u.hostname.toLowerCase();
++  if (u.protocol !== 'https:' || !PAGE_HOSTS.some((h) => host === h || host.endsWith('.' + h))) return null;
++  const link = u.toString();
++  return require('./win32signin').UNSAFE_ON_COMMAND_LINE.test(link) ? null : link;
++}
++
++/* ---- seams ------------------------------------------------------------------------------------ */
++let spawnFn = null;
++let openFn = null;
++let installFn = null;
++let museBin = () => musestatus.installed();
++let now = () => Date.now();
++let stuckMs = STUCK_MS;
++let giveUpMs = GIVE_UP_MS;
++let killFn = null;
++
++function logLine(what) { try { console.error('muse sign-in: ' + what); } catch { /* nothing to log to */ } }
++function live(file, args) {
++  const gate = require('./live-execution');
++  if (gate.liveExecutionAllowed()) return true;
++  gate.refuseOrWarn('win32musesignin', file, args);
++  return false;
++}
++function killTree(child) {
++  if (!child) return;
++  if (killFn) { try { killFn(child); } catch { /* best effort */ } return; }
++  require('./win32agy').killTree(child);
++}
++function openPage(link) {
++  if (openFn) { try { openFn(link); } catch { /* the screen's link is the fallback */ } return; }
++  require('./win32signin').openInDefaultBrowser(link);
++}
++
++/* ---- one sign-in at a time ------------------------------------------------------------------- */
++/* { id, state, url, code, because, child, out, opened, ended, startedAt, giveUp, stuck } */
++let S = null;
++
++function status() {
++  if (!S) return { state: 'idle' };
++  const o = { id: S.id, state: S.state };
++  if (S.url) o.url = S.url;
++  if (S.code) o.code = S.code;
++  if (S.because) o.because = S.because;
++  return o;
++}
++
++function clearTimers(s) {
++  if (s.giveUp) { clearTimeout(s.giveUp); s.giveUp = null; }
++  if (s.stuck) { clearTimeout(s.stuck); s.stuck = null; }
++}
++/* The end of the sign-in (not of one try: an expired try keeps the sign-in alive for "Get a new code"). */
++function end(s, state, because) {
++  if (!s || s.ended) return;
++  s.ended = true;
++  clearTimers(s);
++  s.state = state;
++  s.because = because || null;
++  s.url = null; s.code = null;
++  if (s.child && s.alive) killTree(s.child);
++  logLine('ended ' + state + (because ? ' (' + because + ')' : ''));
++}
++
++/* Read what the current try printed: the address and code, once, then Meta's page is opened. */
++function seen(s) {
++  if (s.ended || s.code) return;
++  /* Whole lines only: a pipe can split the address mid-way, and a cut "?user_code=ABCD-EF" still looks like a code. */
++  const p = mac.tryOf(s.out.slice(0, s.out.lastIndexOf('\n') + 1));
++  if (!p.url || !p.code) return;
++  s.url = p.url; s.code = p.code; s.state = 'code'; s.because = null;
++  if (s.stuck) { clearTimeout(s.stuck); s.stuck = null; }
++  const link = pageToOpen(p.url);
++  if (link && !s.opened) { s.opened = true; openPage(link); }
++}
++
++/* How one try ended: exit code and everything it printed. */
++function closed(s, code, text) {
++  s.alive = false;
++  if (s.ended) return;
++  const screens = mac.SCREENS;
++  if (screens.unsaved.test(text)) {
++    musestatus.markSaveFailed(now());   // an older mark must not answer yes beside a failed save (the Mac rule)
++    end(s, 'failed', UNSAVED); return;
++  }
++  if (code === 0 && screens.done.test(text)) {
++    try { musestatus.markKosmosSignedIn(now()); } catch (e) { logLine('could not record the sign-in (' + ((e && e.code) || 'unknown') + ')'); end(s, 'failed', NOT_RECORDED); return; }
++    end(s, 'done'); return;
++  }
++  if (screens.done.test(text)) { end(s, 'failed', NOT_FINISHED); return; }
++  if (screens.expired.test(text)) {
++    clearTimers(s);
++    s.state = 'expired'; s.because = EXPIRED; s.url = null; s.code = null; s.child = null;
++    /* The sign-in itself still ends on its limit if nobody asks for a new code. */
++    s.giveUp = setTimeout(() => end(s, 'failed', GAVE_UP), giveUpMs);
++    if (s.giveUp.unref) s.giveUp.unref();
++    return;
++  }
++  if (DENIED_WORDS.test(text)) { end(s, 'failed', DENIED); return; }
++  end(s, 'failed', CLOSED);
++}
++
++/* One `muse login` try. False when it could not be started (the sign-in is then ended with the reason). */
++function launch(s, bin) {
++  const args = ['login'];
++  if (!live(bin, args)) { end(s, 'failed', COULD_NOT_START); return false; }
++  const folder = musestatus.signinFolder();
++  try { fs.mkdirSync(folder, { recursive: true }); } catch { end(s, 'failed', NO_FOLDER); return false; }
++  let child;
++  try {
++    child = (spawnFn || spawn)(bin, args, {
++      cwd: folder,
++      env: require('./win32muse').museEnv(process.env, { forLogin: true }),
++      windowsHide: true,
++      stdio: ['ignore', 'pipe', 'pipe'],
++    });
++  } catch (e) {
++    logLine('could not start (' + ((e && e.code) || 'unknown') + ')');
++    end(s, 'failed', COULD_NOT_START); return false;
++  }
++  s.child = child; s.alive = true; s.out = ''; s.opened = false;
++  s.state = 'starting'; s.because = null; s.url = null; s.code = null;
++  const take = (d) => { if (s.child !== child) return; if (s.out.length < OUTPUT_CAP) s.out += String(d); seen(s); };
++  if (child.stdout) { child.stdout.on('data', take); child.stdout.on('error', () => {}); }
++  if (child.stderr) { child.stderr.on('data', take); child.stderr.on('error', () => {}); }
++  child.on('error', (e) => {
++    if (s.child !== child) return;
++    s.alive = false;
++    logLine('could not start (' + ((e && e.code) || 'unknown') + ')');
++    end(s, 'failed', COULD_NOT_START);
++  });
++  child.on('close', (code) => { if (s.child === child) closed(s, code, s.out); });
++  clearTimers(s);
++  s.stuck = setTimeout(() => { if (!s.ended && !s.code && s.state === 'starting') { s.state = 'stuck'; s.because = UNKNOWN; } }, stuckMs);
++  if (s.stuck.unref) s.stuck.unref();
++  s.giveUp = setTimeout(() => end(s, 'failed', GAVE_UP), giveUpMs);
++  if (s.giveUp.unref) s.giveUp.unref();
++  return true;
++}
++
++/** Start a sign-in (replacing any other). { ok, id } or { ok: false, because }. */
++function start() {
++  if (!musestatus.enabled()) return { ok: false, because: NOT_ON };
++  if (S && !S.ended) end(S, 'stopped');
++  let inst;
++  try { inst = museBin(); } catch { inst = null; }
++  const s = { id: crypto.randomBytes(8).toString('hex'), state: 'starting', url: null, code: null, because: null,
++    child: null, alive: false, out: '', opened: false, ended: false, startedAt: now(), giveUp: null, stuck: null };
++  if (inst && inst.installed) {
++    S = s;
++    if (!launch(s, inst.bin)) { const because = s.because; S = s; return { ok: false, because }; }
++    return { ok: true, id: s.id };
++  }
++  if (!musestatus.installable()) return { ok: false, because: (inst && inst.because) || musestatus.NOT_INSTALLED_BECAUSE };
++  /* Not installed, and Kosmos can install it here: that is the first phase of this same sign-in. */
++  S = s;
++  s.state = 'installing';
++  Promise.resolve((installFn || musestatus.install)()).then((r) => {
++    if (S !== s || s.ended) return;
++    if (!r || !r.ok) { end(s, 'failed', (r && r.because) || COULD_NOT_INSTALL); return; }
++    let now2;
++    try { now2 = museBin(); } catch { now2 = null; }
++    if (!now2 || !now2.installed) { end(s, 'failed', (now2 && now2.because) || COULD_NOT_INSTALL); return; }
++    launch(s, now2.bin);
++  }, () => { if (S === s) end(s, 'failed', COULD_NOT_INSTALL); });
++  return { ok: true, id: s.id };
++}
++
++function isMine(id) { return !!S && typeof id === 'string' && id === S.id; }
++
++/** After "expired": a fresh `muse login` (a new code) under the same sign-in. */
++function retry(id) {
++  if (!isMine(id)) return { ok: false, because: NOT_MINE };
++  if (S.ended || S.state !== 'expired') return { ok: false, because: NO_EXPIRED };
++  let inst;
++  try { inst = museBin(); } catch { inst = null; }
++  if (!inst || !inst.installed) { end(S, 'failed', (inst && inst.because) || musestatus.NOT_INSTALLED_BECAUSE); return { ok: false, because: S.because }; }
++  if (!launch(S, inst.bin)) return { ok: false, because: S.because };
++  return { ok: true };
++}
++
++function stop(id) {
++  if (!isMine(id)) return { ok: false, because: NOT_MINE };
++  end(S, 'stopped');
++  return { ok: true };
++}
++
++/* ---- tests ------------------------------------------------------------------------------------ */
++const REAL = { museBin, now };
++function setForTests(o) {
++  if (o.spawn) spawnFn = o.spawn;
++  if (o.open) openFn = o.open;
++  if (o.install) installFn = o.install;
++  if (o.museBin) museBin = o.museBin;
++  if (o.now) now = o.now;
++  if (o.stuckMs) stuckMs = o.stuckMs;
++  if (o.giveUpMs) giveUpMs = o.giveUpMs;
++  if (o.kill) killFn = o.kill;
++}
++function resetForTests() {
++  if (S && !S.ended) end(S, 'stopped');
++  S = null;
++  spawnFn = null; openFn = null; installFn = null; killFn = null;
++  ({ museBin, now } = REAL);
++  stuckMs = STUCK_MS; giveUpMs = GIVE_UP_MS;
++}
++
++module.exports = { start, status, retry, stop, NOT_MINE, NOT_ON, COULD_NOT_START, EXPIRED, DENIED, UNSAVED, NOT_RECORDED, NOT_FINISHED, CLOSED, GAVE_UP, NO_EXPIRED, UNKNOWN, STUCK_MS, pageToOpen,
++  setForTests, resetForTests };
+diff --git a/engine/win32musesignin.test.js b/engine/win32musesignin.test.js
+new file mode 100644
+index 0000000000..2e7d334b4d
+--- /dev/null
++++ b/engine/win32musesignin.test.js
+@@ -0,0 +1,223 @@
++'use strict';
++/**
++ * #5953: the Windows Meta sign-in (engine/win32musesignin.js). `muse login` is run as a REAL child process:
++ * test-support/fake-muse.js (node itself, loaded first through the child's NODE_OPTIONS) prints the lines measured
++ * from Muse Code 1.4.6 on Windows and exits the way it did (see the module header). The pure arms run anywhere;
++ * the ones that run the child are for a Windows host (they spawn without a shell and kill through taskkill).
++ *
++ *   node --require <no-schtasks-preload> --test engine/win32musesignin.test.js
++ */
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const os = require('node:os');
++const path = require('node:path');
++
++const SANDBOX = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'aw-win32musesignin-')));
++process.env.AGENT_WORKFORCE_HOME = SANDBOX;
++process.env.XDG_CONFIG_HOME = path.join(SANDBOX, 'xdg');   // never the real auth.json
++delete process.env.AGENT_WORKFORCE_MUSE_BIN;
++
++const signin = require('./win32musesignin');
++const musestatus = require('./musestatus');
++const gate = require('./live-execution');
++
++const FAKE = path.join(__dirname, '..', 'test-support', 'fake-muse.js');
++const WINDOWS = process.platform === 'win32';
++const NODE_OPTIONS_WAS = process.env.NODE_OPTIONS;
++test.after(() => {
++  signin.resetForTests(); gate.resetForTests();
++  if (NODE_OPTIONS_WAS === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = NODE_OPTIONS_WAS;
++  fs.rmSync(SANDBOX, { recursive: true, force: true });
++});
++
++/* Muse switched on for Windows (both switches), the fake as muse, and the opened pages recorded. */
++function setup(mode, extra) {
++  signin.resetForTests();
++  process.env.AGENT_WORKFORCE_MUSE = '1';
++  process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '1';
++  process.env.FAKE_MUSE_MODE = mode;
++  process.env.FAKE_MUSE_WAIT_MS = '300';
++  for (const k of ['FAKE_MUSE_COUNTER', 'FAKE_MUSE_ENV_OUT']) delete process.env[k];
++  Object.assign(process.env, extra || {});
++  process.env.NODE_OPTIONS = ((NODE_OPTIONS_WAS || '') + ' --require ' + FAKE).trim();
++  fs.rmSync(musestatus.eventsFolder(), { recursive: true, force: true });
++  const opened = [];
++  signin.setForTests({ museBin: () => ({ installed: true, bin: process.execPath }), open: (l) => opened.push(l) });
++  gate.allowLiveExecution();
++  return opened;
++}
++function teardown() {
++  signin.resetForTests(); gate.resetForTests();
++  for (const k of ['AGENT_WORKFORCE_MUSE', 'AGENT_WORKFORCE_MUSE_WINDOWS', 'FAKE_MUSE_MODE', 'FAKE_MUSE_WAIT_MS', 'FAKE_MUSE_COUNTER', 'FAKE_MUSE_ENV_OUT']) delete process.env[k];
++  if (NODE_OPTIONS_WAS === undefined) delete process.env.NODE_OPTIONS; else process.env.NODE_OPTIONS = NODE_OPTIONS_WAS;
++}
++async function until(pred, ms = 20000) {
++  const end = Date.now() + ms;
++  while (Date.now() < end) { const v = pred(); if (v) return v; await new Promise((r) => setTimeout(r, 25)); }
++  return pred();
++}
++const onWin = { skip: !WINDOWS && 'a Windows host', timeout: 60000 };
++
++/* ---- pure ------------------------------------------------------------------------------------- */
++
++test('pageToOpen: only an https page on Meta\'s own hosts that rides safely on rundll32\'s command line', () => {
++  assert.equal(signin.pageToOpen('https://auth.meta.com/activate?user_code=ABCD-EFGH'), 'https://auth.meta.com/activate?user_code=ABCD-EFGH');
++  assert.ok(signin.pageToOpen('https://www.meta.ai/device'));
++  assert.equal(signin.pageToOpen('http://auth.meta.com/activate'), null, 'not https');
++  assert.equal(signin.pageToOpen('https://auth.meta.com.evil.example/activate'), null, 'a look-alike host');
++  assert.equal(signin.pageToOpen('https://evilmeta.com/activate'), null, 'a host that only ends in the name');
++  assert.equal(signin.pageToOpen('https://auth.meta.com/a,b'), null, 'a comma rundll32 would split on');
++  assert.equal(signin.pageToOpen('not a url'), null);
++});
++
++test('switched off (the Windows default), nothing starts; the Mac\'s surface is the same', () => {
++  signin.resetForTests();
++  delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
++  process.env.AGENT_WORKFORCE_MUSE = '1';
++  let spawned = 0;
++  signin.setForTests({ spawn: () => { spawned += 1; throw new Error('x'); }, museBin: () => ({ installed: true, bin: 'C:\\muse.exe' }) });
++  try {
++    /* On a Mac the preview switch alone turns Muse on (the Mac's own sign-in then applies), so the Windows default is
++       asked only off a Mac. */
++    if (process.platform !== 'darwin') {
++      assert.deepEqual(signin.start(), { ok: false, because: signin.NOT_ON });
++      assert.equal(spawned, 0);
++    }
++    assert.deepEqual(signin.status(), { state: 'idle' });
++    assert.equal(signin.retry('nope').because, signin.NOT_MINE);
++    assert.equal(signin.stop('nope').because, signin.NOT_MINE);
++    for (const k of ['start', 'status', 'retry', 'stop']) assert.equal(typeof require('./musesignin')[k], 'function', 'the Mac surface lost ' + k);
++  } finally { teardown(); }
++});
++
++/* ---- a real `muse login` on a Windows host ------------------------------------------------------ */
++
++test('a Windows host: the code and Meta\'s page are read off the pipe, the page is opened once, and an approval is done and recorded', onWin, async () => {
++  const envOut = path.join(SANDBOX, 'env-approve.jsonl');
++  const opened = setup('approve', { FAKE_MUSE_ENV_OUT: envOut, FAKE_MUSE_WAIT_MS: '1500' });
++  try {
++    assert.equal(musestatus.signedIn().signedIn, false, 'CONTROL: signed out before');
++    const r = signin.start();
++    assert.equal(r.ok, true, JSON.stringify(r));
++    const code = await until(() => signin.status().code);
++    const st = signin.status();
++    assert.deepEqual([st.id, st.state, st.code, st.url], [r.id, 'code', 'WXYZ-1000', 'https://auth.meta.com/activate?user_code=WXYZ-1000']);
++    assert.ok(code);
++    await until(() => signin.status().state === 'done');
++    assert.equal(signin.status().state, 'done', JSON.stringify(signin.status()));
++    assert.equal(signin.status().code, undefined, 'a used code is still served');
++    assert.deepEqual(opened, ['https://auth.meta.com/activate?user_code=WXYZ-1000'], 'Meta\'s page was not opened exactly once');
++    assert.deepEqual(musestatus.signedIn(), { signedIn: true, how: 'kosmos' }, 'Kosmos\'s own sign-in was not recorded');
++    const seen = JSON.parse(fs.readFileSync(envOut, 'utf8').trim());
++    assert.equal(seen.command, 'login');
++    assert.equal(fs.realpathSync(seen.cwd), fs.realpathSync(musestatus.signinFolder()), 'not run in Kosmos\'s own sign-in folder');
++    assert.deepEqual([seen.env.XDG_CONFIG_HOME, seen.env.TBH_CREDENTIAL_BACKEND, seen.env.MUSE_LOGIN, seen.env.MUSE_NO_AUTO_UPDATE],
++      [musestatus.configHome(), 'file', '1', '1'], 'the login did not get Muse\'s Windows environment');
++  } finally { teardown(); }
++});
++
++test('a Windows host: "Logged in." followed by a failed exit is NOT done, and nothing is recorded', onWin, async () => {
++  setup('approve-fail');
++  try {
++    signin.start();
++    await until(() => signin.status().state === 'failed');
++    assert.deepEqual([signin.status().state, signin.status().because], ['failed', signin.NOT_FINISHED]);
++    assert.equal(musestatus.signedIn().signedIn, false, 'a sign-in that failed after "Logged in." was recorded as signed in');
++  } finally { teardown(); }
++});
++
++test('a Windows host: an expired code offers a new one, and "Get a new code" runs a fresh login under the same sign-in', onWin, async () => {
++  const counter = path.join(SANDBOX, 'counter-expire');
++  fs.rmSync(counter, { force: true });
++  setup('expire,approve', { FAKE_MUSE_COUNTER: counter });
++  try {
++    const r = signin.start();
++    await until(() => signin.status().state === 'expired');
++    assert.deepEqual(signin.status(), { id: r.id, state: 'expired', because: signin.EXPIRED }, 'an expired code was still served');
++    assert.equal(signin.retry('another-id').because, signin.NOT_MINE);
++    assert.deepEqual(signin.retry(r.id), { ok: true });
++    assert.equal(signin.retry(r.id).because, signin.NO_EXPIRED, 'a second retry started a second login');
++    await until(() => signin.status().state === 'done');
++    assert.deepEqual([signin.status().id, signin.status().state], [r.id, 'done']);
++    assert.equal(fs.readFileSync(counter, 'utf8'), '2', 'not exactly two logins');
++  } finally { teardown(); }
++});
++
++test('a Windows host: denied, and a failed save, are each said; a failed save is marked', onWin, async () => {
++  setup('deny');
++  try {
++    signin.start();
++    await until(() => signin.status().state === 'failed');
++    assert.equal(signin.status().because, signin.DENIED);
++  } finally { teardown(); }
++  setup('unsaved');
++  try {
++    musestatus.markKosmosSignedIn(Date.now() - 60000);   // an older sign-in must not answer yes beside a failed save
++    signin.start();
++    await until(() => signin.status().state === 'failed');
++    assert.equal(signin.status().because, signin.UNSAVED);
++    assert.equal(musestatus.signedIn().signedIn, false, 'an older mark answered yes beside the failed save');
++  } finally { teardown(); }
++});
++
++test('a Windows host: an address split across two writes is read whole, never cut', onWin, async () => {
++  setup('split');
++  try {
++    signin.start();
++    await until(() => signin.status().code);
++    assert.equal(signin.status().code, 'WXYZ-1000', 'a cut address put a wrong code in the boxes');
++  } finally { teardown(); }
++});
++
++test('a Windows host: Stop ends the login process; a stopped sign-in serves no code', onWin, async () => {
++  setup('code');
++  const killed = [];
++  signin.setForTests({ kill: (c) => { killed.push(c.pid); try { c.kill(); } catch { /* gone */ } } });
++  try {
++    const r = signin.start();
++    await until(() => signin.status().code);
++    assert.deepEqual(signin.stop(r.id), { ok: true });
++    assert.deepEqual(signin.status(), { id: r.id, state: 'stopped' });
++    assert.equal(killed.length, 1, 'the login process was not ended');
++  } finally { teardown(); }
++});
++
++test('a Windows host: no code in time is named, not waited on silently', onWin, async () => {
++  setup('code', { FAKE_MUSE_MODE: 'code' });
++  signin.setForTests({ museBin: () => ({ installed: true, bin: process.execPath }), stuckMs: 50, spawn: (bin, args, opts) => require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},30000)'], opts) });
++  try {
++    signin.start();
++    await until(() => signin.status().state === 'stuck');
++    assert.deepEqual([signin.status().state, signin.status().because], ['stuck', signin.UNKNOWN]);
++  } finally { teardown(); }
++});
++
++/* ---- installing first (Windows) -------------------------------------------------------------- */
++
++test('not installed on Windows: the start installs Muse Code first, then signs in; a failed install is said', { skip: !WINDOWS && 'a Windows host', timeout: 60000 }, async () => {
++  setup('approve');
++  let installed = false; let installs = 0;
++  signin.setForTests({
++    museBin: () => (installed ? { installed: true, bin: process.execPath } : { installed: false, bin: 'C:\\K\\muse.exe', because: musestatus.NOT_INSTALLED_BECAUSE }),
++    install: async () => { installs += 1; await new Promise((r) => setTimeout(r, 200)); installed = true; return { ok: true, version: '1.4.6' }; },
++  });
++  try {
++    const r = signin.start();
++    assert.equal(r.ok, true);
++    assert.equal(signin.status().state, 'installing');
++    await until(() => signin.status().state === 'done');
++    assert.equal(signin.status().state, 'done');
++    assert.equal(installs, 1);
++  } finally { teardown(); }
++  setup('approve');
++  signin.setForTests({
++    museBin: () => ({ installed: false, bin: 'C:\\K\\muse.exe', because: musestatus.NOT_INSTALLED_BECAUSE }),
++    install: async () => ({ ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' }),
++  });
++  try {
++    signin.start();
++    await until(() => signin.status().state === 'failed');
++    assert.equal(signin.status().because, 'the Muse Code download is not signed by Meta, so it was discarded');
++  } finally { teardown(); }
++});
+diff --git a/engine/win32supervisor.js b/engine/win32supervisor.js
+index 862475f652..3fe59b72cc 100644
+--- a/engine/win32supervisor.js
++++ b/engine/win32supervisor.js
+@@ -269,7 +269,15 @@ function main(argv, deps) {
+      launch, so no suite that drives the loops directly grows a flag. A function,
+      asked at every (re)launch, so an install that finishes while this agent runs
+      reaches it on its next restart. Claude only for now; codex is a follow-up. */
+-  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity';   // #3568: agy too (engine/win32agy.js)
++  const perTurn = spec.runner === 'codex' || spec.runner === 'gemini' || spec.runner === 'grok' || spec.runner === 'antigravity'   // #3568: agy too (engine/win32agy.js)
++    || spec.runner === 'muse';   // #5953: Meta's Muse Code too (engine/win32muse.js)
++  /* #5953: a Muse turn runs through engine/muserun.js, which (like every module that starts a program) goes live only
++     once a real-start path has said so (CLAUDE.md convention 3). This is the Windows Muse agent's real start, as
++     musefront.main() is the Mac pane's; never in a test process, which must stay fail-closed. */
++  if (spec.runner === 'muse') {
++    const gate = require('./live-execution');
++    if (!gate.inTestProcess()) gate.allowLiveExecution();
++  }
+   if (!perTurn) {
+     const browser = d.agentBrowser || (() => require('./agentbrowser').launchConfig());
+     spec.mcpConfig = () => browser();
+diff --git a/server.js b/server.js
+index 50ab52ac1e..2701f8aa5c 100644
+--- a/server.js
++++ b/server.js
+@@ -11125,12 +11125,16 @@ const server = http.createServer(async (req, res) => {
+       if (!muse.enabled()) { sendJson(res, 200, { enabled: false }); return; }
+       const inst = muse.installed();
+       const s = inst.installed ? muse.signedIn() : { signedIn: false };
+-      sendJson(res, 200, { enabled: true, installed: inst.installed, because: inst.because, signedIn: s.signedIn });
++      /* #5953: `installable` when Kosmos can install Muse Code itself (Windows, where Meta has no installer): the screen
++         then offers the sign-in, whose start installs it first. */
++      sendJson(res, 200, { enabled: true, installed: inst.installed, because: inst.because, signedIn: s.signedIn,
++        installable: !inst.installed && muse.installable() });
+     } catch { sendJson(res, 500, { error: 'we could not check Muse Code just now' }); }
+     return;
+   }
+   if (pathname === '/api/muse/signin' || pathname === '/api/muse/signin/retry' || pathname === '/api/muse/signin/stop') {
+-    const signin = require('./engine/musesignin');
++    // #5953: Windows has no tmux; its driver reads `muse login` on pipes, with the same surface (start/status/retry/stop).
++    const signin = process.platform === 'win32' ? require('./engine/win32musesignin') : require('./engine/musesignin');
+     const sub = pathname.slice('/api/muse/signin'.length);
+     if (sub === '' && req.method === 'GET') {
+       try { sendJson(res, 200, signin.status()); } catch { sendJson(res, 500, { error: 'we could not read the sign-in just now' }); }
+diff --git a/server.muse-win32-5953.test.js b/server.muse-win32-5953.test.js
+new file mode 100644
+index 0000000000..c0536c4014
+--- /dev/null
++++ b/server.muse-win32-5953.test.js
+@@ -0,0 +1,82 @@
++'use strict';
++/**
++ * #5953: the board's Meta Muse routes on a Windows host, against the real server. GET /api/muse says `installable`
++ * where Kosmos can install Muse Code itself; the sign-in routes reach the Windows driver (engine/win32musesignin.js),
++ * whose start installs Muse Code first. The install is a seam here; nothing is downloaded. Windows host only: the
++ * routes pick their driver by the host.
++ *
++ *   node --require <no-schtasks-preload> --test server.muse-win32-5953.test.js
++ */
++const os = require('node:os');
++const fs = require('node:fs');
++const path = require('node:path');
++
++const SANDBOX = fs.mkdtempSync(path.join(os.tmpdir(), 'aw-muse-win32-routes-'));
++const HOME = path.join(SANDBOX, 'home');
++fs.mkdirSync(HOME, { recursive: true });
++process.env.HOME = HOME;
++process.env.AGENT_WORKFORCE_DATA = path.join(SANDBOX, 'data');
++process.env.AGENT_WORKFORCE_WORKERS = path.join(SANDBOX, 'workers');
++process.env.AGENT_WORKFORCE_LAUNCH = path.join(SANDBOX, 'launch');
++process.env.AGENT_WORKFORCE_SYSTEMD_DIR = path.join(process.env.AGENT_WORKFORCE_LAUNCH, 'systemd', 'user');
++process.env.AGENT_WORKFORCE_PROJECTS = path.join(SANDBOX, 'projects');
++process.env.AGENT_WORKFORCE_CLAUDE_CONFIG = path.join(SANDBOX, 'claude.json');
++process.env.AGENT_WORKFORCE_HOME = HOME;
++process.env.AGENT_WORKFORCE_CLAUDE_CONFIG_DIR = path.join(SANDBOX, 'claude-config-dir');
++process.env.AGENT_WORKFORCE_CLAUDE_BIN = path.join(SANDBOX, 'no-claude');
++process.env.AGENT_WORKFORCE_TMUX_BIN = path.join(__dirname, 'test-support', 'fake-tmux.sh');
++process.env.AGENT_WORKFORCE_DRY_RUN = '1';
++process.env.AGENT_WORKFORCE_RUNNERS_DIR = path.join(SANDBOX, 'runners');
++process.env.XDG_CONFIG_HOME = path.join(SANDBOX, 'xdg');
++delete process.env.AGENT_WORKFORCE_MUSE_BIN;
++
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const WINDOWS = process.platform === 'win32';
++
++let base; let server;
++test.before(async () => {
++  if (!WINDOWS) return;
++  const s = require('./server');
++  server = s.server;
++  await s.start(0);
++  base = `http://127.0.0.1:${server.address().port}`;
++});
++test.after(async () => {
++  if (server) { server.closeAllConnections(); server.close(); }
++  try { require('./engine/win32musesignin').resetForTests(); } catch { /* not loaded */ }
++  fs.rmSync(SANDBOX, { recursive: true, force: true });
++});
++async function req(p, options) {
++  const res = await fetch(base + p, options);
++  return { status: res.status, body: await res.text() };
++}
++const json = (r) => JSON.parse(r.body);
++
++test('#5953 Windows: /api/muse is off by default even with the preview switch; with the Windows switch it is installable, and the start installs first', { skip: !WINDOWS && 'a Windows host', timeout: 30000 }, async () => {
++  const signin = require('./engine/win32musesignin');
++  delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS;
++  process.env.AGENT_WORKFORCE_MUSE = '1';
++  let installs = 0;
++  signin.setForTests({ install: async () => { installs += 1; return { ok: false, because: 'the Muse Code download is not signed by Meta, so it was discarded' }; } });
++  try {
++    assert.deepEqual(json(await req('/api/muse')), { enabled: false }, 'Windows was on by default');
++    const off = await req('/api/muse/signin', { method: 'POST' });
++    assert.equal(off.status, 400);
++    assert.equal(json(off).error, signin.NOT_ON);
++    assert.equal(installs, 0, 'an install started while Muse was switched off');
++    process.env.AGENT_WORKFORCE_MUSE_WINDOWS = '1';
++    assert.deepEqual(json(await req('/api/muse')), { enabled: true, installed: false, because: 'Muse Code is not on this computer', signedIn: false, installable: true });
++    const go = await req('/api/muse/signin', { method: 'POST' });
++    assert.equal(go.status, 200, go.body);
++    assert.equal(json(go).state, 'installing', 'the start did not install first (or did not reach the Windows driver)');
++    const id = json(go).id;
++    const until = Date.now() + 5000;
++    let st = null;
++    while (Date.now() < until) { st = json(await req('/api/muse/signin')); if (st.state === 'failed') break; await new Promise((r) => setTimeout(r, 20)); }
++    assert.deepEqual(st, { id, state: 'failed', because: 'the Muse Code download is not signed by Meta, so it was discarded' });
++    assert.equal(installs, 1);
++    const post = (p, who) => req(p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: who }) });
++    assert.equal((await post('/api/muse/signin/stop', '0000000000000000')).status, 409, 'another sign-in\'s Stop was taken');
++  } finally { delete process.env.AGENT_WORKFORCE_MUSE; delete process.env.AGENT_WORKFORCE_MUSE_WINDOWS; signin.resetForTests(); }
++});
+diff --git a/server.runners.test.js b/server.runners.test.js
+index 686d60dda2..a9ac9635e3 100644
+--- a/server.runners.test.js
++++ b/server.runners.test.js
+@@ -349,7 +349,7 @@ test('#3939 slice 3: /api/muse is off without the flag; with it, the sign-in sta
+     assert.deepEqual(calls, [], 'tmux ran with the flag off');
+     process.env.AGENT_WORKFORCE_MUSE = '1';
+     const on = json(await req('/api/muse'));
+-    assert.deepEqual(on, { enabled: true, installed: true, because: null, signedIn: false });
++    assert.deepEqual(on, { enabled: true, installed: true, because: null, signedIn: false, installable: false });
+     const o = await req('/api/muse/signin', { method: 'POST' });
+     assert.equal(o.status, 200, o.body);
+     const id = json(o).id;
+diff --git a/test-support/fake-muse.js b/test-support/fake-muse.js
+new file mode 100644
+index 0000000000..33669ef507
+--- /dev/null
++++ b/test-support/fake-muse.js
+@@ -0,0 +1,91 @@
++'use strict';
++/**
++ * #5953: a stand-in for Meta's Muse Code on Windows, run as a REAL child process so the spawn shape (argv, cwd, env,
++ * pipes, the tree kill) is what the real muse.exe gets. It is node itself: a test points the muse binary at
++ * process.execPath and adds `--require <this file>` to the child's NODE_OPTIONS, so this file runs first, reads the
++ * muse command from argv (node has resolved it as a script path: `exec` or `login`), acts, and exits before node
++ * would look for that script. The real lines it prints are the ones measured from Muse Code 1.4.6 on Windows
++ * (2026-10-12; see engine/win32musesignin.js and engine/win32muse.js).
++ *
++ * FAKE_MUSE_MODE picks what it does (a comma list is taken one per run, counted in FAKE_MUSE_COUNTER).
++ * FAKE_MUSE_ENV_OUT, when set, gets the environment Muse reads, as JSON, one line per run.
++ * FAKE_MUSE_PIDS, when set, gets "<own pid> <helper pid>" for the `hang` mode's tree.
++ */
++const fs = require('node:fs');
++const path = require('node:path');
++const { spawn } = require('node:child_process');
++
++const command = path.basename(String(process.argv[1] || ''));
++const rest = process.argv.slice(2);
++if (command !== 'exec' && command !== 'login') return;   // not a muse run: let node carry on
++
++function mode() {
++  const all = String(process.env.FAKE_MUSE_MODE || 'ok').split(',');
++  const counter = process.env.FAKE_MUSE_COUNTER;
++  if (!counter) return all[0];
++  let n = 0;
++  try { n = Number(fs.readFileSync(counter, 'utf8')) || 0; } catch { n = 0; }
++  fs.writeFileSync(counter, String(n + 1));
++  return all[Math.min(n, all.length - 1)];
++}
++const m = mode();
++if (process.env.FAKE_MUSE_ENV_OUT) {
++  const pick = {};
++  for (const k of ['XDG_CONFIG_HOME', 'TBH_CREDENTIAL_BACKEND', 'MUSE_LOGIN', 'MUSE_NO_AUTO_UPDATE', 'MUSE_NO_MODIFY_PATH', 'KOSMOS_PER_TURN', 'KOSMOS_AGENT_TOKEN', 'CLAUDE_CONFIG_DIR']) pick[k] = process.env[k] === undefined ? null : process.env[k];
++  fs.appendFileSync(process.env.FAKE_MUSE_ENV_OUT, JSON.stringify({ command, mode: m, cwd: process.cwd(), args: rest, env: pick }) + '\n');
++}
++/* Synchronous, so nothing is left for node to do once this file returns: it would look for a script named exec or login.
++   fs.writeSync, because process.stdout on a Windows pipe is asynchronous; Atomics.wait, a blocking sleep. */
++const out = (t) => fs.writeSync(1, t);
++const errOut = (t) => fs.writeSync(2, t);
++const sleep = (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
++
++function exec() {
++  const sid = rest[rest.indexOf('--session-id') + 1];
++  const prompt = rest[rest.indexOf('--') + 1];
++  const ev = (seq, type, payload) => JSON.stringify({ schema_version: 1, stream: { kind: 'session', id: sid }, sequence: seq, payload_type: type, payload }) + '\n';
++  if (m === 'signedout') {
++    errOut('missing meta credentials: run `muse login` or set META_API_KEY, or save credentials at ' + path.join(String(process.env.XDG_CONFIG_HOME || ''), 'muse', 'auth.json') + '\n');
++    process.exit(1);
++  }
++  if (m === 'busy') { errOut('session ' + sid + ' is already in use\n'); process.exit(1); }
++  if (m === 'hang') {
++    out(ev(1, 'run.model.configured', { model_id: 'muse-spark-test' }));
++    const helper = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600000)'], { stdio: 'ignore' });
++    if (process.env.FAKE_MUSE_PIDS) fs.writeFileSync(process.env.FAKE_MUSE_PIDS, process.pid + ' ' + helper.pid);
++    sleep(600000);
++    return;
++  }
++  out(ev(1, 'runtime.command.accepted', {}));
++  out(ev(2, 'run.model.configured', { model_id: 'muse-spark-test' }));
++  out(ev(3, 'run.output.delta', { text: 'echo: ' }));
++  out(ev(4, 'run.terminal.completed', { terminal: 'completed', text: 'echo: ' + prompt }));
++  process.exit(0);
++}
++
++function login() {
++  const code = 'WXYZ-' + String(1000 + (Number(process.env.FAKE_MUSE_CODE_N) || 0));
++  const url = 'https://auth.meta.com/activate?user_code=' + code;
++  if (m === 'split') {
++    out('Open this page to sign in:\n  https://auth.meta.com/activate?user_co');
++    sleep(400);
++    out('de=' + code + '\nconfirm this code matches:\n  ' + code + '\n\nWaiting for approval…\n');
++    sleep(600000);
++    return;
++  }
++  out('Open this page to sign in:\n  ' + url + '\nconfirm this code matches:\n  ' + code + '\n\nWaiting for approval…\n');
++  const wait = Number(process.env.FAKE_MUSE_WAIT_MS) || 300;
++  if (m === 'code') { sleep(600000); return; }
++  sleep(wait);
++  const saved = 'Logged in. Credential saved to ' + path.join(String(process.env.XDG_CONFIG_HOME || ''), 'muse', 'auth.json') + '.\n';
++  if (m === 'approve') { out(saved + 'Model API access verified.\n'); process.exit(0); }
++  if (m === 'approve-fail') { out(saved); errOut('key mint protocol error: mint response did not parse\n'); process.exit(1); }
++  if (m === 'expire') { out('The login request expired before it was approved.\n'); errOut('login failed: the request expired\n'); process.exit(1); }
++  if (m === 'deny') { out('The login request was denied.\n'); errOut('login failed: the request was denied\n'); process.exit(1); }
++  if (m === 'unsaved') { errOut('login succeeded but saving failed: failed to write credential file at x: keychain write failed (internal error -2147483648)\n'); process.exit(1); }
++  if (m === 'zero-silent') process.exit(0);
++  process.exit(3);
++}
++
++try { if (command === 'exec') exec(); else login(); } catch { process.exit(9); }
++process.exit(0);
+diff --git a/web.muse-create-3939.test.js b/web.muse-create-3939.test.js
+index 3dae2a68c4..ecff001c04 100644
+--- a/web.muse-create-3939.test.js
++++ b/web.muse-create-3939.test.js
+@@ -30,7 +30,7 @@ function menu(id) {
+ // eslint-disable-next-line no-new-func
+ const load = new Function('document', 'fetch', 'CURRENT', 'providerOf', 'createPickGone', `
+   let CREATE_ACCOUNTS_KNOWN = true;
+-  let MUSE_CREATE = null; let MUSE_CREATE_ASKING = null;
++  let MUSE_CREATE = null; let MUSE_CREATE_ASKING = null; let MUSE_INSTALL_FIRST = false;
+   ${grabLine('const MUSE_OFF_RECHECK_MS')}
+   ${grab('function paintMuseOption(')}
+   ${grab('function museCreateAsk(')}
+@@ -86,7 +86,7 @@ test('#3939 3c-3b: a failed read (thrown, or not ok) keeps the last good answer'
+     assert.equal(p.calls.fetch, 2, 'CONTROL: the second read was made (' + bad + ')');
+     assert.equal(p.els['create-provider'].opt('meta').disabled, false, String(bad));
+     const { at, ...kept } = p.api.state();
+-    assert.deepEqual(kept, { on: true, installed: true, ready: true }, String(bad));
++    assert.deepEqual(kept, { on: true, installed: true, installable: false, ready: true }, String(bad));   // #5953: installable read too
+     assert.equal(typeof at, 'number', String(bad));
+   }
+ });
+diff --git a/web.muse-win32-5953.test.js b/web.muse-win32-5953.test.js
+new file mode 100644
+index 0000000000..4381fb6b63
+--- /dev/null
++++ b/web.muse-win32-5953.test.js
+@@ -0,0 +1,101 @@
++'use strict';
++/**
++ * #5953: the page half of Meta Muse on Windows. Where GET /api/muse says Muse is switched on but not installed and
++ * Kosmos can install it here (`installable`, Windows only), Add a provider offers Meta, the sign-in button says it
++ * installs Muse Code first, a line under it says how big the download is before the press, and the press says the
++ * download is under way (the engine's `installing` state). A Mac answer (no `installable`) leaves every word as it
++ * was. The page's own functions run as written against a stand-in document and scripted route answers.
++ *
++ *   node --test web.muse-win32-5953.test.js
++ */
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const nodePath = require('node:path');
++
++const PAGE = fs.readFileSync(nodePath.join(__dirname, 'web', 'index.html'), 'utf8');
++function grabLine(sig) {
++  const at = PAGE.indexOf(sig);
++  assert.notEqual(at, -1, sig + ' is gone from the page');
++  return PAGE.slice(at, PAGE.indexOf('\n', at) + 1);
++}
++function grab(sig, endMark) {
++  const at = PAGE.indexOf(sig);
++  assert.notEqual(at, -1, sig + ' is gone from the page');
++  return PAGE.slice(at, PAGE.indexOf(endMark || '\n}', at) + (endMark ? endMark.length : 2));
++}
++
++function stage(answers) {
++  const els = {};
++  const el = (id) => (els[id] || (els[id] = { id, textContent: '', innerHTML: '', hidden: true, disabled: false, href: '', dataset: {}, className: '',
++    focus() {}, contains: () => false, setAttribute() {}, removeAttribute() {}, classList: { add() {}, remove() {} } }));
++  const opt = { value: 'meta', disabled: true, textContent: 'Meta Muse · coming soon', dataset: {}, parentElement: { dataset: {} } };
++  const doc = { getElementById: (id) => el(id), querySelector: () => opt, activeElement: null };
++  const posts = [];
++  const fetchStub = async (url, init) => {
++    if (init && init.method === 'POST') { posts.push(url); return { ok: true, json: async () => ({ ok: true, id: 'abc', state: 'installing' }) }; }
++    const a = answers.shift();
++    return { ok: true, json: async () => a };
++  };
++  // eslint-disable-next-line no-new-func
++  const api = new Function('document', 'fetch', 'setInterval', 'clearInterval', `
++    ${grabLine('let MUSE_INSTALL_FIRST = false;')}
++    ${grabLine('const MUSE_GO_LABEL =')}
++    ${grabLine('const MUSE_GO_INSTALL_LABEL =')}
++    ${grab('const MUSE_NOT_HERE =', '\n')}
++    ${grab('const MUSE_SAY = {', '\n};')}
++    ${grabLine('const ACCT_ADD_INTRO =')}
++    ${grabLine('const ACCT_ADD_INTRO_MUSE =')}
++    const pjSentence = (s) => (s ? String(s) : '');
++    const devCodeHtml = (lead, code) => lead + ' ' + code;
++    const acctAddPickSay = () => {};
++    ${grabLine('function museMetaOption(')}
++    ${grabLine('let MUSE_ASK_GEN = 0;')}
++    ${grab('async function museAsk(')}
++    ${grab('function museSigninFlow(')}
++    return { museAsk, museSigninFlow, installFirst: () => MUSE_INSTALL_FIRST, MUSE_SAY };
++  `)(doc, fetchStub, () => 0, () => {});
++  return { api, el, opt, posts };
++}
++
++const WINDOWS_NOT_INSTALLED = { enabled: true, installed: false, because: 'Muse Code is not on this computer', signedIn: false, installable: true };
++const MAC_NOT_INSTALLED = { enabled: true, installed: false, because: 'Muse Code is not on this computer', signedIn: false, installable: false };
++
++test('#5953: Windows, not installed but installable: Meta is offered, and the button and the line under it say it installs first', async () => {
++  const s = stage([WINDOWS_NOT_INSTALLED]);
++  assert.equal(await s.api.museAsk(), true, 'Meta was not offered where Kosmos can install Muse Code');
++  assert.equal(s.opt.disabled, false);
++  assert.equal(s.opt.textContent, 'Meta Muse');
++  assert.equal(s.api.installFirst(), true);
++  const flow = s.api.museSigninFlow('acct-muse-', {});
++  flow.reset();
++  assert.equal(s.el('acct-muse-go').textContent, 'Install Muse Code and sign in', 'the button did not say it installs first');
++  assert.equal(s.el('acct-muse-install').hidden, false, 'the download size was not said before the press');
++  await flow.start();
++  assert.deepEqual(s.posts, ['/api/muse/signin'], 'the press did not start the sign-in (which installs first)');
++  assert.equal(s.el('acct-muse-say').textContent, s.api.MUSE_SAY.installing, 'the press did not say the download is under way');
++  assert.match(s.api.MUSE_SAY.installing, /450 MB/);
++  assert.equal(s.el('acct-muse-install').hidden, true, 'the before-the-press line stayed up after the press');
++});
++
++test('#5953: a Mac answer (not installable) keeps today\'s words: set up first, Sign in with Meta, no install line', async () => {
++  const s = stage([MAC_NOT_INSTALLED]);
++  assert.equal(await s.api.museAsk(), false);
++  assert.equal(s.opt.disabled, true);
++  assert.equal(s.opt.textContent, 'Meta Muse · set up first');
++  assert.equal(s.api.installFirst(), false);
++  const flow = s.api.museSigninFlow('acct-muse-', {});
++  flow.reset();
++  assert.equal(s.el('acct-muse-go').textContent, 'Sign in with Meta');
++  assert.equal(s.el('acct-muse-install').hidden, true);
++  const t = stage([{ enabled: true, installed: true, because: null, signedIn: false, installable: false }]);
++  assert.equal(await t.api.museAsk(), true);
++  t.api.museSigninFlow('acct-muse-', {}).reset();
++  assert.equal(t.el('acct-muse-go').textContent, 'Sign in with Meta', 'an installed Muse was told it would be installed');
++});
++
++test('#5953: both places the sign-in is drawn carry the install line, and the first-run row reads installable', () => {
++  for (const pre of ['acct-muse-', 'fr-muse-']) assert.match(PAGE, new RegExp('id="' + pre + 'install"[^>]*hidden'), pre + 'install');
++  assert.match(PAGE, /if \(!MUSE_CREATE\.installed && !MUSE_CREATE\.installable\)/, 'the first-run row still sends a Windows person to Meta for an installer');
++  assert.match(PAGE, /installable: on && b\.installed !== true && b\.installable === true/, 'the Create form read drops installable');
++});
+diff --git a/web/index.html b/web/index.html
+index b77659f63f..3496598175 100644
+--- a/web/index.html
++++ b/web/index.html
+@@ -13997,6 +13997,8 @@ window.kosmosMeasureScrollbarWidth();
+         <button class="btn uprime" id="acct-muse-go" type="button">Sign in with Meta</button>
+         <span class="muse-connecting" id="acct-muse-spin" hidden><span class="spin" aria-hidden="true"></span>Connecting&hellip;</span>
+       </div>
++      <!-- #5953: Windows, Muse Code not installed: the button installs it first, and this says so before the press. -->
++      <p class="dhint" id="acct-muse-install" hidden style="margin:8px 0 0;">Muse Code is not on this computer yet. This button downloads it from Meta first (about 450 MB), checks it, then opens Meta&rsquo;s sign-in page.</p>
+       <p class="muse-done" id="acct-muse-done" tabindex="-1" hidden><span class="acct-ok" aria-hidden="true">&#10003;</span>Signed in to Meta Muse. You can close this window.</p>
+       <div class="frow" id="acct-muse-open-row" hidden style="margin-top:8px;">
+         <a class="btn" id="acct-muse-open" href="#" target="_blank" rel="noopener noreferrer">Open Meta's sign-in page<span class="vh"> (opens in your browser)</span></a>
+@@ -15264,6 +15266,7 @@ window.kosmosMeasureScrollbarWidth();
+                 <div id="fr-muse-flow" hidden class="fr-confirm" role="group" aria-labelledby="fr-muse-t">
+                   <p class="fr-confirm-t" id="fr-muse-t"><b>Sign in to Meta Muse.</b> Meta's own page asks you to confirm a code, and Kosmos never sees your password.</p>
+                   <div class="frow" style="margin-top:12px;"><button class="btn uprime" id="fr-muse-go" type="button">Sign in with Meta</button><span class="muse-connecting" id="fr-muse-spin" hidden><span class="spin" aria-hidden="true"></span>Connecting&hellip;</span></div>
++                  <p class="dhint" id="fr-muse-install" hidden style="margin:8px 0 0;">Muse Code is not on this computer yet. This button downloads it from Meta first (about 450 MB), checks it, then opens Meta&rsquo;s sign-in page.</p>
+                   <div class="frow" id="fr-muse-open-row" hidden style="margin-top:8px;">
+                     <a class="btn" id="fr-muse-open" href="#" target="_blank" rel="noopener noreferrer">Open Meta's sign-in page<span class="vh"> (opens in your browser)</span></a>
+                   </div>
+@@ -26417,7 +26420,12 @@ function agyAsk() {
+    the read failed: the option keeps today's "Coming soon", never a guess, so a board with the flag off
+    looks exactly as before. On the agent page (#d-provider) Meta is selectable only as the agent's CURRENT
+    provider: switching an agent onto Muse is not offered yet. */
+-let MUSE_CREATE = null;   // { on, installed, ready, at } from the last good read (at: Date.now() of that read)
++let MUSE_CREATE = null;   // { on, installed, installable, ready, at } from the last good read (at: Date.now() of that read)
++/* #5953: Muse is switched on, not installed, and Kosmos can install it here (Windows): the sign-in button then says it
++   installs first, and the hint under it says how big the download is. Set by both reads of GET /api/muse. */
++let MUSE_INSTALL_FIRST = false;
++const MUSE_GO_LABEL = 'Sign in with Meta';
++const MUSE_GO_INSTALL_LABEL = 'Install Muse Code and sign in';
+ const MUSE_OFF_RECHECK_MS = 60000;   // a switched-off answer is asked again after this long
+ let MUSE_CREATE_ASKING = null;
+ function paintMuseOption(sel, current) {
+@@ -26453,7 +26461,8 @@ function museCreateAsk() {
+     .then((b) => {
+       if (!b || typeof b !== 'object') return;
+       const on = b.enabled === true;
+-      MUSE_CREATE = { on, installed: on && b.installed === true, ready: on && b.installed === true && b.signedIn === true, at: Date.now() };
++      MUSE_CREATE = { on, installed: on && b.installed === true, installable: on && b.installed !== true && b.installable === true, ready: on && b.installed === true && b.signedIn === true, at: Date.now() };
++      MUSE_INSTALL_FIRST = MUSE_CREATE.installable;   // #5953
+     })
+     .catch(() => { /* kept as it was: never a confident answer from a failed read */ })
+     .finally(() => {
+@@ -30986,6 +30995,8 @@ const MUSE_NOT_HERE = 'Meta Muse is not available on this computer just now.';
+ const MUSE_BUSY = 'Finish or stop the Claude sign-in first, then sign in to Meta again.';   // round 9: say which
+ const MUSE_SAY = {
+   starting: 'Starting Muse Code\'s sign-in\u2026',
++  // #5953: Windows, where the sign-in's start installs Muse Code first (engine/win32musesignin.js).
++  installing: 'Downloading Muse Code from Meta and checking it. It is about 450 MB, so this can take a few minutes\u2026',
+   code: 'Confirm the code on Meta\'s page. Kosmos carries on by itself once you have.',
+   expired: 'That code expired before it was confirmed. Get a new code to try again.',
+ };
+@@ -31000,9 +31011,12 @@ async function museAsk() {
+     const out = r.ok ? await r.json().catch(() => null) : null;
+     /* Offered only when Muse Code is on this computer too (round 2: as Gemini's and Grok's rows wait
+        until they are ready); turned on but not installed says so on the row instead of "Coming soon". */
+-    on = !!(out && out.enabled === true && out.installed === true);
++    /* #5953: or Kosmos can install it here (Windows): offered, and the sign-in's start installs it first. */
++    const installFirst = !!(out && out.enabled === true && out.installed === false && out.installable === true);
++    on = !!(out && out.enabled === true && out.installed === true) || installFirst;
++    if (mine === MUSE_ASK_GEN) MUSE_INSTALL_FIRST = installFirst;
+     // The engine's own reason (round 3); the fallback is deliberately not a copy of it (round 4).
+-    missing = !!(out && out.enabled === true && out.installed === false) && (pjSentence(out.because) || 'Not ready on this computer');
++    missing = !installFirst && !!(out && out.enabled === true && out.installed === false) && (pjSentence(out.because) || 'Not ready on this computer');
+   } catch { on = false; }   // a failed read keeps it "coming soon": today's screen, never a guess
+   if (mine !== MUSE_ASK_GEN) return on;
+   if (on) { const say = document.getElementById('acct-add-pick-say'); if (say && say.textContent === MUSE_NOT_HERE) acctAddPickSay(''); }
+@@ -31063,7 +31077,8 @@ function museSigninFlow(prefix, opts) {
+     const g = el('go'); if (g) { g.hidden = false; g.disabled = false; }
+     const sp = el('spin'); if (sp) sp.hidden = true;
+     const dn = el('done'); if (dn) dn.hidden = true;
+-    if (g) g.textContent = 'Sign in with Meta';   // a reopened step starts fresh (review round 1); a failure relabels after
++    if (g) g.textContent = MUSE_INSTALL_FIRST ? MUSE_GO_INSTALL_LABEL : MUSE_GO_LABEL;   // a reopened step starts fresh (review round 1); a failure relabels after
++    const ins = el('install'); if (ins) ins.hidden = !MUSE_INSTALL_FIRST;   // #5953
+     if (opts && opts.onReset) opts.onReset();
+   }
+   /* #4569: a sign-in that failed or ended offers Try again on the same button. */
+@@ -31127,8 +31142,9 @@ function museSigninFlow(prefix, opts) {
+     const go = el('go'); if (go) go.disabled = true;
+     const spin = el('spin'); if (spin) spin.hidden = false;   // #4569: visible from the click until it ends
+     const dn = el('done'); if (dn) dn.hidden = true;
+-    if (go) go.textContent = 'Sign in with Meta';
+-    say(MUSE_SAY.starting);
++    if (go) go.textContent = MUSE_INSTALL_FIRST ? MUSE_GO_INSTALL_LABEL : MUSE_GO_LABEL;
++    const ins = el('install'); if (ins) ins.hidden = true;   // #5953: said once the press is made; the state says the rest
++    say(MUSE_INSTALL_FIRST ? MUSE_SAY.installing : MUSE_SAY.starting);
+     let res; let out = null;
+     // A refused or failed start re-arms the button and gives it focus back (round 1: it was disabled under focus).
+     const rearm = (t) => { if (spin) spin.hidden = true; if (go) { go.disabled = false; go.textContent = 'Try again'; go.focus(); } say(t); };
+@@ -31282,10 +31298,12 @@ document.getElementById('fr-meta-connect').addEventListener('click', async () =>
+   await frPaintMeta();
+   if (FR_STEP !== step || document.getElementById('firstrun').hidden) return;   // first run moved on during the read
+   if (!MUSE_CREATE || !MUSE_CREATE.on || MUSE_CREATE.ready || btn.hidden) return;
+-  if (!MUSE_CREATE.installed) {
++  // #5953: on Windows Kosmos installs it (MUSE_CREATE.installable), so only a computer it cannot install on is sent to Meta.
++  if (!MUSE_CREATE.installed && !MUSE_CREATE.installable) {
+     if (msg) { msg.className = 'dhint'; msg.textContent = 'Muse Code is not on this computer yet. Install it from Meta, then come back to this step.'; msg.dataset.said = 'missing'; }
+     return;
+   }
++  if (!FR_MUSE.active) FR_MUSE.reset();   // #5953: the button's words and the install hint follow this read
+   flow.hidden = false;
+   btn.setAttribute('aria-expanded', 'true');
+   document.getElementById('fr-muse-go').focus();
+-- 
+2.55.0.windows.3
+
