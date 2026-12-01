@@ -407,6 +407,44 @@ if (require.main === module) main(process.argv.slice(2));
 /* A stream sink that records nothing: the default, so only `main()` publishes. */
 const NO_STREAM = { started() {}, event() {}, wrote() {}, stopped() {}, rekey() {}, restarting() {} };
 
+/* kosmos#9649 half 1: the board-written header a delivered message opens with ("[message from your operator ... to
+   answer, run: kosmos reply]", "[message from your colleague leo \u00b7 m2 \u00b7 ...]", a room post's with its project),
+   or null. Only the header, never the words after it: a session told of a lost message is told who sent it and how to
+   answer, not handed the message to run again (replaying can repeat work; #9601's and #9602's choice). */
+const HEADER_RE = /^\[message from your (?:operator|colleague)[^\]\r\n]{0,400}\]/;
+const HEADER_MAX = 300;
+const HEADS_KEPT = 20;
+function headerOf(text) {
+  const m = HEADER_RE.exec(String(text || ''));
+  if (!m) return null;
+  return m[0].length > HEADER_MAX ? m[0].slice(0, HEADER_MAX - 2) + '..]' : m[0];
+}
+
+/* kosmos#9649 half 1: the line a new session gets when the process before it ended with messages it had taken in and
+   not run (`lost` from win32streamstate's started()). How many, the header of each that had one, and how to read each
+   kind: the person's with `kosmos inbox --since` (it reads only the person's direct messages, #4784), a room post with
+   `kosmos room <project-id> --post <post-id>` (#8616), and a colleague's `kosmos msg`, which no command reads again, by
+   answering it from its header. The board's own resume line (#9602, at the SessionStart hook) says what is waiting on
+   the agent overall; this one says only what this process took in and lost, so both are kept. */
+function lostLine(lost, heads) {
+  const n = lost.count;
+  const them = n === 1 ? 'it' : 'them';
+  const what = n === 1 ? '1 message' : n + ' messages';
+  const head = lost.lost
+    ? 'Kosmos: your last session ended right after ' + what + ' reached it, before running ' + them + ', and Kosmos started you again.'
+    : 'Kosmos: your last session ended with ' + what + ' it had taken in and never started on, and Kosmos started you again.';
+  const lines = [head + ' ' + (n === 1 ? 'It is' : 'They are') + ' not in this conversation, so nothing has answered ' + them + ':'];
+  for (const h of heads) lines.push('- ' + h.head + ' (reached you ' + h.atIso + ')');
+  const unnamed = n - heads.length;
+  if (unnamed > 0) lines.push('- ' + (heads.length ? unnamed + ' more' : n === 1 ? 'one' : 'all ' + n) + ' with no header Kosmos can name');
+  const person = heads.some((h) => h.head.startsWith('[message from your operator'));
+  lines.push('To read ' + them + ': the person\'s messages with `kosmos inbox --since ' + lost.since + '`'
+    + (person ? ' (a message from the person is also in your unanswered count, if Kosmos told you one)' : '')
+    + '; a room post with `kosmos room <project-id> --post <post-id>`; a colleague\'s message cannot be read again, so answer it with the command in its header, or ask them to send it again.'
+    + ' Work you already finished before the stop is done: do not repeat it.');
+  return lines.join('\n');
+}
+
 /* How long between attempts to record an agent's new session id after a `/clear`
    (#2669), and how many attempts. The failures worth retrying are short: a rename
    refused while the board reads the file, or the record's lock held by another
@@ -604,6 +642,7 @@ function superviseStreaming(spec, opts) {
 
   let running = true;
   let child = null;
+  const heads = [];   // kosmos#9649 half 1: { at, head } of each message this supervisor wrote, newest last
   let lastStart = 0;
   const handle = { sessionId: s.resumeSessionId || null };
 
@@ -1000,13 +1039,17 @@ function superviseStreaming(spec, opts) {
     /* Published BEFORE the handlers attach, so the first line the agent prints
        already has a process to belong to. Idle: measured, a streaming agent says
        nothing until it is told something, fresh or resumed. */
-    stream.started(r.child && r.child.pid, r.sessionId);
+    const lostNow = stream.started(r.child && r.child.pid, r.sessionId);
     attach(r.child, r.instance || null, Boolean(r.resumed));
     /* A run that could not mint a token still runs, but the board refuses every
        report it sends -- so the task log says why, rather than nothing. */
     onEvent(Object.assign({ action: r.resumed ? 'resumed' : 'started', sessionId: r.sessionId },
       r.tokenBecause ? { because: 'it has no reporting token: ' + r.tokenBecause } : {}));
     if (!r.resumed) pruneEndedRows(r.sessionId);   // a resume adds no row, so it has nothing to prune
+    /* kosmos#9649 half 1: the process before this one ended with messages it took in and never ran (Homer 12-01: a crash
+       one second after a message was placed, then a resume that nobody told). Told once, as this session's first message,
+       for the batch newly lost: a report carried on as it was is not told again. */
+    if (lostNow && Number.isInteger(lostNow.count) && lostNow.count > 0) tellLost(lostNow);
     /* #2281: a fresh start AND a resume can both land on an untrusted folder (the
        trust write can be dropped by a live Claude Code save, or revoked while the
        agent was down), so both are checked. */
@@ -1031,7 +1074,35 @@ function superviseStreaming(spec, opts) {
    * plus `unsure:true` when the bytes may have reached the agent anyway, which
    * `chat.js` reports as unconfirmed rather than could_not.
    */
-  handle.send = function send(text, done) {
+  /* kosmos#9649 half 1: the headers of the newest `count` messages written at or after `since`, oldest first. */
+  function lostHeads(lost) {
+    const sinceMs = Date.parse(lost.since);
+    const after = heads.filter((h) => !Number.isFinite(sinceMs) || h.at >= sinceMs);
+    const picked = after.slice(Math.max(0, after.length - lost.count));
+    return {
+      /* A line this supervisor wrote itself (a told line the next process also died on) is not one of the messages. */
+      told: picked.filter((h) => h.told === true).length,
+      named: picked.filter((h) => h.told !== true && h.head !== null).map((h) => ({ head: h.head, atIso: new Date(h.at).toISOString() })),
+    };
+  }
+  function tellLost(lost) {
+    let line;
+    try {
+      const got = lostHeads(lost);
+      const count = lost.count - got.told;
+      if (count <= 0) return;   // only its own line was lost: nothing of anybody else's to tell
+      line = lostLine(Object.assign({}, lost, { count }), got.named);
+    } catch { return; }
+    /* Through the ordinary send, so the stream counts it as a message taken in like any other; `told` marks it in `heads`,
+       so a crash on it is never counted or listed as one of the messages. */
+    const what = lost.count === 1 ? '1 message' : lost.count + ' messages';
+    send(line, (res) => onEvent({ action: 'told-lost', count: lost.count, because: res && res.ok
+      ? 'the new session was told of ' + what + ' the last one took in and did not run'
+      : 'the new session could not be told of ' + what + ' the last one did not run: ' + ((res && res.because) || 'unknown') }), { told: true });
+  }
+
+  handle.send = function (text, done) { return send(text, done); };
+  function send(text, done, how) {
     const answer = (r) => { if (typeof done === 'function') { try { done(r); } catch { /* the caller's problem, not ours */ } } return r; };
     if (!child || !child.stdin || child.stdin.destroyed) {
       return answer({ ok: false, because: 'it is not running just now, so we did not type anything' });
@@ -1063,7 +1134,15 @@ function superviseStreaming(spec, opts) {
            that buffered and then errored is not could_not). Only the synchronous
            throw below proves nothing left this process. */
         if (err) answer({ ok: false, unsure: true, because: 'the write to it failed part-way (' + ((err && err.code) || 'unknown') + '), so we cannot tell whether it arrived' });
-        else { if (child === target) stream.wrote(); answer({ ok: true }); }
+        else {
+          if (child === target) {
+            stream.wrote();
+            /* kosmos#9649 half 1: who it was from, for a session told after this process loses it. Never the words. */
+            heads.push(how && how.told === true ? { at: now(), head: null, told: true } : { at: now(), head: headerOf(text) });
+            if (heads.length > HEADS_KEPT) heads.shift();
+          }
+          answer({ ok: true });
+        }
       });
     } catch (e) { return answer({ ok: false, because: 'we could not reach it (' + ((e && e.code) || 'unknown') + ')' }); }
     return { ok: true };

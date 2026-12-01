@@ -968,6 +968,9 @@ function publisher(name, opts) {
       }
       flush();
       if (lost && lost.fresh) { try { onUnstarted({ since: lost.since, count: lost.count, lost: lost.lost }); } catch { /* the record is on disk; the log line is extra */ } }
+      /* kosmos#9649 half 1: the same newly lost batch, returned to the supervisor, which tells the new session about it
+         (win32supervisor tellLost). A report carried as it was is not returned again, as it is not said again. */
+      return lost && lost.fresh ? { since: lost.since, count: lost.count, lost: lost.lost === true } : null;
     },
     /** One parsed stream event. */
     event(e) {
