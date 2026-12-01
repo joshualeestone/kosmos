@@ -28,5 +28,18 @@ const MAC = /\b(Mac|macOS|Dock|Applications folder|Finder|System Settings|Lock S
     }
     console.log('W ' + name + ' page errors ' + errs.length + ' ' + errs.slice(0, 2).join(' | ')); await c.close();
   }
+  // kosmos#8219: a kosmosplus.com link pasted in a room draws its picture (desktop and phone widths).
+  for (const [name, vp] of [['desktop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+    const p = await b.newPage({ viewport: vp }); await p.goto('http://127.0.0.1:16180/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+    const made = await p.evaluate(async (nm) => { await fetch('/api/first-run/complete', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const h = { 'content-type': 'application/json' }; const r = await fetch('/api/projects', { method: 'POST', headers: h, body: JSON.stringify({ name: 'Links ' + nm }) }); const id = r.ok ? (await r.json()).project.id : null; if (!id) return { error: 'project ' + r.status };
+      const out = []; for (const text of ['See https://kosmosplus.com/', 'And https://kosmosplus.com/enterprise']) { const q = await fetch('/api/project/' + id + '/room', { method: 'POST', headers: h, body: JSON.stringify({ text }) }); out.push(q.status + ' ' + (await q.text()).slice(0, 120)); } return { id, out }; }, name);
+    console.log('L ' + name + ' ' + JSON.stringify(made)); await p.goto('http://127.0.0.1:16180/', { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(6000);
+    await p.evaluate(() => { const f = document.getElementById('firstrun'); if (f && !f.hidden && typeof frFinish === 'function') frFinish(); }).catch(() => {});
+    await p.click('[data-tab="projects"]').catch((e) => console.log('L tab ' + e.message.slice(0, 90))); await p.waitForTimeout(1500);
+    await p.locator('#pj-list').getByText('Links ' + name, { exact: true }).first().click().catch((e) => console.log('L open ' + e.message.slice(0, 90)));
+    await p.waitForTimeout(12000);
+    console.log('L ' + name + ' cards ' + JSON.stringify(await p.evaluate(() => [...document.querySelectorAll('a.lpv')].map((x) => { const i = x.querySelector('.lpv-img img'); return { url: x.href, title: (x.querySelector('.lpv-title') || {}).innerText, img: !!i, natural: i ? i.naturalWidth + 'x' + i.naturalHeight : null, box: i ? Math.round(i.getBoundingClientRect().width) + 'x' + Math.round(i.getBoundingClientRect().height) : null }; })))); await p.screenshot({ path: 'shots/links-' + name + '.png' }); await p.close();
+  }
   await b.close(); console.log('W steps with Mac words: ' + bad);
 })().catch((e) => { console.log('W FAILED ' + e.stack); process.exit(1); });
