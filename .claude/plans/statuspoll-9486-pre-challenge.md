@@ -88,6 +88,13 @@ Also outside the loop: Mona Lisa's blind review of ce934c2fc7 (one WARNING, same
 - [CONVENTION] the plan reads like a review log --> not changed (accurate; the history is what a reader of this branch needs)
 **Not converged** - stopped at the cap with no BLOCKER open.
 
+### Post-cap read (Splinter's narrow exception, 12:32)
+Angel read only 1347ff0e24..d9ddddca77, the fixes after round 8 (m8129, 12:33): no defect. Missing, late, refused or
+thrown never becomes "no agents" (checked down to listPanes as a control); the Antigravity guard skips only ticks that
+would have done nothing. Two notes, not defects: a hung shared gather stays in flight past a ceiling and the next round
+joins it (bounded by its own timers, answers null again); the ceiling cannot interrupt the synchronous timedSnapshot
+once a gather lands (the [slow-snapshot] log's job).
+
 ### Outstanding questions (ASKED)
 None.
 
