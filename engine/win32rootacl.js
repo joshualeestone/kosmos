@@ -250,11 +250,18 @@ async function ensurePrivateRoot(root, opts = {}) {
   if (!KOSMOS_LEAVES.includes(leaf)) return { outcome: 'failed', detail: `${root} is not a Kosmos data folder (its name is not Kosmos's), so Kosmos does not change its permissions` };
   // Review 4: never through a link. A data folder that is (or sits under) a junction or symlink would have the list of
   // the folder it points at changed, which may not be Kosmos's; it is reported and left as it is.
-  const real = (opts.realpath || ((p) => fs.realpathSync.native(p)));
+  // Measured on a GitHub-hosted runner (12-01): comparing realpath also refused an 8.3 short spelling (RUNNER~1), which
+  // is the same folder, not a link, so a person whose data path is spelt short would never be protected. Each folder on
+  // the path is asked instead whether it is itself a link (Node reports a junction and a symlink alike as one).
+  const lstat = opts.lstat || ((q) => fs.lstatSync(q));
   let through = null;
-  try { through = path.win32.resolve(real(root)).toLowerCase() !== path.win32.resolve(root).toLowerCase() ? real(root) : null; }
-  catch (e) { return { outcome: 'failed', detail: `could not tell whether ${root} is a link (${(e && e.message) || e}), so nothing was changed` }; }
-  if (through) return { outcome: 'failed', detail: `${root} leads through a link to ${through}, so Kosmos does not change its permissions; point the data folder at the real folder to have it private` };
+  try {
+    for (let q = path.win32.resolve(root); ; q = path.win32.dirname(q)) {
+      if (lstat(q).isSymbolicLink()) { through = q; break; }
+      if (path.win32.dirname(q) === q) break;
+    }
+  } catch (e) { return { outcome: 'failed', detail: `could not tell whether ${root} is a link (${(e && e.message) || e}), so nothing was changed` }; }
+  if (through) return { outcome: 'failed', detail: `${root} leads through a link at ${through}, so Kosmos does not change its permissions; point the data folder at the real folder to have it private` };
   let mid = first;
   if (!resumed) {
     // Review 4: the marker first, so a start that dies part way is always finished by the next one; without it, nothing.

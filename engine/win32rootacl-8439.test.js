@@ -25,6 +25,7 @@ const OTHER = 'S-1-5-21-9-9-9-1002';
 const one = (rules, extra = {}) => ({ user: USER, dirs: [{ dir: 'D:\\data\\Kosmos', owner: USER, driveType: 'Fixed', rules, ...extra }] });
 const allow = (sid) => ({ sid, name: null, allow: true });
 const verdict = (a) => rootacl.decide(a).verdict;
+const NOLINK = () => ({ isSymbolicLink: () => false });
 const userIn = (a) => rootacl.decide(a).userIn;
 
 test('#8439: decide reads a folder as private only when nobody else is let in and one of the three owns it', () => {
@@ -90,14 +91,14 @@ test('#8439: ensurePrivateRoot changes nothing on a private folder, protects a l
   const seq = (...answers) => { let i = 0; return async () => { const a = answers[Math.min(i++, answers.length - 1)]; if (a instanceof Error) throw a; return a; }; };
   const priv = one([allow(USER), allow('S-1-5-18')]);
   const loose = one([allow(USER), allow('S-1-5-32-545')]);
-  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (p) => p, ...o }); return { r, calls }; };
+  const run = async (o) => { const calls = []; const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), lstat: NOLINK, ...o }); return { r, calls }; };
 
   assert.deepEqual((await rootacl.ensurePrivateRoot('D:\\x', { platform: 'darwin' })).outcome, 'skipped');
   // The off switch (Splinter's merge condition): nothing read, nothing changed, for each spelling; anything else is on.
   for (const v of ['0', 'off', 'OFF', 'false', 'no', ' 0 ']) {
     const calls = []; let reads = 0;
     const y = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', env: { [rootacl.OFF_VAR]: v }, fs: fakeFs(),
-      read: async () => { reads++; return loose; }, icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q });
+      read: async () => { reads++; return loose; }, icacls: async (a) => { calls.push(a); }, resetContents: async () => ({ bad: 0, failed: [] }), lstat: NOLINK });
     assert.deepEqual([y.outcome, reads, calls.length], ['off', 0, 0], JSON.stringify(v));
   }
   assert.equal(rootacl.OFF_VAR, 'KOSMOS_PRIVATE_DATA_FOLDER');
@@ -163,7 +164,7 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   const run = async (o) => {
     const calls = []; walked = 0;
     const r = await rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async (a) => { calls.push(a); },
-      resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, realpath: (p) => p, ...o });
+      resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, lstat: NOLINK, ...o });
     return { r, calls };
   };
 
@@ -238,7 +239,7 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   // Review 8: only a folder Kosmos names as its own is changed, never a drive root or a person's own folder.
   for (const notOurs of ['D:\\', 'C:\\Users\\me\\Documents', 'C:\\tmp']) {
     const calls = [];
-    const y = await rootacl.ensurePrivateRoot(notOurs, { platform: 'win32', fs: fakeFs(), read: seq(loose), icacls: async (a) => { calls.push(a); }, resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, realpath: (q) => q });
+    const y = await rootacl.ensurePrivateRoot(notOurs, { platform: 'win32', fs: fakeFs(), read: seq(loose), icacls: async (a) => { calls.push(a); }, resetContents: async () => { walked++; return { bad: 0, failed: [] }; }, lstat: NOLINK });
     assert.deepEqual([y.outcome, calls.length], ['failed', 0], notOurs);
     assert.match(y.detail, /is not a Kosmos data folder/);
   }
@@ -249,18 +250,25 @@ test('#8439 review 4: a failure never locks the person out, never leaves the con
   assert.match(storeSrc, /^const LEGACY_APP = 'AgentWorkforce';$/m);
   x = await run({ fs: fakeFs(), read: seq(loose, priv) });
   assert.equal(x.r.outcome, 'protected', 'control: a folder named Kosmos is protected');
-  const legacy = await rootacl.ensurePrivateRoot('D:\\data\\AgentWorkforce', { platform: 'win32', fs: fakeFs(), read: seq(loose, priv), icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q });
+  const legacy = await rootacl.ensurePrivateRoot('D:\\data\\AgentWorkforce', { platform: 'win32', fs: fakeFs(), read: seq(loose, priv), icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), lstat: NOLINK });
   assert.equal(legacy.outcome, 'protected', 'the old leaf is Kosmos\'s too');
 
   // A data folder that is, or sits under, a link is never changed, and a private one is not even looked at for links.
-  x = await run({ fs: fakeFs(), read: seq(loose), realpath: () => 'E:\\elsewhere' });
-  assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0]);
-  assert.match(x.r.detail, /leads through a link to E:\\elsewhere/);
-  x = await run({ fs: fakeFs(), read: seq(loose, priv), realpath: () => 'd:\\DATA\\kosmos' });
-  assert.equal(x.r.outcome, 'protected', 'control: the same folder in another spelling is not a link');
-  x = await run({ fs: fakeFs(), read: seq(loose), realpath: () => { throw new Error('ENOENT'); } });
+  const linkAt = (at) => ({ lstat: (q) => ({ isSymbolicLink: () => q.toLowerCase() === at.toLowerCase() }) });
+  for (const at of ['D:\\data\\Kosmos', 'D:\\data', 'D:\\']) {
+    const asked = [];
+    x = await run({ fs: fakeFs(), read: seq(loose), lstat: (q) => { asked.push(q); return linkAt(at).lstat(q); } });
+    assert.deepEqual([x.r.outcome, x.calls.length, walked], ['failed', 0, 0], 'a link at ' + at);
+    assert.ok(x.r.detail.includes('leads through a link at ' + at), x.r.detail);
+  }
+  // CI-measured (12-01): an 8.3 short spelling is the same folder, not a link; every folder on the path is asked.
+  const asked = [];
+  x = await run({ fs: fakeFs(), read: seq(loose, priv), lstat: (q) => { asked.push(q); return { isSymbolicLink: () => false }; } });
+  assert.equal(x.r.outcome, 'protected', 'control: no link anywhere on the path');
+  assert.deepEqual(asked, ['D:\\data\\Kosmos', 'D:\\data', 'D:\\'], 'every folder on the path, up to the drive');
+  x = await run({ fs: fakeFs(), read: seq(loose), lstat: () => { throw new Error('ENOENT'); } });
   assert.deepEqual([x.r.outcome, x.calls.length], ['failed', 0], 'a folder whose link state cannot be read is left as it is');
-  x = await run({ fs: fakeFs(), read: seq(priv), realpath: () => { throw new Error('never asked'); } });
+  x = await run({ fs: fakeFs(), read: seq(priv), lstat: () => { throw new Error('never asked'); } });
   assert.equal(x.r.outcome, 'private');
 });
 
@@ -330,7 +338,7 @@ test('#8439 Splinter (b): the hook calls the folder step once per Kosmos folder,
   const seq = (...a) => { let i = 0; return async () => a[Math.min(i++, a.length - 1)]; };
   const loose = one([allow(USER), allow('S-1-5-32-545')]);
   const priv = one([allow(USER), allow('S-1-5-18')]);
-  const go = (o) => rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), realpath: (q) => q, ...o });
+  const go = (o) => rootacl.ensurePrivateRoot('D:\\data\\Kosmos', { platform: 'win32', icacls: async () => {}, resetContents: async () => ({ bad: 0, failed: [] }), lstat: NOLINK, ...o });
   assert.equal((await go({ fs: fakeFs(), read: seq(loose, priv) })).first, true);
   assert.equal((await go({ fs: fakeFs({ marker: 'started\n' }), read: seq(priv) })).first, false);
 });
