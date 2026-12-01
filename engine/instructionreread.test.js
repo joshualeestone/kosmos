@@ -497,7 +497,8 @@ test('kosmos#8743 review 1: short and blank routine lines move too, and a cut fi
   const guide = require('./communityguide');
   const moved = { under: cb.blockBody().split('\n')[0], lines: new Set(guide.guideText().split('\n').map((l) => l.trim()).filter((l) => l !== '')), where: 'kosmos community --how' };
   // Short guide lines and blank spacing, as the real first restart removes them (review 1 measured 7 of each).
-  const short = ['KOSMOS_END', 'Also:', '  Comment with:', '  again.'];
+  // kosmos#5946: lines the guide prints on every platform (a Windows guide has no heredoc, so no KOSMOS_END line).
+  const short = ['Also:', 'nothing else fits.', '  kosmos community status', '  again.'];
   for (const l of short) assert.ok(moved.lines.has(l.trim()), 'fixture: the guide no longer prints ' + l);
   const after = '# Ana\n\n' + cb.blockBody() + '\n\n## Next\n\nend\n';
   const before = after.replace('\n\n## Next', '\n' + short.join('\n') + '\n\n\n' + short[0] + '\n\n## Next');
@@ -505,7 +506,7 @@ test('kosmos#8743 review 1: short and blank routine lines move too, and a cut fi
   assert.equal(out, 'Left out: 5 lines removed from The Kosmos+ community that kosmos community --how prints, where they still apply.',
     'a short routine line or a blank line was still marked as no longer applying: ' + out);
   // CONTROL: the same diff without `moved` lists them.
-  assert.match(ir.changedLines(before, after), /- KOSMOS_END/);
+  assert.match(ir.changedLines(before, after), /- Also:/);
   // A cut file: many real changes under another heading, plus moved lines. It ends with the cut note, and fits the caps.
   const many = Array.from({ length: 400 }, (_, k) => 'old rule number ' + k + ' that is long enough to take some room on its own line');
   const bigBefore = before.replace('\nend\n', '\nend\n' + many.join('\n') + '\n');
