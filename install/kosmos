@@ -7761,6 +7761,7 @@ cmd_task() {
       # kosmos#9521: the pieces, one title per line on stdin; a blank line is no piece. Escaped as a --done check is.
       if [ -n "$_piecing" ]; then
         while IFS= read -r _pline || [ -n "$_pline" ]; do
+          _pline="${_pline%$'\r'}"
           [ -n "$(printf '%s' "$_pline" | tr -d '[:space:]\001-\037\177')" ] || continue
           pieces="${pieces:+$pieces,}\"$(_task_check_json "$_pline")\""; _pn=$((_pn + 1))
         done
