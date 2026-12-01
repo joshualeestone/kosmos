@@ -51,3 +51,26 @@ Round 2 NITs to take with them: the endorse lead-in parenthetical reads as descr
 instructionreread.test.js ~527 '## Gone' still uses KOSMOS_END (vacuous on win32); the plan's "fixture of main's render"
 control lives only as a one-off cmp, not a test; the plan named a second PowerShell error text that the code does not.
 Then round 3 (sonnet), continuing to alternate; last round whole-branch; then pre-pr through queued-heavy.sh.
+
+## Round 2 resolved (Renet Tilley, 12-01 11:2x CST, rebased onto main cbafb016f1)
+Taken over from PigeonPete (he moved to #9619). Commit "address challenge-loop iteration 2 findings":
+1. QUOTING_RULE (win32) now opens with QUOTING_FIRST (the double-quotes sentence, shared) and then the file form, "as
+   shown", said to work in PowerShell and Git Bash; the heredoc is offered for Git Bash only with its KOSMOS_END rule; the
+   here-string and its '@ rule are kept. QUOTING_RULE_SHELL is byte-identical to main (compared with node). No "kosmos
+   <word>" in the new text (the verbs-parity reader). Pins in communityblock.test.js updated: the rule leads with the
+   file form, has no "quoted heredoc shown", and both rules share the first sentence.
+2. communityguide.bodyHow(platform): "with your text in a file, given as --body-file <file>" on win32, "with your text on
+   stdin" elsewhere; replynudge's two lines use it. Test in replynudge.person-5623.test.js (comment and assignment lines,
+   win32 and darwin) and in the 5946 file (bodyHow follows process.platform).
+NITs: the endorse lead-in is now ", and write the review in a file first, with your file-writing tool:" (its own clause);
+instructionreread's '## Gone' test renders for darwin with a control that the guide has a KOSMOS_END line.
+Decided, not done: no committed fixture of main's darwin render. It would red on every unrelated guide edit and teach
+people to regenerate it blindly; the darwin arms in the 5946 file pin the heredoc lines and the absence of every
+Windows string, and QUOTING_RULE_SHELL was compared to main's directly. The plan's second PowerShell error text
+("missing redirection target") is dropped: the code names only "The '<' operator is reserved for future use", which is
+what `<<'X'` produces.
+Measured: the 33 test files that name communityguide/communityblock/replynudge/QUOTING_RULE: Mac 1067/1067; under the
+win32 stub 146 failures on the branch and the same 146 names on main (none branch-only). Mutants, each RED: the win32
+rule built on QUOTING_RULE_SHELL; bodyHow always stdin; the endorse clause back to FILE_FIRST; replynudge assign line
+back to "on stdin".
+Next: round 3 (sonnet), last round whole-branch; then pre-pr through queued-heavy.sh; PR only after Baron's 0.8.41 pin.
