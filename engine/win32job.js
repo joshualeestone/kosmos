@@ -646,22 +646,30 @@ function sandboxAnchoredPath(fileName, env) {
  */
 function foreignTaskRefusal(o) {
   const tn = o.tn;
+  /* #9557 review 1: `absentRefused` (a sentence) refuses even a task that is not there. The board's and the watchdog's
+     names are the person's singletons: a sandbox that registered one while it was missing would start ITS board at the
+     person's next sign-in, against their data, and their own next boot would then refresh it as theirs. */
+  const absent = () => (o.absentRefused
+    ? { ok: false, refused: 'sandbox', because: 'this board runs in a sandbox, so it does not register the startup job ' + tn + ' (' + o.absentRefused + ')' }
+    : null);
   const read = taskXmlFromQuery(o.query(['/Query', '/TN', tn, '/XML']));
-  if (read.known && !read.registered) return null;
+  if (read.known && !read.registered) return absent();
   /* Review 4: "no such task" is read from schtasks' ENGLISH sentence (NO_SUCH_TASK), so on another Windows language an
      absent task comes back unreadable, and a sandbox could not register even a new task of its own. The machine's whole
      task list is the locale-free answer (machineTaskPaths): a task it does not list is absent. */
   if (!read.known) {
     const all = machineTaskPaths(o.ask);
-    if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return null;
+    if (all.known && !all.paths.some((at) => at.toLowerCase() === tn.toLowerCase())) return absent();
   }
   const line = read.known ? taskLineFromXml(read.xml) : null;
   if (lineRunsBoot(line, o.expected)) return null;
-  /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read". */
+  /* Each sentence says what was found (review 3): a task read whole that runs no program is not one we "could not read".
+     A sandbox whose own anchor cannot be named (HOME alone) cannot show ANY task is its own, so it says that (#9557 r1). */
   const what = o.kind || 'agent';
-  const why = !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
-    : line ? "it runs another Kosmos's " + what
-      : 'it runs no ' + what + " of this board's";
+  const why = o.expected === '' ? 'this sandbox cannot tell its own startup job from the person\'s'
+    : !read.known ? 'we could not read what it runs, so we cannot show it is this board\'s'
+      : line ? "it runs another Kosmos's " + what
+        : 'it runs no ' + what + " of this board's";
   return {
     ok: false,
     refused: 'sandbox',

@@ -20,6 +20,11 @@ const job = require('./win32job');
 const REAL_RT = 'C:\\Users\\person\\AppData\\Local\\Kosmos\\runtime\\';
 const MUTATING = new Set(['/Change', '/End', '/Run', '/Delete', '/Create']);
 const ENV = { USERNAME: 'person', USERDOMAIN: 'BOX' };
+/* The boot's env carries the sandbox's own roots, as a sandboxed board's process env does: without them the anchor (and
+   the claim file read from it) would resolve to THIS computer's real one. */
+const sandboxEnv = () => ({ ...ENV, ...(process.env.AGENT_WORKFORCE_DATA ? { AGENT_WORKFORCE_DATA: process.env.AGENT_WORKFORCE_DATA } : {}),
+  ...(process.env.AGENT_WORKFORCE_HOME ? { AGENT_WORKFORCE_HOME: process.env.AGENT_WORKFORCE_HOME } : {}) });
+const KOSMOS_MANIFEST = () => ({ product: 'kosmos', platform: 'win32' });
 
 let savedData;
 let sandboxDir;
@@ -89,7 +94,7 @@ test('#9557: the boot (ensureInstalled) of a sandboxed installed build no longer
     if (args[0] === '/Query') return { ok: true, out: Object.keys(REAL).map((t) => '"\\' + t + '","N/A","Running"').join('\r\n') + '\r\n' };
     return { ok: true, out: 'SUCCESS' };
   });
-  const out = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: ENV });
+  const out = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });
   assert.notEqual(out.action, 'refreshed', 'the boot refreshed the real board task: ' + JSON.stringify(out));
   assert.match(String(out.because || ''), /did not create the startup job Kosmos\\board/, JSON.stringify(out));
   assert.deepEqual(mutated(calls), [], 'a /Create reached schtasks during the boot: ' + JSON.stringify(mutated(calls)));
@@ -107,12 +112,88 @@ test("#9557: control: a sandboxed board DOES act on its own board task (its line
   assert.deepEqual(mutated(calls).map((a) => a[0]), ['/Change', '/Change', '/End', '/Run', '/Delete']);
 });
 
-test('#9557: control: where there is no board task yet, a sandboxed board may register its own', () => {
+/* A stand-in schtasks that keeps what /Create registers (the XML install REALLY wrote) and answers every read the boot
+   makes from it: /XML, the per-task status query, and the machine's whole list. */
+function livingStandIn(tasks) {
+  const calls = [];
+  board.setRunner((args) => {
+    calls.push(args);
+    const tn = args.includes('/TN') ? args[args.indexOf('/TN') + 1] : null;
+    if (args[0] === '/Create') { tasks[tn] = fs.readFileSync(args[args.indexOf('/XML') + 1], 'utf16le').replace(/^﻿/, ''); return { ok: true, out: 'SUCCESS' }; }
+    if (args[0] === '/Query' && args.includes('/XML')) return tasks[tn] ? { ok: true, out: tasks[tn] } : { ok: false, out: 'ERROR: The system cannot find the file specified.' };
+    if (args[0] === '/Query' && tn) return tasks[tn] ? { ok: true, out: 'TaskName:    \\' + tn + '\r\nStatus:      Ready\r\n' } : { ok: false, out: 'ERROR: The system cannot find the file specified.' };
+    if (args[0] === '/Query') return { ok: true, out: Object.keys(tasks).map((t) => '"\\' + t + '","N/A","Ready"').join('\r\n') + '\r\n"\\Microsoft\\x","N/A","Ready"\r\n' };
+    return { ok: true, out: 'SUCCESS' };
+  });
+  return calls;
+}
+
+/* Review 1, W2: the board's and the watchdog's names are the person's singletons. Registered by a sandbox while missing,
+   the task would start THIS sandbox's board at the person's next sign-in, and their own next boot would refresh it as
+   theirs. So a sandbox registers neither, and writes no startup shim on the way to that answer. */
+test('#9557: where the board task is missing, a sandboxed board does not register it (nor the watchdog), and writes no shim', () => {
   board.setSandboxGuard(true);
-  const calls = standIn({});
+  let anchored = 0;
+  board.setAnchorer(() => { anchored += 1; return { ok: true, node: nodePath.join(sandboxDir, 'node.exe'), dir: sandboxDir }; });
+  const calls = livingStandIn({});
   const r = board.install({ platform: 'win32', env: ENV });
-  assert.equal(r.ok, true, JSON.stringify(r));
-  assert.equal(mutated(calls).filter((a) => a[0] === '/Create').length, 1);
+  assert.equal(r.refused, 'sandbox', JSON.stringify(r));
+  assert.match(r.because, /does not register the startup job Kosmos\\board/);
+  assert.equal(anchored, 0, 'install anchored before its refusal');
+  const out = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });
+  assert.notEqual(out.action, 'registered', JSON.stringify(out));
+  assert.deepEqual(mutated(calls), [], 'a sandbox registered the person\'s missing board or watchdog task');
+  assert.equal(fs.existsSync(nodePath.join(sandboxDir, 'board-boot.js')), false, 'the boot shim was written before the refusal');
+  assert.equal(fs.existsSync(nodePath.join(sandboxDir, 'board-watchdog.js')), false, 'the watchdog shim was written');
+});
+
+/* Review 1, W1: a sandbox isolated by AGENT_WORKFORCE_HOME alone has the PERSON's anchor, so anchoring or writing a
+   startup file there rewrites the person's real pointer and shims. Its boot must stop before any of that, and say why. */
+test('#9557: a HOME-only sandbox\'s boot writes nothing to the anchor: no anchoring, no shim, no task, with a sentence', () => {
+  const savedHome = process.env.AGENT_WORKFORCE_HOME;
+  delete process.env.AGENT_WORKFORCE_DATA;
+  process.env.AGENT_WORKFORCE_HOME = sandboxDir;
+  try {
+    board.setSandboxGuard(true);
+    assert.equal(job.sandboxAnchoredPath('board-boot.js'), '', 'control: HOME alone is the fail-closed case');
+    let anchored = 0;
+    board.setAnchorer(() => { anchored += 1; return { ok: true, node: nodePath.join(sandboxDir, 'node.exe'), dir: sandboxDir }; });
+    const calls = livingStandIn({ ...REAL });
+    const out = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });
+    assert.equal(anchored, 0, 'HOME-only anchored the person\'s startup files: ' + JSON.stringify(out));
+    assert.equal(out.anchor && out.anchor.refused, 'sandbox', JSON.stringify(out));
+    assert.match(out.anchor.because, /cannot be told from the person's own/);
+    assert.equal(fs.existsSync(nodePath.join(sandboxDir, 'board-boot.js')), false, 'HOME-only wrote the boot shim');
+    assert.equal(fs.existsSync(nodePath.join(sandboxDir, 'board-watchdog.js')), false, 'HOME-only wrote the watchdog shim');
+    assert.deepEqual(mutated(calls), []);
+    const d = board.disable();
+    assert.equal(d.refused, 'sandbox');
+    assert.match(d.because, /cannot tell its own startup job from the person's/, 'the HOME-only sentence says what is really unknown');
+  } finally {
+    if (savedHome === undefined) delete process.env.AGENT_WORKFORCE_HOME; else process.env.AGENT_WORKFORCE_HOME = savedHome;
+  }
+});
+
+/* Review 1, CONVENTION: the own-task control above builds its expected path with the guard's own calculation. This one
+   round-trips the XML the boot REALLY writes: registered with the guard off (a task a sandbox registered before this
+   rule), then refreshed by a guarded boot after the sandbox's DATA is spelled differently (case, a trailing backslash). */
+test('#9557: control, round trip: board and watchdog tasks holding the XML the boot writes are the sandbox\'s own, however DATA is spelled', () => {
+  const anchorAt = nodePath.win32.dirname(job.sandboxAnchoredPath('board-boot.js'));
+  fs.mkdirSync(anchorAt, { recursive: true });
+  board.setAnchorer(() => ({ ok: true, node: nodePath.join(anchorAt, 'node.exe'), dir: anchorAt }));
+  const tasks = {};
+  const calls = livingStandIn(tasks);
+  const first = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });   // guard off
+  assert.equal(first.action, 'registered', JSON.stringify(first));
+  assert.equal(first.watchdog && first.watchdog.ok, true, JSON.stringify(first));
+  process.env.AGENT_WORKFORCE_DATA = sandboxDir.toUpperCase() + '\\';
+  board.setSandboxGuard(true);
+  calls.length = 0;
+  const again = board.ensureInstalled({ platform: 'win32', root: sandboxDir, exists: () => true, env: sandboxEnv(), readManifest: KOSMOS_MANIFEST });
+  assert.equal(again.action, 'refreshed', 'its own board task was refused: ' + JSON.stringify(again));
+  assert.equal(again.watchdog && again.watchdog.ok, true, 'its own watchdog task was refused: ' + JSON.stringify(again));
+  assert.equal(mutated(calls).filter((a) => a[0] === '/Create').length, 2);
+  for (const act of ['disable', 'enable', 'end', 'runNow']) assert.equal(board[act]().ok, true, act + ' was refused on its own task');
 });
 
 test('#9557: control: the product (no sandbox) acts as before, with no extra read', () => {

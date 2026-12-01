@@ -101,11 +101,26 @@ function setRunner(fn) { runFn = typeof fn === 'function' ? fn : null; }
    stand-in runner, or a test run), unless a test turns it on with setSandboxGuard(true). */
 let sandboxGuardForced = false;
 function setSandboxGuard(on) { sandboxGuardForced = on === true; }
-function boardTaskRefusal(tn, fileName, kind) {
-  if (!sandboxGuardForced && (runFn || !win32job.schtasksMayRunInThisProcess())) return null;
+function boardGuardActive() {
+  return sandboxGuardForced || (!runFn && win32job.schtasksMayRunInThisProcess());
+}
+/* `creating` (install, installWatchdog: a /Create /F): a sandbox registers neither singleton even when it is missing
+   (review 1, W2), so only a task the sandbox ITSELF registered earlier is ever refreshed by it. */
+function boardTaskRefusal(tn, fileName, kind, creating) {
+  if (!boardGuardActive()) return null;
   const expected = win32job.sandboxAnchoredPath(fileName);
   if (expected === null) return null;
-  return win32job.foreignTaskRefusal({ tn, expected, kind, query: (args) => run(args), ask: (args) => run(args) });
+  return win32job.foreignTaskRefusal({
+    tn, expected, kind, query: (args) => run(args), ask: (args) => run(args),
+    absentRefused: creating ? 'it would start this sandbox\'s ' + kind + ' at the person\'s next sign-in' : null,
+  });
+}
+/* Review 1, W1: a sandbox isolated by AGENT_WORKFORCE_HOME alone has the PERSON's anchor (anchorDir builds it from the
+   account's own AppData\Local), so anchoring or writing a startup file there rewrites the person's real pointer and
+   shims before any schtasks act is refused. Such a board writes nothing to the anchor at all. Null when it may go on. */
+function anchorWriteRefusal(what) {
+  if (!boardGuardActive() || win32job.sandboxAnchoredPath(BOOT_NAME) !== '') return null;
+  return { ok: false, refused: 'sandbox', because: 'this board runs in a sandbox whose startup files cannot be told from the person\'s own, so it leaves ' + what + ' alone' };
 }
 
 /* How long one schtasks call may take before it is abandoned. Every call is a
@@ -557,6 +572,8 @@ function anchorBundle(opts) {
   if ((o.platform || process.platform) !== 'win32') return { ok: true, action: 'skipped' };
   const root = bundleRoot(o);
   if (!root || !isKosmosBuildRoot(root, o)) return { ok: true, action: 'skipped' };
+  const homeOnly = anchorWriteRefusal("the person's startup files");   // kosmos#9557 review 1, W1
+  if (homeOnly) return { ...homeOnly, action: 'refused' };
   /* Round 2, finding 1: the real anchorer rewrites %LOCALAPPDATA%\Kosmos, so it is never reached
      from a test (engine/win32relocate.js anchorTo's rule), and only once production armed live
      execution (server.js arms it before ensureInstalled runs). An injected anchorer is a seam.
@@ -619,6 +636,10 @@ function anchorDirFor(opts) {
  */
 function install(spec) {
   const s = spec || {};
+  /* kosmos#9557: asked FIRST, before the anchor or the boot shim is written (review 1, W1): a refused install leaves
+     every file as it was, not only the task. */
+  const refused = anchorWriteRefusal("the person's startup files") || boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board', true);
+  if (refused) return refused;
   const env = machineEnv(s);   // #2628: the launch env, never a named world's
   const anchor = anchorFor({
     platform: s.platform, home: s.home, env,
@@ -664,8 +685,6 @@ function install(spec) {
     } catch (e) {
       return { ok: false, because: 'we could not write the startup job definition (' + ((e && e.message) || 'no detail') + ')' };
     }
-    const refused = boardTaskRefusal(TASK_NAME, BOOT_NAME, 'board');   // kosmos#9557
-    if (refused) return refused;
     r = run(['/Create', '/F', '/TN', TASK_NAME, '/XML', xmlAt]);
   } finally {
     try { fs.unlinkSync(xmlAt); } catch { /* best effort; it is in the temp root */ }
@@ -684,6 +703,9 @@ function install(spec) {
 function installWatchdog(spec) {
   const s = spec || {};
   if (!s.dir || !s.node) return { ok: false, because: 'we did not know where Kosmos keeps its startup files' };
+  /* kosmos#9557: asked before the watchdog's shim is written (review 1, W1). */
+  const refused = anchorWriteRefusal("the person's startup files") || boardTaskRefusal(WATCHDOG_TASK_NAME, WATCH_NAME, 'board check', true);
+  if (refused) return refused;
   const watchAt = path.join(s.dir, WATCH_NAME);
   try {
     win32swap.writeFileAtomic(watchAt, WATCH_JS);
@@ -698,8 +720,6 @@ function installWatchdog(spec) {
     } catch (e) {
       return { ok: false, because: 'we could not write the board check\'s job definition (' + ((e && e.message) || 'no detail') + ')' };
     }
-    const refused = boardTaskRefusal(WATCHDOG_TASK_NAME, WATCH_NAME, 'board check');   // kosmos#9557
-    if (refused) return refused;
     r = run(['/Create', '/F', '/TN', WATCHDOG_TASK_NAME, '/XML', xmlAt], s.timeoutMs);
   } finally {
     try { fs.unlinkSync(xmlAt); } catch { /* best effort; it is in the temp root */ }
