@@ -12,7 +12,8 @@
  * StrictMode, with Get-AuthenticodeSignature replaced by a stub function (a function wins over a cmdlet of the same
  * name, so this also holds on Windows). The stub counts its calls. So this runs wherever there is a PowerShell: pwsh
  * on a Mac or Linux host, and both PowerShells on the Windows job ("tools.win-" in the name puts it in
- * tools/windows-tests.js). With no PowerShell at all, the arms skip and say so.
+ * tools/windows-tests.js). With no PowerShell at all, the arms skip and say so; on the old mini's CI runners they skip
+ * too (#9494, pwshTooSlowHere), and the Windows job runs them.
  */
 require('./test-support/tmpscope');
 const test = require('node:test');
@@ -22,18 +23,19 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 // #9024: pwsh gets this process's own startup cache, and a pwsh that is here but cannot start fails, never skips.
-const { pwshEnv, pwshState } = require('./test-support/pwsh');
+const { pwshEnv, pwshState, pwshTooSlowHere } = require('./test-support/pwsh');
 
 const SCRIPT = path.join(__dirname, 'tools', 'windows', 'publish-r2.ps1');
 const SB = fs.mkdtempSync(path.join(os.tmpdir(), 'kosmos-8316-'));
 test.after(() => fs.rmSync(SB, { recursive: true, force: true }));
 
-const PWSH_STATE = pwshState('pwsh');
+const TOO_SLOW = pwshTooSlowHere();   // #9494: the old mini; the arms then skip with this reason, and pwsh is not started
+const PWSH_STATE = TOO_SLOW ? 'missing' : pwshState('pwsh');
 const RUNTIMES = process.platform === 'win32'
   ? ['powershell.exe', ...(PWSH_STATE === 'ok' ? ['pwsh'] : [])]
   : (PWSH_STATE === 'ok' ? ['pwsh'] : []);
 if (PWSH_STATE !== 'ok' && PWSH_STATE !== 'missing') test('#8316 pwsh starts on this machine', () => assert.fail(PWSH_STATE));
-const NEEDS_PS = !RUNTIMES.length && (PWSH_STATE !== 'missing' && PWSH_STATE !== 'ok'
+const NEEDS_PS = TOO_SLOW || !RUNTIMES.length && (PWSH_STATE !== 'missing' && PWSH_STATE !== 'ok'
   ? 'pwsh is here but broken: see "#8316 pwsh starts on this machine"' : 'no PowerShell on this host to run the script\'s function in');
 
 /* $args: script, LOCALAPPDATA, stub mode, calls. Stub modes: throw (a plain read failure), noload (the command cannot
