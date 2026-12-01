@@ -74,7 +74,7 @@ test('#9521: a piece of a piece: the parent may itself be under another task', (
 test('#9521: each piece has its own created entry, and goes to whoever the parent does', () => {
   const id = fresh();
   projects.mutate(id, (p) => ({ ...p, agents: ['april'] }));
-  const made = tasks.create(id, { sentence: 'P', who: 'april', pieces: ['a', 'b'] }, [{ sessionName: 'april' }]);
+  const made = tasks.create(id, { sentence: 'P', who: 'april', pieces: ['a', 'b'] }, null);   // no roster to check against: who is stored, whoSeen is null
   assert.equal(made.who, 'april');
   assert.deepEqual(stored(id).tasks.map((t) => t.who), ['april', 'april', 'april']);
   for (const x of made.pieces) {
