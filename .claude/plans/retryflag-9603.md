@@ -10,8 +10,10 @@ with `retry: false` and a reason, so a retrying listener (homer-listener) can sk
   the second to have its own reason.
 - Only throws the route marks itself (`neverClears`) get false. The catch's default 400 also covers faults that can
   clear, so a bare 400 never means false.
-- A body over the upload limit: readBody's error gains `code: 'TOO_LARGE'` (no other route reads codes), so this route
-  can tell it from a dropped read. readBody destroys the request, so the answer may not arrive.
+- A body over the upload limit gets no flag: readBody destroys the request, so no answer reaches the sender to
+  carry one (review round 1). It shows to a listener as a dropped connection.
+- The catch reads `err.neverClears === true`, a marker only neverClears sets, not `err.retry === false`, so a helper
+  that one day throws with a retry field of its own cannot be read as invalid (review round 1).
 - Too many attachments never clears; an unknown attachment may still be uploading, so it carries no flag
   (`tooMany: true` on resolveForMessage's refusal).
 - Rejected: flagging could_not 200s other than duplicateOf (busy, quiet hours, usage cap can all clear); flagging

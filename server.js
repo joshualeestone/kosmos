@@ -4648,7 +4648,7 @@ function readBody(req, limit) {
     let size = 0;
     req.on('data', (c) => {
       size += c.length;
-      if (size > max) { reject(Object.assign(new Error('file is too large'), { code: 'TOO_LARGE' })); req.destroy(); return; }   // kosmos#9603: told apart from a dropped read
+      if (size > max) { reject(new Error('file is too large')); req.destroy(); return; }
       chunks.push(c);
     });
     req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -6716,10 +6716,10 @@ function withAgentSortFields(list, supplied) {
    bad body, a value of the wrong type, too many files). The route's catch answers it with retry: false and
    because: 'invalid', so a listener that retries can skip it instead of holding its queue forever. Only throws marked
    here: the catch's default 400 also covers faults that can clear, so a bare 400 never means false. */
-function neverClears(message, status) {
+function neverClears(message) {
   const e = new Error(message);
-  e.status = status || 400;
-  e.retry = false;
+  e.status = 400;
+  e.neverClears = true;
   return e;
 }
 
@@ -23322,8 +23322,7 @@ const server = http.createServer(async (req, res) => {
             const dupDelivery = dupAnswer(keptCopy);
             const dupRow = chat.appendMessage(chat.DIRECT, name, { ...attachments.rowFields(files.recs), text: body.text, wire: null, at: dupDelivery.at, delivery: dupDelivery,
               ...(answered ? { replyTo: answered.at } : {}) });
-            /* kosmos#9603: sending it again can never do anything (the kept copy still goes), so retry: false, with its
-               own reason 'kept' so a listener never reads the skip as a loss. */
+            /* kosmos#9603: retry: false with its own reason, 'kept', never 'invalid': these words are already queued. */
             sendJson(res, 200, { delivery: dupDelivery, recorded: dupRow.recorded === true, recordedBecause: dupRow.because || null,
               retry: false, because: 'kept' });
             return;
@@ -23543,8 +23542,7 @@ const server = http.createServer(async (req, res) => {
         { error: String((err && err.message) || 'we could not read that request'),
           ...(err && (err.because === 'starting' || err.because === 'untied' || err.because === 'unreadable') ? { because: err.because } : {}),
           ...(err && err.retry === true ? { retry: true } : {}),   // kosmos#8652, #8719, #9085
-          // kosmos#9603: only a throw this route marked, or a body over the size limit, never a bare 400.
-          ...(err && (err.retry === false || err.code === 'TOO_LARGE') ? { retry: false, because: 'invalid' } : {}) }))
+          ...(err && err.neverClears === true ? { retry: false, because: 'invalid' } : {}) }))   // kosmos#9603: only neverClears' throws
       .finally(() => { if (retryKey) DM_RETRYING.delete(retryKey); });   // kosmos#6720: after the verdict is written
     return;
   }

@@ -101,13 +101,6 @@ for (const [what, call] of NEVER) {
   });
 }
 
-test('#9603 never clears: a body over the size limit is answered retry: false, or the connection is cut', async () => {
-  // readBody destroys the request past its limit, so the answer may never arrive; when it does, it says false.
-  let r = null;
-  try { r = await post('raph', JSON.stringify({ text: 'x'.repeat(7 * 1024 * 1024) })); } catch { r = null; }
-  if (r && r.json) neverClears(r, 'an oversized body');
-});
-
 test('#9603 CONTROL: a 409 unreadable roster keeps retry: true and never false', async () => {
   source = () => null;
   const r = await send({ text: 'hello' });
