@@ -811,6 +811,7 @@ function publisher(name, opts) {
       const left = current.msgs.filter((m) => m.reported === true && m.startedAt === null);
       if (left.length) {
         current.unstarted = { since: left.map((m) => m.since).sort()[0], count: left.length };
+        current.lostKeys = [];   // kosmos#9649 (review 2): the carried messages are over; this process's own are in msgs
         current.needsWrite = false;
         current.wroteAfterReport = false;
         current.clearArmedFor = null;
@@ -855,6 +856,7 @@ function publisher(name, opts) {
   /* Review 5: every field of a report goes together, so none is left behind to change how the next report ends. */
   function endReport() {
     current.unstarted = null;
+    current.lostKeys = [];   // kosmos#9649 (review 2): a report that ended carries no messages on
     /* Review 13: messages this report covered that never started leave with it, so they cannot hold a later report open. */
     current.msgs = current.msgs.filter((m) => !(m.reported === true && m.startedAt === null));
     current.reportAt = null;
@@ -1003,11 +1005,17 @@ function publisher(name, opts) {
            never batched. The rest start at their own turn, or join this one when its calls return.  A wake-up opens on none. */
         if (opens && !current.mainTurnOpen) {
           current.mainTurnOpen = true;
+          /* kosmos#9649 half 1 (review 2): the first turn after the supervisor's told line is that line's, written first
+             into a fresh process, so it credits no message: a message written while the process was still starting
+             would otherwise be marked started by it, and lost unsaid if it then died in its own turn. */
+          if (current.toldPending === true) current.toldPending = false;
+          else {
           /* Review 15: a message not yet reported comes first (a resend's own turn is the resend's: the 11-23 agent ran the
              next message normally); a reported one is credited only when no other is ready (a late start). */
           const first = current.msgs.find((x) => x.startedAt === null && x.ready === true && x.reported !== true)
             || current.msgs.find((x) => x.startedAt === null && x.ready === true);
           if (first) startMsgs([first]);
+          }
         }
         reportRan();
       }
@@ -1107,6 +1115,12 @@ function publisher(name, opts) {
       if (next || lim !== undefined || current.limit || authChanged || stepChanged || restartCleared) flush();
     },
     /** A message reached the agent's stdin. */
+    /** kosmos#9649 half 1: the supervisor wrote its told line (not a message): the next turn this process opens is that
+        line's and credits no message. Nothing is counted, reported or kept. */
+    wroteUntracked() {
+      if (!current || current.mainTurnOpen === true) return;
+      current.toldPending = true;
+    },
     wrote() {
       if (!current) return;
       /* kosmos#8951 review 10: each message is its own record: when it was written, whether it may open the next turn

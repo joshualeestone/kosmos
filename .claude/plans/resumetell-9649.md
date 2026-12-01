@@ -6,7 +6,7 @@ Half 2 (the false page) is April's branch unstartedreply-9649; this branch is of
 ## What
 - engine/win32streamstate.js `started()` returns the newly lost batch it already reports to `onUnstarted` (since, count,
   lost); a report carried on as it was returns null, as it is not said again.
-- engine/win32supervisor.js keeps the board-written header of each message it writes (20 kept, never the words). When a
+- engine/win32supervisor.js keeps the board-written header of each message it writes (50 kept, by the stream's key, never the words). When a
   start carries a newly lost batch, the new session's first message is one line: how many, each header with its time, and
   the reader for each kind (the person's: `kosmos inbox --since`; a room post: `kosmos room <project-id> --post <id>`; a
   colleague's `kosmos msg`: no reader exists, so answer it from its header or ask again), and "do not repeat finished work".
@@ -19,13 +19,13 @@ Half 2 (the false page) is April's branch unstartedreply-9649; this branch is of
 - Changing server.js: #9602's crash line (SessionStart resume, waithook) stays as it is; it says what waits on the agent
   overall, this says what this process lost. Both kept (April and I agreed).
 
-## Weakest premises
-- That the lost messages are the newest `count` written at or after `since` (true for the shapes win32streamstate builds:
-  carried, then this process's not-run or just-started ones; half 2 changes which `behind` messages count, not their order).
-- That a header is the board's: only a line opening `[message from your operator|colleague` is taken, and messages.js
-  neutralises that opening inside a message's own words.
-- The told line goes through the ordinary send, so the stream counts it as a message; what the card then shows follows
-  the stream's existing rules (a turn on the told line credits it).
+## Weakest premises (current, after review 2)
+- That the first turn a fresh process opens after the told line is that line's (stdin order: the told line is written
+  first into a fresh process, before any channel send can reach it).
+- That a header is the board's: only a line opening `[message from your operator|colleague` or `[from your operator`
+  is taken, and messages.js neutralises those openings inside a message's own words.
+- That `kosmos inbox --since <since>` shows a person's message that was held and typed in later: inbox filters on the
+  row's time, which may be earlier than the write. Not confirmed (review 2 nit); the line also names the header.
 
 ## Review 1 (opus, blind): 3 blockers, 4 should-fix, 3 nits. Redesigned.
 - B1 (the told line looped: a death on it was a new loss, told again every restart), S2, S3: the told line is now written
@@ -43,3 +43,13 @@ Half 2 (the false page) is April's branch unstartedreply-9649; this branch is of
   task log's count. Mutants, each red: matching by position, a counted told line, no cap, a cap of 1.
 - N1: the whole-room header '[from your operator in project' is matched. N3 (told before the trust check): unchanged; the
   line waits behind a trust prompt, harmless now that a death on it cannot loop.
+
+## Review 2 (opus, whole branch): 1 blocker, 3 should-fix, nits. All taken.
+- B1: the told turn was credited to a message written while the process started, which was then lost unsaid if it died in
+  its own turn (a regression from main). Now `wroteUntracked()` marks the next turn as the told line's: it credits no message.
+- S2: stale carried keys re-told a handled message. `lostKeys` is cleared when review 17 narrows a report and in endReport.
+- S3 (decided, pinned): the told turn ending well clears the restart mark: it is the restarted agent working. The lost
+  message stays on the card until a real later message.
+- S4: tests pin the `a &&` guard (a death inside the report's hold) and the turn-first death; the person clause too.
+  Mutants, each red: no told-turn flag, no stale clear, no guard, no died window, the clause always on.
+- Nits: a second tell is worded about the messages, not the session that just ended; tells map evicts in a loop.
