@@ -217,8 +217,11 @@ test('kosmos#9552: the Mac/Linux CLI\'s note script runs: with nobody identified
   const arm = sh.slice(sh.indexOf('if [ "${1:-}" = note ]; then'));
   const body = arm.slice(arm.indexOf('"$NODE" -e \'') + '"$NODE" -e \''.length, arm.indexOf('\' "$KOSMOS_HOME/app"'));
   assert.match(body, /day\.addNote\(day\.recordWho\(/);
+  // A throwaway data root, so even an agent resolved from the pane could never write to real notes.
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'kosmos-daynote-cli-'));
   const r = require('node:child_process').spawnSync(process.execPath, ['-e', body, path.join(__dirname, '..'), 'built', 'it'],
-    { env: { PATH: process.env.PATH, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
+    { env: { PATH: process.env.PATH, AGENT_WORKFORCE_DATA: data, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, encoding: 'utf8', timeout: 30000 });
+  try { fs.rmSync(data, { recursive: true, force: true }); } catch { /* best effort */ }
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /cannot tell which agent is asking, so it keeps no note/);
   assert.equal(r.stdout, '');
