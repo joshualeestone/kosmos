@@ -14,7 +14,12 @@ still on safeRoster() (first-reply nudge, connection-lost heal, feedback nudge, 
 2. The room read and POST /api/react read their caller from a gather that starts after the request arrived.
 3. The status page's snapshot gathers the session list beside the captures, never reading it on the thread.
 
-## Next, in this order
-- The login-expiry advisory's reads (display-message + ps per agent, on a TTL) inside the status page's snapshot.
-- The sweeps still on safeRoster(): decide from the shared reading, read fresh only at a send.
+4. The status page's login-expiry read (display-message + ps per agent on a 5-minute TTL) is read off the thread into
+   a warm cache in a gathered snapshot; a changed read clears the advisory's cache.
+
+## Not in this branch, and why (decided 13:02)
+- The sweeps still on safeRoster(): about 25 call sites, nearly all of which send (deliver, type, wake), so each needs its
+  own "decide from the shared reading, read fresh at the send" and its own proof. Ranked by what the caller tally (item 1)
+  records once it ships, rather than converted blind. Rejected: all 25 now (risk without a measured order). Weakest
+  premise: that the tally ships soon enough to rank them (it rides 0.8.42).
 - The live-read budget and colour read inside a gathered snapshot (only for a pane mid-restart or a failed capture).
