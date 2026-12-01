@@ -77,8 +77,8 @@ function pageToOpen(url) {
 let spawnFn = null;
 let openFn = null;
 let museBin = () => musestatus.installed();
-/* Whether Muse is on here. A seam: until Windows has its own switch (kosmos#5953 slice 5), musestatus.enabled() is
-   false on Windows, and the real-login arms below need it on. */
+/* Whether Muse is on here (on Windows, the Windows switch too: musestatus.windowsSwitchOn, kosmos#5953 slice 5). A seam,
+   so a test turns it on without the switch. */
 let isOn = () => musestatus.enabled();
 let now = () => Date.now();
 let stuckMs = STUCK_MS;

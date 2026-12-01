@@ -338,3 +338,19 @@ win32codexsup.swapwait-8593, museinstall, musestatus and server.runners.
 - NIT recorded: the answer-bearing idle goes out once (noRetry); a lost send leaves "Nothing back yet" (the Mac bridge
   also posts once).
 **Slice 4b converged after 2 rounds.** Next: slice 5, the Windows switch.
+
+## Slice 5: the Windows switch (built 12-01, 17:05 CST)
+- musestatus.enabled('win32') is true only with the Windows switch (Homer's design, as Antigravity's #3568):
+  AGENT_WORKFORCE_MUSE_WINDOWS=1/true/on/yes, or a file named muse-windows-on in the data folder (a folder by that name
+  is not the switch); the variable's 0/false/off/no wins over the file. OFF by default. The Mac's ways off
+  (AGENT_WORKFORCE_MUSE=0, the muse-off file) apply on Windows too. The Mac never reads the Windows switch.
+- Changed from Homer's on purpose: his "AND the preview switch" is gone, because main has no preview switch any more
+  (Muse is on by default on a Mac since 10-12; the preview marker is not read). The ways off take its place.
+- Everything else was already gated on musestatus.enabled(platform): agent creation (create.js museEnabled),
+  /api/muse, the install (museinstall), the sign-in (win32musesignin's default). Comments that said "until slice 5"
+  now say what the switch is.
+- Tests: the switch's every arm in musestatus.test.js; the default-off pins elsewhere (win32musesignin, museinstall)
+  unchanged and green. Four mutants (no Windows branch; the ways off skipped on Windows; a folder taken as the file; the
+  file winning over the variable's 0), each red.
+- Next: one review round, then the PR. After merge and a served build: Homer turns the switch on and runs a real
+  sign-in and a turn on Windows. Switching it on by default is a separate later call (on the card).

@@ -327,7 +327,7 @@ function runTurn(input) {
     try {
       // Round 3: the AGENT_WORKFORCE_MUSE_BIN override is honoured on any platform; the stop is POSIX on a Mac.
       // kosmos#5953: and Windows, whose stop is a tree kill (runMuse). Nothing reaches a Windows turn until a Muse agent
-      // can be made there (musestatus.enabled('win32'), off until the Windows switch).
+      // can be made there (musestatus.enabled('win32'), which needs the Windows switch; off by default).
       if (platform !== 'darwin' && platform !== 'win32') { fail(NOT_WIRED_UP); return; }
       const inst = musestatus.installed();
       if (!inst.installed) { fail(inst.because); return; }
