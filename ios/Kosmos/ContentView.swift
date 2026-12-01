@@ -678,9 +678,11 @@ struct ContentView: View {
     private func firstAgentDecision() async -> Bool {
         #if DEBUG
         // KOSMOS_SAMPLE_FIRSTAGENT (NewAgentPicker.sampleFirstAgent): the sample computer's answers, through the same rule,
-        // after a second, so the button's working dots can be shot too.
+        // after a second (KOSMOS_SAMPLE_FIRSTAGENT_WAIT seconds when set), so the button's working dots can be shot too; a
+        // UI test's waits poll about once a second, so a one-second read can fall between two polls.
         if let which = NewAgentPicker.sampleFirstAgent {
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            let wait = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_FIRSTAGENT_WAIT"].flatMap(Double.init) ?? 1
+            try? await Task.sleep(nanoseconds: UInt64(max(0, min(wait, 30)) * 1_000_000_000))
             let said = NewAgentPicker.sampleFirstAgentAnswers(which)
             return NewAgentPicker.emptyStateGoesNative(connected: true, firstRunDone: NewAgentPicker.parseFirstRunDone(said.firstRun),
                                                        accounts: NewAgentPicker.parseAccounts(said.accounts))
