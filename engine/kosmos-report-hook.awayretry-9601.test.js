@@ -32,6 +32,8 @@ function agent() {
   n += 1;
   const dir = path.join(SANDBOX, 'throttle-' + n);
   const ppid = 5000 + n;
+  /* extra.reportDown: every /api/report fails (a board still starting); extra.source: the SessionStart source. An away
+     answer of { status, body } is returned as that status. */
   const run = async (event, away, extra) => {
     const seen = []; const printed = [];
     const answers = away.slice();
@@ -40,11 +42,13 @@ function agent() {
       if (/\/api\/away\?/.test(url)) {
         const a = answers.length ? answers.shift() : '';
         if (a === 'THROW') throw new Error('aborted');
+        if (a && typeof a === 'object') return { ok: a.status === 200, status: a.status, text: async () => a.body || '' };
         return { ok: true, status: 200, text: async () => a };
       }
+      if (extra && extra.reportDown) throw new Error('connection refused');
       return { ok: true, status: 200, text: async () => JSON.stringify({ recorded: true }) };
     };
-    const input = event === 'SessionStart' ? { hook_event_name: 'SessionStart', source: 'startup' } : { hook_event_name: event, prompt: 'hi' };
+    const input = event === 'SessionStart' ? { hook_event_name: 'SessionStart', source: (extra && extra.source) || 'startup' } : { hook_event_name: event, prompt: 'hi' };
     await hook.main({ input: JSON.stringify(input), url: 'http://127.0.0.1:1', boardToken: null, throttleDir: dir,
       now: () => Date.now(), ppid, env: (extra && extra.env) || TOKEN, fetchImpl, stdout: (s) => printed.push(s), waitRetryMs: 0 });
     return { seen, printed, aways: seen.filter((u) => /\/api\/away\?/.test(u)) };
@@ -93,6 +97,47 @@ test('#9601: a retry the board does not answer either prints nothing and is not 
   assert.deepEqual(p.printed, []);
   const q = await a.run('UserPromptSubmit', [JSONLINE]);
   assert.equal(q.aways.length, 0);
+});
+
+test('#9601: a prompt whose own report the board did not take keeps the mark for the next one', async () => {
+  const a = agent();
+  await a.run('SessionStart', ['THROW']);
+  const down = await a.run('UserPromptSubmit', [JSONLINE], { reportDown: true });
+  assert.equal(down.aways.length, 0, 'the retry is not spent on a board that did not take the report');
+  const up = await a.run('UserPromptSubmit', [JSONLINE]);
+  assert.equal(up.aways.length, 1);
+  assert.equal(up.printed.length, 1);
+});
+
+test('#9601: a refusal (403) at the startup is an answer, not a miss; a 503 is a miss', async () => {
+  const a = agent();
+  await a.run('SessionStart', [{ status: 403, body: '' }]);
+  assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0, 'a 403 is asked again for nothing');
+  const b = agent();
+  await b.run('SessionStart', [{ status: 503, body: '' }]);
+  assert.equal((await b.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, 'a 503 is retried');
+});
+
+test('#9601: a session that ends, or a /clear, drops its miss; a turn end does not', async () => {
+  const a = agent();
+  await a.run('SessionStart', ['THROW']);
+  await a.run('SessionEnd', []);
+  assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0, 'SessionEnd');
+  const b = agent();
+  await b.run('SessionStart', ['THROW']);
+  await b.run('SessionStart', [], { source: 'clear' });
+  assert.equal((await b.run('UserPromptSubmit', [JSONLINE])).aways.length, 0, '/clear');
+  const c = agent();
+  await c.run('SessionStart', ['THROW']);
+  await c.run('Stop', []);
+  assert.equal((await c.run('UserPromptSubmit', [JSONLINE])).aways.length, 1, 'a Stop must not drop it');
+});
+
+test('#9601: a newer startup whose own report fails still forgets an older miss', async () => {
+  const a = agent();
+  await a.run('SessionStart', ['THROW']);
+  await a.run('SessionStart', [], { reportDown: true });
+  assert.equal((await a.run('UserPromptSubmit', [JSONLINE])).aways.length, 0);
 });
 
 test('#9601: a newer startup forgets an older miss', async () => {

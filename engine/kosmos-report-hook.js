@@ -641,9 +641,10 @@ async function takeAway(io) {
     if (!res) return '';
     let t = '';
     try { t = String(await res.text()); } catch { return ''; }   // read on every answer, so the response is finished
+    // kosmos#9601: an answer below 500 (what it had to say, or a refusal) would be the same if asked again, so the caller
+    // does not ask again; a 5xx or no answer at all leaves answered.ok unset.
+    if (res.status < 500 && o.answered && typeof o.answered === 'object') o.answered.ok = true;
     if (res.status !== 200) return '';
-    // kosmos#9601: the board answered, so an empty result below is "nothing to say", not a read that never finished.
-    if (o.answered && typeof o.answered === 'object') o.answered.ok = true;
     if (o.waitOnly === true && t.replace(/\n$/, '') === '{"pending":true}') return 'pending';   // kosmos#9049: ask once more
     if (!t.startsWith('{"hookSpecificOutput":')) return '';
     return t;
@@ -686,6 +687,11 @@ async function main(io) {
   // compact and resume carry on the same conversation, so only startup and clear (or no source) clear it at SessionStart.
   if (event === 'Stop' || event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
     try { fs.unlinkSync(lostMarkFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
+  }
+  // kosmos#9601: a missed startup greeting belongs to its own session: one that ends, or a newer startup or /clear, drops
+  // it. Not a Stop: the mark waits through turns for the next prompt whose report the board took.
+  if (event === 'SessionEnd' || (event === 'SessionStart' && ['startup', 'clear', ''].includes(String(field(evt, 'source') || '')))) {
+    try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
   }
   if (!event) return 0;
 
@@ -902,8 +908,6 @@ async function main(io) {
   if (event === 'SessionStart' && verdict.ok && agentToken(env)) {
     let awayJson = '';
     const answered = {};
-    // kosmos#9601: a fresh startup forgets an older miss; this one sets its own below.
-    try { fs.unlinkSync(awayMissFile(ctx, throttleKey(env, ppid))); } catch { /* none */ }
     try {
       const ap = await proven(c, o.awayTimeoutMs || AWAY_TIMEOUT_MS);
       if (ap.ok && ap.leftMs > 0) {
@@ -934,13 +938,14 @@ async function main(io) {
       stdout(JSON.stringify({ hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: REPORT_OFF_NOTICE + lostSentence(lostWhy.trim()) } }) + '\n');
       return 0;
     }
-    /* kosmos#9601: the startup's away read was never answered (marked above): ask once more, now, with a budget of its
-       own. as=hook without at=startup reads the window this session's `started` closed, the one the startup would have
-       had, and the same "waiting on this agent now" line. Once only: the mark goes whether or not this answer comes. */
+    /* kosmos#9601: the startup's away read was not answered (marked above): ask once more, with a budget of its own, at
+       the first prompt whose report the board took, so a board still starting does not use up the one retry. as=hook
+       without at=startup reads the window this session's `started` closed and what is waiting on the agent now. Once
+       the board took the report, the mark goes whether or not this answer comes. */
     const miss = awayMissFile(ctx, throttleKey(env, ppid));
     let missed = false;
     try { missed = fs.existsSync(miss); } catch { missed = false; }
-    if (missed) {
+    if (missed && verdict.ok) {
       try { fs.unlinkSync(miss); } catch { /* asked once anyway */ }
       if (agentToken(env)) {
         let t = '';
@@ -1032,7 +1037,8 @@ if (require.main === module) {
   const run = (input) => main({ input }).then(done).catch(() => done(0));
   const h = attachStdin(process.stdin, run);
   // 5s backstop (not 10s): with the 8s SessionStart deliver (and an agent's Stop, kosmos#8230), 5+8=13s, and 5+8+1=14s with
-  // a startup's AWAY_TIMEOUT_MS (kosmos#8548) after that deliver, stays under
+  // a startup's AWAY_TIMEOUT_MS (kosmos#8548) after that deliver, and 5+3+3+1=12s for a prompt that retries a missed
+  // greeting (kosmos#9601: its 3s report, AWAY_RETRY_TIMEOUT_MS, then file notices), stays under
   // the hook entry's own 15s ceiling even in the pathological never-closing-stdin
   // case (done lets go of stdin, so the run then ends on its own, not 2 s later); Claude Code writes the event and closes stdin in milliseconds, so `run`
   // normally fires at once and only the deliver timeout applies.

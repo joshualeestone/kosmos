@@ -69,9 +69,15 @@ test('#9601: --since HH:MM is today at that time on this computer\'s clock', asy
   const dated = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + clockOf(at);
   const r2 = await get('/api/inbox?as=text&since=' + encodeURIComponent(dated));
   assert.equal(r2.text, r.text);
-  // One digit for the hour and seconds are read too.
-  const h1 = String(d.getHours()) + ':' + pad(d.getMinutes()) + ':00';
-  assert.equal((await get('/api/inbox?as=text&since=' + encodeURIComponent(h1))).text, r.text);
+  // Seconds are read too.
+  assert.equal((await get('/api/inbox?as=text&since=' + encodeURIComponent(clockOf(at) + ':00'))).text, r.text);
+});
+
+test('#9601: a one-digit hour reads as its two-digit form', async () => {
+  const one = await get('/api/inbox?as=text&since=0:00');
+  const two = await get('/api/inbox?as=text&since=00:00');
+  assert.equal(one.code, 200, one.text);
+  assert.equal(one.text, two.text);
 });
 
 test('#9601: a clock time still ahead today is refused with a sentence, not read as yesterday', async (t) => {

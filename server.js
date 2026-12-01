@@ -2246,8 +2246,8 @@ const INBOX_DROP = /[\u0000-\u0008\u000e-\u001f\u007f-\u009f\u061c\u200e\u200f\u
 /* #7155: `kosmos inbox --since <time>`. A date WITH a clock time, as ISO (Z or an offset) or "YYYY-MM-DD HH:MM" (read
    as this computer's local time, which is the board's). A bare date is refused: Date.parse reads it as UTC midnight,
    which is not what someone in Central time means by "since the 25th". */
-/* kosmos#9601: a bare clock time ("08:00", "8:00", "08:00:30") is today at that time on this computer's clock, the
-   same local reading as "YYYY-MM-DD HH:MM". inboxClockToday returns that time in ms, or null when `raw` is not a bare
+/* kosmos#9601: a bare clock time ("08:00", "8:00", "08:00:30") takes today's date on this computer's clock (Date's
+   setHours, so a clock-change day reads as setHours does). inboxClockToday returns that time in ms, or null when `raw` is not a bare
    clock time (NaN when it is one out of range), so the route can refuse one still ahead instead of reading it as
    yesterday. */
 function inboxClockToday(raw, nowMs) {
