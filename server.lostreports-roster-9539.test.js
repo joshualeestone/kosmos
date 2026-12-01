@@ -67,3 +67,15 @@ test('kosmos#9539: the card sentence, on idle or working only, and not with a ba
   assert.doesNotMatch(String(stateReason({ name: 'Ev', state: 'idle', lostReports: { count: 2, last: 'nope' } })), /did not arrive/);
   assert.doesNotMatch(String(stateReason({ name: 'Ev', state: 'idle', lostReports: null })), /did not arrive/, 'CONTROL');
 });
+
+test('kosmos#9539: the sentence is the lowest: an ended wait on the same card says itself', () => {
+  const page = require('./test-support/page');
+  const SCRIPT = page.scriptOf(fs.readFileSync(path.join(__dirname, 'web', 'index.html'), 'utf8'));
+  const stateReason = new Function(page.lift(SCRIPT, 'stateReason') + '\nreturn stateReason;')();
+  const lostReports = { count: 2, last: new Date(Date.now() - 60e3).toISOString() };
+  const waitCleared = { at: new Date(Date.now() - 120e3).toISOString(), by: 'person', state: 'needs_you' };
+  const cleared = String(stateReason({ name: 'Ev', state: 'idle', waitCleared }));
+  assert.match(cleared, /Its question for you/, 'CONTROL: the ended-wait sentence alone');
+  assert.equal(stateReason({ name: 'Ev', state: 'idle', waitCleared, lostReports }), cleared, 'the ended wait wins');
+  assert.match(String(stateReason({ name: 'Ev', state: 'idle', lostReports })), /did not arrive/, 'CONTROL: alone it shows');
+});

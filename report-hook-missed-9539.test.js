@@ -85,9 +85,22 @@ test('lostReportsOf: 2 or more lost in the last day, through the real record', (
   assert.equal(sr.record(name, { state: 'working', auto: true, missed: ago(2 * 86400e3) }).recorded, true);
   assert.equal(sr.lostReportsOf(name), null, 'one older than a day does not count');
   assert.equal(sr.record(name, { state: 'working', because: 'mine', missed: ago(3600e3) }).recorded, true);
-  assert.equal(sr.lostReportsOf(name), null, 'an agent\'s own report cannot add one');
+  assert.equal(sr.lostReportsOf(name), null, 'a report not flagged automatic cannot add one');
   const last = ago(3600e3);
   assert.equal(sr.record(name, { state: 'working', auto: true, missed: last }).recorded, true);
   const got = sr.lostReportsOf(name);
   assert.deepEqual(got, { count: 2, last: new Date(Date.parse(last)).toISOString() });
+});
+
+test('lostReportsOf: still counts both when the day holds more rows than the default tail', () => {
+  const sr = require('./engine/selfreport');
+  const name = 'missed-9539-long-' + process.pid;
+  const ago = (ms) => new Date(Date.now() - ms).toISOString();
+  assert.equal(sr.record(name, { state: 'working', auto: true, missed: ago(20 * 3600e3) }).recorded, true);
+  assert.equal(sr.record(name, { state: 'working', auto: true, missed: ago(19 * 3600e3) }).recorded, true);
+  const pad = 'x'.repeat(400);
+  for (let i = 0; i < 400; i++) sr.record(name, { state: 'working', because: pad + i });
+  const rows = sr.history(name);
+  assert.ok(rows.truncated && !rows.some((r) => r.missed), 'CONTROL: the default tail no longer holds either lost report');
+  assert.equal(sr.lostReportsOf(name) && sr.lostReportsOf(name).count, 2, 'both lost reports are counted');
 });

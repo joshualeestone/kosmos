@@ -244,9 +244,9 @@ function lineUnderProviderBlock(sessionName, goneRuns) {
   return { wait: latestOf(rows.slice(0, i + 1), tail.cut) };
 }
 
-/* #4569 fix 4: { n, yours } when the value is a sane queue count on a working report, else undefined (not written). */
-/* kosmos#9539: a lost report's time, kept only on an automatic working report (the hook's), as an ISO time no later than
-   a minute after this report and no older than a week. Anything else is dropped: the field says only when, never why. */
+/* kosmos#9539: a lost report's time, kept only on a working report flagged automatic (the hook sends it; the flag is not
+   proof of that), as an ISO time no later than a minute after this report and no older than a week. Anything else is
+   dropped: the field says only when, never why. */
 const MISSED_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
 function missedOf(state, missed, auto, nowMs) {
   if (state !== 'working' || auto !== true || typeof missed !== 'string' || missed.length > 40) return undefined;
@@ -260,10 +260,12 @@ function missedOf(state, missed, auto, nowMs) {
    says nothing on the card). Counted by the reports that carried a lost mark, since the hook keeps only its latest. */
 const LOST_WINDOW_MS = 24 * 3600 * 1000;
 const LOST_SHOWN = 2;
+const LOST_TAIL_BYTES = 512 * 1024;
 function lostReportsOf(sessionName, nowMs) {
   const now = Number.isFinite(nowMs) ? nowMs : Date.now();
   let rows;
-  try { rows = history(sessionName); } catch { return null; }
+  // The default tail held about 10 hours of a busy agent's rows (measured 11-30), so this reads LOST_TAIL_BYTES.
+  try { rows = history(sessionName, LOST_TAIL_BYTES); } catch { return null; }
   if (!rows) return null;
   let count = 0, last = null;
   for (const row of rows) {
@@ -276,6 +278,7 @@ function lostReportsOf(sessionName, nowMs) {
   return count >= LOST_SHOWN ? { count, last } : null;
 }
 
+/* #4569 fix 4: { n, yours } when the value is a sane queue count on a working report, else undefined (not written). */
 function waitingOf(state, w) {
   if (state !== 'working' || !w || typeof w !== 'object') return undefined;
   const n = w.n; const yours = w.yours;
@@ -878,5 +881,5 @@ function withdrawnLine(question, why) {
   return (asked ? 'No longer asking: ' + asked : 'No longer asking my last question.') + '\nWhy: ' + reason;
 }
 
-module.exports = { lostReportsOf /* kosmos#9539 */, missedOf, LOST_WINDOW_MS, LOST_SHOWN, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
+module.exports = { lostReportsOf /* kosmos#9539 */, missedOf, TURN_START_TEXT, TURN_END_TEXT /* kosmos#8961 */, withdrawnLine, turnTakenOf, TURN_STATES /* #7786 */, STATES, WAITING_ON_A_PERSON, STALE_WAIT_MS, untilTimeOf, untilDefers /* kosmos#6683 */, DIR, NO_READING, TAIL_BYTES, HISTORY_MAX_BYTES, record, read, history, fileFor, isAutoPermissionWait, finalTextClean, finalOf,
   blockedOwnerNote, BLOCKED_PERSON_NOTE, NEEDS_YOU_ASK_NOTE, NEEDS_YOU_HELD_NOTE /* #7915 */, replacedQuestionNote /* kosmos#9320 */ };

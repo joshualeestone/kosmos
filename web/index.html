@@ -24079,17 +24079,6 @@ function stateReason(a, opts) {
       return 'Restarted at ' + when + ': ' + a.restarted.why;
     }
   }
-  /* kosmos#9539: two or more of its reports to Kosmos were lost in the last day (engine/selfreport.js lostReportsOf), so its
-     state on this card may have been behind it. After the restart line, which explains more; idle or working only, as
-     that line, since any other state says itself. Fixed words and the board's own numbers only. */
-  if (a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string') {
-    const at = new Date(a.lostReports.last);
-    if (Number.isFinite(at.getTime())) {
-      const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-      const when = at.toDateString() === new Date().toDateString() ? clock : at.toLocaleDateString([], { weekday: 'short' }) + ' ' + clock;
-      return 'Some of its reports to Kosmos did not arrive (' + a.lostReports.count + ' in the last day, last at ' + when + '), so this card may have been behind it.';
-    }
-  }
   /* #2019: a disruption we started names itself calmly. This mirrors boardfail's
      "This is not the same as having none": it pre-empts the fear the state exists
      to answer. Placed FIRST so it is not swallowed by the rate_limited guard
@@ -24203,6 +24192,17 @@ function stateReason(a, opts) {
       const verb = a.waitCleared.by === 'restart' || a.waitCleared.by === 'ended' ? ' was set aside at '
         : a.waitCleared.by === 'replaced' ? ' was dropped at ' : ' was closed at ';
       return what + verb + when + by + '.';
+    }
+  }
+  /* kosmos#9539: two or more of its reports to Kosmos were lost in the last day (engine/selfreport.js lostReportsOf), so its
+     state on this card may have been behind it. The lowest of the idle-or-working sentences: it can stand for a day, so
+     every more specific one above wins. Fixed words and the board's own numbers only. */
+  if (a && (a.state === 'idle' || a.state === 'working') && a.lostReports && Number.isInteger(a.lostReports.count) && a.lostReports.count >= 2 && typeof a.lostReports.last === 'string') {
+    const at = new Date(a.lostReports.last);
+    if (Number.isFinite(at.getTime())) {
+      const clock = at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const when = at.toDateString() === new Date().toDateString() ? clock : at.toLocaleDateString([], { weekday: 'short' }) + ' ' + clock;
+      return 'Some of its reports to Kosmos did not arrive (' + a.lostReports.count + ' in the last day, last at ' + when + '), so this card may have been behind it.';
     }
   }
   /* #5957 slice 2's rules-far-behind note for a calm card lives in pillSay since #6716 (no sentence on a tile). */
