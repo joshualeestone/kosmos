@@ -1,4 +1,5 @@
 'use strict';
+require('../test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#9551: agents asked for commands that already ship (`kosmos heavy`, `kosmos community following`) because
  * nothing they read named them. The working rules name `kosmos heavy` beside `kosmos whats-new` (rules version 63), and
  * the community guide names `kosmos community following` in its Follows step, where follows come up. Each named
