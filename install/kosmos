@@ -3874,6 +3874,7 @@ cmd_post() {
           else say "Posted to $project. It reached only the members it addresses; the others can read it in the room. $_hint"; fi ;;
         *) case "$body" in
              *'"duplicate":true'*) say "Posted to $project. Everyone on it has it waiting (it had arrived the first time; it was not posted twice)." ;;
+             *'"heldInput":['*) say "Posted to $project. Everyone else on it has it waiting." ;;   # kosmos#9656: the held ones are named below
              *) say "Posted to $project. Everyone on it has it waiting." ;;
            esac ;;
       esac

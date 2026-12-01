@@ -64,7 +64,7 @@ for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
   test(`kosmos#9656: ${label} kosmos post names the members whose input box held it`, { skip }, async () => {
     const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed', casey: 'held', kit: 'held' }, heldInput: ['casey', 'kit'], text: 'x' });
     assert.equal(out.code, 0, out.stdout + out.stderr);
-    assert.match(out.stdout, /Posted to proj\./);
+    assert.match(out.stdout, /Posted to proj\. Everyone else on it has it waiting\./);
     assert.match(out.stdout, HELD_LINE);
   });
   test(`kosmos#9656: ${label} one held member is named in the singular`, { skip }, async () => {
@@ -83,9 +83,10 @@ for (const [label, file] of [['bash', CLI], ['Windows', WIN_CLI]]) {
     assert.doesNotMatch(limit.stdout + limit.stderr, /input box/);
     const plain = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'x' });
     assert.doesNotMatch(plain.stdout + plain.stderr, /Held for/);
+    assert.match(plain.stdout, /Everyone on it has it waiting\./, 'nobody held: the old sentence');
   });
   test(`kosmos#9656: ${label} post words that spell the field print nothing extra`, { skip }, async () => {
     const out = await postAgainst(file, { state: 'placed', because: null, id: 'm1', outcomes: { mara: 'placed' }, text: 'a "heldInput":["fake"] here' });
-    assert.doesNotMatch(out.stdout + out.stderr, /Held for/);
+    assert.doesNotMatch(out.stdout + out.stderr, /Held for|Everyone else/);
   });
 }
