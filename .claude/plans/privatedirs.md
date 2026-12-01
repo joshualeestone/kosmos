@@ -26,8 +26,9 @@ search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
   refused folder answers unavailable (the read never runs in a folder that is not ours).
 - In the shell hook every write on these paths silences its error before the redirection (bash applies them left to
   right), so a refused folder prints nothing; the test asserts it.
-- A refused folder now points under the hook's (or bridge's) own source file, where nothing can be made or written on any
-  system; the earlier null-device path was only shown to fail on POSIX.
+- A refused folder now points, in the Node hook and the bridge, under their own source file, where nothing can be made
+  or written on any system (the null device was only shown to fail on POSIX). The shell hook runs only on a Mac or
+  Linux and keeps /dev/null/..., which fails there.
 - The rule requires exactly 0700 (an odd umask could have made 000, which the earlier test let through), in both copies;
   the copies are compared case by case on their own fixtures, the tighten path included; the shell test starts its
   control from a 0755 folder, as an earlier version left it.
@@ -39,3 +40,14 @@ search for os.tmpdir() and TMPDIR with a fixed name before adding a fourth.
   folder itself; they now give up instead (the check or the read fails, as any other failure of theirs does).
 - Read by eye, unchanged: museinstall.js and pdfpages.js (fresh private folders, give up on failure), orgchartcodex.js
   (fresh private folder, 0700), muserun.js (the agent's own folder).
+
+## Splinter's two (12-01 11:28) and review iteration 2
+- engine/grokaccounts.js: the Grok sign-in's socket is in a folder of ours (kosmos-grok, under the temp folder), named
+  by grokSocketPath; a refused folder fails the start as a failed spawn does. Its test holds the longest Mac temp folder
+  to the socket-path limit (the temp folder does not grow with the home folder).
+- engine/restoreworld.js: git's working folder for reading a git config is a folder of ours (kosmos-git-read), with the
+  ceiling at its parent, so git looks for a repository nowhere else; a refused folder answers "could not be checked".
+- The agent browser says once, on the console, when it turns the browser off for a refused folder.
+- Tests now cover the refusal at the agent browser, the Node hook (with a control) and the bridge, each perturbed or
+  shown against a link; the shell check re-checks after its chmod. Not separately tested: the org chart read and the
+  git config read (their refusal answers through paths already tested for other failures).

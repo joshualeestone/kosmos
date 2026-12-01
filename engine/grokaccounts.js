@@ -857,6 +857,11 @@ function sameAccountFor(email, exceptDir) {
  * @param {{label?:string, grokBin:string, reauthDir?:string}} args
  * @returns {{ok:true, sessionId:string} | {ok:false, because:string}}
  */
+/* The sign-in's leader socket in `dir` (a folder of ours), named by the first 12 hex of the session id. A socket path
+   has a hard limit (104 bytes on a Mac, the smaller); grokaccounts' test holds a long temp folder to it. */
+const GROK_SOCKET_MAX = 103;
+function grokSocketPath(dir, sessionId) { return path.join(dir, String(sessionId).slice(0, 12) + '.sock'); }
+
 function startGrokLogin({ label, grokBin, reauthDir } = {}) {
   const bin = String(grokBin || '');
   if (!bin || !runners.isRunnable(bin)) return { ok: false, because: MISSING_RUNNER_SENTENCE };
@@ -883,10 +888,13 @@ function startGrokLogin({ label, grokBin, reauthDir } = {}) {
   /* Read BEFORE the spawn, so nothing grok writes can be mistaken for what was already there. */
   const preexisting = spot.madeDir ? [] : GROK_WRITES.filter((n) => fs.existsSync(path.join(spot.dir, n)));
   const sessionId = crypto.randomBytes(16).toString('hex');
-  const sock = path.join(os.tmpdir(), `kgrok-${sessionId.slice(0, 12)}.sock`);
+  // In a folder of ours (engine/privatedir.js), kept short for the socket-path limit (grokSocketPath).
+  const sockDir = require('./privatedir').ownedDir(path.join(os.tmpdir(), 'kosmos-grok'));
+  const sock = sockDir ? grokSocketPath(sockDir, sessionId) : null;
   const args = ['login', '--device-auth', '--leader-socket', sock];
   let child;
   try {
+    if (!sock) throw new Error('no folder of ours for the sign-in socket');
     const cmd = tunnelCommand(bin, args);
     child = spawn(cmd.file, cmd.args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
   } catch {
@@ -1101,6 +1109,7 @@ function forgetAccountFreeing(dir, usedBy) { const out = forgetAccount(dir, used
 function removeAccountFreeing(dir, usedBy) { const out = removeAccount(dir, usedBy); try { require('./create').afterAccountGone(dir, out); } catch { /* the account is gone either way */ } return out; }
 
 module.exports = {
+  grokSocketPath, GROK_SOCKET_MAX,
   sinceWords, subscriptionReason, SUBSCRIPTION_STALE_AFTER_MS,
   readApiKey,
   STATE, PROVIDER, PROVIDER_NAME, DIR_PREFIX, KEY_BASENAME, FORGOTTEN_PREFIX,

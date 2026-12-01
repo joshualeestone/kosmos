@@ -478,7 +478,8 @@ THROTTLE_DIR="${TMPDIR:-/tmp}/kosmos-report-throttle"
 # each step that keeps state here does without it, as it already does when a write fails.
 kosmos_owned_dir() {
   mkdir -p -m 700 "$1" 2>/dev/null
-  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && chmod 700 "$1" 2>/dev/null
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ] && chmod 700 "$1" 2>/dev/null \
+    && [ -d "$1" ] && [ ! -L "$1" ] && [ -O "$1" ]   # checked again after the chmod, as the Node rule does
 }
 kosmos_owned_dir "$THROTTLE_DIR" || THROTTLE_DIR=/dev/null/kosmos-report-throttle
 PANE_KEY="$(printf '%s' "${TMUX_PANE:-nopane}" | tr -c 'A-Za-z0-9_-' '_')"
