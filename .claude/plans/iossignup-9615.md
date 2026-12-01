@@ -51,6 +51,14 @@ call second::open_enrolment, so the enrol-only token is the same kind and the .s
 three outcomes (open_challenge, open_enrolment, issue_session) all route through SignIn.next. Still to run end to end
 on a throwaway coordinator.
 
+## kosmos#9620: the Terms version is the one Kosmos+ names, and a moved version asks again
+- start's answer names `terms_version` (kosmos-relay termsver-9620); verify sends back that version (SignUp.Agreement),
+  or this app's own when an older Kosmos+ names none.
+- A terms refusal names the current version: the box is unticked on the code step with the pages to read and the
+  sentence termsMoved; Continue needs the tick again, and the same code is sent (still live). Refused again for the
+  same version, or naming none: "update Kosmos".
+- Proven: run-signup 49/49; a mutant that keeps the box ticked fails "moved mid-way ... asked again". App builds.
+
 ## When Angel's line is swapped (her must-do, m8092)
 - Her `newHere` link is shown only `if useWebNote != nil` (her f25ee32) and carries the note "It opens the Kosmos+
   sign-in page here in the app. Choose Create one there." With the action model.startSignUp both are wrong: drop the
