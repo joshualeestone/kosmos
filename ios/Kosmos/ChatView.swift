@@ -1445,7 +1445,8 @@ struct ChatView: View {
     // kosmos#7420: back in front with nothing on screen: the time away does not count, since iOS can draw the list by itself on the way
     // back (Josh 11-05 12:57). The never-drew clock starts again, and a check runs once it has passed.
     private func diagBackInFront() {
-        guard visible, diagThreadAt != nil, !endSeen, onScreen.isEmpty else { return }
+        // kosmos#7420 (build 79, review 6): the new list can set endSeen before any row draws, so it is looked at again regardless.
+        guard visible, diagThreadAt != nil, uikitList || !endSeen, onScreen.isEmpty else { return }
         diagThreadAt = Date()
         DispatchQueue.main.asyncAfter(deadline: .now() + Board.endNeverShownCheck) { diagTick &+= 1 }
     }
