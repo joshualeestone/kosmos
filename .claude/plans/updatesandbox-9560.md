@@ -16,7 +16,7 @@ Card: kosmos#9560 (found building #9559). Splinter claimed it for me 23:0x CST 1
 The same as #9559's: every way a person's installed board is started writes its own pid to board.pid (both install/kosmos start paths do; measured on this Mac 23:12 CST, after a real restart).
 
 ## Measured (before the challenge loop)
-- engine/update-owner-9560.test.js 5/5:
+- engine/update-owner-9560.test.js (8 tests at round 3):
   - automatic: another board's install, or no board.pid, is never updated; CONTROL: its own board updates it.
   - The press on darwin and linux is refused with the sentence; CONTROL: its own board may press.
   - The real wiring stops at this refusal before the spawn gate; CONTROL: its own board reaches LIVE_EXECUTION_REFUSED.
@@ -30,3 +30,8 @@ The same as #9559's: every way a person's installed board is started writes its 
 - Round 1 hid the [Update] button and the Linux command for another board's install. Round 2 showed hiding the button makes the card say "Up to date" with a newer build out (a definite false answer), so the button stays and its press gives the sentence; only the Linux command line is hidden, since running it would update the other install. Tests: the Linux command is absent, the offer is present, the press gives the sentence; removing either line reds a test.
 - setInstalledRoot has no production caller (git grep, 11-30), so the owner check is always on outside tests.
 - Not tested, deliberately: the win32 skip (win32 has its own lane, #9557) and the no-home arm (with no install beside the code, installedRoot is null and the other gates refuse first, so no test can tell this arm from them).
+
+## Review round 3
+- No readable board.pid now gets its own sentence ("cannot confirm that this board is the one that runs it"): a person's own board can lose its board.pid (setup.sh names that case), and "belongs to a different board" would be false there.
+- The automatic path checks ownership last and writes one board-log line per board life when that check alone holds a ready install back, so an auto-update that stops on this gate is visible.
+- Deferred: a reused pid (the person's board died leaving a stale board.pid, and a sandbox board later gets that pid). Very unlikely; install/kosmos's kosmos_start_token (pid plus start time) is the tightening if it is ever needed.

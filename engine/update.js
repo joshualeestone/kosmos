@@ -285,7 +285,7 @@ function installOffer() {
   const newer = available();
   if (!newer) return null;
   // kosmos#9560: another board's install keeps the button, so the card never says "Up to date" with a newer build out;
-  // the press answers with OTHER_BOARD_NO_UPDATE, which names where to update it.
+  // the press answers with selfInstallRefusal's sentence instead.
   if (!installIsThisBoards()) return newer;
   if (!canPressUpdate()) return null;
   return newer;
@@ -434,9 +434,9 @@ function manualOffer() {
     // Linux by name, because install/kosmos waives its board guards for Linux only; a source checkout gets nothing.
     // kosmos#8786: one whose unit survives the press gets the button (installOffer) instead.
     if (updatePlatform() !== 'linux' || !installedRoot()) return null;
-    if (!installIsThisBoards()) return null;   // kosmos#9560: that command would update another board's install
     const newer = available();
     if (!newer || canPressUpdate('linux')) return null;
+    if (!installIsThisBoards()) return null;   // kosmos#9560: that command would update another board's install
     const command = updateCommand();
     return command ? { version: newer.version, command } : null;
   }
@@ -667,7 +667,6 @@ let autoFailedAt = 0;
 function autoInstallWouldStart() {
   if (!available()) return false;
   if (!installedRoot()) return false;
-  if (!installIsThisBoards()) return false;   // kosmos#9560: never update an install another board runs from
   // kosmos#7935: a board that cannot replace itself (Linux) never starts an install of its own, so it neither asks the
   // coordinator about a pause nor records a refusal as its last attempt on every look; its card gives the command.
   // kosmos#8786: canSelfInstall, NOT canPressUpdate: swapping them would install automatically on every Linux board.
@@ -677,6 +676,11 @@ function autoInstallWouldStart() {
   /* #6173: not while an account move restarts agents; the install restarts the board, and a board restarted between
      an agent's bootout and bootstrap leaves it unloaded. The next look installs. */
   if (autoDefer && autoDefer()) return false;
+  // kosmos#9560: last, so a line is written only when this gate alone holds a ready install back, once per board life.
+  if (!installIsThisBoards()) {
+    if (!ownerHoldLogged) { ownerHoldLogged = true; console.log('[update] automatic install held: ' + selfInstallRefusal()); }
+    return false;
+  }
   return true;
 }
 function maybeAutoInstall() {
@@ -886,15 +890,21 @@ function setupUrl() {
    lookup is checked: a test that injects an install root through setInstalledRoot is asking for that root, unless it
    turns the check on (setInstallOwnerCheckForTests). */
 let ownerCheckForTests = false;
-function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; }
+let ownerHoldLogged = false;
+function setInstallOwnerCheckForTests(on) { ownerCheckForTests = on === true; ownerHoldLogged = false; }
 const OTHER_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it belongs to a different board, so update it from that board.';
-function installIsThisBoards(platform = updatePlatform()) {
-  if (platform === 'win32') return true;
-  if (installedRootFn && !ownerCheckForTests) return true;
+const UNKNOWN_BOARD_NO_UPDATE = 'Kosmos does not update this install from here: it cannot confirm that this board is the one that runs it, so it leaves the install alone.';
+/* 'this' (update it), 'other' (its board.pid names another process) or 'unknown' (no readable board.pid). */
+function installOwner(platform = updatePlatform()) {
+  if (platform === 'win32') return 'this';
+  if (installedRootFn && !ownerCheckForTests) return 'this';
   const home = installedHomeAsInstalled();
-  if (!home) return true;   // nothing installed beside this code: the other gates refuse on their own
-  return require('./boardrestart').boardPidIn(home) === String(process.pid);
+  if (!home) return 'this';   // nothing installed beside this code: the other gates refuse on their own
+  const pid = require('./boardrestart').boardPidIn(home);
+  if (pid === null) return 'unknown';
+  return pid === String(process.pid) ? 'this' : 'other';
 }
+function installIsThisBoards(platform = updatePlatform()) { return installOwner(platform) === 'this'; }
 
 /**
  * Start the update and return immediately. The updater is the SAME hardened
@@ -931,7 +941,9 @@ function installIsThisBoards(platform = updatePlatform()) {
  * unless a test overrides it), so both arms are testable from either OS.
  */
 function selfInstallRefusal(platform = updatePlatform()) {
-  if (!installIsThisBoards(platform)) return OTHER_BOARD_NO_UPDATE;   // kosmos#9560
+  const owner = installOwner(platform);   // kosmos#9560
+  if (owner === 'other') return OTHER_BOARD_NO_UPDATE;
+  if (owner === 'unknown') return UNKNOWN_BOARD_NO_UPDATE;
   // kosmos#8786: read fresh, because this is the press (the route and beginInstall), not the card's poll.
   if (canPressUpdate(platform, { fresh: true })) {
     if (platform === 'linux' && externalInstallUnderWay()) return EXTERNAL_INSTALL_SENTENCE;
@@ -1745,7 +1757,7 @@ module.exports = {
   installStartedFile, // #1728: the durable in-flight marker path (tests + direct readers)
   installStatusFile,  // kosmos#8423: for its absolute-root test
   selfInstallRefusal, // #570: null where self-update works, else the sentence to show
-  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
+  alreadyInstalling, setBase, setFetcher, setInstallRunner, setInstalledRoot, setInstallOwnerCheckForTests, OTHER_BOARD_NO_UPDATE, UNKNOWN_BOARD_NO_UPDATE, setAutoPref, setAutoDefer,
   resetCache, RUNNING, TTL, lastLook, checkNow,
   prodPublishesRunning, // #2934: has prod published the build we are running? true/false/null(unknown)
   readSourceChannelAt, setRecordedChannel, installPointer, // #2969: the install stamp the Mac channel falls back to, its test seam, and the pointer the installer reads
