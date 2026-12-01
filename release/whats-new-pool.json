@@ -3298,6 +3298,14 @@
       "rank": 10.1,
       "since": "0.8.40",
       "status": "pending"
+    },
+    {
+      "title": "A narrow window keeps the conversation",
+      "line": "In a narrow window, an agent's panel becomes a thin rail of icons beside the conversation, with a chevron to open it.",
+      "icon": "list",
+      "rank": 10.2,
+      "since": "0.8.40",
+      "status": "pending"
     }
   ],
   "lastProdWin": "0.8.39"
