@@ -83,6 +83,7 @@ if [ "$rc" -ne 0 ] && grep -q -- '--allow-escape-sequences' "$logerr" 2>/dev/nul
 if [ "$rc" -ne 0 ]; then
   why="$(grep -m1 . "$logerr" 2>/dev/null | cut -c1-200)"
   [ "$logerr" = /dev/null ] || rm -f "$logerr"
+  [ "$logerr" = /dev/null ] && why="${why:-gh's error text could not be kept, so the read was not retried with --allow-escape-sequences}"   # review 1
   say "could not read run $id's scope log (job $scope_id): ${why:-no error text}: run the suite"; exit 0
 fi
 [ "$logerr" = /dev/null ] || rm -f "$logerr"
