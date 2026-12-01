@@ -530,3 +530,33 @@ test('#9486 review 6: the Settings view tries again during the failed-round wait
     assert.equal(reads, 2);
   } finally { fresh(); }
 });
+
+test('#9486 review 8: a shared round that never answers ends at its ceiling as "could not read", and the next can start', async () => {
+  fresh();
+  const saved = process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS;
+  process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS = '200';
+  sr.setRead(() => new Promise(() => {}));   // a read that never answers
+  try {
+    const began = Date.now();
+    /* Bounded here too, so a round with no ceiling FAILS this test rather than hanging the file. */
+    const got = await Promise.race([sr.sweepRosterWait({ person: true }), new Promise((resolve) => { setTimeout(() => resolve('HUNG'), 3000).unref(); })]);
+    assert.notEqual(got, 'HUNG', 'the round never ended: no ceiling');
+    assert.equal(got, null, 'a round that never answered handed out a reading');
+    assert.ok(Date.now() - began < 2000, 'the round outlived its ceiling');
+    assert.equal(sr.round(), null, 'CONTROL: the hung round was left in flight, so no round could start again');
+    sr.setRead(() => Promise.resolve(ROWS));
+    assert.deepEqual(await sr.sweepRosterWait({ person: true }), ROWS, 'the next round did not run');
+  } finally {
+    if (saved === undefined) delete process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS; else process.env.AGENT_WORKFORCE_SWEEP_ROSTER_CEILING_MS = saved;
+    fresh();
+  }
+});
+
+test('#9486 review 8: the Antigravity timer reads nothing where its tick would not run (live execution off, or its brake)', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'server.js'), 'utf8');
+  assert.match(src, /const agyQuotaSweep = setInterval\(async \(\) => \{ if \(!agyQuota\.resumeEnabled\(liveExecution\.liveExecutionAllowed\(\) === true, process\.env\)\) return; try \{ agyQuotaRoster = await sweepRosterWait\(\);/);
+  const q = require('./engine/agyquota');
+  assert.equal(q.resumeEnabled(false, {}), false, 'premise: live execution off is not enabled');
+  assert.equal(q.resumeEnabled(true, { AGENT_WORKFORCE_AGY_QUOTA_RESUME_OFF: '1' }), false, 'premise: the brake is not enabled');
+  assert.equal(q.resumeEnabled(true, {}), true, 'CONTROL: on with no brake is enabled');
+});

@@ -26,6 +26,6 @@ test('#4588: server.js builds the agy quota resume tick and runs it on its own t
   assert.match(block, /agyQuotaRoster = await sweepRosterWait\(\); agyQuotaTick\(\);/);
   assert.match(block, /chat\.deliver\(session, text, safeRoster\(\), undefined, undefined\)/);   // #7693: sends with a fresh one
   // Anchored at the start of a line to the real assignment: a mention (a comment, `null && setInterval(...)`) is not a timer.
-  assert.match(block, /^\s*const agyQuotaSweep = setInterval\(async \(\) => \{ try \{ agyQuotaRoster = await sweepRosterWait\(\); agyQuotaTick\(\);/m);
+  assert.match(block, /^\s*const agyQuotaSweep = setInterval\(async \(\) => \{ if \(!agyQuota\.resumeEnabled\(.*?, process\.env\)\) return; try \{ agyQuotaRoster = await sweepRosterWait\(\); agyQuotaTick\(\);/m);
   assert.match(block, /agyQuotaSweep\.unref\(\)/);
 });

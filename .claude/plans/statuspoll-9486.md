@@ -56,6 +56,11 @@ The log names only calls over 1 s; about 25 s per window is not attributable fro
   foreground send, at session start, allows 12 s), codex allows 5 s, agy's 1.5 s is fire-and-forget. A report waits for
   at most two gathers, each under the 15 s ceiling and normally well under 1 s; still not measured under load.
 
+- Review 8 (the last round under the 8-round cap): the Antigravity timer guards with the tick's own resumeEnabled
+  before reading (review 7's prefetch read on every board, test and dry-run boards included); each shared round
+  answers within a 15 s ceiling as a report's gather does, and a read that threw says why in the board log. NOT
+  reviewed by a further blind round (cap); leftovers on the follow-up card.
+
 ## Not in this branch (next)
 - A gathered snapshot still makes some synchronous tmux calls (review 1): up to GATHER_LIVE_READS (3)
   `capturePane` calls for a pane mid-restart or a failed capture, the colour read of an input box whose
