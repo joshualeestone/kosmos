@@ -82,3 +82,7 @@ test('review 3: none only when another credential outranks the login; a login it
   asPane(e.pane);
   assert.equal(await status.paneAccountRead('ada:0.0'), null, 'an empty CLAUDE_CONFIG_DIR settles nothing');
 });
+
+test('on Windows there is no pane to read: the agent is on no Claude login, as before this card', { skip: process.platform !== 'win32' && 'it is the Windows arm' }, async () => {
+  assert.deepEqual(await status.paneAccountRead('ada:0.0'), { none: true });
+});
