@@ -1111,6 +1111,23 @@ function fileSha256Hex(file) {
  * second call joins the first). `opts.onPhase(phase)` hears 'download', 'verify', 'swap', 'prove'. Seams (tests):
  * { arch, fetchJson(url), download(url, file, job), signature(file), prove(bin, done) }.
  */
+/* Review 1 (12-01): what an earlier install left: an old copy a running Muse held (muse.exe.old-<pid>) and a staging file
+   a stopped download left (.tmp/muse-<pid>-<ms>.exe). Best effort: one still held is left for the next time. */
+function sweepMuseLeftovers(dir, tmpDir) {
+  /* Only what is over an hour old: another board sharing this runners folder may be downloading into .tmp right now. */
+  const hourAgo = Date.now() - 60 * 60 * 1000;
+  const sweep = (d, re) => {
+    let names = [];
+    try { names = fs.readdirSync(d); } catch { return; }
+    for (const n of names) {
+      if (!re.test(n)) continue;
+      const f = path.join(d, n);
+      try { if (fs.statSync(f).mtimeMs < hourAgo) fs.rmSync(f, { force: true }); } catch { /* held, or gone */ }
+    }
+  };
+  sweep(dir, /^muse\.exe\.old-\d+$/);
+  sweep(tmpDir, /^muse-\d+-\d+\.exe$/);
+}
 let museWin32Job = null;
 function installMuseWin32(opts) {
   if (museWin32Job) return museWin32Job;
@@ -1122,6 +1139,7 @@ function installMuseWin32(opts) {
     const dir = museWin32Dir();
     const tmpDir = path.join(managedRoot(), '.tmp');
     const staging = path.join(tmpDir, `muse-${process.pid}-${Date.now()}.exe`);
+    sweepMuseLeftovers(dir, tmpDir);
     let stage = 'download';
     try {
       phase('download');
@@ -1133,7 +1151,8 @@ function installMuseWin32(opts) {
       const ch = museCheckChannel(await getJson(MUSE_CHANNEL_URL));
       const m = museCheckManifest(await getJson(ch.manifestUrl), ch.version, arch);
       fs.mkdirSync(tmpDir, { recursive: true });
-      const job = { receivedBytes: 0, totalBytes: m.size };
+      // Review 1: never more bytes than Meta says, and never redirected off Meta's own hosts.
+      const job = { receivedBytes: 0, totalBytes: m.size, maxBytes: m.size, allowRedirect: (u) => !!museHostedUrl(u) };
       await (o.download || ((u, file, j) => download(u, file, j, undefined, museGet)))(m.url, staging, job);
       stage = 'verify';
       phase('verify');
@@ -1153,20 +1172,34 @@ function installMuseWin32(opts) {
       stage = 'swap';
       phase('swap');
       fs.mkdirSync(dir, { recursive: true });
-      try { fs.rmSync(museWin32Marker(), { force: true }); } catch { /* none */ }
       const bin = museWin32Bin();
       const old = bin + '.old-' + process.pid;
+      const rename = o.rename || renameRetrying;
+      /* Review 1 (12-01): a reinstall that fails at any point puts the copy that was there back, with its marker, so a
+         working Muse Code is never lost to a failed update. The old marker is read first and removed only once the old
+         copy has moved aside; it is written again on any way back. */
+      let oldMarker = null;
+      try { oldMarker = fs.readFileSync(museWin32Marker(), 'utf8'); } catch { oldMarker = null; }
       let there = false;
       try { fs.lstatSync(bin); there = true; } catch { there = false; }
-      if (there) await renameRetrying(bin, old, 'win32');
-      await renameRetrying(staging, bin, 'win32');
-      try { fs.rmSync(old, { force: true }); } catch { /* a running muse holds it; the next install sweeps */ }
+      const putBack = async () => {
+        if (!there) return;
+        try { fs.rmSync(bin, { force: true }); } catch { /* held: the rename below says so */ }
+        try { await rename(old, bin, 'win32'); if (oldMarker !== null) fs.writeFileSync(museWin32Marker(), oldMarker); } catch { /* left as .old: the next install's sweep keeps nothing but this name */ }
+      };
+      if (there) await rename(bin, old, 'win32');
+      try { fs.rmSync(museWin32Marker(), { force: true }); } catch { /* none */ }
+      try { await rename(staging, bin, 'win32'); } catch (e) { await putBack(); throw e; }
       stage = 'prove';
       phase('prove');
       const prove = o.prove || ((b, done) => execFile(b, ['--version'], { timeout: 60000, windowsHide: true, env: Object.assign({}, process.env, { MUSE_NO_AUTO_UPDATE: '1' }) }, done));
       const proved = await new Promise((resolve) => prove(bin, (err, stdout) => resolve(err ? null : String(stdout || '').trim())));
-      if (!proved || !MUSE_VERSION_LINE.test(proved)) return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' };
+      if (!proved || !MUSE_VERSION_LINE.test(proved)) {
+        await putBack();
+        return { ok: false, because: 'Muse Code was downloaded but did not start on this computer' + (there ? ', so the copy that was there is kept' : '') };
+      }
       fs.writeFileSync(museWin32Marker(), JSON.stringify({ bin, version: m.version, sha256: m.sha256, proved, at: new Date().toISOString() }));
+      if (there) { try { fs.rmSync(old, { force: true }); } catch { /* a running muse holds it; the next install's sweep removes it */ } }
       return { ok: true, version: m.version };
     } catch (err) {
       return { ok: false, because: plainFailure(err, { name: MUSE_NAME }, stage === 'verify' || stage === 'prove' ? 'prepare' : stage) };
@@ -1553,7 +1586,15 @@ function download(url, file, job, redirectsLeft, getter) {
     const req = get(url, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && left > 0) {
         res.resume();
-        resolve(download(new URL(res.headers.location, url).toString(), file, job, left - 1, getter));
+        let next;
+        try { next = new URL(res.headers.location, url).toString(); } catch { bail(new Error('the download redirected to an address that could not be read')); return; }
+        /* kosmos#5953 review 1: a caller that names its hosts (job.allowRedirect) is never redirected off them; unset for
+           every other caller, so their behaviour is unchanged. */
+        if (typeof job.allowRedirect === 'function' && !job.allowRedirect(next)) {
+          bail(Object.assign(new Error('the download was sent somewhere other than where it is published'), { plain: true }));
+          return;
+        }
+        resolve(download(next, file, job, left - 1, getter));
         return;
       }
       if (res.statusCode !== 200) {
@@ -1568,7 +1609,18 @@ function download(url, file, job, redirectsLeft, getter) {
       const total = Number(res.headers['content-length']) || null;
       if (total) job.totalBytes = total;
       out = fs.createWriteStream(file);
-      res.on('data', (chunk) => { job.receivedBytes += chunk.length; });
+      let capped = false;
+      res.on('data', (chunk) => {
+        if (capped) return;
+        job.receivedBytes += chunk.length;
+        /* kosmos#5953 review 1: a caller that knows the size (job.maxBytes) stops a body larger than that at once, rather
+           than filling the disk until a later size check. Unset for every other caller. */
+        if (job.maxBytes && job.receivedBytes > job.maxBytes) {
+          capped = true;
+          res.destroy();
+          bail(Object.assign(new Error('the download was larger than its publisher said it would be'), { plain: true }));
+        }
+      });
       res.pipe(out);
       out.on('finish', () => out.close(() => resolve()));
       res.on('error', bail);
