@@ -163,6 +163,22 @@ const LABEL = 'a;b' + os.homedir();"
 if [ "$(run semicolon_in_string)" = "1" ]; then ok "a ; inside a string does not end the statement early (#9592)"
 else bad "a ; inside a string ended the statement and hid the root after it (#9592)"; fi
 
+# A `//` inside a string before the real end does not end the statement either (review 1: the
+# leftmost-match version stopped at the string's `;` here and missed the root after it).
+fixture slashes_in_string "const os = require('os');
+const HOME = 'x; //' + os.homedir();
+const URL_HOME = 'http://x; //y' + os.homedir();"
+run slashes_in_string >/dev/null
+if grep -q 'const HOME ' "$T/out" && grep -q 'const URL_HOME ' "$T/out"; then ok "a ; and // inside a string do not hide the root after them (#9592 review 1)"
+else bad "a string holding ; // ended the statement early and hid a root (#9592 review 1)"; fi
+# A block comment opened after the `;` and closed on a later line is a comment, not more initializer.
+fixture block_comment_after "const os = require('os');
+const V = { a: 1 };  /* a note that
+   goes on */
+function r() { return os.homedir(); }"
+if [ "$(run block_comment_after)" = "0" ]; then ok "a block comment opened after the ; is not read as initializer (#9592 review 1)"
+else bad "a multi-line block comment after the ; let the reader run on into the next function (#9592 review 1)"; fi
+
 # ---- arm 6: it must TERMINATE ---------------------------------------------
 # The first version of this checker hung for over two minutes on a 2600-line
 # file: `(?:[^;]|\n)*?` where `[^;]` already matches a newline backtracks
@@ -177,5 +193,5 @@ if [ "$ELAPSED" -lt 10 ]; then ok "terminates on a large file (${ELAPSED}s)"
 else bad "took ${ELAPSED}s on 400 lines -- pathological backtracking is back"; fi
 
 echo
-if [ "$FAILS" -eq 0 ]; then echo "ALL PASS (6 arms, plus the #9592 statement-end arms)"; else echo "$FAILS FAILED"; fi
+if [ "$FAILS" -eq 0 ]; then echo "ALL PASS"; else echo "$FAILS FAILED"; fi
 exit "$FAILS"
