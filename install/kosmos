@@ -716,7 +716,9 @@ _read_stdin_quiet() {
     const input = process.stdin; const chunks = []; let timer = null; let done = false; let total = 0;
     const finish = (ended, failed) => {
       if (done) return; done = true; clearTimeout(timer);
-      input.pause(); if (typeof input.destroy === "function") input.destroy();
+      /* kosmos#9448: never destroy. On node 26.12 destroying a stdin that is a file closes descriptor 0, and the next thing
+         opened lands on it and aborts in uv__close when it is closed. Paused, and let go of, the process still ends. */
+      input.pause(); if (typeof input.unref === "function") input.unref();
       const words = /\S/.test(Buffer.concat(chunks).toString("utf8"));
       if (failed && words) process.exit(7);
       if (!ended && words) process.exit(6);
@@ -6876,7 +6878,7 @@ cmd_feedback() {
             const chunks = []; let timer = null; let done = false; let total = 0;
             const finish = (how) => {
               if (done) return; done = true; clearTimeout(timer);
-              input.pause(); if (typeof input.destroy === "function") input.destroy();
+              input.pause(); if (typeof input.unref === "function") input.unref();   /* kosmos#9448: never destroy, as the other reader */
               let s = Buffer.concat(chunks).toString("utf8");
               if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
               s = s.trim();
