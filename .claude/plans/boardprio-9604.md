@@ -17,21 +17,25 @@ would slow every agent). Out of scope: Linux, Windows, ask 2 (busy message, remo
 - A launchd class is inherited however far a child detaches (measured with throwaway jobs: a double-forked, setsid
   grandchild of an Interactive job ran at pri 31, its Standard twin at 20). The Claude sign-in (engine/connect.js)
   started tmux on the SHARED default socket, so on a cold machine an Interactive board would have started the server
-  the agents later join, and their builds would run Interactive. Fixed: the sign-in's tmux() runs every call with
-  TMUX_TMPDIR=<store.ROOT>/signin-tmux and TMUX emptied (tmux prefers $TMUX's socket), so its server is private, as the
-  Antigravity and Muse sign-ins' already are. The argv is unchanged, so the tests that pin it by position still hold.
+  the agents later join, and their builds would run Interactive. Fixed: the sign-in runs its own tmux server, as the Antigravity and Muse
+  sign-ins already do (the form it takes is under iterations 2 and 3).
 - Upgrade residual: a kosmos-connect session left on the shared socket by an older version is not ended by the new
   kill() (it looks on the private server); status.js already hides that name from the agent list.
 - Existing installs get ProcessType Interactive at their next login, not at the update (the installer never reloads
   a running board). Said on the card; the release note must say it too.
 - The board WATCHDOG's job stays Standard on purpose: it is a short check on an interval, not what a person waits on.
 
-## Review iteration 2
-- The sign-in's private server sits under /tmp/kosmos-signin-<home hash> (tmuxsignin.homeSocket's naming), not under
-  the app's data: a socket path has a hard limit (104 bytes on a Mac) a long user name could pass, and store.ROOT can
-  throw. The test asserts the path fits.
-- The test now drives a code and a cancel, and requires a new-session, capture-pane, send-keys and kill-session each.
+## Review iterations 2 and 3
+- The sign-in's own server is a named tmux socket (-L, kosmos-signin-<home hash>, as tmuxsignin.homeSocket names the
+  other sign-ins'), in tmux's own private folder, which tmux makes private and checks is ours. The name travels as
+  opts.tmuxSocket and run() puts it in front (tmuxArgv), so the tests that pin the subcommand first still hold.
+- The test drives a code and a cancel, and requires a new-session, capture-pane, send-keys and kill-session, each
+  naming that socket; tmuxArgv has its own test.
 - Linux: the same tmux() runs there, so the Linux sign-in moves off the shared socket too. Harmless (the agents never
   used it) and outside this card's Mac scope; stated so nobody is surprised.
-- An older version's leftover kosmos-connect session on the shared socket keeps running (a stale sign-in process)
-  after the upgrade; the new sign-in neither sees nor ends it. Release note: say so with the next-login note.
+- Upgrade leftover: a kosmos-connect sign-in left running on the shared socket by an older version is neither seen nor
+  ended by the new one. Tracked under "Finished means" below so the release note cannot drop it.
+
+## Finished means (release)
+The release note for the version carrying this says: the board's new priority takes effect at the next login, and a
+Claude sign-in left open across the update keeps its old window until the computer restarts.

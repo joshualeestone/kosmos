@@ -3434,11 +3434,11 @@ test('#5419: the real (unseamed) no-tmux check: true on a Linux host with no tmu
 
 /* kosmos#9604: the board runs as launchd Interactive, and a detached child keeps that class. The sign-in's tmux
    server must therefore be its own, never the shared one the agents' sessions join. Each of the four kinds of call
-   (start, read, type, end) must be seen, and each carries the private TMUX_TMPDIR and an emptied TMUX. */
+   (start, read, type, end) must be seen, and each names the sign-in's own socket. */
 driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, not the shared one', async () => {
   const term = fakeTerminal();
   const seen = [];
-  connect.setRunner((file, args, opts) => { seen.push({ cmd: args[0], env: (opts && opts.env) || {} }); return term.runner(file, args, opts); });
+  connect.setRunner((file, args, opts) => { seen.push({ cmd: args[0], socket: opts && opts.tmuxSocket }); return term.runner(file, args, opts); });
   connect.setDryRun(false);
   await connect.start({});
   await until(() => connect.state().phase === connect.PHASE.SIGNIN_AWAITING_CODE, 5000);
@@ -3449,10 +3449,13 @@ driverTest('#9604: every sign-in tmux call runs on the sign-in\'s own server, no
   const kinds = ['new-session', 'capture-pane', 'send-keys', 'kill-session'];
   const tmuxCalls = seen.filter((c) => kinds.includes(c.cmd));
   for (const k of kinds) assert.ok(tmuxCalls.some((c) => c.cmd === k), `no ${k} was made, so that path went unchecked`);
-  const want = nodePath.join('/tmp', require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_TMUX_TMPDIR'));
-  assert.ok((want + '/tmux-' + process.getuid() + '/default').length <= 104, `the socket path is too long for a Mac: ${want}`);
-  for (const c of tmuxCalls) {
-    assert.equal(c.env.TMUX_TMPDIR, want, `${c.cmd} ran on another tmux server (TMUX_TMPDIR ${c.env.TMUX_TMPDIR})`);
-    assert.equal(c.env.TMUX, '', `${c.cmd} kept TMUX, which tmux prefers over TMUX_TMPDIR`);
-  }
+  const want = require('./tmuxsignin').homeSocket('kosmos-signin-', 'AGENT_WORKFORCE_CONNECT_SIGNIN_SOCKET');
+  for (const c of tmuxCalls) assert.equal(c.socket, want, `${c.cmd} ran on another tmux server (socket ${c.socket})`);
+});
+
+test('#9604: the socket goes in front of the subcommand, and only when one is named', () => {
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], { tmuxSocket: 'kosmos-signin-abc' }),
+    ['-L', 'kosmos-signin-abc', 'capture-pane', '-p']);
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], {}), ['capture-pane', '-p'], 'a call with no socket named gained one');
+  assert.deepEqual(connect.tmuxArgv(['capture-pane', '-p'], undefined), ['capture-pane', '-p']);
 });
