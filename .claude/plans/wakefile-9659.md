@@ -76,3 +76,15 @@ an existing #8669 behaviour, unchanged here.
 - Decided, not changed: the moment between judging the appearing file's real path and its lstat is the same gap
   #8669's stat has (nothing is read); a task copy without local paths drops `from`, but every view today computes the
   words before the paths are dropped. Windows has no AppData rule (main; outside this card).
+
+## Review 4 (no blocker; one warning fixed)
+- Review 3's comment overclaimed: for an EXISTING file, `~/.ssh/../todo.md` was accepted with `.ssh` present and
+  refused with it absent (main's behaviour, reopened by review 3). Now, before any disk read, the text before each `..`
+  that is inside the home folder (as typed, or by its real path) and passes through a dot folder or Library gives the
+  one refusal, for a file made or not. Review 3's link case (`~/work3/lnk/../notes.md`) still works. Test: an existing
+  file through `.dot/..` with the folder present and absent, the same sentence, and a control through a plain folder.
+- On a Mac only `/` separates (a backslash is part of a name); a path with two leading separators (a share) is refused
+  before any read.
+- Decided, not changed (main's behaviour, outside this card): the System Settings sentence for a protected folder can
+  show it exists; the disk is read before the home check for paths outside home (autofs, shares other than `//`); on
+  Windows a `/`-rooted path without a drive letter is read against the board's drive.

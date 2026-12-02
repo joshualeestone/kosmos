@@ -252,7 +252,7 @@ function waitingFor(p, deps = {}) {
   const fs = deps.fs || require('node:fs');
   const nodePath = require('node:path');
   // Review 3: never through a `..` (it is decided by real paths, which a file not made yet does not have).
-  if (p.split(/[\\/]+/).includes('..')) return {};
+  if (p.split(nodePath.sep === '\\' ? /[\\/]+/ : /\/+/).includes('..')) return {};
   try { fs.lstatSync(p); return {}; } catch (e) { if (!e || e.code !== 'ENOENT') return {}; }
   const missing = [nodePath.basename(p)];
   let dir = nodePath.dirname(p);
@@ -321,19 +321,39 @@ async function prepare(ask, deps = {}) {
       /* kosmos#9659 reviews 1 to 3: a full path for THIS computer (a drive letter only on Windows), with its `.` parts,
          repeated separators and a trailing separator taken out by TEXT (they never change which file is meant, so the
          Mac CLI's `$PWD/./notes.md` works). A `..` is NOT tidied: after a link it means the link's real parent (review 3:
-         `cd` into a link, then `../notes.md`), so it is left for the real path to decide, as on main; and a file not made
-         yet is never accepted through one (the one refusal), so no `..` walked through a hidden folder or Library can say
-         whether that folder exists. The tidied path is what is stored. Stored wakes keep #8669's shape rule. */
+         `cd` into a link, then `../notes.md`), so it is left for the real path to decide, as on main; but (review 4) when
+         the TEXT before a `..` is inside the home folder and passes through a dot folder or Library, the one refusal is
+         given before any disk read, so no `..` can say whether such a folder exists, for a file made or not; and a file
+         not made yet is never accepted through a `..` at all. On a Mac only `/` separates (a backslash is part of a name).
+         Two leading separators (a network share) are refused before any read. Stored wakes keep #8669's shape rule. */
       const P = require('node:path');
       const raw = typeof ask.file === 'string' ? ask.file : '';
       if (raw && /[\u0000-\u001f\u007f]/.test(raw)) { const bad = wakeProblem({ kind: 'file', path: raw, from: 'stat:0:0' }); if (bad) return { problem: bad }; }
-      if (raw && !P.isAbsolute(raw)) return { problem: 'say the file as its full path' };
+      if (raw && (!P.isAbsolute(raw) || /^[\\/]{2}/.test(raw))) return { problem: 'say the file as its full path' };
+      const SEP = P.sep === '\\' ? /[\\/]+/ : /\/+/;
       const tidy = (x) => {
         const root = P.parse(x).root;
-        const parts = x.slice(root.length).split(/[\\/]+/).filter((y) => y && y !== '.');
+        const parts = x.slice(root.length).split(SEP).filter((y) => y && y !== '.');
         return root + parts.join(P.sep);
       };
       const p = raw ? tidy(raw) : '';
+      // Review 4: the text before any `..`, inside home, through a dot folder or Library: the one refusal, no disk read.
+      if (p) {
+        const root = P.parse(p).root;
+        const parts = p.slice(root.length).split(SEP);
+        let homes = [];
+        try { const hd = deps.home || require('node:os').homedir(); homes = [hd]; const fsx = deps.fs || require('node:fs'); try { homes.push((fsx.realpathSync.native || fsx.realpathSync)(hd)); } catch { /* the typed one */ } } catch { /* none */ }
+        for (let i = 0; i < parts.length; i += 1) {
+          if (parts[i] !== '..') continue;
+          const before = root + parts.slice(0, i).join(P.sep);
+          for (const h of homes) {
+            const rel = P.relative(h, before);
+            if (!rel || rel.startsWith('..') || P.isAbsolute(rel)) continue;
+            const bits = rel.split(P.sep);
+            if (bits[0].toLowerCase() === 'library' || bits.some((x) => x.startsWith('.'))) return { problem: 'Kosmos can watch an ordinary file in your home folder, outside hidden folders and Library; it cannot watch that one' };
+          }
+        }
+      }
       const shape = wakeProblem({ kind: 'file', path: p, from: 'stat:0:0' });
       if (shape) return { problem: shape };
       /* The board reads the file, so it watches only files it should: an ordinary file in the person's home folder,

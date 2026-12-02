@@ -145,3 +145,23 @@ test('#9659 review 1: a folder swapped for a link into a hidden folder after the
   assert.deepEqual(missingThere, { met: false, problem: 'Kosmos cannot watch that file' });
   assert.deepEqual(presentThere, missingThere, 'the same answer whether or not the file exists behind the link');
 });
+
+test('#9659 review 4: an EXISTING file reached through `..` from a hidden folder or Library answers the same either way', async () => {
+  fs.writeFileSync(nodePath.join(HOME, 'todo4.md'), 't');
+  const answers = [];
+  for (const [hidden, made] of [['.dot4', true], ['.dot4x', false], ['Library', true]]) {
+    if (made) mkdir(hidden);
+    answers.push((await taskwake.prepare({ file: nodePath.join(HOME, hidden) + '/../todo4.md' }, IN)).problem);
+  }
+  // Library absent: a fresh name stands in, as a separate folder under home cannot be both made and absent here.
+  assert.deepEqual(answers, [CANNOT, CANNOT, CANNOT], 'present or absent, the same one sentence');
+  // CONTROL: the same file through an ordinary folder's `..` is watched (review 3's link case keeps working too).
+  mkdir('plain4');
+  assert.match((await taskwake.prepare({ file: nodePath.join(HOME, 'plain4') + '/../todo4.md' }, IN)).wake.from, /^sha256:/);
+});
+
+test('#9659 review 4: on a Mac a backslash is part of a name, and a network share path is refused before any read', { skip: process.platform === 'win32' && 'separators differ' }, async () => {
+  const r = await taskwake.prepare({ file: nodePath.join(mkdir('bs4'), 'a\\b.md') }, IN);
+  assert.equal(r.wake && r.wake.path, nodePath.join(HOME, 'bs4', 'a\\b.md'), JSON.stringify(r));
+  assert.equal((await taskwake.prepare({ file: '//host/share/x.md' }, IN)).problem, 'say the file as its full path');
+});
