@@ -698,6 +698,42 @@ async function main() {
     'attempts ' + sa.tried.length + ', ' + sa.r.text.slice(0, 160));
   const gotA = aText && await waitFor(() => hasExternal(B, pidB, aText), DELIVERY_MS);
   chk(!!gotA, 'step 6: A\'s post arrives on B as an external row');
+  // 6b. kosmos#9740: B is let into the room (kosmos#4658). Until the owner's computer allows it, a computer that
+  // joined by own code holds its posts, by design. Before this step the harness posted from B straight away and
+  // reported that designed hold as a FAIL, so a real regression could not be told from the missing step.
+  // The control first: B's post IS held while B waits, so the delivery asserted below is the let-in's doing.
+  const heldText = 'held-B-' + RUN;
+  r = await post(B, pidB, heldText);
+  const heldAfter = await linesAfter(B, pidB, heldText);
+  chk(r.status === 200 && !!heldAfter && heldAfter.some((l) => /held on this computer/i.test(l)),
+    'step 6b control: before the let-in, B\'s post is held on B (designed, kosmos#4658)', r.status + ' ' + JSON.stringify(fedproofNextLine(heldAfter)).slice(0, 200));
+  const cmp = await waitFor(async () => {
+    const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
+    return x.status === 200 && x.json && x.json.code ? x.json : null;
+  }, 60000, 500);
+  chk(!!cmp && cmp.pending === true, 'step 6b: B shows a code and says it is waiting to be let in', JSON.stringify(cmp));
+  const waitingB = cmp && await waitFor(async () => {
+    const x = await http(A.base, 'GET', '/api/federation/own-waiting?project=' + encodeURIComponent(pidA), undefined, SCREEN);
+    return x.status === 200 && x.json && (x.json.computers || []).find((c) => c.code === cmp.code) || null;
+  }, 60000, 500);
+  chk(!!waitingB && waitingB.mac === macB, 'step 6b: A lists B (its mac_id) as waiting, with the SAME code B shows',
+    waitingB ? 'mac ' + waitingB.mac : 'not listed');
+  if (waitingB) {
+    r = await http(A.base, 'POST', '/api/federation/own-allow', { project: pidA, pub: waitingB.pub, code: cmp.code }, SCREEN);
+    chk(r.status === 200 && r.json && r.json.allowed === true, 'step 6b: A allows B into the room', r.status + ' ' + r.text.slice(0, 200));
+    const conf = await waitFor(async () => {
+      const x = await http(B.base, 'POST', '/api/federation/own-confirm', { project: pidB, code: cmp.code }, SCREEN);
+      return x.status === 200 && x.json && x.json.confirmed === true ? x : null;
+    }, 60000, 1000);
+    chk(!!conf, 'step 6b: B confirms the codes match');
+    const letIn = await waitFor(async () => {
+      const x = await http(B.base, 'GET', '/api/federation/own-compare?project=' + encodeURIComponent(pidB), undefined, SCREEN);
+      return x.status === 200 && x.json && x.json.pending === false;
+    }, 60000, 500);
+    chk(!!letIn, 'step 6b: B is no longer waiting to be let in (it was, above)');
+    const heldArrived = await waitFor(() => hasExternal(A, pidA, heldText), DELIVERY_MS);
+    chk(!!heldArrived, 'step 6b: the post B held while waiting arrives on A after the let-in');
+  }
   const sb = await postUntilSent(B, pidB, 'from-B-' + RUN);
   const bText = sb.text;
   chk(!!bText && sb.r.json && sb.r.json.delivery && sb.r.json.delivery.state !== 'could_not', 'step 6: B posts into the room (placed, and no stayed-on-this-computer note after it)',
