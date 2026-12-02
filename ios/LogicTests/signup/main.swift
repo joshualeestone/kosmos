@@ -126,8 +126,8 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
 
 // kosmos#9615 (b) slice 2: no computer yet. What it is, the link to send, and nothing that sells.
 check(U.setupTitle == "Set up your computer", "the no-computer screen's title")
-check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. Open Kosmos there (install it first if it isn't on it yet), go to Settings, then Kosmos+, and sign in with ada@example.com. Then allow this iPhone there.", "it says what a computer is for and which email to use there")
-check(U.setupWhat(email: "ada@example.com\n").contains("sign in with ada@example.com. Then") && U.setupWhat(email: "\n").contains("the email you used here"), "a pasted address with a newline is still named (Angel m8153)")
+check(U.setupWhat(email: "ada@example.com") == "Kosmos runs your agents on a computer. If Kosmos isn't on it yet, install it there first. Then open Kosmos, go to Settings, then Kosmos+, and sign in with ada@example.com. After that, allow this iPhone there.", "it says what a computer is for and which email to use there")
+check(U.setupWhat(email: "ada@example.com\n").contains("sign in with ada@example.com. After that") && U.setupWhat(email: "\n").contains("the email you used here"), "a pasted address with a newline is still named (Angel m8153)")
 check(U.setupWhat(email: nil).contains("the email you used here") && U.setupWhat(email: "  ").contains("the email you used here"), "with no email: says which")
 check(U.installURL.absoluteString == "https://installkosmos.com/#install" && U.installURL.scheme == "https", "the link is the install page's downloads (both computers; never /setup, the raw script)")
 let setupWords = [U.setupTitle, U.setupWhat(email: "ada@example.com"), U.sendLink, U.sendLinkMessage, U.setupWaiting]
@@ -150,9 +150,11 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
     // After a relaunch the Account page is where a person with no computer lands: it offers the same link.
     let accountPath = (viewPath as NSString).deletingLastPathComponent + "/AccountView.swift"
     if let account = try? String(contentsOfFile: accountPath, encoding: .utf8),
-       let block = account.range(of: "account-no-computer\")") {
-        let after = account[block.upperBound...].prefix(900)
-        check(after.contains("ShareLink(item: SignUp.installURL") && after.contains("account-send-link"),
+       let start = account.range(of: "if Account.sayNoComputer("),
+       let end = account.range(of: "} else if", range: start.upperBound..<account.endIndex) {
+        // The no-computer branch only, from its `if` to the next branch: a link in another branch does not count.
+        let after = account[start.upperBound..<end.lowerBound]
+        check(after.contains("account-no-computer") && after.contains("ShareLink(item: SignUp.installURL") && after.contains("account-send-link"),
               "the Account page's no-computer block offers the same link to send")
     } else {
         check(false, "AccountView.swift and its no-computer block are beside SignInView.swift")
