@@ -142,13 +142,20 @@ function solidPng(r, g, b) {
     return m;
   };
   chk(isRed(await colourOf('#d-img')), 'CONTROL (#9672): April\'s page shows the red picture before the blue one');
+  const redSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
   chk(await pickAndSave(blue) === 'Saved.', '(#9672) a different picture is saved');
-  await page.waitForFunction(() => { const i = document.getElementById('d-img'); return i.complete && i.naturalWidth > 0; }, null, { timeout: 5000 }).catch(() => {});
-  await page.waitForTimeout(500);
+  /* "Saved." is written before the save's own poll, so wait for the ADDRESS to change and that picture to load. */
+  await page.waitForFunction((old) => { const i = document.getElementById('d-img'); return i.getAttribute('src') !== old && i.complete && i.naturalWidth > 0; }, redSrc, { timeout: 8000 }).catch(() => {});
   const blueColour = await colourOf('#d-img');
-  chk(isBlue(blueColour), '(#9672) a different picture reaches April\'s page (asked for by version, kept by the browser)', JSON.stringify(blueColour));
+  chk(isBlue(blueColour), '(#9672) a different picture reaches April\'s page', JSON.stringify(blueColour));
   const pageSrc = await page.evaluate(() => document.getElementById('d-img').getAttribute('src'));
   chk(/\/avatar\?v=\d+$/.test(pageSrc || ''), '(#9672) the page picture is asked for by version, not a fresh ?t=', JSON.stringify(pageSrc));
+  /* What the change is for: the browser KEPT that answer, so a reopen costs no request (a remote board pays a tunnel
+     round trip for each). only-if-cached answers from the HTTP cache or fails; a no-store answer is never in it. */
+  const kept = await page.evaluate(async (u) => { try { const r = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached: ' + e.message; } }, pageSrc);
+  chk(kept === 200, '(#9672) the browser kept the page picture (a fetch that may only use the cache gets it)', JSON.stringify(kept));
+  const bare = await page.evaluate(async (u) => { try { const r = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached'; } }, pageSrc.replace(/\?v=\d+$/, '?v=0'));
+  chk(bare !== 200, 'CONTROL (#9672): an address with a version that is not the picture\'s is not in the cache', JSON.stringify(bare));
   /* Every status poll from the page fails while __fail9672 is set (window.fetch, so a service worker cannot hide it). */
   await page.evaluate(() => {
     window.__fail9672 = true;

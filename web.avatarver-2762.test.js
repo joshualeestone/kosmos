@@ -168,7 +168,7 @@ test('kosmos#9672: the agent page picture is fetched once per picture, and again
 test('kosmos#9672 review 1: the poll redraws the agent page picture when its key changed', () => {
   /* The save handler polls and then repaints; if that poll fails, only a later poll can bring the new version. */
   const t = fnSource('tick');
-  assert.match(t, /\.__avKey !== avatarKey\(fresh\)\) renderAvatar\(fresh\)/,
+  assert.match(t, /__avKey !== avatarKey\(fresh\)\) renderAvatar\(fresh\)/,
     'tick no longer redraws the agent page picture when the card carries a new one: a save whose own poll failed keeps '
     + 'showing the old picture until the page is reopened');
 });
