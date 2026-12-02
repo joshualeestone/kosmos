@@ -73,7 +73,7 @@ const STATES = {
       const json = (o) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(o) });
       await page.route('**/api/remote', (route, req) => route.fulfill(json(req.method() === 'GET' ? st.remote : { ok: true })));
       await page.route('**/api/remote/pending', (route) => route.fulfill(json({ devices: st.pending, email: 'you@example.com', self_device_id: 'd-self' })));
-      await page.route('**/api/remote/devices**', (route) => route.fulfill(json({ on: st.remote.on, allowed: [{ device_id: 'd-mac', name: 'Mac browser', allowed_at: now() - 86400, last_seen: now() - 600, allowed_on: null }, { device_id: 'd-noname', allowed_at: now() - 7200 }, { device_id: 'd-other', name: 'iPhone', allowed_at: now() - 3600, last_seen: 0, allowed_on: 'windowsbox' }, { device_id: 'd-self', allowed_at: now() - 3600 }], pending: st.pending, self_device_id: 'd-self' })));
+      await page.route('**/api/remote/devices**', (route) => route.fulfill(json({ on: st.remote.on, allowed: [{ device_id: 'd-mac', name: 'Mac browser', allowed_at: now() - 86400, last_seen: now() - 600, allowed_on: null }, { device_id: 'd-noname', allowed_at: now() - 7200 }, { device_id: 'd-other', name: 'iPhone', allowed_at: now() - 3600, last_seen: 0, allowed_on: 'windowsbox' }, { device_id: 'd-from', name: 'Pixel', allowed_at: now() - 1800, last_seen: 0, allowed_on: null, allowed_from: 'MacBook <b>' }, { device_id: 'd-self', allowed_at: now() - 3600 }], pending: st.pending, self_device_id: 'd-self' })));
       await page.goto(BASE, { waitUntil: 'networkidle' });
       if (await page.$('#firstrun:not([hidden])')) { await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
       await page.evaluate(() => showTab('settings'));
@@ -451,11 +451,26 @@ const STATES = {
       { const m = Object.fromEntries(v.listMetas);
         chk(/^allowed on windowsbox · let in /.test(m['d-other'] || '') && ['d-mac', 'd-noname'].every((id) => typeof m[id] === 'string' && !/allowed on/.test(m[id])),
           `${t} #4794: a device allowed on another computer says "allowed on windowsbox"; ones allowed here do not`, JSON.stringify(v.listMetas)); }
+      /* kosmos#9667: a device allowed from a remote session names the device it was allowed from, as text (the name is the
+         device's own, so markup in it is shown, never run); the others do not say it. */
+      { const m = Object.fromEntries(v.listMetas);
+        chk(/^allowed from MacBook <b> · let in /.test(m['d-from'] || '') && ['d-mac', 'd-noname', 'd-other'].every((id) => typeof m[id] === 'string' && !/allowed from/.test(m[id])),
+          `${t} #9667: a device allowed from a remote session says "allowed from MacBook"; the others do not`, JSON.stringify(v.listMetas)); }
       chk(!v.listNames.some((n) => n === 'device') && v.listNames.includes('Unknown device'), `${t} an unnamed devices-list row reads "Unknown device", never just "device"`, JSON.stringify(v.listNames));
       /* #4610 (Josh's ruling 2026-09-29 13:00) reverses ICK's #3829 relabel: this computer's own sign-in is granted by the
          board and never sent to the page, so no row is ever called "This computer (Kosmos app)" here. */
       chk(!v.listNames.includes('This computer (Kosmos app)'), `${t} #4610: no row is relabelled as this computer (the board grants it and never sends it)`, JSON.stringify(v.listNames));
       if (SHOTS) { await page.setViewportSize({ width: 1400, height: 1300 }); await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(200); await page.screenshot({ path: path.join(SHOTS, `3829-${key}.png`) }); }
+      /* kosmos#9667: Allow sends the code its sheet showed (shown_code), which a remote session's Allow must match. Last,
+         after the screenshot, because the press changes the sheet. The route above answers it; nothing is allowed. */
+      if (key === 'one') {
+        const sent = page.waitForRequest((rq) => /\/api\/remote\/devices\/allow$/.test(rq.url()) && rq.method() === 'POST', { timeout: 5000 }).catch(() => null);
+        await page.click('#plus-ask-rows [data-ask="allow"]');
+        const rq = await sent;
+        const body = rq ? JSON.parse(rq.postData() || '{}') : null;
+        chk(!!body && body.device_id === st.pending[0].device_id && body.shown_code === st.pending[0].code,
+          `${t} #9667: Allow sends the code the sheet showed`, JSON.stringify(body));
+      }
       chk(errs.length === 0, `${t} no page errors`, errs.join(' | '));
       await page.close();
     }
