@@ -98,3 +98,15 @@ Claimed 12-01 17:39 CST with Homer's yes through Splinter. Base: main 8a9f76c7b9
 - Hosted Windows run 46779333957 (the lock probe): 270 tests, 0 fail. All five Windows-host arms pass: a running node.exe
   keeps its build whole and the build goes once it ends; a junction named previous-* and a junction inside a build are
   never followed; a build MOVED while its node.exe runs is held (the BLOCKER's case); a removing-* in use is left whole.
+
+### Slice 1, review 3 (sonnet): 0 BLOCKER, 1 WARNING, 3 NIT
+- WARNING, fixed: the board-start sweep probed and removed on the board's own thread (a build is thousands of files,
+  Defender scans each delete): seconds of a frozen board. The gates stay in the board (only it knows an update is in
+  flight); the walk and removal run in a child node process (win32oldbuilds.js --sweep, parameters on stdin, lines back
+  to the board's log). Never started from a test. Arms: the child mode end to end on a sandbox folder; bad input sweeps
+  nothing; from a test no child starts. Mutants red.
+- NIT, fixed: the rollback copy is also matched by real path (a short name or \\?\ spelling of it is still it). Arm
+  through a linked parent; mutant red.
+- NIT recorded: images are .exe/.dll/.node only (.mui, .ocx, .pyd are mapped too, but Kosmos ships none; an open file
+  of any kind is still caught by the rename).
+- NIT recorded: a read-only image keeps its build forever (safe; its log line says "in use, or Kosmos could not tell").

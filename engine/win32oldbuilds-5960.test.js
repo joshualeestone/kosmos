@@ -383,3 +383,42 @@ test('review 2: a removing-* folder the probe finds in use is left whole (the sa
   assert.deepEqual(r.held, [{ name: 'removing-previous-0.8.30-1', file: 'runtime\\node.exe' }]);
   assert.match(l.join('\n'), /removing-previous-0\.8\.30-1: left whole: runtime\\node\.exe is in use/);
 });
+
+/* ---- review 3 ------------------------------------------------------------------------------------------ */
+
+test('review 3: the board-start sweep\'s child mode removes a proved build and writes its lines; bad input sweeps nothing', () => {
+  const { work } = root('0.8.40');
+  const keep = build(work, '0.8.39');
+  build(work, '0.8.30');
+  const run = (input) => require('node:child_process').spawnSync(process.execPath, [require.resolve('./win32oldbuilds'), '--sweep'],
+    { input, encoding: 'utf8', timeout: 30000 });
+  const bad = run('{ not json');
+  assert.equal(bad.status, 0);
+  assert.match(bad.stdout, /not swept \(the board sent nothing usable\)/);
+  assert.equal(fs.readdirSync(work).length, 2, 'bad input removed something');
+  const ok = run(JSON.stringify({ work, keep, installed: '0.8.40', allowed: ALLOWED }));
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /old build previous-0\.8\.30: removed/);
+  assert.deepEqual(fs.readdirSync(work), ['previous-0.8.39'], 'the child removed the rollback copy, or not the old build');
+});
+
+test('review 3: the rollback copy named by another spelling (a linked parent) is still kept', { skip: process.platform === 'win32' && 'a POSIX link stands in for a short name' }, () => {
+  const { work } = root('0.8.40');
+  const keep = build(work, '0.8.39');
+  const alias = path.join(SANDBOX, 'alias-' + (++n));
+  fs.symlinkSync(work, alias, 'dir');
+  const r = ob.sweep(work, { keep: path.join(alias, 'previous-0.8.39'), installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, [], 'the rollback copy was removed when named through another path');
+  assert.ok(fs.existsSync(keep));
+});
+
+test('review 3: from a test, the board-start sweep never starts a child (the seam is the test path)', () => {
+  const update = require('./update');
+  const { r } = root('0.8.40');
+  const anchor = path.join(SANDBOX, 'anchor-' + (++n));
+  fs.mkdirSync(anchor, { recursive: true });
+  try {
+    update.setPlatform('win32'); update.setInstalledRoot(() => r); update.setKeptPreviousBuild(() => null);
+    assert.deepEqual(update.sweepOldBuilds({ anchor }), { skipped: 'not from a test (the sweep seam is the test path)' });
+  } finally { update.setPlatform(null); update.setInstalledRoot(null); update.setKeptPreviousBuild(null); }
+});
