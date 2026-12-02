@@ -5150,6 +5150,49 @@ section("native board loop: connecting")
         check(moved, "and the run starts, so the screen says what it found (phase \(c.phase))")
         c.stop()
     }
+    // Review iteration 3: the sign-in that starts the list changes the account just after (ContentView's issued, then
+    // accountChanges): the list is asked again under the new account and still knocks.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.askEachComputer()
+        c.accountChanged(why: "signed in")
+        let asked = await settle { c.allowRows.first?.state == .asking && (w.knocksByHost["mini.kosmosplus.com"] ?? 0) > 0 }
+        check(asked, "after the account change the list still lists Mini and knocks (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
+    // Review iteration 3: a start() mid-list leaves no row waiting for a run that is gone: the list reads done.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Studio","address":"studio.kosmosplus.com","last_seen":300}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.askEachComputer()
+        let asking = await settle { c.allowRows.first?.state == .asking }
+        check(asking, "Mini is asked")
+        c.start()
+        let done = await settle { Board.allowDone(c.allowRows) }
+        check(done && c.allowRows.map(\.state) == [.notAnswering, .notAnswering], "both rows settle, so Ask again shows (\(c.allowRows.map(\.state)))")
+        c.stop()
+    }
+    // Review iteration 3: a failed read for the sign-in list hands over to the board's run, and Ask again keeps the rows.
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsStatus = 503
+        c.askEachComputer()
+        let fell = await settle { c.allowNoList }
+        check(fell, "a failed read of the computers hands the sign-in back to the board's own wait")
+        c.stopAllowing()
+        w.macsStatus = 200
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        c.askEachComputer()
+        let no = await settle { Board.allowDone(c.allowRows) && !c.allowRows.isEmpty }
+        check(no && c.allowRows.map(\.state) == [.saidNo], "Mini says no")
+        c.askEachComputer()
+        check(c.allowRows.map(\.state) == [.waiting], "Ask again keeps Mini on screen, waiting, not an empty list (\(c.allowRows.map(\.state)))")
+        c.stop(); c.stopAllowing()
+    }
 }
 
 // MARK: - The app's tab bar (#6846 part b)
