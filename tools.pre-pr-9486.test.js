@@ -120,7 +120,7 @@ test('#9657: over the limit, the tests that name a file are left to CI AND each 
   assert.deepEqual(r.files, []);
   const left = r.notes.find((n) => /LEFT TO CI/.test(n));
   assert.ok(left, r.notes.join('\n'));
-  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something\\), ' + many.length + ' tests: '));
+  assert.match(left, new RegExp('^server\\.js: LEFT TO CI \\(over a limit, ' + MAX_REQUIRERS + ' a file or ' + MAX_READERS + ' named in all, or a page test that starts something or is slow\\), ' + many.length + ' tests: '));
   for (const t of many) assert.ok(left.split(' ').includes(t), t + ' is named');
   const at = choose({ changed: ['server.js'], tests: many.slice(0, MAX_REQUIRERS), guardList: [], read: () => "spawn('server.js')" });
   assert.equal(at.files.length, MAX_REQUIRERS, 'CONTROL: at the limit they run');
@@ -199,4 +199,23 @@ test('#9657 review 4: a NEW file sharing a tracked file name needs its folder na
   const text = { 'room.test.js': "path.join('room', 'main.swift')", 'chat.test.js': "path.join('chat', 'main.swift')" };
   const r = choose({ changed: ['ios/LogicTests/chat/main.swift'], tests: Object.keys(text), guardList: [], read: (f) => text[f], tracked: ['ios/LogicTests/room/main.swift'] });
   assert.deepEqual(r.files, ['chat.test.js']);
+});
+
+test('#9657 review 5: the folder must sit next to the file name; the word alone elsewhere does not count', () => {
+  const text = { 'slash.test.js': "readFileSync('native-app/main.swift')", 'join.test.js': "path.join(R, 'native-app', 'main.swift')",
+    'apart.test.js': "'native-app' is the app; path.join(R, 'native-se', 'main.swift')" };
+  const r = choose({ changed: ['native-app/main.swift'], tests: Object.keys(text), guardList: [], read: (f) => text[f], tracked: ['native-app/main.swift', 'native-se/main.swift'] });
+  assert.deepEqual(r.files, ['join.test.js', 'slash.test.js']);
+});
+
+test('#9657 review 5: a test chosen by name or require() is not charged to the MAX_READERS total', () => {
+  // File A's own test (chosen by name) also names "alpha-store.js". Then files B0..B2 are each named by MAX_REQUIRERS tests,
+  // MAX_READERS in all. Every one must run: A's name-chosen test cost the total nothing.
+  const text = { 'engine/alpha-store.test.js': "'alpha-store.js'" };
+  const per = MAX_READERS / MAX_REQUIRERS;
+  const changed = ['engine/alpha-store.js'];
+  for (let b = 0; b < per; b++) { changed.push('install/beta-' + b + '.sh'); for (let i = 0; i < MAX_REQUIRERS; i++) text['b' + b + 't' + String(i).padStart(2, '0') + '.test.js'] = "'beta-" + b + ".sh'"; }
+  const r = choose({ changed, tests: Object.keys(text), guardList: [], read: (f) => text[f] });
+  assert.equal(r.files.length, MAX_READERS + 1, r.notes.join('\n').slice(0, 400));
+  assert.ok(!r.notes.some((n) => /LEFT TO CI/.test(n)), 'nothing left');
 });
