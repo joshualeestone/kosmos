@@ -186,6 +186,14 @@ test('a label is stored with brackets as parentheses, and direction marks are re
 });
 
 /* defaultStartOf looks restoresink's functions up on every call, so a stand-in on the module counts and steers them. */
+// kosmos#9718: a setup record that fails to be written must fail as setup, naming why, not later as a product
+// verdict ("a record judged without a read was deleted" reads as a drop the code under test cannot make here).
+function setupStart(opts) {
+  const s = hj.start(opts);
+  assert.equal(s.ok, true, 'setup: the record for ' + opts.agent + ' was not written: ' + s.because);
+  return s;
+}
+
 function withProcesses(fn) {
   const rs = require('./restoresink');
   const was = { processStart: rs.processStart, pidAlive: rs.pidAlive };
@@ -346,7 +354,7 @@ test('kosmos#9222: aged records are read first, so an overnight job behind eight
   const r = root();
   // Nine fresh records first in the file (started 13 h after the overnight one), so by file order they would spend the
   // read's budget before it; the overnight one is written last.
-  for (let i = 0; i < 9; i++) hj.start({ root: r, agent: 'a' + i, label: 'x' + i, pid: 97100 + i, now: base + 13 * H, startOf: () => 'A' });
+  for (let i = 0; i < 9; i++) setupStart({ root: r, agent: 'a' + i, label: 'x' + i, pid: 97100 + i, now: base + 13 * H, startOf: () => 'A' });
   assert.equal(hj.start({ root: r, agent: 'renet', label: 'overnight', pid: 97001, now: base }).ok, true);
   assert.equal(hj.readAll(r).at(-1).label, 'overnight', 'control: the overnight job is last in the file');
   seen.ps = 0;
@@ -359,8 +367,9 @@ test('kosmos#9222: when other aged jobs spend the budget, the overnight job is h
   const H = 60 * 60 * 1000;
   const base = Date.now() + 50 * H;
   const r = root();
-  for (let i = 0; i < 9; i++) hj.start({ root: r, agent: 'a' + i, label: 'x' + i, pid: 98100 + i, now: base, startOf: () => 'A' });
+  for (let i = 0; i < 9; i++) setupStart({ root: r, agent: 'a' + i, label: 'x' + i, pid: 98100 + i, now: base, startOf: () => 'A' });
   assert.equal(hj.start({ root: r, agent: 'renet', label: 'overnight', pid: 98001, now: base }).ok, true);
+  assert.equal(hj.readAll(r).length, 10, 'control: all ten records are in the file before the read');
   seen.ps = 0;
   const shown = hj.live({ root: r, now: base + 14 * H }).map((j) => j.label);
   assert.equal(seen.ps, 8, 'control: eight ps reads, so two aged records were judged without one');
@@ -372,7 +381,7 @@ test('kosmos#9222: a fresh cache hit costs no ps read, so it does not starve the
   const H = 60 * 60 * 1000;
   const base = Date.now() + 70 * H;
   const r = root();
-  for (let i = 0; i < 9; i++) hj.start({ root: r, agent: 'c' + i, label: 'c' + i, pid: 99100 + i, now: base, startOf: () => 'A' });
+  for (let i = 0; i < 9; i++) setupStart({ root: r, agent: 'c' + i, label: 'c' + i, pid: 99100 + i, now: base, startOf: () => 'A' });
   assert.equal(hj.start({ root: r, agent: 'renet', label: 'overnight', pid: 99001, now: base }).ok, true);
   const at = base + 14 * H;
   for (let i = 0; i < 9; i++) hj.defaultStartOf(99100 + i, at);   // nine fresh cache entries at the read's time
@@ -417,7 +426,7 @@ test('kosmos#9222: a gone process spends none of a read\'s ps budget', () => wit
   const H = 60 * 60 * 1000;
   const base = Date.now() + 150 * H;
   const r = root();
-  for (let i = 0; i < 9; i++) hj.start({ root: r, agent: 'd' + i, label: 'd' + i, pid: 99800 + i, now: base, startOf: () => 'A' });
+  for (let i = 0; i < 9; i++) setupStart({ root: r, agent: 'd' + i, label: 'd' + i, pid: 99800 + i, now: base, startOf: () => 'A' });
   assert.equal(hj.start({ root: r, agent: 'renet', label: 'overnight', pid: 99899, now: base }).ok, true);
   const rs = require('./restoresink');
   rs.pidAlive = (pid) => pid === 99899;   // the nine before it have exited
