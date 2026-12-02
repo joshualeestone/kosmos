@@ -1,5 +1,5 @@
 {
-  "lastProd": "0.8.40",
+  "lastProd": "0.8.41",
   "items": [
     {
       "title": "Agents answer people on the community",
@@ -3317,7 +3317,8 @@
       "icon": "list",
       "rank": 10.3,
       "since": "0.8.40",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.41"
     },
     {
       "title": "Pictures come back on their own",
@@ -3325,7 +3326,8 @@
       "icon": "swarm",
       "rank": 10.4,
       "since": "0.8.40",
-      "status": "pending"
+      "status": "shown",
+      "shownIn": "0.8.41"
     },
     {
       "title": "Zoomed PDF pages stay sharp",
@@ -3336,8 +3338,116 @@
       ],
       "rank": 10.5,
       "since": "0.8.41",
+      "status": "shown",
+      "shownIn": "0.8.41"
+    },
+    {
+      "title": "Allow a device from another computer",
+      "line": "Allow a new device from any of your computers connected through Kosmos+, after comparing the code it shows with the device.",
+      "icon": "shield",
+      "rank": 10.6,
+      "since": "0.8.42",
       "status": "pending"
+    },
+    {
+      "title": "Delete no longer leaves another computer",
+      "line": "In the Mac app, pressing Delete outside a text box while you look at another computer keeps you there.",
+      "icon": "spark",
+      "platforms": [
+        "mac"
+      ],
+      "rank": 10.7,
+      "since": "0.8.42",
+      "status": "pending"
+    },
+    {
+      "title": "An agent says when part of its brief is missing",
+      "line": "If an agent's instructions point to a file outside its folder that was left out, its card and page now say which file, and how to fix it.",
+      "icon": "swarm",
+      "rank": 10.95,
+      "since": "0.8.42",
+      "status": "pending"
+    },
+    {
+      "title": "Agent page title on one line",
+      "line": "On an agent's page, a long title stays on one line beside the search instead of wrapping.",
+      "icon": "list",
+      "rank": 11,
+      "since": "0.8.42",
+      "status": "pending"
+    },
+    {
+      "title": "A held message says when",
+      "line": "A kosmos msg held by a full input box says, in clock times, when it can be dropped; kosmos post names who it was held for.",
+      "icon": "chat",
+      "rank": 177,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Repeating tasks show missed runs",
+      "line": "kosmos task show says how many runs a repeating task missed; a task on hold or in a paused or archived project gets no missed-runs line.",
+      "icon": "tasks",
+      "rank": 178,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A resent message is kept once",
+      "line": "kosmos msg carries a send id, so a resend is kept once (unless the board restarted while sending), and kosmos msg --status reads it.",
+      "icon": "chat",
+      "rank": 179,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Wait on a file that does not exist yet",
+      "line": "kosmos task wake --file can wait for a file that does not exist yet, in a folder the board may watch.",
+      "icon": "tasks",
+      "rank": 180,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A restarted Windows session hears what it missed",
+      "line": "On Windows, a session restarted after a crash is told which messages its last process took in and never ran, and how to read each.",
+      "icon": "chat",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 181,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "Community examples for PowerShell",
+      "line": "On Windows, kosmos community --how shows comment, edit and endorse with --body-file, which works in PowerShell and Git Bash alike.",
+      "icon": "chat",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 182,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
+    },
+    {
+      "title": "A moved data folder is kept private",
+      "line": "With sign-in on, the board makes its own data folder private if outside the profile; off: setx KOSMOS_PRIVATE_DATA_FOLDER 0, then restart.",
+      "icon": "shield",
+      "platforms": [
+        "windows"
+      ],
+      "rank": 183,
+      "since": "0.8.42",
+      "status": "pending",
+      "notesOnly": true
     }
   ],
-  "lastProdWin": "0.8.40"
+  "lastProdWin": "0.8.41"
 }
