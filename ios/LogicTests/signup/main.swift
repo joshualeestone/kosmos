@@ -1,66 +1,38 @@
 import Foundation
 import CryptoKit
 
-// kosmos#9615 (b) slice 1: making a Kosmos+ account on the iPhone (ios/Kosmos/SignUpLogic.swift).
+// kosmos#9727 (Josh 12-02 15:53): the iPhone makes no account. "New to Kosmos?" asks Kosmos+ to email the setup steps
+// (ios/Kosmos/SignUpLogic.swift); the terms a company's first sign-in agrees to; and the no-computer screen.
 var total = 0, failures = 0
 func check(_ ok: Bool, _ what: String) { total += 1; if !ok { failures += 1; print("FAIL: " + what) } }
 
 typealias U = SignUp
 
-// The routes: Kosmos+'s own sign-up doors (kosmos-relay coordinator/src/signin.rs), never sign-in's.
-check(U.startPath == "/v1/signup/start", "start's route")
-check(U.verifyPath == "/v1/signup/verify", "verify's route")
-check(U.startPath != SignIn.startPath && U.verifyPath != SignIn.verifyPath, "not the sign-in doors")
+// The route and body agreed with Ice Cream Kitty (kosmos#9732, m8803): the address only. No device id, key or name, so
+// nothing about this iPhone goes, and no account is made.
+check(U.stepsPath == "/v1/setup-email", "the setup-steps route")
+check(U.stepsPath != SignIn.startPath && U.stepsPath != SignIn.verifyPath, "CONTROL: not a sign-in door")
+check(U.stepsBody(email: " Ada@Example.com") as NSDictionary == ["email": " Ada@Example.com"], "the body is the address alone")
 
-// start: the address and the device id (so a company's own sign-in can be offered); nothing else, no device name.
-check(U.startBody(email: "ada@example.com", deviceID: "k1.abc") as NSDictionary == ["email": "ada@example.com", "device_id": "k1.abc"],
-      "start's body")
+// Its answers.
+check(U.stepsAnswer(status: 202, json: ["sent": true]) == .sent && U.stepsAnswer(status: 200, json: nil) == .sent, "sent")
+check(U.stepsAnswer(status: 400, json: ["error": "that address does not look right"]) == .refused("That address does not look right."),
+      "a malformed address: Kosmos+'s own sentence")
+check(U.stepsAnswer(status: 400, json: [:]) == .refused("That email address does not look right."), "a malformed address with no sentence")
+check(U.stepsAnswer(status: 429, json: ["error": "wait a minute", "retry_after": 42]) == .wait("Wait a minute.", seconds: 42), "too many: the wait")
+check(U.stepsAnswer(status: 429, json: ["retry_after": 999999]) == .wait("We just sent the steps. Try again in a minute.", seconds: 3600)
+      && U.stepsAnswer(status: 429, json: ["retry_after": -5]) == .wait("We just sent the steps. Try again in a minute.", seconds: 1),
+      "a wait is held to between a second and an hour")
+for st in [404, 500, 503, 302] { check(U.stepsAnswer(status: st, json: ["error": "x"]) == .unreachable, "\(st): could not reach") }
 
-// verify: the device's proof for the "signup" door, over the email exactly as typed, and the terms version.
-let key = SignIn.DeviceKey.software(P256.Signing.PrivateKey())
-func verifies(_ sig: String?, door: String, email: String, code: String) -> Bool {
-    guard let sig, let raw = SignIn.fromBase64url(sig), let pub = try? P256.Signing.PublicKey(derRepresentation: key.spki),
-          let s = try? P256.Signing.ECDSASignature(rawRepresentation: raw) else { return false }
-    return pub.isValidSignature(s, for: SignIn.proofMessage(door: door, email: email, code: code, deviceID: key.id))
+// Nothing on these screens sells or makes an account (Josh 15:53; App Store 3.1.3(f)).
+let newWords = [U.newTitle, U.newIntro, U.sendSteps, U.sentTitle, U.sentLead, U.sentAfter, U.sendAgain, U.unreachable, U.noEmail, SignIn.newHere]
+for w in newWords {
+    let l = w.lowercased()
+    check(!l.contains("$") && !l.contains("price") && !l.contains("buy") && !l.contains("subscri") && !l.contains("pay")
+          && !l.contains("create") && !l.contains("account"), "kosmos#9727: no price, and no account made, in: \(w)")
 }
-let typed = " Ada@Example.com"
-let body = (try? U.verifyBody(email: typed, code: "123456", deviceName: "Ada's iPhone", key: key, terms: "2030-01-02")) ?? [:]
-check(Set(body.keys) == ["email", "device_id", "device_name", "code", "device_key", "device_sig", "accepted_terms"], "verify's fields")
-check(body["email"] as? String == typed, "the email goes exactly as typed and signed (Kosmos+ checks the proof before it normalises)")
-check(body["device_id"] as? String == key.id && body["device_key"] as? String == SignIn.base64url(key.spki), "the device's id and key")
-check(body["accepted_terms"] as? String == "2030-01-02", "the terms version agreed to, as given (kosmos#9620: not the one built in)")
-check(body["phone"] == nil, "no phone: a sign-up must never set one (coordinator-api.md, the sign-up section)")
-check(verifies(body["device_sig"] as? String, door: "signup", email: typed, code: "123456"), "the proof is for the sign-up door")
-check(!verifies(body["device_sig"] as? String, door: "signin", email: typed, code: "123456"), "CONTROL: not for the sign-in door")
-
-// The same request for any address: nothing in it depends on whether the address has an account.
-let other = (try? U.verifyBody(email: "someone@else.org", code: "654321", deviceName: "Ada's iPhone", key: key, terms: "2030-01-02")) ?? [:]
-check(Set(other.keys) == Set(body.keys) && other["accepted_terms"] as? String == body["accepted_terms"] as? String,
-      "the same fields and terms for any address")
-
-// verify's answers: sign-in's own, but a terms refusal stays here with this app's sentence.
-check(U.verified(status: 400, json: ["code": "terms_required", "error": "tick the box"]) == .termsChanged(current: nil), "a terms refusal from an older Kosmos+")
-check(U.verified(status: 400, json: ["code": "terms_required", "terms_version": "2030-01-02"]) == .termsChanged(current: "2030-01-02"), "a terms refusal naming the current version (kosmos#9620)")
-check(U.verified(status: 200, json: ["enrol": true, "token": "KST1.x", "sms_available": true]) == .answer(.needsSetup(token: "KST1.x", sms: true)),
-      "a new account: the enrol-only token for the second step")
-check(U.verified(status: 200, json: ["second": "totp", "challenge": "ch"]) == .answer(.second(kind: "totp", challenge: "ch", sentTo: nil)),
-      "an address that already has an account with a second step: its challenge, as a sign-in")
-check(U.verified(status: 401, json: ["error": "that code is not right; 4 tries left"]) == .answer(.refused(message: "That code is not right; 4 tries left.", proofRefused: false)),
-      "a wrong code: Kosmos+'s own sentence")
-check(U.verified(status: 400, json: ["code": "device_proof_refused"]) == .answer(.refused(message: nil, proofRefused: true)), "a refused proof")
-check(U.verified(status: 200, json: ["surprise": 1]) == .answer(.unknown), "an answer this app does not know")
-
-// Where each answer leads.
-let e = "ada@example.com"
-let setup = U.next(after: .answer(.needsSetup(token: "KST1.x", sms: false)), email: e)
-check(setup.step == .setup(token: "KST1.x", sms: false) && setup.session == nil && setup.error == nil,
-      "slice 1 ends here: the enrol answer goes to the native second-step setup")
-let wrong = U.next(after: .answer(.refused(message: "That code is not right.", proofRefused: false)), email: e)
-check(wrong.step == .signUpCode(email: e) && wrong.error == "That code is not right.", "a wrong code stays on the sign-up code step")
-check(U.next(after: .answer(.refused(message: nil, proofRefused: false)), email: e).step != .code(email: e),
-      "CONTROL: never sign-in's code step (it would send a sign-in code, which cannot be spent here)")
-let terms = U.next(after: .termsChanged(current: "2030-01-02"), email: e)
-check(terms.step == .signUpCode(email: e) && terms.session == nil, "a terms refusal stays on the code step (its code is still live)")
+check(U.newIntro.contains("computer") && U.newIntro.contains("email"), "kosmos#9727: it says to set up the computer first, and that the steps come by email")
 
 // kosmos#9620: the version agreed to is the one Kosmos+ names, and one that moves mid-way asks again.
 check(U.namedVersion(json: ["terms_version": "2030-01-02"]) == "2030-01-02", "a named version")
@@ -87,30 +59,22 @@ check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain && r.ve
 check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain, "a resend naming the same version: nothing moved")
 check(r.started(named: nil) == nil && r.agreed && r.version == "2030-01-02", "a resend naming none (an older Kosmos+): nothing moved")
 let resent = r.started(named: "2031-05-06")
-check(resent == U.termsMovedResend && !r.agreed && r.askedAgain && r.version == "2031-05-06",
+check(resent == U.termsMoved && !r.agreed && r.askedAgain && r.version == "2031-05-06",
       "a resend naming a new version: unticked, asked again, never sent under a version the person did not tick")
 r.agreed = true
 check(r.askedAgain, "ticked again after a move: the box stays shown, so the tick can be taken back")
 // An older Kosmos+ at the first start (none named: this app's own version), a newer one at the resend.
 var o = U.Agreement(); o.agreed = true
 check(o.started(named: nil) == nil && o.agreed && o.version == U.termsVersion, "the first start names none: this app's own version")
-check(o.started(named: "2031-05-06") == U.termsMovedResend && !o.agreed && o.version == "2031-05-06",
+check(o.started(named: "2031-05-06") == U.termsMoved && !o.agreed && o.version == "2031-05-06",
       "a resend naming a newer version straight after none: unticked and asked again")
 var o2 = U.Agreement(); o2.agreed = true
 _ = o2.started(named: nil)
 check(o2.started(named: U.termsVersion) == nil && o2.agreed, "a resend naming the same version as this app's own: nothing moved")
-check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .email,
-      "kosmos#9727: a refused key goes back to the email, as on sign-in")
-check(U.next(after: .answer(.second(kind: "sms", challenge: "c", sentTo: "x")), email: e).step == .second(email: e, kind: "sms", challenge: "c", sentTo: "x"),
-      "an existing account's second step, as on sign-in")
-let session = SignIn.Session(token: "t", deviceStatus: .pending, matchCode: "K7Q2", hasComputer: false)
-let signedIn = U.next(after: .answer(.signedIn(session)), email: e)
-check(signedIn.step == .allow(matchCode: "K7Q2", hasComputer: false) && signedIn.session == session, "a session, as on sign-in")
-
 // The words: no em dash anywhere, and every sentence ends with its stop.
-let words = [U.title, U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.termsMovedResend, U.haveAccount, U.continueWord]
+let words = newWords + [U.agree, U.mustAgree, U.termsChanged, U.termsMoved, U.haveAccount, U.continueWord]
 check(!words.joined().contains("\u{2014}"), "no em dash in the words")
-for w in [U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.termsMovedResend] { check(w.hasSuffix("."), "a full stop: \(w)") }
+for w in [U.newIntro, U.sentAfter, U.unreachable, U.noEmail, U.agree, U.mustAgree, U.termsChanged, U.termsMoved] { check(w.hasSuffix("."), "a full stop: \(w)") }
 
 // The screen's terms line links the same two pages (Markdown links must be literal in SwiftUI's Text).
 if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
@@ -143,6 +107,9 @@ check(!U.setupWhat(email: "a@b.c").contains("Mac"), "a computer, not a Mac (Wind
 if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
    let view = try? String(contentsOfFile: viewPath, encoding: .utf8) {
     check(view.contains("hasComputer ? \"Allow this iPhone on your computer\" : SignUp.setupTitle"), "the no-computer Allow step shows this screen")
+    // kosmos#9727: nothing on the iPhone makes an account: no sign-up route is called and no step makes one.
+    check(!view.contains("signUpVerify") && !view.contains("signUpStart") && view.contains("client.sendSetupSteps(email: typed)"),
+          "kosmos#9727: New to Kosmos? asks for the steps by email, and nothing signs up")
     check(view.contains("ShareLink(item: SignUp.installURL"), "the screen shares the install link")
     check(view.contains("if case .allow(_, false) = self.step { self.step = .allow(matchCode: code, hasComputer: true) }"),
           "a computer connecting moves this screen on to the Allow code")

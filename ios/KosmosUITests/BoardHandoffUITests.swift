@@ -34,7 +34,7 @@ final class BoardHandoffUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Opens on your computer's board"].exists, "refused: Sign in still says it opens the board")
         keep(app, "signin-fallback-refused")
         signIn.tap()
-        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10), "refused: Sign in did not open the sign-in screen")
+        XCTAssertTrue(app.buttons["New to Kosmos?"].waitForExistence(timeout: 10), "refused: Sign in did not open the sign-in screen")
         XCTAssertFalse(app.webViews.firstMatch.exists, "refused: a web view is showing")
     }
 
@@ -42,7 +42,7 @@ final class BoardHandoffUITests: XCTestCase {
     // Kosmos+ / Your agents show here once you are signed in" with a button to a web page.
     func testSignedOutOpensTheSignInScreenNotATab() {
         let app = launch("signedout")
-        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10), "signed out: the sign-in screen did not come up")
+        XCTAssertTrue(app.buttons["New to Kosmos?"].waitForExistence(timeout: 10), "signed out: the sign-in screen did not come up")
         XCTAssertTrue(app.buttons["Send code"].exists, "signed out: the sign-in screen has no Send code")
         XCTAssertFalse(app.staticTexts["Your agents show here once you are signed in."].exists, "signed out: the Agents tab's sign-in screen shows")
         XCTAssertFalse(app.staticTexts["Opens the Kosmos+ sign-in page"].exists, "signed out: a web page is still offered")

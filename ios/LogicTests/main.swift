@@ -5884,7 +5884,7 @@ check(SignIn.back(from: .email, fixedEmail: false) == nil && SignIn.back(from: .
       && SignIn.back(from: .allow(matchCode: "K", hasComputer: true), fixedEmail: false) == nil && SignIn.back(from: .denied(asking: true), fixedEmail: false) == nil,
       "kosmos#9727: no Back on the first screen or after a session was issued")
 check(SignIn.back(from: .code(email: "e"), fixedEmail: false) == .email && SignIn.back(from: .password, fixedEmail: false) == .email
-      && SignIn.back(from: .signUp, fixedEmail: false) == .email && SignIn.back(from: .signUpCode(email: "e"), fixedEmail: false) == .signUp
+      && SignIn.back(from: .newHere, fixedEmail: false) == .email && SignIn.back(from: .stepsSent(email: "e"), fixedEmail: false) == .newHere
       && SignIn.back(from: .companyTerms(email: "e", grant: "g"), fixedEmail: false) == .email
       && SignIn.back(from: .setupConfirm(token: "t", otpauth: "o", secret: "s"), fixedEmail: false) == .setup(token: "t")
       && SignIn.back(from: .setupTextConfirm(token: "t", sentTo: "x"), fixedEmail: false) == .setupPhone(token: "t"),
@@ -5895,8 +5895,8 @@ check(SignIn.back(from: .code(email: "e"), fixedEmail: true) == nil && SignIn.ba
 check(SignIn.typedCode("123 456") == "123456" && SignIn.typedCode("Your code: 987654.") == "987654" && SignIn.typedCode("12345678") == "123456"
       && SignIn.typedCode("١٢٣") == "" && SignIn.typedCode("") == "", "kosmos#9727: a paste fills all six boxes, digits only")
 check(SignIn.otherWay(passkeys: false, reviewDoor: true) == "Sign in with password" && SignIn.otherWay(passkeys: true, reviewDoor: false) == "Use a passkey"
-      && SignIn.otherWay(passkeys: false, reviewDoor: false) == nil && SignIn.newHere == "Create account",
-      "kosmos#9727: the email step's row: password in a review window, else a passkey, else only Create account")
+      && SignIn.otherWay(passkeys: false, reviewDoor: false) == nil && SignIn.newHere == "New to Kosmos?",
+      "kosmos#9727: the email step's row: password in a review window, else a passkey, else only New to Kosmos?")
 
 section("sign-in: the document-start script puts the token where the sign-in page keeps it, as a string, never as script")
 do {

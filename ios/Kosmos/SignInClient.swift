@@ -210,23 +210,11 @@ final class SignInClient {
         return SignIn.answer(status: status, json: json)
     }
 
-    // kosmos#9615 (b): making an account here (SignUpLogic.swift). start answers as sign-in's does, a company's own
-    // sign-in included; verify answers as sign-in's verify does, but for a terms refusal.
-    /// kosmos#9620: with the Terms version Kosmos+ names now (nil from an older Kosmos+).
-    func signUpStart(email: String) async throws -> (started: Started, termsVersion: String?) {
-        let key = try deviceKey()
-        let (status, json) = try await post(SignUp.startPath, SignUp.startBody(email: email, deviceID: key.id))
-        guard (200..<300).contains(status) else {
-            throw SignInRefusal(message: SignIn.refusal((json as? [String: Any])?["error"]) ?? "Kosmos+ could not send a code just now. Try again in a minute.")
-        }
-        let company = canUseCompanySheet ? SignIn.companySignInURL(json: json, coordinator: coordinator) : nil
-        return (Started(codeComing: !SignIn.companySignInRequired(json: json), company: company), SignUp.namedVersion(json: json))
-    }
-
-    func signUpVerify(email: String, code: String, terms: String) async throws -> SignUp.Verified {
-        let key = try deviceKey()
-        let (status, json) = try await post(SignUp.verifyPath, try SignUp.verifyBody(email: email, code: code, deviceName: deviceName, key: key, terms: terms))
-        return SignUp.verified(status: status, json: json)
+    /// kosmos#9727: "New to Kosmos?": Kosmos+ emails the setup steps (kosmos#9732). Creates nothing, sends no device key.
+    /// A request that never got an answer is unreachable, like any answer this app does not know.
+    func sendSetupSteps(email: String) async -> SignUp.StepsAnswer {
+        guard let (status, json) = try? await post(SignUp.stepsPath, SignUp.stepsBody(email: email)) else { return .unreachable }
+        return SignUp.stepsAnswer(status: status, json: json)
     }
 
     // kosmos#7357: whether the review door is open (a GET: 405 open, 404 closed), and the password sign-in through it.
