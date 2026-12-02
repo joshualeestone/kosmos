@@ -532,7 +532,9 @@ function routeFor(event) {
   switch (event.kind) {
     /* kosmos#7212: a delivery stall (board-side flag `stall`, never in the payload) keeps its own window, so a permission
        prompt's buzz and a stall's do not swallow each other. How often a stall is told is deliverystreak.pushDue's. */
-    case 'needs_you': return { sw: 'needsYou', cls: event.stall === true ? 'needs_you_stall' : 'needs_you', key: agentKey, ms: NEEDS_YOU_COOLDOWN_MS };
+    /* kosmos#9705: an agent's supervisor that stopped (board-side flag `stopped`, never in the payload) keeps its own window
+       too, so a stop notice and the agent's own needs-you buzz do not swallow each other. */
+    case 'needs_you': return { sw: 'needsYou', cls: event.stall === true ? 'needs_you_stall' : event.stopped === true ? 'needs_you_stopped' : 'needs_you', key: agentKey, ms: NEEDS_YOU_COOLDOWN_MS };
     case 'replied': return { sw: 'replied', cls: null };
     case 'ready': return { sw: 'ready', cls: 'ready', key: agentKey, ms: READY_COOLDOWN_MS };
     case 'posted': return event.namesPerson

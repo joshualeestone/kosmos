@@ -33128,7 +33128,7 @@ function start(port = PORT) {
           start: (name) => require('./engine/win32job').startAsync(name),
           log: (line) => process.stdout.write(line + '\n'),
           notify: (name, id) => {
-            const sent = phonenotify.happened({ kind: 'needs_you', id, agent: name, session: name, project: null });
+            const sent = phonenotify.happened({ kind: 'needs_you', stopped: true, id, agent: name, session: name, project: null });
             if (sent) require('./engine/needsyouack').remember(name, id);   // as the stuck-terminal notice (kosmos#8024)
             return sent;
           },
