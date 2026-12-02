@@ -15,13 +15,14 @@ const sn = require('./stopnotice');
 const presence = require('./win32presence');
 
 const ON = { known: true, registered: true, enabled: true };
+const OFF = { known: true, registered: true, enabled: false };
 const T0 = Date.parse('2026-12-02T02:18:00Z');
 const m = (obj) => new Map(Object.entries(obj));
 
 /* A fake board: readings fed in order (15 s apart on its clock), every call recorded. */
 function board(readings, opts) {
   const o = opts || {};
-  const calls = { log: [], start: [], startAt: [], notify: [], task: [], taskAt: [], disruption: [] };
+  const calls = { log: [], start: [], startAt: [], notify: [], task: [], taskAt: [], notifyAt: [], disruption: [] };
   let i = 0; let clock = T0;
   const deps = {
     read: async (pids) => {
@@ -34,7 +35,7 @@ function board(readings, opts) {
     task: async (n) => { calls.task.push(n); calls.taskAt.push(clock); return o.task ? o.task(n) : ON; },
     start: async (n) => { calls.start.push(n); calls.startAt.push(clock); return o.start ? o.start(n) : { ok: true }; },
     log: (l) => { calls.log.push(l); },
-    notify: (n, id) => { calls.notify.push([n, id]); return o.told === undefined ? true : o.told; },
+    notify: (n, id) => { calls.notify.push([n, id]); calls.notifyAt.push(clock); if (o.notify) return o.notify(n, id); return o.told === undefined ? true : o.told; },
     now: () => clock,
   };
   const t = sn.tracker(); const b = sn.budget();
@@ -53,7 +54,7 @@ test('#9705: an agent up, then gone on two readings, is said and started again, 
   assert.deepStrictEqual(out, [{ name: 'reh-a', act: 'started' }]);
   assert.deepStrictEqual(f.calls.start, ['reh-a']);
   assert.strictEqual(f.calls.log.length, 1);
-  assert.match(f.calls.log[0], /^agent-stopped: reh-a stopped at 2026-12-02T02:18:30\.000Z on its own .*; started it again$/);
+  assert.match(f.calls.log[0], /^agent-stopped: reh-a stopped at 2026-12-02T02:18:15\.000Z on its own .*; started it again$/);
 });
 
 test('#9705: a record file that is really gone (left out of the map) counts as down', async () => {
@@ -307,7 +308,7 @@ test('#9705: one task read that fails is tried again at the next reading, and a 
   assert.deepStrictEqual(f.calls.start, ['a']);
   // tried again at the VERY NEXT reading (02:18:45), not after another two; the line keeps the stop's first time
   assert.deepStrictEqual(f.calls.startAt, [T0 + 45 * 1000]);
-  assert.match(f.calls.log[1], /stopped at 2026-12-02T02:18:30\.000Z on its own/);
+  assert.match(f.calls.log[1], /stopped at 2026-12-02T02:18:15\.000Z on its own/);   // the first reading that found it down
 });
 
 test('#9705: a task that can never be read is tried with growing waits, then said with what happened, and told', async () => {
@@ -326,7 +327,7 @@ test('#9705: a task that can never be read is tried with growing waits, then sai
   assert.deepStrictEqual(f.calls.taskAt.map((t) => (t - T0) / 1000), [30, 45, 105, 225, 525]);
   assert.match(f.calls.log[4], /; gave up after 5 tries \(5 times its task could not be read\); told the person$/);
   assert.strictEqual(f.calls.notify.length, 1);
-  assert.strictEqual(f.calls.notify[0][1], 'stopnoticegaveup:a:' + (T0 + 30 * 1000));
+  assert.strictEqual(f.calls.notify[0][1], 'stopnoticegaveup:a:' + (T0 + 15 * 1000));
   assert.deepStrictEqual(f.calls.start, []);
 });
 
@@ -377,6 +378,7 @@ test('#9705: a stop excused by a change is looked at again when the change is ov
   const out = await f.run(15);
   assert.deepStrictEqual(out.map((x) => x.act), ['deliberate', 'started']);
   assert.match(f.calls.log[0], /; will look again when it is over$/);
+  assert.match(f.calls.log[1], / on its own \(the Kosmos change on file then is over, and it is still down\); started it again$/);
   assert.ok(f.calls.startAt[0] >= T0 + 180 * 1000, 'started while the change was still on file: ' + (f.calls.startAt[0] - T0));
   assert.ok(f.calls.startAt[0] <= T0 + 200 * 1000, 'looked again late: ' + (f.calls.startAt[0] - T0));
 });
@@ -414,7 +416,110 @@ test('#9705: a presence that cannot be decided for 5 min is said once, and nothi
   const out = await f.run(46);
   assert.deepStrictEqual(out, [{ name: 'a', act: 'undecided' }]);
   assert.strictEqual(f.calls.log.length, 1);
-  assert.match(f.calls.log[0], /^agent-stopped: a cannot be told: its supervisor's process is alive but its pipe has been gone for 5 min; nothing done$/);
+  assert.match(f.calls.log[0], /^agent-stopped: a could not be read for 20 readings in a row \(about 5 min\) \(its record is unreadable, or its process is alive with no pipe\); not started; told the person$/);
+  assert.strictEqual(f.calls.notify.length, 1);
+  assert.match(f.calls.notify[0][1], /^stopnoticeundecided:a:/);
   // it happened at the 20th undecided reading
   assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: an undecided presence whose task is switched off is said, and nobody is told', async () => {
+  const f = board([m({ a: true })].concat(Array(25).fill(m({ a: null }))), { task: () => OFF });
+  assert.deepStrictEqual(await f.run(26), [{ name: 'a', act: 'undecided-deliberate' }]);
+  assert.match(f.calls.log[0], /and its task is switched off; nothing to do$/);
+  assert.deepStrictEqual(f.calls.notify, []);
+});
+
+test('#9705: the undecided line counts by the board\'s own tick length', async () => {
+  const f = board([m({ a: true })].concat(Array(25).fill(m({ a: null }))));
+  f.deps.tickMs = 60 * 1000;
+  await f.run(26);
+  assert.match(f.calls.log[0], /20 readings in a row \(about 20 min\)/);
+});
+
+test('#9705: a person\'s stop right after our start is theirs: said, nobody told (round 5)', async () => {
+  let off = false;
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(12).fill(down)), { task: () => (off ? OFF : ON), start: () => { off = true; return { ok: true }; } });
+  const acts = (await f.run(13)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['started', 'not-back-deliberate']);
+  assert.match(f.calls.log[1], /^agent-stopped: a was started again and is not back, because its task is switched off \(it was stopped or paused\); nothing to do$/);
+  assert.deepStrictEqual(f.calls.notify, []);
+});
+
+test('#9705: undecided readings after a start hold the comeback deadline (a busy pipe is not "not back")', async () => {
+  const und = m({ a: null });
+  const f = board([m({ a: true }), m({ a: false }), m({ a: false })].concat(Array(10).fill(und), [m({ a: true })]));
+  assert.deepStrictEqual((await f.run(14)).map((x) => x.act), ['started']);
+  assert.deepStrictEqual(f.calls.notify, []);
+});
+
+test('#9705: undecided readings after a start hold the deadline only UNDECIDED_READINGS in a row, then it is not back', async () => {
+  const f = board([m({ a: true }), m({ a: false }), m({ a: false })].concat(Array(30).fill(m({ a: null }))));
+  const acts = (await f.run(33)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['started', 'not-back']);
+});
+
+test('#9705: a board that comes up mid-change, first reading UNDECIDED, then the old supervisor up: not a return (round 5)', async () => {
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 - 60 * 1000).toISOString(), ageMs: 60 * 1000 });
+  const old = [m({ a: true }), { a: 100 }]; const down = m({ a: false });
+  const f = board([m({ a: null }), old, old, down, down], { disruption: dis });
+  assert.deepStrictEqual((await f.run(5)).map((x) => x.act), ['deliberate']);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: a supervisor first seen at the very moment the change began is not after it: deliberate', async () => {
+  // gone at T0, change begins at T0+15 exactly when supervisor 200 is first read up, then it stops
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 + 15 * 1000).toISOString(), ageMs: 0 });
+  const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
+  const f = board([m({ a: false }), neu, neu, down, down], { disruption: dis });
+  const out = await f.run(5);
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate']);
+});
+
+test('#9705: a slow start does not eat the comeback window: the 90 s runs from when the start returned', async () => {
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(12).fill(down)), { start: () => { f.advance(60 * 1000); return { ok: true }; } });
+  const out = await f.run(13);
+  const backAt = f.calls.startAt[0] + 60 * 1000;   // when the start returned
+  assert.deepStrictEqual(out.map((x) => x.act), ['started', 'not-back']);
+  const notBackLine = f.calls.log.findIndex((l) => /has not come back/.test(l));
+  assert.ok(notBackLine >= 0);
+  assert.ok(f.calls.notifyAt[0] - backAt >= 90 * 1000, 'not-back said ' + (f.calls.notifyAt[0] - backAt) + ' ms after the start returned');
+});
+
+test('#9705: a throwing phone notice never stops the tick, and the line says the person could not be told', async () => {
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(12).fill(down)), { notify: () => { throw new Error('no phone'); } });
+  const acts = (await f.run(13)).map((x) => x.act);
+  assert.deepStrictEqual(acts, ['started', 'not-back']);
+  assert.match(f.calls.log[1], /the person could not be told/);
+});
+
+test('#9705: a record removed cleanly, then a new supervisor: its arrival is seen, so it has come back from the change', async () => {
+  // supervisor 100 up; its record goes (a clean stop removes it) under a change that never ends; supervisor 200 arrives
+  // after the change began, then dies on its own: it is started at once, not excused
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 + 20 * 1000).toISOString(), ageMs: 0 });
+  const old = [m({ a: true }), { a: 100 }]; const gone = m({}); const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
+  const f = board([old, old, gone, gone, neu, neu, down, down], { disruption: dis });
+  assert.deepStrictEqual((await f.run(8)).map((x) => x.act), ['deliberate', 'started']);
+});
+
+test('#9705: an arrival is seen after a stop left no retry entry (its task was off, then turned back on)', async () => {
+  // gone at 15 and 30 s with the task off (deliberate, nothing kept); the task is on again and supervisor 200 arrives at
+  // 60 s, after a change that began at 40 s; it dies on its own: it came back from that change, so it is started
+  const dis = (n, clock) => (clock >= T0 + 40 * 1000 ? { cause: 'restart', startedAt: new Date(T0 + 40 * 1000).toISOString(), ageMs: 0 } : null);
+  const old = [m({ a: true }), { a: 100 }]; const gone = m({}); const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
+  let clockAt = () => T0;
+  const f = board([old, gone, gone, gone, neu, down, down], { disruption: dis, task: () => (clockAt() < T0 + 50 * 1000 ? OFF : ON) });
+  clockAt = f.now;
+  assert.deepStrictEqual((await f.run(7)).map((x) => x.act), ['deliberate', 'started']);
+});
+
+test('#9705: an arrival is seen after a dead record the board never saw up', async () => {
+  // the board's first reading finds the record dead; a change begins at 5 s; supervisor 200 arrives at 15 s and dies on its own
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 + 5 * 1000).toISOString(), ageMs: 0 });
+  const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
+  const f = board([m({ a: false }), neu, neu, down, down], { disruption: dis });
+  assert.deepStrictEqual((await f.run(5)).map((x) => x.act), ['started']);
 });

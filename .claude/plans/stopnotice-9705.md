@@ -41,7 +41,7 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (35): the transitions (up, dead, gone, undecided), each judgement including the pid
+- engine/stopnotice-9705.test.js (47): the transitions (up, dead, gone, undecided), each judgement including the pid
   "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
   brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
   its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
@@ -50,7 +50,7 @@ Two halves, one branch.
   signal stops the agent and sets the exit backstop once; a second signal is said and repeats the stop; the signal
   listeners STAY after a stop and only the exit listener comes off; the exit line says its code; on the real process
   the same holds, and the test takes its listeners back off so a runner's SIGTERM still ends it.
-- Every rule has a mutant that turns a test red (54 in all across the rounds; see each round below).
+- Every rule has a mutant that turns a test red (72 in all across the rounds; see each round below).
 
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
@@ -143,3 +143,24 @@ the wait, and now pins when each try happens.
   reader the board's card state already runs); a repeat cap inside one window keeps one phone id (one notice per window
   on purpose); the give-up line's first half names the last kind of try (the "(n ... , m ...)" part gives the mix).
 Mutants after round 4: 8 more, each red.
+
+## Review round 5 (opus, blind, with a probe of 11 sequences): 0 BLOCKERs, 4 WARNINGs (all measured), 6 NITs
+- W1 a person's stop or removal right after our start sent a false "not back" phone notice: the not-back path now reads
+  the change and the task first; switched off, gone or a change on file is theirs, said and not told.
+- W2 the mid-change fix failed when the board's first reading was undecided: "came back" now needs an arrival we SAW
+  (after a reading that decided the name was not up, or in place of another supervisor we had seen); anything else has
+  an unknown start. Each of the two "decided not up" sites has its own test.
+- W3 an undecided presence ended in one log line: it now reads the task; switched off or gone is said and not told;
+  otherwise the person is told (the likely cause is a dead supervisor whose pid was reused). Still nothing is started.
+  The line no longer assumes why it is undecided (an unparseable record reads the same).
+- W4 undecided readings after a start reported "not back": they hold the deadline, for at most UNDECIDED_READINGS.
+- NITs taken: the line after a second look says the change is over and it is still down; "stopped at" is the first
+  reading that found it down; the undecided line counts by the board's tick (server passes STOP_NOTICE_TICK_MS); tests
+  for a throwing phone notice, a slow start (the 90 s from when it returned) and the pid boundary (both mutants the
+  reviewer saw survive are now red).
+- NITs recorded, not taken: the phone names the agent by its key (as above); signals now end the supervisor after the
+  2 s grace, the same as host-gone (round 3's W2, on purpose); the start budget lives in memory, so a board restart
+  resets it (a board restarting every few minutes is its own alarm, and an agent down while the board was down is the
+  logon trigger's, round 4 W3).
+Mutants after round 5: 18 more, each red. Three that first survived led to: a test placed at the wrong reading time,
+a redundant deadline arm (removed: 20 undecided readings always pass the 90 s deadline), and a wording no test pinned.
