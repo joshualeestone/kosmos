@@ -53,7 +53,7 @@ missing="$(reads_not_sets "$T/b.rerun" | grep -vxF -f <(printf '%s\n' "$listed")
 [ -n "$listed" ] && [ -z "$missing" ] && ok "every name steps 9-11 read and do not set is checked before them ($(reads_not_sets "$T/b.rerun" | wc -l | tr -d ' ') names)" \
   || bad "steps 9-11 read names the rerun does not check first: $(printf '%s' "$missing" | tr '\n' ' ')"
 { cat "$T/b.rerun"; echo 'echo "$SOME_NEW_INPUT"'; } > "$T/b.more"
-reads_not_sets "$T/b.more" | grep -vxF -f <(printf '%s\n' "$listed") | grep -qx SOME_NEW_INPUT \
+reads_not_sets "$T/b.more" | grep -vxF -f <(printf '%s\n' "$listed") | grep -cx SOME_NEW_INPUT >/dev/null \
   && ok "needs control: a new name the block reads is seen as unchecked" || bad "needs control: a new name was not seen"
 
 # ---- shared pieces ----------------------------------------------------------------------------------------
@@ -73,8 +73,8 @@ while [ "$#" -gt 0 ]; do
   esac
   shift
 done
-path="${url#*://}"; path="/${path#*/}"; path="${path%%\?*}"
-f="$FAKE_SERVED$path"
+upath="${url#*://}"; upath="/${upath#*/}"; upath="${upath%%\?*}"
+f="$FAKE_SERVED$upath"
 if [ -f "$f" ]; then code=200; else code=404; fi
 if [ "$code" = 200 ]; then
   if [ -n "$out" ]; then cp "$f" "$out"; else cat "$f"; fi
