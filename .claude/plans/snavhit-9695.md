@@ -13,18 +13,19 @@ overlap on the page from a quirk of the hosted image.
 ## The call
 
 Step 1 of the card only: the result object also carries
-- `hit`: the element hit and up to three parents, as `tag#id.class`, or `null` when nothing hit-testable is at
+- `hit`: the element hit and its ancestors, child first, joined with ` < `, each as `tag#id.class`: six names
+  at most, stopping at the first ancestor with an id; or `null` when nothing hit-testable is at
   the point (outside the viewport, for one);
 - `active`: the pill it should have hit;
-- `at`: the point asked; `viewport`; `scrollY`; `pill`: the pill's box;
+- `at`: the point asked, `[x, y]`; `viewport`: `[innerWidth, innerHeight]`; `scrollY`; `pill`: the pill's box,
+  `[left, top, width, height]`;
 - `pillInStack` and `stackTop`: whether the pill is anywhere in `elementsFromPoint` at that point, and the top
   three names there;
-- `vv`: the visual viewport's offset, size and scale (null where the browser has none).
+- `vv`: the visual viewport, `[offsetLeft, offsetTop, width, height, scale]` (null where the browser has none).
 
 How to read a red: the pill in the stack under something else points at an overlay (step 2: fix the page or
 find the covering element); the pill missing from the stack points at the point itself (a visual-viewport
-offset, which `vv` and `at` show, or the pill not taking hits at all). The hit chain stops at the first
-ancestor with an id, or after six.
+offset, which `vv` and `at` show, or the pill not taking hits at all).
 
 `chk` already prints the whole result on a red, so the next hosted red names the element. The pass condition
 is the same expression as before; the new fields are only added to the result.
