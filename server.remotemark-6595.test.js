@@ -2,8 +2,9 @@
 require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 /* kosmos#6595: the board knows when a request arrives through Kosmos+ remote access (the tunnel sets x-forwarded-for
    on every request it forwards and x-forwarded-host on all but a webhook, writing over any value a client sent, per
-   kosmos-relay crates/tunnel/src/proxy.rs (forward, forward_hook); not checked from this repo), and a device cannot
-   be allowed from a remote session, nor an agent token minted from one. Against the real server, with the engine's
+   kosmos-relay crates/tunnel/src/proxy.rs (forward, forward_hook); not checked from this repo), and this computer's join
+   cannot be finished from a remote session, nor an agent token minted from one. (A device's Allow from a remote session is
+   kosmos#9667's, server.remoteallow-9667.test.js.) Against the real server, with the engine's
    allow, confirm, deny and remove and the token mint replaced so a call that got through is seen. */
 const os = require('node:os');
 const fs = require('node:fs');
@@ -55,7 +56,6 @@ const post = async (route, headers, body) => {
   return { status: res.status, body: await res.json().catch(() => null) };
 };
 const GUARDED_ROUTES = [
-  ['/api/remote/devices/allow', { device_id: 'dev1', code: '482 915' }, 'allow dev1', REMOTE_NOT_ALLOWED.allow],
   ['/api/remote/join/confirm', { code: '482 915' }, 'confirm 482 915', REMOTE_NOT_ALLOWED.joinConfirm],
   ['/api/agent-token', { name: 'win-helper' }, 'mint win-helper', REMOTE_NOT_ALLOWED.agentToken],
 ];
@@ -95,15 +95,15 @@ for (const [route, body, call, refusal] of GUARDED_ROUTES) {
 test('#6595: an EMPTY x-forwarded-for or Forwarded, sent over HTTP, still refuses a guarded route', async () => {
   for (const name of ['x-forwarded-for', 'forwarded']) {
     calls.length = 0;
-    const got = await post('/api/remote/devices/allow', { ...PAGE, [name]: '' }, { device_id: 'dev3' });
+    const got = await post('/api/remote/join/confirm', { ...PAGE, [name]: '' }, { code: '482 915' });
     assert.equal(got.status, 403, 'empty ' + name + ' answered ' + JSON.stringify(got.body));
-    assert.equal(got.body.error, REMOTE_NOT_ALLOWED.allow.error, name);
+    assert.equal(got.body.error, REMOTE_NOT_ALLOWED.joinConfirm.error, name);
     assert.deepEqual(calls, [], 'an empty ' + name + ' reached the engine');
   }
   calls.length = 0;
-  const control = await post('/api/remote/devices/allow', PAGE, { device_id: 'dev3' });
+  const control = await post('/api/remote/join/confirm', PAGE, { code: '482 915' });
   assert.equal(control.status, 200, 'CONTROL: ' + JSON.stringify(control.body));
-  assert.deepEqual(calls, ['allow dev3'], 'CONTROL: no header did not reach the engine');
+  assert.deepEqual(calls, ['confirm 482 915'], 'CONTROL: no header did not reach the engine');
 });
 
 for (const verb of ['deny', 'remove']) {
