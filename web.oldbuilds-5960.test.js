@@ -216,8 +216,9 @@ test('review 2 and 4: a read that fails during a removal keeps polling, leaves t
 });
 
 test('review 4: a failed read while busy does not hide the rows', async () => {
-  /* Every read after the first fails ('fail' repeats), so the poll runs to its cap of 450 reads and then stops. */
-  const h = harness([{ removing: 'old', old: { count: 2, bytes: 1 }, rollback: null }, 'fail']);
+  /* Every read after the first fails ('fail' repeats), so the poll runs to its cap of 450 reads and then stops. Busy with
+     a measure, not a press of this page's, so only the poll's own `busy` keeps the rows. */
+  const h = harness([{ removing: null, measuring: true, old: { count: 2, bytes: 1 }, rollback: null }, 'fail']);
   await h.api.loadOldBuilds();
   assert.equal(h.calls.length, 450, 'the poll did not stop at its cap');
   assert.equal(h.els['upd-oldbuilds-row'].hidden, false, 'a failed read hid the row while a removal ran');
@@ -314,4 +315,12 @@ test('review 3: a refused keyboard press does not take the keyboard at a later r
   await h.api.loadOldBuilds();   // later: another tab's removal is seen starting, then ending
   assert.equal(h.els['upd-oldbuilds-msg'].textContent, 'Removed 1 older version.', 'CONTROL: the other removal\'s outcome was not seen');
   assert.equal(h.els['upd-oldbuilds-msg'].focused, false, 'a refused press\'s hand-off fired at a removal it did not start');
+});
+
+test('review 4: the board-start sweep ending says nothing here, and never repeats an earlier press\'s outcome', async () => {
+  const h = harness([{ removing: 'start', old: { count: 2, bytes: 1 }, rollback: null },
+    { removing: null, old: null, rollback: null, last: { which: 'old', version: null, removed: 5, held: 0, aside: 0, left: 0, finished: true } }]);
+  await h.api.loadOldBuilds();
+  assert.equal(h.calls.length, 2, 'CONTROL: the poll did not follow the start sweep to its end');
+  assert.equal(h.els['upd-oldbuilds-msg'].textContent, '', 'an earlier press\'s outcome was said again at the start sweep\'s end');
 });
