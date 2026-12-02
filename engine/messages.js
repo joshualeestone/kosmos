@@ -2710,7 +2710,7 @@ function outsidersNote(cleaned, recipients, roster, from, raw) {
    . ' - and single spaces, one to three words). The caller asks only when the post woke no member, and not in a room
    shared with another computer or for a person's post. Never throws; '' when there is nothing to say. */
 const UNMATCHED_SHOWN_MAX = 8;
-function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys) {
+function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys, reachHint) {
   try {
     const nameKey = require('./agentnames').nameKey;
     const members = (Array.isArray(recipients) ? recipients : []).filter((m) => typeof m === 'string' && m);
@@ -2752,8 +2752,10 @@ function unmatchedNote(cleaned, recipients, roster, from, raw, personKeys) {
     return (unmatched.length === 1 ? names + ' is not the name of any member of this project, so this post woke no one by it'
       : names + ' are not names of any member of this project, so this post woke no one by them')
       + ' (the person still sees every post here).' + (list ? ' Members you can address: ' + list + '.' : '')
-      // kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them.
-      + ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.';
+      /* kosmos#8699: the name may be the person's, unsaved in About you, and a room never reaches them. Review 1: only when
+         About you has no name (with one saved, a name that is not it is someone else) and the post did not name the
+         person (personNote then says it), so the pointer is given once. */
+      + (reachHint ? ' The person who runs this computer is never a member of a room: to reach them, use kosmos reply.' : '');
   } catch { return ''; }
 }
 
@@ -2786,6 +2788,10 @@ function personKeysNow(roster) {
   return keys;
 }
 
+/* kosmos#8699 review 1: whether personKeysNow found an About-you name (beyond the room's own word, operator). */
+function personNameSaved(personKeys) {
+  return personKeys instanceof Set && [...personKeys].some((k) => k !== 'operator');
+}
 function isPersonWord(word, personKeys) {
   const k = require('./agentnames').nameKey(String(word || '').replace(/'s$/i, ''));
   return k.length >= 2 && personKeys instanceof Set && personKeys.has(k);
@@ -3195,6 +3201,11 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
       // but it is still the post this reply answers, so the guard must find it, as the reply path does).
       ((rows) => (answered && answered.pending === true && !rows.includes(answered) ? rows.concat([answered]) : rows))(withPending(log, projectId)),
       projectId, recipients).length === 0;
+  /* B: a reply wakes its author only when the post it answers asked someone something (a person's post, or a post that
+     addressed at least one member), so an acknowledgement of a post that asked nothing wakes no one. */
+  /* Round 1: asked THIS replier (the person's post, or one that addressed the sender), so a bystander's +1 wakes no one. */
+  const answeredAddressed = answered && Array.isArray(answered.addressed) ? answered.addressed : (answered && Array.isArray(answered.mentioned) ? answered.mentioned : []);   // rows before slice 2 have no `addressed`
+  const answeredAsked = Boolean(answered && (answered.operator === true || answeredAddressed.includes(from)));
   /* kosmos#8699: an agent's post that names the person. Not in a room shared with another computer, where the name may
      be the other side's person; and a person's own post never names themself. */
   const personOff = operator === true || federated === true;
@@ -3210,22 +3221,17 @@ function sendPostWithDelivery({ fromPane, sender: resolvedSender, senderByToken,
     // Only for a post that woke no member at all, which is when nothing else tells the poster why: no @-name, header
     // name or @all reached anyone, and it is not a reply (a reply can wake the author it answers; skipping every reply
     // is broader than that rule, the quiet side). Not in a room with no member but the poster, where there is no one.
-    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys),
+    quietRoom ? '' : unmatchedNote(cleaned, recipients, roster, from, text, personKeys, !personWord && !personNameSaved(personKeys)),
     /* kosmos#8699: any agent post that names the person, whatever else it woke (12-01: the sender must learn at once that
        the room does not reach them, and how to). Not a reply to the person's own post: that one reaches them as the
        names-you notice a reply gets (repliesToPerson). personWord is null when personOff. */
-    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !answered)].filter(Boolean).join(' ');
+    !personWord || (answered && answered.operator === true) ? '' : personNote(personWord, mentioned.size === 0 && !(answeredAsked && answered.operator !== true))].filter(Boolean).join(' ');
   const projectsMod = require('./projects');   // lazy: projects requires this module
   const offInProject = projectsMod.swarmOffSet(projectId);
   /* #3564: a swarm switched OFF in this project is not woken by the room, unless the
      post @-names it. It stays a member, but a post it was not sent is not logged as
      sent to it, so an @-name later tells it what it missed. */
   const offHere = new Set(recipients.filter((n) => !namedHere.has(n) && offInProject.has(String(n))));
-  /* B: a reply wakes its author only when the post it answers asked someone something (a person's post, or a post that
-     addressed at least one member), so an acknowledgement of a post that asked nothing wakes no one. */
-  /* Round 1: asked THIS replier (the person's post, or one that addressed the sender), so a bystander's +1 wakes no one. */
-  const answeredAddressed = answered && Array.isArray(answered.addressed) ? answered.addressed : (answered && Array.isArray(answered.mentioned) ? answered.mentioned : []);   // rows before slice 2 have no `addressed`
-  const answeredAsked = Boolean(answered && (answered.operator === true || answeredAddressed.includes(from)));
   /* C, decided once per post (round 1): the whole post is quiet or none of it, so an @all never stops partway. */
   const loopPaused = operator !== true && require('./roomloop').paused(projectId);
   const asksMember = (name) => mentioned.has(name) || Boolean(answeredAsked && answered.operator !== true && answered.from === name);
