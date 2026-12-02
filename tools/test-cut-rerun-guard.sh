@@ -433,6 +433,20 @@ else
   bad "#5932 no guard line to extract; its four behaviour arms were skipped"
 fi
 
+# --- kosmos#9713: release.sh's own wiring for the shell part (the parallel-region test stubs the verdict, so it cannot) ---
+use9713="$(grep -n 'kosmos_isolation_rerun_verdict "\$_suite_log"' "$R" | head -1 | cut -d: -f1)"
+abort9713="$(awk -v u="$use9713" 'NR > u && /^    exit 1$/ { print NR; exit }' "$R")"
+rm9713="$(grep -n '^rm -f "\$_suite_log" "\$_suite_log.failures.json" "\$_suite_log.shell-part.log"$' "$R" | head -1 | cut -d: -f1)"
+[ -n "$use9713" ] && [ -n "$abort9713" ] && [ -n "$rm9713" ] && [ "$abort9713" -lt "$rm9713" ] \
+  && ok "#9713 release.sh removes the shell-part log only after the abort exit (kept on an abort, removed when the cut goes on)" \
+  || bad "#9713 shell-part log removal missing or before the abort (use=$use9713 abort=$abort9713 rm=$rm9713)"
+renew9713="$(awk -v u="$use9713" 'NR < u && /^  _cut_renew_start \|\| true$/ { n = NR } END { print n }' "$R")"
+[ -n "$renew9713" ] && [ $((use9713 - renew9713)) -le 3 ] \
+  && ok "#9713 release.sh restarts the claim renewer just before the rerun ($renew9713, rerun $use9713)" \
+  || bad "#9713 no renewer restart right before the rerun (renew=$renew9713 use=$use9713)"
+grep -q 'route=%s' "$R" && grep -q '\*"shell part: green on attempt"\*) _rr_route=files_then_shell' "$R" \
+  && ok "#9713 the cut-suite-runs audit line records the dismissal route" || bad "#9713 audit route missing"
+
 # --- kosmos#9713: release.sh refuses KOSMOS_SHELL_RERUN_CMD the same way, before the bump ---
 g9713="$(grep -n '^if \[ -n "\${KOSMOS_SHELL_RERUN_CMD[^}]*}" \]; then$' "$R" | head -1 | cut -d: -f1)"
 [ -n "$g9713" ] && [ -n "$bump" ] && [ "$g9713" -lt "$bump" ] \
