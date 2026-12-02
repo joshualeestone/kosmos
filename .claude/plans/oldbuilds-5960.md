@@ -172,3 +172,15 @@ and a cut may be running, so it was not pursued. Mutants: five engine, four page
 - NIT, fixed: a single old build's press read "Remove it", like the rollback copy's. Now "Remove the older version".
 - NIT recorded: a measure can run beside the board-start sweep and show a number that is gone moments later; it
   corrects at the next measure.
+
+### Slice 2, review 2 (opus): 0 BLOCKER, 2 WARNING, 5 NIT. Removal safety traced and held (incl. a press racing a Roll back across a board restart: one rename wins).
+- WARNING, fixed: after "Remove them" the row showed the pre-removal count, with a live button, for as long as the new
+  measure took (my engine arm used a child that answers at once, so it could not see it). The answer is dropped when a
+  removal ends, and a running measure counts as busy. Arm with a child that answers LATER; mutants red.
+- WARNING, fixed: "Roll back comes back after the next update" was false when an older kept build took the removed
+  copy's place (keptPreviousBuild offers the newest older one). The state carries `offer` (rollbackOffer); the page says
+  "Roll back now goes to Y" and relabels the button to Y, so a press never confirms one version and restores another.
+- NITs fixed: the status line stays in the tree (never hidden) so it is announced; the arming is announced there; a
+  press made with the keyboard hands focus to the outcome; a failed read after a press keeps its outcome for the next
+  read; "2 were set aside" when nothing was removed. maxBuffer raised to 8 MB.
+- Ten mutants on the fixes: all red.
