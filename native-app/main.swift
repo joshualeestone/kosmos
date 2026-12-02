@@ -5096,7 +5096,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
         let web = WKWebView(frame: frame, configuration: config)
         /* kosmos#9667: Safari's Web Inspector can open this web view (Safari > Develop > the computer's name > Kosmos).
            A shipped WKWebView cannot be inspected unless the app allows it, so a page fault seen only in the app could
-           not be read while it happened. native-app.inspectable-9667.test.js pins this line. */
+           not be read while it happened. Deliberately in every build, not a debug switch: the fault worth reading is the
+           one in the installed app (.claude/plans/inspectable-9667.md). native-app.inspectable-9667.test.js pins this line. */
         web.isInspectable = true
         voice.webView = web
         delegate.voice = voice

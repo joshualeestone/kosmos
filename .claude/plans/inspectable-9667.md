@@ -34,5 +34,7 @@ Weakest premise: that the inspector gives nothing to anyone who did not already 
 access to the page, including what the page holds only in memory (its session, the chats on screen), and running script
 as the signed-in page. Who can reach it: the same user account, through Safari's Develop menu, which that user must turn
 on. Anything already running as that user can read the board's token file and drive the board's own routes, which is
-more than the inspector adds. Not measured here: that another user account on the same computer cannot attach (WebKit's
+more than the inspector adds. The same holds for the Kosmos+ pages this view opens (another computer's board, the
+sign-in page): their sessions are in the view's own cookie store, a file under this user's Library (the app is not
+sandboxed), so the same user and the same software can already read them. Not measured here: that another user account on the same computer cannot attach (WebKit's
 inspector runs per user; read from Apple's documentation, not tested).
