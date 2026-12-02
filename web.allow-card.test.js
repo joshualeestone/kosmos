@@ -199,9 +199,8 @@ test('#5786 a desktop browser is told its code is in that browser, in the tab wh
   assert.doesNotMatch(JS, /showing in ' \+ deskBrowser\[2\]/);
 });
 
-/* kosmos#9670 (the shared look, card comment 7332824265): the iPhone app names itself exactly "iPhone", and its own
-   screen says "Press Allow on it if it shows this code", so the Mac's line for it says the same. Run, not grepped: the
-   page's own `say` statement, with the page's own escaper. */
+/* kosmos#9670 (the shared look, card comment 7332824265): a request named exactly "iPhone" gets the iPhone line. Run,
+   not grepped: the page's own `say` statement, with the page's own escaper. */
 test('kosmos#9670 the iPhone app is told "Allow only if your iPhone shows this code."; every other device keeps its line', () => {
   const at = JS.indexOf('const say = d.joining_computer');
   assert.ok(at > -1, 'the say sentence moved; re-anchor');

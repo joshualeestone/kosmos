@@ -573,7 +573,7 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
      this keeps the code field as large as the code it replaces (1.9rem is over 16px, so iOS does not zoom either). */
   #panel-settings #plus-asks .askreq .askcodein { font-size: 1.9rem; }
   .askreq .askcodein::placeholder { color: var(--k-ink-2); }
-  .askreq .askcodein:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
+  .askreq .askcodein:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
   /* kosmos#6590: a waiting browser's code, typed by the person: the same field as a joining computer's. Its letters
      are typed in capitals as the browser shows them. */
   .askreq .waitcodein { width: 8.2em; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 8px;
@@ -581,7 +581,7 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
                         font: 700 1.9rem/1.2 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .14em; }
   #panel-settings #plus-asks .askreq .waitcodein { font-size: 1.9rem; }
   .askreq .waitcodein::placeholder { color: var(--k-ink-2); text-transform: none; }
-  .askreq .waitcodein:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
+  .askreq .waitcodein:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
   /* A waiting browser's row has a line of its own for what the tunnel saw and for an answer, above the code field. */
   .askreq.waitreq { grid-template-areas: "dev who" ". say" ". meta" ". code" ". acts"; }
   .askreq.waitreq .waitmeta { grid-area: meta; display: grid; gap: 2px; color: var(--k-ink-2); font-size: .85rem; }
@@ -12763,7 +12763,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
 #askcard .asknote { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 #askcard .asknote-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: .7; font-size: 1.4rem; line-height: 1; min-width: 44px; min-height: 44px; cursor: pointer; border-radius: 8px; }
 #askcard .asknote-x:hover, #askcard .asknote-x:focus-visible { opacity: 1; }
-#askcard .asknote-x:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
+#askcard .asknote-x:focus-visible { outline: 2px solid var(--k-ink); outline-offset: 2px; }
 #plus-state2 h3 { font-size: 1.3rem; line-height: 1.2; margin: 0 0 .25rem; }   /* #6314: a heading that wraps on a phone ("Add this computer to your account") must not inherit the body's fixed 16px (#6299) */
 #plus-state2 .plus-si-lead { color: var(--k-ink-2); margin: .5rem 0 0; }
 /* #5785: a whole-screen-sized loader above "Signing in..." while this computer connects (the KOSMOS orb since #7896,
@@ -58827,9 +58827,8 @@ function paintAsk() {
     const say = d.joining_computer ? ''
       : d.cloud ? 'Allow if you just started a Kosmos cloud machine. Kosmos+ runs it for you, so there is no code to check.'
       : d.code && deskBrowser ? 'Allow only if this code is showing in ' + askEsc(deskBrowser[2]) + ', in the tab where you signed in.'
-        // kosmos#9670 (the shared look): the iPhone app names itself exactly "iPhone" (SignInClient.deviceName), and its
-        // own screen says "Press Allow on it if it shows this code", so the two lines read as one. Only that exact name:
-        // any other device keeps "the device in your hand", and free text never goes into the sentence.
+        // kosmos#9670 (the shared look, card comment 7332824265): a request named exactly "iPhone". Only that exact name
+        // (web.allow-card.test.js runs the near misses): any other device keeps "the device in your hand".
         : d.code && d.name === 'iPhone' ? 'Allow only if your iPhone shows this code.'
         : d.code ? 'Allow only if this code is showing on the device in your hand.' : 'Allow only if this is the device in your hand.';
     /* The tunnel's pairing refusals, worded (never the raw tag). While the wait line shows it already says what is
