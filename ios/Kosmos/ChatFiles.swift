@@ -66,7 +66,7 @@ struct FilesBubbleBackground: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if mine {
             content
-                .padding(.vertical, 10).padding(.horizontal, 14)   // kosmos#7347
+                .padding(.vertical, 10).padding(.horizontal, CGFloat(Board.bubbleInset))   // kosmos#7347
                 .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.personBubble))
                 .overlay(PressedBubbleMark())   // kosmos#7419 build 11: the bubble itself, before its width frame
                 .frame(maxWidth: paneWidth * max(widthShare, 0.85), alignment: .trailing)

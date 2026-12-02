@@ -1283,7 +1283,7 @@ struct RoomView: View {
 
     private func pendingView(_ p: RoomStore.Pending) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            BubbleText(text: p.text, mine: true, tail: true, widthShare: 0.78, faded: true, room: true)
+            BubbleText(text: p.text, mine: true, tail: true, widthShare: CGFloat(Board.bubbleShare), faded: true, room: true)
             Text(p.line ?? "Sending…").font(.caption2).foregroundColor(p.line == nil ? Palette.tertiary : Palette.dangerWord)
             if p.line != nil {
                 Button("Delete") { store.discard(p.id, in: project.id) }.font(.caption2).frame(minHeight: 44)
@@ -1915,7 +1915,7 @@ struct RoomBubble: View {
             }
         }
         // kosmos#7347 (Josh 10-27, Mona Lisa): 10 pt by 14 pt around the words, the Mac board's proportion.
-        .padding(.vertical, 10).padding(.horizontal, 14)
+        .padding(.vertical, 10).padding(.horizontal, CGFloat(Board.bubbleInset))
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(mine ? Palette.personBubble : Palette.agentBubble))
         // kosmos#7101: the board's .msg-flash, a gold-deep outline on the post a reply's header went to, fading out.
         // A 2 pt ring 2 pt out, as the board's outline-offset, its corners kept parallel to the bubble's (review 5).
@@ -1933,7 +1933,7 @@ struct RoomBubble: View {
                         // too: a message the person can read there can be reported (guideline 1.2).
                         report: row.kind == .external && !row.ownAccount ? report : nil,
                         block: row.kind == .external && !row.ownAccount ? block : nil, blockName: name)
-        .frame(maxWidth: paneWidth * 0.78, alignment: mine ? .trailing : .leading)
+        .frame(maxWidth: paneWidth * CGFloat(Board.bubbleShare), alignment: mine ? .trailing : .leading)
     }
 
     var mentionNames: [String] = []
