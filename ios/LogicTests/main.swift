@@ -5182,7 +5182,14 @@ section("native board loop: connecting")
         c.accountChanged(why: "signed in")
         let yes = await settle { c.allowRows.map(\.state) == [.allowed] }
         check(yes, "the account change asks the ended list again (\(c.allowRows.map(\.state)))")
+        // Review iteration 8: an allow from the old account is not carried onto the new one's list.
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.accountChanged(why: "another account")
+        check(c.allowRows.allSatisfy { $0.state == .waiting }, "under the new account Mini starts waiting, not allowed (\(c.allowRows.map(\.state)))")
         c.stop(); c.stopAllowing()
+        c.resumeAllowing()
+        let stray = await settle { !c.allowRows.isEmpty }
+        check(!stray, "review iteration 8: after the list is stopped, a stray resume starts nothing")
     }
     // Review iteration 3: a start() mid-list leaves no row waiting for a run that is gone: the list reads done.
     do {

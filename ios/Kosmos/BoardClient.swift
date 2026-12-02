@@ -1523,7 +1523,8 @@ final class BoardClient: ObservableObject {
         forget(why: why)
         inviteStep = nil; inviteStepOf = nil; inviteStepAskedOf = nil   // kosmos#6255: the last account's link must not stay up
         if running { start() }
-        if listing { askEachComputer(again: true) }
+        // Review iteration 8: under the new account nothing of the old list is kept (no check mark it never earned).
+        if listing { startList(again: true, keep: []) }
     }
 
     // Who the chats belong to (a fingerprint of the Kosmos+ session they were made under).
@@ -2308,7 +2309,7 @@ final class BoardClient: ObservableObject {
     /// The sign-in screen went away (backed out, signed out): the asking stops and the list goes.
     func stopAllowing() {
         allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1
-        allowRows = []; allowCode = nil; allowAsking = nil; allowNoList = false
+        allowRows = []; allowCode = nil; allowAsking = nil; allowNoList = false; allowRunIsList = false
     }
 
     /// Skip the computer being asked (or one still waiting): it is left for later, and the next is asked.
@@ -2320,7 +2321,7 @@ final class BoardClient: ObservableObject {
     /// The list is over: the computer used last if it allowed, else the first that did, opens and is remembered. With
     /// none allowed nothing is chosen here, and the app opens as it does today: its run asks the computer it picks.
     func finishAllowing() {
-        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1; allowNoList = false
+        allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil; allowToken += 1; allowNoList = false; allowRunIsList = false
         let open = Board.allowOpens(allowRows, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         // The list's answers end with it: Settings then reads each computer from Kosmos+ (an offline one there now is not
         // left offline).
