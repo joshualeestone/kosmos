@@ -1,5 +1,5 @@
 #!/bin/bash
-# kosmos#7711: a refused `vercel deploy` is tried again; nothing else is.
+# kosmos#7711: a refused `vercel deploy` is tried again, and (kosmos#9685) one that ended on a network error; nothing else is.
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 T=$(mktemp -d "${TMPDIR:-/tmp}/vercel-7711.XXXXXX"); trap 'rm -rf "$T"' EXIT
@@ -17,6 +17,7 @@ a=\$(sed -n "\${n}p" "$T/script")
 case "\$a" in
   refuse) echo "Deploying chaoskosmos"; echo "Error: Not authorized" >&2; exit 1 ;;
   other) echo "Error: something else" >&2; exit 1 ;;
+  netfail) echo "Uploading [--------------------] (0.0B/113.3MB)"; echo "Error: fetch failed" >&2; exit 1 ;;
   ok) echo "https://x.vercel.app"; exit 0 ;;
   *) exit "\$a" ;;
 esac
@@ -34,6 +35,14 @@ case "$out" in *"Not authorized"*"trying again"*"https://x.vercel.app"*) r=yes ;
 run refuse refuse refuse ok; ok "up to the fourth try" "$rc $deploys" "0 4"
 run refuse refuse refuse refuse ok; ok "and no further, returning its code" "$rc $deploys" "1 4"
 run other ok; ok "any other failure is not retried" "$rc $deploys" "1 1"
+# kosmos#9685: the CLI's network error is tried again, like a refusal (0.8.42's first cut lost step 8 to it).
+run netfail ok; ok "a fetch failed is tried again (kosmos#9685)" "$rc $deploys" "0 2"
+case "$out" in *"fetch failed"*"trying again"*"https://x.vercel.app"*) r=yes ;; *) r="$out" ;; esac; ok "and the log names it" yes "$r"
+run netfail refuse netfail ok; ok "fetch failed and Not authorized mix, up to the fourth try" "$rc $deploys" "0 4"
+run netfail netfail netfail netfail ok; ok "and four network errors stop there with the code" "$rc $deploys" "1 4"
+run netfail other ok; ok "a network error then another failure stops there" "$rc $deploys" "1 2"
+printf '#!/bin/bash\necho "Error: fetch failed"; exit 137\n' > "$T/bin/vercel-kill"; chmod +x "$T/bin/vercel-kill"
+killd() { "$T/bin/vercel-kill"; }; rm -f "$T/calls"; out=$(site_vercel_deploy "$T/site" killd 2>&1); rc=$?; n=$(printf '%s\n' "$out" | grep -c 'try [0-9] of'); ok "fetch failed with an exit other than 1 is not retried" "$rc $n" "137 1"
 run 137 ok; ok "a killed deploy is not retried, and keeps its code" "$rc $deploys" "137 1"
 run 130 ok; ok "nor an interrupted one" "$rc $deploys" "130 1"
 run refuse other ok; ok "a refusal then another failure stops there" "$rc $deploys" "1 2"

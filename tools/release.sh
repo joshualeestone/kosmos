@@ -2127,9 +2127,9 @@ if [ "$_vdep_rc" != 0 ]; then
   else
     # 10# is safe here only because step 1 and step 8 validated the value (site_deploy_landed_args_ok).
     echo "vercel deploy exited $_vdep_rc and this cut's $V build was not seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks. It may still land."
-    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be removed."
+    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be moved aside, out of the site (kosmos#9685)."
     echo "   If it did land: do not revert or re-cut; before any promote, fast-forward $SITE to origin and fetch the served tarball pair back into its dist (docs/releasing.md, after a failed cut)."
-    echo "   This cut now restores the site checkout and removes its local tarball if it created it, as on any failure before step 8 finished; its \"removed: ... (this cut created it and never served it ...)\" lines mean \"not seen served\"."
+    echo "   This cut now restores the site checkout and moves its local tarball aside if it created it, as on any failure before step 8 finished; its \"moved aside: ... (this cut created it and never served it ...)\" lines mean \"not seen served\". A build kept there is the one this cut tested (kosmos#9685)."
     exit "$_vdep_rc"
   fi
 else
@@ -2144,9 +2144,9 @@ else
     echo "   vercel deploy exited 0 and this cut's build is served (kosmos#8494): the served kosmos-$V-arm64.tar.gz.sha256 is this cut's."
   else
     echo "vercel deploy exited 0, but no deployment of this cut's $V build was seen served after $((10#${KOSMOS_DEPLOY_LANDED_TRIES:-24})) checks (kosmos#8494): the upload may not have become a deployment, or it may still land."
-    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be removed if this cut created it."
+    echo "   Before any revert or re-cut: compare the served .sha256 with this cut's sha, printed above ($_my_sha). The local copy is about to be moved aside, out of the site, if this cut created it (kosmos#9685)."
     echo "   If it did land: do not revert or re-cut; before any promote, fast-forward $SITE to origin and fetch the served tarball pair back into its dist (docs/releasing.md, after a failed cut)."
-    echo "   This cut now restores the site checkout and removes its local tarball if it created it, as on any failure before step 8 finished; its \"removed: ... (this cut created it and never served it ...)\" lines mean \"not seen served\"."
+    echo "   This cut now restores the site checkout and moves its local tarball aside if it created it, as on any failure before step 8 finished; its \"moved aside: ... (this cut created it and never served it ...)\" lines mean \"not seen served\". A build kept there is the one this cut tested (kosmos#9685)."
     exit 1
   fi
 fi

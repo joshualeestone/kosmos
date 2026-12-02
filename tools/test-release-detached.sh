@@ -297,7 +297,12 @@ out="$(release_site_restore "$SITE" "1.0.1" 0)"; rc=$?
 [ ! -f "$SITE/dist/kosmos-1.0.1-arm64.tar.gz" ] && [ ! -f "$SITE/dist/kosmos-1.0.1-arm64.tar.gz.sha256" ] && ok "and the versioned pair this cut created is gone (the name is cache-immutable; cut 5 of 0.5.24 refused over a leftover)" || bad "the versioned pair lingered"
 [ ! -f "$SITE/dist/kosmos-1.0.1-arm64.manifest.json" ] && ok "and the versioned MANIFEST is gone too: the cut publishes three version-named files and the list knew two (#1250)" || bad "the versioned manifest lingered, which is #1250"
 [ "$(cat "$SITE/versions.html")" = '<html>versions + 1.0.1 entry</html>' ] && ok "and versions.html, hand-written for the re-cut, is left exactly as it was" || bad "restore touched versions.html"
-printf '%s' "$out" | grep -q "put back: dist/latest.json" && printf '%s' "$out" | grep -q "removed: dist/kosmos-1.0.1-arm64.tar.gz" && ok "and it says what it did" || bad "restore was silent: $out"
+printf '%s' "$out" | grep -q "put back: dist/latest.json" && printf '%s' "$out" | grep -q "moved aside: dist/kosmos-1.0.1-arm64.tar.gz" && ok "and it says what it did" || bad "restore was silent: $out"
+# kosmos#9685: the pair and the manifest are KEPT, moved into one folder beside the site, with their bytes.
+_kept=$(ls -d "$SITE".aborted-1.0.1-* 2>/dev/null | head -1)
+[ -n "$_kept" ] && [ "$(cat "$_kept/kosmos-1.0.1-arm64.tar.gz" 2>/dev/null)" = tgz ] && [ "$(cat "$_kept/kosmos-1.0.1-arm64.tar.gz.sha256" 2>/dev/null)" = sha ] && [ -f "$_kept/kosmos-1.0.1-arm64.manifest.json" ] && ok "and all three are kept, with their bytes, in one folder beside the site, outside dist/ (kosmos#9685)" || bad "the unserved build was not kept aside (folder: ${_kept:-none})"
+[ "$(ls -d "$SITE".aborted-1.0.1-* 2>/dev/null | wc -l | tr -d ' ')" = 1 ] && ok "one folder for the whole restore, not one per file (kosmos#9685)" || bad "the restore made more than one keep-aside folder"
+case "$_kept" in "$SITE"/*) bad "the keep-aside folder is inside the site checkout" ;; *) ok "and that folder is outside the site checkout, so no deploy or commit can carry it (kosmos#9685)" ;; esac
 printf 'served' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz"; printf 'sha' > "$SITE/dist/kosmos-1.0.1-arm64.tar.gz.sha256"
 release_site_restore "$SITE" "1.0.1" 1 >/dev/null
 [ "$(cat "$SITE/dist/kosmos-1.0.1-arm64.tar.gz")" = served ] && ok "CONTROL: a pair that existed before the cut (an earlier, served cut's) is not ours to remove" || bad "restore removed a pair it did not create"

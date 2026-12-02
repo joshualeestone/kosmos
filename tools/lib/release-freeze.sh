@@ -344,6 +344,19 @@ EOS
   return $bad
 }
 
+# kosmos#9685: a versioned artifact this cut built and never served leaves the site checkout, as before, but is MOVED
+# into <dest>, a folder beside the site, instead of being deleted. Out of dist/ it is in no deploy and no commit;
+# kept, a cut that failed only at step 8 still has the build its suite tested. A failed move falls back to the delete.
+#   release_site_keep_aside <dest> <file> <path in the site> <why>
+release_site_keep_aside() {
+  local dest="$1" f="$2" rel="$3" why="$4"
+  if mkdir -p "$dest" 2>/dev/null && mv -f -- "$f" "$dest/" 2>/dev/null; then
+    echo "   moved aside: $rel to $dest ($why; kept, not deleted, kosmos#9685)"
+  else
+    rm -f "$f" && echo "   removed: $rel ($why; it could not be moved aside to $dest)"
+  fi
+}
+
 # A cut that fails after it began writing into the site checkout leaves that
 # checkout claiming a version it never served: dist/latest.json naming the new
 # version, setup.sha256 for an installer nobody can download, and the versioned
@@ -351,8 +364,9 @@ EOS
 # republish over the pair cut 4 left behind). A stray site deploy in that state
 # would publish a latest.json pointing at a version that does not exist.
 #   release_site_restore <site> <version> <pair-existed: 0|1> [ptr-existed: 0|1] [backup-root]
-# puts the two tracked files back to their committed bytes and removes the
-# versioned pair when this cut created it. versions.html is NOT touched.
+# puts the two tracked files back to their committed bytes and takes the
+# versioned pair out of the site when this cut created it (kosmos#9685: moved
+# aside to <site>.aborted-<version>-<UTC stamp>, not deleted). versions.html is NOT touched.
 # ⚠️ #1455 MADE THAT SENTENCE'S OLD REASON HALF-FALSE, so it is restated rather than
 # left to mislead. It used to read "its entry is hand-written and the re-cut needs it".
 # Under the hand-stamped flow that is still exactly right. Under the pending-file flow
@@ -377,6 +391,7 @@ release_site_restore() {
   # never removes a Linux file.
   local site="$1" v="$2" had="$3" had_ptr="${4:-1}" bak_root="${5:-}" staging_ptr_had="${6:-1}" linux_had="${7:-1}" f rel _u
   [ -n "$site" ] && [ -n "$v" ] && [ -d "$site" ] || { echo "release_site_restore: site and version are required" >&2; return 0; }
+  local keep="${site%/}.aborted-$v-$(date -u +%Y%m%dT%H%M%SZ)"   # kosmos#9685: made only if something moves into it
   # #2036: dist/latest-staging.json is restored here too. When it is TRACKED (a prior staging
   # cut committed it), a changed one is checked out back to its committed value like latest.json.
   # The UNTRACKED case -- a first staging cut that created it and then aborted -- is handled by
@@ -437,7 +452,7 @@ release_site_restore() {
       # and never served. `latest.json` above is the tracked case, and it is
       # restored rather than removed for the same reason.
       git -C "$site" ls-files --error-unmatch "$rel" >/dev/null 2>&1 && continue
-      rm -f "$f" && echo "   removed: $rel (this cut created it and never served it; the name is cache-immutable, so it must not linger)"
+      release_site_keep_aside "$keep" "$f" "$rel" "this cut created it and never served it; the name is cache-immutable, so it must not linger in the site"
     done
   fi
   # kosmos#7281 review 1 (W3): the Linux family's versioned files, gated on the Linux pair's OWN record: a served Linux
@@ -447,7 +462,7 @@ release_site_restore() {
       [ -f "$f" ] || continue
       rel="dist/$(basename "$f")"
       git -C "$site" ls-files --error-unmatch "$rel" >/dev/null 2>&1 && continue
-      rm -f "$f" && echo "   removed: $rel (this cut created it and never served it)"
+      release_site_keep_aside "$keep" "$f" "$rel" "this cut created it and never served it"
     done
   fi
   # #1548: the UNVERSIONED pointer (kosmos-arm64.tar.gz + .sha256) is not a versioned
