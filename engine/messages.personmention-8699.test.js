@@ -210,3 +210,37 @@ test('CONTROL: an ordinary post with a name saved reports nothing', () => {
   const sent = send('@kano the lease draft is up');
   assert.equal(sent.namesPerson, undefined);
 });
+
+test('review 1: a header to a stranger and an @-name of the person give the kosmos reply pointer once', () => {
+  saveName('Dana Reyes');
+  for (const text of ['Leo -> Bob: @Dana please look', 'Leo -> Bob: @operator look']) {
+    const n = String(send(text).ambiguousNote || '');
+    assert.match(n, /^Bob is not the name of any member/, 'PRE-CONTROL: the stranger is still told: ' + text);
+    assert.equal(n.split('kosmos reply').length - 1, 1, 'the pointer is given exactly once: ' + n);
+  }
+});
+
+test('review 1: with an About-you name saved, a header to someone else gets no kosmos reply pointer; with none, it does', () => {
+  saveName('Dana Reyes');
+  const saved = String(send('Leo -> Bob: hi').ambiguousNote || '');
+  assert.match(saved, /^Bob is not the name of any member/);
+  assert.doesNotMatch(saved, /kosmos reply/, 'Bob is not the person, whose name is saved');
+  forget();   // another text: the same post again within the window folds into the first and carries no note
+  assert.match(String(send('Leo -> Bob: hello again').ambiguousNote || ''), /use kosmos reply\.$/, 'CONTROL: with no name saved, Bob may be the person');
+});
+
+test('review 1: a reply that woke no one (its post asked nobody) says it woke no one, not "also"', () => {
+  saveName('Dana Reyes');
+  const board = fleet.install(FLEET());
+  try {
+    messages.setRunner(() => ({ ok: true, session: 'kano-discord' }));
+    arm();
+    const said = messages.sendPost({ fromPane: '%8', project: PROJECT, text: 'Lease draft is up.' }, board.agents, MEMBERS);
+    assert.equal(said.state, chat.DELIVERY.PLACED, said.because || '');
+    const saidId = messages.readLog().filter((m) => m && m.kind === 'post').pop().id;
+    messages.setRunner(() => ({ ok: true, session: 'leo-discord' }));
+    const reply = messages.sendPost({ fromPane: '%7', project: PROJECT, text: '@Dana fine by me', replyTo: saidId }, board.agents, MEMBERS);
+    assert.ok(Object.values(reply.outcomes || {}).every((o) => o === 'quiet'), 'PRE-CONTROL: the reply woke no member: ' + JSON.stringify(reply.outcomes));
+    assert.match(String(reply.ambiguousNote), NAMED);
+  } finally { board.restore(); }
+});

@@ -38,3 +38,12 @@ the note does not say so; it errs toward sending the agent to kosmos reply, whic
 engine/messages.personmention-8699.test.js (16) and engine/messages.unmatched-8566.test.js (18). Each rule has a mutant
 that turns a test red (measured): the reply-to-person skip, the old woke-no-agent gate, the names/also form, the 8566
 pointer.
+
+## Review round 1 (opus)
+- Fixed: a header to a stranger plus an @-name of the person gave the kosmos reply pointer twice. The #8566 sentence now
+  carries it only when the post did not name the person and no About-you name is saved (with one saved, a name that is
+  not it is someone else). Tested both ways.
+- Fixed: "also names" on a reply that woke no one. Woke-none now uses the rule delivery uses (no @-named member and no
+  asked author: answeredAsked moved above the note).
+- Fixed: the two CLI fixtures now hold the engine's current #8566 sentence.
+- Each fix has a mutant that turns a test red (measured). 37 engine tests, 20 CLI tests pass.
