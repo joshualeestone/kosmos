@@ -26,16 +26,23 @@ final class BoardHandoffUITests: XCTestCase {
     }
 
     func testSignInFallbacksSayWhereTheyGo() {
-        for wait in ["signedout", "refused"] {
-            let app = launch(wait)
-            let signIn = app.buttons["Sign in"]
-            XCTAssertTrue(signIn.waitForExistence(timeout: 10), "\(wait): no Sign in button")
-            keep(app, "signin-fallback-" + wait)
-            // Signed out, the sign-in page; refused (a 403 keeps the web session), the board page.
-            let words = wait == "signedout" ? "Opens the Kosmos+ sign-in page" : "Opens on your computer's board"
-            XCTAssertTrue(app.staticTexts[words].waitForExistence(timeout: 2), "\(wait): nothing says where Sign in goes")
-            app.terminate()
-        }
+        // Refused (a 403 keeps the web session): Sign in opens the board page, and says so.
+        let app = launch("refused")
+        XCTAssertTrue(app.buttons["Sign in"].waitForExistence(timeout: 10), "refused: no Sign in button")
+        keep(app, "signin-fallback-refused")
+        XCTAssertTrue(app.staticTexts["Opens on your computer's board"].waitForExistence(timeout: 2), "refused: nothing says where Sign in goes")
+    }
+
+    // kosmos#9727 (Josh 12-02): signed out, the app is on its own sign-in screen, never the Agents tab's "Sign in to
+    // Kosmos+ / Your agents show here once you are signed in" with a button to a web page.
+    func testSignedOutOpensTheSignInScreenNotATab() {
+        let app = launch("signedout")
+        XCTAssertTrue(app.buttons["Create account"].waitForExistence(timeout: 10), "signed out: the sign-in screen did not come up")
+        XCTAssertTrue(app.buttons["Send code"].exists, "signed out: the sign-in screen has no Send code")
+        XCTAssertFalse(app.staticTexts["Your agents show here once you are signed in."].exists, "signed out: the Agents tab's sign-in screen shows")
+        XCTAssertFalse(app.staticTexts["Opens the Kosmos+ sign-in page"].exists, "signed out: a web page is still offered")
+        XCTAssertFalse(app.webViews.firstMatch.exists, "signed out: a web view is showing")
+        keep(app, "signedout-signin-screen")
     }
 
     func testPlusAsksBeforeItOpensTheBoard() {

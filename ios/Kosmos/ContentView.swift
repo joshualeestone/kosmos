@@ -115,8 +115,9 @@ struct ContentView: View {
     #endif
     typealias Tab = AppTabs.Tab
 
-    // kosmos#7042: not signed in, the native sign-in shows instead of the board's sign-in page. "Use the sign-in page"
-    // (what the native screens cannot do, such as a company sign-in before iOS 17.4) turns it off for this launch.
+    // kosmos#7042: not signed in, the native sign-in shows instead of the board's sign-in page. Since kosmos#9727 (Josh
+    // 12-02) nothing turns it off but a finished sign-in: no web page takes over, and a signed-out app always comes back
+    // here (board.phase below), so the Agents tab's signed-out screen is never reached.
     @State private var nativeSignIn = ContentView.startsSignedOut
     @StateObject private var signIn = SignInModel(client: SignInClient())
     /// kosmos#9111: the board's run was started from the sign-in screen's wait for the Mac (knockIfWaiting).
@@ -260,7 +261,7 @@ struct ContentView: View {
         Group {
             if isUnlocked && nativeSignIn {
                 // The sign-in page itself, freshly loaded, whatever the tabs showed before (review round 6).
-                SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage,
+                SignInView(model: signIn,
                            allowList: sampleAllowList ?? (knocking && !board.allowRows.isEmpty
                                ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList,
                                            again: { board.askEachComputer(again: true) }) : nil))
@@ -476,6 +477,11 @@ struct ContentView: View {
         // kosmos#8795: opened (live), or signed out: a later refusal of the cloud Open is a new one, offered again.
         .onChange(of: board.phase) { phase in
             switch phase { case .live, .signedOut: fresh.openSettled(); default: break }
+            // kosmos#9727: the session ended (Kosmos+ refused it, or it was removed): back to the sign-in screen, from
+            // the email, never the Agents tab's "Sign in to Kosmos+" (Josh: "I never should have ... gotten to the screen").
+            #if !KOSMOS_STORE_SHOTS
+            if case .signedOut = phase, !nativeSignIn { signIn.restart(); nativeSignIn = true }
+            #endif
         }
         // kosmos#8791/#8795: the fresh sign-in's new session goes to the app as the main sign-in's does; a session it
         // issued and then dropped (it ended before the Mac answered) is signed out as the main one's is.
@@ -490,7 +496,7 @@ struct ContentView: View {
         // Review 4: the setter ends only a fresh sign-in still showing, never one finish() has already closed.
         .fullScreenCover(isPresented: Binding(get: { fresh.model != nil && fresh.place == .root }, set: { if !$0, fresh.model != nil { fresh.end() } })) {
             if let m = fresh.model {
-                SignInView(model: m, useWeb: { fresh.end(); showBoardToday() }, useWebNote: Board.opensOnBoard, notNow: { fresh.end() }).tint(Palette.primary)
+                SignInView(model: m, notNow: { fresh.end() }).tint(Palette.primary)
             }
         }
         // kosmos#7488: New Agent is shown from here, above the tabs, so a tab change (a notification's room, say) never

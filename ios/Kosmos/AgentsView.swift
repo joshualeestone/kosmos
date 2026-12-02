@@ -608,12 +608,9 @@ struct BoardStates<Empty: View>: View {
             LoadFailureView(failure: .unreachable, detail: "", retrying: false, onRetry: client.retry, onBack: nil)
                 .navigationBarHidden(true)
         case .signedOut:
-            VStack(spacing: 12) {
-                message("Sign in to Kosmos+", detail: signedOutDetail)
-                Button { openBoard() } label: { Text("Sign in").foregroundColor(Palette.card) }
-                    .buttonStyle(.borderedProminent)
-                OpensOnBoardNote(words: Board.opensSignInPage, foot: 8)   // kosmos#8957: signed out, so the Kosmos+ sign-in
-            }
+            // kosmos#9727 (Josh 12-02): never a "Sign in to Kosmos+" screen here. A signed-out app is on the sign-in
+            // screen (ContentView turns it on as the phase arrives), so this shows only for that moment.
+            SweepDots(scales: false).frame(maxWidth: .infinity, maxHeight: .infinity)
         case .noMac:
             message("No computer to connect to.", detail: "Turn on remote access in Kosmos on your computer, then try again.", retry: true)
         case .waitingForAllow(let mac, let code):

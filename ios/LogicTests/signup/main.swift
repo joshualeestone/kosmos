@@ -99,8 +99,8 @@ check(o.started(named: "2031-05-06") == U.termsMovedResend && !o.agreed && o.ver
 var o2 = U.Agreement(); o2.agreed = true
 _ = o2.started(named: nil)
 check(o2.started(named: U.termsVersion) == nil && o2.agreed, "a resend naming the same version as this app's own: nothing moved")
-check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .web(reason: SignIn.webForKey),
-      "a refused key goes to the web page, as on sign-in")
+check(U.next(after: .answer(.refused(message: nil, proofRefused: true)), email: e).step == .email,
+      "kosmos#9727: a refused key goes back to the email, as on sign-in")
 check(U.next(after: .answer(.second(kind: "sms", challenge: "c", sentTo: "x")), email: e).step == .second(email: e, kind: "sms", challenge: "c", sentTo: "x"),
       "an existing account's second step, as on sign-in")
 let session = SignIn.Session(token: "t", deviceStatus: .pending, matchCode: "K7Q2", hasComputer: false)
