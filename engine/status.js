@@ -9657,6 +9657,7 @@ function panelessCard(key, nowMs, defaultStatus, disruptionRec) {
     stateProjectInferred: status.projectInferred === true,
     stateEvidence: status.evidence || null,
     because: status.because,
+    reason: status.reason || null,   // #9701: the same key a pane card carries (see the comment there)
     /* #2019: the field a pane card carries for a deliberate restart. A paneless
        agent has no STOPPED pane to misread, so it never reaches the RESTARTING
        branch; the one exception is a FAILED restart (#4006), passed in for a
@@ -10742,8 +10743,8 @@ function snapshot() {
       because: status.because,
       /* #9701: a stable code for WHY, beside the sentence for a person (today only 'trust_prompt'). Always present, null
          when there is none, so a reader can tell a board that sends codes from an older one that does not. Route on
-         this, never on `because`: the sentence is reworded for people, and a release gate that matched its words
-         refused a working build the day it changed (the 0.8.42 tunnel hold was the same class). */
+         this, never on `because`: the sentence is reworded for people, and a release gate that matches its words would
+         read a rewording as a different reason (the 0.8.42 tunnel hold was a log-wording gate of the same class). */
       reason: status.reason || null,
       /* #2019: present while state === 'restarting' -- {cause, startedAt}
          for the deliberate disruption in flight -- and (#4006) on the needs_you of a

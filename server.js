@@ -9668,6 +9668,7 @@ const server = http.createServer(async (req, res) => {
                 /* #3013: the supervisor's own workspace-trust reason wins when
                    this agent is stuck at the prompt; otherwise the existing
                    offline-cause ladder stands unchanged. */
+                reason: null,   // #9701: every card carries the key, so a reader can tell this board sends codes
                 because: stuckBecause ? stuckBecause : (k.profile === false
                   /* #500: the profile-less stray this row now surfaces. The
                      survey found it on disk with no record behind it, so the
@@ -11455,7 +11456,7 @@ const server = http.createServer(async (req, res) => {
         if (!create.nameProblem(body.name)) {
           try {
             const liveness = await create.accountConnectable({ provider: body.provider, accountDir: body.account });
-            if (!liveness.ok) { sendJson(res, 400, { error: liveness.because, code: 'sign_in' }); return; }   // #9701: the code, not the words, says it was the sign-in
+            if (!liveness.ok) { sendJson(res, 400, { error: liveness.because, ...(liveness.code ? { code: liveness.code } : {}) }); return; }   // #9701: the code, not the words, says what it was
           } catch { /* the check itself failing is not a reason to block a create */ }
           /* #2140: if an OpenAI model was CHOSEN, confirm the chosen account can
              actually run it. The list is per-account and async (a live /v1/models
