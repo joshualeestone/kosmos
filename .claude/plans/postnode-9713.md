@@ -25,14 +25,16 @@ The command has a test seam, KOSMOS_SHELL_RERUN_CMD, which release.sh refuses in
   two different meanings, and a seam that means two things cannot be refused precisely.
 
 ## Cost
-A cut runs the shell part one command at a time (release.sh exports KOSMOS_SHELL_PARALLEL=1), so CI's per-shard
-times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole length, 30 to 36 min (#5907), which
-includes node. Every file-by-file dismissal now holds the box up to that long more. With the default single attempt,
-step 3 stays inside its claim renewals (12 x 10 min, #5134); more than 2 attempts can outlast them, which makes a
-later attempt queue behind others and can only end in an abort, never a false green. So a red shell part tells the
-operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still suggests KOSMOS_SUITE_RERUN_MAX=3;
-on a re-cut that also gives this part 3 attempts, which wastes time but can still only abort. Like the suite's own
-shell stage, the part has no time limit (run-tests.sh's file watchdog covers node files only). Not measured on a cut: no cut has run this path yet.
+A cut runs the shell part one command at a time (the command pins KOSMOS_SHELL_PARALLEL=1, as a cut does), so CI's
+per-shard times (19 to 26 min on 12-02) understate it. The bound is a cut suite's whole length, 30 to 36 min (#5907),
+which includes node. Every file-by-file dismissal now holds the box up to that long more.
+Claim renewals: in a parallel cut, 3 and 3b are one step, already about 67 min, and #5134's renewer stops after 12
+renewals (about 2 h) per step. So release.sh re-claims and restarts the renewer just before the rerun, as step() does,
+and the rerun stretch gets its own 2 h: enough for the node reruns plus up to 3 shell-part attempts.
+A red shell part tells the operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. The whole-gate abort still
+suggests KOSMOS_SUITE_RERUN_MAX=3; on a re-cut that also gives this part 3 attempts, which wastes time but can still
+only abort. Like the suite's own shell stage, the part has no time limit (run-tests.sh's file watchdog covers node
+files only). Not measured on a cut: no cut has run this path yet.
 
 ## Proof it ran
 Exit 0 alone is not trusted. A cut runs the part as one shard, and the real command must also print
@@ -43,8 +45,10 @@ empty seam runs the real command and is held to the proof too. No count, no run.
 
 ## Output
 The shell part never ran in the suite, so its red is new information the suite log does not hold. Every attempt is
-written straight into `<suite log>.shell-part.log` as it runs (so it survives an interrupted cut); the abort names it, and release.sh removes it with the log when the cut goes
-on (on an abort it stays, like the log).
+written straight into `<suite log>.shell-part.log` as it runs (so it survives an interrupted cut); the abort names it,
+and release.sh removes it with the log when the cut goes
+on (on an abort it stays, like the log). Because it is removed on a green, the cut-suite-runs audit line now carries
+`route=` (files_then_shell, shell_part_red, whole_gate or other), so a cut's record says whether the shell part ran.
 
 ## Weakest premise
 That the shell part run with KOSMOS_TEST_PART=shell is the same set run-tests.sh would have run after a green node in

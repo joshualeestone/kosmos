@@ -1318,12 +1318,25 @@ if [ "$_suite_exit" -ne 0 ]; then
   # `if VAR=$(...)` captures the verdict's exit WITHOUT tripping errexit and
   # WITHOUT a pipe -- a pipe would let a downstream exit mask the verdict's.
   echo "--- #2006: re-running the failing file(s) / the whole gate in isolation before deciding (if node files are dismissed, the shell part then runs, up to a suite's length; its output grows in $_suite_log.shell-part.log, #9713) ---"
+  # kosmos#9713: the rerun can now add a shell part of up to a suite's length, after a step that may already have used
+  # much of its #5134 renewals (3+3b runs as one step in a parallel cut). Re-claim and restart the renewer, as step()
+  # does, so this stretch gets its own KOSMOS_CUT_RENEW_MAX renewals.
+  _cut_renew_stop || true
+  { command -v kosmos_claim_machine >/dev/null 2>&1 && kosmos_claim_machine >/dev/null 2>&1; } || true
+  _cut_renew_start || true
   if _rr_out="$(cut_suite_unset; kosmos_isolation_rerun_verdict "$_suite_log" "$REPO" 2>&1)"; then _rr_rc=0; else _rr_rc=$?; fi   # #7363
   printf '%s\n' "$_rr_out"
   if [ "$_rr_rc" -eq 0 ]; then _rr_word=contention_dismissed; else _rr_word=real_red; fi
+  # kosmos#9713: which route decided, so the audit log says whether the shell part ran (its own log is removed on a green).
+  case "$_rr_out" in
+    *"shell part: green on attempt"*) _rr_route=files_then_shell ;;
+    *"shell part: red"*) _rr_route=shell_part_red ;;
+    *"whole suite: PASSED alone"*|*"whole suite: red"*|*"whole suite: still red"*) _rr_route=whole_gate ;;
+    *) _rr_route=other ;;
+  esac
   {
     printf '%s\n' "$_rr_out"
-    printf '%s version=%s isolation_rerun=%s suite_exit=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit"
+    printf '%s version=%s isolation_rerun=%s suite_exit=%s route=%s\n' "$(date -u +%FT%TZ)" "$V" "$_rr_word" "$_suite_exit" "$_rr_route"
   } >> "$HOME/.claude/logs/cut-suite-runs.log" 2>/dev/null || true
   if [ "$_rr_rc" -ne 0 ]; then
     echo "the suite is genuinely red: a failing file (or the whole gate) stayed red when re-run alone, the shell part was red on its first run after the node files were dismissed (#9713; its output, if it ran: $_suite_log.shell-part.log), or the failure could not be isolated. Aborting the cut. Full output: $_suite_log"
