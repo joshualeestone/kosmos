@@ -41,7 +41,7 @@ Two halves, one branch.
 - One occurrence.
 
 ## Tests
-- engine/stopnotice-9705.test.js (29): the transitions (up, dead, gone, undecided), each judgement including the pid
+- engine/stopnotice-9705.test.js (35): the transitions (up, dead, gone, undecided), each judgement including the pid
   "came back" rule, the start cap and window, retries with their growing waits and their give-up line, a start that
   brings nothing back, a failed read, a throwing log, the real presence reader's `detail` and `pids` answers (and that
   its other readers get the old answer), the async task forms against the sync ones (sandbox refusal included), and a
@@ -50,7 +50,7 @@ Two halves, one branch.
   signal stops the agent and sets the exit backstop once; a second signal is said and repeats the stop; the signal
   listeners STAY after a stop and only the exit listener comes off; the exit line says its code; on the real process
   the same holds, and the test takes its listeners back off so a runner's SIGTERM still ends it.
-- Every rule has a mutant that turns a test red (46 in all across the rounds; see each round below).
+- Every rule has a mutant that turns a test red (54 in all across the rounds; see each round below).
 
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
@@ -122,3 +122,24 @@ fixed: one never applied (a loop over an empty list), one changed only timing (n
 - C8 the Tests section above was stale (it said a stop removes every listener): rewritten.
 Mutants after round 3: 10 more, each red; one ("no backoff") first survived because the test read only the wording of
 the wait, and now pins when each try happens.
+
+## Review round 4 (sonnet, blind): 0 BLOCKERs, 4 WARNINGs (all reasoned), 3 NITs
+- W1 the pid rule could be fooled both ways. (a) A board that comes up in the middle of a change sees the OLD supervisor
+  first, after the change began, and took it as the return: a supervisor already up at the board's first reading now has
+  an unknown start (null) and never counts as come back. (b) A supervisor that dies on its own while a change is on file
+  was blamed on Kosmos and left down: a stop excused ONLY by a change in progress is now looked at again once that
+  change's 180 s window has run out (at most RECHECKS = 3 times), and judged then with nothing excusing it; a change that
+  brings it back makes it read up, which drops the look. The 180 s is pinned equal to disruption.WINDOW_MS by a test.
+- W2 a presence that reads undecided for good (its pid alive, its pipe gone: a reused pid after a hard kill, or an
+  unreadable record) was silent forever: after 20 readings in a row (5 min) it is said once, and nothing is started (a
+  live pid may be a real, hung supervisor).
+- W3 NOT TAKEN, out of scope: an agent already down when the board starts is not noticed. That is the logon start's job
+  (each task has a LogonTrigger), and starting every task the board finds down at boot is a different decision (it would
+  start agents a person left stopped across a reboot only if their task were on, which is the logon rule anyway).
+  Recorded for a follow-up if the card's owner wants it.
+- W4 CHECKED, nothing to change: the update (win32apply) ends only the board's own task; relocate and handoff end no
+  agent task (grep of /End, win32job, win32stop, disruption in win32apply.js, win32relocate.js, win32handoff.js).
+- NITs not taken: the presence read is synchronous (a folder listing and a small file per agent every 15 s; the same
+  reader the board's card state already runs); a repeat cap inside one window keeps one phone id (one notice per window
+  on purpose); the give-up line's first half names the last kind of try (the "(n ... , m ...)" part gives the mix).
+Mutants after round 4: 8 more, each red.

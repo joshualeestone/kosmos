@@ -94,7 +94,7 @@ test('#9705: a Kosmos change in progress is deliberate: logged in words, not sta
   const f = board([m({ a: true }), m({ a: false }), m({ a: false })], { disruption: () => ({ cause: 'model', startedAt: new Date(T0 + 5000).toISOString() }) });
   assert.deepStrictEqual(await f.run(3), [{ name: 'a', act: 'deliberate' }]);
   assert.deepStrictEqual(f.calls.start, []);
-  assert.match(f.calls.log[0], /because a Kosmos model change was in progress; nothing to do$/);
+  assert.match(f.calls.log[0], /because a Kosmos model change was in progress; will look again when it is over$/);
 });
 
 test('#9705: a change the agent came back from (a NEW supervisor, first seen after it began) does not excuse a later stop', async () => {
@@ -361,4 +361,60 @@ test('#9705: presenceByName fills `pids` for the names it reads up, and only tho
   assert.strictEqual(r.get('up'), true);
   assert.strictEqual(r.get('dead'), false);
   assert.deepStrictEqual([...pids], [['up', 301]]);
+});
+
+test('#9705: the change window stopnotice assumes is disruption\'s own', () => {
+  assert.strictEqual(sn.DISRUPTION_WINDOW_MS, require('./disruption').WINDOW_MS);
+});
+
+test('#9705: a stop excused by a change is looked at again when the change is over, and started if still down on its own', async () => {
+  // the change began at T0 (ageMs grows with the clock); the agent stops at T0+30s and the change stays on file 180 s
+  let clockNow = () => T0;
+  const dis = () => { const age = clockNow() - T0; return age < 180 * 1000 ? { cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: age } : null; };
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(14).fill(down)), { disruption: dis });
+  clockNow = f.now;
+  const out = await f.run(15);
+  assert.deepStrictEqual(out.map((x) => x.act), ['deliberate', 'started']);
+  assert.match(f.calls.log[0], /; will look again when it is over$/);
+  assert.ok(f.calls.startAt[0] >= T0 + 180 * 1000, 'started while the change was still on file: ' + (f.calls.startAt[0] - T0));
+  assert.ok(f.calls.startAt[0] <= T0 + 200 * 1000, 'looked again late: ' + (f.calls.startAt[0] - T0));
+});
+
+test('#9705: a change that brings the agent back drops the second look', async () => {
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: 0 });
+  const down = m({ a: false }); const up = m({ a: true });
+  const f = board([up, down, down].concat(Array(20).fill(up)), { disruption: dis });
+  assert.deepStrictEqual((await f.run(23)).map((x) => x.act), ['deliberate']);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: a change that never ends is looked at RECHECKS times, then left as deliberate', async () => {
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: 0 });
+  const down = m({ a: false });
+  const f = board([m({ a: true })].concat(Array(80).fill(down)), { disruption: dis });
+  const out = await f.run(81);
+  assert.deepStrictEqual(out.map((x) => x.act), Array(sn.RECHECKS + 1).fill('deliberate'));
+  assert.match(f.calls.log[sn.RECHECKS], /; nothing to do$/);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: a supervisor already up at the board\'s first reading never counts as having come back (board came up mid-change)', async () => {
+  // the change began BEFORE the board's first reading; supervisor 100 is the old one, read up from the first reading
+  const dis = () => ({ cause: 'restart', startedAt: new Date(T0 - 60 * 1000).toISOString(), ageMs: 60 * 1000 });
+  const old = [m({ a: true }), { a: 100 }]; const down = m({ a: false });
+  const f = board([old, old, down, down], { disruption: dis });
+  assert.deepStrictEqual((await f.run(4)).map((x) => x.act), ['deliberate']);
+  assert.deepStrictEqual(f.calls.start, []);
+});
+
+test('#9705: a presence that cannot be decided for 5 min is said once, and nothing is started', async () => {
+  const und = m({ a: null });
+  const f = board([m({ a: true })].concat(Array(45).fill(und)));
+  const out = await f.run(46);
+  assert.deepStrictEqual(out, [{ name: 'a', act: 'undecided' }]);
+  assert.strictEqual(f.calls.log.length, 1);
+  assert.match(f.calls.log[0], /^agent-stopped: a cannot be told: its supervisor's process is alive but its pipe has been gone for 5 min; nothing done$/);
+  // it happened at the 20th undecided reading
+  assert.deepStrictEqual(f.calls.start, []);
 });
