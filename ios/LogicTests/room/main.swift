@@ -2442,6 +2442,13 @@ do {
     let ragged = tbl(["A", "B"], [["only one"]])
     check(floors(ragged, ragged).count == 2, "#9696: a row missing a cell still gives every column a floor")
     check(floors(tbl([], []), tbl([], [])) == [], "#9696: no columns, no floors")
+    // A level that is exactly a whole point is kept, not lost to rounding down from just under it (iteration 8).
+    var wholeLevelMissed = 0
+    for b in 50...800 { for n in 2...6 {
+        let w = Board.tableColumnWidths(natural: Array(repeating: 400, count: n), cap: 400, floors: [], budget: Double(b))
+        if w[0] != (Double(b) / Double(n)).rounded(.down) { wholeLevelMissed += 1 }
+    } }
+    check(wholeLevelMissed == 0, "#9696: every column gets the highest whole width that fits (\(wholeLevelMissed) of 3755 a point short)")
     // Every case: never wider than capped, never under min(capped, floor), fits whenever the floors allow, and narrows
     // no more than it must (the level is rounded down to a whole point, so at most a point a column short of the budget).
     var seed: UInt64 = 9696
