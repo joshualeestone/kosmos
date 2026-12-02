@@ -172,7 +172,7 @@ test('#9705: the fourth stop inside the window is not started again; the person 
   assert.deepStrictEqual(acts.map((x) => x.act), ['started', 'started', 'started', 'capped']);
   assert.deepStrictEqual(f.calls.start, ['a', 'a', 'a']);
   assert.strictEqual(f.calls.notify.length, 1);
-  assert.strictEqual(f.calls.notify[0][1], 'stopnotice:a:' + (T0 + 30 * 1000));
+  assert.match(f.calls.notify[0][1], new RegExp('^stopnotice:a:' + (T0 + 30 * 1000) + ':\\d+$'));   // one id per capped stop
   assert.match(f.calls.log[3], /not starting it again: it was started again 3 times in the last 30 min and keeps stopping; told the person$/);
 });
 
@@ -391,13 +391,16 @@ test('#9705: a change that brings the agent back drops the second look', async (
   assert.deepStrictEqual(f.calls.start, []);
 });
 
-test('#9705: a change that never ends is looked at RECHECKS times, then left as deliberate', async () => {
+test('#9705: a change on file at every look is looked at RECHECKS times, then the person is told (never "nothing to do")', async () => {
   const dis = () => ({ cause: 'restart', startedAt: new Date(T0).toISOString(), ageMs: 0 });
   const down = m({ a: false });
   const f = board([m({ a: true })].concat(Array(80).fill(down)), { disruption: dis });
   const out = await f.run(81);
-  assert.deepStrictEqual(out.map((x) => x.act), Array(sn.RECHECKS + 1).fill('deliberate'));
-  assert.match(f.calls.log[sn.RECHECKS], /; nothing to do$/);
+  assert.deepStrictEqual(out.map((x) => x.act), Array(sn.RECHECKS).fill('deliberate').concat('changes-gave-up'));
+  assert.match(f.calls.log[sn.RECHECKS], /; it is still down after 4 looks with a Kosmos change on file each time; not started; told the person$/);
+  assert.ok(!f.calls.log.some((l) => /nothing to do/.test(l)));
+  assert.strictEqual(f.calls.notify.length, 1);
+  assert.match(f.calls.notify[0][1], /^stopnoticechanges:a:/);
   assert.deepStrictEqual(f.calls.start, []);
 });
 
@@ -522,4 +525,25 @@ test('#9705: an arrival is seen after a dead record the board never saw up', asy
   const neu = [m({ a: true }), { a: 200 }]; const down = m({ a: false });
   const f = board([m({ a: false }), neu, neu, down, down], { disruption: dis });
   assert.deepStrictEqual((await f.run(5)).map((x) => x.act), ['started']);
+});
+
+test('#9705: a change that begins after our start is looked at again when it is over, and started if still down', async () => {
+  // started at 30 s; a change is on file from 60 s to 240 s; it never comes back; once the change is over it is started again
+  let at = () => T0;
+  const dis = () => (at() >= T0 + 60 * 1000 && at() < T0 + 240 * 1000
+    ? { cause: 'model', startedAt: new Date(T0 + 60 * 1000).toISOString(), ageMs: at() - (T0 + 60 * 1000) } : null);
+  const f = board([m({ a: true })].concat(Array(30).fill(m({ a: false }))), { disruption: dis });
+  at = f.now;
+  const acts = (await f.run(31)).map((x) => x.act);
+  assert.deepStrictEqual(acts.slice(0, 3), ['started', 'not-back-deliberate', 'started']);
+  assert.match(f.calls.log[1], /is not back, because a Kosmos model change was in progress; will look again when it is over$/);
+  assert.ok(f.calls.startAt[1] >= T0 + 240 * 1000, 'started again while the change was on file');
+});
+
+test('#9705: a down reading breaks an undecided run: "in a row" is true', async () => {
+  const und = m({ a: null });
+  // up, 10 undecided, then one dead reading and back up (a blip), then 10 more undecided: never 20 in a row
+  const f = board([m({ a: true })].concat(Array(10).fill(und), [m({ a: false })], Array(10).fill(und), [m({ a: true })]));
+  const out = await f.run(23);
+  assert.deepStrictEqual(out, []);
 });
