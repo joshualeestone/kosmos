@@ -49,8 +49,15 @@ a deliberate app control (Back to This Computer, the switcher).
   forward entry exists only after a Back, which the refusal cancels, so the app never has one. Said in the selftest's
   header; only `backspace:` discriminates. Comments no longer say Delete goes Back.
 - The block moved above the #1032 file-picker comment it had split from its hatch. Its temp folder is removed on every
-  exit (exit() runs no defer). The build keeps its stderr apart and prints it on a failure. The source test asserts
+  exit the selftest takes itself (exit() runs no defer); the build's 40 s alarm kills it with no cleanup, as for
+  its siblings. The build keeps its stderr apart and prints it on a failure. The source test asserts
   the selftest's end marker and widened its premise patterns (unqualified goBack, history['back']).
+
+## Review round 2 (2026-12-01)
+- The refusal's log line names where Back would have gone (urlForLog, never the token), for a field report.
+- main.swift's premise scan also catches JS history calls embedded in Swift strings.
+- Deferred: the gate skips on a box with no console session, like every sibling window-server gate (loud SKIPPED;
+  the source test still pins the shape). The plan file name follows this repo's branch-name pattern.
 
 ## Not measured
 The selftest uses local file pages, not a real Kosmos+ remote page. Josh's own laptop is the real check after release.

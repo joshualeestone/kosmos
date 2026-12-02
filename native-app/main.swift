@@ -4106,7 +4106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
            history.back), so every back/forward navigation of the window's page is a stray key: refused. Leaving another
            computer is View > Back to This Computer. A text field still deletes: that never navigates. */
         if navigationAction.navigationType == .backForward, navigationAction.targetFrame?.isMainFrame ?? true {
-            logLine("#9673: refused a back/forward navigation (a stray key)")
+            logLine("#9673: refused a back/forward navigation (a stray key) to \(navigationAction.request.url.map(urlForLog) ?? "no URL")")   // #6358: never the token
             decisionHandler(.cancel)
             return
         }
@@ -8029,6 +8029,7 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
         _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
         press(51, "\u{7f}")                                  // Backspace (the Mac's Delete key)
         print("backspace:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
+        // Reached only when Backspace left (no refusal), so this Forward is never cancelled: back to B for the next arm.
         if web.url?.lastPathComponent != "B.html" { web.goForward(); _ = waitLoaded("B") }
         _ = js("document.activeElement && document.activeElement.blur(); 1")
         press(117, "\u{F728}")                               // forward Delete (fn-Delete)

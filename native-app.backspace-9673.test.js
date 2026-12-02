@@ -43,14 +43,14 @@ test('#9673: a main-frame back/forward navigation is refused FIRST in the naviga
   const firstCode = head.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('//'));
   assert.match(firstCode[0] || '', /^if navigationAction\.navigationType == \.backForward, navigationAction\.targetFrame\?\.isMainFrame \?\? true \{$/,
     'the #9673 refusal is not the first statement of decidePolicyFor; a branch above it could let Back through. First: ' + firstCode[0]);
-  assert.match(head, /navigationType == \.backForward[^{]*\{\s*\n\s*logLine\([^\n]*\)\s*\n\s*decisionHandler\(\.cancel\)\s*\n\s*return\s*\n\s*\}/,
+  assert.match(head, /navigationType == \.backForward[^{]*\{\s*\n\s*logLine\([^\n]*\)[^\n]*\n\s*decisionHandler\(\.cancel\)\s*\n\s*return\s*\n\s*\}/,
     'the #9673 branch no longer cancels and returns');
 });
 
 test('#9673: the premise holds: neither the app nor the page goes back or forward on purpose', () => {
   const outside = SRC.replace(SELFTEST, '');
   assert.ok(outside.length < SRC.length && outside.length > SRC.length - 8000, 'the premise scan removed more than the selftest');
-  assert.doesNotMatch(outside, /\bgoBack\s*\(|\bgoForward\s*\(|\bgo\s*\(\s*to:/,
+  assert.doesNotMatch(outside, /\bgoBack\s*\(|\bgoForward\s*\(|\bgo\s*\(\s*to:|history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(/,
     'the app now navigates its history on purpose; the #9673 refusal would cancel it. Give that path its own exception');
   // Only THIS repo's page: the Kosmos+ sign-in site, a checkout hand-off and another computer's (maybe older) board
   // are out of its reach, and a Back there is refused too (the plan's weakest premise).
