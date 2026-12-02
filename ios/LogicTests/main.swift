@@ -7376,7 +7376,6 @@ do {
           "kosmos#9698: the report says what came through the update, and the note then says on")
     check(Board.listSwitchLaunch(d, key: key, app: "1.0 (82)")?["prev"] == "on", "kosmos#9698: the next build compares against the on, not a gained on")
     d.removePersistentDomain(forName: suite)
-    d.removePersistentDomain(forName: suite)
 }
 
 print(failed == 0 ? "VERDICT: PASS \(passed)/\(passed + failed)" : "VERDICT: FAIL \(failed) of \(passed + failed)")
