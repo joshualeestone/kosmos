@@ -1048,6 +1048,9 @@ function publisher(name, opts) {
         current.open.clear(); current.queued = 0;
         /* kosmos#8951 review 10: the messages this turn ran are done; any still waiting are taken at this boundary and must
            open a turn of their own by the deadline (review 1 W1). A result before any turn opened (B1) changes nothing. */
+        /* kosmos#9649 review 8: a told line answered with no turn opening (an error result) leaves the messages written
+           behind it ready again, so the next turn credits them as on main. */
+        if (current.toldPending === true && current.mainTurnOpen !== true) for (const m of current.msgs) if (m.startedAt === null) m.ready = true;
         current.toldPending = false;   // kosmos#9649 review 3 N1: a told line answered without a turn opening leaves no mark
         if (current.opened === true) {
           current.mainTurnOpen = false;   // review 13

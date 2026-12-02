@@ -121,3 +121,13 @@ The runner: scratch muts.py (each mutant applied to one file, the test file run,
   followed by an unrelated message that dies, the second tell names only that message (the card's own rule, review 2 S2).
 - Callers: nothing depends on the old undefined returns of started() and wrote() (checked by the reviewer).
 **All 32 mutants re-run together at this head: every one red.**
+
+## Review 8 (opus, whole branch, the last round under the 8-round cap): 1 BLOCKER, no should-fix, 2 nits.
+- B1 (review 7 made it): a message written while the told line was pending stayed not ready if the told line got only
+  an error result, so its own turn credited nothing and the deadline reported it as not run (main: credited). Now a
+  result that clears a pending told line with no turn open makes the messages behind it ready again. Test, and mutant
+  "no ready restore on told result" red. Fixed past the cap because it was a BLOCKER (Splinter's rule).
+- Nits, to a follow-up card rather than a ninth round: the `[sent automatically on this computer` opening is not a
+  header (listed as "no header"), and the boot-write premise (a line queued before the told turn joins it at a tool
+  boundary like one written during it) is unmeasured on Windows.
+**All 33 mutants re-run together at this head: every one red.**
