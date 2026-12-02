@@ -102,27 +102,49 @@ test('the sweep removes every proved old build but the rollback copy, and leaves
   assert.doesNotMatch(l.join('\n'), /previous-0\.8\.39/, 'the rollback copy was even looked at');
 });
 
-test('NEVER half-deleted: a build whose rename is refused (in use) stays whole, its holder is named, and nothing is removed', () => {
+/* Measured on a hosted Windows runner (run 46773920182): the RENAME succeeds while a program runs from the folder, so
+   what runs from it is asked first, and nothing moves when anything does. */
+test('NEVER emptied under a running program: a build something runs from is not moved or removed, and its holder is named', () => {
   const { work } = root('0.8.40');
   const dir = build(work, '0.8.30');
   const before = fs.readdirSync(path.join(dir, 'runtime'));
   const l = lines();
-  let removedAnything = 0;
+  let moved = 0; let removedAnything = 0;
   const asked = [];
   const r = ob.sweep(work, {
     installed: '0.8.40', allowed: ALLOWED, log: l.log,
-    rename: () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); },
-    rm: () => { removedAnything += 1; },
+    rename: () => { moved += 1; }, rm: () => { removedAnything += 1; },
     holders: (d) => { asked.push(d); return [{ pid: 4242, name: 'node.exe' }]; },
   });
-  assert.equal(removedAnything, 0, 'something was removed from a build in use');
+  assert.deepEqual([moved, removedAnything], [0, 0], 'a build a program runs from was moved or removed');
   assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: [{ pid: 4242, name: 'node.exe' }] }]);
   assert.deepEqual(asked, [dir]);
-  assert.deepEqual(fs.readdirSync(path.join(dir, 'runtime')), before, 'the held build is not whole');
-  assert.match(l.join('\n'), /previous-0\.8\.30: left whole, still in use by node\.exe \(pid 4242\) \(EPERM\); tried again at the next start/);
-  // With the lookup unable to run, or finding no program, it still says so in words.
-  assert.match(ob.describe({ held: true, holders: null, because: 'EPERM' }), /could not see by what/);
-  assert.match(ob.describe({ held: true, holders: [], because: 'EBUSY' }), /not a running program/);
+  assert.deepEqual(fs.readdirSync(path.join(dir, 'runtime')), before);
+  assert.match(l.join('\n'), /previous-0\.8\.30: left whole, still in use by node\.exe \(pid 4242\) \(running\); tried again at the next start/);
+});
+
+test('NEVER on a guess: when Kosmos cannot tell what runs from a build, it is left whole', () => {
+  const { work } = root('0.8.40');
+  build(work, '0.8.30');
+  let moved = 0;
+  const l = lines();
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => null, rename: () => { moved += 1; } });
+  assert.equal(moved, 0);
+  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: null }]);
+  assert.match(l.join('\n'), /left whole, because Kosmos could not check what runs from it/);
+});
+
+test('an open handle the lookup cannot see: the refused rename leaves the build whole, and nothing is removed', () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  let removedAnything = 0;
+  const l = lines();
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => [],
+    rename: () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, rm: () => { removedAnything += 1; } });
+  assert.equal(removedAnything, 0);
+  assert.deepEqual(r.held, [{ name: 'previous-0.8.30', holders: [] }]);
+  assert.ok(fs.existsSync(path.join(dir, 'app', 'package.json')));
+  assert.match(l.join('\n'), /left whole, in use by something that is not a running program \(an open file\) \(EBUSY\)/);
 });
 
 test('a build renamed aside but not wholly removed is never offered as a rollback, and the next sweep clears it', () => {
@@ -217,6 +239,78 @@ test('a Windows host: a junction named previous-* is never followed, and what it
   fs.writeFileSync(path.join(elsewhere, 'app', 'package.json'), JSON.stringify({ name: 'agent-workforce', version: '0.8.10' }));
   fs.writeFileSync(path.join(elsewhere, 'canary.txt'), 'keep me');
   fs.symlinkSync(elsewhere, path.join(work, 'previous-0.8.10'), 'junction');
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, []);
+  assert.equal(fs.readFileSync(path.join(elsewhere, 'canary.txt'), 'utf8'), 'keep me');
+});
+
+/* ---- review 1 ------------------------------------------------------------------------------------------ */
+
+test('review 1: a removing-* folder is proved too; one holding a person\'s file, or a link, is left', () => {
+  const { work } = root('0.8.40');
+  const theirs = path.join(work, 'removing-previous-9.9.9-1');
+  fs.mkdirSync(theirs); fs.writeFileSync(path.join(theirs, 'mine.txt'), 'a person\'s');
+  const ours = path.join(work, 'removing-previous-0.8.30-2');
+  fs.mkdirSync(path.join(ours, 'runtime'), { recursive: true });   // part-emptied: a subset of a build's entries
+  const l = lines();
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log });
+  assert.deepEqual(r.removed, ['removing-previous-0.8.30-2']);
+  assert.equal(fs.readFileSync(path.join(theirs, 'mine.txt'), 'utf8'), 'a person\'s', 'a removing-* holding a person\'s file was removed');
+  assert.match(l.join('\n'), /removing-previous-9\.9\.9-1: left \(it holds something an update never puts there\)/);
+});
+
+test('review 1: a build with a link among its entries (runtime pointing elsewhere) is refused, and what it points at survives', { skip: process.platform === 'win32' && 'a Windows host makes the junction in its own arm below' }, () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  const elsewhere = path.join(SANDBOX, 'runtime-elsewhere-' + (++n));
+  fs.mkdirSync(elsewhere); fs.writeFileSync(path.join(elsewhere, 'canary.txt'), 'keep me');
+  fs.rmSync(path.join(dir, 'runtime'), { recursive: true });
+  fs.symlinkSync(elsewhere, path.join(dir, 'runtime'), 'dir');
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, [], 'a build holding a link was removed');
+  assert.deepEqual(r.left, [{ name: 'previous-0.8.30', because: 'it holds a link' }]);
+  assert.equal(fs.readFileSync(path.join(elsewhere, 'canary.txt'), 'utf8'), 'keep me');
+});
+
+test('review 1: the caller is asked before each folder, and its refusal stops the sweep with nothing more removed', () => {
+  const { work } = root('0.8.40');
+  build(work, '0.8.30'); build(work, '0.8.20');
+  const asked = [];
+  assert.throws(() => ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED,
+    before: (name) => { asked.push(name); if (asked.length === 2) throw new Error('this update no longer owns the install'); } }), /no longer owns/);
+  assert.equal(asked.length, 2);
+  assert.equal(fs.readdirSync(work).length, 1, 'a folder was removed after the caller said stop (or none before it)');
+});
+
+test('review 1: a build another clean-up already moved (ENOENT) is not "in use"', () => {
+  const { work } = root('0.8.40');
+  build(work, '0.8.30');
+  const l = lines();
+  const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED, log: l.log, holders: () => [],
+    rename: () => { throw Object.assign(new Error('gone'), { code: 'ENOENT' }); } });
+  assert.deepEqual([r.held, r.removed], [[], []]);
+  assert.match(l.join('\n'), /previous-0\.8\.30: already gone/);
+});
+
+test('review 1: an update folder that is itself a link is never swept', { skip: process.platform === 'win32' && 'a Windows host makes the junction in its own arm below' }, () => {
+  const real = root('0.8.40');
+  build(real.work, '0.8.30');
+  const linked = path.join(SANDBOX, 'linked-work-' + (++n));
+  fs.symlinkSync(real.work, linked, 'dir');
+  const r = ob.sweep(linked, { installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, []);
+  assert.ok(fs.existsSync(path.join(real.work, 'previous-0.8.30')), 'a build was removed through a linked update folder');
+  // CONTROL: the same build through the real folder is removed.
+  assert.deepEqual(ob.sweep(real.work, { installed: '0.8.40', allowed: ALLOWED }).removed, ['previous-0.8.30']);
+});
+
+test('a Windows host: a build whose runtime is a junction is refused, and what it points at survives', { skip: process.platform !== 'win32' && 'a Windows host', timeout: 30000 }, () => {
+  const { work } = root('0.8.40');
+  const dir = build(work, '0.8.30');
+  const elsewhere = path.join(SANDBOX, 'runtime-junction-target');
+  fs.mkdirSync(elsewhere); fs.writeFileSync(path.join(elsewhere, 'canary.txt'), 'keep me');
+  fs.rmSync(path.join(dir, 'runtime'), { recursive: true });
+  fs.symlinkSync(elsewhere, path.join(dir, 'runtime'), 'junction');
   const r = ob.sweep(work, { installed: '0.8.40', allowed: ALLOWED });
   assert.deepEqual(r.removed, []);
   assert.equal(fs.readFileSync(path.join(elsewhere, 'canary.txt'), 'utf8'), 'keep me');

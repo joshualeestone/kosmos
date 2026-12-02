@@ -20,10 +20,11 @@
  *   - app\package.json names "agent-workforce" at that same x.y.z, strictly older than the build in ROOT;
  *   - nothing in it beyond the update's own entries (win32update.ENTRIES) and the node.exe safety copy.
  *
- * NEVER HALF-DELETED: a proved folder is first renamed to removing-<name>-<ms>. On Windows that rename fails while a
- * program runs from inside it or holds a file without share-delete, so a held build stays whole (and still a valid
- * rollback). Only the renamed folder is removed; a removing-* left behind is never offered as a rollback (keptPreviousBuild
- * reads previous-* only) and the next sweep clears it.
+ * NEVER EMPTIED UNDER A RUNNING PROGRAM: what runs from a proved folder is asked first (holdersOf), and it is left whole
+ * when anything does or that cannot be told. Only then is it renamed to removing-<name>-<ms> (a refused rename, an open
+ * handle, also leaves it whole) and the renamed folder removed. A removing-* left behind is never offered as a rollback
+ * (keptPreviousBuild reads previous-* only), and the next sweep clears it. (The rename alone is NOT a check: on Windows it
+ * succeeds while a program runs from inside, measured; see removeOldBuild.)
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -70,20 +71,33 @@ function oldBuildOf(work, name, installed, allowedEntries) {
   const pkg = readJson(path.join(dir, 'app', 'package.json'));
   if (!pkg || pkg.name !== PACKAGE_NAME || pkg.version !== m[1]) return { ok: false, because: 'its app does not say it is Kosmos ' + m[1] };
   if (typeof installed !== 'string' || !newer(installed, m[1])) return { ok: false, because: 'it is not older than the build in use' };
-  /* The update's own entries, from the caller (win32update.ENTRIES and the node.exe safety copy): no list, nothing is ours. */
-  if (!Array.isArray(allowedEntries) || !allowedEntries.length) return { ok: false, because: 'Kosmos was not told which entries a build holds' };
-  const allowed = new Set(allowedEntries.map((e) => String(e).toLowerCase()));
-  let names;
-  try { names = fs.readdirSync(dir); } catch { return { ok: false, because: 'it could not be read' }; }
-  const stranger = names.find((n) => !allowed.has(n.toLowerCase()));
-  if (stranger !== undefined) return { ok: false, because: 'it holds something an update never puts there' };
+  /* The update's own entries come from the caller (win32update.ENTRIES and the node.exe safety copy): no list, nothing is ours. */
+  const inside = contentsRefusal(dir, allowedEntries);
+  if (inside) return { ok: false, because: inside };
   return { ok: true, dir, version: m[1] };
 }
 
+/* Why the top level of `dir` is not a build's, or null: anything but the update's own entries, or any entry that is a
+   link or junction (review 1: a junction for runtime or app inside a proved folder must not be followed). */
+function contentsRefusal(dir, allowedEntries) {
+  if (!Array.isArray(allowedEntries) || !allowedEntries.length) return 'Kosmos was not told which entries a build holds';
+  const allowed = new Set(allowedEntries.map((e) => String(e).toLowerCase()));
+  let names;
+  try { names = fs.readdirSync(dir); } catch { return 'it could not be read'; }
+  if (names.some((n) => !allowed.has(n.toLowerCase()))) return 'it holds something an update never puts there';
+  for (const n of names) {
+    let st;
+    try { st = fs.lstatSync(path.join(dir, n)); } catch { return 'it could not be read'; }
+    if (st.isSymbolicLink()) return 'it holds a link';
+  }
+  return null;
+}
+
 /* What runs from inside `dir`: [{ name, pid }] (never a command line: it can carry a token), or null when the lookup
-   could not run. Windows only; one bounded PowerShell CIM query. */
+   could not run. One bounded PowerShell CIM query on Windows; elsewhere nothing runs a Windows build ([]), and the
+   sweep never runs there outside a test. */
 function holdersOf(dir) {
-  if (process.platform !== 'win32') return null;
+  if (process.platform !== 'win32') return [];
   const lit = String(dir).replace(/'/g, "''");
   const script = "$d = '" + lit + "\\'; Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) } | ForEach-Object { \"$($_.ProcessId) $($_.Name)\" }";
   try {
@@ -94,10 +108,16 @@ function holdersOf(dir) {
 }
 
 /**
- * Remove one proved old build: rename it aside, then remove the renamed folder. { removed: true } or
- * { removed: false, held: true, holders, because } (the rename was refused: the folder is whole) or
- * { removed: false, leftover: <renamed dir>, because } (renamed, then not wholly removed: the next sweep clears it).
+ * Remove one proved old build: ask what runs from it, then rename it aside, then remove the renamed folder.
+ * { removed: true }, or { removed: false, held: true, holders, because } (left whole: a program runs from it, Kosmos
+ * could not see whether one does, or the rename was refused), or { removed: false, gone: true } (another clean-up moved
+ * it), or { removed: false, leftover: <renamed dir>, because } (renamed, then not wholly removed: the next sweep clears it).
  * o: { guard(path) -> path, holders(dir), now(), rename, rm } (seams; guard defaults to identity).
+ *
+ * MEASURED on a hosted Windows runner (run 46773920182): with a node.exe running from inside the folder, the folder's
+ * RENAME SUCCEEDS on Windows and the removal then fails EPERM part way, emptying files out from under the running
+ * program. So the rename is not the check: what runs from the folder is asked FIRST, and the folder is left whole when
+ * anything does, or when that cannot be told. The rename still catches what the lookup cannot see (an open handle).
  */
 function removeOldBuild(dir, o = {}) {
   const guard = o.guard || ((p) => p);
@@ -105,9 +125,13 @@ function removeOldBuild(dir, o = {}) {
   /* The guard is asked first, outside the tries: a path the update does not own is a refusal that propagates (as in
      H9's other removals), never read as a folder in use. */
   const from = guard(dir); const to = guard(aside);
+  const running = (o.holders || holdersOf)(dir);
+  if (running === null) return { removed: false, held: true, holders: null, because: 'could not check' };
+  if (running.length) return { removed: false, held: true, holders: running, because: 'running' };
   try { (o.rename || fs.renameSync)(from, to); } catch (e) {
-    const holders = (o.holders || holdersOf)(dir);
-    return { removed: false, held: true, holders, because: (e && e.code) || 'unknown' };
+    /* Review 1: gone already (another sweep moved it: the helper's H9 and a board's start sweep can meet) is not "in use". */
+    if (e && e.code === 'ENOENT') return { removed: false, gone: true, because: 'ENOENT' };
+    return { removed: false, held: true, holders: [], because: (e && e.code) || 'unknown' };
   }
   try { (o.rm || fs.rmSync)(to, { recursive: true, force: true }); } catch (e) {
     return { removed: false, leftover: aside, because: (e && e.code) || 'unknown' };
@@ -118,9 +142,10 @@ function removeOldBuild(dir, o = {}) {
 function describe(r) {
   if (r.held) {
     const who = Array.isArray(r.holders) && r.holders.length ? 'still in use by ' + r.holders.map((h) => h.name + ' (pid ' + h.pid + ')').join(', ')
-      : r.holders === null ? 'in use (Kosmos could not see by what)' : 'in use by something that is not a running program (an open file)';
+      : r.holders === null ? 'because Kosmos could not check what runs from it' : 'in use by something that is not a running program (an open file)';
     return 'left whole, ' + who + ' (' + r.because + '); tried again at the next start';
   }
+  if (r.gone) return 'already gone (another clean-up took it)';
   if (r.leftover) return 'set aside but not wholly removed (' + r.because + '); the next start removes the rest';
   return 'removed';
 }
@@ -129,17 +154,22 @@ function describe(r) {
  * Sweep ROOT\.kosmos-update: every proved old build except `keep` is removed (rename first), and every removing-*
  * left by an earlier sweep is cleared. Returns { removed: [names], held: [{ name, holders }], left: [{ name, because }] }.
  * o: { keep (a dir never touched), installed (ROOT's version), allowed (the entries a build holds), log(line), guard,
- *      holders, now, rename, rm }.
+ *      before(name) (run before each removal; a throw stops the sweep), holders, now, rename, rm }.
  */
 function sweep(work, o = {}) {
   const log = typeof o.log === 'function' ? o.log : () => {};
   const out = { removed: [], held: [], left: [] };
+  /* Review 1: the update's folder itself must be a plain folder (a junction there would aim every removal elsewhere). */
+  if (!realDir(work)) { if (fs.existsSync(work)) log('old builds: left alone (the update folder is not a plain folder)'); return out; }
   let names = [];
   try { names = fs.readdirSync(work); } catch { return out; }
   for (const name of names) {
     const dir = path.join(work, name);
     if (REMOVING_RE.test(name)) {
-      if (!realDir(dir)) { out.left.push({ name, because: 'not a plain folder' }); log(`old build ${name}: left (not a plain folder)`); continue; }
+      /* Review 1: a set-aside folder is proved too: plain, and holding only a build's entries (it may be part-emptied). */
+      const why = !realDir(dir) ? 'not a plain folder' : contentsRefusal(dir, o.allowed);
+      if (why) { out.left.push({ name, because: why }); log(`old build ${name}: left (${why})`); continue; }
+      if (typeof o.before === 'function') o.before(name);   // review 1: the caller's check before each removal
       const target = (o.guard || ((p) => p))(dir);   // outside the try, as in removeOldBuild
       try { (o.rm || fs.rmSync)(target, { recursive: true, force: true }); out.removed.push(name); log(`old build ${name}: removed (left by an earlier sweep)`); }
       catch (e) { out.left.push({ name, because: (e && e.code) || 'unknown' }); log(`old build ${name}: still not removable (${(e && e.code) || 'unknown'})`); }
@@ -149,9 +179,11 @@ function sweep(work, o = {}) {
     if (o.keep && samePath(dir, o.keep)) continue;   // the rollback copy
     const proof = oldBuildOf(work, name, o.installed, o.allowed);
     if (!proof.ok) { out.left.push({ name, because: proof.because }); log(`old build ${name}: left (${proof.because})`); continue; }
+    /* Review 1: the caller's check before each removal (H9: that this update still owns the install), as each removal had. */
+    if (typeof o.before === 'function') o.before(name);
     const r = removeOldBuild(dir, o);
     log(`old build ${name}: ${describe(r)}`);
-    if (r.removed) out.removed.push(name);
+    if (r.removed || r.gone) { if (r.removed) out.removed.push(name); }
     else if (r.held) out.held.push({ name, holders: r.holders });
     else out.left.push({ name, because: r.because });
   }
