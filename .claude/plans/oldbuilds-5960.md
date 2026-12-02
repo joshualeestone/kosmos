@@ -211,3 +211,17 @@ and a cut may be running, so it was not pursued. Mutants: five engine, four page
   the poll writes text only when it changes.
 - Mutants: nine, then two more after two stayed green (the busy arm was also covered by the remembered press; nothing
   showed the start sweep's end). Arms sharpened; all red.
+
+### Slice 2, review 5 (sonnet): CONVERGED (0 BLOCKER, 0 WARNING, 3 NIT)
+The reviewer traced the start sweep's new marking (it cannot be blocked or left marked: execFile always calls back,
+a synchronous throw resets it, the default log cannot throw), and probed the PRODUCTION path outside the test harness:
+a real --sweep child removed previous-0.8.30, kept the rollback copy, logged its result line, and the flag cleared; a
+real --measure then answered. Three mutants of its own on the start sweep: red.
+- NIT recorded: a measure that is running when the start sweep ends can cache a pre-sweep count for up to ten minutes
+  (a page poll in the first minute after a board start; a press then says "Nothing could be removed", and the next
+  measure corrects it). Not changed after convergence.
+- NIT recorded: no test runs the production execFile branch of oldBuildsChild (the reviewer's probe did, and the hosted
+  Windows run exercises it through the start sweep).
+- NIT recorded: if an update starts right after a removal ends, the outcome is said at the next Settings paint, not in
+  the same poll (not lost: the engine keeps `last`).
+**Slice 2 converged at round 5.** Next: yarn test:pre-pr (queued-heavy), the hosted Windows run, the proof, the PR.
