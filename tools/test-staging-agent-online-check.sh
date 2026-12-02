@@ -87,7 +87,7 @@ card() {  # <name> -> a status card JSON for the scenario state
     coded-other-trustwords) state=needs_you; reason=""; because="it is asking whether to trust its folder";;
     coded-limit-words) state=needs_you; reason=""; because="it has hit its usage limit";;
     coded-idle) state=idle; reason=""; because="it is sitting at its prompt";;
-    # #9711: a null code and a because with a TAB in it (the JSON escape \t, decoded by the board's reader), so the
+    # #9711: a null code and a because with a TAB in it (the JSON escape \t, decoded by the gate's own node reader), so the
     # gate's tab split is exercised on the one field that can hold one: because comes last and must keep its tail.
     coded-null-tab) state=needs_you; reason=""; because='it asked one thing\tthen another';;
     *)               state=idle;        because="it is sitting at its prompt";;
@@ -520,8 +520,8 @@ run_case "a rate_limited account -> cannot-tell (2), not a refusal" 2 --expect "
 # #9701: a board that sends reason codes is routed on the code, never on the words.
 run_case "coded board: reason null, idle -> online (0)" 0 MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-idle
 run_case "coded board: trust_prompt with reworded text -> WEDGED (1)" 1 --expect "WEDGED at the trust prompt (#2129):" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-trust-reworded
-# #9711: both pin the TIMEOUT sentence (not the per-poll line that also says "not the trust prompt"), and reject the
-# message the word fallback would have printed, so neither can pass on the older-board path.
+# #9711: both expect the full timeout sentence (the only line that says "not the trust prompt") and reject the message
+# the older-board word path prints, so each names the path it guards in its own assertions.
 run_case "coded board: trust words but no trust code -> waits the window, then a first-run refusal (1)" 1 --expect "still waiting on a question that is not the trust prompt at" --reject "WEDGED" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-other-trustwords
 run_case "coded board: limit words on a needs_you -> no hold by words, a refusal (1)" 1 --expect "still waiting on a question that is not the trust prompt at" --reject "usage or rate limit" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-limit-words
 run_case "coded board: reason null and a tab in because -> the split keeps both halves (1)" 1 --expect "$(printf "reason 'none'): 'it asked one thing\tthen another'")" MOCK_ACCOUNTS=both MOCK_AGENT_STATE=coded-null-tab
