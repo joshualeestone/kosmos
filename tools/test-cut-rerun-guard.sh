@@ -424,11 +424,11 @@ if out="$(kosmos_isolation_rerun_verdict "$log_fail" "$WORK" 1)"; then rc=0; els
 [ "$(route_of "$out" "$rc")" = node_files ] && ok "#9713 route: a node file red alone -> node_files" || bad "#9713 route node red: $(route_of "$out" "$rc")"
 if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_CMD=true kosmos_isolation_rerun_verdict "$log_shellred" "$WORK" 1)"; then rc=0; else rc=$?; fi
 [ "$(route_of "$out" "$rc")" = whole_gate ] && ok "#9713 route: no file named -> whole_gate" || bad "#9713 route whole gate: $(route_of "$out" "$rc")"
-# More than 3 attempts would outlast the cut's renewals for this stretch, so the budget is held to 3.
+# More than 2 attempts would outlast the cut's renewals for this stretch (one took 49 min), so the budget is held to 2.
 : > "$scount"
 if out="$(KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SUITE_RERUN_MAX=5 KOSMOS_SHELL_RERUN_CMD=false kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1)"; then rc=0; else rc=$?; fi
-[ "$rc" -eq 1 ] && case "$out" in *"at most 3 times"*"red on attempt 3/3"*) true ;; *) false ;; esac && case "$out" in *"attempt 4/"*) false ;; *) true ;; esac \
-  && ok "#9713 KOSMOS_SUITE_RERUN_MAX=5 is held to 3 shell-part attempts" || bad "#9713 budget not held to 3 (rc=$rc): $out"
+[ "$rc" -eq 1 ] && case "$out" in *"at most 2 times"*"red on attempt 2/2"*) true ;; *) false ;; esac && case "$out" in *"attempt 3/"*) false ;; *) true ;; esac \
+  && ok "#9713 KOSMOS_SUITE_RERUN_MAX=5 is held to 2 shell-part attempts" || bad "#9713 budget not held to 2 (rc=$rc): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
 export log_pass
 eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"

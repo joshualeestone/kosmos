@@ -177,7 +177,8 @@ test('#9703 release.sh: both step-3 suite runs ask for the report beside their l
   const runs = src.split('\n').filter((l) => !/^\s*#/.test(l) && /yarn test >"\$_suite_log"/.test(l));
   assert.equal(runs.length, 2, 'the serial and the parallel suite run');
   for (const l of runs) assert.match(l, /cut_suite_env KOSMOS_TEST_FAILURES_REPORT="\$_suite_log\.failures\.json" /);
-  assert.match(src, /\nrm -f "\$_suite_log" "\$_suite_log\.failures\.json"\n/);
+  // kosmos#9713 adds the shell part's log to the same line; more files after the report are allowed.
+  assert.match(src, /\nrm -f "\$_suite_log" "\$_suite_log\.failures\.json"( "[^"\n]+")*\n/);
 });
 
 // The reporter fed event streams directly, for the shapes a real run cannot be made to produce on demand: a stream
