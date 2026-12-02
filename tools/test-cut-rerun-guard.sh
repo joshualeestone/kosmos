@@ -351,7 +351,7 @@ if out="$(env -u KOSMOS_SUITE_RERUN_MAX KOSMOS_SUITE_RERUN_SLEEP=0 KOSMOS_SHELL_
   && ok "#9713 the default budget is one attempt, and the abort says to re-cut" || bad "#9713 default budget wrong (rc=$rc): $out"
 # The DEFAULT command (no seam) runs run-tests.sh in the repo with only the shell part asked for, said on purpose.
 stub="$WORK/stub"; mkdir -p "$stub/tools"; cp "$WORK/pass.test.js" "$stub/pass.test.js"
-printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' > "$stub/tools/run-tests.sh"
+printf '%s\n' 'echo "${KOSMOS_TEST_PART:-unset} ${KOSMOS_TEST_PART_LOCAL:-unset} $#" > "$(dirname "$0")/../seen"' 'echo "shell-shard 1/1: all 3 passed"' > "$stub/tools/run-tests.sh"
 log_stub="$WORK/log-stub"; report "$log_stub" 1 0 stub/pass.test.js
 if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
 [ "$rc" -eq 0 ] && [ "$(cat "$stub/seen" 2>/dev/null)" = "shell 1 0" ] \
@@ -364,6 +364,16 @@ if out="$(KOSMOS_SHELL_RERUN_CMD='echo shell-said-this; false' kosmos_isolation_
   && case "$out" in *"$log_out.shell-part.log"*) true ;; *) false ;; esac \
   && ok "#9713 the shell part's output is kept in <log>.shell-part.log and the abort names it" \
   || bad "#9713 shell-part output not kept or not named (rc=$rc, log: $(cat "$log_out.shell-part.log" 2>&1)): $out"
+# The real command's exit 0 is not enough: without shell-shard's "all N passed" line it is red (a run that skipped the
+# shell part, or ran an empty one, also exits 0). The stub above printed it; this one exits 0 without it.
+printf '%s\n' 'echo "shell-shard 1/1: all 0 of nothing"; exit 0' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"cannot be shown to have run"*) true ;; *) false ;; esac \
+  && ok "#9713 the real command exiting 0 with no 'all N passed' line is red" || bad "#9713 exit 0 without proof dismissed (rc=$rc): $out"
+printf '%s\n' 'exit 127' > "$stub/tools/run-tests.sh"
+if out="$(env -u KOSMOS_SHELL_RERUN_CMD bash -c '. "$1/tools/lib/cut-rerun-guard.sh"; kosmos_isolation_rerun_verdict "$2" "$3" 1' _ "$REPO" "$log_stub" "$stub")"; then rc=0; else rc=$?; fi
+[ "$rc" -eq 1 ] && case "$out" in *"exit 127: a program could not be run"*) true ;; *) false ;; esac \
+  && ok "#9713 exit 127 is red and says a program could not be run" || bad "#9713 exit 127 (rc=$rc): $out"
 # Errexit-safe: under release.sh's set -euo pipefail a red shell part returns 1, it does not kill the caller.
 export log_pass
 eset5_out="$(KOSMOS_SHELL_RERUN_CMD=false bash -c 'set -euo pipefail; . "$REPO/tools/lib/cut-rerun-guard.sh"; if kosmos_isolation_rerun_verdict "$log_pass" "$WORK" 1; then echo V=0; else echo V=1; fi' 2>&1)"

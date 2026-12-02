@@ -31,6 +31,10 @@ step 3 stays inside its claim renewals (12 x 10 min, #5134); more than 2 attempt
 later attempt queue behind others and can only end in an abort, never a false green. So a red shell part tells the
 operator to re-cut, not to raise KOSMOS_SUITE_RERUN_MAX. Not measured on a cut: no cut has run this path yet.
 
+## Proof it ran
+Exit 0 alone is not trusted: the real command must also print shell-shard's `shell-shard i/n: all N passed`, which it
+prints only after every command passed and never for an empty shard. A run that exits 0 without it is red.
+
 ## Output
 The shell part never ran in the suite, so its red is new information the suite log does not hold. Every attempt is
 appended to `<suite log>.shell-part.log`; the abort names it, and release.sh removes it with the log when the cut goes
@@ -42,7 +46,8 @@ the cut. It is the same code path (the `elif` after node, with NODE_STATUS 0 bec
 guards and both browser-check gates), measured by reading run-tests.sh, not by a cut. The commands match; the
 environment does not quite: the shell tests inherit KOSMOS_TEST_PART=shell and KOSMOS_TEST_PART_LOCAL=1, which a whole
 run does not export. Every nested run-tests.sh in the shell tests pins its own part, and CI already runs them with
-KOSMOS_TEST_PART=shell exported. A red from contention here aborts (the safe direction) rather than dismissing.
+KOSMOS_TEST_PART=shell exported (a nested real release.sh, which refuses both names under #5934, sees the same
+refusal there). A red from contention here aborts (the safe direction) rather than dismissing.
 
 ## Not in scope
 - #9708 (a leak-guard red beside a contention node red): the shell-part run includes the leak guards for its own run,
