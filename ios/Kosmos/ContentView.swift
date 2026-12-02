@@ -196,7 +196,8 @@ struct ContentView: View {
     ]
     private var sampleAllowList: AllowList? {
         #if DEBUG
-        guard ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] == "allowlist" else { return nil }
+        // deniedlist: the same list on a sign-in refused before and asked again (SignInView's .denied(asking: true)).
+        guard ["allowlist", "deniedlist"].contains(ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] ?? "") else { return nil }
         return AllowList(rows: sampleAllowRows, code: "QR-RX", skip: { address in
             var rows = Board.settle(sampleAllowRows, address: address, as: .skipped)
             if let next = Board.nextToAsk(rows) { rows = Board.settle(rows, address: rows[next].address, as: .asking) }
