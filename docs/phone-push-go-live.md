@@ -588,8 +588,8 @@ KOSMOS_CUT_CHANNEL=staging bash tools/release.sh <version>
 
 **Check, on a staging install**
 (`curl -fsSL https://installkosmos.com/setup-staging | KOSMOS_UPDATE_CHANNEL=staging sh`):
-1. Settings, This computer, shows the "Phone notifications" section, with "Buzz my phone when
-   an agent needs me" and a "Turn on" button. It is off by default. (Since kosmos#6488 it turns on by itself once the
+1. Settings, This computer, shows the "Phone notifications" section, with "Agent Notifications"
+   (kosmos#9671) and a "Turn on" button. It is off by default. (Since kosmos#6488 it turns on by itself once the
    computer is connected, unless the person turned it off; this step is the earlier plan, kept for the record.)
 2. Pressing Turn on succeeds. It mints the Mac's notify credential through the new tunnel.
 3. Run the two staging gates in `docs/staging-channel.md`.

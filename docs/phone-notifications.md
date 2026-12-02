@@ -21,7 +21,7 @@ for an iPhone and through web push for Android and the browser.
 **The words of a message are never sent in the notification itself.** (An iPhone fetches them from the person's own
 computer for two kinds of notice: see On an iPhone.) A notification says who did what, and a tap usually opens that agent's page (exceptions below).
 
-**The master switch**: Settings, "Buzz my phone about my agents". Up to Kosmos 0.7.57 it is off until the person presses
+**The master switch**: Settings, "Agent Notifications" (until kosmos#9671, "Buzz my phone about my agents"). Up to Kosmos 0.7.57 it is off until the person presses
 Turn on. From the release after 0.7.57 (kosmos#6488) it turns itself on once this computer is connected to Kosmos+ (see Words used here), unless the person has
 turned it off. Once it is on, a notification goes out only when the kind's
 own switch is on, this computer is connected to Kosmos+, a phone or browser is signed in, and this computer has approved that phone
