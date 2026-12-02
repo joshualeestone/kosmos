@@ -1,0 +1,44 @@
+# #9673: the Delete key outside a text box leaves another computer (Mac app)
+
+Josh, 2026-12-01 20:42 CST: in the Mac app, showing the Mini through Kosmos+, pressing Delete outside a text box
+"kicks me out of your connection and back to my laptop agents". Claimed for April by Splinter at 20:43.
+
+## Cause (measured 12-01 21:07, ~/.cache/claude-handoffs/t9673b.log)
+WebKit's Backspace (the Mac keyboard's Delete key, keyCode 51) outside an editable element goes Back in a WKWebView.
+Showing another computer is a navigation, so Back loaded this computer's board. Forward Delete (fn-Delete, keyCode 117)
+never navigated. A build without the fix prints `backspace:left`; the fixed build `backspace:stayed`.
+
+## Change
+1. native-app/main.swift, `decidePolicyFor navigationAction`: the FIRST statement refuses a main-frame `.backForward`
+   navigation (logged). Premise: the app never goes back or forward on purpose (no goBack/goForward/go(to:) outside the
+   selftest; the page never calls history.back/forward/go). Leaving another computer stays View > Back to This
+   Computer (Cmd-Shift-H), which is a load, not a back navigation.
+2. `--kosmos-app-backspace-selftest`: the real web view and delegate off screen; page A, then the PAGE goes to B (so Back
+   has an entry; loadHTMLString left none and made run 1 vacuous); Backspace and forward Delete with nothing focused
+   must stay on B; Backspace in a text field must still delete (control). Exit 4 with no back history, 3 on a timeout.
+3. tools/build-kosmos-bundle.sh runs it beside the other window-server gates and compares the four lines to a table.
+4. native-app.backspace-9673.test.js pins the refusal's position, its premise, the selftest's arms and the build's
+   table. Mutants (fix removed; a page history.back; the build's compare disabled) each turn it red.
+
+## Card ask 3 (other stray keys), checked by reading
+- Delete on a selected list item: the page has no Delete/Backspace key handler anywhere (web/index.html), so it does
+  nothing; nothing is deleted by a key.
+- Escape: every handler closes the open in-page panel, menu or dialog; none navigates or leaves the computer.
+- Cmd-W: Window > Close, the same path as the red button (windowShouldClose). In stay-running mode it hides the window
+  with the page untouched, so the other computer is still showing when it comes back; in quit mode it asks to quit.
+  The page's sheets are HTML, not AppKit sheets, so Cmd-W cannot close "the sheet". Left alone: changing it would give
+  the keyboard a different meaning from the red button (a decision recorded in main.swift at the menu).
+
+## Decided
+- Refuse every main-frame back/forward, not just one key: WebKit offers no supported switch for Backspace-goes-back in a
+  WKWebView, and the two-finger swipe (allowsBackForwardNavigationGestures is never set, so it is off today) and any future key binding would
+  take the same path. Rejected: catching keyCode 51 in keyDown (misses other routes, and must re-implement "is a text
+  field focused" correctly for contenteditable, IME and shadow roots).
+- Subframes are not touched (a frame's own history is the frame's business, and it cannot leave the computer).
+
+## Weakest premise
+That nothing will ever want Back on purpose. If a Back control is added, it must call a load, or this refusal cancels
+it; the source test fails first in both the app and the page, saying so.
+
+## Not measured
+The selftest uses local file pages, not a real Kosmos+ remote page. Josh's own laptop is the real check after release.
