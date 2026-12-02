@@ -571,3 +571,16 @@ test('#9649 review 8 B1: a message written behind a told line that got only an e
   assert.equal(r.told.length, 1, 'B ran and is never reported unstarted: ' + JSON.stringify(r.told));
   r.h.stop();
 });
+
+test('#9661: a Kosmos automatic line is named by its header, and is not taken for the person\'s message', () => {
+  const r = rig();
+  r.h.send('[sent automatically on this computer · to answer, run: kosmos reply] the nightly digest words');
+  r.clock.t += 1000;
+  r.kids[0].die(3);
+  const line = toldLines(r)[0] || '';
+  assert.ok(line.includes('[sent automatically on this computer · to answer, run: kosmos reply]'), 'named by its header');
+  assert.ok(!line.includes('no header'), 'not counted as unnamed');
+  assert.ok(!line.includes('nightly digest words'), 'never the words');
+  assert.ok(!line.includes('also in your unanswered count'), "not the person's own message");
+  r.h.stop();
+});
