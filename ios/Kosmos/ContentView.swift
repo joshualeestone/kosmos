@@ -263,7 +263,7 @@ struct ContentView: View {
                 SignInView(model: signIn, useWeb: { nativeSignIn = false; showBoardToday() }, useWebNote: Board.opensSignInPage,
                            allowList: sampleAllowList ?? (knocking && !board.allowRows.isEmpty
                                ? AllowList(rows: board.allowRows, code: board.allowCode, skip: board.skipAllow, finish: finishAllowList,
-                                           again: board.askEachComputer) : nil))
+                                           again: { board.askEachComputer(again: true) }) : nil))
                     // Mona Lisa's spec: the app's tint is the board's ink, here as on the tabs.
                     .tint(Palette.primary)
             } else if isUnlocked {
@@ -882,7 +882,7 @@ struct ContentView: View {
             youName: youName, youPicture: youPicture,
             openAgent: { target in pushManager.agentToOpen = target },
             // kosmos#9670 slice 3: each computer and whether it allowed this iPhone, with Ask on one that has not.
-            computers: sampleComputers ?? Board.settingsAllowRows(board.macs, asked: board.allowRows),
+            computers: sampleComputers ?? Board.settingsAllowRows(board.macs, asked: board.allowRows, in: board.admittedAddress),
             allowCode: sampleComputers == nil ? board.allowCode : "QR-RX",
             askComputer: { address in
                 if sampleComputers != nil { sampleAsk(address) } else { board.askOne(address) }

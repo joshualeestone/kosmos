@@ -360,7 +360,7 @@ enum Board {
     static func allowRows(_ macs: [Mac], remembered: String?) -> [AllowRow] {
         macs.filter(\.usable)
             .sorted { a, b in
-                func rank(_ m: Mac) -> Int { (m.address == remembered ? 0 : 4) + (m.refusedThisDevice ? 2 : 0) + (m.connected ? 0 : 1) }
+                func rank(_ m: Mac) -> Int { (m.address == remembered ? 0 : 4) + (m.refusedThisDevice ? 8 : 0) + (m.connected ? 0 : 1) }
                 return (rank(a), a.name.lowercased(), a.address) < (rank(b), b.name.lowercased(), b.address)
             }
             .map { AllowRow(name: $0.name, address: $0.address, state: $0.connected ? .waiting : .offline) }
@@ -422,11 +422,12 @@ enum Board {
     // with Ask on one that has not (the sign-in list's "ask them again later in Settings, Kosmos+"). Kosmos+'s own answer
     // is where a row starts; a row asked since shows that ask's state until the next ask or sign-in list (an asked
     // offline never: it is read live), except that an allow from either side wins, since a computer that allowed did allow. By name, so a row does not move while it is asked.
-    static func settingsAllowRows(_ macs: [Mac], asked: [AllowRow]) -> [AllowRow] {
+    // in: the computer the app is let in to now, which did allow, whatever Kosmos+ has recorded (review iteration 5).
+    static func settingsAllowRows(_ macs: [Mac], asked: [AllowRow], in shown: String? = nil) -> [AllowRow] {
         macs.filter(\.usable)
             .sorted { ($0.name.lowercased(), $0.address) < ($1.name.lowercased(), $1.address) }
             .map { m in
-                let known: AllowState = m.allowedThisDevice ? .allowed : m.refusedThisDevice ? .saidNo : m.connected ? .waiting : .offline
+                let known: AllowState = m.allowedThisDevice || m.address == shown ? .allowed : m.refusedThisDevice ? .saidNo : m.connected ? .waiting : .offline
                 guard known != .allowed, let ask = asked.first(where: { $0.address == m.address }), ask.state != .offline else {
                     return AllowRow(name: m.name, address: m.address, state: known)
                 }
