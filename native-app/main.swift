@@ -4099,8 +4099,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, WKNa
     @objc(webView:decidePolicyForNavigationAction:decisionHandler:)
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        /* kosmos#9673 (Josh, 12-01): WebKit's Backspace (and Delete) outside a text field goes BACK in a WKWebView, and
-           showing another computer through Kosmos+ is a navigation, so Back left that computer for this one's board.
+        /* kosmos#9673 (Josh, 12-01): WebKit's Backspace (the Mac keyboard's Delete key) outside a text field goes BACK in a
+           WKWebView (Shift-Backspace goes forward), and showing another computer through Kosmos+ is a navigation, so Back
+           left that computer for this one's board.
            This app never goes back or forward through its history (no Back control calls goBack; the page never calls
            history.back), so every back/forward navigation of the window's page is a stray key: refused. Leaving another
            computer is View > Back to This Computer. A text field still deletes: that never navigates. */
@@ -7958,26 +7959,16 @@ if CommandLine.arguments.contains("--kosmos-app-download-selftest") {
     withExtendedLifetime((d, listener, win)) { app.run() }
 }
 
-// kosmos#1032: the + button opens a file picker, proven by pressing it.
-//
-// 🛑 THIS GATE EXISTS BECAUSE THE STRUCTURAL VERSION WOULD HAVE PASSED THE BUG.
-// "AppDelegate implements runOpenPanelWith" is true of a build where nobody
-// assigns `uiDelegate`, and that build is precisely the one that shipped. So
-// this drives the real constructor, loads a real page, presses a real button
-// and reports whether the app was actually asked for a panel.
-//
-// ⚠️ IT ALSO PINS THE `hidden` ROW ON PURPOSE. Kosmos's five file inputs all
-// carry the bare `hidden` attribute under a global
-// `[hidden]{display:none !important}`, and the first explanation for this bug
-// was that WebKit refuses a picker for an unrendered input. MEASURED HERE AND
-// IN A STANDALONE WKWebView: it does not. Both rows fire. Keeping the hidden
-// row means a future reader who reaches for that theory is answered by the
-// gate instead of rewriting five inputs for no reason.
-/* kosmos#9673: Backspace and Delete outside a text field must not leave the page (WebKit's Backspace goes Back in a
-   WKWebView, and another computer is a navigation away from this one's board). The real web view and delegate, in an
-   off-screen window: load page A, then page B (so Back has somewhere to go), press each key with nothing focused, and
-   the page must still be B; CONTROL: in a text field Backspace still deletes a character. Prints one line per arm:
+/* kosmos#9673: Backspace (the Mac keyboard's Delete key) outside a text field must not leave the page (WebKit's
+   Backspace goes Back in a WKWebView, and another computer is a navigation away from this one's board). The real web
+   view and delegate, in an off-screen window: load page A, then page B (so Back has somewhere to go), press each key
+   with nothing focused, and the page must still be B; CONTROL: in a text field Backspace still deletes a character.
+   Prints one line per arm:
      back-history:<yes|no>  backspace:<stayed|left>  delete:<stayed|left>  field-backspace:<deleted|not>
+   Only backspace: discriminates (12-01: a build without the refusal prints backspace:left). delete: (forward Delete,
+   fn-Delete) never navigated, with or without the refusal; it is kept so a WebKit that starts to is caught. There is
+   no forward arm (Shift-Backspace): a forward entry exists only after a Back, and the refusal cancels every Back,
+   so the app never has one to go to.
    Exit 0 once every arm printed (the build gate compares the lines); 3 when it timed out; 4 with no back history. */
 if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
     setvbuf(stdout, nil, _IONBF, 0)
@@ -7999,7 +7990,8 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
         let html = "<!doctype html><html><body><h1 id=n>\(name)</h1><input id=f value=abc></body></html>"
         try? html.write(to: dir.appendingPathComponent("\(name).html"), atomically: true, encoding: .utf8)
     }
-    defer { try? FileManager.default.removeItem(at: dir) }
+    // exit() runs no defer, so every way out removes the folder itself.
+    func finish(_ code: Int32) -> Never { try? FileManager.default.removeItem(at: dir); exit(code) }
     func runFor(_ seconds: Double) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
     func waitLoaded(_ name: String) -> Bool {
         for _ in 0..<100 {
@@ -8028,12 +8020,12 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
     }
     withExtendedLifetime(d) {
         web.loadFileURL(dir.appendingPathComponent("A.html"), allowingReadAccessTo: dir)
-        guard waitLoaded("A") else { print("backspace selftest TIMED OUT loading A"); exit(3) }
+        guard waitLoaded("A") else { print("backspace selftest TIMED OUT loading A"); finish(3) }
         _ = js("location.href = 'B.html'; 1")
-        guard waitLoaded("B") else { print("backspace selftest TIMED OUT loading B"); exit(3) }
+        guard waitLoaded("B") else { print("backspace selftest TIMED OUT loading B"); finish(3) }
         let hasBack = web.backForwardList.backItem != nil
         print("back-history:\(hasBack ? "yes" : "no")")
-        guard hasBack else { print("backspace selftest SETUP INCONCLUSIVE: no back history, so a key could not leave"); exit(4) }
+        guard hasBack else { print("backspace selftest SETUP INCONCLUSIVE: no back history, so a key could not leave"); finish(4) }
         _ = js("document.activeElement && document.activeElement.blur(); document.body.focus(); 1")
         press(51, "\u{7f}")                                  // Backspace (the Mac's Delete key)
         print("backspace:\(web.url?.lastPathComponent == "B.html" ? "stayed" : "left")")
@@ -8046,9 +8038,24 @@ if CommandLine.arguments.contains("--kosmos-app-backspace-selftest") {
         let v = js("document.getElementById('f') ? document.getElementById('f').value : 'gone'")
         print("field-backspace:\(v == "ab" ? "deleted" : "not (\(v))")")
     }
-    exit(0)
+    finish(0)
 }
 
+// kosmos#1032: the + button opens a file picker, proven by pressing it.
+//
+// 🛑 THIS GATE EXISTS BECAUSE THE STRUCTURAL VERSION WOULD HAVE PASSED THE BUG.
+// "AppDelegate implements runOpenPanelWith" is true of a build where nobody
+// assigns `uiDelegate`, and that build is precisely the one that shipped. So
+// this drives the real constructor, loads a real page, presses a real button
+// and reports whether the app was actually asked for a panel.
+//
+// ⚠️ IT ALSO PINS THE `hidden` ROW ON PURPOSE. Kosmos's five file inputs all
+// carry the bare `hidden` attribute under a global
+// `[hidden]{display:none !important}`, and the first explanation for this bug
+// was that WebKit refuses a picker for an unrendered input. MEASURED HERE AND
+// IN A STANDALONE WKWebView: it does not. Both rows fire. Keeping the hidden
+// row means a future reader who reaches for that theory is answered by the
+// gate instead of rewriting five inputs for no reason.
 if CommandLine.arguments.contains("--kosmos-app-filepanel-selftest") {
     /* #2807: make this hatch's stdout UNBUFFERED. The build gate captures this
        output through a pipe ($(...)), where Swift block-buffers stdout, so if an

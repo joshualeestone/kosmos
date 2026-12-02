@@ -37,11 +37,11 @@ set -euo pipefail
 # One EXIT trap, registered before anything can create a temp resource: six
 # exit-1 paths once sat between the download's mktemp and a trap that was
 # "folded in" later, each leaking ~150MB of Node tarball per failed build.
-TMP=""; SMOKE_LOG=""; SMOKE_ROOTS=""; _reload_table_stderr=""; _wake_table_stderr=""; _menu_table_stderr=""; _connector_probe_dir=""
+TMP=""; SMOKE_LOG=""; SMOKE_ROOTS=""; _reload_table_stderr=""; _wake_table_stderr=""; _menu_table_stderr=""; _bs_stderr=""; _connector_probe_dir=""
 # kosmos#6831: the same trap also turns a death after it (a missing library, an unset variable) into a failure,
 # which bash 3.2 would otherwise report as exit 0; the build's last line marks it finished.
 . "$(dirname "${BASH_SOURCE[0]}")/lib/exit-guard.sh"
-_cleanup() { rm -rf "${TMP:-}" "${SMOKE_LOG:-}" "${SMOKE_ROOTS:-}" "${_reload_table_stderr:-}" "${_wake_table_stderr:-}" "${_menu_table_stderr:-}" "${_connector_probe_dir:-}"; }
+_cleanup() { rm -rf "${TMP:-}" "${SMOKE_LOG:-}" "${SMOKE_ROOTS:-}" "${_reload_table_stderr:-}" "${_wake_table_stderr:-}" "${_menu_table_stderr:-}" "${_bs_stderr:-}" "${_connector_probe_dir:-}"; }
 kosmos_exit_guard _cleanup build-kosmos-bundle
 
 NODE_VERSION="${KOSMOS_NODE_VERSION:-24.19.0}"
@@ -718,8 +718,13 @@ backspace:stayed
 delete:stayed
 field-backspace:deleted'
   _bs_rc=0
-  _bs_out="$(perl -e 'alarm 40; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>/dev/null)" || _bs_rc=$?
+  # stderr kept apart (WebKit logs there), so stdout compares exactly and a failure still shows what it said.
+  _bs_stderr="$(mktemp "${TMPDIR:-/tmp}/backspace-stderr.XXXXXXXXXX")"
+  _bs_out="$(perl -e 'alarm 40; exec @ARGV; exit 127' "$STAGE/app/bin/kosmos-app" --kosmos-app-backspace-selftest 2>"$_bs_stderr")" || _bs_rc=$?
   printf '%s\n' "$_bs_out" | sed 's/^/    /'
+  if [ "$_bs_rc" -ne 0 ] || [ "$_bs_out" != "$_bs_expected" ]; then
+    echo "    its stderr:" >&2; sed 's/^/      /' "$_bs_stderr" >&2
+  fi
   case "$_bs_out" in
     *"SETUP INCONCLUSIVE"*)
       echo "the #9673 gate built no back history, so no key could have left the page: it cannot judge the Delete key either way. This is the gate, not a verdict on the product." >&2

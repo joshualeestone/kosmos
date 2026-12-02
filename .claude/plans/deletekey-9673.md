@@ -38,7 +38,19 @@ never navigated. A build without the fix prints `backspace:left`; the fixed buil
 
 ## Weakest premise
 That nothing will ever want Back on purpose. If a Back control is added, it must call a load, or this refusal cancels
-it; the source test fails first in both the app and the page, saying so.
+it; the source test fails first in the app and in this repo's page. It cannot see pages the window shows that this
+repo does not ship: the Kosmos+ sign-in site, a checkout hand-off kept in the app, and another computer's board (which
+may be an older index.html). A `history.back()` or "Go back" link there is now refused with only a log line
+(`#9673: refused a back/forward navigation`). Accepted: none of them is known to use one, and leaving any of them is
+a deliberate app control (Back to This Computer, the switcher).
+
+## Review round 1 (2026-12-01)
+- The selftest's `delete:` arm cannot discriminate (forward Delete never navigated) and there is no forward arm: a
+  forward entry exists only after a Back, which the refusal cancels, so the app never has one. Said in the selftest's
+  header; only `backspace:` discriminates. Comments no longer say Delete goes Back.
+- The block moved above the #1032 file-picker comment it had split from its hatch. Its temp folder is removed on every
+  exit (exit() runs no defer). The build keeps its stderr apart and prints it on a failure. The source test asserts
+  the selftest's end marker and widened its premise patterns (unqualified goBack, history['back']).
 
 ## Not measured
 The selftest uses local file pages, not a real Kosmos+ remote page. Josh's own laptop is the real check after release.

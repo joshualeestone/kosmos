@@ -24,7 +24,9 @@ const HATCH = '--kosmos-app-backspace-selftest';
 const SELFTEST = (() => {
   const at = SRC.indexOf('if CommandLine.arguments.contains("' + HATCH + '")');
   assert.notEqual(at, -1, 'the #9673 selftest hatch is gone from main.swift');
-  return SRC.slice(at, SRC.indexOf('\n    exit(0)\n}\n', at));
+  const end = SRC.indexOf('\n    finish(0)\n}\n', at);
+  assert.notEqual(end, -1, 'the #9673 selftest no longer ends in finish(0); the premise scan would lose everything after it');
+  return SRC.slice(at, end);
 })();
 
 test('#9673: the instrument is reading the app, the build script and the page', () => {
@@ -47,16 +49,19 @@ test('#9673: a main-frame back/forward navigation is refused FIRST in the naviga
 
 test('#9673: the premise holds: neither the app nor the page goes back or forward on purpose', () => {
   const outside = SRC.replace(SELFTEST, '');
-  assert.doesNotMatch(outside, /\.goBack\(|\.goForward\(|\.go\(to:/,
+  assert.ok(outside.length < SRC.length && outside.length > SRC.length - 8000, 'the premise scan removed more than the selftest');
+  assert.doesNotMatch(outside, /\bgoBack\s*\(|\bgoForward\s*\(|\bgo\s*\(\s*to:/,
     'the app now navigates its history on purpose; the #9673 refusal would cancel it. Give that path its own exception');
-  assert.doesNotMatch(WEB, /history\.(back|forward|go)\(/,
-    'the page now navigates its history; in the Mac app the #9673 refusal cancels it. Give that path its own exception');
+  // Only THIS repo's page: the Kosmos+ sign-in site, a checkout hand-off and another computer's (maybe older) board
+  // are out of its reach, and a Back there is refused too (the plan's weakest premise).
+  assert.doesNotMatch(WEB, /history\s*(?:\.\s*(?:back|forward|go)|\[\s*['"`](?:back|forward|go)['"`]\s*\])\s*\(/,
+    'this repo\'s page now navigates its history; in the Mac app the #9673 refusal cancels it. Give that path its own exception');
 });
 
 test('#9673: the selftest can fail: it builds back history, presses both keys outside a field, and has a field control', () => {
   assert.match(SELFTEST, /location\.href = 'B\.html'/, 'B must be reached by the PAGE navigating, or Back has no entry');
   assert.match(SELFTEST, /backForwardList\.backItem != nil/, 'the back-history arm is gone');
-  assert.match(SELFTEST, /SETUP INCONCLUSIVE[^\n]*exit\(4\)/, 'no back history must stop the run, not pass it');
+  assert.match(SELFTEST, /SETUP INCONCLUSIVE[^\n]*finish\(4\)/, 'no back history must stop the run, not pass it');
   assert.match(SELFTEST, /press\(51, "\\u\{7f\}"\)[^\n]*\n\s*print\("backspace:/, 'the Backspace arm is gone');
   assert.match(SELFTEST, /press\(117, "\\u\{F728\}"\)[^\n]*\n\s*print\("delete:/, 'the forward Delete arm is gone');
   assert.match(SELFTEST, /f\.focus\(\)[\s\S]*press\(51[\s\S]*field-backspace:/, 'the in-field control is gone');
