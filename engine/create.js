@@ -5164,9 +5164,9 @@ function afterAccountGone(dir, out) {
 }
 
 /* kosmos#9744: a failed win32StartViaJob, as `act` (which of the three acts failed, in words) and `full` (the act and
-   its reason, first line, cut to 200 characters). The person's sentence gets only `act`: a reason can carry a file
-   error's message and its path (win32job's definition write, win32anchor). `full` goes where the card asks for the
-   detail: the step, created.jsonl's startBecause, and board.log. */
+   its reason, first line, cut to 200 characters). The sentence a person reads gets only `act`. `full` is the raw
+   first line, path included when the reason has one (win32job's definition write, win32anchor), and it goes on the
+   step and the outcome in the API response, into created.jsonl and into board.log, all on this computer. */
 const WIN32_START_AT = {
   register: 'registering its startup job',
   run: 'running its startup job',
@@ -8047,6 +8047,7 @@ function createAgentInner(opts) {
     const startStep = steps.find((s) => s.label === 'started it' && s.ok === false);
     if (startStep && startWhy) startStep.because = startWhy;
     console.error('[create] ' + name + ': could not start it (' + (startWhy || 'no reason was recorded') + '); it was taken back off this computer');
+    // What the sentence adds: Linux's own sentence, the Windows act, and nothing on the Mac (its sentence is unchanged).
     const said = linuxStartWhy || (win32StartWhy && (win32StartWhy.act + ' did not work'));
     return {
       outcome: OUTCOME.PARTIAL,

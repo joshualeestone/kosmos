@@ -17,6 +17,10 @@ step dropped it. So a create came back "partial" with no cause in the API respon
 - The sentence a person reads: on Windows it names only the act ("(registering its startup job did not work)"),
   because a reason can carry a file error's message and its path (win32job's definition write, win32anchor). On
   Linux and the Mac it is as it was.
+- Decided: the step's `because`, the outcome's `startBecause`, created.jsonl and board.log carry the RAW first line,
+  path included (on the Mac, launchctl's line can name the plist). The card asks for the cause in exactly those
+  places, all of them stay on this computer, and no screen renders the step's `because` today. If a screen ever
+  shows it, it must take `act` only.
 - The Mac arm now keeps launchctl's first line too, so its board.log line is not "no reason was recorded" when
   launchctl gave one.
 
