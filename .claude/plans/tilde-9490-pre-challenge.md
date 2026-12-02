@@ -2,7 +2,7 @@
 pre_challenge: true
 method: challenge-loop
 branch: tilde-9490
-diff_hash: b7407aad31310f88ac026f3ff65faca5277c1a53dbd778ff51cb96917b02a4d7
+diff_hash: 68429dd73167f74fc7e13fb16a299e520df792bf79c6ea758619ce80ac2cf5e9
 validation: passed
 subdir_audit: passed
 timestamp: 2026-11-30T21:42:59Z
@@ -32,3 +32,7 @@ converged: false
 #### Iteration 2
 - [MAJOR] iOS reads tildes a hundred at a time, so a run of 101 can strike: such a message is left to iOS FIXED
 - [MINOR] entity tildes FIXED; a lone tilde beside 101 in a row, and joins inside an empty link, ACCEPTED
+
+### Squash and rebase onto 51e2bdd455 (12-02)
+- Squashed (tree identical), then rebased onto main. Its first rebase, onto 40d8b114d5, conflicted with #9643 in ios/LogicTests/room/main.swift: both appended a test section at the same place, and both were kept, #9619's block first. The rebase onto 51e2bdd455 (with #9682) applied cleanly.
+- Local run on head fa11e57ffa: ios/LogicTests/run.sh VERDICT PASS 2819/2819; ios/LogicTests/run-room.sh VERDICT PASS 1191/1191 (the tilde section and #9619's table cases both ran); web.tilde-9490.test.js 5/5; test:pre-pr 557 tests, 0 fail.
