@@ -513,15 +513,17 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
      no solid coloured left bars on cards). --gold-edge, not --gold: a 1px line needs the
      token measured to clear 3:1 non-text contrast (it is deeper than --gold in light). */
   /* #3829: Kosmos+ blue, not gold (the 09-16 ruling: gold is regular Kosmos only); #3a68d8 clears 3:1 as a
-     1px line; since #4637 the card's own navy fill carries its edge. */
+     1px line, and it is the edge that sets the request apart on the board's own card colours (kosmos#9670). */
   /* #4637 (Josh 09-29: "radically redesign... doesn't fit the branding"; Mona Lisa's flow outline, #4754): the notice
-     and the sheet are drawn in the Kosmos+ navy, on every page, in both themes. */
+     and the sheet were drawn in the Kosmos+ navy. kosmos#9670 slice 4 (Josh 12-01 20:04: "the looks should be
+     consistent"; card item 5, "the board's own, as #9608 does for the bar; no navy"): both now sit on the board's own
+     card colours, kept apart from other cards by the Kosmos+ blue edge, with Allow the one blue action. */
   /* #4637 (Mona Lisa's review W2): no side margin of its own, so its edges line up with the banner under it (#conn). */
   .askcard { margin: 10px 0 var(--space-5); padding: 12px 16px; border: 1px solid #3a68d8;   /* the gap stacked boxes keep (.conn) */
              border-radius: 10px;
-             background: linear-gradient(160deg,#1b2c50,#0f1d38); font-size: .875rem; color: #c3cde3; }
-  .askcard h3 { font: 600 1rem var(--font-ui); color: #fff; margin: 0 0 4px; }
-  .askbrand { font: 700 .72rem var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: #7ea0f0; margin: 0; }
+             background: var(--k-sunk); font-size: .875rem; color: var(--k-ink); }
+  .askcard h3 { font: 600 1rem var(--font-ui); color: var(--k-ink); margin: 0 0 4px; }
+  .askbrand { font: 700 .72rem var(--font-ui); letter-spacing: .12em; text-transform: uppercase; color: var(--k-ink-2); margin: 0; }
   /* #718: the Allow card is a decision taken with a thumb, often on the phone being allowed. */
   @media (hover: none) { .askcard button { min-height: 44px; } }
   /* #3829 addendum: the same thumb-size buttons where the cards now live on Kosmos Plus (above the panel). */
@@ -533,11 +535,13 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
   .askcard .code { font-family: var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .06em;
                    color: var(--k-ink); background: var(--k-sunk, rgba(20,22,26,.05)); padding: 1px 6px; border-radius: 5px; }
   /* #3829: one compact card per request; older than an hour: faded. */
-  /* #4637: one sheet per request, on the Kosmos+ navy: who wants in, the code large and once, one line,
-     then Allow (Kosmos+ blue) and a quiet Not me. */
+  /* #4637: one sheet per request: who wants in, the code large and once, one line, then Allow (Kosmos+ blue) and a
+     quiet Not me. kosmos#9670 slice 4 (the shared look, card comment 7332824265): on the board's own card colours, not
+     the navy card, so the Mac's request and the iPhone's Allow list read as one step; the code takes the page's ink.
+     Inside the iPhone app the html.kapptabs rules below still set these, with gold for Allow there (#9103). */
   .askreq { display: grid; gap: 4px 14px; align-items: center;
             padding: 16px 18px; margin-top: 8px; border: 1px solid #3a68d8; border-radius: 14px; max-width: 640px;
-            background: linear-gradient(160deg,#1f3360,#132449); color: #c3cde3; }
+            background: var(--k-sunk); color: var(--k-ink); }
   /* Named areas: the icon beside who and when, then the line, the code and the buttons under the headline's column
      (the look Mona Lisa approved). The areas alone place every item. #6519: no brand line on the sheet; it renders only
      on the Kosmos+ page, which already says Kosmos+ (the board notice keeps its brand, #4637). */
@@ -551,38 +555,38 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
   .askreq .btn.uprime, .askreq .btn.uprime:hover { background: #2f57c4; border-color: #2f57c4; color: #fff; }
   /* #6404: Allow short of six digits is aria-disabled (still reachable); it stays blue on the card, dimmed like other ones. */
   .askreq .acts .btn.uprime[aria-disabled="true"], .askreq .acts .btn.uprime[aria-disabled="true"]:hover { background: #2f57c4; opacity: .8; cursor: not-allowed; }
-  .askreq .askwho b { color: #fff; font-size: 1.05rem; }
-  .askreq .askwho span { color: #9fb0d4; white-space: nowrap; }   /* "a moment ago" stays on one line (review NIT) */
-  .askreq .askdev { background: rgba(126,160,240,.14); }
-  .askreq .askdev svg { stroke: #dfe6f5; }
+  .askreq .askwho b { color: var(--k-ink); font-size: 1.05rem; }
+  .askreq .askwho span { color: var(--k-ink-2); white-space: nowrap; }   /* "a moment ago" stays on one line (review NIT) */
+  .askreq .askdev { background: var(--k-surface, var(--k-bg)); }
+  .askreq .askdev svg { stroke: var(--k-ink-2); }
   /* The ids keep a Settings text rule (an id-level p style) from shrinking the code, in either place it renders. */
   #plus-asks .askreq .askcodebig, #askcard .askreq .askcodebig, #plus-join .askcodebig { margin: 6px 0 2px;
-                font: 700 1.9rem/1.2 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .14em; color: #fff; }
-  .askreq .asksay { color: #c3cde3; }
+                font: 700 1.9rem/1.2 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .14em; color: var(--k-ink); }
+  .askreq .asksay { color: var(--k-ink); }
   /* #6404: the joining computer's code, typed by the person, as large as the code it replaces. */
   #plus-asks .askreq .askcodetype, #askcard .askreq .askcodetype { margin: 6px 0 2px; display: grid; gap: 4px; }
-  .askreq .askcodetype label { color: #c3cde3; font-size: .85rem; }
+  .askreq .askcodetype label { color: var(--k-ink); font-size: .85rem; }
   .askreq .askcodein { width: 8.2em; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 8px;
-                       border: 1px solid #6f86c4; background: rgba(255,255,255,.06); color: #fff;
+                       border: 1px solid var(--k-rule); background: var(--k-surface, var(--k-bg)); color: var(--k-ink);
                        font: 700 1.9rem/1.2 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .14em; }
   /* On a phone the Settings rule that keeps every field at 16px (so iOS does not zoom) outranks the rule above;
      this keeps the code field as large as the code it replaces (1.9rem is over 16px, so iOS does not zoom either). */
   #panel-settings #plus-asks .askreq .askcodein { font-size: 1.9rem; }
-  .askreq .askcodein::placeholder { color: #93a3c6; }
-  .askreq .askcodein:focus-visible { outline: 2px solid #9ab6ff; outline-offset: 2px; }
+  .askreq .askcodein::placeholder { color: var(--k-ink-2); }
+  .askreq .askcodein:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
   /* kosmos#6590: a waiting browser's code, typed by the person: the same field as a joining computer's. Its letters
      are typed in capitals as the browser shows them. */
   .askreq .waitcodein { width: 8.2em; max-width: 100%; box-sizing: border-box; padding: 4px 10px; border-radius: 8px;
-                        border: 1px solid #6f86c4; background: rgba(255,255,255,.06); color: #fff; text-transform: uppercase;
+                        border: 1px solid var(--k-rule); background: var(--k-surface, var(--k-bg)); color: var(--k-ink); text-transform: uppercase;
                         font: 700 1.9rem/1.2 var(--font-mono, ui-monospace, Menlo, monospace); letter-spacing: .14em; }
   #panel-settings #plus-asks .askreq .waitcodein { font-size: 1.9rem; }
-  .askreq .waitcodein::placeholder { color: #93a3c6; text-transform: none; }
-  .askreq .waitcodein:focus-visible { outline: 2px solid #9ab6ff; outline-offset: 2px; }
+  .askreq .waitcodein::placeholder { color: var(--k-ink-2); text-transform: none; }
+  .askreq .waitcodein:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
   /* A waiting browser's row has a line of its own for what the tunnel saw and for an answer, above the code field. */
   .askreq.waitreq { grid-template-areas: "dev who" ". say" ". meta" ". code" ". acts"; }
-  .askreq.waitreq .waitmeta { grid-area: meta; display: grid; gap: 2px; color: #9fb0d4; font-size: .85rem; }
+  .askreq.waitreq .waitmeta { grid-area: meta; display: grid; gap: 2px; color: var(--k-ink-2); font-size: .85rem; }
   .askreq.waitreq .waitmeta p { margin: 0; }
-  .askreq.waitreq .waitmeta .waitsaid { color: #fff; }
+  .askreq.waitreq .waitmeta .waitsaid { color: var(--k-ink); }
   /* #4794: the waiting computer's code (Mona Lisa: identical to the Allow card's, which is drawn on its dark card; here it
      sits on the page, so it takes the page's ink). */
   #plus-join .askcodebig { color: var(--k-ink); }
@@ -599,9 +603,9 @@ h1 { font: 600 var(--text-title-1) var(--font-ui); letter-spacing: -0.012em; }
      (render-recoveries-5536 measures the recoveries list at 375 px). */
   #plus-org-reviewers-list p, #plus-org-recoveries-list p { overflow-wrap: anywhere; }
   /* #4794: a joining computer's code is not worked out yet: a quiet line in the code's place. */
-  .askreq .askwait { grid-area: code; color: #9fb0d4; font-size: .85rem; margin: 6px 0 2px; }
-  .askreq .btn.quiet, .askreq .btn.quiet:hover { background: none; border: 0; color: #b8c4de; text-decoration: underline; text-underline-offset: 3px; }
-  .askrow.done .askok { font: 600 1rem var(--font-ui); color: #fff; }
+  .askreq .askwait { grid-area: code; color: var(--k-ink-2); font-size: .85rem; margin: 6px 0 2px; }
+  .askreq .btn.quiet, .askreq .btn.quiet:hover { background: none; border: 0; color: var(--k-ink-2); text-decoration: underline; text-underline-offset: 3px; }
+  .askrow.done .askok { font: 600 1rem var(--font-ui); color: var(--k-ink); }
   /* An answered line after a sheet keeps the gap sheets keep between each other (review NIT). */
   .askreq + .askrow.done { margin-top: 1rem; }
   /* Faded is the border and the icon, not the words: the text and the code stay readable (review). */
@@ -12761,7 +12765,7 @@ body.plus-active #plus-state2 { max-width: 26rem; padding: 2rem; }
 #askcard .asknote { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 #askcard .asknote-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: .7; font-size: 1.4rem; line-height: 1; min-width: 44px; min-height: 44px; cursor: pointer; border-radius: 8px; }
 #askcard .asknote-x:hover, #askcard .asknote-x:focus-visible { opacity: 1; }
-#askcard .asknote-x:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+#askcard .asknote-x:focus-visible { outline: 2px solid #2f57c4; outline-offset: 2px; }
 #plus-state2 h3 { font-size: 1.3rem; line-height: 1.2; margin: 0 0 .25rem; }   /* #6314: a heading that wraps on a phone ("Add this computer to your account") must not inherit the body's fixed 16px (#6299) */
 #plus-state2 .plus-si-lead { color: var(--k-ink-2); margin: .5rem 0 0; }
 /* #5785: a whole-screen-sized loader above "Signing in..." while this computer connects (the KOSMOS orb since #7896,
@@ -59052,6 +59056,10 @@ function paintAsk() {
     const say = d.joining_computer ? ''
       : d.cloud ? 'Allow if you just started a Kosmos cloud machine. Kosmos+ runs it for you, so there is no code to check.'
       : d.code && deskBrowser ? 'Allow only if this code is showing in ' + askEsc(deskBrowser[2]) + ', in the tab where you signed in.'
+        // kosmos#9670 (the shared look): the iPhone app names itself exactly "iPhone" (SignInClient.deviceName), and its
+        // own screen says "Press Allow on it if it shows this code", so the two lines read as one. Only that exact name:
+        // any other device keeps "the device in your hand", and free text never goes into the sentence.
+        : d.code && d.name === 'iPhone' ? 'Allow only if your iPhone shows this code.'
         : d.code ? 'Allow only if this code is showing on the device in your hand.' : 'Allow only if this is the device in your hand.';
     /* The tunnel's pairing refusals, worded (never the raw tag). While the wait line shows it already says what is
        happening, so an earlier refusal is not repeated beside it (review 1). */
