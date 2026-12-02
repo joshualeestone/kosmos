@@ -152,10 +152,18 @@ function solidPng(r, g, b) {
   chk(/\/avatar\?v=\d+$/.test(pageSrc || ''), '(#9672) the page picture is asked for by version, not a fresh ?t=', JSON.stringify(pageSrc));
   /* What the change is for: the browser KEPT that answer, so a reopen costs no request (a remote board pays a tunnel
      round trip for each). only-if-cached answers from the HTTP cache or fails; a no-store answer is never in it. */
-  const kept = await page.evaluate(async (u) => { try { const r = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached: ' + e.message; } }, pageSrc);
-  chk(kept === 200, '(#9672) the browser kept the page picture (a fetch that may only use the cache gets it)', JSON.stringify(kept));
-  const bare = await page.evaluate(async (u) => { try { const r = await fetch(u, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached'; } }, pageSrc.replace(/\?v=\d+$/, '?v=0'));
-  chk(bare !== 200, 'CONTROL (#9672): an address with a version that is not the picture\'s is not in the cache', JSON.stringify(bare));
+  const cachedOnly = (u) => page.evaluate(async (x) => { try { const r = await fetch(x, { cache: 'only-if-cached', mode: 'same-origin' }); return r.status; } catch (e) { return 'not cached: ' + e.message; } }, u);
+  const kept = await cachedOnly(pageSrc);
+  /* A time that is a whole second is never kept, by design (a disk that records only seconds; server.js), about one
+     save in a thousand: then the expected answer is "not cached", so the check does not go red on correct code. */
+  const wholeSecond = Number((/[?&]v=(\d+)/.exec(pageSrc || '') || [])[1]) % 1000 === 0;
+  chk(wholeSecond ? kept !== 200 : kept === 200, '(#9672) the browser kept the page picture (a fetch that may only use the cache gets it)'
+    + (wholeSecond ? ' [whole-second time this run: expected NOT kept]' : ''), JSON.stringify(kept));
+  /* CONTROL: the bare address, answered no-store, actually fetched by the browser, and then not in the cache. */
+  const bareUrl = pageSrc.replace(/\?v=\d+$/, '');
+  await page.evaluate(async (x) => { await (await fetch(x)).arrayBuffer(); }, bareUrl);
+  const bare = await cachedOnly(bareUrl);
+  chk(bare !== 200, 'CONTROL (#9672): the same picture fetched at its unversioned (no-store) address is not kept', JSON.stringify(bare));
   /* Every status poll from the page fails while __fail9672 is set (window.fetch, so a service worker cannot hide it). */
   await page.evaluate(() => {
     window.__fail9672 = true;
