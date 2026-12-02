@@ -58,12 +58,13 @@ kosmos_failures_report_read() {
 # Prints "clean", or "red <the gates>" (one line), or "unchecked <reason>" when the record is missing or cut short.
 # Always returns 0, so a caller under errexit reads the verdict from the text.
 kosmos_red_gates_read() {
-  local f="$1.failures.json.gates" first="" line reds=""
+  local f="$1.failures.json.gates" first="" n=0 line reds=""
   if [ ! -f "$f" ]; then echo "unchecked the suite recorded no result for its leak guards"; return 0; fi
   while IFS= read -r line || [ -n "$line" ]; do
-    if [ -z "$first" ]; then first="$line"; continue; fi
+    n=$((n + 1))
+    if [ "$n" -eq 1 ]; then first="$line"; continue; fi
     case "$line" in
-      "red "*) reds="${reds:+$reds; }${line#red }" ;;
+      red|"red "*) line="${line#red}"; line="${line# }"; reds="${reds:+$reds; }${line:-(a gate with no name)}" ;;
       "") ;;
       *) echo "unchecked the leak guards' record has a line it does not understand"; return 0 ;;
     esac

@@ -16,7 +16,7 @@ trap 'rm -rf "$T"' EXIT
 awk '/^_rt_red_gates=""$/ {on=1} /^# --- #1720/ {on=0} on' "$RT" > "$T/block.sh"
 n="$(grep -c . "$T/block.sh")"
 { [ "$n" -gt 20 ] && grep -q 'launchagent_leak_check' "$T/block.sh" && grep -q 'leak_guard_after_suite' "$T/block.sh" \
-  && grep -q '\.gates' "$T/block.sh"; } && pass "CONTROL: the block holds both guards and the record ($n lines)" \
+  && grep -q '\.gates' "$T/block.sh" && ! grep -q 'browser-check-gate\|exit "\$NODE_STATUS"' "$T/block.sh"; } && pass "CONTROL: the block holds both guards and the record ($n lines)" \
   || { bad "could not cut the leak-guard block out of run-tests.sh ($n lines)"; echo "test-leak-gates-9708: $fails FAILED"; exit 1; }
 
 # run <node status> <3011 red: 0|1> <4273 red: 0|1> <report exists: 0|1>: prints NODE_STATUS=<n>, then the record or NONE.
