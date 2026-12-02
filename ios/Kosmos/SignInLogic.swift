@@ -648,17 +648,18 @@ enum SignIn {
     }
 
     /// kosmos#9727 (Josh 12-02): every step has Back, to the step before it, never Close. Nil where nothing is behind it:
-    /// the first screen, a fresh sign-in's fixed address (its way out is Not now), and the steps after a session was issued
-    /// (the Allow and its answer, where Back would sign out: they keep "Continue to the app").
+    /// the first screen, the finished sign-in, and a fresh sign-in's fixed address (its way out is Not now). Review 4:
+    /// the Allow and its answers have Back too, to the email with the address kept: it lets go of the session just
+    /// issued (SignInModel.drop), which is what a person who signed in to the wrong account needs.
     enum Back: Equatable { case email, newHere, setup(token: String), setupPhone(token: String) }
     static func back(from step: Step, fixedEmail: Bool) -> Back? {
         switch step {
-        case .email, .done, .allow, .denied(asking: true): return nil
+        case .email, .done: return nil
         case .setupConfirm(let token, _, _): return .setup(token: token)
         case .setupPhone(let token): return .setup(token: token)
         case .setupTextConfirm(let token, _): return .setupPhone(token: token)
         case .stepsSent: return fixedEmail ? nil : .newHere
-        case .code, .password, .second, .denied(asking: false), .setup, .newHere, .companyTerms: return fixedEmail ? nil : .email
+        case .code, .password, .second, .allow, .denied, .setup, .newHere, .companyTerms: return fixedEmail ? nil : .email
         }
     }
 }
