@@ -290,7 +290,7 @@ struct ChatView: View {
     private var lost: Bool { failedReads >= 3 }
     private var working: Bool { !lost && Board.tone(shown) == .working }
     private var pending: [Board.PendingSend] { client.pending[agent.session] ?? [] }
-    private var widthShare: CGFloat { typeSize.isAccessibilitySize ? 0.85 : 0.78 }
+    private var widthShare: CGFloat { typeSize.isAccessibilitySize ? 0.85 : CGFloat(Board.bubbleShare) }
 
     var body: some View {
         // Read here so the end of an arm window or an answered lock redraws the buttons (redraw(after:)).
@@ -3411,7 +3411,7 @@ struct BubbleText: View {
             .tint(Palette.link)
             // kosmos#7347 (Josh 10-27, Mona Lisa): 10 pt by 14 pt around the words, the Mac board's proportion.
             .padding(.vertical, 10)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, CGFloat(Board.bubbleInset))
             .background(
                 // Two shapes, each filled on its own: one path holding both would cut a hole where they overlap.
                 ZStack {
@@ -3455,10 +3455,10 @@ struct MessageBody: View {
 // A table inside a bubble. Angel's call on #9619 (m8085): its height must be the same on every layout pass, at every
 // width the list offers, so nothing here depends on the offered width. Each column is as wide as its widest cell, capped
 // at columnCap, and cells wrap inside that; each row is as tall as its tallest cell at those widths. kosmos#9696 (Josh,
-// build 79: a three-column table lost its whole third column past the bubble's edge): when those widths are more than the
-// bubble can hold, the widest columns are narrowed to fit (Board.tableColumnWidths), against the pane's width, never the
-// width a pass offers. Only a table that still does not fit at columnFloor scrolls sideways inside the bubble, and then its
-// scroll bar flashes when it appears, so the reader sees there is more. No ViewThatFits, no GeometryReader, no measured state.
+// build 79: a three-column table lost its whole third column past the bubble's edge): when those widths are more than
+// Board.tableBudget, the wider columns are narrowed (Board.tableColumnWidths), none below its longest word. The budget is
+// an estimate from the pane's width, never the width a pass offers. A table wider than the width it is given scrolls
+// sideways inside the bubble. No ViewThatFits, no GeometryReader, no measured state.
 struct MessageTableView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.paneWidth) private var paneWidth   // kosmos#9696: the bubble's budget comes from the pane, as its width does
@@ -3470,6 +3470,9 @@ struct MessageTableView: View {
     @ScaledMetric(relativeTo: .body) private var columnCap: CGFloat = 200
     // kosmos#9696: the narrowest a column is made to fit the bubble, growing with the text size: a few short words a line.
     @ScaledMetric(relativeTo: .body) private var columnFloor: CGFloat = 72
+    // kosmos#9696: the body text's point size at the reader's text size, to measure a column's longest word with.
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 17
+    private let cellInset: CGFloat = 8   // a cell's space on each side of its words
 
     var body: some View {
         // Review 7: each cell is read once; its drawing, its links and its spoken words all come from that one reading.
@@ -3478,10 +3481,11 @@ struct MessageTableView: View {
         let drawn = Board.MessageTable(header: head.map { String($0.characters) }, aligns: table.aligns,
                                        rows: rows.map { $0.map { String($0.characters) } })
         let links = (head + rows.flatMap { $0 }).flatMap { Board.links(in: $0) }
+        let floors = columnFloors(drawn)
         // Review 2: a horizontal ScrollView takes all the width it is offered, so on its own a narrow table stretched its
         // bubble to full width. FitWidth gives it the table's own width, or the offered width when the table is wider.
         return FitWidth { ScrollView(.horizontal, showsIndicators: true) {
-            TableCellsLayout(columns: max(1, head.count), cap: columnCap, floor: columnFloor,
+            TableCellsLayout(columns: max(1, head.count), cap: columnCap, floors: floors,
                              budget: CGFloat(Board.tableBudget(paneWidth: Double(paneWidth)))) {
                 ForEach(head.indices, id: \.self) { k in cell(head[k], column: k, header: true) }
                 ForEach(rows.indices, id: \.self) { r in
@@ -3501,13 +3505,26 @@ struct MessageTableView: View {
         }
     }
 
+    // kosmos#9696: each column's floor, columnFloor or its longest word with the cell's side padding, whichever is wider,
+    // so narrowing a column wraps between words. Measured from the text and the text size only, never from a layout.
+    private func columnFloors(_ t: Board.MessageTable) -> [CGFloat] {
+        let plain = UIFont.systemFont(ofSize: bodySize), bold = UIFont.systemFont(ofSize: bodySize, weight: .semibold)
+        func longest(_ s: String, _ font: UIFont) -> CGFloat {
+            s.split(whereSeparator: { $0.isWhitespace }).map { ceil((String($0) as NSString).size(withAttributes: [.font: font]).width) }.max() ?? 0
+        }
+        return t.header.indices.map { k in
+            let words = max(longest(t.header[k], bold), t.rows.map { k < $0.count ? longest($0[k], plain) : 0 }.max() ?? 0)
+            return max(columnFloor, words + 2 * cellInset)
+        }
+    }
+
     private func cell(_ text: AttributedString, column: Int, header: Bool) -> some View {
         let align = column < table.aligns.count ? table.aligns[column] : .unset
         return Text(text)
             .font(header ? .body.weight(.semibold) : .body)
             .multilineTextAlignment(align == .right ? .trailing : align == .center ? .center : .leading)
             .padding(.vertical, 6)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, cellInset)
             .frame(maxWidth: .infinity, maxHeight: .infinity,
                    alignment: align == .right ? .topTrailing : align == .center ? .top : .topLeading)
             .background(header ? Palette.ringTrack : Color.clear)
@@ -3516,9 +3533,8 @@ struct MessageTableView: View {
 
 }
 
-// kosmos#9696: a table that still scrolls sideways shows its scroll bar for a moment when it appears, so the columns past
-// the edge are seen to be there (iOS 17 and later; iOS 16 has no way to ask, and keeps the bar shown while scrolling).
-// The bar only appears when there is somewhere to scroll, so a table that fits shows nothing.
+// kosmos#9696: a table that scrolls sideways shows its scroll bar for a moment each time it comes into view, so the
+// columns past the edge are seen to be there (iOS 17 and later; on iOS 16 the bar shows only while scrolling).
 extension View {
     @ViewBuilder func flashesIndicatorsOnAppear() -> some View {
         if #available(iOS 17.0, *) { self.scrollIndicatorsFlash(onAppear: true) } else { self }
@@ -3548,7 +3564,7 @@ struct FitWidth: Layout {
 struct TableCellsLayout: Layout {
     let columns: Int
     let cap: CGFloat
-    var floor: CGFloat = 0
+    var floors: [CGFloat] = []         // kosmos#9696: the least each column is narrowed to
     var budget: CGFloat = .infinity   // kosmos#9696: the pane's budget for the whole table (never the offered width)
 
     // Each cell is measured once per change of the cells (review 3), not once for the size and again for the placing.
@@ -3561,8 +3577,8 @@ struct TableCellsLayout: Layout {
         for (i, v) in subviews.enumerated() {
             natural[i % columns] = max(natural[i % columns], Double(v.sizeThatFits(.unspecified).width.rounded(.up)))
         }
-        // kosmos#9696: capped, then narrowed (widest first) to the bubble's budget, never under the floor.
-        let widths = Board.tableColumnWidths(natural: natural, cap: Double(cap), floor: Double(floor), budget: Double(budget))
+        // kosmos#9696: capped, then the wider columns narrowed to the budget, none under its floor.
+        let widths = Board.tableColumnWidths(natural: natural, cap: Double(cap), floors: floors.map { Double($0) }, budget: Double(budget))
             .map { CGFloat($0) }
         let rows = (subviews.count + columns - 1) / columns
         var heights = [CGFloat](repeating: 0, count: rows)

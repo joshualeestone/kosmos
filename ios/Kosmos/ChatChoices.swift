@@ -227,7 +227,7 @@ struct AgentBubbleBackground: ViewModifier {
     let widthShare: CGFloat
     func body(content: Content) -> some View {
         content
-            .padding(.vertical, 10).padding(.horizontal, 14)   // kosmos#7347
+            .padding(.vertical, 10).padding(.horizontal, CGFloat(Board.bubbleInset))   // kosmos#7347
             .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.agentBubble))
             .overlay(PressedBubbleMark())   // kosmos#7419 build 11: the bubble itself, before its width frame
             .frame(maxWidth: paneWidth * max(widthShare, 0.85), alignment: .leading)

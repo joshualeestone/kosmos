@@ -4023,29 +4023,35 @@ extension Board {
         return found ? blocks : [.text(s)]
     }
 
+    // kosmos#9696: the narrowest share of the pane a message bubble is given (a chat bubble at ordinary text sizes, a room
+    // post always), and the space inside a bubble on each side of its words (#7347). The bubbles use these, and so does
+    // tableBudget, so the budget moves with them.
+    static let bubbleShare = 0.78
+    static let bubbleInset = 14.0
+
+    // kosmos#9696: an estimate of the width a bubble gives a table: the narrowest bubble less its inset on both sides.
+    // A table inside something narrower (a card inside a bubble, the task page) is given less, and scrolls by the difference.
+    static func tableBudget(paneWidth: Double) -> Double { max(0, paneWidth * bubbleShare - 2 * bubbleInset) }
+
     // kosmos#9696 (Josh, build 79): a table's column widths in a bubble. `natural` is each column's widest cell, `cap` the
-    // most any column takes, `budget` the width the bubble can give the whole table. When the capped columns fit, they
-    // are kept. When they do not, the widest are narrowed first, all to one level, until the table fits, so a short
-    // column (a name, a number) keeps its width and the long prose columns wrap more. No column goes under `floor`: past
-    // that the table is wider than the bubble and scrolls sideways. The budget is the pane's, never the width a layout
-    // pass offers, so a row's height is still the same on every pass (#9619).
-    static func tableColumnWidths(natural: [Double], cap: Double, floor: Double, budget: Double) -> [Double] {
+    // most any column takes, `floors` the least each column is narrowed to (its longest word, so words are not split), and
+    // `budget` the width for the whole table. Capped columns that fit are kept. Otherwise every column above one common
+    // level is brought down to it, the level being the highest at which the table fits, so the narrower columns keep their
+    // width and only the wider ones wrap more. A column never goes under its floor; when the floors alone are wider than
+    // the budget, the table is wider than the bubble and scrolls.
+    static func tableColumnWidths(natural: [Double], cap: Double, floors: [Double], budget: Double) -> [Double] {
         let capped = natural.map { max(0, min(cap, $0)) }
         guard capped.reduce(0, +) > budget else { return capped }
-        let sorted = capped.sorted()
-        var rest = budget
-        var level = 0.0
-        for (i, w) in sorted.enumerated() {
-            let left = Double(sorted.count - i)
-            if w * left <= rest { rest -= w } else { level = (rest / left).rounded(.down); break }
+        let low = capped.indices.map { min(capped[$0], max(0, $0 < floors.count ? floors[$0] : 0)) }
+        func at(_ level: Double) -> [Double] { capped.indices.map { min(capped[$0], max(low[$0], level)) } }
+        // The total only grows with the level, so the highest level that fits is found by halving.
+        var lo = 0.0, hi = capped.max() ?? 0
+        for _ in 0..<60 {
+            let mid = (lo + hi) / 2
+            if at(mid).reduce(0, +) <= budget { lo = mid } else { hi = mid }
         }
-        level = max(level, floor)
-        return capped.map { min($0, level) }
+        return at(lo.rounded(.down))
     }
-
-    // kosmos#9696: what a bubble holding a table can give it. Every such bubble is at least 0.78 of the pane wide (the
-    // chat's widthShare at ordinary sizes, a room post's always) with 14 pt inside it on each side (#7347).
-    static func tableBudget(paneWidth: Double) -> Double { max(0, paneWidth * 0.78 - 28) }
 
     // What VoiceOver reads for a whole table: its headers, then each row.
     // `cell` turns a cell as typed into its words; a caller that already drew the cells passes them drawn, with { $0 }.
