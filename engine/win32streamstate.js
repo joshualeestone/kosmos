@@ -1129,13 +1129,13 @@ function publisher(name, opts) {
       }
       if (next || lim !== undefined || current.limit || authChanged || stepChanged || restartCleared) flush();
     },
-    /** A message reached the agent's stdin. */
     /** kosmos#9649 half 1: the supervisor wrote its told line (not a message): the next turn this process opens is that
         line's and credits no message. Nothing is counted, reported or kept. */
     wroteUntracked() {
       if (!current || current.mainTurnOpen === true) return;
       current.toldPending = true;
     },
+    /** A message reached the agent's stdin. */
     wrote() {
       if (!current) return;
       /* kosmos#8951 review 10: each message is its own record: when it was written, whether it may open the next turn
@@ -1146,7 +1146,9 @@ function publisher(name, opts) {
          that guess could lose a message queued behind a wake-up, and its absence can only over-report (the plan's rule). */
       const open = current.mainTurnOpen === true;
       writeSeq += 1;   // kosmos#9649 half 1: this message's identity, returned below, never on disk
-      const m = { since: new Date(nowMs()).toISOString(), ready: !open, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
+      /* kosmos#9649 review 7: written behind the supervisor's told line, it waits behind that line's turn as behind any open
+         turn: it joins at a tool boundary or opens the next turn, and is credited either way. */
+      const m = { since: new Date(nowMs()).toISOString(), ready: !open && current.toldPending !== true, startedAt: null, afterReport: !!current.unstarted, key: writeSeq };
       current.msgs.push(m);
       if (current.msgs.length > MSGS_MAX) trimMsgs();
       current.lastWriteAt = nowMs();   // review 3: whether a death soon after is this message's doing

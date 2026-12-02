@@ -111,3 +111,13 @@ The runner: scratch muts.py (each mutant applied to one file, the test file run,
   reviews 4 and 6); `toldReached = false` after a told turn is dead on a fresh process, kept as defence; a header over 400
   characters (a project name over about 100) is listed as "no header", which still counts it.
 **All 31 mutants re-run together at this head: every one red.**
+
+## Review 7 (opus, whole branch, final-style): no blocker, 1 should-fix, nits.
+- S1 (a message written while the told session booted was marked ready, so it could not join the told turn at a tool
+  boundary and was later reported unstarted though it ran; main credited it): a write while the told line is pending is
+  not ready, so it waits behind the told turn as behind any open turn. Tests: it joins at a tool boundary and is credited;
+  CONTROL, with no tool call it opens the next turn. Mutant "boot write ready" red.
+- Nits: the two doc comments my inserts displaced are back above send() and wrote(). Accepted: when a refused told turn is
+  followed by an unrelated message that dies, the second tell names only that message (the card's own rule, review 2 S2).
+- Callers: nothing depends on the old undefined returns of started() and wrote() (checked by the reviewer).
+**All 32 mutants re-run together at this head: every one red.**

@@ -511,3 +511,30 @@ test('#9649 review 6: after a told turn that errored, a later wake-up turn that 
   assert.equal(toldLines(r).length, 2, 'told again: the told line was never read');
   r.h.stop();
 });
+
+test('#9649 review 7: a message written while the told session boots joins the told turn at a tool boundary and is credited', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);   // A lost; the told line goes in first
+  r.h.send(B);                                         // B arrives before the new process prints anything
+  r.stream.event({ type: 'system', subtype: 'init' });  // the told turn
+  r.stream.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] } });
+  r.stream.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } });   // B is taken here
+  r.stream.event({ type: 'assistant', message: { content: [] } });
+  r.stream.event({ type: 'result', is_error: false });
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();
+  assert.equal(r.told.length, 1, 'B ran in that turn and is never reported unstarted: ' + JSON.stringify(r.told));
+  r.h.stop();
+});
+
+test('#9649 review 7: CONTROL: with no tool call in the told turn, the message opens the next turn and is credited', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  r.h.send(B);
+  r.turn();                                            // the told turn, no tool call
+  r.turn();                                            // B's own turn
+  r.clock.t += 5 * 60 * 1000 + 1;
+  r.fireDeadline();
+  assert.equal(r.told.length, 1, JSON.stringify(r.told));
+  r.h.stop();
+});
