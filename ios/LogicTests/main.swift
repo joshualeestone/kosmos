@@ -7364,7 +7364,8 @@ do {
     check(!Board.newListOnce(d, key: key) && !Board.uikitListChosen(d, key: key),
           "kosmos#9698: a person who turns it off after the once keeps off")
     d.removePersistentDomain(forName: suite)
-    check(Board.newListOnce(d, key: key) && Board.uikitListChosen(d, key: key), "kosmos#9698: never set reads on, and the marker is set")
+    check(Board.newListOnce(d, key: key) && d.object(forKey: key) as? Bool == true && d.bool(forKey: Board.newListOnceKey),
+          "kosmos#9698: never set is stored on, and the marker is set")
     check(!Board.newListOnce(d, key: key), "kosmos#9698 CONTROL: a second launch does nothing")
     // With kosmos#9697, as KosmosApp.init runs them: the capture first (it reports the off that came through the update),
     // then the once, then the note moves to on, so the next build compares against on, not the off.

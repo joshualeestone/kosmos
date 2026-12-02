@@ -1,6 +1,6 @@
 # forcelist-9698: build 81 puts every phone on the New chat list once
 
-Card: kosmos#9698. Angel, 2026-12-02. On #9645 (merged 12:42) and stacked on #9710 (#9697); its PR opens against main once #9710 merges.
+Card: kosmos#9698. Angel, 2026-12-02. On main after #9645 and #9710 (#9697), both merged.
 
 ## Why
 
@@ -32,5 +32,9 @@ updating to 79, and #9645 alone keeps a stored off.
 
 ## Weakest premise
 
-That the marker and the switch live in the same storage: a wipe that took the marker but kept a stored off would force
-on again once, which is the intended state anyway.
+That overriding a deliberate off on every phone is wanted: it rests on Splinter's call answering Josh's question, not
+on a ruling from Josh himself. Reversible (a later build can stop forcing), and in policy on a beta with no users.
+
+Also: a run that began before the first unlock (a push launch) keeps the stored off for that whole run and flips at the
+next cold launch, so the 81 count can miss a first open or two without the fix having failed. And the marker and the
+switch share storage: a wipe that took the marker but kept a stored off would force on once more, the intended state.
