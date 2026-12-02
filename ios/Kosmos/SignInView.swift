@@ -60,7 +60,7 @@ final class SignInModel: ObservableObject {
     init(client: SignInClient?) {
         self.client = client
         #if DEBUG
-        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=email|code|second|sms|allow|allowlist|nomac|denied|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
+        // The sample screens (a Debug build only): KOSMOS_SAMPLE_SIGNIN=email|code|second|sms|allow|allowlist|nomac|denied|deniedlist|web|error|company|companyerror|passkey|passkeyerror|review|password|setup|setupconfirm|setupphone|setuptext|setuptexterror.
         if let sample = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SIGNIN"] { show(sample: sample); return }
         #endif
     }
@@ -466,7 +466,9 @@ final class SignInModel: ObservableObject {
                 // the screen stays (it ends on the list's own Done or Continue).
                 case .status(.acked, _, _): if self.askingEach { continue }; self.step = .done; return
                 // Denied at sign-in and still denied: the Mac said no again. Asked again from waiting: it said no now.
-                case .status(.denied, _, _): self.step = .denied(asking: false); return
+                // kosmos#9670: while the list asks each computer, one computer's no is that row's "Said no" and the next
+                // is asked (BoardClient.runAllowList), so it does not end the screen either.
+                case .status(.denied, _, _): if self.askingEach { continue }; self.step = .denied(asking: false); return
                 case .status(.pending, let code, true):
                     // A computer connected meanwhile: show its code now (only ever from "no computer" to one; review
                     // round 3).
@@ -500,6 +502,7 @@ final class SignInModel: ObservableObject {
         case "allowlist": step = .allow(matchCode: "QR-RX", hasComputer: true)
         case "nomac": step = .allow(matchCode: nil, hasComputer: false)
         case "denied": step = .denied(asking: true)
+        case "deniedlist": step = .denied(asking: true)   // kosmos#9670: the asked-again step shows the list too
         case "web": step = .web(reason: SignIn.webForCompany)
         // kosmos#7357: the email step with the review door open, and the password step itself.
         case "review": reviewDoor = true
@@ -655,6 +658,10 @@ struct SignInView: View {
                 line("No computer is connected to this account yet. Set up Kosmos on your computer, and this iPhone will be asked about there.")
             }
             link("Continue to the app", action: model.continueToApp)
+        case .denied(asking: true) where !(allowList?.rows.isEmpty ?? true):
+            // kosmos#9670: a sign-in refused before is asked again, and every computer is asked again with it: the same
+            // list, where a computer that says no again is marked so on its own row.
+            allowListSteps(allowList!, code: allowList!.code)
         case .denied(let asking):
             title("Your computer said no")
             if asking {

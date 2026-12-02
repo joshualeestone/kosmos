@@ -59,4 +59,15 @@ final class AllowListUITests: XCTestCase {
             app.terminate()
         }
     }
+
+    /// A sign-in refused before and asked again shows the same list, not the old one-computer screen.
+    func testAskedAgainShowsTheList() {
+        let app = XCUIApplication()
+        app.launchEnvironment["KOSMOS_SAMPLE_SIGNIN"] = "deniedlist"
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Allow this iPhone"].waitForExistence(timeout: 20), "the asked-again step does not show the list")
+        XCTAssertFalse(app.staticTexts["Your computer said no"].exists, "the asked-again step still shows the old screen")
+        XCTAssertTrue(app.descendants(matching: .any)["allow-row-Studio Mac"].exists, "the asked-again list has no rows")
+        keep(app, "allowlist-asked-again")
+    }
 }
