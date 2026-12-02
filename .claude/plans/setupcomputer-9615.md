@@ -50,3 +50,10 @@ sells.
   built yet. Weakest premise: the site's top bar links Kosmos+; if App Review objects, the fix is a plain download page,
   and the same holds for slice 1's Terms links. Recorded on the card.
 - Decided: the product's own name is not a selling word (the list checks prices, plans, purchases); written beside it.
+
+## Review round 2 (12-02)
+- "open Kosmos, go to Settings, then Kosmos+", as the Account page says it: "Settings" alone reads as the computer's.
+- The wait has its own words ("Waiting for your computer to sign in"), not the Allow step's "Waiting for your computer";
+  the UI test tells the two apart. "This screen moves on by itself when it does."
+- Decided: the share-sheet check keeps its Copy fallback (the system sheet's element names differ by iOS version); the
+  comment says when it stops proving anything. Weakest premise: a Copy control added to this screen later.
