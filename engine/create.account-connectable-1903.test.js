@@ -314,3 +314,23 @@ test('#3391: a lapsed DEFAULT Grok subscription is refused at create too (the de
     if (had) fs.rmSync(f, { force: true }); else fs.rmSync(def, { recursive: true, force: true });
   }
 });
+
+/* #9701: the code set is closed. Every refusal accountConnectable returns names itself 'sign_in' or 'account_unusable',
+   because the promote gate refuses on 'sign_in' and holds on any other code: a refusal given a third code (or none)
+   would be routed differently with no test going red. Read from the source, since most refusal paths need a live
+   vendor to reach. */
+test('#9701: every refusal in accountConnectable carries code sign_in or account_unusable', () => {
+  const src = fs.readFileSync(nodePath.join(__dirname, 'create.js'), 'utf8');
+  const start = src.indexOf('async function accountConnectable(');
+  assert.ok(start > 0, 'accountConnectable was not found in create.js');
+  const end = src.indexOf('\nasync function ', start + 10) > 0 ? src.indexOf('\nasync function ', start + 10) : src.indexOf('\nfunction ', start + 10);
+  const body = src.slice(start, end > start ? end : undefined);
+  const refusals = [...body.matchAll(/ok:\s*false,([\s\S]{0,40})/g)].map((m) => m[1]);
+  assert.ok(refusals.length >= 9, `expected at least 9 refusals, read ${refusals.length}: the slice is wrong`);
+  for (const r of refusals) {
+    const m = r.match(/^\s*code:\s*'([a-z_]+)'/);
+    assert.ok(m, 'a refusal with no code right after ok:false: ' + r.slice(0, 120));
+    assert.ok(['sign_in', 'account_unusable'].includes(m[1]), 'a refusal with a code outside the set: ' + m[1]);
+  }
+});
+

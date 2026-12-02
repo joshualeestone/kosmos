@@ -18,8 +18,9 @@ the wedge: the 0.8.42 tunnel-gate hold was the same class.
 The board names its reason with a stable code, and the gate routes on the code.
 - `engine/status.js`:
   - the trust-dialog classification carries `reason: 'trust_prompt'`, and the screen-leads reconcile path keeps it;
-  - every status card carries `reason` (null when there is none): the pane card, the paneless card, and the
-    server's offline row (server.js /api/status, `reason: null`). The key's presence is how a reader tells a board
+  - every status card carries `reason` (null when there is none): the pane card, the paneless card, the win32
+    outage card (a single-agent read, not on /api/status), and the server's offline row (server.js /api/status,
+    `reason: null`). The key's presence is how a reader tells a board
     that sends codes from an older one.
 - `engine/create.js`: `accountConnectable` names its four sign-in refusals `code: 'sign_in'`:
   - a lapsed Grok subscription;
@@ -35,7 +36,8 @@ The board names its reason with a stable code, and the gate routes on the code.
   The Qwen and compatible sentences embed the vendor's own text, which can say "sign in", so leaving them uncoded
   would leave them routed on words. Every liveness refusal therefore has a code.
 - `server.js`: the #1903 liveness refusal on POST /api/agents passes the code through. The team-create route also
-  calls `accountConnectable` and keeps only `because`. That is deliberate: the gate does not create through it.
+  calls `accountConnectable` and keeps only `because`. That is deliberate: the gate does not create through it. A
+  comment at that call says so.
 - The gate, on a board that sends `reason`:
   - `trust_prompt` is the wedge;
   - any other `needs_you` is a first-run refusal, whatever its words. A usage or rate limit arrives as `state:
@@ -103,6 +105,8 @@ can be mistaken for an older board.
 - `engine/create.account-connectable-1903.test.js`: a lapsed Grok subscription has `code: 'sign_in'`; a rejected Grok
   key has `code: 'account_unusable'`; the dead Claude, default Claude, OpenAI and default Grok sign-ins each have
   `code: 'sign_in'`. Mutant verified red: the OpenAI code removed. The rule that every refusal has a code is stated
-  in accountConnectable's header comment; the other `account_unusable` refusals (no account, Qwen, compatible) are
-  not asserted one by one.
+  in accountConnectable's header comment and pinned by a source test: every `ok: false` in accountConnectable has a
+  `code` that is `sign_in` or `account_unusable`, and there are at least 9. Mutant verified red: the rejected-key code
+  removed. The gate holds on any code but `sign_in`, so a third code would change routing; the pin makes adding one
+  a deliberate change to this test.
 - `server.create-live-1903.test.js`: the refusal's `code` is `sign_in`. Mutant verified red: the code removed.
