@@ -404,7 +404,7 @@ final class SignInModel: ObservableObject {
 
     /// From the sign-in screen to "New to Kosmos?", keeping what was typed.
     func startSignUp() {
-        guard !fixedEmail else { return }
+        guard !fixedEmail, !busy else { return }
         client?.cancelPasskey()
         attempt += 1; busy = false; code = ""; error = nil; companyURL = nil; step = .newHere
     }
@@ -481,7 +481,7 @@ final class SignInModel: ObservableObject {
         guard !busy, let to = SignIn.back(from: step, fixedEmail: fixedEmail) else { return }
         switch to {
         case .email: if case .newHere = step { backToSignIn() } else { differentEmail() }
-        case .newHere: attempt += 1; busy = false; error = nil; step = .newHere
+        case .newHere: attempt += 1; busy = false; error = nil; endWait(); sentAgain = false; step = .newHere
         case .setup(let token): client?.cancelPasskey(); attempt += 1; busy = false; code = ""; error = nil; step = .setup(token: token, sms: setupSms)
         case .setupPhone(let token): attempt += 1; busy = false; code = ""; error = nil; step = .setupPhone(token: token)
         }
@@ -668,7 +668,12 @@ struct SignInView: View {
         // kosmos#9727: Back to the step before, never Close. Review 2: pinned at the top left like a navigation bar's,
         // not inside the centred column, where it moved with each step's height. Review 3: an inset, not an overlay, so
         // the space under it is its own and a tall step's title never scrolls beneath it.
-        .safeAreaInset(edge: .top, spacing: 0) { HStack { backButton; Spacer() }.padding(.leading, 12) }
+        // Review 5: on the ground colour, so text scrolled up stops at it rather than sliding under a tappable Back.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if SignIn.back(from: model.step, fixedEmail: model.fixedEmail) != nil {
+                HStack { backButton; Spacer() }.padding(.leading, 12).background(Palette.ground)
+            }
+        }
         // kosmos#8246: the iPhone's error pattern on each sign-in failure SignInModel counts.
         .onChange(of: model.failures) { _ in Haptics.failed() }
         // Josh 2026-11-06 18:18: the desktop first run's floating dots behind it (FloatingDots.swift).
