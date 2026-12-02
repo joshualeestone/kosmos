@@ -18,9 +18,17 @@ the wedge: the 0.8.42 tunnel-gate hold was the same class.
 The board names its reason with a stable code, and the gate routes on the code.
 - `engine/status.js`:
   - the trust-dialog classification carries `reason: 'trust_prompt'`, and the screen-leads reconcile path keeps it;
-  - every status card carries `reason` (null when there is none). The key's presence is how a reader tells a board
+  - every status card carries `reason` (null when there is none): the pane card, the paneless card, and the
+    server's offline row (server.js /api/status, `reason: null`). The key's presence is how a reader tells a board
     that sends codes from an older one.
-- `server.js`: the #1903 liveness refusal on POST /api/agents adds `code: 'sign_in'`.
+- `engine/create.js`: `accountConnectable` names its four sign-in refusals `code: 'sign_in'`:
+  - a lapsed Grok subscription;
+  - an expired subscription;
+  - an OpenAI sign-in not working;
+  - a Claude sign-in not working.
+  The other refusals stay uncoded, because they are not sign-ins and the old words did not match them either: a
+  rejected key, no account on this computer, and a Qwen or compatible account that cannot be used.
+- `server.js`: the #1903 liveness refusal on POST /api/agents passes that code through, only when there is one.
 - The gate, on a board that sends `reason`:
   - `trust_prompt` is the wedge;
   - any other `needs_you` is a first-run refusal, whatever its words. A usage or rate limit arrives as `state:
@@ -46,6 +54,13 @@ own limit readings (Codex, Gemini quota, stream limits) all return RATE_LIMITED.
 non-quota question whose screen text mentions a limit, and an agent's self-report. Both now REFUSE where the words
 used to HOLD. That can stop a promote the words would have let through on --force. It cannot pass a broken build.
 
+A second, smaller cost: a coded `needs_you` that is not the trust prompt, but whose words mention trust (Codex's
+"its Codex hooks are trusted and their list is still open"), used to refuse at once. It now waits out the online
+window (up to 180 s) and then refuses as a first-run wedge. The exit is the same; the arm is slower.
+
+The gate tells "this board sends codes" from a separate key-present flag, never from the code's value, so no code
+can be mistaken for an older board.
+
 ## Tests
 
 - `tools/test-staging-agent-online-check.sh`: six new arms on a mock board that sends codes, each with words chosen
@@ -62,4 +77,9 @@ used to HOLD. That can stop a promote the words would have let through on --forc
   - the code survives reconcile;
   - a real-`snapshot()` test that a card carries `reason` (`trust_prompt`, and null with the key present).
   Mutants verified red: the card field removed (1 fail), the trust code removed (3 fail).
+- `engine/status.reasoncard-9701.test.js`: a pane card and a paneless card both carry `reason: null`. Mutant
+  verified red: the paneless field removed. The server's offline row (`reason: null`) is not exercised by a test: it
+  needs launchd state for a job with no pane.
+- `engine/create.account-connectable-1903.test.js`: a lapsed Grok subscription has `code: 'sign_in'`; a rejected Grok
+  key has no code.
 - `server.create-live-1903.test.js`: the refusal's `code` is `sign_in`. Mutant verified red: the code removed.

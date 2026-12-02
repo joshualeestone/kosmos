@@ -625,12 +625,13 @@ create_and_wait() {
   # shows a transient idle/working for one poll BEFORE the trust prompt registers as needs_you.
   # A genuinely online agent stays online across a poll interval; a transient-idle-then-wedge
   # shows needs_you on the next poll and is caught. Any non-online read resets the streak.
-  local waited=0 st because reason="-" seen=0 online_streak=0 ever_online=0
+  local waited=0 st because reason="" coded=0 rest seen=0 online_streak=0 ever_online=0
   while [ "$waited" -lt "$POLL_SECS" ]; do
     local snap; api_get /api/status; snap="$RESP_BODY"
-    # find this session's card; print "state\treason\tbecause". #9701: reason is the board's stable code, or "-" when
-    # the board sends no reason key at all (a board from before #9701), so the routing below can fall back to words
-    # only for those. because goes last: it is a sentence and could in principle hold a tab.
+    # find this session's card; print "state\tcoded\treason\tbecause". #9701: coded is 1 when the card has a reason
+    # key at all (a board that sends codes, even when this card's code is null), 0 for a board from before #9701; the
+    # routing below falls back to words only when it is 0. A separate flag, so no code the board sends can be mistaken
+    # for "no key". because goes last: it is a sentence and could in principle hold a tab.
     local line; line="$(printf '%s' "$snap" | "$NODE" -e '
       let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
         let j;try{j=JSON.parse(s)}catch{return}
@@ -638,10 +639,12 @@ create_and_wait() {
         const want=process.argv[1];
         for(const c of (a||[])){
           const sn=c.sessionName||c.session||c.name||"";
-          if(sn===want){ const cl=c.classify||c; const r=("reason" in cl)?(cl.reason||""):"-"; process.stdout.write((cl.state||"")+"\t"+r+"\t"+(cl.because||"")); return }
+          if(sn===want){ const cl=c.classify||c; const k=("reason" in cl)?"1":"0"; process.stdout.write((cl.state||"")+"\t"+k+"\t"+(cl.reason||"")+"\t"+(cl.because||"")); return }
         }
       })' "$sess")"
-    st="${line%%$'\t'*}"; reason="${line#*$'\t'}"; because="${reason#*$'\t'}"; reason="${reason%%$'\t'*}"
+    st="${line%%$'\t'*}"; rest="${line#*$'\t'}"; coded="${rest%%$'\t'*}"; rest="${rest#*$'\t'}"
+    reason="${rest%%$'\t'*}"; because="${rest#*$'\t'}"
+    [ "$coded" = 1 ] || coded=0
     [ -n "$st" ] && seen=1   # we found this session's card at least once
     case "$st" in
       idle|working)
@@ -658,7 +661,7 @@ create_and_wait() {
         # #9701: a board that sends reason codes is routed on the code; the words decide only for an older board.
         if [ "$reason" = trust_prompt ]; then
           say "  [$prov] WEDGED at the trust prompt (#2129): '$because'"; return 1
-        elif [ "$reason" != "-" ]; then
+        elif [ "$coded" = 1 ]; then
           say "  [$prov] needs_you (not trust, reason '${reason:-none}'): '$because' - treating as not-online"
         else
           local because_lc; because_lc="$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')"
@@ -714,7 +717,7 @@ create_and_wait() {
   # #9701: on a board that sends reason codes, a usage or rate limit arrives as state rate_limited (above), so a
   # needs_you is never routed on its words there; the phrasings below decide only for a board from before #9701.
   if [ "$st" = "needs_you" ]; then
-    if [ "$reason" = "-" ]; then
+    if [ "$coded" = 0 ]; then
       case "$(printf '%s' "$because" | tr '[:upper:]' '[:lower:]')" in
         *"usage limit"*|*"rate limit"*|*"out of usage"*|*"quota ran out"*)   # the older board's phrasings (engine/status.js)
           say "  [$prov] still waiting on a usage or rate limit at ${POLL_SECS}s: '$because' - the account, not the build: cannot tell (HOLD)."

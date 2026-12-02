@@ -238,6 +238,7 @@ test('#3566: a named Grok account whose key xAI REJECTS is refused at create; an
     const bad = await create.accountConnectable({ provider: 'xai', accountDir: dir });
     assert.equal(bad.ok, false, 'a rejected Grok key was accepted for a create');
     assert.match(bad.because, /xAI rejected that Grok account's key/);
+    assert.equal(bad.code, undefined, '#9701: a rejected key is not a sign-in, so it carries no sign_in code');
     grok.setFetcher(async () => ({ status: 200, body: {} }));
     const good = await create.accountConnectable({ provider: 'xai', accountDir: dir });
     assert.equal(good.ok, true, 'CONTROL: an accepted key must pass');
@@ -260,6 +261,7 @@ test('#3391: a lapsed Grok subscription is refused as an expired sign-in; a rene
     const bad = await create.accountConnectable({ provider: 'xai', accountDir: dir });
     assert.equal(bad.ok, false, 'a lapsed sign-in was accepted for a create');
     assert.match(bad.because, /That Grok sign-in has expired/);
+    assert.equal(bad.code, 'sign_in', '#9701: the code a reader routes on, beside the sentence');
     assert.doesNotMatch(bad.because, /rejected/, 'a subscription has no key to blame');
     /* #3391 part 2: the row's Sign in again now exists (the reauthDir sign-in), so the
        sentence names it, and no longer says Kosmos cannot. */

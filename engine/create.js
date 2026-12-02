@@ -5935,7 +5935,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
       let dlive;
       try { dlive = await grok.checkLive(def.dir); } catch (err) { return failOpenK('Grok.checkLive (default)', err); }
       if (dlive && dlive.state === NONE) {
-        return { ok: false, because: expiredSignIn('Grok', def.email) };
+        return { ok: false, code: 'sign_in', because: expiredSignIn('Grok', def.email) };   // #9701
       }
       return { ok: true };
     }
@@ -5949,7 +5949,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
     let live; try { live = await mod.checkLive(acct.dir); } catch (err) { return failOpenK(word + '.checkLive', err); }
     if (live && live.state === mod.STATE.NONE) {
       /* #3391: a Grok subscription account has no key; its NONE is a lapsed sign-in. */
-      if (acct.authMode === 'subscription') return { ok: false, because: expiredSignIn(word, acct.email) };
+      if (acct.authMode === 'subscription') return { ok: false, code: 'sign_in', because: expiredSignIn(word, acct.email) };   // #9701
       return { ok: false, because: `${vendor} rejected that ${word} account's key, so an agent created on it could not run. `
         + 'Add a working key in Settings, AI Models.' };
     }
@@ -6019,7 +6019,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
     if (acct.isDefault && codexHomeOverridden()) return { ok: true };
     let live; try { live = await openai.checkLive(acct.dir); } catch (err) { return failOpen("openai.checkLive", err); }
     if (live && live.state === NONE) {
-      return { ok: false, because: `${acct.email || (acct.keyTail ? 'the OpenAI account ending ' + acct.keyTail : 'that OpenAI account')}'s sign-in is not working, so an agent created on it could not run. Add or re-enter its key in Settings, AI Models, then try again.` };
+      return { ok: false, code: 'sign_in', because: `${acct.email || (acct.keyTail ? 'the OpenAI account ending ' + acct.keyTail : 'that OpenAI account')}'s sign-in is not working, so an agent created on it could not run. Add or re-enter its key in Settings, AI Models, then try again.` };
     }
     return { ok: true };
   }
@@ -6070,6 +6070,7 @@ async function accountConnectable({ provider, accountDir } = {}) {
   if (state === NONE) {
     return {
       ok: false,
+      code: 'sign_in',   // #9701: a reader routes on this, not on the sentence
       because: `${acct.email || 'that account'}'s Claude sign-in is not working, so an agent created on it would not be able to run. Before creating an agent on it, sign that account in again from Settings, AI Models.`,
     };
   }
