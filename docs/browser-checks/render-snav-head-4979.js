@@ -315,9 +315,17 @@ function chk(ok, label, extra) {
             const pills = [...document.querySelectorAll('#s-nav button[data-go]')].filter((x) => !x.hidden && x.getClientRects().length);
             const active = pills.find((x) => x.classList.contains('on')) || pills[0];
             const ab = active.getBoundingClientRect();
-            const hit = document.elementFromPoint(ab.left + ab.width / 2, ab.top + ab.height / 2);
+            const px = ab.left + ab.width / 2, py = ab.top + ab.height / 2;
+            const hit = document.elementFromPoint(px, py);
+            /* kosmos#9695: WebKit on the hosted runner misses this click now and then; name what it hit (null means the
+               point was outside the viewport), with the point, the viewport and the pill's box, so a red says why. */
+            const name = (el) => (el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '') : null);
+            const chain = []; for (let el = hit; el && chain.length < 4; el = el.parentElement) chain.push(name(el));
             return { notesH: Math.round(nb.height), navPos: getComputedStyle(document.getElementById('s-nav')).position,
-              underNotes: pills.filter((x) => x.getBoundingClientRect().top < nb.bottom - 0.5).length, activeTakesClick: Boolean(hit && active.contains(hit)) };
+              underNotes: pills.filter((x) => x.getBoundingClientRect().top < nb.bottom - 0.5).length, activeTakesClick: Boolean(hit && active.contains(hit)),
+              active: name(active), hit: chain.length ? chain.join(' < ') : null, at: [Math.round(px), Math.round(py)],
+              viewport: [window.innerWidth, window.innerHeight], scrollY: Math.round(window.scrollY),
+              pill: [Math.round(ab.left), Math.round(ab.top), Math.round(ab.width), Math.round(ab.height)] };
           });
           const tag = `${engineName} a floating notice on phone, 375x667 mac`;
           chk(r.notesH >= 65 && r.navPos === 'static', `${tag}: control: notice shows and nav is static below 56rem`, JSON.stringify(r));
