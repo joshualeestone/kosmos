@@ -1,4 +1,5 @@
 'use strict';
+require('./test-support/tmpscope'); // this file's temp dirs, removed when it exits (#9104)
 // kosmos#9671: Josh's words for the iPhone notifications card (12-01 20:11 CST), word for word. Any change to them is his.
 const test = require('node:test');
 const assert = require('node:assert');
