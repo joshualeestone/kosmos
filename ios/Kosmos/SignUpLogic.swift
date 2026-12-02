@@ -114,10 +114,14 @@ enum SignUp {
     static let title = "Make your Kosmos+ account"
     static let intro = "Type your email address. We will send you a six-digit code."
     static let agree = "I agree to the Terms of Service and Privacy Policy."
+    /// Send the code again from the code step: the old digits go, as on sign-in's resend; except when the pages moved,
+    /// where clearing the field would clear the moved sentence with it (the field's own change clears the error line).
+    static func resendKeepsCode(moved: String?, onCodeStep: Bool) -> Bool { moved != nil && onCodeStep }
+
     /// The code step's hint: sign-in's typo and spam check, without its "only addresses with an account" half.
     static let noCode = "No code yet? Check the address for a typo, and look in spam."
     static let mustAgree = "Tick the box to agree to the Terms of Service and Privacy Policy."
-    static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos from the App Store, then try again."
+    static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos, then try again."
     /// kosmos#9620: the pages changed while this person was signing up; the box is unticked and shown again.
     static let termsMoved = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."
     static let haveAccount = "Already have an account? Sign in"
