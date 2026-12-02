@@ -2294,6 +2294,9 @@ final class FakeBoardWorld {
     var handoffBodies: [[String: Any]] = []
     var macsBody = #"{"macs":[{"name":"Studio","address":"studio.kosmosplus.com","last_seen":100}]}"#
     var sessionAnswer: (Int, String) = (200, #"{"ok":true}"#)
+    // kosmos#9670: an answer for one computer's gate (by host), ahead of sessionAnswer; counts each host's knocks.
+    var sessionByHost: [String: (Int, String)] = [:]
+    var knocksByHost: [String: Int] = [:]
     var sessionNoAnswer = false
     // kosmos#7197: this many session requests get no answer before the gate answers as usual.
     var sessionNoAnswerFirst = 0
@@ -2421,6 +2424,14 @@ final class FakeBoardWorld {
             if sessionNoAnswer { return nil }
             if sessionNoAnswerFirst > 0 { sessionNoAnswerFirst -= 1; return nil }
             sessionBodies.append(r.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:])
+            knocksByHost[url.host!, default: 0] += 1
+            if let byHost = sessionByHost[url.host!] {
+                if byHost.0 == 200 {
+                    admitted += 1
+                    cookies.setCookie(HTTPCookie(properties: [.name: Board.macCookieName, .value: "fresh-\(admitted)", .domain: url.host!, .path: "/", .secure: "TRUE"])!)
+                }
+                return answer(byHost.0, byHost.1)
+            }
             if !sessionQueue.isEmpty { let next = sessionQueue.removeFirst(); return answer(next.0, next.1) }
             if sessionAnswer.0 == 200 {
                 admitted += 1
@@ -4973,6 +4984,48 @@ section("native board loop: connecting")
         w.sessionAnswer = (200, #"{"ok":true}"#)
         let ok12 = await settle { isLive(c) }
         check(ok12, "and once Allow is pressed the list comes")
+        c.stop()
+    }
+
+    // kosmos#9670: the Allow list asks each computer in turn at its own gate, and leaves the app's screen alone.
+    section("allow list: one computer at a time (kosmos#9670)")
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Studio","address":"studio.kosmosplus.com","last_seen":300},{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Attic","address":"attic.kosmosplus.com","last_seen":50,"not_connected":true}]}"#
+        w.sessionByHost["studio.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        c.askEachComputer()
+        let asked = await settle { c.allowCode == "QRRX" }
+        check(asked, "the code to match comes from the gate being asked")
+        let byName = Dictionary(uniqueKeysWithValues: c.allowRows.map { ($0.name, $0.state) })
+        check(c.allowRows.map(\.name) == ["Mini", "Studio", "Attic"], "connected computers by name, then the offline one")
+        check(byName["Mini"] == .asking && byName["Studio"] == .waiting && byName["Attic"] == .offline,
+              "a spinner on the one asked, the next one waiting its turn, the offline one marked")
+        check(w.knocksByHost["studio.kosmosplus.com"] == nil && w.knocksByHost["attic.kosmosplus.com"] == nil,
+              "only the computer being asked is knocked on: the next waits, the offline one never is")
+        check(c.phase == .starting, "asking the list never changes the app's own screen (no Allow this iPhone on Mini over it)")
+        w.sessionByHost["mini.kosmosplus.com"] = (200, #"{"ok":true}"#)
+        let done = await settle { Board.allowDone(c.allowRows) }
+        check(done && c.allowRows.map(\.state) == [.allowed, .allowed, .offline],
+              "Mini allows: a check mark, then Studio is asked and allows; the list ends with the offline one left for later")
+        check(Board.allowOpens(c.allowRows, remembered: "studio.kosmosplus.com") == "studio.kosmosplus.com",
+              "the one used last opens when it allowed")
+        c.stop()
+    }
+    do {
+        let (c, w, _, _) = make("kst1")
+        w.macsBody = #"{"macs":[{"name":"Mini","address":"mini.kosmosplus.com","last_seen":200},{"name":"Studio","address":"studio.kosmosplus.com","last_seen":300}]}"#
+        w.sessionByHost["mini.kosmosplus.com"] = (403, #"{"pending":true,"code":"QRRX"}"#)
+        w.sessionByHost["studio.kosmosplus.com"] = (403, #"{"denied":true}"#)
+        c.askEachComputer()
+        let asking = await settle { c.allowRows.first?.state == .asking }
+        check(asking && c.allowRows.first?.name == "Mini", "by name: Mini is asked first")
+        c.skipAllow("mini.kosmosplus.com")
+        let next = await settle { Board.allowDone(c.allowRows) }
+        check(next && c.allowRows.map(\.state) == [.skipped, .saidNo], "Skip leaves Mini for later and asks Studio, which says no")
+        let knocks = w.knocksByHost["mini.kosmosplus.com"] ?? 0
+        let after = await settle { false }
+        check(!after && (w.knocksByHost["mini.kosmosplus.com"] ?? 0) == knocks, "a skipped computer is not knocked on again")
         c.stop()
     }
 }
