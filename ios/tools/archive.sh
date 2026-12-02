@@ -150,9 +150,10 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   # under another name (secrets-map.sh path kosmos-ios), so a key with any other name gets a link with the right name in
   # a fresh private folder (mktemp -d: mode 700), removed when this script exits. The key itself is never copied.
   if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
-    keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asc-key.XXXXXX") || { echo "archive.sh: could not make a folder for the key link" >&2; exit 2; }
     # The only EXIT trap in this script: a later trap would replace it and leave the link behind.
-    trap 'rm -rf "$keydir"' EXIT
+    keydir=""
+    trap '[ -z "$keydir" ] || rm -rf "$keydir"' EXIT
+    keydir=$(mktemp -d "${TMPDIR:-/tmp}/kosmos-asc-key.XXXXXX") || { echo "archive.sh: could not make a folder for the key link" >&2; exit 2; }
     case "$ASC_KEY_PATH" in /*) keysrc=$ASC_KEY_PATH ;; *) keysrc="$PWD/$ASC_KEY_PATH" ;; esac
     ln -s "$keysrc" "$keydir/AuthKey_$ASC_KEY_ID.p8" || { echo "archive.sh: could not link the key into $keydir" >&2; exit 2; }
     ASC_KEY_PATH="$keydir/AuthKey_$ASC_KEY_ID.p8"
