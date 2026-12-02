@@ -539,7 +539,7 @@ enum SignIn {
     /// kosmos#9727: the email step's right button (Josh 15:53: no account is made here, so it does not say "Create").
     static let newHere = "New to Kosmos?"
     /// kosmos#9727: the email step's left button: a passkey on this iPhone, or App Review's password while its window is
-    /// open (passwords exist for no other account). Nil leaves "Create account" alone in the row.
+    /// open (passwords exist for no other account). Nil leaves "New to Kosmos?" alone in the row.
     static func otherWay(passkeys: Bool, reviewDoor: Bool) -> String? {
         reviewDoor ? "Sign in with password" : passkeys ? "Use a passkey" : nil
     }

@@ -26,7 +26,7 @@ check(U.stepsAnswer(status: 429, json: ["retry_after_secs": 999999]) == .wait("W
 for st in [404, 500, 503, 302] { check(U.stepsAnswer(status: st, json: ["error": "x"]) == .unreachable, "\(st): could not reach") }
 
 // Nothing on these screens sells or makes an account (Josh 15:53; App Store 3.1.3(f)).
-let newWords = [U.newTitle, U.newIntro, U.sendSteps, U.sentTitle, U.sentLead, U.sentAfter, U.sendAgain, U.unreachable, U.noEmail, SignIn.newHere]
+let newWords = [U.newTitle, U.newIntro, U.sendSteps, U.sentTitle, U.sentLead, U.sentAfter, U.sendAgain, U.sentAgain, U.unreachable, U.noEmail, SignIn.newHere]
 for w in newWords {
     let l = w.lowercased()
     check(!l.contains("$") && !l.contains("price") && !l.contains("buy") && !l.contains("subscri") && !l.contains("pay")
