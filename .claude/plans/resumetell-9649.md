@@ -131,3 +131,17 @@ The runner: scratch muts.py (each mutant applied to one file, the test file run,
   header (listed as "no header"), and the boot-write premise (a line queued before the told turn joins it at a tool
   boundary like one written during it) is unmeasured on Windows.
 **All 33 mutants re-run together at this head: every one red.**
+
+## After the cap: Splinter's ruling 12-01 18:21, on April's read of round 8's fix
+April read round 8's fix (SOUND, the test fails without it) and named a seam with her #9658: review 7 made a message
+written behind the pending told line joinable at the told turn's tool call, against #8951 review 18's measured rule that
+a message written before a turn opens runs as its own turn (#9658 encodes that as `queued`). Splinter ruled: keep review
+18's rule in both cases.
+- Implemented by REVERTING review 7's change: such a message is `ready` (main's own rule, `ready: !open`). The told turn
+  credits nothing (toldPending) and a ready message never joins at a tool boundary, so it opens and is credited by its own
+  next turn. Round 8's ready-restore and the flag I first added for this became unnecessary and are removed; less code
+  than before, and main's rule untouched in wrote().
+- Tests: a told turn with a tool call, the message written while the process booted, its own turn opening 20 s later and
+  the process dying 2 s into it: told (joined at the tool call it would have been credited 22 s earlier and missed). And
+  run as its own turn, it is credited and never reported unstarted. Round 8's test still passes.
+- Mutants: round 7's behaviour (not ready behind the told line) is now a mutant, red. All 32 re-run together: every one red.

@@ -512,18 +512,39 @@ test('#9649 review 6: after a told turn that errored, a later wake-up turn that 
   r.h.stop();
 });
 
-test('#9649 review 7: a message written while the told session boots joins the told turn at a tool boundary and is credited', () => {
+/* Splinter's ruling 12-01 18:21 (April's read): #8951 review 18's measured rule, a message written before a turn opens
+   runs as its own turn, holds behind the told line too. It is never joined to the told turn at a tool boundary. */
+const toldTurnWithTool = (r) => {
+  r.stream.event({ type: 'system', subtype: 'init' });
+  r.stream.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] } });
+  r.stream.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } });
+  r.stream.event({ type: 'assistant', message: { content: [] } });
+  r.stream.event({ type: 'result', is_error: false });
+};
+
+test('#9649 ruling: a message written while the told session boots runs as its own turn, not joined at the told turn\'s tool call', () => {
   const r = rig();
   r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);   // A lost; the told line goes in first
   r.h.send(B);                                         // B arrives before the new process prints anything
-  r.stream.event({ type: 'system', subtype: 'init' });  // the told turn
-  r.stream.event({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }] } });
-  r.stream.event({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1' }] } });   // B is taken here
-  r.stream.event({ type: 'assistant', message: { content: [] } });
-  r.stream.event({ type: 'result', is_error: false });
+  toldTurnWithTool(r);                                 // the told turn, with a tool call
+  r.clock.t += 20 * 1000;                              // more than the lost window after that tool call
+  r.stream.event({ type: 'system', subtype: 'init' });  // B's own turn opens ...
+  r.clock.t += 2000;
+  r.kids[1].die(3);                                    // ... and the process dies 2 s into it
+  const last = toldLines(r).pop() || '';
+  assert.ok(last.includes('bob \u00b7 m2'), 'B died in its own turn, so it is told (joined at the tool call, it would have been credited 22 s earlier and missed): ' + last);
+  r.h.stop();
+});
+
+test('#9649 ruling: such a message, run as its own turn, is credited and never reported unstarted', () => {
+  const r = rig();
+  r.h.send(A); r.clock.t += 1000; r.kids[0].die(3);
+  r.h.send(B);
+  toldTurnWithTool(r);
+  r.turn();                                            // B's own turn
   r.clock.t += 5 * 60 * 1000 + 1;
   r.fireDeadline();
-  assert.equal(r.told.length, 1, 'B ran in that turn and is never reported unstarted: ' + JSON.stringify(r.told));
+  assert.equal(r.told.length, 1, 'B ran and is never reported unstarted: ' + JSON.stringify(r.told));
   r.h.stop();
 });
 
