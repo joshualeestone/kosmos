@@ -67,3 +67,15 @@ stays NSString trimming (UTF-16 units, as JavaScript's). No other behaviour chan
   treats them as it treats U+0301.
 - The PR opens after #9643 merges: this branch is stacked on it and #9643 squash-merges, so it rebases onto main then,
   runs pre-pr there, and the proof is written on that base.
+
+## Round 9 (opus, whole branch after the rebase onto main, which now holds #9643)
+- Fixed (blocker): the UI test's "opens no menu" checks looked for "Copy", which Dana's bubble never shows (its long press
+  opens MessageActionsSheet, "Copy text"), so they could not fail. Now "Copy text", with a control: a 1 s long press on
+  the narrow bubble must open the sheet.
+- Fixed: TableBubbleUITests is in ios/tools/ui-sample.sh on both arms (2 checks each), so CI runs it.
+- Fixed: a still-frame wait replaces the fixed 1.5 s sleep (the sample-scroll-rested marker is set only by SCROLLUP).
+- Fixed: the tall sample's comment names it a by-hand check.
+- Measured on the rebased head (simulator 21:48 to 22:09, iPhone 17e, iOS 27.0, deleted after): both tests pass on the
+  lazy and UIKit lists (narrow 180 pt, wide 309, screen 390); the long-press control opened the sheet. FitWidth mutant
+  (Group in its place): narrow 309 = wide, testANarrowTableKeepsItsBubbleNarrow RED, as it should be. The earlier card
+  result (head 49853f9fbb) was before the rebase.
