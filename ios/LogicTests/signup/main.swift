@@ -87,14 +87,14 @@ check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain && r.ve
 check(r.started(named: "2030-01-02") == nil && r.agreed && !r.askedAgain, "a resend naming the same version: nothing moved")
 check(r.started(named: nil) == nil && r.agreed && r.version == "2030-01-02", "a resend naming none (an older Kosmos+): nothing moved")
 let resent = r.started(named: "2031-05-06")
-check(resent == U.termsMoved && !r.agreed && r.askedAgain && r.version == "2031-05-06",
+check(resent == U.termsMovedResend && !r.agreed && r.askedAgain && r.version == "2031-05-06",
       "a resend naming a new version: unticked, asked again, never sent under a version the person did not tick")
 r.agreed = true
 check(r.askedAgain, "ticked again after a move: the box stays shown, so the tick can be taken back")
 // An older Kosmos+ at the first start (none named: this app's own version), a newer one at the resend.
 var o = U.Agreement(); o.agreed = true
 check(o.started(named: nil) == nil && o.agreed && o.version == U.termsVersion, "the first start names none: this app's own version")
-check(o.started(named: "2031-05-06") == U.termsMoved && !o.agreed && o.version == "2031-05-06",
+check(o.started(named: "2031-05-06") == U.termsMovedResend && !o.agreed && o.version == "2031-05-06",
       "a resend naming a newer version straight after none: unticked and asked again")
 var o2 = U.Agreement(); o2.agreed = true
 _ = o2.started(named: nil)
@@ -108,9 +108,9 @@ let signedIn = U.next(after: .answer(.signedIn(session)), email: e)
 check(signedIn.step == .allow(matchCode: "K7Q2", hasComputer: false) && signedIn.session == session, "a session, as on sign-in")
 
 // The words: no em dash anywhere, and every sentence ends with its stop.
-let words = [U.title, U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.haveAccount, U.continueWord]
+let words = [U.title, U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.termsMovedResend, U.haveAccount, U.continueWord]
 check(!words.joined().contains("\u{2014}"), "no em dash in the words")
-for w in [U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved] { check(w.hasSuffix("."), "a full stop: \(w)") }
+for w in [U.intro, U.agree, U.noCode, U.mustAgree, U.termsChanged, U.termsMoved, U.termsMovedResend] { check(w.hasSuffix("."), "a full stop: \(w)") }
 
 // The screen's terms line links the same two pages (Markdown links must be literal in SwiftUI's Text).
 if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
@@ -124,12 +124,14 @@ if let viewPath = ProcessInfo.processInfo.environment["KOSMOS_SIGNUP_VIEW"],
     check(false, "KOSMOS_SIGNUP_VIEW names SignInView.swift (run-signup.sh sets it)")
 }
 
-// The terms version is Kosmos+'s own: compared with kosmos-relay's signin.rs where it is checked out beside (not on CI).
-let relay = ProcessInfo.processInfo.environment["KOSMOS_RELAY"] ?? (NSHomeDirectory() + "/work/kosmos-relay")
-if !relay.isEmpty, let rs = try? String(contentsOfFile: relay + "/coordinator/src/signin.rs", encoding: .utf8) {
+// The terms version is Kosmos+'s own: compared with kosmos-relay's signin.rs as its origin/main has it (run-signup.sh
+// writes that file and names the commit; not on CI).
+let signin = ProcessInfo.processInfo.environment["KOSMOS_RELAY_SIGNIN"] ?? ""
+if !signin.isEmpty, let rs = try? String(contentsOfFile: signin, encoding: .utf8) {
     check(rs.contains("pub const TERMS_VERSION: &str = \"\(U.termsVersion)\";"), "the terms version is kosmos-relay's TERMS_VERSION")
     check(rs.contains("pub async fn signup_verify(") && rs.contains("require_terms(req.accepted_terms.as_deref(), false)"),
           "signup_verify still reads accepted_terms this way")
+    check(rs.contains("terms_version: Some(TERMS_VERSION)"), "a sign-up start still names its terms version (the resend compares it)")
 } else {
     print("NOTE: kosmos-relay's signin.rs is not beside this checkout; the terms version was not compared")
 }

@@ -67,7 +67,7 @@ enum SignUp {
             named = new; version = new
             guard let earlier, earlier != new, agreed else { return nil }
             agreed = false; askedAgain = true
-            return SignUp.termsMoved
+            return SignUp.termsMovedResend
         }
         /// A terms refusal. With a new version named: take it and ask again (the sentence says so). With none, or the
         /// same one again: this app cannot agree to anything newer, so it says to update.
@@ -120,6 +120,8 @@ enum SignUp {
     static let termsChanged = "The Terms of Service and Privacy Policy have changed since this version of Kosmos was made. Update Kosmos, then try again."
     /// kosmos#9620: the pages changed while this person was signing up; the box is unticked and shown again.
     static let termsMoved = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."
+    /// The same, found on a resend: the old code is gone and a new one is on its way.
+    static let termsMovedResend = "The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then type the new code we sent."
     static let haveAccount = "Already have an account? Sign in"
     /// The code step's button: the same for an address that has an account (it signs in) and one that has none.
     static let continueWord = "Continue"
