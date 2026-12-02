@@ -19,6 +19,10 @@
 - Review 3 (9e2ca7ad7b): a name another tracked file shares also needs its folder named; rule 5 caps at
   MAX_READERS (120) in all, overflow named; web/ slow check matches rule 4. Perturbed: no folder rule, no total cap:
   each reddens 1. On #9645's branch: 65 -> 76 files, main.swift now chooses its room tests (no overflow).
+- Review 4 (1c5b386938): a new file that shares a tracked file's name counts toward the shared-name rule. Perturbed:
+  the old count reddens 1.
+- Deferred (review 4): the order MAX_READERS is spent in. It follows the changed files in git's path order, which is
+  deterministic, and every test over it is named as left to CI; a fair share per file would add rules for a rare case.
 - Deferred: shortening the LEFT TO CI list. Splinter (12-01 17:50) requires every left test to be named; the lines
   print last, after the other notes.
 - Measured on #9645's branch before review 3: 65 -> 75 files, main.swift over the limit and listed (superseded above).
