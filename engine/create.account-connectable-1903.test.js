@@ -82,6 +82,7 @@ test('#1903/#1916: a Claude account whose sign-in is DEAD (real 401) is refused,
     const r = await create.accountConnectable({ provider: 'anthropic', accountDir: DEAD_CLAUDE });
     assert.equal(r.ok, false, 'a dead Claude account was accepted at create');
     assert.match(r.because, /sign-in is not working/);
+    assert.equal(r.code, 'sign_in', '#9701: the Claude dead sign-in names itself with the code the promote gate routes on');
     assert.match(r.because, /sign that account in again from Settings, AI Models/i);   // #5114: the place the screen names
   } finally { create.setClaudeProbe(null); }
 });
@@ -204,6 +205,7 @@ test('#1903/#1916/kosmos#9082: the DEFAULT account is checked with CLAUDE_CONFIG
     const r = await create.accountConnectable({ provider: 'anthropic', accountDir: '' });
     assert.equal(r.ok, false, 'a dead DEFAULT account was accepted, or it was checked with its folder instead of unset');
     assert.match(r.because, /sign-in is not working/);
+    assert.equal(r.code, 'sign_in', '#9701: the default Claude dead sign-in names itself with the code the promote gate routes on');
     assert.equal(sawConfigDir, null, 'the create gate must probe the default UNSET (kosmos#9082), not with ' + DEFAULT_DIR);
   } finally { create.setClaudeProbe(null); }
 });
@@ -214,6 +216,7 @@ test('#1903: an OpenAI account whose key OpenAI rejects is refused', async () =>
     const r = await create.accountConnectable({ provider: 'openai', accountDir: DEAD_OPENAI });
     assert.equal(r.ok, false, 'a dead OpenAI account was accepted at create');
     assert.match(r.because, /sign-in is not working/);
+    assert.equal(r.code, 'sign_in', '#9701: the OpenAI dead sign-in names itself with the code the promote gate routes on');
   } finally { openai.setFetcher(null); }
 });
 
@@ -293,6 +296,7 @@ test('#3391: a lapsed DEFAULT Grok subscription is refused at create too (the de
     const bad = await create.accountConnectable({ provider: 'xai' });
     assert.equal(bad.ok, false, 'a lapsed default sign-in was accepted');
     assert.match(bad.because, /sign-in has expired/);
+    assert.equal(bad.code, 'sign_in', '#9701: the default Grok lapsed sign-in carries the code too');
     // Review pass 5: with an email, the default row HAS Sign in again, so that is what is named.
     assert.match(bad.because, /Sign in again on that account in Settings, AI Models/);
     /* Review pass 4: a default row has no Disconnect and, without an email, no Sign in again,

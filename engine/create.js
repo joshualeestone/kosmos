@@ -5852,7 +5852,11 @@ async function claudeAccountCheck(configDir) {
  * ownership of the "we do not know that account" refusal rather than this
  * pre-check second-guessing it.
  *
- * @returns {Promise<{ok:true}|{ok:false, because:string}>}
+ * #9701: EVERY refusal carries a `code` beside its sentence: 'sign_in' for a sign-in that is dead or lapsed,
+ * 'account_unusable' for every other refusal. POST /api/agents passes it on, and the promote gate
+ * (tools/staging-agent-online-check.sh) routes on it; a refusal with no code would be routed on its words again.
+ *
+ * @returns {Promise<{ok:true}|{ok:false, code:'sign_in'|'account_unusable', because:string}>}
  */
 async function accountConnectable({ provider, accountDir } = {}) {
   const subscription = require('./subscription');
