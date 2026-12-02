@@ -171,6 +171,27 @@ test("#9667: a connector that does not list session-id (so may not strip a visit
   } finally { remote.connectorCapabilities = () => new Set(['session-headers', 'session-id']); }
 });
 
+test('#9667: a joining computer is allowed remotely without a shown code (its typed code goes to the tunnel), and the other locks still hold (review 5)', async () => {
+  const COMPUTER = 'computer:' + '0123456789abcdef'.repeat(2);
+  pending = [{ device_id: COMPUTER, name: 'studio', code: '', joining_computer: true }];
+  let got = await allow(SIGNED_IN(), { device_id: COMPUTER, code: '482 915' });
+  assert.equal(got.status, 200, JSON.stringify(got.body));
+  assert.deepEqual(calls, ['allow ' + COMPUTER]);
+  calls.length = 0;
+  listed = { ok: true, data: { devices: [{ device_id: k1('OTHER'), name: 'Other' }] } };
+  got = await allow(SIGNED_IN(), { device_id: COMPUTER, code: '482 915' });
+  assert.equal(got.status, 403, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.notListed.error);
+  assert.deepEqual(calls, []);
+});
+
+test('#9667: a device not on the list learns nothing about the request: it is refused as not listed even for a request that is gone (review 5)', async () => {
+  listed = { ok: true, data: { devices: [{ device_id: k1('OTHER'), name: 'Other' }] } };
+  const got = await allow(SIGNED_IN(), { ...BODY, device_id: k1('GONE') });
+  assert.equal(got.status, 403, JSON.stringify(got.body));
+  assert.equal(got.body.error, REMOTE_ALLOW_WORDS.notListed.error);
+});
+
 test('#9667 CONTROL: Allow at the computer itself is unchanged (no code needed, no device asked, nothing noted)', async () => {
   const got = await allow(PAGE, { device_id: NEW, name: 'iPhone' });
   assert.equal(got.status, 200, JSON.stringify(got.body));

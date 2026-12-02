@@ -2867,7 +2867,9 @@ function allowedFromFor(notes, d) {
 /* kosmos#9667: note that a device was allowed from a remote session, and from which. A note this computer cannot save is
    said in the log; the allow stands either way. */
 function noteAllowedFrom(id, from) {
-  const kept = Object.entries({ ...(read().allowed_from || {}), [id]: { at: Math.floor(Date.now() / 1000), from: String(from || '').slice(0, 60) } })
+  // The new note first, so a tie in time keeps it over an older one (the sort is stable).
+  const others = Object.entries(read().allowed_from || {}).filter(([k]) => k !== id);
+  const kept = [[id, { at: Math.floor(Date.now() / 1000), from: String(from || '').slice(0, 60) }], ...others]
     .sort((a, b) => (Number(b[1] && b[1].at) || 0) - (Number(a[1] && a[1].at) || 0)).slice(0, 50);
   const saved = write({ allowed_from: Object.fromEntries(kept) });
   if (!saved.ok) process.stderr.write('kosmos+: a device was allowed from a remote session, but this computer could not note it: ' + saved.because + '\n');

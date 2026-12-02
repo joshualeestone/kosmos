@@ -6588,7 +6588,7 @@ const REMOTE_ALLOW_WORDS = Object.freeze({
   noCode: Object.freeze({ code: 'allow_no_code', error: 'This request has no code to compare yet, so it cannot be allowed from a remote session. Wait for its code, or allow it at the computer.' }),
   notListed: Object.freeze({ code: 'allow_not_listed', error: "The device you are using is not on this computer's list of devices you let in, so it cannot allow another." }),
   unchecked: Object.freeze({ code: 'allow_list_unread', error: 'We could not check the device you are using, so nothing was allowed. Try again in a moment.' }),
-  unnamed: Object.freeze({ code: 'allow_unnamed', error: 'Kosmos+ did not say which device you are using, so nothing was allowed. Reload the page and try again.' }),
+  unnamed: Object.freeze({ code: 'allow_unnamed', error: 'Kosmos+ did not say which device you are using, so nothing was allowed. Sign in to Kosmos+ again on this page, then try again.' }),
   connector: Object.freeze({ code: 'allow_connector', error: "This computer's Kosmos+ connector cannot say which device you are using, so a device cannot be allowed from a remote session yet. Allow it at the computer, or update Kosmos." }),
   proxy: Object.freeze({ code: 'allow_proxy', error: 'This Kosmos is set up behind a proxy of your own, which cannot say who is asking, so a device cannot be allowed from a remote session here. Allow it at the computer.' }),
 });
@@ -6600,9 +6600,19 @@ async function remoteAllowCheck(headers, id, body, caps) {
   if (raw !== undefined && !(typeof raw === 'string' && remote.REQUEST_ID.test(raw))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
   const device = raw || null;
   const signedIn = remoteSessionHeaders(headers).second;
-  // No device named: only a window from another computer (the gate's session id, no sign-in of its own) may go on.
+  // No device named: only a window from another computer (the gate's session id, no sign-in of its own) that typed the
+  // second step on this page may go on. Asked here too, not only in the step-up gate, so no later gate change opens it.
   if (!device && (signedIn || !stepup.sessionOf(headers))) return { refuse: REMOTE_ALLOW_WORDS.unnamed, status: 403 };
+  if (!device && !stepup.passes(headers)) return { refuse: REMOTE_STEP_UP_HERE, status: 403 };
   if (device && device === id) return { refuse: REMOTE_ALLOW_WORDS.self, status: 403 };
+  // Who is asking, before anything is said about the request.
+  let row = null;
+  if (device) {
+    const listed = await remote.devicesList().catch(() => null);
+    if (!listed || !listed.ok || !listed.data || !Array.isArray(listed.data.devices)) return { refuse: REMOTE_ALLOW_WORDS.unchecked, status: 503 };
+    row = listed.data.devices.find((d) => d && d.device_id === device);
+    if (!row) return { refuse: REMOTE_ALLOW_WORDS.notListed, status: 403 };
+  }
   const waiting = (remote.pendingDevices().devices || []).find((d) => d && d.device_id === id);
   if (!waiting) return { refuse: REMOTE_ALLOW_WORDS.gone, status: 409 };
   if (!id.startsWith('computer:') && waiting.cloud !== true) {
@@ -6610,10 +6620,6 @@ async function remoteAllowCheck(headers, id, body, caps) {
     if (body.shown_code !== waiting.code) return { refuse: REMOTE_ALLOW_WORDS.code, status: 409 };
   }
   if (!device) return { from: { name: 'another of your computers', device: null } };
-  const listed = await remote.devicesList().catch(() => null);
-  if (!listed || !listed.ok || !listed.data || !Array.isArray(listed.data.devices)) return { refuse: REMOTE_ALLOW_WORDS.unchecked, status: 503 };
-  const row = listed.data.devices.find((d) => d && d.device_id === device);
-  if (!row) return { refuse: REMOTE_ALLOW_WORDS.notListed, status: 403 };
   return { from: { name: row.name || 'a device you let in', device } };
 }
 /* The refusal for this request, or null. One place, before any route reads a body. */
