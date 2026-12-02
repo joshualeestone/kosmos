@@ -46,7 +46,9 @@ final class TextSetupUITests: XCTestCase {
     // first keystroke clears the sentence (the code field's handler). The sample has no client, so nothing is sent.
     func testTheTermsMovedSentenceShowsUntilThePersonTypes() {
         let app = launch("signupmoved")
-        let moved = app.descendants(matching: .any)["Error: The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."]
+        // A label over 128 characters cannot be a subscript (XCUITest refuses it), so it is matched by predicate.
+        let movedLabel = "Error: The Terms of Service and Privacy Policy changed while you were signing up. Read them again, tick the box to agree, then tap Continue."
+        let moved = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", movedLabel)).firstMatch
         XCTAssertTrue(moved.waitForExistence(timeout: 10), "the moved sentence is not shown on the sign-up code step")
         XCTAssertTrue(app.buttons["Agree to the terms"].exists, "the terms box is not shown with the sentence")
         keep(app, "signup-moved")
