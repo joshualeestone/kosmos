@@ -27188,7 +27188,9 @@ function paintOldBuilds(state) {
   row.hidden = !old;
   if (old) {
     oldBuildsText(line, (old.count === 1 ? 'An older version of Kosmos uses ' : old.count + ' older versions of Kosmos use ')
-      + (machineSize(old.bytes / 1048576) || 'some space') + ' on this computer.');
+      + (machineSize(old.bytes / 1048576) || 'some space') + ' on this computer'
+      /* kosmos#5960: a build an earlier update emptied part of (Homer's PC) is counted, and said apart. */
+      + (old.partial > 0 ? (old.count === 1 ? ' (partly removed by an earlier update)' : ' (' + old.partial + ' partly removed by an earlier update)') : '') + '.');
     oldBuildsText(btn, state.removing === 'old' ? 'Removing\u2026' : (old.count === 1 ? 'Remove the older version' : 'Remove them'));
     btn.hidden = false;
     btn.disabled = busy;

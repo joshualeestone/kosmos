@@ -79,13 +79,23 @@ function oldBuildOf(work, name, installed, allowedEntries) {
   if (!m) return { ok: false, because: 'its name is not previous-<version>' };
   const dir = path.join(work, name);
   if (!realDir(dir)) return { ok: false, because: 'it is not a plain folder (a link, or gone)' };
-  const pkg = readJson(path.join(dir, 'app', 'package.json'));
-  if (!pkg || pkg.name !== PACKAGE_NAME || pkg.version !== m[1]) return { ok: false, because: 'its app does not say it is Kosmos ' + m[1] };
+  const pkgFile = path.join(dir, 'app', 'package.json');
+  /* PARTLY REMOVED (Homer's PC, 12-01: previous-0.8.33 with no app\package.json, 89 MB, two updates on): the old H9's
+     rmSync emptied part of a build and stopped. Its package.json is GONE, not different: lstat says ENOENT. Everything
+     else below is still asked. A package.json that is there and names anything else is refused, as before; one that
+     cannot be read is refused too. keptPreviousBuild never offers such a folder (it reads that same file). */
+  let partial = false;
+  try { fs.lstatSync(pkgFile); } catch (e) { if (e && e.code === 'ENOENT') partial = true; else return { ok: false, because: 'its app could not be read' }; }
+  if (!partial) {
+    const pkg = readJson(pkgFile);
+    if (!pkg || pkg.name !== PACKAGE_NAME || pkg.version !== m[1]) return { ok: false, because: 'its app does not say it is Kosmos ' + m[1] };
+  }
   if (typeof installed !== 'string' || !newer(installed, m[1])) return { ok: false, because: 'it is not older than the build in use' };
   /* The update's own entries come from the caller (win32update.ENTRIES and the node.exe safety copy): no list, nothing is ours. */
   const inside = contentsRefusal(dir, allowedEntries);
   if (inside) return { ok: false, because: inside };
-  return { ok: true, dir, version: m[1] };
+  /* A partly removed build's `app`, when it is still there, must be a plain folder too (contentsRefusal refuses a link). */
+  return partial ? { ok: true, dir, version: m[1], partial: true } : { ok: true, dir, version: m[1] };
 }
 
 /* Why the top level of `dir` is not a build's, or null: anything but the update's own entries, or any entry that is a
@@ -248,7 +258,7 @@ function sizeOf(dir) {
  * o: { keep, installed, allowed } as for sweep.
  */
 function measure(work, o = {}) {
-  const out = { old: { count: 0, bytes: 0 }, rollback: null };
+  const out = { old: { count: 0, bytes: 0, partial: 0 }, rollback: null };
   if (!realDir(work)) return out;
   let names = [];
   try { names = fs.readdirSync(work); } catch { return out; }
@@ -263,6 +273,7 @@ function measure(work, o = {}) {
     if (!proof.ok) continue;
     if (o.keep && (samePath(dir, o.keep) || sameReal(dir, o.keep))) { out.rollback = { name, version: proof.version, bytes: sizeOf(dir) }; continue; }
     out.old.count += 1; out.old.bytes += sizeOf(dir);
+    if (proof.partial) out.old.partial += 1;   // Homer's previous-0.8.33: said apart in Settings
   }
   return out;
 }

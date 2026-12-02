@@ -728,3 +728,56 @@ test('slice 2 review 4: a measured copy that is not the kept version (it changed
     assert.equal(update.oldBuildsState({ anchor }).rollback, null, 'a copy other than the kept one was offered for removal');
   });
 });
+
+/* ---- Homer's PC, 12-01: a build an earlier update emptied part of --------------------------------------- */
+
+/* Homer's shape: previous-0.8.33 with its app folder but no app\package.json (the old H9 stopped part way), beside a
+   whole previous-0.8.39 (the rollback copy) and the update's own prepare-status.json and update-apply.log. */
+function homersFolder() {
+  const { r, work } = root('0.8.40');
+  const kept = build(work, '0.8.39');
+  const partial = build(work, '0.8.33');
+  fs.rmSync(path.join(partial, 'app', 'package.json'));
+  fs.writeFileSync(path.join(work, 'prepare-status.json'), '{}');
+  fs.writeFileSync(path.join(work, 'update-apply.log'), 'log');
+  return { r, work, kept, partial };
+}
+
+test('Homer\'s PC: a partly removed build is proved ours, removed by the sweep, and the rollback copy and the update\'s files stay', () => {
+  const { work, kept, partial } = homersFolder();
+  const proof = ob.oldBuildOf(work, 'previous-0.8.33', '0.8.40', ALLOWED);
+  assert.deepEqual({ ok: proof.ok, partial: proof.partial }, { ok: true, partial: true }, JSON.stringify(proof));
+  const m = ob.measure(work, { keep: kept, installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual({ count: m.old.count, partial: m.old.partial }, { count: 1, partial: 1 });
+  assert.equal(m.old.bytes, ob.sizeOf(partial));
+  const r = ob.sweep(work, { keep: kept, installed: '0.8.40', allowed: ALLOWED });
+  assert.deepEqual(r.removed, ['previous-0.8.33']);
+  assert.deepEqual(fs.readdirSync(work).sort(), ['prepare-status.json', 'previous-0.8.39', 'update-apply.log']);
+});
+
+test('Homer\'s PC: Roll back never offers a partly removed build, even with no whole one left', () => {
+  const { r, work, kept } = homersFolder();
+  assert.equal(win32update.keptPreviousBuild(r).version, '0.8.39', 'CONTROL: the whole build is the one offered');
+  fs.rmSync(kept, { recursive: true, force: true });
+  assert.equal(win32update.keptPreviousBuild(r), null, 'a partly removed build was offered for Roll back');
+  assert.ok(fs.existsSync(path.join(work, 'previous-0.8.33')));
+});
+
+test('a partly removed build is still refused when anything else about it is not ours', () => {
+  const { work } = root('0.8.40');
+  const strip = (dir) => { fs.rmSync(path.join(dir, 'app', 'package.json')); return dir; };
+  strip(build(work, '0.8.30', { extra: ['my-notes.txt'] }));
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.30', '0.8.40', ALLOWED).ok, false, 'a partial build holding a person\'s file');
+  strip(build(work, '0.8.41'));
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.41', '0.8.40', ALLOWED).ok, false, 'a partial build newer than the one in use');
+  strip(build(work, '0.8.20', { name: 'previous-0.8.20-x' }));
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.20-x', '0.8.40', ALLOWED).ok, false, 'a partial build with the wrong name');
+  /* A package.json that is there and cannot be read is not "gone". */
+  const odd = build(work, '0.8.21');
+  fs.rmSync(path.join(odd, 'app', 'package.json'));
+  fs.mkdirSync(path.join(odd, 'app', 'package.json'));
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.21', '0.8.40', ALLOWED).ok, false, 'an unreadable package.json read as a partial build');
+  /* CONTROL: a package.json naming another program is still refused (it is there, so the build is not partial). */
+  build(work, '0.8.22', { pkgName: 'someone-else' });
+  assert.equal(ob.oldBuildOf(work, 'previous-0.8.22', '0.8.40', ALLOWED).ok, false);
+});

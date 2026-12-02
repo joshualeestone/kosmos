@@ -523,7 +523,7 @@ function oldBuildsState(o = {}) {
         try { m = JSON.parse(String(stdout).trim().split(/\r?\n/).pop()); } catch { m = null; }
         oldBuilds.measuring = false;
         oldBuilds.at = Date.now();
-        oldBuilds.answer = m && m.old ? { old: { count: m.old.count | 0, bytes: Number(m.old.bytes) || 0 },
+        oldBuilds.answer = m && m.old ? { old: { count: m.old.count | 0, bytes: Number(m.old.bytes) || 0, partial: m.old.partial | 0 },
           rollback: m.rollback && m.rollback.version === keptVersion ? { version: m.rollback.version, bytes: Number(m.rollback.bytes) || 0 } : null } : null;
       });
     } catch { oldBuilds.measuring = false; oldBuilds.at = Date.now(); }
