@@ -273,6 +273,9 @@ enum Board {
         var lastSeen: Double = 0
         // Kosmos+ says this Mac refused this iPhone (`this_device` "denied").
         var refusedThisDevice = false
+        // kosmos#9670 slice 3: Kosmos+ says this Mac allowed this iPhone (`this_device` "acked"). Absent means it has not
+        // been asked, which is not a no (relay second.rs MacRow.this_device).
+        var allowedThisDevice = false
         // kosmos#4903: a Kosmos cloud machine (`hosted`), opened with a fresh handoff.
         var hosted = false
     }
@@ -295,6 +298,7 @@ enum Board {
                        connected: !(row["not_connected"] as? Bool ?? false) && !(row["updating_until"] is NSNumber),
                        lastSeen: (row["last_seen"] as? NSNumber)?.doubleValue ?? 0,
                        refusedThisDevice: (row["this_device"] as? String) == "denied",
+                       allowedThisDevice: (row["this_device"] as? String) == "acked",
                        hosted: (row["hosted"] as? Bool) == true)
         }
     }
@@ -410,6 +414,46 @@ enum Board {
         if let r = remembered, rows.contains(where: { $0.address == r && $0.state == .allowed }) { return r }
         return rows.first { $0.state == .allowed }?.address
     }
+
+    // kosmos#9670 slice 3: Settings, Kosmos+ lists every computer on the account and whether it has allowed this iPhone,
+    // with Ask on one that has not (the sign-in list's "ask them again later in Settings, Kosmos+"). Kosmos+'s own answer
+    // is where a row starts; a row asked since shows that ask's state until the list is read again, except that an allow
+    // from either side wins, since a computer that allowed did allow. By name, so a row does not move while it is asked.
+    static func settingsAllowRows(_ macs: [Mac], asked: [AllowRow]) -> [AllowRow] {
+        macs.filter(\.usable)
+            .sorted { ($0.name.lowercased(), $0.address) < ($1.name.lowercased(), $1.address) }
+            .map { m in
+                let known: AllowState = m.allowedThisDevice ? .allowed : m.refusedThisDevice ? .saidNo : m.connected ? .waiting : .offline
+                guard known != .allowed, let ask = asked.first(where: { $0.address == m.address }) else {
+                    return AllowRow(name: m.name, address: m.address, state: known)
+                }
+                return AllowRow(name: m.name, address: m.address, state: ask.state)
+            }
+    }
+
+    // Settings offers Ask on a computer that is there to ask and has not allowed: never one offline, one already allowed,
+    // or while another is being asked (one at a time, as on the sign-in screen). A no can be asked again from here: the
+    // person chose to.
+    static func settingsCanAsk(_ row: AllowRow, in rows: [AllowRow]) -> Bool {
+        guard !rows.contains(where: { $0.state == .asking }) else { return false }
+        switch row.state {
+        case .waiting, .notAnswering, .skipped, .saidNo: return true
+        case .asking, .allowed, .offline: return false
+        }
+    }
+
+    // A row's words in Settings. Not asked is not a no, so it never reads as one.
+    static func settingsAllowWord(_ state: AllowState) -> String {
+        switch state {
+        case .waiting, .skipped: return "Not allowed yet"
+        case .asking: return "Asking now"
+        case .allowed: return "Allowed"
+        case .offline: return "Offline"
+        case .notAnswering: return "Not answering"
+        case .saidNo: return "Said no"
+        }
+    }
+    static let settingsAllowFooter = "Each computer decides for itself whether this iPhone may reach it. Ask shows the request on that computer: press Allow there if it shows the same code."
 
     // MARK: - The switcher (kosmos#7266)
 

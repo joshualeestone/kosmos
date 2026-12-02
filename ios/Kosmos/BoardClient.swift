@@ -2254,6 +2254,19 @@ final class BoardClient: ObservableObject {
         }
     }
 
+    /// kosmos#9670 slice 3: Settings asks one computer that has not allowed this iPhone: the same knock as the sign-in list,
+    /// at that computer only. Nothing is opened or switched after it (finishAllowing is the sign-in's end, not this); the
+    /// account's computers are read again, so Kosmos+'s own answer shows. A second ask while one runs does nothing.
+    func askOne(_ address: String) {
+        guard allowRun == nil, let session = sessionStore.load() else { return }
+        let gen = generation
+        allowRun = Task { [weak self] in
+            await self?.runAllowList(session: session, gen, only: address)
+            self?.allowRun = nil
+            await self?.rereadMacs()
+        }
+    }
+
     /// The sign-in screen went away (backed out, signed out): the asking stops and the list goes.
     func stopAllowing() {
         allowRun?.cancel(); allowAsk?.cancel(); allowRun = nil
@@ -2279,14 +2292,15 @@ final class BoardClient: ObservableObject {
         if switcherShown == nil { start() }
     }
 
-    private func runAllowList(session: String, _ gen: Int) async {
+    private func runAllowList(session: String, _ gen: Int, only: String? = nil) async {
         let result = await env.send(Board.macsRequest(coordinator: coordinator, session: session))
         let status = result?.1.statusCode ?? 0
         guard gen == generation else { return }
         guard (200...299).contains(status), let data = result?.0, let listed = Board.parseMacs(data) else {
             kosmosPlusFailed(status: status, gen); return
         }
-        let reachable = Board.reachableMacs(listed, coordinator: coordinator)
+        // Settings' Ask (askOne): that computer only.
+        let reachable = Board.reachableMacs(listed, coordinator: coordinator).filter { only == nil || $0.address == only }
         allowRows = Board.allowRows(reachable, remembered: env.defaults.string(forKey: Board.rememberedMacKey))
         while !Task.isCancelled, gen == generation, let i = Board.nextToAsk(allowRows) {
             let row = allowRows[i]

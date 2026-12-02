@@ -23,6 +23,11 @@ struct SettingsView: View {
     var youPicture: Data? = nil
     // kosmos#8959 slice D1d1: opens an agent's chat, as a push tap does (a Prompter check-in in Automation).
     var openAgent: (PushBridge.AgentTarget) -> Void = { _ in }
+    // kosmos#9670 slice 3: the account's computers and whether each allowed this iPhone (Board.settingsAllowRows), the
+    // code being shown while one is asked, and Ask (BoardClient.askOne).
+    var computers: [Board.AllowRow] = []
+    var allowCode: String? = nil
+    var askComputer: (String) -> Void = { _ in }
 
     private enum Load: Equatable {
         case reading
@@ -63,6 +68,7 @@ struct SettingsView: View {
                     // Only while the app really asks for it: the lock is off by default (KosmosConfig.requireBiometricUnlock,
                     // a product decision still open, #718), and a line saying it is on would be untrue.
                     if KosmosConfig.requireBiometricUnlock { security }
+                    plusComputers
                     account
                     chat
                     blocked
@@ -91,7 +97,8 @@ struct SettingsView: View {
                     #if DEBUG
                     // Screenshots of the lower sections (KOSMOS_SAMPLE_SCROLL=account, a Debug build only).
                     // kosmos#8221 slice 5: =chat for the Chat section, which is below the screen at the largest text sizes.
-                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" {
+                    // kosmos#9670 slice 3: =plus for the Kosmos+ computer list.
+                    if Self.sample, let to = ProcessInfo.processInfo.environment["KOSMOS_SAMPLE_SCROLL"], to == "account" || to == "chat" || to == "plus" {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { scroller.scrollTo(to, anchor: .top) }
                     }
                     #endif
@@ -246,6 +253,59 @@ struct SettingsView: View {
         case .touchID: return ("Touch ID", "Touch ID", "touchid")
         case .faceID: return ("Face ID", "Face ID", "faceid")
         default: return ("Passcode", "your passcode", "lock")
+        }
+    }
+
+    // MARK: Kosmos+: each computer and this iPhone (kosmos#9670 slice 3)
+
+    // The sign-in's "You can ask them again later in Settings, Kosmos+": every computer, whether it allowed this iPhone,
+    // and Ask on one that has not. Shown only when there is a computer to list.
+    @ViewBuilder private var plusComputers: some View {
+        if !computers.isEmpty {
+            Section {
+                ForEach(computers, id: \.address) { row in computerRow(row) }
+                if let code = allowCode, computers.contains(where: { $0.state == .asking }) {
+                    HStack {
+                        Text("Code").foregroundColor(Palette.secondary)
+                        Spacer()
+                        Text(code).font(.system(.body, design: .monospaced).weight(.semibold)).foregroundColor(Palette.primary)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Code \(code.map { String($0) }.joined(separator: " "))")
+                    .accessibilityIdentifier("settings-allow-code")
+                }
+            } header: {
+                Text("Kosmos+").id("plus")
+            } footer: {
+                Text(Board.settingsAllowFooter).font(.footnote).foregroundColor(Palette.secondary)
+            }
+        }
+    }
+
+    private func computerRow(_ row: Board.AllowRow) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.name).foregroundColor(Palette.primary)
+                Text(row.state == .asking ? Board.allowAskingLine(row.name) : Board.settingsAllowWord(row.state))
+                    .font(.footnote).foregroundColor(Palette.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(row.name), \(row.state == .asking ? Board.allowAskingLine(row.name) : Board.settingsAllowWord(row.state))")
+            .accessibilityIdentifier("settings-computer-\(row.name)")
+            Spacer(minLength: 0)
+            if row.state == .asking {
+                SweepDots(colour: Palette.plusBlue, label: Board.allowWord(.asking), scales: false)
+            } else if row.state == .allowed {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(Palette.plusBlue).accessibilityHidden(true)
+            } else if Board.settingsCanAsk(row, in: computers) {
+                // The 44 pt target inside the label (AllowListUITests found the outside frame left it at the word's size).
+                Button { askComputer(row.address) } label: {
+                    Text("Ask").foregroundColor(Palette.link).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Ask \(row.name)")
+                .accessibilityIdentifier("settings-ask-\(row.name)")
+            }
         }
     }
 

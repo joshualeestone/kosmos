@@ -111,8 +111,12 @@ classes="$classes AIPoliciesUITests:1"
 #   page's words, and what it says once updated (1 check; lazy arm only). Its own line, as above.
 classes="$classes UpdatesUITests:1"
 # kosmos#9670: AllowListUITests, the sign-in's Allow list of every computer asked one by one, Skip moving on, an offline
-#   one never asked, light and dark (1 check; no chat list, so this lazy-arm run only). Its own line, as above.
-classes="$classes AllowListUITests:1"
+#   one never asked, light and dark, and the same list on a sign-in asked again (2 checks; no chat list, so this
+#   lazy-arm run only). Its own line, as above.
+classes="$classes AllowListUITests:2"
+# kosmos#9670 slice 3: SettingsComputersUITests, Settings' Kosmos+ list of each computer and whether it allowed this
+#   iPhone, Ask on one not allowed, one at a time, light and dark (1 check; lazy arm only). Its own line, as above.
+classes="$classes SettingsComputersUITests:1"
 # kosmos#8959 slice D1c2a: UsageUITests, Settings' Token usage row opening the native figures, the hero, the model
 #   table, By agent and the history (1 check; lazy arm only). Its own line, as above.
 classes="$classes UsageUITests:1"
