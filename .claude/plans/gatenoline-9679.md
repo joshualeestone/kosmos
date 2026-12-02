@@ -11,7 +11,8 @@ port wrong (8444) there was no answer for 20 s.
 - The wait loop still breaks on a "tunnel up" line. Without one, it visits the gate URL every 2 s (5 s limit each) until
   the attempt timeout. A 200 with the connector's session page title proves dial, auth and serve.
 - The serve step still visits after (20 s), unchanged.
-- At the deadline with no ended session, the failure reads "dial, auth or serve failed", not a guessed step.
+- At the deadline with no ended session: "FAIL at dial, auth or serve", not a guessed step; if a visit got a 200 that
+  was another page, "FAIL at serve" (round 1).
 - `visit()` holds the curl call used by both.
 
 ## Ruled (Baron 05:30, Splinter's conditions)
@@ -27,6 +28,6 @@ the stub that wrote it is alive.
 That nothing else answers the gate URL with a 200 page titled "Kosmos+" when no connector is up. The relay answers its
 own error pages for an absent tunnel; Baron's wrong-port arm (no answer in 20 s) is the measured control.
 
-## Tests (tools/test-tunnel-handshake-gate.sh, 79 rows)
-quietup passes by a visit; quietwrong fails with the honest wording; a silent candidate cannot pass on a quiet control's
-page; quiet on both passes. With the visit's break removed, 4 rows go red.
+## Tests (tools/test-tunnel-handshake-gate.sh, 78 rows)
+quietup passes by a visit; quietwrong fails at serve; silent fails at "dial, auth or serve"; a silent candidate cannot
+pass on a quiet control's page; quiet on both passes. Every case, tarball ones included, starts with the page down.

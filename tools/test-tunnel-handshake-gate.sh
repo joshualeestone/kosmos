@@ -39,8 +39,9 @@ openssl x509 -req -in "$W/leaf.csr" -CA "$W/ca.pem" -CAkey "$W/ca.key" -CAcreate
 
 # The server: /v1/meta answers per $W/meta (ok -> 200, down -> 502, as Caddy does with the
 # coordinator down); any other path is "the visit" and answers per $W/mode (ok -> the session
-# page, wrong -> another page, boom -> 500). A stub that comes "up" writes its page into $W/mode,
-# so each connector serves its own page.
+# page, wrong -> another page, boom -> 500, down -> 502). A stub that comes "up" writes its page and its pid into
+# $W/mode, so each connector serves its own page, and only while it is alive (kosmos#9679: the gate visits while it
+# waits, so a page left by a stopped connector must not answer).
 PORT=$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1])')
 echo ok > "$W/mode"; echo ok > "$W/meta"
 # Started from inside the repo (its cwd is HERE), so a liveness check reads it as this repo's work
@@ -154,15 +155,14 @@ run "the connector exits, control passes -> FAIL at dial-auth"       1 "the conn
 # #5907: these two are the deadline paths, waiting out the whole timeout on each attempt, so they get 3 s, not run()'s 6
 # (the last --timeout wins in the gate's parser). The gate counts whole seconds, so this is about 2 to 3 s; their
 # control comes up at once.
-run "no tunnel up in time, control passes -> FAIL at dial-auth"      1 "dial, auth or serve failed"         "silent"        "up"   --timeout 3
+run "no tunnel up in time, control passes -> FAIL, step not guessed" 1 "FAIL at dial, auth or serve"        "silent"        "up"   --timeout 3
 # kosmos#9679 (0.8.42's held promote): a connector with no "tunnel up" line is proved up by a visit, and one that
 # never serves the session page still FAILS.
 run "no tunnel up line, the session page serves -> PASS by a visit"  0 "a visit reached the session page"   "quietup"       "up"
-run "the served build prints the line, the candidate does not -> PASS" 0 "tunnel-gate: PASS"                "quietup"       "up"
-run "no line and the wrong page -> FAIL, says dial, auth or serve"   1 "dial, auth or serve failed"         "quietwrong"    "up"   --timeout 3
+run "no line and the wrong page -> FAIL at serve"                    1 "FAIL at serve: a visitor got HTTP 200" "quietwrong"  "up"   --timeout 3
 run "no line on either connector, the control serves -> PASS"        0 "tunnel-gate: PASS"                  "quietup"       "quietup"
 # The control's page must not pass a silent candidate's retry: the page goes when the control is stopped.
-run "silent candidate around a quiet control -> FAIL, not a RETRY pass" 1 "dial, auth or serve failed"     "silent"        "quietup" --timeout 3
+run "silent candidate around a quiet control -> FAIL, not a RETRY pass" 1 "FAIL at dial, auth or serve"    "silent"        "quietup" --timeout 3
 # The deadline path WITH an ended session (the connector keeps retrying, as the real one does):
 run "a ticket failure that keeps retrying -> FAIL at ticket, at the deadline" 1 "no relay ticket within 3s" "ticketh" "up" --timeout 3
 run "a different page, control passes -> FAIL at serve"              1 "not the connector's session page"   "wrong"         "up"
@@ -203,7 +203,7 @@ cp "$W/cand-tunnel" "$W/tb/app/bin/kosmos-tunnel"; cp "$W/control-tunnel" "$W/tb
 tar -czf "$W/with.tar.gz" -C "$W/tb" app; tar -czf "$W/without.tar.gz" -C "$W/tb-empty" app; tar -czf "$W/ctl.tar.gz" -C "$W/tbc" app
 tarball_case() {
   local label="$1" want="$2" text="$3" cmodes="$4" tb="$5"; shift 5
-  printf '%s\n' $cmodes > "$W/cand.mode"; rm -f "$W/cand.mode.n"; echo up > "$W/ctl.mode"; rm -f "$W/ctl.mode.n"; echo ok > "$W/mode"
+  printf '%s\n' $cmodes > "$W/cand.mode"; rm -f "$W/cand.mode.n"; echo up > "$W/ctl.mode"; rm -f "$W/ctl.mode.n"; echo down > "$W/mode"   # kosmos#9679: down until a stub comes up, as in run()
   local out rc
   # The extra arguments go LAST so they override the defaults (the gate takes the last value of a
   # flag). They once went first, and two rows silently tested the defaults instead.
@@ -402,6 +402,6 @@ if [ "$left" = 0 ]; then pass=$((pass + 1)); echo "  ok    no connector left run
 else fail=$((fail + 1)); echo "  FAIL  $left stub connector(s) left running"; LC_ALL=C pkill -f "kosmos-gate-stub-$TAG"; fi
 
 echo "test-tunnel-handshake-gate: $pass passed, $fail failed"
-# 79 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows, plus five kosmos#9679 rows); equal
+# 78 = every row above (57, plus nine kosmos#9149 rows, plus eight kosmos#9385 rows, plus four kosmos#9679 rows); equal
 # to the count so a dropped row cannot pass.
-[ "$fail" -eq 0 ] && [ "$pass" -eq 79 ]
+[ "$fail" -eq 0 ] && [ "$pass" -eq 78 ]

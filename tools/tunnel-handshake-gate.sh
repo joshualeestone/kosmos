@@ -17,7 +17,8 @@
 #
 # One ATTEMPT, each step named on failure:
 #   ticket     the connector fetches a relay ticket from the coordinator
-#   dial-auth  it dials the relay, completes TLS and AUTH ("tunnel up")
+#   dial-auth  it dials the relay, completes TLS and AUTH ("tunnel up"; a connector with relay #889 prints no such
+#              line, so a visit that reaches the connector's session page shows this step too, kosmos#9679)
 #   serve      a visitor reaches https://<the gate's address>/ through the relay and gets the
 #              connector's own session page (HTTP 200, the Kosmos+ page title), over TLS with the
 #              gate's own certificate. Reaching the board BEHIND the page needs an admitted device
@@ -54,7 +55,8 @@
 #
 # Overrides (for a local proof against a dev relay and coordinator; defaults are the live ones):
 #   --state-dir DIR --coordinator URL --relay HOST:PORT --relay-ca FILE
-#   --visit-resolve HOST:PORT:IP (curl --resolve) --visitor-ca FILE --timeout SECS (per attempt, the wait for "tunnel up"; the visit has its own 20 s)
+#   --visit-resolve HOST:PORT:IP (curl --resolve) --visitor-ca FILE --timeout SECS (per attempt, the wait for "tunnel up" or a visit that
+#     reaches the session page, each such visit up to 5 s, so the wait can run up to 5 s past it; the serve visit has its own 20 s)
 set -u
 
 TUNNEL=""; TARBALL=""; CTUNNEL=""; CTARBALL=""
@@ -338,11 +340,11 @@ attempt() {
   # The child drops the EXIT trap before it execs: a TERM that lands before the exec would
   # otherwise run cleanup() IN THE CHILD, removing the work dir and the lock under the gate.
   # RUST_LOG=info: "tunnel up" and "session ended" are info/warn lines, and an operator's RUST_LOG
-  # must not hide them. (A connector with relay #889 ignores RUST_LOG for run; see the visit below.) KOSMOS_RENEW_UNDER_SECS is dropped so the operator's shell cannot change
+  # must not hide them. A connector with relay #889 ignores RUST_LOG for run: see the visit below. KOSMOS_RENEW_UNDER_SECS is dropped so the operator's shell cannot change
   # when a renewal is due.
   ( trap - EXIT; exec env -u KOSMOS_RENEW_UNDER_SECS RUST_LOG=info "$1" "${args[@]}" ) > "$log" 2>&1 &
   PID=$!
-  local deadline=$(( $(date +%s) + TIMEOUT )) plain ended upby="" next_visit=$(( $(date +%s) + 2 ))
+  local deadline=$(( $(date +%s) + TIMEOUT )) plain ended upby="" next_visit=$(( $(date +%s) + 2 )) seen=""
   while :; do
     plain="$(sed 's/\x1b\[[0-9;]*m//g' "$log" 2>/dev/null)"
     printf '%s' "$plain" | grep -q 'tunnel up' && { upby=line; break; }
@@ -352,8 +354,9 @@ attempt() {
     # the gate's address (the preflight refuses while another holds its identity). The serve step below still visits.
     if [ "$(date +%s)" -ge "$next_visit" ]; then
       next_visit=$(( $(date +%s) + 2 ))
-      if visit "$WORK/a$N/probe.html" 5 && [ "$VCODE" = 200 ] && grep -q '<title>Kosmos+</title>' "$WORK/a$N/probe.html"; then
-        upby=visit; break
+      if visit "$WORK/a$N/probe.html" 5 && [ "$VCODE" = 200 ]; then
+        grep -q '<title>Kosmos+</title>' "$WORK/a$N/probe.html" && { upby=visit; break; }
+        seen=wrongpage   # a 200 that is not the session page: something answered, and it was not this connector's page
       fi
     fi
     if ! kill -0 "$PID" 2>/dev/null; then
@@ -365,12 +368,18 @@ attempt() {
     if [ "$(date +%s)" -ge "$deadline" ]; then
       # The connector retries on its own backoff; the LAST ended session names the step.
       classify "$plain" " within ${TIMEOUT}s" "the tunnel did not come up within ${TIMEOUT}s: no \"tunnel up\" line and no visit reached the connector's session page, so dial, auth or serve failed" ""
+      # kosmos#9679: with no line and no ended session, the step is not known; with a 200 that was another page, it
+      # is serve. Never a guessed step.
+      if [ "$STEP" = dial-auth ] && ! printf '%s' "$plain" | grep -q 'session ended'; then
+        if [ "$seen" = wrongpage ]; then STEP=serve; WHY="a visitor got HTTP 200 from $URL, but not the connector's session page, within ${TIMEOUT}s"
+        else STEP="dial, auth or serve"; fi
+      fi
       stop_connector; return 1
     fi
     sleep 0.25
   done
   if [ "$upby" = line ]; then say "  ok  ticket and dial-auth (tunnel up)"
-  else say "  ok  ticket and dial-auth (a visit reached the session page; this connector prints no \"tunnel up\" line)"; fi
+  else say "  ok  ticket and dial-auth (a visit reached the session page; no \"tunnel up\" line yet)"; fi
   local vcode crc
   visit "$WORK/a$N/visit.html" 20; crc=$VRC; vcode=$VCODE
   stop_connector
