@@ -317,9 +317,9 @@ function chk(ok, label, extra) {
             const ab = active.getBoundingClientRect();
             const px = ab.left + ab.width / 2, py = ab.top + ab.height / 2;
             const hit = document.elementFromPoint(px, py);
-            /* kosmos#9695: WebKit on the hosted runner misses this click now and then; name what it hit (null means the
-               point was outside the viewport), with the point, the viewport and the pill's box, so a red says why. */
-            const name = (el) => (el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '') : null);
+            /* kosmos#9695: WebKit on the hosted runner misses this click now and then; name what it hit, with the point,
+               the viewport, the scroll and the pill's box, so a red says why. */
+            const name = (el) => (el ? el.tagName.toLowerCase() + (typeof el.id === 'string' && el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className.trim() ? '.' + el.className.trim().split(/\s+/).join('.') : '') : null);
             const chain = []; for (let el = hit; el && chain.length < 4; el = el.parentElement) chain.push(name(el));
             return { notesH: Math.round(nb.height), navPos: getComputedStyle(document.getElementById('s-nav')).position,
               underNotes: pills.filter((x) => x.getBoundingClientRect().top < nb.bottom - 0.5).length, activeTakesClick: Boolean(hit && active.contains(hit)),
