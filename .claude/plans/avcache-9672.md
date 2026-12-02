@@ -53,3 +53,12 @@ the emulation reloads on localhost, not through the tunnel's origin.
   wrong version is not cached. With main's server.js (no-store) that arm FAILS (measured).
 - Not taken: initials tint after a rename without a picture change (main never repainted it either); private
   immutable pictures stay in a shared browser's disk cache after sign-out (pictures only).
+
+## Review 3 (blind, whole branch, 20:43): one warning, one nit
+- WARNING FIXED: polls overlap, so a poll sent before a save or remove that answers after the save's own poll would
+  redraw the OLD picture, from the browser's cache since its address was kept. The hook now runs only for the newest
+  answered poll (`!(tick.answeredSeq > pollSeq)`), as the instruction box guards with pollEpoch. Test arm added (red
+  with the guard removed, measured); the browser check still passes, so the hook runs (a ReferenceError in tick would
+  be swallowed and fail its last arm).
+- NIT not taken: reopening an agent whose picture FAILED to load no longer retries at once; avatarRetrySoon's backoff
+  (5 s doubling to 60 s) already retries the same address. Main's ?t= per open was an accidental manual retry.

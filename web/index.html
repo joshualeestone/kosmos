@@ -28742,8 +28742,10 @@ async function tick() {
          which the old ?t= per open hid. Redrawn only when the picture itself changed (avatarKey), so this costs nothing
          on a poll that changes nothing. Not while a swarm's cluster stands in for the picture: renderAvatarSwarmOnly
          repaints that every poll and keeps its last size while laid out at width 0 (#718), which renderAvatar does not
-         (review 2). */
-      if (fresh) {
+         (review 2). And only from the newest poll answered: polls overlap, so one sent before a save or a remove can
+         land after the save's own poll, and its card would put the old picture back from the browser's cache (review 3;
+         the instruction box guards the same case with pollEpoch). */
+      if (fresh && !(tick.answeredSeq > pollSeq)) {
         const dimg = document.getElementById('d-img'); const dsw = document.getElementById('d-swarm');
         if (dimg && (!dsw || dsw.hidden) && dimg.__avKey !== avatarKey(fresh)) renderAvatar(fresh);
       }
