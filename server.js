@@ -33122,15 +33122,24 @@ function start(port = PORT) {
         const stopTracker = stopnotice.tracker();
         const stopBudget = stopnotice.budget();
         const stopDeps = {
-          read: () => require('./engine/win32presence').presenceByName(),
+          read: () => require('./engine/win32presence').presenceByName({ detail: true }),   // throws on a failed look: the tick skips
           disruption: (name) => require('./engine/disruption').active(name),
-          task: (name) => require('./engine/win32job').taskEnabled(name),
-          start: (name) => require('./engine/win32job').start(name),
+          task: (name) => require('./engine/win32job').taskEnabledAsync(name),   // off the board's thread (kosmos#9403)
+          start: (name) => require('./engine/win32job').startAsync(name),
           log: (line) => process.stdout.write(line + '\n'),
-          notify: (name, id) => phonenotify.happened({ kind: 'needs_you', id, agent: name, session: name, project: null }),
+          notify: (name, id) => {
+            const sent = phonenotify.happened({ kind: 'needs_you', id, agent: name, session: name, project: null });
+            if (sent) require('./engine/needsyouack').remember(name, id);   // as the stuck-terminal notice (kosmos#8024)
+            return sent;
+          },
           now: () => Date.now(),
         };
-        const stopTick = setInterval(() => { try { stopnotice.tick(stopDeps, stopTracker, stopBudget); } catch { /* never stops the board */ } }, STOP_NOTICE_TICK_MS);
+        let stopTickRunning = false;   // a slow schtasks answer never stacks a second tick on the first
+        const stopTick = setInterval(() => {
+          if (stopTickRunning) return;
+          stopTickRunning = true;
+          stopnotice.tick(stopDeps, stopTracker, stopBudget).catch(() => null).finally(() => { stopTickRunning = false; });
+        }, STOP_NOTICE_TICK_MS);
         if (stopTick && typeof stopTick.unref === 'function') stopTick.unref();
       }
       resolve(server);

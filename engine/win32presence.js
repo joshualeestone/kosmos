@@ -155,6 +155,12 @@ function start(name, opts) {
  * name -> true (its pipe exists: up) or false (its pipe is gone AND its pid is not alive: dead). A record whose pipe
  * looks gone while its pid is alive decides nothing (a look can miss a busy pipe, or the pid is someone else's now), so
  * that name is left out and its state file answers, as does a name with no record. Fail-soft to an empty map.
+ *
+ * kosmos#9705: `opts.detail` is for a reader that acts on a CHANGE (engine/stopnotice.js), where "left out" and "gone"
+ * must not read alike. With it, a record that decides nothing (or a record file that is there but cannot be read as one)
+ * maps to null rather than being left out, so a name missing from the map means its record file is really gone; and a
+ * folder that exists but cannot be listed THROWS rather than reading as empty, so a failed look is never "every agent
+ * stopped". A folder that does not exist is still an empty map. Without it, nothing changes for the other readers.
  */
 function presenceByName(opts) {
   const o = opts || {};
@@ -162,12 +168,16 @@ function presenceByName(opts) {
   const isAlive = typeof o.isAlive === 'function' ? o.isAlive : require('./win32orphan').pidAlive;
   const out = new Map();
   let files;
-  try { files = fs.readdirSync(stateDir()); } catch { return out; }
+  const detail = o.detail === true;
+  try { files = fs.readdirSync(stateDir()); } catch (e) {
+    if (detail && !(e && e.code === 'ENOENT')) throw e;
+    return out;
+  }
   for (const f of files) {
     if (!f.endsWith(PRESENCE_EXT)) continue;
     const name = f.slice(0, -PRESENCE_EXT.length);
     const rec = readPresence(name);
-    if (!rec) continue;
+    if (!rec) { if (detail) out.set(name, null); continue; }
     let up = false;
     try { up = pipeExists(rec.pipe) === true; } catch { up = false; }
     let pidAlive = true;
@@ -180,6 +190,7 @@ function presenceByName(opts) {
        record decides nothing (the pid may be someone else's now), and the state file answers. */
     try { pause(RETRY_PAUSE_MS); up = pipeExists(rec.pipe) === true; } catch { up = false; }
     if (up) out.set(name, true);
+    else if (detail) out.set(name, null);
   }
   return out;
 }

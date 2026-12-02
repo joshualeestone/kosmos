@@ -50,3 +50,26 @@ Two halves, one branch.
 ## What would change my mind
 Homer finding that the close came from Kosmos itself (an update, a stop path): then that path is recorded as
 deliberate, rather than started again after.
+
+## Review round 1 (opus, blind): 0 BLOCKERs, 5 WARNINGs, 2 CONVENTIONs, 5 NITs; all acted on
+- W1 a failed folder read made every agent read as stopped: `presenceByName({ detail: true })` now THROWS when the
+  folder exists and cannot be listed (the tick skips); a missing folder is still empty. Tested on the real reader.
+- W2 "left out" was read as "gone": with `detail`, an undecided record (busy pipe, pid alive) and an unreadable record
+  file read `null`, which neither counts toward a stop nor clears a count; only false or a really gone record counts.
+  Without `detail` every other reader's answer is unchanged (tested).
+- W3 a start that brings nothing back went unsaid: after a start the name is expected up within 90 s, else one line and
+  one phone notice.
+- W4 a stop within 180 s of any restart read as deliberate: a disruption counts only if it began less than 30 s before
+  the agent was last seen up; one it came back from no longer excuses a later stop. A record with no readable start is
+  still taken as current (the safe side).
+- W5 sync schtasks on the board's thread: new `win32job.taskEnabledAsync` / `startAsync` over runAsync (kosmos#9403),
+  same answers and the same sandbox refusal as the sync forms (tested, including under setSandboxGuard), and the tick
+  never stacks on itself.
+- C1 causes in words ("a model change"); C2 the phone notice is recorded with needsyouack like stuck-terminal's.
+- N2 the line says when the phone could not be told. N4 the server pin now requires the tick to be the first thing in
+  its Windows block; the signals test also runs main() on the real process and checks its stop takes every listener off.
+- N1 (dead branch) is gone with the rewrite. N3 (budget leak) did not hold: recent() already deletes an empty list.
+- N5 (does a conhost /End deliver a close event at all) is the plan's weakest premise; Homer's live arm answers it.
+
+Mutants after round 1: 22 across stopnotice.js, win32presence.js and win32job.js, plus 7 on the supervisor, each red.
+A pre-pr run at bb576e9042 is void: I edited the tree while it ran. Rerun on the committed head.
