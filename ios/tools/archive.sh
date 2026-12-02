@@ -153,7 +153,13 @@ if [ -n "${ASC_KEY_PATH:-}" ]; then
   # altool finds the key only by name (AuthKey_<id>.p8) in API_PRIVATE_KEYS_DIR. kosmos#9693: the fleet keeps the key
   # under another name (secrets-map.sh path kosmos-ios), so a key with any other name gets a link with the right name in
   # a fresh private folder (mktemp -d: mode 700), removed when this script exits. The key itself is never copied.
-  if [ "$(basename "$ASC_KEY_PATH")" != "AuthKey_$ASC_KEY_ID.p8" ]; then
+  # A name that carries a key ID must carry this one: a typo in either is refused here, not by Apple after the archive.
+  keyname=$(basename "$ASC_KEY_PATH")
+  case "$keyname" in
+    *AuthKey_*.p8) namedid=${keyname##*AuthKey_}; namedid=${namedid%.p8}
+      [ "$namedid" = "$ASC_KEY_ID" ] || { echo "archive.sh: the key file is named for key ID $namedid, not ASC_KEY_ID" >&2; exit 2; } ;;
+  esac
+  if [ "$keyname" != "AuthKey_$ASC_KEY_ID.p8" ]; then
     # The only EXIT trap in this script: a later trap would replace it and leave the link behind.
     keydir=""
     trap '[ -z "$keydir" ] || rm -rf "$keydir"' EXIT
